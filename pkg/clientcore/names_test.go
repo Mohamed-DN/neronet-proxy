@@ -2,6 +2,7 @@ package clientcore
 
 import (
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -156,6 +157,7 @@ func serviceOnLoopback(t *testing.T, r *recordedRunner, tools ...string) (*NameS
 	t.Helper()
 	ns := NewNameService(hostWith(r, tools...))
 	ns.listen = func(string) (net.PacketConn, error) { return net.ListenPacket("udp4", "127.0.0.1:0") }
+	ns.listenTCP = func(string) (net.Listener, error) { return net.Listen("tcp4", "127.0.0.1:0") }
 	return ns, nil
 }
 
@@ -180,8 +182,13 @@ func TestNameServiceAnswersMeshNamesRefusesUnknownOnesAndNeverForwards(t *testin
 	if m := ask(t, addr, "ghost.mesh."); m.RCode != dnsmessage.RCodeNameError {
 		t.Errorf("an unknown mesh name got rcode %v, want NXDOMAIN", m.RCode)
 	}
-	if m := ask(t, addr, "ghost."); m.RCode != dnsmessage.RCodeNameError {
-		t.Errorf("an unknown single-label name got rcode %v, want NXDOMAIN", m.RCode)
+	// The home network's own short names (nas, printer) must keep working: an unknown short name is the
+	// network's to answer, so it is refused here and asked to the next resolver.
+	if m := ask(t, addr, "ghost."); m.RCode != dnsmessage.RCodeRefused {
+		t.Errorf("an unknown single-label name got rcode %v, want REFUSED", m.RCode)
+	}
+	if m := ask(t, addr, "server."); m.RCode != dnsmessage.RCodeSuccess || len(m.Answers) != 1 {
+		t.Errorf("a known mesh short name was not answered: %+v", m)
 	}
 	if m := ask(t, addr, "example.org."); m.RCode != dnsmessage.RCodeRefused {
 		t.Errorf("a name outside the mesh got rcode %v: it must be refused, not answered", m.RCode)
@@ -242,5 +249,62 @@ func TestStaleNamesLeftByAKilledServiceAreRemovedAtStart(t *testing.T) {
 	ns.ClearStale("nero0")
 	if len(r.calls) != 1 || r.calls[0] != "resolvconf -d lo.neronet" {
 		t.Errorf("calls %q", r.calls)
+	}
+}
+
+func TestNameServiceAnswersOverTCPToo(t *testing.T) {
+	r := &recordedRunner{}
+	ns, _ := serviceOnLoopback(t, r, "resolvectl")
+	doc, peers := testNetmap()
+	ns.Sink()(doc, peers)
+	if err := ns.Start("nero0"); err != nil {
+		t.Fatal(err)
+	}
+	defer ns.Stop()
+	for name, want := range map[string]dnsmessage.RCode{"server.mesh.": dnsmessage.RCodeSuccess, "ghost.mesh.": dnsmessage.RCodeNameError, "example.org.": dnsmessage.RCodeRefused} {
+		n, _ := dnsmessage.NewName(name)
+		q, _ := (&dnsmessage.Message{Header: dnsmessage.Header{ID: 9}, Questions: []dnsmessage.Question{{Name: n, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}).Pack()
+		c, err := net.Dial("tcp", ns.tcpAddr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+		_, _ = c.Write(append([]byte{byte(len(q) >> 8), byte(len(q))}, q...))
+		var hdr [2]byte
+		if _, err := io.ReadFull(c, hdr[:]); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		buf := make([]byte, int(hdr[0])<<8|int(hdr[1]))
+		if _, err := io.ReadFull(c, buf); err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+		var m dnsmessage.Message
+		if err := m.Unpack(buf); err != nil || m.RCode != want {
+			t.Errorf("%s over TCP: %v rcode %v, want %v", name, err, m.RCode, want)
+		}
+	}
+}
+
+func TestAnAnswerTooBigForUDPIsTruncatedSoTheClientAsksAgainOverTCP(t *testing.T) {
+	n, _ := dnsmessage.NewName("big.mesh.")
+	msg := dnsmessage.Message{
+		Header:    dnsmessage.Header{ID: 3, Response: true},
+		Questions: []dnsmessage.Question{{Name: n, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}},
+	}
+	for i := 0; i < 60; i++ {
+		msg.Answers = append(msg.Answers, dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: n, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}, Body: &dnsmessage.AResource{A: [4]byte{100, 64, 0, byte(i)}}})
+	}
+	packed, _ := msg.Pack()
+	out := fitUDP(packed, 512)
+	if len(out) > 512 {
+		t.Fatalf("%d bytes", len(out))
+	}
+	var got dnsmessage.Message
+	if err := got.Unpack(out); err != nil || !got.Truncated || len(got.Answers) != 0 {
+		t.Errorf("%v truncated=%v answers=%d", err, got.Truncated, len(got.Answers))
+	}
+	if small := fitUDP([]byte{1, 2, 3}, 512); len(small) != 3 {
+		t.Error("a small answer was changed")
 	}
 }

@@ -176,6 +176,7 @@ func tunTunnel(t *testing.T, r *recordedRunner, start func(context.Context, mesh
 	}
 	ns := NewNameService(hostWith(r, "resolvectl"))
 	ns.listen = func(string) (net.PacketConn, error) { return net.ListenPacket("udp4", "127.0.0.1:0") }
+	ns.listenTCP = func(string) (net.Listener, error) { return net.Listen("tcp4", "127.0.0.1:0") }
 	tun.names = ns
 	tun.start = start
 	tun.poll = 5 * time.Millisecond

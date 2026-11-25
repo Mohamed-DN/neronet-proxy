@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -154,10 +155,13 @@ func (o *osNames) remove(link string) error {
 type NameService struct {
 	os     *osNames
 	listen func(addr string) (net.PacketConn, error)
-	srv    *dns.Server
+	// listenTCP serves the same answers over TCP, where a client goes when a UDP answer was truncated.
+	listenTCP func(addr string) (net.Listener, error)
+	srv       *dns.Server
 
 	mu      sync.Mutex
 	conn    net.PacketConn
+	tcp     net.Listener
 	link    string
 	domains []string
 	applied bool
@@ -170,11 +174,12 @@ func NewHostNameService() *NameService { return NewNameService(newOSNames()) }
 // NewNameService builds the service on a given way of configuring the system.
 func NewNameService(o *osNames) *NameService {
 	return &NameService{
-		os:      o,
-		listen:  func(addr string) (net.PacketConn, error) { return net.ListenPacket("udp4", addr) },
-		srv:     dns.NewServer(dns.Config{SingleAnswer: true}),
-		domains: append([]string(nil), defaultDomains...),
-		state:   NamesState{Status: NamesOff},
+		os:        o,
+		listen:    func(addr string) (net.PacketConn, error) { return net.ListenPacket("udp4", addr) },
+		listenTCP: func(addr string) (net.Listener, error) { return net.Listen("tcp4", addr) },
+		srv:       dns.NewServer(dns.Config{SingleAnswer: true}),
+		domains:   append([]string(nil), defaultDomains...),
+		state:     NamesState{Status: NamesOff},
 	}
 }
 
@@ -229,14 +234,22 @@ func (n *NameService) Start(link string) error {
 	if err != nil {
 		return notSetUp("the mesh resolver cannot listen on " + MeshResolverAddr + ":53: " + err.Error())
 	}
+	// TCP is for truncated answers; without it UDP still works, so its absence is not a failure.
+	tcp, _ := n.listenTCP(net.JoinHostPort(MeshResolverAddr, "53"))
 	st := n.os.apply(link, MeshResolverAddr, n.domains)
 	if st.Status != NamesOK {
 		_ = conn.Close()
+		if tcp != nil {
+			_ = tcp.Close()
+		}
 		n.state = st
 		return nil
 	}
-	n.conn, n.link, n.applied, n.state = conn, link, true, st
+	n.conn, n.tcp, n.link, n.applied, n.state = conn, tcp, link, true, st
 	go n.serve(conn)
+	if tcp != nil {
+		go n.serveTCP(tcp)
+	}
 	return nil
 }
 
@@ -251,7 +264,10 @@ func (n *NameService) Stop() {
 		_ = n.os.remove(n.link)
 	}
 	_ = n.conn.Close()
-	n.conn, n.applied = nil, false
+	if n.tcp != nil {
+		_ = n.tcp.Close()
+	}
+	n.conn, n.tcp, n.applied = nil, nil, false
 	n.state = NamesState{Status: NamesOff}
 }
 
@@ -275,6 +291,97 @@ func (n *NameService) addr() net.Addr {
 	return n.conn.LocalAddr()
 }
 
+func (n *NameService) tcpAddr() net.Addr {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.tcp == nil {
+		return nil
+	}
+	return n.tcp.Addr()
+}
+
+// answer is the one place that decides what a query gets, for UDP and TCP alike. It returns nil for
+// bytes that are not a query to answer.
+//
+//   - a name of the mesh gets its address, or NXDOMAIN when the netmap does not have it;
+//   - a single-label name the netmap does not have is REFUSED, not NXDOMAIN: it may be a short name of the
+//     home network (nas, printer), which the next resolver of the system answers as it would without
+//     NeroNet. A name under a mesh domain is never asked elsewhere, so there NXDOMAIN stays;
+//   - everything else is REFUSED.
+func (n *NameService) answer(query []byte) []byte {
+	reply, forward := n.srv.AnswerFor(query, nil)
+	if reply == nil {
+		return nil
+	}
+	if forward || (isNXDomain(reply) && singleLabel(query)) {
+		return refusedReply(query)
+	}
+	return reply
+}
+
+func isNXDomain(reply []byte) bool {
+	var m dnsmessage.Message
+	return m.Unpack(reply) == nil && m.RCode == dnsmessage.RCodeNameError
+}
+
+func singleLabel(query []byte) bool {
+	var m dnsmessage.Message
+	if m.Unpack(query) != nil || len(m.Questions) == 0 {
+		return false
+	}
+	name := strings.TrimSuffix(m.Questions[0].Name.String(), ".")
+	return name != "" && !strings.Contains(name, ".")
+}
+
+// fitUDP returns reply if it fits max bytes, and otherwise the header and question with the truncated
+// bit set, which makes the client ask again over TCP.
+func fitUDP(reply []byte, max int) []byte {
+	if len(reply) <= max {
+		return reply
+	}
+	var m dnsmessage.Message
+	if m.Unpack(reply) != nil {
+		return reply[:max]
+	}
+	m.Answers, m.Authorities, m.Additionals = nil, nil, nil
+	m.Truncated = true
+	out, err := m.Pack()
+	if err != nil {
+		return reply[:max]
+	}
+	return out
+}
+
+func (n *NameService) serveTCP(l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			for {
+				var hdr [2]byte
+				if _, err := io.ReadFull(c, hdr[:]); err != nil {
+					return
+				}
+				q := make([]byte, int(hdr[0])<<8|int(hdr[1]))
+				if _, err := io.ReadFull(c, q); err != nil {
+					return
+				}
+				reply := n.answer(q)
+				if reply == nil || len(reply) > 65535 {
+					return
+				}
+				if _, err := c.Write(append([]byte{byte(len(reply) >> 8), byte(len(reply))}, reply...)); err != nil {
+					return
+				}
+			}
+		}()
+	}
+}
+
 func (n *NameService) serve(conn net.PacketConn) {
 	buf := make([]byte, 4096)
 	for {
@@ -285,17 +392,11 @@ func (n *NameService) serve(conn net.PacketConn) {
 			}
 			continue
 		}
-		query := append([]byte(nil), buf[:k]...)
-		reply, forward := n.srv.AnswerFor(query, nil)
-		switch {
-		case reply == nil:
+		reply := n.answer(append([]byte(nil), buf[:k]...))
+		if reply == nil {
 			continue
-		case forward:
-			// Not a name of the mesh, so not ours to answer, and never ours to relay.
-			if reply = refusedReply(query); reply == nil {
-				continue
-			}
 		}
+		reply = fitUDP(reply, 512)
 		_, _ = conn.WriteTo(reply, from)
 	}
 }
