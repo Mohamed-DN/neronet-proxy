@@ -27,22 +27,23 @@ const (
 
 // State is everything an interface shows. It carries no secret: no token, no key, no grant.
 type State struct {
-	Version    int               `json:"version"`
-	Seq        uint64            `json:"seq"`
-	Phase      Phase             `json:"phase"`
-	Message    string            `json:"message,omitempty"`
-	UserCode   string            `json:"user_code,omitempty"`
-	VerifyPath string            `json:"verification_uri_complete,omitempty"`
-	Method     Method            `json:"method,omitempty"`
-	Exit       string            `json:"exit,omitempty"`
-	NodeID     string            `json:"node_id,omitempty"`
-	Account    string            `json:"account,omitempty"`
-	Overlay    string            `json:"overlay_address,omitempty"`
-	KillSwitch KillSwitchState   `json:"kill_switch"`
-	Names      *NamesState       `json:"names,omitempty"`
-	Order      Order             `json:"order"`
-	Skipped    map[Method]string `json:"skipped,omitempty"`
-	Failed     map[Method]string `json:"failed,omitempty"`
+	Version        int               `json:"version"`
+	Seq            uint64            `json:"seq"`
+	Phase          Phase             `json:"phase"`
+	Message        string            `json:"message,omitempty"`
+	UserCode       string            `json:"user_code,omitempty"`
+	VerifyPath     string            `json:"verification_uri_complete,omitempty"`
+	Method         Method            `json:"method,omitempty"`
+	Exit           string            `json:"exit,omitempty"`
+	NodeID         string            `json:"node_id,omitempty"`
+	Account        string            `json:"account,omitempty"`
+	Overlay        string            `json:"overlay_address,omitempty"`
+	KillSwitch     KillSwitchState   `json:"kill_switch"`
+	KillSwitchMode KillSwitchMode    `json:"kill_switch_mode,omitempty"`
+	Names          *NamesState       `json:"names,omitempty"`
+	Order          Order             `json:"order"`
+	Skipped        map[Method]string `json:"skipped,omitempty"`
+	Failed         map[Method]string `json:"failed,omitempty"`
 }
 
 // Hub keeps the latest State and fans changes out. A slow watcher never blocks the core: it

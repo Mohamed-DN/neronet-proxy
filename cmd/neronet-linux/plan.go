@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/killswitch"
 	"github.com/sovereign/proxy/v4/pkg/profile"
 )
 
@@ -90,25 +91,9 @@ func validIfaceName(name string) bool {
 // killSwitchRuleset returns the nft script for the kill switch. Output is dropped unless it
 // goes to loopback, to the tunnel interface, or to a peer endpoint over UDP (WireGuard's
 // transport). Input is not filtered: the device's replies come in on the physical link.
+// The ruleset itself lives in pkg/killswitch, which the app uses too.
 func killSwitchRuleset(iface string, endpoints []netip.AddrPort) (string, error) {
-	if !validIfaceName(iface) {
-		return "", fmt.Errorf("interface name %q cannot be used in a firewall rule", iface)
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "table inet %s {\n", nftTable)
-	b.WriteString("\tchain output {\n")
-	b.WriteString("\t\ttype filter hook output priority filter; policy drop;\n")
-	b.WriteString("\t\toifname \"lo\" accept\n")
-	fmt.Fprintf(&b, "\t\toifname \"%s\" accept\n", iface)
-	for _, ep := range endpoints {
-		family := "ip"
-		if ep.Addr().Is6() {
-			family = "ip6"
-		}
-		fmt.Fprintf(&b, "\t\t%s daddr %s udp dport %d accept\n", family, ep.Addr(), ep.Port())
-	}
-	b.WriteString("\t}\n}\n")
-	return b.String(), nil
+	return killswitch.Ruleset(killswitch.Plan{Table: nftTable, Iface: iface, UDP: endpoints})
 }
 
 // dnsCommands returns the resolvectl arguments that send all DNS queries to the tunnel's

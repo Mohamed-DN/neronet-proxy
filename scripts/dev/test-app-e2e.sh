@@ -290,6 +290,52 @@ if [ "$TUN" -eq 1 ]; then
   fi
   grep -q 'example.org' "$WORK/canary.after" && pass "(and the other resolver did see the outside name)" || fail "the canary never saw example.org: the test would prove nothing"
 
+
+  echo "== kill switch"
+  # A program of an ordinary user asks the other resolver for an outside name. The probe says whether a
+  # packet could leave the machine; the canary's log says whether one arrived.
+  leak_probe() { $ENGINE exec --user 10001 "$APP" getent hosts example.org > /dev/null 2>&1; }
+  canary_seen() { $ENGINE logs "$CANARY" 2>&1 | grep -c 'Q example.org' || true; }
+  leak_probe && pass "with the kill switch off the probe leaves the machine (so the probe is a real one)" || fail "the probe did not work with the kill switch off"
+  SEEN=$(canary_seen)
+  ctl killswitch on > "$WORK/ks.json" 2>&1 || fail "killswitch on: $(cat "$WORK/ks.json")"
+  [ "$(ctl state | field kill_switch)" = armed ] && pass "the app reports the kill switch armed" || fail "state: $(ctl state)"
+  if leak_probe; then fail "a packet left the machine with the kill switch armed"; else pass "armed: the probe cannot leave"; fi
+  [ "$(canary_seen)" = "$SEEN" ] && pass "and the other resolver saw nothing" || fail "the other resolver received a query while armed"
+  reach "$PEER" ks && pass "the tunnel still carries traffic while armed: $(cat "$WORK/echo.out")" || fail "the tunnel stopped working: $(cat "$WORK/echo.out")"
+  sh_in 'nft list table inet neronet-app' > "$WORK/nft.txt" 2>&1
+  for want in 'oifname "lo" accept' 'oifname "nero0" accept' 'meta skuid 0 accept' 'udp sport 68 udp dport 67 accept'; do
+    grep -q "$want" "$WORK/nft.txt" && pass "exception present: $want" || fail "the ruleset lacks: $want"
+  done
+  grep -q '192.168.0.0/16' "$WORK/nft.txt" && fail "the local network is open although nobody asked" || pass "the local network is closed unless allowed"
+
+  # The tunnel is cut: the service is killed while armed. Nothing may start to leave.
+  sh_in 'killall -9 neronet-appd'
+  iface_gone || fail "nero0 survived kill -9"
+  if leak_probe; then fail "after kill -9 of the service a packet left the machine"; else pass "tunnel cut by kill -9: nothing leaves, the ruleset outlives the service"; fi
+  [ "$(canary_seen)" = "$SEEN" ] && pass "and the other resolver saw nothing" || fail "a query reached the other resolver after the tunnel was cut"
+  start_service
+  wait_phase disconnected 60 || fail "the service did not come back: $(phase)"
+  leak_probe && pass "a restarted service lifts a plain kill switch whose connection is gone" || fail "the machine stayed cut off after the restart"
+  SEEN=$(canary_seen)
+
+  ctl connect > /dev/null 2>&1; wait_phase connected 60 || fail "connect failed: $(ctl state)"
+  ctl killswitch lockdown > /dev/null 2>&1
+  leak_probe && fail "lockdown did not block the probe" || pass "lockdown: the probe cannot leave"
+  ctl disconnect > /dev/null 2>&1
+  [ "$(ctl state | field kill_switch)" = blocking ] && pass "after a disconnect lockdown holds and says blocking" || fail "state: $(ctl state)"
+  leak_probe && fail "after a disconnect under lockdown a packet left" || pass "after a disconnect under lockdown nothing leaves"
+  [ "$(canary_seen)" = "$SEEN" ] && pass "and the other resolver saw nothing" || fail "a query reached the other resolver under lockdown"
+  if ctl connect > /dev/null 2>&1 && wait_phase connected 60; then pass "the service itself can still connect under lockdown"; else fail "lockdown cut the service off: $(ctl state)"; fi
+  sh_in 'killall -9 neronet-appd'
+  start_service
+  wait_phase disconnected 60 || fail "the service did not come back: $(phase)"
+  leak_probe && fail "a restart opened lockdown" || pass "lockdown survives a restart of the service"
+  ctl killswitch off > /dev/null 2>&1
+  sh_in 'nft list table inet neronet-app' > /dev/null 2>&1 && fail "off left the table in place" || pass "off removes the ruleset"
+  leak_probe && pass "the machine is back to normal" || fail "the probe still fails after off"
+  ctl connect > /dev/null 2>&1; wait_phase connected 60 || fail "connect after the kill switch tests failed: $(ctl state)"
+
   ctl disconnect > /dev/null 2>&1
   iface_gone && pass "disconnect removes the interface" || fail "nero0 is still there after disconnect"
   routes > "$WORK/routes.after"
