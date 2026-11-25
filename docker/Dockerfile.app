@@ -17,11 +17,11 @@ RUN CGO_ENABLED=0 GOOS=linux go build -tags awg -ldflags="-s -w" -o /build/bin/n
 
 # Debian, not Alpine: the service sets mesh names up through the host's own tools (systemd-resolved or
 # resolvconf), and those, with a glibc resolver that tries the next server on REFUSED, are what the
-# end-to-end scenario has to run against. openresolv provides resolvconf; psmisc provides killall.
+# end-to-end scenario has to run against. openresolv provides resolvconf; nftables is the kill switch; psmisc provides killall.
 FROM debian:bookworm-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends iproute2 openresolv psmisc \
+ && apt-get install -y --no-install-recommends iproute2 nftables openresolv psmisc \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin neronet
 

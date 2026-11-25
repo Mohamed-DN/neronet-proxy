@@ -19,7 +19,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|signin|connect|disconnect|signout [force]|exit NAME|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]")
+	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|signin|connect|disconnect|signout [force]|exit NAME|killswitch auto|on|lockdown|off|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]")
 	os.Exit(2)
 }
 
@@ -69,6 +69,11 @@ func main() {
 			usage()
 		}
 		cmd, a = "exit.set", map[string]string{"name": args[1]}
+	case "killswitch":
+		if len(args) != 2 {
+			usage()
+		}
+		cmd, a = "killswitch.set", map[string]string{"mode": args[1]}
 	case "order":
 		if len(args) < 3 {
 			usage()

@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/killswitch"
 	"github.com/sovereign/proxy/v4/pkg/meshnode"
 )
 
@@ -55,6 +58,9 @@ type MeshTunnel struct {
 	// names resolves mesh names for the whole computer; only a tunnel with an interface (tun mode) has one.
 	names *NameService
 
+	// ks is the kill switch; only a tunnel with an interface (tun mode) has one.
+	ks *ksController
+
 	mu sync.Mutex
 	h  nodeHandle
 }
@@ -77,6 +83,7 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	}
 	if cfg.DataplaneMode == "tun" {
 		t.names = NewHostNameService()
+		t.ks = newKSController(&killswitch.Switch{}, cfg.StateDir, uint32(os.Getuid()))
 	}
 	return t, nil
 }
@@ -89,6 +96,12 @@ const tunInterface = "nero0"
 func (t *MeshTunnel) ClearStale() {
 	if t.names != nil {
 		t.names.ClearStale(tunInterface)
+	}
+	if t.ks != nil {
+		// Lockdown is put back; for any other mode a table a killed service left is removed.
+		if err := t.ks.Restore(); err != nil {
+			log.Printf("clientcore: kill switch at start: %v", err)
+		}
 	}
 }
 
@@ -103,8 +116,30 @@ func (t *MeshTunnel) Names() NamesState {
 // Available is true for plain WireGuard only.
 func (t *MeshTunnel) Available(m Method) bool { return m == MethodWireGuard }
 
-// KillSwitch is not implemented by this tunnel, and says so: "unsupported" is the truth, not "off".
-func (t *MeshTunnel) KillSwitch() KillSwitchState { return KillSwitchUnknown }
+// KillSwitch is what the kill switch is doing. A tunnel with no interface (netstack mode) has none, and
+// says so: "unsupported" is the truth, not "off".
+func (t *MeshTunnel) KillSwitch() KillSwitchState {
+	if t.ks == nil {
+		return KillSwitchUnknown
+	}
+	return t.ks.State()
+}
+
+// SetKillSwitchMode and KillSwitchMode are the person's choice (see KillSwitchMode).
+func (t *MeshTunnel) SetKillSwitchMode(m KillSwitchMode) error {
+	if t.ks == nil {
+		return errors.New("this tunnel has no kill switch: it needs the whole-computer (tun) mode")
+	}
+	return t.ks.SetMode(m)
+}
+
+// KillSwitchMode is the mode in force.
+func (t *MeshTunnel) KillSwitchMode() KillSwitchMode {
+	if t.ks == nil {
+		return ""
+	}
+	return t.ks.Mode()
+}
 
 // Up starts the node as the installation (its key, its registration) and returns once it runs on a
 // netmap, or ctx ends. The node's own lifetime is not ctx's: ctx bounds one attempt of the connection
@@ -166,6 +201,15 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		case <-tick.C:
 		}
 	}
+	if t.ks != nil {
+		if err := t.ks.SetTunnel(true, false); err != nil {
+			// The person asked for a kill switch and it is not there: a tunnel that looks protected and is
+			// not is worse than no tunnel.
+			h.Stop()
+			_ = t.ks.SetTunnel(false, false)
+			return fmt.Errorf("the kill switch could not be armed: %w", err)
+		}
+	}
 	t.h = h
 	if t.names != nil {
 		// Not fatal: the tunnel does not depend on names, and the state says what did not work.
@@ -184,6 +228,10 @@ func (t *MeshTunnel) Down(context.Context) error {
 	if t.h != nil {
 		t.h.Stop()
 		t.h = nil
+	}
+	if t.ks != nil {
+		// A deliberate Down: only lockdown stays.
+		return t.ks.SetTunnel(false, false)
 	}
 	return nil
 }

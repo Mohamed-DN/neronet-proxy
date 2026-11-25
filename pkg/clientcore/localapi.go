@@ -308,6 +308,17 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 			return fail("bad_args", err)
 		}
 		return ok()
+	case "killswitch.set":
+		var a struct {
+			Mode string `json:"mode"`
+		}
+		if err := strictArgs(req.Args, &a); err != nil {
+			return fail("bad_args", err)
+		}
+		if err := s.core.SetKillSwitch(a.Mode); err != nil {
+			return fail("bad_args", err)
+		}
+		return ok()
 	case "order.set":
 		var a Order
 		if err := strictArgs(req.Args, &a); err != nil {

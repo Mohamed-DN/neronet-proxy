@@ -77,6 +77,31 @@ func (c *Core) tunnelNames() *NamesState {
 	return &st
 }
 
+func (c *Core) tunnelKillMode() KillSwitchMode {
+	if k, ok := c.cfg.Tunnel.(KillSwitchControl); ok {
+		return k.KillSwitchMode()
+	}
+	return ""
+}
+
+// SetKillSwitch chooses the kill switch mode: auto, on, lockdown or off.
+func (c *Core) SetKillSwitch(mode string) error {
+	k, ok := c.cfg.Tunnel.(KillSwitchControl)
+	if !ok {
+		return errors.New("this tunnel has no kill switch")
+	}
+	c.ops.Lock()
+	defer c.ops.Unlock()
+	if err := k.SetKillSwitchMode(KillSwitchMode(mode)); err != nil {
+		return err
+	}
+	c.hub.Update(func(s *State) {
+		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
+		s.KillSwitchMode = k.KillSwitchMode()
+	})
+	return nil
+}
+
 // Config wires a Core. Every field is required except Sleep and PerAttempt.
 type Config struct {
 	Platform   string
@@ -460,6 +485,7 @@ func (c *Core) Connect(ctx context.Context) error {
 			s.Skipped, s.Failed = res.Skipped, res.Failed
 			s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 			s.Names = c.tunnelNames()
+			s.KillSwitchMode = c.tunnelKillMode()
 		})
 		return err
 	}
@@ -469,6 +495,7 @@ func (c *Core) Connect(ctx context.Context) error {
 		s.Skipped, s.Failed = res.Skipped, res.Failed
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
+		s.KillSwitchMode = c.tunnelKillMode()
 	})
 	return nil
 }
@@ -485,6 +512,7 @@ func (c *Core) Disconnect(ctx context.Context) error {
 		s.Method = ""
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
+		s.KillSwitchMode = c.tunnelKillMode()
 		if s.NodeID != "" && (s.Phase == PhaseConnected || s.Phase == PhaseConnecting || s.Phase == PhaseFailed) {
 			s.Phase = PhaseDisconnected
 		}
@@ -574,6 +602,7 @@ func (c *Core) forget(msg string) error {
 		s.NodeID, s.Overlay, s.Method, s.UserCode, s.VerifyPath, s.Account = "", "", "", "", "", ""
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
+		s.KillSwitchMode = c.tunnelKillMode()
 	})
 	return failed
 }
