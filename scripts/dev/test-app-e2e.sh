@@ -274,15 +274,17 @@ if [ "$TUN" -eq 1 ]; then
   fi
   if reach "$NAME.mesh" byname; then pass "real TCP to $NAME.mesh, by name: $(cat "$WORK/echo.out")"; else fail "by name: $(cat "$WORK/echo.out")"; fi
   if sh_in 'getent hosts ghost.mesh' > /dev/null 2>&1; then fail "an unknown mesh name resolved"; else pass "an unknown mesh name does not resolve"; fi
-  sh_in 'getent hosts ghost-single-label' > /dev/null 2>&1 && fail "an unknown short name resolved" || pass "an unknown short name does not resolve"
+  # An unknown short name is asked to the network's own resolver, as without NeroNet (nas, printer keep working).
+  sh_in 'getent hosts ghost-single-label' > /dev/null 2>&1 && pass "an unknown short name is answered by the network's own resolver, as without NeroNet" || fail "an unknown short name was not passed on to the network's resolver"
+  sh_in "getent ahostsv4 $NAME" | grep -q "^$PEER " && pass "a known mesh short name resolves to the peer" || fail "the short name $NAME did not resolve to $PEER"
   if sh_in 'getent hosts example.org' > "$WORK/ext.out" 2>&1 && grep -q '^203.0.113.80' "$WORK/ext.out"; then
     pass "a name outside the mesh still resolves through the system's own resolver"
   else
     fail "an outside name did not resolve: $(cat "$WORK/ext.out")"
   fi
   $ENGINE logs "$CANARY" > "$WORK/canary.after" 2>&1
-  if grep -q 'ghost\|[.]mesh' "$WORK/canary.after"; then
-    fail "a mesh name leaked to the other resolver: $(grep 'ghost\|[.]mesh' "$WORK/canary.after" | head -3 | tr '\n' ';')"
+  if grep -q '[.]mesh' "$WORK/canary.after"; then
+    fail "a mesh name leaked to the other resolver: $(grep '[.]mesh' "$WORK/canary.after" | head -3 | tr '\n' ';')"
   else
     pass "no mesh name reached the other resolver"
   fi

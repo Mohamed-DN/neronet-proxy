@@ -153,3 +153,23 @@ behaviour change:
   `reregister_test.go`, `identity_test.go`, `telemetry_test.go`, `drop_test.go`; plus the container
   overlay scenarios of `scripts/dev/e2e.sh` (matrix, rule-deny, quarantine, fail-static, revoke)
   as the black-box pin that a real node still behaves the same.
+
+## Slice C: the app on Linux, as a whole-computer tunnel
+
+### Mesh names on the computer (`pkg/clientcore/names.go`)
+
+The service answers mesh names itself at 100.100.100.100, port 53 (UDP and TCP), on the tunnel interface,
+and points the system at it through systemd-resolved (per link, the mesh domains only, never the default
+route) or through resolvconf when resolvconf owns `/etc/resolv.conf`. With neither it changes nothing
+and the app state says `names: not_set_up` and why. What a query gets:
+
+- a name the netmap has: its address; a name under a mesh domain the netmap does not have: NXDOMAIN, and
+  it is never asked to any other resolver;
+- an unknown single-label name (`nas`, `printer`): REFUSED. It is therefore asked to the network's own
+  resolver, exactly as it would be without NeroNet, so the home network's short names keep working. The
+  consequence to know about: an unknown short name does leave the machine, towards the network's resolver,
+  not towards a public one chosen by the app. A known mesh short name is answered here;
+- everything else: REFUSED.
+
+In resolvconf mode the entry is named `lo.neronet` because resolvconf lists local resolvers before the
+interfaces of the network; without that the network's resolver was asked first and saw mesh names.
