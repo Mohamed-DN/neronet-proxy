@@ -37,14 +37,6 @@ set -- "$DIST"/neronet-gateway_*_"$ARCH".deb
 [ "$#" -eq 1 ] || die "more than one $ARCH package in $DIST"
 DEB=$(basename "$1")
 
-waited=0
-while [ -n "$(pm ps --format '{{.Names}}' | grep -v '^darknero-web$' || true)" ]; do
-	[ "$waited" -lt 1800 ] || die "another container kept running for 30 minutes"
-	printf 'another container is running; checking again in 30 s\n'
-	sleep 30
-	waited=$((waited + 30))
-done
-
 WORK=$(mktemp -d)
 trap 'pm rm -f -t 0 "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 

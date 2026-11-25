@@ -162,15 +162,6 @@ for tool in git sha256sum; do
 	command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"
 done
 
-# Container work is serial on this machine: wait while another test container is running.
-waited=0
-while [ -n "$(pm ps --format '{{.Names}}' | grep -v '^darknero-web$' || true)" ]; do
-	[ "$waited" -lt 1800 ] || die "another container kept running for 30 minutes"
-	printf 'another container is running; checking again in 30 s\n'
-	sleep 30
-	waited=$((waited + 30))
-done
-
 VERSION=$(version_from_git)
 printf 'version %s\n' "$VERSION"
 WT=$(winpath "$ROOT")
