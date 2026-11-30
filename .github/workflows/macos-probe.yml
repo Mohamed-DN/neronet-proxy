@@ -19,7 +19,7 @@ jobs:
           route -n get default | egrep 'interface|gateway'
           ifconfig | egrep '^[a-z0-9]+:|inet ' | head -30
           ls /etc/resolver 2>&1 | head
-          ls -ld /private/var/run /usr/local /usr/local/libexec "/Library/Application Support" 2>&1
+          ls -ld /private/var/run /usr/local /usr/local/libexec "/Library/Application Support" 2>&1 || true
           brew list --versions 2>/dev/null | egrep -i 'postgres|node' || true
       - name: pf group match
         run: |
