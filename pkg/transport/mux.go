@@ -93,6 +93,8 @@ type Mux struct {
 	peers *peerTable
 
 	stats [5]counters // indexed by Rank
+
+	dropNoted sync.Map // "transport://address" -> time.Time of the last note
 }
 
 var _ conn.Bind = (*Mux)(nil)
@@ -528,6 +530,7 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 					eps[i] = newConcrete(name, eps[i])
 					continue
 				}
+				m.noteDropped(name, eps[i].DstToString())
 				sizes[i] = 0
 				continue
 			}
@@ -541,6 +544,37 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 		}
 		return n, nil
 	}
+}
+
+// noteDropped says, at most once in 30 seconds for each source, that a packet came from an address no peer
+// declared and was dropped unread. Dropping is the rule (only a declared path may carry a peer's packets), but
+// it is silent otherwise, and a peer whose address the netmap does not carry yet is then indistinguishable from a
+// peer that is down.
+func (m *Mux) noteDropped(tr, addr string) {
+	key := tr + "://" + addr
+	now := time.Now()
+	if last, ok := m.dropNoted.Load(key); ok && now.Sub(last.(time.Time)) < 30*time.Second {
+		return
+	}
+	m.dropNoted.Store(key, now)
+	m.cfg.logf("[transport] dropped a packet from %s: no peer declares that address (declared: %s)", key, m.declaredUDP())
+}
+
+func (m *Mux) declaredUDP() string {
+	m.peers.mu.RLock()
+	defer m.peers.mu.RUnlock()
+	var out []string
+	for _, ps := range m.peers.byKey {
+		ps.mu.Lock()
+		for _, p := range ps.paths {
+			if p.tr == UDP {
+				out = append(out, fmt.Sprintf("%.8s=%s", ps.key, p.ep.DstToString()))
+			}
+		}
+		ps.mu.Unlock()
+	}
+	sort.Strings(out)
+	return strings.Join(out, " ")
 }
 
 func (m *Mux) RelayHomes() []string {

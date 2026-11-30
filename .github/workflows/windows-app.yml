@@ -95,5 +95,7 @@ jobs:
         run: ./scripts/ci/windows-app-service.ps1 -Bin bin
 
       - name: Sign-in, tunnel, a peer by address and by name (console and PostgreSQL native on the runner)
-        timeout-minutes: 35
-        run: ./scripts/ci/windows-app-e2e.ps1 -Bin bin -Repo $PWD
+        timeout-minutes: 40
+        env:
+          RESTART_LOOPS: ${{ github.event.inputs.restart_loops || '0' }}
+        run: ./scripts/ci/windows-app-e2e.ps1 -Bin bin -Repo $PWD -RestartLoops ([int]$env:RESTART_LOOPS)

@@ -170,6 +170,8 @@ function Diag([string]$why) {
   try { Write-Host (Driver 'endpoints' $nodeId) } catch { Write-Host "  endpoints: $_" }
   Write-Host '-- the app'
   Write-Host (Ctl 'state')
+  Write-Host '-- the peer node, its own log (netmap, preshared key, dropped packets, handshakes)'
+  Get-Content (Join-Path $work 'peer.err') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Netmap|PSK|invalid|replay|Received handshake|transport\]|Failed|keepalive' } | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" }
   $etl = Join-Path $work 'diag.etl'; $txt = Join-Path $work 'diag.txt'
   Remove-Item $etl, $txt -ErrorAction SilentlyContinue
   if (Get-Command pktmon.exe -ErrorAction SilentlyContinue) {
