@@ -663,7 +663,19 @@ async function buildNetmap(nodeId) {
       : null;
   // A gateway can be the mesh exit for another gateway's devices; its own devices leave
   // through it as `self`, never as exit clients.
-  const exitClients = ExitService.exitClientsOf(self.id, exitPlan);
+  const gatewayExitClients = ExitService.exitClientsOf(self.id, exitPlan);
+  // ADR 0032 addendum: app devices are direct clients of their exit. The exit lists them as peers and as
+  // exit clients; the device lists its exit as a peer that routes everything.
+  const appExitId =
+    isPostgres() && !self.is_quarantined && self.device_kind !== 'profile'
+      ? await ExitService.appExitOf(self.id, self.organization_id, revoked)
+      : null;
+  const appExitClients =
+    isPostgres() && !self.is_quarantined && selfMayBeExit
+      ? await ExitService.appClientsOf(self.id, self.organization_id, revoked)
+      : [];
+  const appClientIps = new Map(appExitClients.map((c) => [c.node_id, c.allowed_ips]));
+  const exitClients = [...gatewayExitClients, ...appExitClients];
 
   const devicePolicies = new Map();
   const deviceReach = new Set();
@@ -687,7 +699,7 @@ async function buildNetmap(nodeId) {
     if (permitted.has(vip) || deviceReach.has(vip)) routeTo(gatewayOf(row), device.ips);
   }
   // A device that leaves through this exit is reached through its gateway too.
-  for (const client of exitClients) {
+  for (const client of gatewayExitClients) {
     const assignment = exitPlan.devices.get(client.node_id);
     routeTo(assignment && assignment.gateway_id, client.allowed_ips);
   }
@@ -753,7 +765,9 @@ async function buildNetmap(nodeId) {
     // The mesh exit the gateway's devices leave through is held whatever the gateway's own
     // policy says, like a server a device may reach: it is a relay for them.
     const isMeshExit = selfIsGateway && exitPlan !== null && exitPlan.meshExitByGateway.get(self.id) === row.id;
-    if (!ownTraffic && !routesDevices && !isMeshExit) continue;
+    const isAppExit = appExitId !== null && appExitId === row.id;
+    const isAppClient = appClientIps.has(row.id);
+    if (!ownTraffic && !routesDevices && !isMeshExit && !isAppExit && !isAppClient) continue;
 
     const keyHex = normalisePublicKeyHex(row.public_key);
     // A node whose stored key cannot be decoded cannot be a WireGuard peer. Sending
@@ -774,6 +788,14 @@ async function buildNetmap(nodeId) {
     if (ownTraffic && row.overlay_ipv6) allowed.push(`${row.overlay_ipv6}/128`);
 
     if (isMeshExit) allowed.push(...ExitService.FULL_TUNNEL);
+    // The exit an app device chose: reached at its own addresses, and the route for everything else.
+    if (isAppExit) {
+      if (!ownTraffic && row.overlay_ipv4) allowed.push(`${row.overlay_ipv4}/32`);
+      if (!ownTraffic && row.overlay_ipv6) allowed.push(`${row.overlay_ipv6}/128`);
+      allowed.push(...ExitService.FULL_TUNNEL);
+    }
+    // An app device that leaves through this exit is a peer of it at its own addresses.
+    if (isAppClient && !ownTraffic) allowed.push(...appClientIps.get(row.id));
 
     for (const route of routeList) {
       if (!ownTraffic) break;

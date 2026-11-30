@@ -24,6 +24,8 @@ const logger = require('../utils/logger');
  *   GET    /app/me            app token, app:self
  *   DELETE /app/session       app token, app:self + signature   the app signs itself out
  *   GET    /app/devices       app token, devices:read
+ *   GET    /app/exits         app token, exit:select   the exits this person may use, and this device's choice
+ *   PUT    /app/exit          app token, exit:select   choose or clear an exit; allow_lan for this device's own LAN
  *
  * The /app routes are the only ones that read an app token. Console routes verify a
  * console JWT and reject an app token as malformed; nothing else needs to know it exists.
@@ -140,6 +142,22 @@ router.delete('/app/session', App.authenticateApp('app:self'), async (req, res, 
 router.get('/app/devices', App.authenticateApp('devices:read'), async (req, res, next) => {
   try {
     return res.json(await App.ownDevices(req.appSession));
+  } catch (err) {
+    return sendError(res, next, err);
+  }
+});
+
+router.get('/app/exits', App.authenticateApp('exit:select'), async (req, res, next) => {
+  try {
+    return res.json(await App.listExits(req.appSession));
+  } catch (err) {
+    return sendError(res, next, err);
+  }
+});
+
+router.put('/app/exit', App.authenticateApp('exit:select'), async (req, res, next) => {
+  try {
+    return res.json(await App.setExit(req.appSession, req.body, { ip: req.ip }));
   } catch (err) {
     return sendError(res, next, err);
   }

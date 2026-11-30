@@ -164,6 +164,70 @@ async function plan(organizationId, revoked = new Set(), client = getPgPool()) {
   return { meshExitByGateway, devices };
 }
 
+/**
+ * App devices that chose a mesh exit (ADR 0032 addendum). An app device is a direct client of its exit:
+ * no gateway is in the path, so the exit lists the device as a peer and as an exit client, and the device
+ * lists the exit as a peer that routes everything.
+ *
+ * A choice counts only while it can still be made: the exit is a usable mesh exit of the organisation (an
+ * exit role, not quarantined), the device is not quarantined, its latest app session is not revoked, and
+ * its person is an administrator or the organisation lets devices' owners choose (the permission profile
+ * devices have). A person who loses the right loses the full tunnel at the next netmap. Health is not
+ * required: an exit that stopped answering leaves peers like any unhealthy node, and the app, which
+ * remembers its choice, fails closed.
+ */
+async function appChoices(organizationId, revoked = new Set(), client = getPgPool()) {
+  const res = await client.query(
+    `SELECT d.id, d.overlay_ipv4, d.overlay_ipv6, d.public_key, d.exit_node_id,
+            u.role AS user_role, o.exit_self_service
+       FROM nodes d
+       JOIN LATERAL (
+              SELECT s.user_id FROM app_sessions s
+               WHERE s.node_id = d.id AND s.revoked_at IS NULL
+               ORDER BY s.created_at DESC LIMIT 1
+            ) s ON TRUE
+       JOIN users u ON u.id = s.user_id
+       JOIN nodes e ON e.id = d.exit_node_id
+       LEFT JOIN organizations o ON o.id = COALESCE(d.organization_id, '${DEFAULT_ORG}')
+      WHERE d.device_kind = 'mesh' AND d.exit_node_id IS NOT NULL AND d.is_quarantined = FALSE
+        AND COALESCE(d.organization_id, '${DEFAULT_ORG}') = $1
+        AND COALESCE(e.organization_id, '${DEFAULT_ORG}') = $1
+        AND e.device_kind = 'mesh' AND e.role = ANY($2::text[]) AND e.is_quarantined = FALSE
+      ORDER BY d.id`,
+    [orgKey(organizationId), EXIT_ROLES]
+  );
+  const rules = res.rows.length > 0 ? await AclEngine.listRules(orgKey(organizationId)) : [];
+  const out = [];
+  for (const row of res.rows) {
+    const key = normalisePublicKeyHex(row.public_key);
+    if (!key || revoked.has(key.toLowerCase())) continue;
+    const mayChoose = row.user_role === 'admin' || row.user_role === 'super-admin' || Boolean(row.exit_self_service);
+    if (!mayChoose) continue;
+    const ips = [];
+    if (row.overlay_ipv4) ips.push(`${row.overlay_ipv4}/32`);
+    if (row.overlay_ipv6) ips.push(`${row.overlay_ipv6}/128`);
+    out.push({ device_id: row.id, exit_id: row.exit_node_id, ips, internet_rules: internetRulesFrom(rules, row.overlay_ipv4) });
+  }
+  return out;
+}
+
+/** The exit an app device is to route everything through, or null. */
+async function appExitOf(nodeId, organizationId, revoked, client = getPgPool()) {
+  const choice = (await appChoices(organizationId, revoked, client)).find((c) => c.device_id === nodeId);
+  return choice ? choice.exit_id : null;
+}
+
+/** The `exit_clients` entries a mesh exit gets for the app devices that chose it. */
+async function appClientsOf(exitId, organizationId, revoked, client = getPgPool()) {
+  return (await appChoices(organizationId, revoked, client))
+    .filter((c) => c.exit_id === exitId)
+    .map((c) => {
+      const entry = { node_id: c.device_id, allowed_ips: c.ips };
+      if (c.internet_rules.length > 0) entry.internet_rules = c.internet_rules;
+      return entry;
+    });
+}
+
 /** The `exit` object of a device entry in the gateway's netmap. */
 function exitEntry(assignment) {
   const entry = { via: assignment.via, node_id: assignment.exit_node_id };
@@ -199,5 +263,8 @@ module.exports = {
   internetRulesFrom,
   plan,
   exitEntry,
-  exitClientsOf
+  exitClientsOf,
+  appChoices,
+  appExitOf,
+  appClientsOf
 };

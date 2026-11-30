@@ -23,6 +23,8 @@ const EnrollmentService = require('./EnrollmentService');
 const RevocationEngine = require('./RevocationEngine');
 const MfaSessionService = require('./MfaSessionService');
 const ControlPlaneKeyService = require('./ControlPlaneKeyService');
+const ExitService = require('./ExitService');
+const AclEngine = require('./AclEngine');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { isAdministrator } = require('../utils/quarantine');
@@ -1374,8 +1376,89 @@ async function ownDevices(session) {
   };
 }
 
+// ---------------------------------------------------------------------------------------
+// Exit choice for this device (ADR 0032 addendum). An app device is a direct client of a mesh exit.
+
+async function exitState(session, client = getPgPool()) {
+  const [exits, own, who] = await Promise.all([
+    ExitService.exitCandidates(session.organizationId, client),
+    client.query('SELECT exit_node_id, client_allow_lan FROM nodes WHERE id = $1', [session.nodeId]),
+    client.query('SELECT id, role FROM users WHERE id = $1', [session.userId])
+  ]);
+  const row = own.rows[0] || {};
+  const canChoose = await ExitService.mayChooseExit(who.rows[0], session.organizationId, { ownerId: session.userId }, client);
+  const selected = row.exit_node_id ? exits.find((e) => e.node_id === row.exit_node_id) || null : null;
+  return { can_choose: canChoose, exits, selected, allow_lan: Boolean(row.client_allow_lan) };
+}
+
+/** The exits this person may use, the one this device chose, and whether it may reach its own LAN. */
+async function listExits(session) {
+  return exitState(session);
+}
+
+/**
+ * Choose, change or clear (node_id null) the exit of this device, and/or say whether it may reach its own
+ * local network while all its traffic goes through an exit. The same permission as for profile devices:
+ * an administrator, or the owner when the organisation allows it. Choosing is audited.
+ */
+async function setExit(session, body, ctx = {}) {
+  const b = body || {};
+  const hasExit = Object.prototype.hasOwnProperty.call(b, 'node_id');
+  if (hasExit && b.node_id !== null && (typeof b.node_id !== 'string' || !b.node_id)) {
+    throw new AppAuthError(400, 'bad_request', 'node_id must be an exit node id or null');
+  }
+  if (b.allow_lan !== undefined && typeof b.allow_lan !== 'boolean') {
+    throw new AppAuthError(400, 'bad_request', 'allow_lan must be true or false');
+  }
+  if (!hasExit && b.allow_lan === undefined) throw new AppAuthError(400, 'bad_request', 'nothing to change');
+  const pool = getPgPool();
+  if (hasExit) {
+    const who = (await pool.query('SELECT id, role FROM users WHERE id = $1', [session.userId])).rows[0];
+    if (!(await ExitService.mayChooseExit(who, session.organizationId, { ownerId: session.userId }))) {
+      throw new AppAuthError(403, 'exit_not_permitted', 'You may not choose an exit for this device');
+    }
+    if (b.node_id !== null) {
+      const exits = await ExitService.exitCandidates(session.organizationId);
+      if (!exits.some((e) => e.node_id === b.node_id)) {
+        throw new AppAuthError(404, 'no_such_exit', 'That node is not an exit your organisation offers');
+      }
+    }
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (hasExit) await client.query('UPDATE nodes SET exit_node_id = $1 WHERE id = $2', [b.node_id, session.nodeId]);
+    if (b.allow_lan !== undefined) await client.query('UPDATE nodes SET client_allow_lan = $1 WHERE id = $2', [b.allow_lan, session.nodeId]);
+    await AclEngine.bumpNetmap(client);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  const state = await exitState(session);
+  await logAuditEvent({
+    eventType: 'APP_EXIT_SET',
+    organizationId: session.organizationId,
+    severity: 'warn',
+    actorUserId: session.userId,
+    actorUsername: session.username,
+    targetId: session.nodeId,
+    targetType: 'node',
+    message: state.selected
+      ? `App device ${session.nodeId} sends all its traffic through ${state.selected.kind} ${state.selected.node_id}`
+      : `App device ${session.nodeId} no longer uses an exit`,
+    ipAddress: ctx.ip,
+    metadata: { after: { exit_node_id: state.selected ? state.selected.node_id : null, client_allow_lan: state.allow_lan } }
+  });
+  return state;
+}
+
 module.exports = {
   AppAuthError,
+  listExits,
+  setExit,
   PLATFORMS,
   ALLOWED_SCOPES,
   normaliseUserCode,
