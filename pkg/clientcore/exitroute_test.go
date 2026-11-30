@@ -17,10 +17,10 @@ func TestExitRoutesSendEverythingUnmarkedIntoTheTunnelAndNothingElseOfTheMainTab
 		t.Fatal(err)
 	}
 	want := []string{
-		"ip -4 route replace default dev nero0 table 17999",
+		tun0("ip -4 route replace default dev nero0 table 17999"),
 		"ip -4 rule add not fwmark 0x4e45 table 17999 pref 17001",
 		"ip -4 rule add table main suppress_prefixlength 0 pref 17000",
-		"ip -6 route replace default dev nero0 table 17999",
+		tun0("ip -6 route replace default dev nero0 table 17999"),
 		"ip -6 rule add not fwmark 0x4e45 table 17999 pref 17001",
 		"ip -6 rule add table main suppress_prefixlength 0 pref 17000",
 	}
@@ -67,13 +67,13 @@ func TestNameServiceInExitModePointsTheWholeSystemAtTheExitAndListensOnNothing(t
 		t.Error("exit mode must not listen: the exit answers")
 		return nil, errors.New("no")
 	}
-	if err := ns.StartRemote("nero0"); err != nil {
+	if err := ns.StartRemote(tun0("nero0")); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
-		"resolvectl dns nero0 100.100.100.100",
-		"resolvectl domain nero0 ~.",
-		"resolvectl default-route nero0 yes",
+		tun0("resolvectl dns nero0 100.100.100.100"),
+		tun0("resolvectl domain nero0 ~."),
+		tun0("resolvectl default-route nero0 yes"),
 	}
 	if strings.Join(r.calls, "|") != strings.Join(want, "|") {
 		t.Errorf("calls %q", r.calls)
@@ -83,7 +83,7 @@ func TestNameServiceInExitModePointsTheWholeSystemAtTheExitAndListensOnNothing(t
 	}
 	r.calls = nil
 	ns.Stop()
-	if len(r.calls) != 1 || r.calls[0] != "resolvectl revert nero0" {
+	if len(r.calls) != 1 || r.calls[0] != tun0("resolvectl revert nero0") {
 		t.Errorf("stop: %q", r.calls)
 	}
 }
@@ -120,7 +120,7 @@ func TestMeshTunnelWithAnExitRoutesEverythingArmsTheKillSwitchAndTakesDNSToTheEx
 		t.Error("the local network is open although nobody allowed it")
 	}
 	joined := strings.Join(rr.calls, "\n")
-	for _, want := range []string{"ip -4 route replace default dev nero0 table 17999", "resolvectl domain nero0 ~.", "resolvectl default-route nero0 yes"} {
+	for _, want := range []string{tun0("ip -4 route replace default dev nero0 table 17999"), tun0("resolvectl domain nero0 ~."), tun0("resolvectl default-route nero0 yes")} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in\n%s", want, joined)
 		}
@@ -231,3 +231,7 @@ func TestChangingTheExitOfAConnectedTunnelNeverTakesTheRoutesDown(t *testing.T) 
 		t.Errorf("routes remain: %q", rr.calls)
 	}
 }
+
+// tun0 is a command or a name as written for the interface "nero0", with the name this platform gives its tunnel
+// (the commands are the Linux ones; only the interface differs on macOS).
+func tun0(s string) string { return strings.ReplaceAll(s, "nero0", tunInterface) }

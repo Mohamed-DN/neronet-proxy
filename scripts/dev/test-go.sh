@@ -26,6 +26,13 @@ exec $ENGINE run --rm \
     GOOS=windows GOARCH=arm64 go build ./pkg/killswitch/ ./pkg/clientcore/ ./cmd/neronet-appd || rc=1
     GOOS=windows GOARCH=arm64 go vet ./pkg/killswitch/ || rc=1
     GOOS=windows GOARCH=arm64 go test -c -o /dev/null ./pkg/killswitch/ || rc=1
+    echo "== GOOS=darwin (arm64 and amd64): build everything we ship for macOS, vet and compile the tests of the macOS app (they run in CI, macos-app.yml)"
+    for arch in arm64 amd64; do
+      GOOS=darwin GOARCH=$arch go build ./pkg/... ./cmd/neronet-appd ./cmd/neronet-appctl ./cmd/sovereign-node || rc=1
+      GOOS=darwin GOARCH=$arch go vet ./pkg/clientcore/ ./pkg/dataplane/ ./pkg/killswitch/ ./pkg/keystore/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ || rc=1
+      GOOS=darwin GOARCH=$arch go test -c -o /dev/null ./pkg/clientcore/ || rc=1
+      GOOS=darwin GOARCH=$arch go test -c -o /dev/null ./pkg/dataplane/ || rc=1
+    done
     echo "== go test -race (our packages)"
     go test $(go list ./... | grep -v /third_party/) -race -count=1 || rc=1
     # CI runs as an ordinary user and this container as root: tests that branch on the uid pass here and
