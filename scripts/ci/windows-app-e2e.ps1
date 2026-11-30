@@ -125,7 +125,10 @@ function Capture {
     pktmon stop 2>&1 | Out-Null
     pktmon etl2txt $etl -o $txt 2>&1 | Out-Null
     if (Test-Path $txt) {
-      $hits = @(Select-String -Path $txt -Pattern ([regex]::Escape($leakIp)))
+      # Only a packet that leaves the machine is a leak: the probe address as the DESTINATION. A late answer to an
+      # earlier probe ("203.0.113.80.80 > <runner>: Flags [R.]", a reset to a SYN sent while the switch was off) names
+      # the probe address as its source and is inbound, whatever the switch does.
+      $hits = @(Select-String -Path $txt -Pattern ('>\s*' + [regex]::Escape($leakIp) + '[.:]'))
       # pktmon also lists its own filter in the text; that line is not a packet.
       $hits = @($hits | Where-Object { $_.Line -notmatch 'Microsoft-Windows-PktMon\] Packet Filter' })
       $n = $hits.Count
@@ -327,6 +330,8 @@ try {
   Write-Host "pktmon available: $havePkt"
   if ((KsState) -eq 'off/auto') { Pass 'kill switch is off, mode auto, before the test' } else { Fail "kill switch state before: $(KsState)" }
   $base = Capture
+  # Late answers to the probe's SYN (resets, ICMP) may still arrive; they are inbound and not counted, but let them settle.
+  Start-Sleep -Seconds 3
   Write-Host "off: probe $($base.Probe | ConvertTo-Json -Compress), packets to $leakIp seen on the card: $($base.Count)"
   if ($havePkt) {
     if ($base.Count -gt 0) { Pass "off: the probe's packets leave through the network card ($($base.Count) captured), so the probe is a real one" } else { Fail 'off: the capture saw no packet of the probe: it would prove nothing' }
