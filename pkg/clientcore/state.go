@@ -37,6 +37,7 @@ type State struct {
 	Exit           string            `json:"exit,omitempty"`
 	ExitNodeID     string            `json:"exit_node_id,omitempty"`
 	AllowLAN       bool              `json:"allow_lan,omitempty"`
+	ExitStatus     string            `json:"exit_status,omitempty"`
 	NodeID         string            `json:"node_id,omitempty"`
 	Account        string            `json:"account,omitempty"`
 	Overlay        string            `json:"overlay_address,omitempty"`

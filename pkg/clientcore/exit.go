@@ -115,6 +115,13 @@ func (c *Core) applyExit(l *ExitList) {
 	}
 	c.saveExit(st)
 	c.hub.Update(func(s *State) { s.Exit, s.ExitNodeID, s.AllowLAN = st.Name, st.NodeID, st.AllowLAN })
+	// A tunnel that is up follows at once, and without coming down.
+	if sw, ok := c.cfg.Tunnel.(ExitSwitcher); ok && c.hub.Get().Phase == PhaseConnected {
+		if err := sw.SetExit(context.Background(), st.NodeID, st.AllowLAN); err != nil {
+			c.hub.Update(func(s *State) { s.Message = "the exit could not be applied: " + err.Error() })
+		}
+	}
+	c.refreshTunnelFacts()
 }
 
 var errNoExitConsole = errors.New("this console does not offer exits")

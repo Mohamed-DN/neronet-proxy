@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/killswitch"
 	"github.com/sovereign/proxy/v4/pkg/meshnode"
 )
@@ -60,6 +61,15 @@ type MeshTunnel struct {
 	// ks is the kill switch; only a tunnel with an interface (tun mode) has one.
 	ks *ksController
 
+	// routes puts everything into the tunnel for a full-tunnel exit; only tun mode has them.
+	routes *exitRoutes
+
+	// xm guards what the netmap tells about the exit.
+	xm        sync.Mutex
+	exitNode  string // the exit this tunnel was asked for; empty: none
+	exitSeen  bool   // the netmap in force has it as a peer that routes everything
+	onChanged func()
+
 	mu sync.Mutex
 	h  nodeHandle
 }
@@ -83,6 +93,7 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	if cfg.DataplaneMode == "tun" {
 		t.names = NewHostNameService()
 		t.ks = newKSController(&killswitch.Switch{}, cfg.StateDir)
+		t.routes = newExitRoutes(runCommand)
 	}
 	return t, nil
 }
@@ -96,12 +107,138 @@ func (t *MeshTunnel) ClearStale() {
 	if t.names != nil {
 		t.names.ClearStale(tunInterface)
 	}
+	if t.routes != nil {
+		// Rules and routes outlive a service that was killed.
+		_ = t.routes.Remove()
+	}
 	if t.ks != nil {
 		// Lockdown is put back; for any other mode a table a killed service left is removed.
 		if err := t.ks.Restore(); err != nil {
 			log.Printf("clientcore: kill switch at start: %v", err)
 		}
 	}
+}
+
+// Exit status: whether the exit the person chose is in the netmap that is in force. With an exit chosen
+// and none in the netmap the routes stay, so nothing leaves the open way; the state says it is waiting.
+const (
+	ExitActive  = "active"
+	ExitWaiting = "waiting"
+)
+
+// ExitStatus is "" with no exit chosen, otherwise ExitActive or ExitWaiting.
+func (t *MeshTunnel) ExitStatus() string {
+	t.xm.Lock()
+	defer t.xm.Unlock()
+	switch {
+	case t.exitNode == "":
+		return ""
+	case t.exitSeen:
+		return ExitActive
+	}
+	return ExitWaiting
+}
+
+// OnChange registers a function to call when what the tunnel reports (exit status) changes.
+func (t *MeshTunnel) OnChange(f func()) {
+	t.xm.Lock()
+	t.onChanged = f
+	t.xm.Unlock()
+}
+
+func (t *MeshTunnel) setExitNode(id string, seen bool) {
+	t.xm.Lock()
+	changed := t.exitNode != id || t.exitSeen != seen
+	t.exitNode, t.exitSeen = id, seen
+	f := t.onChanged
+	t.xm.Unlock()
+	if changed && f != nil {
+		f()
+	}
+}
+
+// observe is told the peers of every netmap the node applies.
+func (t *MeshTunnel) observe(peers []control.NetmapPeer) {
+	t.xm.Lock()
+	id := t.exitNode
+	t.xm.Unlock()
+	if id == "" {
+		return
+	}
+	seen := false
+	for _, p := range peers {
+		if p.NodeID != id {
+			continue
+		}
+		for _, ip := range p.AllowedIPs {
+			if ip == "0.0.0.0/0" {
+				seen = true
+			}
+		}
+	}
+	t.setExitNode(id, seen)
+}
+
+// SetExit changes the exit of a connected tunnel without taking it down: nothing is removed between one
+// exit and the next, so there is no moment when traffic could leave the open way (until the new exit is
+// in the netmap, packets for the old one have no peer to go to and are dropped). Clearing it takes the
+// routes, the resolver and the full-tunnel kill switch back in one go. With no tunnel up it does nothing:
+// the choice applies at the next Up.
+func (t *MeshTunnel) SetExit(ctx context.Context, nodeID string, allowLAN bool) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.h == nil {
+		return nil
+	}
+	if t.ks != nil {
+		t.ks.SetAllowLAN(allowLAN)
+	}
+	t.xm.Lock()
+	prev := t.exitNode
+	t.xm.Unlock()
+	switch {
+	case nodeID == "" && prev != "":
+		t.setExitNode("", false)
+		if t.routes != nil {
+			_ = t.routes.Remove()
+		}
+		if t.names != nil {
+			t.names.Stop()
+			_ = t.names.Start(tunInterface)
+		}
+		if t.ks != nil {
+			return t.ks.SetTunnel(true, false)
+		}
+	case nodeID != "" && prev == "":
+		return t.startExit(nodeID)
+	case nodeID != "" && nodeID != prev:
+		t.setExitNode(nodeID, false)
+	}
+	return nil
+}
+
+// startExit puts a connected tunnel on a full-tunnel exit. Callers hold t.mu.
+func (t *MeshTunnel) startExit(nodeID string) error {
+	if t.routes == nil {
+		return errors.New("an exit needs the whole-computer (tun) mode")
+	}
+	if t.ks != nil {
+		if err := t.ks.SetTunnel(true, true); err != nil {
+			return fmt.Errorf("the kill switch could not be armed: %w", err)
+		}
+	}
+	if err := t.routes.Install(); err != nil {
+		if t.ks != nil {
+			_ = t.ks.SetTunnel(true, false)
+		}
+		return err
+	}
+	t.setExitNode(nodeID, false)
+	if t.names != nil {
+		t.names.Stop()
+		_ = t.names.StartRemote(tunInterface)
+	}
+	return nil
 }
 
 // Names says whether mesh names resolve for the whole computer, and how.
@@ -155,6 +292,9 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	if t.names != nil {
 		t.names.Stop()
 	}
+	if t.routes != nil {
+		_ = t.routes.Remove()
+	}
 	if t.h != nil {
 		t.h.Stop()
 		t.h = nil
@@ -163,9 +303,17 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	if mode == "" {
 		mode = "netstack"
 	}
+	if req.ExitNodeID != "" && t.routes == nil {
+		return errors.New("an exit needs the whole-computer (tun) mode")
+	}
+	t.setExitNode(req.ExitNodeID, false)
 	var onNames meshnode.NamesSink
 	if t.names != nil {
-		onNames = t.names.Sink()
+		sink := t.names.Sink()
+		onNames = func(doc *control.NetmapResponse, peers []control.NetmapPeer) {
+			sink(doc, peers)
+			t.observe(peers)
+		}
 	}
 	h, err := t.start(context.Background(), meshnode.Options{
 		OnNames:             onNames,
@@ -200,17 +348,33 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		case <-tick.C:
 		}
 	}
+	fullTunnel := req.ExitNodeID != ""
 	if t.ks != nil {
-		if err := t.ks.SetTunnel(true, false); err != nil {
+		t.ks.SetAllowLAN(req.AllowLAN)
+		if err := t.ks.SetTunnel(true, fullTunnel); err != nil {
 			// The person asked for a kill switch and it is not there: a tunnel that looks protected and is
 			// not is worse than no tunnel.
 			h.Stop()
 			_ = t.ks.SetTunnel(false, false)
+			t.setExitNode("", false)
 			return fmt.Errorf("the kill switch could not be armed: %w", err)
 		}
 	}
+	if fullTunnel {
+		if err := t.routes.Install(); err != nil {
+			// An exit whose routes are not there would send its traffic the open way.
+			h.Stop()
+			if t.ks != nil {
+				_ = t.ks.SetTunnel(false, false)
+			}
+			t.setExitNode("", false)
+			return err
+		}
+	}
 	t.h = h
-	if t.names != nil {
+	if t.names != nil && fullTunnel {
+		_ = t.names.StartRemote(tunInterface)
+	} else if t.names != nil {
 		// Not fatal: the tunnel does not depend on names, and the state says what did not work.
 		_ = t.names.Start(tunInterface)
 	}
@@ -224,6 +388,11 @@ func (t *MeshTunnel) Down(context.Context) error {
 	if t.names != nil {
 		t.names.Stop()
 	}
+	if t.routes != nil {
+		// Before the node and before the kill switch: the switch is still armed, so nothing leaves in between.
+		_ = t.routes.Remove()
+	}
+	t.setExitNode("", false)
 	if t.h != nil {
 		t.h.Stop()
 		t.h = nil
@@ -233,4 +402,9 @@ func (t *MeshTunnel) Down(context.Context) error {
 		return t.ks.SetTunnel(false, false)
 	}
 	return nil
+}
+
+// runCommand runs a command of the host and reports a failure with what it printed.
+func runCommand(stdin, name string, args ...string) error {
+	return newOSNames().run(stdin, name, args...)
 }

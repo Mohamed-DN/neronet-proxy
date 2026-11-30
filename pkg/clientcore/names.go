@@ -140,6 +140,34 @@ func (o *osNames) apply(link, server string, domains []string) NamesState {
 	return NamesState{Status: NamesNotSetUp, Reason: "neither systemd-resolved nor resolvconf was found; mesh names resolve through the app's own proxy only"}
 }
 
+// applyFull points the whole system at server: every name goes there, none stays with the resolvers of
+// the network. It is what a full-tunnel exit needs, where the exit answers (mesh names from the netmap,
+// the rest from its own resolver).
+func (o *osNames) applyFull(link, server string) NamesState {
+	switch {
+	case o.have("resolvectl") && o.resolvedRunning():
+		steps := [][]string{{"dns", link, server}, {"domain", link, "~."}, {"default-route", link, "yes"}}
+		for _, s := range steps {
+			if err := o.run("", "resolvectl", s...); err != nil {
+				_ = o.run("", "resolvectl", "revert", link)
+				return NamesState{Status: NamesNotSetUp, Method: "systemd-resolved", Reason: err.Error()}
+			}
+		}
+		return NamesState{Status: NamesOK, Method: "systemd-resolved"}
+	case o.have("resolvconf"):
+		if !o.resolvconfManaged() {
+			return NamesState{Status: NamesNotSetUp, Method: "resolvconf",
+				Reason: "resolvconf is installed but /etc/resolv.conf is not managed by it, so changing it would replace the resolvers the system already has"}
+		}
+		_ = o.run("", "resolvconf", "-d", linkEntry(link))
+		if err := o.run("nameserver "+server+"\n", "resolvconf", "-a", linkEntry(link)); err != nil {
+			return NamesState{Status: NamesNotSetUp, Method: "resolvconf", Reason: err.Error()}
+		}
+		return NamesState{Status: NamesOK, Method: "resolvconf"}
+	}
+	return NamesState{Status: NamesNotSetUp, Reason: "neither systemd-resolved nor resolvconf was found; names go to the resolvers of the network"}
+}
+
 // remove takes back what apply set, and only that: other settings are not read, let alone written.
 func (o *osNames) remove(link string) error {
 	switch {
@@ -165,6 +193,7 @@ type NameService struct {
 	link    string
 	domains []string
 	applied bool
+	remote  bool // pointed at an exit (StartRemote): nothing is served here
 	state   NamesState
 }
 
@@ -209,7 +238,7 @@ func (n *NameService) Sink() meshnode.NamesSink {
 			return
 		}
 		n.domains = domains
-		if n.applied {
+		if n.applied && !n.remote {
 			n.state = n.os.apply(n.link, MeshResolverAddr, domains)
 		}
 	}
@@ -227,7 +256,7 @@ func (n *NameService) Start(link string) error {
 		n.state = NamesState{Status: NamesNotSetUp, Reason: reason}
 		return nil
 	}
-	if err := n.os.run("", "ip", "addr", "add", MeshResolverAddr+"/32", "dev", link); err != nil {
+	if err := n.os.run("", "ip", "addr", "add", MeshResolverAddr+"/32", "dev", link); err != nil && !strings.Contains(err.Error(), "File exists") {
 		return notSetUp(err.Error())
 	}
 	conn, err := n.listen(net.JoinHostPort(MeshResolverAddr, "53"))
@@ -253,21 +282,39 @@ func (n *NameService) Start(link string) error {
 	return nil
 }
 
+// StartRemote is Start for a full-tunnel exit: nothing is served here, the system is pointed at the mesh
+// resolver address through the tunnel, and the exit answers. A failure is reported in State.
+func (n *NameService) StartRemote(link string) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.conn != nil || n.applied {
+		return nil
+	}
+	st := n.os.applyFull(link, MeshResolverAddr)
+	n.state = st
+	if st.Status == NamesOK {
+		n.link, n.applied, n.remote = link, true, true
+	}
+	return nil
+}
+
 // Stop takes the settings of the system back and closes the resolver. It can be called any number of times.
 func (n *NameService) Stop() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.conn == nil {
+	if n.conn == nil && !n.applied {
 		return
 	}
 	if n.applied {
 		_ = n.os.remove(n.link)
 	}
-	_ = n.conn.Close()
+	if n.conn != nil {
+		_ = n.conn.Close()
+	}
 	if n.tcp != nil {
 		_ = n.tcp.Close()
 	}
-	n.conn, n.tcp, n.applied = nil, nil, false
+	n.conn, n.tcp, n.applied, n.remote = nil, nil, false, false
 	n.state = NamesState{Status: NamesOff}
 }
 

@@ -81,6 +81,32 @@ func (c *Core) tunnelNames() *NamesState {
 	return &st
 }
 
+// ExitSwitcher is what a Tunnel offers to change the exit without coming down.
+type ExitSwitcher interface {
+	SetExit(ctx context.Context, nodeID string, allowLAN bool) error
+}
+
+// ExitReporter is what a Tunnel offers to say whether the exit is in the netmap.
+type ExitReporter interface{ ExitStatus() string }
+
+func (c *Core) tunnelExitStatus() string {
+	if r, ok := c.cfg.Tunnel.(ExitReporter); ok {
+		return r.ExitStatus()
+	}
+	return ""
+}
+
+// refreshTunnelFacts brings what the tunnel reports into the state; the tunnel calls it when it changes.
+func (c *Core) refreshTunnelFacts() {
+	c.hub.Update(func(s *State) {
+		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
+		s.Names = c.tunnelNames()
+		s.KillSwitchMode = c.tunnelKillMode()
+		s.ExitStatus = c.tunnelExitStatus()
+		s.ExitStatus = c.tunnelExitStatus()
+	})
+}
+
 func (c *Core) tunnelKillMode() KillSwitchMode {
 	if k, ok := c.cfg.Tunnel.(KillSwitchControl); ok {
 		return k.KillSwitchMode()
@@ -169,6 +195,9 @@ func New(cfg Config) (*Core, error) {
 		}
 	}
 	c.hub = NewHub(initial)
+	if n, ok := cfg.Tunnel.(interface{ OnChange(func()) }); ok {
+		n.OnChange(c.refreshTunnelFacts)
+	}
 	return c, nil
 }
 
@@ -495,6 +524,7 @@ func (c *Core) Connect(ctx context.Context) error {
 			s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 			s.Names = c.tunnelNames()
 			s.KillSwitchMode = c.tunnelKillMode()
+			s.ExitStatus = c.tunnelExitStatus()
 		})
 		return err
 	}
@@ -505,6 +535,7 @@ func (c *Core) Connect(ctx context.Context) error {
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()
+		s.ExitStatus = c.tunnelExitStatus()
 	})
 	return nil
 }
@@ -522,6 +553,7 @@ func (c *Core) Disconnect(ctx context.Context) error {
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()
+		s.ExitStatus = c.tunnelExitStatus()
 		if s.NodeID != "" && (s.Phase == PhaseConnected || s.Phase == PhaseConnecting || s.Phase == PhaseFailed) {
 			s.Phase = PhaseDisconnected
 		}
@@ -613,6 +645,7 @@ func (c *Core) forget(msg string) error {
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()
+		s.ExitStatus = c.tunnelExitStatus()
 	})
 	return failed
 }
