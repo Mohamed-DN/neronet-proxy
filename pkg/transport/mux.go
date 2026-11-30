@@ -503,6 +503,13 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 	return func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		n, err := fn(packets, sizes, eps)
 		if err != nil {
+			if isPeerGone(err) {
+				// Windows reports an ICMP "port unreachable" (an earlier send to a peer whose socket
+				// had just closed) as an error of the next read on this socket. It says nothing of
+				// the socket: wireguard-go ends a receive loop on any error it does not know, and
+				// a node that stopped receiving here stays deaf until it restarts.
+				return 0, nil
+			}
 			return n, err
 		}
 
