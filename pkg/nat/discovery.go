@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"sync"
 	"time"
@@ -126,7 +127,7 @@ func (d *LANDiscoveryManager) BroadcastBeacon(conn *net.UDPConn) error {
 	}
 
 	if conn == nil {
-		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+		c, err := sockmark.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 		if err != nil {
 			return err
 		}

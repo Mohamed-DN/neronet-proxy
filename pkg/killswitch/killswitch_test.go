@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-func uid(n uint32) *uint32 { return &n }
+func mk(n uint32) *uint32 { return &n }
 
 func TestRulesetDropsEverythingExceptWhatIsListed(t *testing.T) {
 	got, err := Ruleset(Plan{
-		Table: "neronet-app", Iface: "nero0", ServiceUID: uid(0), DHCP: true,
+		Table: "neronet-app", Iface: "nero0", Mark: mk(0x4e45), DHCP: true,
 		UDP: []netip.AddrPort{netip.MustParseAddrPort("192.0.2.9:51820")},
 		TCP: []netip.AddrPort{netip.MustParseAddrPort("[2001:db8::7]:443")},
 	})
@@ -23,7 +23,9 @@ func TestRulesetDropsEverythingExceptWhatIsListed(t *testing.T) {
 		"type filter hook output priority filter; policy drop;",
 		`oifname "lo" accept`,
 		`oifname "nero0" accept`,
-		"meta skuid 0 accept",
+		"meta mark 0x4e45 accept",
+		"meta l4proto tcp reject with tcp reset",
+		"reject with icmpx type admin-prohibited",
 		"udp sport 68 udp dport 67 accept",
 		"udp sport 546 udp dport 547 accept",
 		"ip daddr 192.0.2.9 udp dport 51820 accept",
@@ -47,7 +49,7 @@ func TestRulesetOpensTheLocalNetworkOnlyWhenAsked(t *testing.T) {
 			t.Errorf("AllowLAN lacks %s:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "skuid") || strings.Contains(got, "sport 68") {
+	if strings.Contains(got, "meta mark") || strings.Contains(got, "sport 68") {
 		t.Errorf("an exception nobody asked for:\n%s", got)
 	}
 }

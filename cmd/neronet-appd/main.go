@@ -41,6 +41,10 @@ func main() {
 	socks := config.BindStringFlag(flag.CommandLine, "socks", "NERONET_APP_SOCKS", "127.0.0.1:1080", "Loopback SOCKS5 that carries a program's traffic into the mesh (netstack); empty starts none")
 	flag.Parse()
 
+	if *dataplane == "tun" {
+		// Before any socket is opened: the kill switch tells the service's traffic by this mark.
+		clientcore.MarkServiceSockets()
+	}
 	if *controlURL == "" {
 		log.Fatal("neronet-appd: -control-url is required")
 	}

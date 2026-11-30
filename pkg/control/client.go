@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"io"
 	"log"
 	"net/http"
@@ -124,7 +125,8 @@ func NewClient(serverURL string) *Client {
 	return &Client{
 		serverURL: serverURL,
 		httpClient: &http.Client{
-			Timeout: 10 * time.Second,
+			Timeout:   10 * time.Second,
+			Transport: markedTransport(http.DefaultTransport.(*http.Transport).Clone()),
 		},
 	}
 }
@@ -159,7 +161,7 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 		return nil, errors.New("the control plane CA file holds no PEM certificate")
 	}
 
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := markedTransport(http.DefaultTransport.(*http.Transport).Clone())
 	transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 
 	c := NewClient(serverURL)
@@ -676,4 +678,14 @@ func (c *Client) SyncRoutes(ctx context.Context, nodeID string, currentEpoch uin
 	}
 
 	return syncResp.Routes, syncResp.NewRouteEpoch, nil
+}
+
+// markedTransport makes the sockets of t carry the service's packet mark (see pkg/sockmark), so that the
+// kill switch lets the control plane through.
+func markedTransport(t *http.Transport) *http.Transport {
+	d := sockmark.Dialer()
+	d.Timeout = 30 * time.Second
+	d.KeepAlive = 30 * time.Second
+	t.DialContext = d.DialContext
+	return t
 }

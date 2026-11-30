@@ -1,13 +1,16 @@
 package clientcore
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	"github.com/sovereign/proxy/v4/pkg/killswitch"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 )
 
 // KillSwitchMode is what the person chose about the kill switch.
@@ -51,12 +54,11 @@ type switcher interface {
 
 // ksController decides, from the person's mode and what the tunnel is doing, whether the ruleset is in
 // place, and puts it there or takes it away. The exceptions are documented in the plan it builds:
-// loopback, the tunnel interface, the service's own user (the transport to the peers and the control
+// loopback, the tunnel interface, the service's marked packets (the transport to the peers and the control
 // plane), DHCP, and the local network only when the person allows it.
 type ksController struct {
-	sw         switcher
-	file       string
-	serviceUID uint32
+	sw   switcher
+	file string
 
 	mu         sync.Mutex
 	mode       KillSwitchMode
@@ -65,8 +67,8 @@ type ksController struct {
 	allowLAN   bool
 }
 
-func newKSController(sw switcher, stateDir string, serviceUID uint32) *ksController {
-	k := &ksController{sw: sw, file: filepath.Join(stateDir, "killswitch-mode"), serviceUID: serviceUID, mode: KillSwitchModeAuto}
+func newKSController(sw switcher, stateDir string) *ksController {
+	k := &ksController{sw: sw, file: filepath.Join(stateDir, "killswitch-mode"), mode: KillSwitchModeAuto}
 	if b, err := os.ReadFile(k.file); err == nil {
 		if m := KillSwitchMode(strings.TrimSpace(string(b))); validKillSwitchMode(m) {
 			k.mode = m
@@ -142,9 +144,9 @@ func (k *ksController) evaluate() error {
 	if !k.want() {
 		return k.sw.Disarm(killSwitchTable)
 	}
-	uid := k.serviceUID
+	mark := sockmark.ServiceMark
 	return k.sw.Arm(killswitch.Plan{
-		Table: killSwitchTable, Iface: tunInterface, ServiceUID: &uid, DHCP: true, AllowLAN: k.allowLAN,
+		Table: killSwitchTable, Iface: tunInterface, Mark: &mark, DHCP: true, AllowLAN: k.allowLAN,
 	})
 }
 
@@ -159,4 +161,17 @@ func (k *ksController) State() KillSwitchState {
 		return KillSwitchArmed
 	}
 	return KillSwitchBlocking
+}
+
+// MarkServiceSockets makes every socket this process opens from now on carry sockmark.ServiceMark, its own
+// name lookups included, so that the kill switch can tell the service's traffic from everybody else's. The
+// service calls it once, first, in the whole-computer mode.
+func MarkServiceSockets() {
+	sockmark.Set(sockmark.ServiceMark)
+	net.DefaultResolver = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return sockmark.Dialer().DialContext(ctx, network, address)
+		},
+	}
 }

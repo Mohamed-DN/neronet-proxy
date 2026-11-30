@@ -3,10 +3,12 @@ package clientcore
 import (
 	"context"
 	"errors"
+	"net"
 	"testing"
 
 	"github.com/sovereign/proxy/v4/pkg/killswitch"
 	"github.com/sovereign/proxy/v4/pkg/meshnode"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 )
 
 type fakeSwitch struct {
@@ -45,7 +47,7 @@ func TestKillSwitchIsArmedWhenTheModeAndTheTunnelSaySo(t *testing.T) {
 		{KillSwitchModeOff, true, true, false, "off is off, whatever the exit"},
 	} {
 		sw := &fakeSwitch{}
-		k := newKSController(sw, t.TempDir(), 0)
+		k := newKSController(sw, t.TempDir())
 		if err := k.SetMode(c.mode); err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +62,7 @@ func TestKillSwitchIsArmedWhenTheModeAndTheTunnelSaySo(t *testing.T) {
 
 func TestKillSwitchStateSaysBlockingWhenArmedWithoutATunnel(t *testing.T) {
 	sw := &fakeSwitch{}
-	k := newKSController(sw, t.TempDir(), 0)
+	k := newKSController(sw, t.TempDir())
 	if k.State() != KillSwitchOff {
 		t.Errorf("%s", k.State())
 	}
@@ -79,12 +81,12 @@ func TestKillSwitchStateSaysBlockingWhenArmedWithoutATunnel(t *testing.T) {
 func TestKillSwitchModeSurvivesARestartAndLockdownIsRestoredAtStart(t *testing.T) {
 	dir := t.TempDir()
 	sw := &fakeSwitch{}
-	k := newKSController(sw, dir, 0)
+	k := newKSController(sw, dir)
 	if err := k.SetMode(KillSwitchModeLockdown); err != nil {
 		t.Fatal(err)
 	}
 	sw2 := &fakeSwitch{}
-	k2 := newKSController(sw2, dir, 0)
+	k2 := newKSController(sw2, dir)
 	if k2.Mode() != KillSwitchModeLockdown {
 		t.Fatalf("mode %q", k2.Mode())
 	}
@@ -95,14 +97,14 @@ func TestKillSwitchModeSurvivesARestartAndLockdownIsRestoredAtStart(t *testing.T
 	// removed at the next start, so the machine is not left cut off by a service that is not there.
 	_ = k2.SetMode(KillSwitchModeOn)
 	sw3 := &fakeSwitch{armed: true}
-	k3 := newKSController(sw3, dir, 0)
+	k3 := newKSController(sw3, dir)
 	if err := k3.Restore(); err != nil || sw3.armed {
 		t.Errorf("a stale table of mode on was kept: %v armed=%v", err, sw3.armed)
 	}
 }
 
 func TestKillSwitchRefusesAModeItDoesNotKnow(t *testing.T) {
-	k := newKSController(&fakeSwitch{}, t.TempDir(), 0)
+	k := newKSController(&fakeSwitch{}, t.TempDir())
 	if err := k.SetMode("sometimes"); err == nil {
 		t.Error("accepted")
 	}
@@ -111,12 +113,12 @@ func TestKillSwitchRefusesAModeItDoesNotKnow(t *testing.T) {
 	}
 }
 
-func TestKillSwitchPlanExemptsTheServiceAndNamesTheTunnelInterface(t *testing.T) {
+func TestKillSwitchPlanExemptsTheServicesMarkAndNamesTheTunnelInterface(t *testing.T) {
 	sw := &fakeSwitch{}
-	k := newKSController(sw, t.TempDir(), 4242)
+	k := newKSController(sw, t.TempDir())
 	_ = k.SetMode(KillSwitchModeLockdown)
 	p := sw.plans[len(sw.plans)-1]
-	if p.Iface != tunInterface || p.ServiceUID == nil || *p.ServiceUID != 4242 || !p.DHCP || p.AllowLAN || p.Table != killSwitchTable {
+	if p.Iface != tunInterface || p.Mark == nil || *p.Mark != sockmark.ServiceMark || !p.DHCP || p.AllowLAN || p.Table != killSwitchTable {
 		t.Errorf("%+v", p)
 	}
 	k.SetAllowLAN(true)
@@ -130,7 +132,7 @@ func TestMeshTunnelArmsTheKillSwitchOnUpAndAFailureStopsTheNode(t *testing.T) {
 	node.ready.Store(true)
 	sw := &fakeSwitch{}
 	tun := tunTunnel(t, &recordedRunner{}, func(context.Context, meshnode.Options) (nodeHandle, error) { return node, nil })
-	tun.ks = newKSController(sw, t.TempDir(), 0)
+	tun.ks = newKSController(sw, t.TempDir())
 	_ = tun.ks.SetMode(KillSwitchModeOn)
 	if err := tun.Up(context.Background(), UpRequest{Method: MethodWireGuard, Key: testKey()}); err != nil {
 		t.Fatal(err)
@@ -146,7 +148,7 @@ func TestMeshTunnelArmsTheKillSwitchOnUpAndAFailureStopsTheNode(t *testing.T) {
 	node2 := &fakeNode{}
 	node2.ready.Store(true)
 	tun2 := tunTunnel(t, &recordedRunner{}, func(context.Context, meshnode.Options) (nodeHandle, error) { return node2, nil })
-	tun2.ks = newKSController(bad, t.TempDir(), 0)
+	tun2.ks = newKSController(bad, t.TempDir())
 	tun2.ks.mode = KillSwitchModeOn
 	if err := tun2.Up(context.Background(), UpRequest{Method: MethodWireGuard, Key: testKey()}); err == nil {
 		t.Fatal("the tunnel came up although the kill switch the person asked for could not be armed")
@@ -161,7 +163,7 @@ func TestMeshTunnelLockdownHoldsAfterDown(t *testing.T) {
 	node.ready.Store(true)
 	sw := &fakeSwitch{}
 	tun := tunTunnel(t, &recordedRunner{}, func(context.Context, meshnode.Options) (nodeHandle, error) { return node, nil })
-	tun.ks = newKSController(sw, t.TempDir(), 0)
+	tun.ks = newKSController(sw, t.TempDir())
 	_ = tun.ks.SetMode(KillSwitchModeLockdown)
 	_ = tun.Up(context.Background(), UpRequest{Method: MethodWireGuard, Key: testKey()})
 	_ = tun.Down(context.Background())
@@ -202,3 +204,15 @@ func (k *ksTunnel) SetKillSwitchMode(m KillSwitchMode) error {
 	return nil
 }
 func (k *ksTunnel) KillSwitchMode() KillSwitchMode { return KillSwitchMode(k.mode) }
+
+func TestMarkServiceSocketsMarksTheProcessAndItsNameLookups(t *testing.T) {
+	old := net.DefaultResolver
+	defer func() { net.DefaultResolver = old; sockmark.Set(0) }()
+	MarkServiceSockets()
+	if sockmark.Get() != sockmark.ServiceMark {
+		t.Errorf("mark %#x", sockmark.Get())
+	}
+	if net.DefaultResolver == old || net.DefaultResolver.Dial == nil || !net.DefaultResolver.PreferGo {
+		t.Error("name lookups of the service are not marked")
+	}
+}

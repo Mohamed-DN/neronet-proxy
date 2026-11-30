@@ -297,14 +297,27 @@ if [ "$TUN" -eq 1 ]; then
   leak_probe() { $ENGINE exec --user 10001 "$APP" getent hosts example.org > /dev/null 2>&1; }
   canary_seen() { $ENGINE logs "$CANARY" 2>&1 | grep -c 'Q example.org' || true; }
   leak_probe && pass "with the kill switch off the probe leaves the machine (so the probe is a real one)" || fail "the probe did not work with the kill switch off"
+  # Another root process, which the service's mark does not cover, is a probe too.
+  root_probe() { $ENGINE exec --user 0 "$APP" getent hosts example.org > /dev/null 2>&1; }
+  root_probe && pass "(a root process leaves the machine while the switch is off)" || fail "the root probe did not work with the kill switch off"
   SEEN=$(canary_seen)
+  # A connection that is already open when the switch is armed: its next packet is refused, which ends it,
+  # instead of letting it go on leaking or hang.
+  FE=$(sh_in 'getent hosts frontend' | cut -d' ' -f1)
+  ( $ENGINE exec --user 10001 "$APP" timeout 45 bash -c "exec 3<>/dev/tcp/$FE/8443; sleep 4; printf x >&3; sleep 35" > /dev/null 2>&1 & )
+  sleep 1
+  OPEN_BEFORE=$(sh_in "ss -tne state established dst $FE:8443 | grep -c uid:10001" || true)
   ctl killswitch on > "$WORK/ks.json" 2>&1 || fail "killswitch on: $(cat "$WORK/ks.json")"
   [ "$(ctl state | field kill_switch)" = armed ] && pass "the app reports the kill switch armed" || fail "state: $(ctl state)"
   if leak_probe; then fail "a packet left the machine with the kill switch armed"; else pass "armed: the probe cannot leave"; fi
+  if root_probe; then fail "another root process left the machine with the kill switch armed"; else pass "armed: another root process cannot leave either"; fi
   [ "$(canary_seen)" = "$SEEN" ] && pass "and the other resolver saw nothing" || fail "the other resolver received a query while armed"
+  sleep 6
+  OPEN_AFTER=$(sh_in "ss -tne state established dst $FE:8443 | grep -c uid:10001" || true)
+  if [ "${OPEN_BEFORE:-0}" -ge 1 ] && [ "${OPEN_AFTER:-1}" = 0 ]; then pass "a connection open before arming was cut by the first packet it sent"; else fail "an open connection survived arming: before=$OPEN_BEFORE after=$OPEN_AFTER"; fi
   reach "$PEER" ks && pass "the tunnel still carries traffic while armed: $(cat "$WORK/echo.out")" || fail "the tunnel stopped working: $(cat "$WORK/echo.out")"
   sh_in 'nft list table inet neronet-app' > "$WORK/nft.txt" 2>&1
-  for want in 'oifname "lo" accept' 'oifname "nero0" accept' 'meta skuid 0 accept' 'udp sport 68 udp dport 67 accept'; do
+  for want in 'oifname "lo" accept' 'oifname "nero0" accept' 'meta mark 0x0*4e45 accept' 'udp sport 68 udp dport 67 accept'; do
     grep -q "$want" "$WORK/nft.txt" && pass "exception present: $want" || fail "the ruleset lacks: $want"
   done
   grep -q '192.168.0.0/16' "$WORK/nft.txt" && fail "the local network is open although nobody asked" || pass "the local network is closed unless allowed"

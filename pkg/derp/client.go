@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net/http"
 	"sync"
 	"time"
@@ -37,6 +38,7 @@ func NewClient(serverURL string, pubKey [PubKeySize]byte, handler PacketHandler,
 		dialer: &websocket.Dialer{
 			TLSClientConfig:  tlsCfg,
 			HandshakeTimeout: 10 * time.Second,
+			NetDialContext:   sockmark.Dialer().DialContext,
 		},
 	}
 }

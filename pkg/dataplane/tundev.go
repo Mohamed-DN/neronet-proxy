@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"net/netip"
 	"os"
@@ -112,7 +113,7 @@ func (b *tunBackend) ping(ctx context.Context, dst netip.Addr) (time.Duration, e
 }
 
 func (b *tunBackend) wake(dst netip.AddrPort, payload []byte) error {
-	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(dst))
+	c, err := sockmark.DialUDP("udp", nil, net.UDPAddrFromAddrPort(dst))
 	if err != nil {
 		return err
 	}
