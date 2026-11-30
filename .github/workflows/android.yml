@@ -65,9 +65,16 @@ jobs:
           APK=clients/android/app/build/outputs/apk/release/app-release.apk
           SIGNER=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)
           "$SIGNER" verify --print-certs "$APK" > certs.txt
-          got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
+          # The label differs between apksigner versions (build-tools 37 did not match the older
+          # "Signer #1 certificate SHA-256 digest:" form), so take every SHA-256 certificate digest
+          # it prints and require exactly one, ours.
+          got=$(grep -iE 'certificate SHA-256 digest' certs.txt | awk '{print $NF}' | tr 'A-F' 'a-f' | sort -u)
           want=$(printf '%s' "$CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')
-          [ "$got" = "$want" ] || { echo "signed by $got, expected $want"; exit 1; }
+          if [ "$got" != "$want" ]; then
+            echo "signed by '${got:-nothing found}', expected $want; apksigner said:"
+            grep -iE 'signer|certificate|verif' certs.txt || cat certs.txt
+            exit 1
+          fi
           mkdir -p out && cp "$APK" out/neronet-android.apk && (cd out && sha256sum neronet-android.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
