@@ -624,3 +624,4 @@ try {
   }
 }
 if ($script:failed) { exit 1 }
+exit 0

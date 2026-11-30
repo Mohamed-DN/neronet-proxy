@@ -150,3 +150,4 @@ try {
   Get-ChildItem $LogDir -Filter 'msi-*.log' | ForEach-Object { Write-Host "log kept: $($_.Name) ($($_.Length) bytes)" }
 }
 if ($script:failed) { exit 1 }
+exit 0
