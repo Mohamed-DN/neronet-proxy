@@ -310,6 +310,9 @@ func (n *NameService) Stop() {
 	}
 	if n.conn != nil {
 		_ = n.conn.Close()
+		// The address Start gave the interface goes with the resolver: left on it, it is a local address, and
+		// a system pointed at an exit's resolver on the same address would ask nobody (found end to end).
+		_ = n.os.run("", "ip", "addr", "del", MeshResolverAddr+"/32", "dev", n.link)
 	}
 	if n.tcp != nil {
 		_ = n.tcp.Close()

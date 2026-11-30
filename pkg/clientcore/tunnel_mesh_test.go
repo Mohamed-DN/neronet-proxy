@@ -202,7 +202,9 @@ func TestMeshTunnelInTUNModeResolvesMeshNamesForTheWholeComputerAndTakesThemBack
 	if err := tun.Down(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if last := r.calls[len(r.calls)-1]; last != "resolvectl revert nero0" {
+	// The resolver is given back first, then the address the service gave the interface is taken off it.
+	n := len(r.calls)
+	if n < 2 || r.calls[n-2] != "resolvectl revert nero0" || r.calls[n-1] != "ip addr del 100.100.100.100/32 dev nero0" {
 		t.Errorf("the system was not given its resolver back: %q", r.calls)
 	}
 	if st := tun.Names(); st.Status != NamesOff {

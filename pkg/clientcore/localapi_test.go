@@ -216,3 +216,27 @@ func TestServeShutsDownPromptlyEvenWithIdleConnections(t *testing.T) {
 	close(tr.conns)
 	_ = a.Close()
 }
+
+// An exit the console offers is named by its node id or by the name its operator gave it; the end-to-end
+// scenario found that "Go-Node-1a2b3c4d" and "pk_..." were refused as a bad argument before the console
+// was even asked. Odd characters are still refused at the door.
+func TestAPIAcceptsTheNamesAndIdsOfExitsTheConsoleOffers(t *testing.T) {
+	tr := &memTransport{conns: make(chan net.Conn, 8)}
+	connect := startServer(t, apiCore(t), tr)
+	for _, name := range []string{"Go-Node-1a2b3c4d", "pk_0123456789abcdef", "Home exit", "milano"} {
+		cl := connect()
+		r, err := cl.Do("exit.set", map[string]string{"name": name})
+		cl.Close()
+		if err != nil || (r != nil && r.Code == "bad_args") {
+			t.Errorf("%q was refused at the door: %+v %v", name, r, err)
+		}
+	}
+	for _, name := range []string{"../etc", " leading", "a/b", "semi;colon", strings.Repeat("a", 65)} {
+		cl := connect()
+		r, _ := cl.Do("exit.set", map[string]string{"name": name})
+		cl.Close()
+		if r == nil || r.OK || r.Code != "bad_args" {
+			t.Errorf("%q was not refused as a bad argument: %+v", name, r)
+		}
+	}
+}

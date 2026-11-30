@@ -305,8 +305,8 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 		if err := strictArgs(req.Args, &a); err != nil {
 			return fail("bad_args", err)
 		}
-		if a.Name != "" && !exitName.MatchString(a.Name) {
-			return fail("bad_args", errors.New("an exit name is lower-case letters, digits and hyphens"))
+		if a.Name != "" && !exitRef.MatchString(a.Name) {
+			return fail("bad_args", errors.New("an exit is named by its node id or its name: letters, digits, space, dot, hyphen and underscore"))
 		}
 		if err := s.core.ChooseExit(cctx, a.Name); err != nil {
 			return fail("exit_failed", err)

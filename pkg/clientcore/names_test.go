@@ -215,7 +215,9 @@ func TestNameServiceStartGivesTheLinkItsAddressAndStopTakesEverythingAway(t *tes
 	r.calls = nil
 	ns.Stop()
 	ns.Stop()
-	if len(r.calls) != 1 || r.calls[0] != "resolvectl revert nero0" {
+	// The system's settings first, then the address Start gave the link: left there it would be a local address,
+	// and the name of an exit's resolver on the same address would lead nowhere.
+	if len(r.calls) != 2 || r.calls[0] != "resolvectl revert nero0" || r.calls[1] != "ip addr del 100.100.100.100/32 dev nero0" {
 		t.Errorf("stop: %q", r.calls)
 	}
 	if st := ns.State(); st.Status != NamesOff {

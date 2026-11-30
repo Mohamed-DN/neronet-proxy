@@ -103,7 +103,6 @@ func (c *Core) refreshTunnelFacts() {
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()
 		s.ExitStatus = c.tunnelExitStatus()
-		s.ExitStatus = c.tunnelExitStatus()
 	})
 }
 
@@ -157,6 +156,10 @@ type Core struct {
 }
 
 var exitName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// exitRef is how the person names an exit the console offers: its node id, or the name its operator gave it
+// ("Go-Node-1a2b3c4d", "Home exit"). The console list is what decides; this only keeps odd characters out.
+var exitRef = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9 ._-]{0,63}$`)
 
 // New loads or creates the installation keys and restores a previous sign-in.
 func New(cfg Config) (*Core, error) {
