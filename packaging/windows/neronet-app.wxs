@@ -60,11 +60,11 @@
     <SetProperty Id="CONTROLURL" Value="[PREV_CONTROLURL]" After="AppSearch" Sequence="both" Condition="NOT CONTROLURL AND PREV_CONTROLURL" />
     <SetProperty Id="DEVICENAME" Value="[PREV_DEVICENAME]" After="AppSearch" Sequence="both" Condition="NOT DEVICENAME AND PREV_DEVICENAME" />
     <SetProperty Id="OWNERSID" Value="[PREV_OWNERSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID AND PREV_OWNERSID" />
-    <SetProperty Id="OWNERSID" Value="[UserSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID AND UserSID" />
+    <SetProperty Id="OWNERFALLBACK" Value="[UserSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID AND NOT PREV_OWNERSID AND UserSID" />
     <SetProperty Id="NAMEARG" Value="-name &quot;[DEVICENAME]&quot;" After="AppSearch" Sequence="both" Condition="DEVICENAME" />
 
     <Launch Condition="Installed OR CONTROLURL" Message="NeroNet needs the address of its console: msiexec /i NeroNet.msi CONTROLURL=https://console.example.com" />
-    <Launch Condition="Installed OR OWNERSID" Message="NeroNet could not tell which user the installation is for: pass OWNERSID=&lt;the user's SID&gt;" />
+    <Launch Condition="Installed OR OWNERSID OR OWNERFALLBACK" Message="NeroNet could not tell which user the installation is for: pass OWNERSID=&lt;the user's SID&gt;" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="NeroNet" />
@@ -84,7 +84,7 @@
       <!-- What an upgrade needs to register the service as before. -->
       <Component Id="Settings" Directory="INSTALLFOLDER" Guid="*">
         <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="ControlUrl" Type="string" Value="[CONTROLURL]" KeyPath="yes" />
-        <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="OwnerSid" Type="string" Value="[OWNERSID]" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="OwnerSid" Type="string" Value="[OWNERSID][OWNERFALLBACK]" />
         <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="Version" Type="string" Value="[ProductVersion]" />
       </Component>
       <Component Id="SettingsDeviceName" Directory="INSTALLFOLDER" Guid="*" Condition="DEVICENAME">
@@ -95,7 +95,7 @@
     <!-- The program's own commands, run as SYSTEM after the files are in place (install) or before they go
          (uninstall). Deferred, not impersonated, and a failure fails the installation. -->
     <CustomAction Id="InstallService" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
-                  ExeCommand="install -control-url &quot;[CONTROLURL]&quot; -owner-sid [OWNERSID] [NAMEARG]" />
+                  ExeCommand="install -control-url &quot;[CONTROLURL]&quot; -owner-sid [OWNERSID][OWNERFALLBACK] [NAMEARG]" />
     <CustomAction Id="StartService" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
                   ExeCommand="start" />
     <!-- If the installation fails after the service was made, take it back (the filters stay: an older version
