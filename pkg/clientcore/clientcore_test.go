@@ -138,6 +138,7 @@ type fakeTunnel struct {
 	tried     []Method
 	up        bool
 	exitSeen  string
+	lastReq   UpRequest
 	killState KillSwitchState
 }
 
@@ -146,6 +147,7 @@ func (t *fakeTunnel) Up(ctx context.Context, r UpRequest) error {
 	defer t.mu.Unlock()
 	t.tried = append(t.tried, r.Method)
 	t.exitSeen = r.Exit
+	t.lastReq = r
 	if err := t.failures[r.Method]; err != nil {
 		return err
 	}
@@ -179,7 +181,7 @@ func controlPlanePub() string { return hex.EncodeToString(testKey().PublicKey[:]
 
 func instantSleep(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 
-func newCore(t *testing.T, c *fakeConsole, e Enroller, tun Tunnel) (*Core, *memStore) {
+func newCore(t *testing.T, c Console, e Enroller, tun Tunnel) (*Core, *memStore) {
 	t.Helper()
 	st := newMemStore()
 	core, err := New(Config{Platform: "linux", DeviceName: "Test box", Console: c, Enroller: e, Tunnel: tun, Store: st, Sleep: instantSleep, PerAttempt: time.Second})

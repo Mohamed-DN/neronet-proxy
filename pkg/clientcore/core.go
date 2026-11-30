@@ -52,9 +52,13 @@ type Enroller interface {
 // UpRequest is everything a tunnel needs to come up.
 type UpRequest struct {
 	Method Method
-	Exit   string
-	Key    *crypto.Keypair
-	NodeID string
+	// Exit is the name of the exit the person chose, ExitNodeID its node. Both empty: no exit.
+	Exit       string
+	ExitNodeID string
+	// AllowLAN lets this device reach its own local network while everything goes through the exit.
+	AllowLAN bool
+	Key      *crypto.Keypair
+	NodeID   string
 }
 
 // Tunnel starts and stops the data plane. Up must return once ctx ends.
@@ -159,6 +163,9 @@ func New(cfg Config) (*Core, error) {
 			initial.NodeID = e.NodeID
 			initial.Overlay = e.OverlayIPv4
 			initial.Account = e.Account
+			if x, ok := loadExit(cfg.Store); ok {
+				initial.Exit, initial.ExitNodeID, initial.AllowLAN = x.Name, x.NodeID, x.AllowLAN
+			}
 		}
 	}
 	c.hub = NewHub(initial)
@@ -261,7 +268,7 @@ func (c *Core) SignIn(ctx context.Context) error {
 		return fmt.Errorf("cannot sign in while %s", ph)
 	}
 	key, _ := c.keys()
-	dc, err := c.cfg.Console.Start(ctx, StartRequest{Platform: c.cfg.Platform, DeviceName: c.cfg.DeviceName, PublicKeyHex: c.PublicKeyHex(), SigningKeyHex: c.SigningKeyHex()}, key)
+	dc, err := c.cfg.Console.Start(ctx, StartRequest{Platform: c.cfg.Platform, DeviceName: c.cfg.DeviceName, PublicKeyHex: c.PublicKeyHex(), SigningKeyHex: c.SigningKeyHex(), Scopes: []string{"app:self", "devices:read", "exit:select"}}, key)
 	if err != nil {
 		c.fail("could not reach the console to sign in")
 		return err
@@ -464,9 +471,11 @@ func (c *Core) Connect(ctx context.Context) error {
 		return fmt.Errorf("cannot connect while %s", st.Phase)
 	}
 	key, _ := c.keys()
+	c.syncExit(ctx)
+	st = c.hub.Get()
 	c.hub.Update(func(s *State) { s.Phase = PhaseConnecting; s.Message = ""; s.Skipped = nil; s.Failed = nil })
 	res, err := Walk(ctx, st.Order, c.cfg.Tunnel.Available, func(actx context.Context, m Method) error {
-		return c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, Key: key, NodeID: st.NodeID})
+		return c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, ExitNodeID: st.ExitNodeID, AllowLAN: st.AllowLAN, Key: key, NodeID: st.NodeID})
 	}, c.cfg.PerAttempt)
 	if errors.Is(err, ErrRevoked) {
 		_ = c.forget("This device was removed from your account. Install the app again to sign in.")
@@ -591,7 +600,7 @@ func (c *Core) rotateKeys() error {
 
 func (c *Core) forget(msg string) error {
 	var failed error
-	for _, alias := range []string{aliasToken, aliasEnrolment} {
+	for _, alias := range []string{aliasToken, aliasEnrolment, aliasExit} {
 		if err := c.cfg.Store.DeleteKey(alias); err != nil && !errors.Is(err, keystore.ErrKeyNotFound) && failed == nil {
 			failed = fmt.Errorf("clientcore: could not remove %s: %w", alias, err)
 		}
@@ -600,6 +609,7 @@ func (c *Core) forget(msg string) error {
 		s.Phase = PhaseSignedOut
 		s.Message = msg
 		s.NodeID, s.Overlay, s.Method, s.UserCode, s.VerifyPath, s.Account = "", "", "", "", "", ""
+		s.Exit, s.ExitNodeID, s.AllowLAN = "", "", false
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()

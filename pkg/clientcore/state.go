@@ -35,6 +35,8 @@ type State struct {
 	VerifyPath     string            `json:"verification_uri_complete,omitempty"`
 	Method         Method            `json:"method,omitempty"`
 	Exit           string            `json:"exit,omitempty"`
+	ExitNodeID     string            `json:"exit_node_id,omitempty"`
+	AllowLAN       bool              `json:"allow_lan,omitempty"`
 	NodeID         string            `json:"node_id,omitempty"`
 	Account        string            `json:"account,omitempty"`
 	Overlay        string            `json:"overlay_address,omitempty"`

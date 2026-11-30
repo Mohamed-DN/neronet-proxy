@@ -34,12 +34,13 @@ type Request struct {
 
 // Response is the answer to one command.
 type Response struct {
-	V     int    `json:"v"`
-	ID    string `json:"id,omitempty"`
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
-	Code  string `json:"code,omitempty"`
-	State *State `json:"state,omitempty"`
+	V     int       `json:"v"`
+	ID    string    `json:"id,omitempty"`
+	OK    bool      `json:"ok"`
+	Error string    `json:"error,omitempty"`
+	Code  string    `json:"code,omitempty"`
+	State *State    `json:"state,omitempty"`
+	Exits *ExitList `json:"exits,omitempty"`
 }
 
 // Peer is who is on the other end of a connection, as the transport established it.
@@ -304,8 +305,32 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 		if err := strictArgs(req.Args, &a); err != nil {
 			return fail("bad_args", err)
 		}
-		if err := s.core.SetExit(a.Name); err != nil {
+		if a.Name != "" && !exitName.MatchString(a.Name) {
+			return fail("bad_args", errors.New("an exit name is lower-case letters, digits and hyphens"))
+		}
+		if err := s.core.ChooseExit(cctx, a.Name); err != nil {
+			return fail("exit_failed", err)
+		}
+		return ok()
+	case "exit.list":
+		if err := noArgs(req.Args); err != nil {
 			return fail("bad_args", err)
+		}
+		l, err := s.core.ListExits(cctx)
+		if err != nil {
+			return fail("exit_failed", err)
+		}
+		st := s.core.State()
+		return Response{V: APIVersion, ID: req.ID, OK: true, State: &st, Exits: l}
+	case "lan.set":
+		var a struct {
+			Allow bool `json:"allow"`
+		}
+		if err := strictArgs(req.Args, &a); err != nil {
+			return fail("bad_args", err)
+		}
+		if err := s.core.SetAllowLAN(cctx, a.Allow); err != nil {
+			return fail("exit_failed", err)
 		}
 		return ok()
 	case "killswitch.set":
