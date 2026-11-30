@@ -234,6 +234,9 @@ func New(cfg Config) (*Core, error) {
 	}
 	c.sign = sign
 	initial := State{Phase: PhaseSignedOut, KillSwitch: cfg.Tunnel.KillSwitch(), Order: Order{Methods: append([]Method(nil), DefaultOrder...)}}
+	if k, ok := cfg.Tunnel.(KillSwitchControl); ok {
+		initial.KillSwitchMode = k.KillSwitchMode()
+	}
 	if raw, err := cfg.Store.LoadKey(aliasEnrolment); err == nil {
 		var e Enrolment
 		if json.Unmarshal(raw, &e) == nil && nodeIDRe.MatchString(e.NodeID) {

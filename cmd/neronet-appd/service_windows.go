@@ -34,6 +34,10 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 		if lf, err := os.OpenFile(filepath.Join(*c.stateDir, "service.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 			defer lf.Close()
 			log.SetOutput(lf)
+			// A panic is written to the standard error, which a service does not have: without this the
+			// log ends in silence when the process dies.
+			_ = windows.SetStdHandle(windows.STD_ERROR_HANDLE, windows.Handle(lf.Fd()))
+			os.Stderr = lf
 		}
 	}
 	r, err := setup(os.Args[1:])

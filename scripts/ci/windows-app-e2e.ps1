@@ -119,7 +119,11 @@ function Capture {
   if ($havePkt) {
     pktmon stop 2>&1 | Out-Null
     pktmon etl2txt $etl -o $txt 2>&1 | Out-Null
-    if (Test-Path $txt) { $n = @(Select-String -Path $txt -Pattern ([regex]::Escape($leakIp))).Count }
+    if (Test-Path $txt) {
+      $hits = @(Select-String -Path $txt -Pattern ([regex]::Escape($leakIp)))
+      $n = $hits.Count
+      $hits | Select-Object -First 3 | ForEach-Object { Write-Host "  capture: $($_.Line.Trim())" }
+    }
   }
   return @{ Count = $n; Probe = $res }
 }
