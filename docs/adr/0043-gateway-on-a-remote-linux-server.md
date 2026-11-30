@@ -62,11 +62,17 @@ site's certificate; rollback restores the existing service in 58 to 270 ms over 
 itself and exits 2. The existing service's own restart is part of that figure: a service that reloads
 without dropping connections does better, one that restarts slowly does worse.
 
-## Not decided here, designed for later
+## Slices after the first
 
-- **Relay (slice 2).** The DERP relay as a third unit of the same package behind the same router
-  under its own name, with a certificate issued for that name (HTTP-01 on port 80 or DNS-01; no secret
-  in the package), STUN on UDP 3478, the existing admission snapshot.
+- **Relay (slice 2, built).** The DERP relay is a third unit of the same package, off by default,
+  under its own user, listening on loopback and reached through the same router under its own name
+  (`RELAY_SNI` in `swap.conf`). Its certificate is issued for that name by the operator (HTTP-01 on
+  port 80 or DNS-01 with certbot; a deploy hook installs it for the relay user; the package holds no
+  secret). The relay does not implement STUN, so UDP 3478 is not opened. Admission is the existing
+  snapshot: the test shows an admitted key gets a home through 443, relays a packet to another, and a
+  key outside the snapshot is refused. Not done: showing the relay's measured state in the console
+  (that is the console's existing relay registry, fed by the relay's credential) and a real HTTP-01
+  issue (the test uses a self-signed certificate).
 - **Mesh exit (slice 3).** `EXIT_BRIDGE` per ADR 0032, userspace netstack, plain WireGuard on UDP
   51820 optional, approval as exit stays an admin action.
 - **Offsite backups (slice 4).** The server as an append-only target for the installation's encrypted

@@ -30,6 +30,8 @@
 #   RESTORE_CMD           command that gives the other service 443 back                  required
 #   NERONET_BACKEND       gateway Xray on loopback            default 127.0.0.1:8445
 #   LISTEN_ADDRS          router listen addresses, space separated   default "0.0.0.0:443 [::]:443"
+#   RELAY_SNI             optional: the name of the DERP relay (neronet-gateway-relay); routed to RELAY_BACKEND
+#   RELAY_BACKEND         the relay on loopback, default 127.0.0.1:8447
 #   PUBLIC_PORT           default 443
 #   NERONET_PROXY_PROTOCOL  yes: send a PROXY header to the gateway only   default no
 #   PROXY_LISTEN          loopback listener used for that   default 127.0.0.1:8446
@@ -80,6 +82,8 @@ done
 : "${NERONET_BACKEND:=127.0.0.1:8445}"
 : "${LISTEN_ADDRS:=0.0.0.0:443 [::]:443}"
 : "${PUBLIC_PORT:=443}"
+: "${RELAY_SNI:=}"
+: "${RELAY_BACKEND:=127.0.0.1:8447}"
 : "${NERONET_PROXY_PROTOCOL:=no}"
 : "${PROXY_LISTEN:=127.0.0.1:8446}"
 : "${ROUTER_CONF:=/etc/neronet-gateway/router/nginx.conf}"
@@ -149,6 +153,9 @@ events { worker_connections 4096; }
 stream {
     map \$ssl_preread_server_name \$neronet_backend {
         ${NERONET_SNI} ${target};
+CONF
+	[ -z "$RELAY_SNI" ] || printf '        %s %s;\n' "$RELAY_SNI" "$RELAY_BACKEND"
+	cat <<CONF
         default ${OTHER_BACKEND};
     }
     server {
@@ -180,6 +187,7 @@ CONF
 FAILED=0
 FP_OTHER=""
 FP_NERO=""
+FP_RELAY=""
 ok() { say "  ok    $*"; }
 bad() {
 	say "  FAIL  $*"
@@ -227,6 +235,16 @@ preflight() {
 		fi
 	fi
 
+	if [ -n "$RELAY_SNI" ]; then
+		split_hp "$RELAY_BACKEND"
+		FP_RELAY=$(handshake "$H" "$P" "$RELAY_SNI")
+		if [ -n "$FP_RELAY" ]; then
+			ok "the relay answers on loopback ($RELAY_BACKEND)"
+		else
+			bad "the relay does not answer a TLS handshake on $RELAY_BACKEND: is neronet-gateway-relay running with its certificate?"
+		fi
+	fi
+
 	if [ -n "$fp_other" ] && [ "$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$OTHER_SNI")" = "$fp_other" ]; then
 		ok "the other service answers on $PUBLIC_ADDR:$PUBLIC_PORT now, with the certificate it shows on loopback"
 	else
@@ -254,6 +272,11 @@ probes_pass() {
 	b=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$NERONET_SNI")
 	[ -n "$b" ] && [ "$b" != "$FP_OTHER" ] || return 1
 	[ -z "$FP_NERO" ] || [ "$b" = "$FP_NERO" ] || return 1
+	if [ -n "$RELAY_SNI" ]; then
+		local r
+		r=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$RELAY_SNI")
+		[ -n "$r" ] && [ "$r" = "$FP_RELAY" ] || return 1
+	fi
 	c=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$UNKNOWN_SNI")
 	[ -n "$c" ] && [ "$c" = "$FP_OTHER" ] || return 1
 }

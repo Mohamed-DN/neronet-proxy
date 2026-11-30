@@ -1,0 +1,64 @@
+[Unit]
+Description=NeroNet DERP relay (sovereign-derp-relay)
+Documentation=file:///usr/share/doc/neronet-gateway/README.md
+Wants=network-online.target
+After=network-online.target
+# Not enabled by the package. Needs its certificate, issued for its own name (README, "The relay").
+ConditionPathExists=/etc/neronet-gateway/relay/tls.key
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=neronet-relay
+Group=neronet-relay
+EnvironmentFile=/etc/neronet-gateway/relay.env
+# The relay listens on loopback: the SNI router owns the public port and hands this name over.
+Environment=SOVEREIGN_RELAY_LISTEN_ADDR=127.0.0.1:8447
+Environment=SOVEREIGN_RELAY_TLS_CERT=/etc/neronet-gateway/relay/tls.crt
+Environment=SOVEREIGN_RELAY_TLS_KEY=/etc/neronet-gateway/relay/tls.key
+Environment=SOVEREIGN_RELAY_CREDENTIAL_FILE=/etc/neronet-gateway/relay/credential
+Environment=SOVEREIGN_RELAY_IDENTITY_FILE=/var/lib/neronet-gateway-relay/identity.key
+ExecStart=/usr/lib/neronet-gateway/sovereign-derp-relay
+Restart=on-failure
+RestartSec=5s
+StateDirectory=neronet-gateway-relay
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/neronet-gateway-relay
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=256M
+MemoryHigh=224M
+CPUQuota=50%
+CPUWeight=20
+TasksMax=512
+IOSchedulingClass=idle
+Nice=10
+LimitNOFILE=16384
+
+[Install]
+WantedBy=multi-user.target

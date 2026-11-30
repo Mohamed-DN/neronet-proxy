@@ -76,3 +76,38 @@ configuration the tool writes. nginx with the stream module is needed (Debian: `
 ```sh
 journalctl -u neronet-gateway-node -u neronet-gateway-xray -u neronet-443-router
 ```
+
+## The relay (optional, off by default)
+
+The same package carries the DERP relay (`sovereign-derp-relay`) as its own unit,
+`neronet-gateway-relay`, under its own user `neronet-relay`. It shares TCP 443 through the same
+router under its own name. Nothing starts until you enable it.
+
+| | |
+|---|---|
+| Opens | Nothing of its own: the relay listens on `127.0.0.1:8447`; the router hands it the connections whose SNI is the relay's name. For the certificate, certbot needs TCP 80 (HTTP-01) or a DNS plugin (DNS-01), for a few seconds at issue and renewal. |
+| STUN | Not offered: the relay does not implement STUN, so UDP 3478 stays closed and nothing here listens on it. |
+| Limits | 256 MiB / 50 % CPU, low CPU weight, idle IO class. |
+| The host sees | Ciphertext only: the relay forwards WireGuard packets between nodes and holds no mesh key. It sees which node keys connect and when, and their source addresses (127.0.0.1 behind the router). |
+| Remove | `systemctl disable --now neronet-gateway-relay`, remove `RELAY_SNI` from `swap.conf` and run `neronet-443-swap apply --yes` again (or `rollback`). |
+
+1. In the console create a relay and take its credential (`nrr1_...`). Put it in
+   `/etc/neronet-gateway/relay/credential` (`root:neronet-relay`, mode 0640). Set
+   `SOVEREIGN_RELAY_ADMISSION_URL` (https) and, if needed, `SOVEREIGN_RELAY_CA_FILE` in
+   `/etc/neronet-gateway/relay.env`.
+2. Get a certificate for the relay's own name. The package contains no secret and no account; for
+   example, with certbot:
+
+   ```sh
+   sudo certbot certonly --standalone -d relay.example.org --deploy-hook /usr/lib/neronet-gateway/relay-cert-hook
+   ```
+
+   The hook installs the files for the relay user only and restarts the relay if you enabled it.
+   Port 80 must be free while certbot runs (otherwise use `--webroot` or a DNS plugin).
+3. `sudo systemctl enable --now neronet-gateway-relay`. The relay refuses every client until it has
+   fetched its first admission snapshot, and refuses any key the snapshot does not list.
+4. Add `RELAY_SNI=relay.example.org` to `/etc/neronet-gateway/swap.conf` and run
+   `neronet-443-swap plan` and `apply --yes` as above; the probes then also check that the relay name
+   reaches the relay.
+
+`/healthz` on the relay answers 200 only with a valid admission snapshot and 503 otherwise.

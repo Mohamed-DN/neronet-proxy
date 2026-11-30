@@ -66,13 +66,16 @@ make_deb() {
 
 	install -m 0755 "$OUT/stage/$arch/sovereign-node" "$pkg/usr/lib/neronet-gateway/sovereign-node"
 	install -m 0755 "$OUT/stage/$arch/xray" "$pkg/usr/lib/neronet-gateway/xray"
+	install -m 0755 "$OUT/stage/$arch/sovereign-derp-relay" "$pkg/usr/lib/neronet-gateway/sovereign-derp-relay"
+	install -m 0755 "$P/relay-cert-hook" "$pkg/usr/lib/neronet-gateway/relay-cert-hook"
 	install -m 0755 "$P/sbin/neronet-443-swap" "$pkg/usr/sbin/neronet-443-swap"
 	for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-gateway-xray.path \
-		neronet-gateway-xray-restart.service neronet-443-router.service; do
+		neronet-gateway-xray-restart.service neronet-443-router.service neronet-gateway-relay.service; do
 		install -m 0644 "$P/$u" "$pkg/usr/lib/systemd/system/$u"
 	done
 	install -m 0644 "$P/neronet-gateway.sysusers" "$pkg/usr/lib/sysusers.d/neronet-gateway.conf"
 	install -m 0600 "$P/node.env" "$pkg/etc/neronet-gateway/node.env"
+	install -m 0600 "$P/relay.env" "$pkg/etc/neronet-gateway/relay.env"
 	install -m 0644 "$P/router/nginx.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/nginx-sni-router.conf"
 	install -m 0644 "$P/swap.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/swap.conf"
 	install -m 0644 "$P/README.md" "$pkg/usr/share/doc/neronet-gateway/README.md"
@@ -100,7 +103,7 @@ EOF
 		printf ' -- %s  %s\n' "$MAINTAINER" "$(date -R -u)"
 	} | gzip -9n >"$pkg/usr/share/doc/neronet-gateway/changelog.gz"
 
-	printf '%s\n' /etc/neronet-gateway/node.env >"$pkg/DEBIAN/conffiles"
+	printf '%s\n' /etc/neronet-gateway/node.env /etc/neronet-gateway/relay.env >"$pkg/DEBIAN/conffiles"
 	install -m 0755 "$P/debian/postinst" "$pkg/DEBIAN/postinst"
 	install -m 0755 "$P/debian/prerm" "$pkg/DEBIAN/prerm"
 	install -m 0755 "$P/debian/postrm" "$pkg/DEBIAN/postrm"
@@ -116,7 +119,7 @@ Priority: optional
 Installed-Size: $size
 Depends: systemd (>= 247), adduser, openssl
 Recommends: nginx | nginx-light | nginx-full
-Suggests: libnginx-mod-stream
+Suggests: libnginx-mod-stream, certbot
 Description: NeroNet profile gateway for a remote Linux server (VLESS + REALITY)
  Serves NeroNet profile devices over VLESS + REALITY from a server in another
  country, sharing TCP 443 with the TLS service already on that host through an
@@ -129,6 +132,7 @@ EOF
 	printf '%s\n' \
 		'neronet-gateway: statically-linked-binary [usr/lib/neronet-gateway/sovereign-node]' \
 		'neronet-gateway: statically-linked-binary [usr/lib/neronet-gateway/xray]' \
+		'neronet-gateway: statically-linked-binary [usr/lib/neronet-gateway/sovereign-derp-relay]' \
 		>"$pkg/usr/share/lintian/overrides/neronet-gateway"
 	chmod 0644 "$pkg/usr/share/lintian/overrides/neronet-gateway"
 
@@ -144,6 +148,7 @@ package_in_container() {
 	for arch in $ARCHES; do
 		[ -s "$OUT/stage/$arch/sovereign-node" ] || die "missing staged node for $arch"
 		[ -s "$OUT/stage/$arch/xray" ] || die "missing staged xray for $arch"
+		[ -s "$OUT/stage/$arch/sovereign-derp-relay" ] || die "missing staged relay for $arch"
 		make_deb "$arch"
 	done
 	rm -rf "$BUILD" "$OUT/stage"
@@ -190,6 +195,8 @@ for pair in amd64:64:$XRAY_SHA256_AMD64 arm64:arm64-v8a:$XRAY_SHA256_ARM64; do
 	chmod 0755 dist/gateway/stage/$arch/xray
 	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
 		-ldflags "-s -w" -o dist/gateway/stage/$arch/sovereign-node ./cmd/sovereign-node
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
+		-ldflags "-s -w" -o dist/gateway/stage/$arch/sovereign-derp-relay ./cmd/sovereign-derp-relay
 done' || die "build or Xray verification failed"
 
 printf '\n== package in %s\n' "$DEBIMG"

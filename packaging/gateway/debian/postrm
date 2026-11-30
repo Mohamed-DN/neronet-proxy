@@ -8,9 +8,9 @@ remove)
 	fi
 	;;
 purge)
-	rm -rf /var/lib/neronet-gateway /etc/neronet-gateway /run/neronet-443-router
+	rm -rf /var/lib/neronet-gateway /var/lib/neronet-gateway-relay /etc/neronet-gateway /run/neronet-443-router
 	rm -f /run/neronet-443-swap.state
-	for u in neronet-gw neronet-xray neronet-router; do
+	for u in neronet-gw neronet-xray neronet-router neronet-relay; do
 		if getent passwd "$u" >/dev/null 2>&1; then
 			deluser --quiet --system "$u" >/dev/null 2>&1 || true
 		fi

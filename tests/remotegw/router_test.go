@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"golang.org/x/net/proxy"
+	"tailscale.com/types/key"
 
 	"github.com/sovereign/proxy/v4/pkg/bridge"
 	"github.com/sovereign/proxy/v4/pkg/xrayconf"
@@ -463,17 +464,29 @@ ROUTER_CONF=%s
 ROUTER_PID=%s/router.pid
 STATE_FILE=%s/state
 PROBE_DEADLINE=%d
+RELAY_SNI=%s
+RELAY_BACKEND=127.0.0.1:8447
 RELEASE_CMD="sh %s start-loopback"
 RESTORE_CMD="sh %s start-public"
 ROUTER_START_CMD="nginx -c %s >/dev/null 2>&1"
 ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while [ -f %s/router.pid ] && kill -0 \$(cat %s/router.pid) 2>/dev/null; do sleep 0.01; done; true"
-`, neroSNI, oldSNI, oldBackend, neroListen, public, pp, routerConf, dir, dir, deadline, oldSh, oldSh, routerConf, dir, dir, dir, dir)), 0o644))
+`, neroSNI, oldSNI, oldBackend, neroListen, public, pp, routerConf, dir, dir, deadline, relayName, oldSh, oldSh, routerConf, dir, dir, dir, dir)), 0o644))
 	}
 	writeConf(false, 20)
+	relay, relayA, relayB := startRelayRig(t, dir, public)
+	relayStranger := key.NewNode() // never in the admission snapshot
+	gotA, gotB := make(chan string, 8), make(chan string, 8)
+	poolA, poolB := relay.pool(relayA, gotA), relay.pool(relayB, gotB)
+	poolStranger := relay.pool(relayStranger, nil)
 
 	// ---- before: only the existing service is on 443 ----
 	expect(t, oldClient, "old:")
 	refused(t, neroClient)
+	// The relay name is not routed yet: it reaches the existing service, so no relay client gets a home.
+	time.Sleep(2 * time.Second)
+	if len(poolA.Homes())+len(poolB.Homes())+len(poolStranger.Homes()) != 0 {
+		t.Fatal("a relay client reached the relay before the swap")
+	}
 
 	// ---- plan and the dry run change nothing ----
 	if out, code := rig.run("plan"); code != 0 || !strings.Contains(out, "plan: ready") {
@@ -558,6 +571,29 @@ ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while
 	// A client with the wrong name, or an unknown uuid, is refused ...
 	refused(t, wrongSNIClient)
 	refused(t, strangerClient)
+
+	// The relay answers under its own name through the same 443: admitted keys get a home and can
+	// exchange packets; a key the admission snapshot does not list is refused.
+	if fp, err := tlsFingerprint(public+":443", relayName); err != nil || fp != relay.certFP {
+		t.Fatalf("relay name through 443: fp %s err %v, want the relay certificate %s", fp, err, relay.certFP)
+	}
+	waitFor(t, "the admitted relay clients to get a home through 443", 30*time.Second, func() bool { return len(poolA.Homes()) == 1 && len(poolB.Homes()) == 1 })
+	if err := poolA.Send("gw-relay", relayB.Public().Raw32(), []byte("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-gotB:
+		if got != "ciphertext" {
+			t.Fatalf("relayed %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no packet relayed between admitted clients through 443")
+	}
+	time.Sleep(2 * time.Second)
+	if len(poolStranger.Homes()) != 0 {
+		t.Fatal("a relay client outside the admission snapshot was admitted")
+	}
+	_ = gotA
 	// ... and the answer to anyone who cannot authenticate is the cover site, not an error:
 	// the right name without REALITY credentials shows the certificate of the NeroNet cover
 	// site; an unowned name shows the existing service's cover site.

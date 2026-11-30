@@ -2,3 +2,4 @@
 u neronet-gw     - "NeroNet gateway node"   /var/lib/neronet-gateway /usr/sbin/nologin
 u neronet-xray   - "NeroNet gateway Xray"   -                        /usr/sbin/nologin
 u neronet-router - "NeroNet SNI router"     -                        /usr/sbin/nologin
+u neronet-relay  - "NeroNet DERP relay"    -                        /usr/sbin/nologin

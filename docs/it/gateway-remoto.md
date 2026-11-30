@@ -58,3 +58,14 @@ Nel test in container (`scripts/dev/test-remote-gateway.sh`, nginx e due server 
 client veri) l'altro servizio non ha perso nessuna richiesta durante lo scambio; un client con il nome
 sbagliato o un uuid sconosciuto viene rifiutato e a chi non si autentica risponde il certificato del
 sito di copertura; il rollback ripristina l'altro servizio in meno di un secondo.
+
+## Il relay DERP sullo stesso server (facoltativo)
+
+Lo stesso pacchetto contiene il relay DERP come unità a sé (`neronet-gateway-relay`, utente
+`neronet-relay`), spenta finché non la abiliti. Condivide la 443 attraverso lo stesso router con un
+nome tutto suo (`RELAY_SNI` in `swap.conf`) e ascolta solo su loopback. Il certificato va emesso per
+quel nome (con certbot: HTTP-01 sulla porta 80 oppure DNS-01); il pacchetto non contiene segreti. Il
+relay non implementa STUN, quindi la UDP 3478 resta chiusa. Vede solo cifrato: inoltra pacchetti
+WireGuard tra nodi e non possiede alcuna chiave della mesh. Rifiuta ogni client finché non ha il primo
+elenco di ammissione dalla console, e rifiuta ogni chiave che l'elenco non cita. Dettagli e comandi:
+`packaging/gateway/README.md`.

@@ -149,12 +149,36 @@ rm -f /var/lib/neronet-gateway/xray/config.json
 wait_until 15 "xray stopped after the file was removed" sh -c '! systemctl is-active --quiet neronet-gateway-xray.service'
 ss -Hltn | grep -q '127.0.0.1:8445' && die "port 8445 still open" || true
 
+step "the relay: not without its certificate, then under its own user, refusing everyone with no admission snapshot"
+systemctl start neronet-gateway-relay.service 2>/dev/null || true
+active neronet-gateway-relay.service && die "the relay started without a certificate" || true
+rd=/etc/neronet-gateway/relay
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout $rd/tls.key -out $rd/tls.crt \
+	-subj /CN=relay.example.test -days 2 -addext subjectAltName=DNS:relay.example.test 2>/dev/null
+printf 'nrr1_%s\n' 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef >$rd/credential
+chown root:neronet-relay $rd/tls.key $rd/tls.crt $rd/credential
+chmod 0640 $rd/tls.key $rd/credential
+printf 'SOVEREIGN_RELAY_ADMISSION_URL=https://127.0.0.1:9/v4/control/relay/admission\n' >/etc/neronet-gateway/relay.env
+systemctl start neronet-gateway-relay.service
+wait_until 20 "the relay process to exec the binary" sh -c '[ "$(cat /proc/$(systemctl show -p MainPID --value neronet-gateway-relay.service)/comm 2>/dev/null)" = sovereign-derp- ]'
+rp=$(pidof_unit neronet-gateway-relay.service)
+[ "$(stat -c %U /proc/"$rp")" = neronet-relay ] || die "the relay does not run as neronet-relay"
+grep -q '^CapEff:[[:space:]]*0000000000000000' /proc/"$rp"/status || die "the relay has capabilities"
+grep -q '^NoNewPrivs:[[:space:]]*1' /proc/"$rp"/status || die "relay: NoNewPrivileges not applied"
+[ "$(systemctl show -p MemoryMax --value neronet-gateway-relay.service)" = 268435456 ] || die "relay MemoryMax not applied"
+wait_until 10 "the relay listening on loopback 8447" sh -c "ss -Hltn | grep -q '127.0.0.1:8447'"
+ss -Hltn | awk '{print $4}' | grep -E ':8447$' | grep -v '^127.0.0.1:' && die "the relay listens beyond loopback" || true
+status=$(printf 'GET /healthz HTTP/1.0\r\n\r\n' | openssl s_client -quiet -connect 127.0.0.1:8447 -servername relay.example.test 2>/dev/null | head -1 | tr -d '\r')
+echo "relay /healthz without an admission snapshot: $status"
+case $status in *503*) ;; *) die "the relay is not refusing with no admission snapshot" ;; esac
+systemctl stop neronet-gateway-relay.service
+
 step "the node unit stops cleanly"
 systemctl stop neronet-gateway-node.service
 active neronet-gateway-node.service && die "node still active" || true
 
 step "exposure scores (lower is better)"
-for u in neronet-gateway-node neronet-gateway-xray neronet-443-router; do
+for u in neronet-gateway-node neronet-gateway-xray neronet-443-router neronet-gateway-relay; do
 	printf '%s: ' "$u"; systemd-analyze security --no-pager "$u.service" 2>/dev/null | tail -1
 done
 echo "SYSTEMD TEST PASSED"

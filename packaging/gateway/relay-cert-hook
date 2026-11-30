@@ -1,0 +1,18 @@
+#!/bin/sh
+# certbot deploy hook for the relay's certificate (HTTP-01 or DNS-01; the package holds no secret
+# and asks no CA for anything). Install with:
+#   certbot certonly --standalone -d relay.example.org \
+#     --deploy-hook /usr/lib/neronet-gateway/relay-cert-hook
+# Port 80 must be free for --standalone while certbot runs, or use --webroot / a DNS plugin.
+# certbot sets RENEWED_LINEAGE; the relay user may read the files, nobody else may.
+set -eu
+: "${RENEWED_LINEAGE:?run by certbot}"
+dir=/etc/neronet-gateway/relay
+install -d -o root -g neronet-relay -m 0750 "$dir"
+install -o root -g neronet-relay -m 0644 "$RENEWED_LINEAGE/fullchain.pem" "$dir/tls.crt.new"
+install -o root -g neronet-relay -m 0640 "$RENEWED_LINEAGE/privkey.pem" "$dir/tls.key.new"
+mv "$dir/tls.crt.new" "$dir/tls.crt"
+mv "$dir/tls.key.new" "$dir/tls.key"
+if systemctl is-enabled --quiet neronet-gateway-relay.service 2>/dev/null; then
+	systemctl restart neronet-gateway-relay.service
+fi
