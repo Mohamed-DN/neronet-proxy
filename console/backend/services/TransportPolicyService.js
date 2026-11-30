@@ -383,7 +383,11 @@ async function listRelays() {
   const byRelay = new Map(measured.rows.map((r) => [r.relay_id, r]));
   return rows.map((row) => {
     const m = byRelay.get(row.relay_id);
-    return { ...publicRelay(row), homed_nodes: m ? m.homed_nodes : 0, last_home_report_at: m ? m.last_home_report_at : null };
+    return {
+      ...publicRelay(row),
+      homed_nodes: m ? m.homed_nodes : 0,
+      last_home_report_at: m ? m.last_home_report_at : null
+    };
   });
 }
 

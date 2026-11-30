@@ -408,9 +408,9 @@ describe('Transport policy authority', () => {
       await heartbeat(app, b.id, homes('relay-a'));
       const listing = async () =>
         Object.fromEntries(
-          (await request(app).get('/api/transports/relays').set('Authorization', `Bearer ${superToken}`)).body.relays.map(
-            (r) => [r.relay_id, r]
-          )
+          (
+            await request(app).get('/api/transports/relays').set('Authorization', `Bearer ${superToken}`)
+          ).body.relays.map((r) => [r.relay_id, r])
         );
       let relays = await listing();
       assert.strictEqual(relays['relay-a'].homed_nodes, 1);
