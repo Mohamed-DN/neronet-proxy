@@ -75,4 +75,4 @@ jobs:
 
       - name: Sign-in, tunnel, a peer by address and by name, pf kill switch, uninstall (console and PostgreSQL native on the runner)
         timeout-minutes: 30
-        run: ./scripts/ci/macos-app-e2e.sh bin "$PWD"
+        run: bash scripts/ci/macos-app-e2e.sh bin "$PWD"
