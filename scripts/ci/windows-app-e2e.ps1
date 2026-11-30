@@ -348,6 +348,16 @@ try {
   $r = PeerEcho "${peerAddr}:$echoPort" 'after-off'
   if ($r.Ok) { Pass "off: the tunnel is untouched, the peer is reachable: $($r.Out)" } else { Fail "after off: $($r.Out)" }
 
+  # The filters are built with a library that needs the garbage collector idle (pkg/killswitch quietGC): a
+  # service that dies now and then would show here.
+  $up = $true
+  for ($i = 1; $i -le 20 -and $up; $i++) {
+    $m = if ($i % 2) { 'lockdown' } else { 'off' }
+    $o = Ctl 'killswitch' $m
+    if ($o -notmatch '"ok":true') { $up = $false; Write-Host "toggle $i ($m): $o" }
+  }
+  if ($up -and (KsState) -eq 'off/off') { Pass 'the kill switch was switched 20 times between lockdown and off and the service stayed up' } else { Fail "toggling: up=$up, state $(KsState)" }
+
   Step 'disconnect, stop and uninstall leave nothing behind'
   $o = Ctl 'disconnect'
   if (WaitPhase 'disconnected' 30) { Pass 'disconnected' } else { Fail "disconnect: $(Ctl 'state')" }

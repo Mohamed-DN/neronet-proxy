@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -128,6 +130,19 @@ func isErrno(err error, e syscall.Errno) bool {
 	return errors.As(err, &got) && got == e
 }
 
+// quietGC makes the garbage collector idle until the returned function is called. The wf package builds its
+// WFP structures in memory it allocates outside the Go heap and fills them with plain assignments of
+// structures that hold pointers; it relies on the compiler directive //go:notinheap (Tailscale's own Go
+// toolchain honours it) to leave out the write barrier. The standard toolchain does not, so a collection
+// that is marking while such an assignment runs ends the process with "bulkBarrierPreWrite: unaligned
+// arguments" (seen on the runner, once in four runs). Finishing a collection first and forbidding the next
+// one for the few milliseconds the calls take keeps the barrier off.
+func quietGC() func() {
+	old := debug.SetGCPercent(-1)
+	runtime.GC()
+	return func() { debug.SetGCPercent(old) }
+}
+
 // WFP is the kill switch on Windows. It implements the same Arm, Disarm and Armed as Switch.
 type WFP struct {
 	mu    sync.Mutex
@@ -212,6 +227,7 @@ func (s *WFP) Arm(p Plan) error {
 	if p.AppPath == "" {
 		return errors.New("the kill switch needs the service's own program to exempt it")
 	}
+	defer quietGC()()
 	appID, err := wf.AppID(p.AppPath)
 	if err != nil {
 		return fmt.Errorf("the service's application id (%s): %w", p.AppPath, err)
@@ -255,6 +271,7 @@ func (s *WFP) Arm(p Plan) error {
 func (s *WFP) Disarm(string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer quietGC()()
 	sess, err := open()
 	if err != nil {
 		return err

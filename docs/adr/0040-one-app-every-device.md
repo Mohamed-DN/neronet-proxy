@@ -385,7 +385,13 @@ the second had the app and the peer told the same WireGuard port by the console 
 `-wg-listen-port` now); the first armed runs counted 1 packet that was `pktmon`'s own listing of its filter,
 not traffic. One run lost the service right after a restart under lockdown with nothing in the log (a panic
 goes to the standard error, which a service does not have; it is now written to `service.log`); the next two
-runs, one of them asking for `connect` at once, did not reproduce it. The cause is not known.
+runs did not reproduce it, and the run after them did, with the trace: `github.com/tailscale/wf` fills memory
+outside the Go heap with structures that hold pointers and relies on `//go:notinheap` (honoured by Tailscale's
+own Go toolchain, not by the standard one) to skip the write barrier, so a collection that was marking at that
+moment ended the process with `bulkBarrierPreWrite: unaligned arguments`. The kill switch now finishes a
+collection and forbids the next one while it calls the library (`quietGC`); the end-to-end run switches the
+mode 20 times to look for a service that dies now and then. That is a workaround for a dependency, not a
+fix of it.
 
 ### What is not done
 
