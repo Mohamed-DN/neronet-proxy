@@ -293,8 +293,8 @@ flows, never evicts a live one).
 
 **Status:** Started. A Windows service, a named-pipe API, a Wintun tunnel for the mesh prefix, mesh names
 through the Name Resolution Policy Table, sign-in against a console with a peer, and a kill switch on Windows
-Filtering Platform filters, each run on a real Windows runner (second slice, below). Not a finished app: no
-exit, no installer, no signing on Windows yet.
+Filtering Platform filters, each run on a real Windows runner (second slice, below), and an MSI (third slice). Not a finished app: no
+exit and no signing certificate yet.
 
 ### What is built
 
@@ -499,6 +499,91 @@ before the fix (46481676697, 46481710664): the peer only sends in the first minu
 loop is a regression check for the restart path, not the reproduction. Eleven green runs against a failure
 rate of 3 in 10 would be missed with probability 0.7^11, about 2 %.
 
+### Third slice (December 2026): an installer
+
+An MSI for the app (`packaging/windows/neronet-app.wxs`, built by `scripts/windows/build-msi.ps1` with WiX
+Toolset 5.0.2). Nothing is committed but the source, the build script and the installer script of the toolset;
+`install-wix.ps1` downloads the official `wix-cli-x64.msi` of the v5.0.2 release and checks it against the
+pinned SHA-256 `097383b2...e8d0` (the digest the release's own metadata file states, and the one measured on
+the downloaded file) before running it. `wintun.dll` is the pinned Wintun zip as before.
+
+**What it does.** Per machine, x64: `neronet-appd.exe`, `neronet-appctl.exe` and `wintun.dll` into
+`C:\Program Files\NeroNet`; the folder is appended to the machine PATH (a per-machine install has no one user's
+profile to put it in; the pipe still admits only the owner, so the PATH entry gives nobody access); the service is
+registered and started; registry values `ControlUrl`, `OwnerSid`, `DeviceName` and `Version` under
+`HKLM\SOFTWARE\NeroNet` carry what an upgrade needs.
+
+**The service is made by the program, not by WiX.** The MSI runs `neronet-appd install` and `start` as deferred,
+non-impersonated custom actions (SYSTEM), with `-control-url` from the property `CONTROLURL`, `-owner-sid` from
+`OWNERSID` (default: the installing user, the Windows Installer property `UserSID`; an upgrade keeps the owner it
+had) and `-name` from `DEVICENAME`. Reason: `install` is where the command line, the start type, the Program
+Files rule, the check for `wintun.dll` and the owner's validity live; a `ServiceInstall` element would be a second
+description of the same service that has to be kept equal by hand, and it cannot compute the owner. The cost is a
+custom action (and a rollback one, `uninstall -keep-filters`). The state directory's ACL is made by the service
+itself at its first start (`ensureProtectedDir`), so it is the same however the service was installed. The smoke
+script checks the claim instead of assuming it: it makes the service by hand with `install` and by MSI and
+compares display name, description, start mode, account, error control, type, failure actions, security
+descriptor and command line (ten fields; all equal), and reads the state directory's ACL
+(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)`).
+
+**Uninstall** runs `neronet-appd uninstall` (new flags): it stops and deletes the service (also when the service is
+already gone), removes the mesh-name rule (new: by comment, so a service that was killed leaves none), removes
+the kill switch filters, and with `-purge-state` deletes the state directory (found from the service's own
+command line, refused unless it is an absolute path three levels down). **Decision on state:** an uninstall
+deletes the keys, the sign-in and the log, because the private key of a device that was uninstalled should not
+stay in a folder nobody owns, and a reinstall is a new sign-in; `msiexec /x ... KEEPSTATE=1` keeps the directory
+and the next install picks the sign-in up again (measured below). The filters are always removed on uninstall:
+leaving the computer shut off with no program is the one outcome the filters must never have.
+
+**Upgrade** (a higher `ProductVersion`, same UpgradeCode, `MajorUpgrade`): the old version is removed first with
+`uninstall -keep-filters` (so lockdown is never lifted between the two versions: the filters name the program by
+its path, which the new version keeps) and without purging the state; the new one registers the service with the
+console address, name and owner it read from the registry before the old version went, so the upgrade needs no
+property. **The tunnel comes back** because the core now remembers that it was wanted up
+(`pkg/clientcore/resume.go`: one value in the key store, set by a successful connect, cleared by the person's own
+disconnect, by a sign-out and by a revoked device; a stop of the service is not a disconnect). A service started
+with `-resume` (the default on Windows; Linux never calls it) reconnects at start and retries, a second apart
+doubling to two minutes, until it is up. This is also what a reboot needs; the end-to-end steps that restart the
+service now wait for it.
+
+**Signing.** The default build is unsigned. `build-msi.ps1 -Sign`, used only by the `signed-release` job
+(manual dispatch, `main` only, environment `windows-release`, as the Android job), takes a PFX
+(`WINDOWS_PFX_BASE64`, `WINDOWS_PFX_PASSWORD` secrets), signs with `signtool` (SHA-256, RFC 3161 timestamp,
+default `http://timestamp.digicert.com`, `WINDOWS_TIMESTAMP_URL` overrides), deletes the PFX, then runs
+`signtool verify /pa /tw`, requires `Get-AuthenticodeSignature` to say Valid with a timestamp and the signer's
+thumbprint to equal the variable `WINDOWS_CERT_SHA1`. With no certificate it fails with a message and never falls
+back to an unsigned file. **This path has not been run**: there is no certificate and none was made; the job and
+the script were read and parsed, not executed.
+
+Measured on `windows-latest` (elevated runner, nothing on a developer's computer), workflow `windows-app.yml`,
+first full run 46505446342 (all steps green):
+
+| Claim | Measured |
+|---|---|
+| MSI builds, unsigned | `wix build -arch x64`, one MSI plus a newer one built from stripped binaries; SHA256SUMS in `sha256sum` format; the first uploaded as an artifact |
+| Install | `msiexec /i /qn /l*v`: three files in Program Files, service running, pipe served, `neronet-appctl` (run by the installing user) answers signed out, found on the PATH of a new process, registry values present, owner SID in the service's command line |
+| Same service as `install` | ten fields equal, including the service security descriptor; state directory ACL as above |
+| Uninstall | service, files, pipe, `ProgramData\NeroNet`, PATH entry, registry key, NRPT rule, adapter, WFP filters and the Programs entry all absent |
+| KEEPSTATE=1 | state directory and its content kept, everything else gone |
+| Failed install | a service already named `NeroNetApp` makes `install` fail: msiexec 1603 and no file left in Program Files |
+| The whole end-to-end script on the installed copy | sign-in, tunnel, address and name, kill switch probes with `pktmon`, the 300-cycle stress: every check as before |
+| Upgrade 0.1.0 to 0.1.1 under lockdown with the tunnel up | version, `neronet-appd.exe` SHA-256 and process id changed; one Programs entry; same command line without any property; same node id and account; mode still lockdown, filters in the platform (never removed); the tunnel was up again with no `connect` asked for and the peer answered; an ordinary process was still refused |
+| Uninstall with KEEPSTATE=1 from lockdown, install again, uninstall | after the first uninstall no filter and the probe leaves the machine, the keys stay; after the install the sign-in is the same node and lockdown is back from the stored mode (filters in the platform); the final uninstall leaves nothing (list above) and the probe leaves |
+
+Run ids of the workflow on this change: RUNIDS.
+
+Found on the way, in CI: a duplicate `SetProperty` id (WiX error 92), and a PowerShell step that took the exit
+code of its last native command (a clean script ended red); both fixed.
+
+**Not covered by this slice.** No interactive installer (no UI: an interactive double-click without `CONTROLURL`
+stops with a message; the address is a property, not a dialog). Signing not run (above). arm64 not built. Not run
+on a client edition of Windows or a real PC. A repair (`msiexec /f`) was not run. An upgrade over a version made
+before this one is not supported (no registry values, `uninstall` without `-keep-filters`): the first MSI is the
+baseline. The tunnel resumes whenever the service starts, whatever the person's session is doing. `UserSID` is
+the account that runs the installer: a standard user who elevates with an administrator's credentials gets the
+administrator as owner (pass `OWNERSID`); a deployment tool running as SYSTEM gets SYSTEM, which no person can
+drive (pass `OWNERSID`).
+
 ### What is not done
 
 - **Kill switch and names.** The service's own name lookups go through the DNS Client service, not its own
@@ -519,7 +604,7 @@ rate of 3 in 10 would be missed with probability 0.7^11, about 2 %.
 - **No exit** (full-tunnel routes and the resolver for an exit), refused with a reason. **Relay fallback not
   tested on Windows**: the code is the shared code and the 8 s UDP wait applies, but no Windows run has blocked
   UDP. No remembered network (no gateway identification).
-- **No installer and no signing.** There is no MSI; `neronet-appd install` is run by hand from Program Files.
+- **Signing.** The MSI (third slice) is unsigned: no certificate yet, and the signing job has not run. `neronet-appd install` still works by hand.
   `wintun.dll` is loaded by the library from the program's directory with no Authenticode check of our own.
 - **No Windows Firewall rule**: an inbound connection from a mesh peer to a program on this computer is subject
   to the profile of the Wintun network (public by default) and is not opened by the app.
