@@ -118,11 +118,12 @@ describe('Client transport: the app reports its own method and whether its exit 
     });
   });
 
-  describe('validation: closed lists, bounded strings, the node speaks only for itself', () => {
-    it('refuses an unknown method, reason or exit state, a negative time and any extra field, and stores nothing', async () => {
+  describe('validation: closed lists in storage, bounded strings on the wire, the node speaks only for itself', () => {
+    it('accepts the heartbeat and stores nothing for an unknown, malformed or oversized report', async () => {
       const n = await enrol(fx.ids.memberA);
       const long = 'x'.repeat(5000);
       const bad = [
+        report({ method: 'quic' }),
         report({ method: 'wss' }),
         report({ method: long }),
         report({ method: 'relay', udp_failed_reason: long }),
@@ -132,13 +133,50 @@ describe('Client transport: the app reports its own method and whether its exit 
         report({ since_unix: 'yesterday' }),
         report({ extra: 'field' }),
         { since_unix: nowUnix() },
-        'relay'
+        'relay',
+        42,
+        [report()]
       ];
       for (const b of bad) {
         const res = await beat(n, b);
-        assert.equal(res.status, 400, JSON.stringify(b).slice(0, 80));
+        assert.equal(res.status, 200, JSON.stringify(b).slice(0, 80));
       }
       assert.equal((await row(n.id)).client_transport_method, null);
+    });
+
+    it('an unknown method still lets the rest of the heartbeat apply, and leaves an earlier report as it was', async () => {
+      const n = await enrol(fx.ids.memberA);
+      assert.equal((await beat(n, report({ method: 'relay', udp_failed_reason: 'error' }))).status, 200);
+      const before = await row(n.id);
+      await pool.query("UPDATE nodes SET last_heartbeat = now() - interval '10 minutes' WHERE id = $1", [n.id]);
+      const res = await request(app)
+        .post('/v4/control/heartbeat')
+        .set(bearer(n.credential))
+        .send({ node_id: n.id, cpu_usage_pct: 37, client_transport: report({ method: 'quic' }) });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const after = await row(n.id);
+      assert.ok(Date.now() - new Date(after.last_heartbeat).getTime() < 60_000, 'last_heartbeat moved');
+      assert.equal(after.client_transport_method, 'relay', 'the earlier report is left alone');
+      assert.equal(after.client_udp_failed_reason, 'error');
+      assert.equal(String(after.client_transport_reported_at), String(before.client_transport_reported_at));
+    });
+
+    it('counts what it ignores and never logs a value the device sent', async () => {
+      const n = await enrol(fx.ids.memberA);
+      const logger = require('../utils/logger');
+      const lines = [];
+      const orig = logger.warn;
+      logger.warn = (m) => lines.push(String(m));
+      const start = ClientTransport.ignoredCount();
+      try {
+        await beat(n, report({ method: 'quic-secret-marker' }));
+        await beat(n, report({ method: 'quic-secret-marker' }));
+      } finally {
+        logger.warn = orig;
+      }
+      assert.equal(ClientTransport.ignoredCount() - start, 2);
+      assert.ok(lines.length <= 1, 'rate-limited');
+      assert.ok(!lines.join(' ').includes('secret-marker'));
     });
 
     it('ignores, with the beat still accepted, a method that began in the future', async () => {

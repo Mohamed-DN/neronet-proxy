@@ -109,6 +109,16 @@ function validateRequest(schemaName) {
   };
 }
 
+/**
+ * Whether `value` is an acceptable heartbeat `client_transport` by the contract (bounded strings, no extra
+ * fields), judged by the HeartbeatRequest schema itself so the two cannot drift apart.
+ */
+function isValidClientTransport(value) {
+  const validate = validators.get('HeartbeatRequest');
+  if (!validate) return false;
+  return validate({ node_id: 'x', client_transport: value }) === true;
+}
+
 function validateResponse(schemaName, data) {
   const validate = validators.get(schemaName);
   if (!validate) {
@@ -154,6 +164,7 @@ function responseValidationInterceptor(routeSchemaMap) {
 module.exports = {
   validateRequest,
   validateResponse,
+  isValidClientTransport,
   responseValidationInterceptor,
   initContractSchemas,
   extractJsonPointer,

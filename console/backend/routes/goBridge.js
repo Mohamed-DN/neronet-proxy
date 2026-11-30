@@ -515,7 +515,9 @@ router.post('/relay/admission', async (req, res) => {
 });
 
 // POST /v4/control/heartbeat
-router.post('/heartbeat', normalizeRegisterBody, validateRequest('HeartbeatRequest'), async (req, res) => {
+// An unusable client_transport is dropped before validation: it costs the transport display, never the beat.
+const heartbeatBody = [normalizeRegisterBody, ClientTransport.dropUnusableFromBody];
+router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), async (req, res) => {
   try {
     const auth = await checkNodeAuth(req);
     if (!auth.ok) {
