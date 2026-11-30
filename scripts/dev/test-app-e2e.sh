@@ -26,16 +26,26 @@ cd "$REPO_ROOT"
 
 KEEP=0
 TUN=0
+EXIT=0
 for arg in "$@"; do
   case "$arg" in
     --keep) KEEP=1 ;;
     --tun) TUN=1 ;;
+    --exit)
+      TUN=1
+      EXIT=1
+      ;;
     *) die "unknown argument $arg" ;;
   esac
 done
 
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-neronet-appe2e}"
 [ "$TUN" -eq 0 ] || export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME}-tun"
+if [ "$EXIT" -eq 1 ]; then
+  export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME%-tun}-exit"
+  # The fake internet only the exits are attached to, and the server on it (profile-exit.compose.yml).
+  export NERONET_EXTRA_COMPOSE_FILE=scripts/dev/scenarios/profile-exit.compose.yml
+fi
 case "$COMPOSE_PROJECT_NAME" in
   neronet | *[!a-z0-9_-]*) die "set a safe COMPOSE_PROJECT_NAME for disposable tests; neronet is protected" ;;
 esac
@@ -48,6 +58,7 @@ PROJECT=$COMPOSE_PROJECT_NAME
 NET="${PROJECT}_neronet-isolated-mesh"
 APP="${PROJECT}-app"
 CANARY="${PROJECT}-canary"
+LANHOST="${PROJECT}-lanhost"
 IMAGE="${PROJECT}-app:dev"
 STACK="sh scripts/dev/stack.sh"
 SOCKET=/run/neronet/10001/core.sock
@@ -79,7 +90,7 @@ cleanup() {
   rc=$?
   if [ "$KEEP" -eq 0 ]; then
     echo "== removing $PROJECT"
-    $ENGINE rm -f "$APP" "$CANARY" > /dev/null 2>&1 || true
+    $ENGINE rm -f "$APP" "$CANARY" "$LANHOST" > /dev/null 2>&1 || true
     $STACK down -v > /dev/null 2>&1 || true
     $ENGINE rmi -f "$IMAGE" > /dev/null 2>&1 || true
   else
@@ -157,7 +168,12 @@ iface_gone() {
 
 echo "== stack $PROJECT (API port $((8081 + NERONET_PORT_OFFSET)))"
 $STACK up
-$STACK nodes relay-de client-it client-es
+if [ "$EXIT" -eq 1 ]; then
+  # Two exits, and the fake internet server only they reach.
+  $STACK nodes relay-de relay-fr client-it inet-echo
+else
+  $STACK nodes relay-de client-it client-es
+fi
 sh scripts/dev/smoke.sh 3 240
 
 echo "== the app image and service"
@@ -387,6 +403,9 @@ if [ "$TUN" -eq 0 ]; then
   echo "== by name"
   echo "NOT DONE: in proxy mode (no interface) mesh names are not resolved; run with --tun"
 fi
+
+# The app direct exit (ADR 0032 addendum): the whole computer through a mesh exit.
+[ "$EXIT" -eq 0 ] || . scripts/dev/scenarios/app-exit-e2e.inc.sh
 
 echo "== suspend: an administrator revokes all of the person's sessions"
 driver suspend > /dev/null

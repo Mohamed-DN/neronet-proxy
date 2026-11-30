@@ -4,6 +4,7 @@
 //   node app-e2e.mjs approve USER_CODE   the person signs in (code from the authenticator) and approves an app
 //   node app-e2e.mjs suspend             an administrator ends all of the person's sessions ("revoke all")
 //   node app-e2e.mjs revoke              the person revokes their app for good
+//   node app-e2e.mjs selfservice [off]  an administrator lets owners choose their device's exit (or not)
 //   node app-e2e.mjs peers EXCLUDE_ID    prints "<id> <overlay address>" of every other healthy node
 //   node app-e2e.mjs node ID             prints the console's row for one node, or "gone"
 //
@@ -140,6 +141,12 @@ if (cmd === 'prepare') {
   const r = await api('DELETE', `/app-auth/sessions/${live.id}`, token);
   if (r.status !== 200) die(`revoke failed: ${r.status}`);
   console.log(JSON.stringify({ revoked: live.id, was: live.status }));
+} else if (cmd === 'selfservice') {
+  // The organisation lets a device's owner choose its exit (the person of this scenario is not an administrator).
+  const admin = await adminToken();
+  const r = await api('PUT', '/devices/exit-policy', admin, { self_service: arg !== 'off' });
+  if (r.status !== 200) die(`setting the exit policy failed: ${r.status}`);
+  console.log(JSON.stringify(r.json));
 } else if (cmd === 'status') {
   const p = load();
   const token = await personToken(p);
@@ -155,5 +162,5 @@ if (cmd === 'prepare') {
   const r = await api('GET', `/nodes/${arg}`, admin);
   console.log(r.status === 200 ? JSON.stringify({ id: r.json?.node?.id || r.json?.id }) : 'gone');
 } else {
-  die('usage: app-e2e.mjs prepare|approve CODE|suspend|revoke|status|peers EXCLUDE_ID|node ID');
+  die('usage: app-e2e.mjs prepare|approve CODE|suspend|revoke|selfservice [off]|status|peers EXCLUDE_ID|node ID');
 }
