@@ -41,6 +41,7 @@ var (
 
 // installEgress gives the data plane this node's exit clients. Callers hold applyMu.
 func (m *netmapManager) installEgress(doc *control.NetmapResponse, kept []dataplane.Peer) {
+	m.installExitRoute(doc, kept)
 	if m.setEgress == nil {
 		return
 	}
@@ -54,6 +55,34 @@ func (m *netmapManager) installEgress(doc *control.NetmapResponse, kept []datapl
 	if table.Len() > 0 {
 		log.Printf("[SOVEREIGN-NODE] Exit: %s", summary)
 	}
+}
+
+// installExitRoute tells the packet filter whether this node sends its internet traffic through the mesh exit
+// it chose (an app device, ADR 0032 addendum): the document names it (use_exit) and it is a kept peer that
+// holds the default route. With the exit gone from the peer set the flag goes off, and nothing is let out in
+// its name: the packets have no peer to go to either way, and the app's routes and kill switch hold the rest.
+func (m *netmapManager) installExitRoute(doc *control.NetmapResponse, kept []dataplane.Peer) {
+	if m.netfilter == nil {
+		return
+	}
+	on := false
+	if doc != nil && doc.UseExit != "" {
+		keptKeys := make(map[string]bool, len(kept))
+		for _, p := range kept {
+			keptKeys[normaliseKey(p.PublicKey)] = true
+		}
+		for _, p := range doc.Peers {
+			if p.NodeID != doc.UseExit || !keptKeys[normaliseKey(p.PublicKeyHex)] {
+				continue
+			}
+			for _, raw := range p.AllowedIPs {
+				if pfx, err := netip.ParsePrefix(strings.TrimSpace(raw)); err == nil && pfx == defaultRoute4 {
+					on = true
+				}
+			}
+		}
+	}
+	m.netfilter.SetExitRoute(on)
 }
 
 // egressTable builds the table and a one-line summary for the log.

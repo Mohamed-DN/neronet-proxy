@@ -605,6 +605,10 @@ type NetmapResponse struct {
 	// (ADR 0032). The gateway's own clients travel in their peer entries instead.
 	ExitClients []ExitClient `json:"exit_clients,omitempty"`
 
+	// UseExit is the node id of the mesh exit this node sends all its internet traffic through, for an app
+	// device that chose one (ADR 0032 addendum). The exit is also in Peers, holding the default route.
+	UseExit string `json:"use_exit,omitempty"`
+
 	// GeneratedAtUnix is the control plane's clock when the document was built. The
 	// node measures staleness against it.
 	GeneratedAtUnix int64 `json:"generated_at_unix,omitempty"`

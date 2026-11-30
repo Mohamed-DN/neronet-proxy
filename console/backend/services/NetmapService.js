@@ -902,6 +902,7 @@ async function buildNetmap(nodeId) {
       nameservers: ['100.64.0.1']
     },
     ...(exitClients.length > 0 ? { exit_clients: exitClients } : {}),
+    ...(appExitId ? { use_exit: appExitId } : {}),
     max_staleness_seconds: MAX_STALENESS_SECONDS,
     ...transports.document
   };

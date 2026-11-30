@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 )
@@ -94,5 +95,35 @@ func TestInternetRuleThatCannotBeReadDropsEverything(t *testing.T) {
 	rules := internetRules([]control.InternetRule{{CIDR: "not a cidr", Action: "ACCEPT"}})
 	if len(rules) != 2 || rules[0].Accept || rules[1].Accept {
 		t.Fatalf("got %+v", rules)
+	}
+}
+
+func TestExitRouteFollowsTheDocumentAndTheKeptPeers(t *testing.T) {
+	doc, kept := exitDoc()
+	nf := acl.NewNetstackFilter()
+	m := &netmapManager{netfilter: nf}
+
+	m.installExitRoute(doc, kept)
+	if nf.ExitRoute() {
+		t.Fatal("the route is on although the document does not say this node uses an exit")
+	}
+	doc.UseExit = "node-exit"
+	m.installExitRoute(doc, kept)
+	if !nf.ExitRoute() {
+		t.Fatal("the route is off although the exit is a kept peer holding the default route")
+	}
+	doc.UseExit = "node-subnet"
+	m.installExitRoute(doc, kept)
+	if nf.ExitRoute() {
+		t.Fatal("a peer that does not hold the default route turned the route on")
+	}
+	doc.UseExit = "node-exit"
+	m.installExitRoute(doc, kept[1:])
+	if nf.ExitRoute() {
+		t.Fatal("the route stayed on with the exit gone from the kept peers")
+	}
+	m.installExitRoute(nil, nil)
+	if nf.ExitRoute() {
+		t.Fatal("no document left the route on")
 	}
 }

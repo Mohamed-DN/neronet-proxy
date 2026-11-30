@@ -31,7 +31,8 @@ describe('ADR 0032 addendum: app devices as direct exit clients', () => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'CLIENT_ORIGIN', TRUE, FALSE)`,
       [id, org, userId, `laptop-${id}`, ip, `fd00:70::${ip.split('.').pop()}`, hex()]
     );
-    const epoch = (await pool.query('SELECT console_auth_epoch FROM users WHERE id = $1', [userId])).rows[0].console_auth_epoch;
+    const epoch = (await pool.query('SELECT console_auth_epoch FROM users WHERE id = $1', [userId])).rows[0]
+      .console_auth_epoch;
     await pool.query(
       `INSERT INTO app_sessions (id, user_id, organization_id, installation_public_key, signing_public_key, node_id,
          platform, device_name, scopes, access_hash, access_expires_at, refresh_hash, refresh_expires_at, auth_epoch,
@@ -65,7 +66,13 @@ describe('ADR 0032 addendum: app devices as direct exit clients', () => {
               ('node-ax-foreign', $5, 'usr-ax-admin', 'foreign', '100.64.70.4', 'fd00:70::4', $6, 'EXIT_BRIDGE', TRUE, FALSE)`,
       [org, hex(), hex(), hex(), otherOrg, hex()]
     );
-    await appNode('node-ax-app', 'usr-ax-member', tokenWith.full, ['app:self', 'devices:read', 'exit:select'], '100.64.70.10');
+    await appNode(
+      'node-ax-app',
+      'usr-ax-member',
+      tokenWith.full,
+      ['app:self', 'devices:read', 'exit:select'],
+      '100.64.70.10'
+    );
     await appNode('node-ax-noscope', 'usr-ax-member', tokenWith.plain, ['app:self', 'devices:read'], '100.64.70.11');
     await appNode('node-ax-admin', 'usr-ax-admin', tokenWith.admin, ['app:self', 'exit:select'], '100.64.70.12');
   });
@@ -120,17 +127,26 @@ describe('ADR 0032 addendum: app devices as direct exit clients', () => {
     assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
     assert.strictEqual(ok.body.selected.node_id, 'node-ax-exit-a');
     assert.strictEqual(ok.body.allow_lan, true);
-    const row = (await pool.query("SELECT exit_node_id, client_allow_lan, exit_allow_lan FROM nodes WHERE id = 'node-ax-app'")).rows[0];
+    const row = (
+      await pool.query("SELECT exit_node_id, client_allow_lan, exit_allow_lan FROM nodes WHERE id = 'node-ax-app'")
+    ).rows[0];
     assert.strictEqual(row.exit_node_id, 'node-ax-exit-a');
     assert.strictEqual(row.client_allow_lan, true);
-    assert.strictEqual(row.exit_allow_lan, false, 'the exit-side LAN is an administrator decision, never set from an app');
+    assert.strictEqual(
+      row.exit_allow_lan,
+      false,
+      'the exit-side LAN is an administrator decision, never set from an app'
+    );
     await settleAuditWrites();
     const ev = await pool.query("SELECT message FROM audit_events WHERE event_type = 'APP_EXIT_SET'");
     assert.ok(ev.rows.length >= 1, 'choosing an exit is audited');
     const cleared = await choose(tokenWith.full, { node_id: null });
     assert.strictEqual(cleared.status, 200);
     assert.strictEqual(cleared.body.selected, null);
-    assert.strictEqual((await pool.query("SELECT exit_node_id FROM nodes WHERE id = 'node-ax-app'")).rows[0].exit_node_id, null);
+    assert.strictEqual(
+      (await pool.query("SELECT exit_node_id FROM nodes WHERE id = 'node-ax-app'")).rows[0].exit_node_id,
+      null
+    );
   });
 
   it('the netmap gives the app the exit as a peer that routes everything, and gives the exit the app', async () => {
@@ -139,15 +155,33 @@ describe('ADR 0032 addendum: app devices as direct exit clients', () => {
     const doc = await NetmapService.buildNetmap('node-ax-app');
     const exitPeer = doc.peers.find((p) => p.node_id === 'node-ax-exit-a');
     assert.ok(exitPeer, 'the chosen exit is a peer of the app even though no policy connects them');
-    assert.ok(exitPeer.allowed_ips.includes('0.0.0.0/0') && exitPeer.allowed_ips.includes('::/0'), JSON.stringify(exitPeer.allowed_ips));
-    assert.ok(!doc.peers.some((p) => p.node_id === 'node-ax-exit-b' && p.allowed_ips.includes('0.0.0.0/0')), 'only the chosen exit routes everything');
+    assert.ok(
+      exitPeer.allowed_ips.includes('0.0.0.0/0') && exitPeer.allowed_ips.includes('::/0'),
+      JSON.stringify(exitPeer.allowed_ips)
+    );
+    assert.ok(
+      !doc.peers.some((p) => p.node_id === 'node-ax-exit-b' && p.allowed_ips.includes('0.0.0.0/0')),
+      'only the chosen exit routes everything'
+    );
 
     const exitDoc = await NetmapService.buildNetmap('node-ax-exit-a');
-    assert.ok(exitDoc.exit_clients && exitDoc.exit_clients.some((c) => c.node_id === 'node-ax-app'), JSON.stringify(exitDoc.exit_clients));
+    assert.ok(
+      exitDoc.exit_clients && exitDoc.exit_clients.some((c) => c.node_id === 'node-ax-app'),
+      JSON.stringify(exitDoc.exit_clients)
+    );
     const client = exitDoc.exit_clients.find((c) => c.node_id === 'node-ax-app');
     assert.ok(client.allowed_ips.includes('100.64.70.10/32'));
-    assert.ok(exitDoc.peers.some((p) => p.node_id === 'node-ax-app'), 'the exit lists the app as a peer');
+    assert.ok(
+      exitDoc.peers.some((p) => p.node_id === 'node-ax-app'),
+      'the exit lists the app as a peer'
+    );
     assert.ok(!(await NetmapService.buildNetmap('node-ax-exit-b')).exit_clients, 'an exit nobody chose serves nobody');
+    assert.strictEqual(
+      doc.use_exit,
+      'node-ax-exit-a',
+      'the app is told which exit it sends everything through, so its packet filter lets internet traffic into that path'
+    );
+    assert.ok(!exitDoc.use_exit, 'an exit is not told that it uses an exit');
   });
 
   it('clearing the exit, a quarantined exit and a person who lost the right all take the full tunnel away', async () => {
@@ -161,8 +195,14 @@ describe('ADR 0032 addendum: app devices as direct exit clients', () => {
     assert.ok(doc.peers.some((p) => p.allowed_ips.includes('0.0.0.0/0')));
     await pool.query('UPDATE organizations SET exit_self_service = FALSE WHERE id = $1', [org]);
     doc = await NetmapService.buildNetmap('node-ax-app');
-    assert.ok(!doc.peers.some((p) => p.allowed_ips.includes('0.0.0.0/0')), 'the person no longer has the right: the netmap stops giving the exit');
-    assert.ok(!(await NetmapService.buildNetmap('node-ax-exit-a')).exit_clients, 'and the exit stops accepting the app');
+    assert.ok(
+      !doc.peers.some((p) => p.allowed_ips.includes('0.0.0.0/0')),
+      'the person no longer has the right: the netmap stops giving the exit'
+    );
+    assert.ok(
+      !(await NetmapService.buildNetmap('node-ax-exit-a')).exit_clients,
+      'and the exit stops accepting the app'
+    );
   });
 
   it('an exit that stopped answering leaves the netmap like any unhealthy peer; the choice stays, so the app fails closed', async () => {
@@ -172,7 +212,11 @@ describe('ADR 0032 addendum: app devices as direct exit clients', () => {
     const doc = await NetmapService.buildNetmap('node-ax-app');
     assert.ok(!doc.peers.some((p) => p.allowed_ips.includes('0.0.0.0/0')));
     const r = await list(tokenWith.full);
-    assert.strictEqual(r.body.selected.node_id, 'node-ax-exit-a', 'the choice is not forgotten because the exit is down');
+    assert.strictEqual(
+      r.body.selected.node_id,
+      'node-ax-exit-a',
+      'the choice is not forgotten because the exit is down'
+    );
     assert.strictEqual(r.body.selected.online, false);
   });
 

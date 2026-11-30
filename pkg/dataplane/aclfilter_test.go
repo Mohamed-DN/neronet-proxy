@@ -195,3 +195,67 @@ func TestACLFilterDeletingOrDroppingTheRuleCutsTheOpenFlow(t *testing.T) {
 		t.Fatalf("the open flow survived a DROP for it: %v", err)
 	}
 }
+
+// A node that chose a mesh exit sends TCP and UDP to public addresses out and takes the replies in; the end-to-end
+// scenario found its own filter dropping every such packet before the exit saw it.
+func TestACLFilterExitRouteLetsInternetOutAndRepliesBack(t *testing.T) {
+	nf := acl.NewNetstackFilter()
+	nf.UpdatePolicy(policyAllowing("100.64.0.1", "100.64.0.2", 9999))
+	f := NewACLFilter(nf)
+	out := Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("198.51.100.80"), SrcPort: 40000, DstPort: 80}
+	reply := Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("198.51.100.80"), Dst: mustAddr("100.64.0.1"), SrcPort: 80, DstPort: 40000}
+
+	if f.Outbound(out) == nil {
+		t.Fatal("internet traffic left with no exit chosen")
+	}
+	if f.Inbound(reply) == nil {
+		t.Fatal("an unsolicited packet from the internet came in with no exit chosen")
+	}
+
+	nf.SetExitRoute(true)
+	if f.Inbound(reply) == nil {
+		t.Fatal("a reply came in before anything was sent")
+	}
+	if err := f.Outbound(out); err != nil {
+		t.Fatalf("internet traffic did not leave with an exit chosen: %v", err)
+	}
+	if err := f.Inbound(reply); err != nil {
+		t.Fatalf("the reply to it was refused: %v", err)
+	}
+	stranger := reply
+	stranger.Src = mustAddr("198.51.100.81")
+	if f.Inbound(stranger) == nil {
+		t.Fatal("a packet from an address the node never sent to came in")
+	}
+	otherPort := reply
+	otherPort.SrcPort = 81
+	if f.Inbound(otherPort) == nil {
+		t.Fatal("a packet from another port of the same address came in")
+	}
+
+	// What is not internet stays under the policy, exit or not.
+	for name, p := range map[string]Packet{
+		"a private address":           {Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("10.99.88.77"), SrcPort: 40000, DstPort: 80},
+		"the overlay":                 {Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("100.64.0.9"), SrcPort: 40000, DstPort: 80},
+		"the metadata host":           {Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("169.254.169.254"), SrcPort: 40000, DstPort: 80},
+		"ICMP":                        {Version: 4, Protocol: ProtoICMPv4, Src: mustAddr("100.64.0.1"), Dst: mustAddr("198.51.100.80")},
+		"the exit's DNS, not port 53": {Version: 4, Protocol: ProtoUDP, Src: mustAddr("100.64.0.1"), Dst: ExitDNS, SrcPort: 40000, DstPort: 80},
+	} {
+		if f.Outbound(p) == nil {
+			t.Errorf("%s was let out through the exit path", name)
+		}
+	}
+	dns := Packet{Version: 4, Protocol: ProtoUDP, Src: mustAddr("100.64.0.1"), Dst: ExitDNS, SrcPort: 40001, DstPort: 53}
+	if err := f.Outbound(dns); err != nil {
+		t.Errorf("DNS to the exit was refused: %v", err)
+	}
+	dnsReply := Packet{Version: 4, Protocol: ProtoUDP, Src: ExitDNS, Dst: mustAddr("100.64.0.1"), SrcPort: 53, DstPort: 40001}
+	if err := f.Inbound(dnsReply); err != nil {
+		t.Errorf("the exit's DNS answer was refused: %v", err)
+	}
+
+	nf.SetExitRoute(false)
+	if f.Outbound(out) == nil || f.Inbound(reply) == nil {
+		t.Error("clearing the exit did not close the path")
+	}
+}

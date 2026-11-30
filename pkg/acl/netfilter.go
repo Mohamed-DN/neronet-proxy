@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,7 +38,17 @@ type NetstackFilter struct {
 	// at a gateway, a profile device's (ADR 0029): the node may answer them although no
 	// outbound rule names the other end. Keyed like conntrack, valued by expiry.
 	answers map[string]time.Time
+	// exitRoute: this node sends its internet traffic through the mesh exit it chose (ADR 0032 addendum). The
+	// packet filter then lets TCP and UDP to public addresses out, and their replies in; the exit applies the
+	// rules the organisation wrote, so the check is not made twice with a policy that has no internet in it.
+	exitRoute atomic.Bool
 }
+
+// SetExitRoute says whether this node sends its internet traffic through a mesh exit it chose.
+func (nf *NetstackFilter) SetExitRoute(on bool) { nf.exitRoute.Store(on) }
+
+// ExitRoute reports SetExitRoute.
+func (nf *NetstackFilter) ExitRoute() bool { return nf.exitRoute.Load() }
 
 // NewNetstackFilter creates an initialized client netstack filter
 func NewNetstackFilter() *NetstackFilter {
