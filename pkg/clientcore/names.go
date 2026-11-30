@@ -197,7 +197,10 @@ func (o *osNames) remove(link string) error {
 		return o.removeWindows()
 	}
 	if o.darwin {
-		return o.removeDarwin()
+		err := o.removeDarwin()
+		// Also the address of the resolver, which an earlier service that was killed may have left on lo0.
+		_ = o.delLoopbackAlias()
+		return err
 	}
 	switch {
 	case o.have("resolvectl") && o.resolvedRunning():

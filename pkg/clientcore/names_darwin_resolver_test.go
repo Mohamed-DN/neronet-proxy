@@ -110,7 +110,7 @@ func TestMacNamesRefuseADomainThatIsNotAPlainName(t *testing.T) {
 	}
 }
 
-func TestMacResolverAddressIsAnAliasOfTheUtun(t *testing.T) {
+func TestMacResolverAddressIsAnAliasOfTheLoopback(t *testing.T) {
 	h, _, r := darwinHost(t)
 	if err := h.addResolverAddr("utun233"); err != nil {
 		t.Fatal(err)
@@ -119,8 +119,8 @@ func TestMacResolverAddressIsAnAliasOfTheUtun(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"/sbin/ifconfig utun233 inet 100.100.100.100 100.100.100.100 netmask 255.255.255.255 alias",
-		"/sbin/ifconfig utun233 inet 100.100.100.100 -alias",
+		"/sbin/ifconfig lo0 inet 100.100.100.100 netmask 255.255.255.255 alias",
+		"/sbin/ifconfig lo0 inet 100.100.100.100 -alias",
 	}
 	if strings.Join(r.calls, "|") != strings.Join(want, "|") {
 		t.Errorf("calls %q", r.calls)

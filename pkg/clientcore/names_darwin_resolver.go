@@ -9,7 +9,7 @@ import (
 )
 
 // Mesh names on macOS (ADR 0040 addendum). The service answers them itself on 100.100.100.100, an alias it
-// gives the utun interface, and points the system at it with one file per mesh domain in /etc/resolver:
+// gives the loopback interface, and points the system at it with one file per mesh domain in /etc/resolver:
 // the resolver of macOS reads those files and sends a name under that domain, and only that, to the
 // nameserver in the file. Every other name keeps going to the resolvers of the network.
 //
@@ -24,6 +24,18 @@ const (
 	// resolverMarker is the first line of every file of ours.
 	resolverMarker = "# neronet-app mesh names: made by neronet-appd, removed when it stops"
 )
+
+// The resolver address is an alias of the loopback interface, not of the utun. On a point-to-point utun the
+// address got a host route into the utun itself (netstat showed "100.100.100.100 ... UH utun233"), so a query to
+// it was handed to the tunnel and never reached the service's socket (found on a runner: dig timed out). An alias
+// of lo0 is delivered locally; the mesh route into the utun is the less specific one.
+func (o *osNames) addLoopbackAlias() error {
+	return o.run("", ifconfigBin, "lo0", "inet", MeshResolverAddr, "netmask", "255.255.255.255", "alias")
+}
+
+func (o *osNames) delLoopbackAlias() error {
+	return o.run("", ifconfigBin, "lo0", "inet", MeshResolverAddr, "-alias")
+}
 
 func (o *osNames) resolverPath() string {
 	if o.resolverDir != "" {

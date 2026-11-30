@@ -109,6 +109,7 @@ leftovers() {
   [ -e /Library/LaunchDaemons/com.neronet.app.plist ] && left+=(plist)
   sudo launchctl print system/com.neronet.app >/dev/null 2>&1 && left+=(job)
   ifconfig utun233 >/dev/null 2>&1 && left+=(utun)
+  ifconfig lo0 | grep -q 'inet 100\.100\.100\.100' && left+=(lo0-alias)
   { [ -e /etc/resolver/mesh ] || [ -e /etc/resolver/neronet ]; } && left+=(resolver-file)
   [ -n "$(sudo /sbin/pfctl -a "$ANCHOR" -sr 2>/dev/null | grep -v ALTQ)" ] && left+=(pf-anchor)
   [ -e "$STATE_DIR/pf-token" ] && left+=(pf-token)
@@ -339,7 +340,8 @@ if peer_echo "$PEER_ADDR:$ECHO_PORT" hello-one; then pass "real TCP to $PEER_ADD
 step "the peer by name, through /etc/resolver"
 if [ "$(cstate names.status)" = ok ] && [ "$(cstate names.method)" = resolver-files ]; then pass "the app reports mesh names as set up (resolver-files)"; else fail "names state: $(ctl state | head -c 400)"; fi
 LABEL=$(echo "$PEER_NAME" | tr '[:upper:]' '[:lower:]')
-resolve() { python3 -c 'import socket,sys
+resolve() { python3 -c 'import signal,socket,sys
+signal.alarm(6)
 try:
     print(" ".join(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1], None, socket.AF_INET)})))
 except Exception as e:
@@ -356,6 +358,10 @@ if ! echo " $ADDRS " | grep -q " $PEER_ADDR "; then
   dscacheutil -q host -a name "$LABEL.mesh" 2>&1 | sed 's/^/  dscacheutil: /'
   scutil --dns 2>&1 | grep -B2 -A8 'domain   : mesh' | sed 's/^/  scutil: /'
   python3 -c 'import socket,sys; print(socket.getaddrinfo(sys.argv[1], None))' "$LABEL.mesh" 2>&1 | tail -2 | sed 's/^/  python: /'
+  route -n get 100.100.100.100 2>&1 | sed 's/^/  route get: /'
+  ping -c1 -t2 100.100.100.100 2>&1 | tail -2 | sed 's/^/  ping: /'
+  sudo lsof -nP -iUDP:53 2>&1 | sed 's/^/  lsof: /'
+  ifconfig lo0 2>&1 | grep -E 'inet ' | sed 's/^/  lo0: /'
   ifconfig utun233 2>&1 | sed 's/^/  ifconfig: /'; netstat -rn -f inet 2>&1 | grep -E '100\.|utun233' | sed 's/^/  route: /'
 fi
 if echo " $ADDRS " | grep -q " $PEER_ADDR "; then pass "$LABEL.mesh resolves to $PEER_ADDR with the system's own resolver (getaddrinfo)"; else fail "$LABEL.mesh did not resolve to $PEER_ADDR: '$ADDRS'"; fi
