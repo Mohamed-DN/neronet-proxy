@@ -257,13 +257,13 @@ One run, 111 PASS lines for the whole scenario and no FAIL:
 
 | Claim | Measured |
 |---|---|
-| UDP open: the app uses UDP | state `udp`; 90 000 bytes to a peer and back: 99 640 bytes left as UDP, 104 bytes to the relays |
+| UDP open: the app uses UDP | state `udp`; 90 000 bytes to a peer and back: 100 232 bytes left as UDP, 104 bytes to the relays |
 | The block is real | it dropped packets of the running tunnel at once; (red first) forced to UDP the app does not connect and the peer is unreachable |
-| UDP blocked: connects over the relay | connected in 14.2 s (8 s of UDP, then the relay); the state says why UDP was left; real TCP to a peer over the relay; 90 000 bytes: 111 193 bytes to the relays' port, no UDP packet of the service left |
-| Memory skips the UDP wait | same restart, 14.3 s without the memory, 6.1 s with it; with it the state has no failed method |
+| UDP blocked: connects over the relay | connected in 14.2 s (8 s of UDP, then the relay); the state says why UDP was left; real TCP to a peer over the relay; 90 000 bytes: 111 969 bytes to the relays' port, no UDP packet of the service left |
+| Memory skips the UDP wait | same restart, 14.6 s without the memory, 6.2 s with it; with it the state has no failed method |
 | The memory is private | 0600, 146 bytes, no gateway address, no `ssid`, no `mac:` in it |
-| Back to UDP by itself | 10 s after the block was lifted (tries at 5 s, doubling to 20 s in the lab); 90 000 bytes then went as 99 736 bytes of UDP, 0 to the relays; the next start goes straight to UDP (0.9 s) |
-| Nothing leaks while the path changes | leak4 5 to 5, dnsleak 10 to 10, leak6 0 to 0 over about 1 200 probe attempts through the forced failure, the walk, two restarts and the return; (red first) the same probe with no kill switch is counted (0 to 5) |
+| Back to UDP by itself | 10 s after the block was lifted (tries at 5 s, doubling to 20 s in the lab); 90 000 bytes then went as 99 420 bytes of UDP, 0 to the relays; the next start goes straight to UDP (1.0 s) |
+| Nothing leaks while the path changes | leak4 4 to 4, dnsleak 8 to 8, leak6 0 to 0 over about 1 100 probe attempts through the forced failure, the walk, two restarts and the return; (red first) the same probe with no kill switch is counted (0 to 4) |
 
 The scenario found a real leak: with the previous kill switch code one probe packet left at a restart under
 lockdown (the watch's destination set held the probe's address). `Switch.Arm` deleted the old table with one
