@@ -68,9 +68,9 @@ jobs:
           go test -c -o bin/clientcore.test.exe ./pkg/clientcore/
           $env:NERONET_WINDOWS_INTEGRATION = '1'
           Push-Location bin
-          .\dataplane.test.exe -test.run TestWintunAdapterCarriesTheMeshPrefix -test.v -test.count=1
+          .\dataplane.test.exe '-test.run=TestWintunAdapterCarriesTheMeshPrefix' '-test.v' '-test.count=1'
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          .\clientcore.test.exe -test.run TestMeshNamesResolveThroughNRPT -test.v -test.count=1
+          .\clientcore.test.exe '-test.run=TestMeshNamesResolveThroughNRPT' '-test.v' '-test.count=1'
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Pop-Location
 
