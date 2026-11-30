@@ -25,6 +25,9 @@ type ACLFilter struct {
 	xm    sync.Mutex
 	xflow map[exitFlow]time.Time
 	xnext time.Time
+
+	// now is the clock; nil means time.Now. A test sets it.
+	now func() time.Time
 }
 
 type exitFlow struct {
@@ -34,6 +37,13 @@ type exitFlow struct {
 }
 
 const exitFlowTTL = 120 * time.Second
+
+// maxExitFlows bounds the flow table: a local process that opens connections to public addresses as fast as it can
+// would otherwise grow it for as long as the flows live (exitFlowTTL).
+var maxExitFlows = 65536
+
+// ErrExitFlowTableFull is why a new flow to the internet is dropped when the table is full of live flows.
+var ErrExitFlowTableFull = errors.New("dataplane: too many live flows through the exit; this one is dropped")
 
 // NewACLFilter wraps the filter the node keeps in sync with the control plane.
 // Passing nil is a programming error rather than a permissive default: a filter
@@ -55,8 +65,7 @@ func NewACLFilter(nf *acl.NetstackFilter) *ACLFilter {
 // to a device's answers (forward.go).
 func (f *ACLFilter) Outbound(p Packet) error {
 	if f.nf.ExitRoute() && exitDestination(p) {
-		f.noteExitFlow(p)
-		return nil
+		return f.noteExitFlow(p)
 	}
 	src, dst, proto := toNetIP(p.Src), toNetIP(p.Dst), toACLProtocol(p.Protocol)
 	err := f.nf.EvaluateOutbound4Tuple(src, p.SrcPort, dst, p.DstPort, proto)
@@ -96,21 +105,42 @@ func exitDestination(p Packet) bool {
 	return !blockedDestination(dst, false)
 }
 
-func (f *ACLFilter) noteExitFlow(p Packet) {
+// noteExitFlow records a flow to the internet so that its replies are let in. At the cap the expired flows are swept;
+// if the table is still full of live flows a new flow is refused (the packet is dropped) and nothing live is evicted.
+// A packet of a flow already in the table only refreshes it.
+// noteExitFlow records a flow to the internet so that its replies are let in. At the cap the expired flows are swept;
+// if the table is still full of live flows a new flow is refused (the packet is dropped) and nothing live is evicted.
+// A packet of a flow already in the table only refreshes it.
+func (f *ACLFilter) noteExitFlow(p Packet) error {
 	now := time.Now()
+	if f.now != nil {
+		now = f.now()
+	}
+	key := exitFlow{p.Src.Unmap(), p.Dst.Unmap(), p.SrcPort, p.DstPort, p.Protocol}
 	f.xm.Lock()
 	defer f.xm.Unlock()
 	if f.xflow == nil {
 		f.xflow = make(map[exitFlow]time.Time)
 	}
-	f.xflow[exitFlow{p.Src.Unmap(), p.Dst.Unmap(), p.SrcPort, p.DstPort, p.Protocol}] = now.Add(exitFlowTTL)
 	if now.After(f.xnext) {
-		for k, exp := range f.xflow {
-			if now.After(exp) {
-				delete(f.xflow, k)
-			}
-		}
+		f.sweepLocked(now)
 		f.xnext = now.Add(exitFlowTTL / 4)
+	}
+	if _, known := f.xflow[key]; !known && len(f.xflow) >= maxExitFlows {
+		f.sweepLocked(now)
+		if len(f.xflow) >= maxExitFlows {
+			return ErrExitFlowTableFull
+		}
+	}
+	f.xflow[key] = now.Add(exitFlowTTL)
+	return nil
+}
+
+func (f *ACLFilter) sweepLocked(now time.Time) {
+	for k, exp := range f.xflow {
+		if now.After(exp) {
+			delete(f.xflow, k)
+		}
 	}
 }
 
@@ -122,7 +152,11 @@ func (f *ACLFilter) exitAnswer(p Packet) bool {
 	f.xm.Lock()
 	defer f.xm.Unlock()
 	exp, ok := f.xflow[exitFlow{p.Dst.Unmap(), p.Src.Unmap(), p.DstPort, p.SrcPort, p.Protocol}]
-	return ok && time.Now().Before(exp)
+	now := time.Now()
+	if f.now != nil {
+		now = f.now()
+	}
+	return ok && now.Before(exp)
 }
 
 func toNetIP(a netip.Addr) net.IP {

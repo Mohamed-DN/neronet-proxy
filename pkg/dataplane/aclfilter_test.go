@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 )
@@ -257,5 +258,58 @@ func TestACLFilterExitRouteLetsInternetOutAndRepliesBack(t *testing.T) {
 	nf.SetExitRoute(false)
 	if f.Outbound(out) == nil || f.Inbound(reply) == nil {
 		t.Error("clearing the exit did not close the path")
+	}
+}
+
+// The flow table of a node on an exit is bounded. When it is full of live flows a new flow is dropped; no live flow
+// is ever evicted to make room, and a flow that is already in the table is refreshed, not refused.
+func TestACLFilterExitFlowTableIsBounded(t *testing.T) {
+	old := maxExitFlows
+	maxExitFlows = 4
+	defer func() { maxExitFlows = old }()
+
+	nf := acl.NewNetstackFilter()
+	nf.UpdatePolicy(policyAllowing("100.64.0.1", "100.64.0.2", 9999))
+	nf.SetExitRoute(true)
+	f := NewACLFilter(nf)
+	clock := time.Unix(1_000_000, 0)
+	f.now = func() time.Time { return clock }
+
+	out := func(port uint16) Packet {
+		return Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("198.51.100.80"), SrcPort: port, DstPort: 80}
+	}
+	reply := func(port uint16) Packet {
+		return Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("198.51.100.80"), Dst: mustAddr("100.64.0.1"), SrcPort: 80, DstPort: port}
+	}
+	for port := uint16(40000); port < 40004; port++ {
+		if err := f.Outbound(out(port)); err != nil {
+			t.Fatalf("flow %d was refused below the cap: %v", port, err)
+		}
+	}
+	if err := f.Outbound(out(40004)); !errors.Is(err, ErrExitFlowTableFull) {
+		t.Fatalf("a new flow into a full table of live flows was not refused: %v", err)
+	}
+	if f.Inbound(reply(40004)) == nil {
+		t.Fatal("a reply to a refused flow came in")
+	}
+	for port := uint16(40000); port < 40004; port++ {
+		if err := f.Inbound(reply(port)); err != nil {
+			t.Fatalf("live flow %d was evicted: %v", port, err)
+		}
+	}
+	if err := f.Outbound(out(40001)); err != nil {
+		t.Fatalf("a packet of a flow already in the table was refused: %v", err)
+	}
+	if n := len(f.xflow); n != 4 {
+		t.Fatalf("the table holds %d flows, want 4", n)
+	}
+
+	// Once the old flows have expired a sweep makes room.
+	clock = clock.Add(exitFlowTTL + time.Second)
+	if err := f.Outbound(out(40004)); err != nil {
+		t.Fatalf("a new flow was refused after the old ones expired: %v", err)
+	}
+	if n := len(f.xflow); n != 1 {
+		t.Fatalf("expired flows were not swept: %d in the table", n)
 	}
 }
