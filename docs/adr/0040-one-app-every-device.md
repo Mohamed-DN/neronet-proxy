@@ -611,3 +611,84 @@ drive (pass `OWNERSID`).
 - The peer check by process id (above) and the owner being the installing user, not "the interactive user" of
   whoever is logged on: a second user of a shared PC has no app until they install their own.
 - Not run on a real PC (only a developer's unprivileged pipe tests) and not on a Windows client edition or ARM: the runner is a virtual Windows Server. The filter calls are proved memory-safe by construction (no Go pointer in memory the platform reads) and by the runs above, not by a formal argument about the platform's own memory; a crash that never showed in the runs listed cannot be excluded.
+
+## Addendum (December 2026): the macOS app, first slice
+
+Status: built and measured on a disposable runner; not shipped as an installer.
+
+The service of the Linux and Windows apps on a Mac: `neronet-appd` as a launchd daemon over `pkg/clientcore` and
+`pkg/meshnode`, driven by `neronet-appctl`. No Mac was used by the developer: everything below was run on the
+GitHub Actions `macos-latest` runner (`macos-26-arm64`, macOS 26.7.2, a virtual machine with passwordless sudo,
+pf disabled when the job starts), workflow `macos-app.yml`. The runner is thrown away after each run.
+
+### What is built
+
+| Part | How |
+|---|---|
+| Local API | The Linux unix-socket transport (`transport_unix.go`) now builds for macOS: a directory per owner inside a verified run directory, and the peer's credentials read with `LOCAL_PEERCRED` and `LOCAL_PEERPID` (`peer_darwin.go`; `LOCAL_PEERCRED` is what `getpeereid(3)` returns). The run directory is `/Library/Application Support/NeroNet/run`, not `/var/run`: `/var/run` is writable by its group (`root:daemon`, mode 775) and the transport refuses a run directory below one that others can write. |
+| Daemon | `neronet-appd install` (as root, through `sudo`; the invoking user becomes the owner) creates the group `_neronetapp`, copies itself to `/usr/local/libexec/neronet-app/` (root-owned, checked), writes `/Library/LaunchDaemons/com.neronet.app.plist` (run as root with that group, `RunAtLoad`, restart only after a crash) and bootstraps it. `uninstall [-purge-state]` boots it out and removes the plist, the program, the group, the resolver files, the pf anchor and token, the socket directory and the log. |
+| Tunnel | `pkg/dataplane/tundev_darwin.go`: wireguard-go's `tun.CreateTUN` on a fixed `utun233` (the service must know the name before the device exists; a unit that is taken is an error), the overlay address as `ifconfig ... alias`, one `route add -net` for the mesh prefix, no default route. |
+| Names | One marked file per mesh domain in `/etc/resolver` (`nameserver 100.100.100.100`); only a file with our marker is ever overwritten or removed, and a foreign file of the same name stops the names with a reason. The service answers on `100.100.100.100:53`, an alias of **lo0** (see below). Removed at stop and at the next start. |
+| Kill switch | pf (`pkg/killswitch/pf.go`), modes auto, on, lockdown, off as on Linux. |
+| Keystore | `NewDefaultKeyStore` no longer picks `EnclaveKeyStore` on macOS: that type was an encrypted file store under a name that claimed the Secure Enclave, and it did not even compile (an unused import: `GOOS=darwin go build ./pkg/...` failed on `main`). The device now reports the file store it uses. |
+
+### The kill switch on pf, and why it is built this way
+
+- **Where the rules live.** An anchor `com.apple/100.neronet-app`, reached by the stock `anchor "com.apple/*"` of `/etc/pf.conf`; the main ruleset is not touched. `Arm` reads the main ruleset and refuses, with the reason, when it has no such line (a customised `pf.conf`), so the switch never reports itself on while doing nothing.
+- **Switching pf on and putting it back.** `pfctl -E` gives a token, kept in the state directory; `pfctl -X token` gives it back, so pf is disabled again only if nothing else holds it. A service that was killed releases the old token at its next start.
+- **How the service's traffic is told from everybody else's.** pf has no packet mark. A pf rule can match the user or the group that owns a TCP or UDP socket. The user would be root, which also runs every other privileged process, so the rule matches the **group** `_neronetapp`. launchd's `GroupName` sets only the effective gid (measured: `uid=0(root) gid=0(wheel) egid=378`), so the daemon calls `setgid` itself before it opens a socket. A group was chosen over `route-to` the utun because the service must reach the console and the peers outside the tunnel, and only the socket's owner tells those from everybody else's.
+- **Measured on the runner, before the code existed** (probe, 5 UDP packets to a test-net address, counted on `en0` with tcpdump): pf off, root: 5 packets; pf armed, root with gid 0: 0; armed, root after `setgid(G)`: 5; armed, the runner's user: 0.
+- **The rules are stateless (`no state`).** The first version used the default `keep state`, which for TCP matches only the SYN: a connection older than the switch fell through to the block and was reset. On the runner the console's loopback database connections timed out and the daemon could not reconnect after a restart. With `no state` a restart under lockdown reconnects (input is not filtered, so replies need no state).
+
+### What is measured
+
+Workflow `macos-app.yml` on `macos-latest` (arm64), the script `scripts/ci/macos-app-e2e.sh` in four steps (the runner cannot report its log to GitHub while the switch is armed, so the part before it is a step of its own).
+
+| Claim | Measured |
+|---|---|
+| Build, vet, unit tests | arm64 native and amd64 cross-built; the tests of `clientcore`, `killswitch`, `dataplane`, `keystore`, `neronet-appd`, `neronet-appctl` run on the Mac |
+| utun and mesh route | as root, `TestUtunCarriesTheMeshPrefix`: the device exists with the address and MTU, a mesh address routes into it, 192.0.2.77 and 8.8.8.8 do not, a connect to a mesh address puts its SYN on the device, the device is gone after `Close` |
+| Install | the program and the plist belong to root (0755 and 0644), the daemon runs as root with the real gid of `_neronetapp` and answers `signed_out` on its socket; the socket directory is the person's, mode 0700 |
+| Another local user | a user created with `dscl` (uid 1099) cannot connect (permission denied at the directory); with the directory and socket deliberately opened to everyone, the Go tests run as root (a client as another uid) show `LOCAL_PEERCRED` alone refusing it before a command is read, and root refused unless admitted |
+| Sign-in and tunnel | device-code sign-in approved through the console API as in the Windows script; `connect`: method `wireguard` over UDP, `utun233` with the mesh address |
+| Peer by address and by name | real TCP with the `E` echo of the measurement protocol to the peer's overlay `:9999` by address, and by `<name>.mesh` through `/etc/resolver/mesh` and the system resolver (`getaddrinfo`); an unknown `.mesh` name does not resolve |
+| Console on the runner | Node backend and PostgreSQL 16 (Homebrew), the backend log says it runs on its in-memory state bus (no Valkey) |
+| Kill switch, red first | with it off, a probe from an ordinary process (UDP and a TCP connect to 198.51.100.7) puts 8 packets on `en0` (source the runner's address, destination the probe's); armed in lockdown: 0, the app reports `armed/lockdown`, pf `Enabled`, the anchor holds the rules; the peer is still reached by address and by name and the tunnel stays connected |
+| Restart under lockdown | `launchctl kickstart -k`: the rules are in the kernel right after the kill, 0 probe packets with the daemon down or coming up, the tunnel resumes by itself, the peer answers, mode `lockdown` read from the state file |
+| Off restores pf | after `killswitch off`: the anchor is empty, pf `Disabled` as before the run, the token file gone, the probe leaves again (8 packets) |
+| Nothing left | disconnect removes the resolver files and `utun233` while the daemon runs; `uninstall -purge-state` from a connected daemon leaves no plist, job, utun, lo0 alias, resolver file, pf anchor, token, socket, program, group or log, and pf is `Disabled` |
+
+Found on the way, in CI: `/var/run` is group-writable (above); `keystore` did not build for macOS; the resolver address
+on the point-to-point utun had a host route **into the utun**, so a query to it never reached the service (`dig`
+timed out; `netstat` showed `100.100.100.100 ... UH utun233`), fixed by making it an alias of `lo0`; the first
+end-to-end script sat for 35 minutes in one step because the runner loses its connection to GitHub while pf is
+armed, which is why the script now has phases and a guard that empties our anchor after five minutes.
+
+RUN_IDS_PLACEHOLDER
+
+### What is not done
+
+- **No installer and no notarization.** A `.pkg` that Gatekeeper accepts needs a Developer ID Installer certificate,
+  and notarization needs a Developer ID Application certificate and an Apple Developer Program membership. The project
+  has neither, so nothing here is signed: the program is installed by `neronet-appd install`, which copies the binary
+  that is run. Not run: a signed build, `notarytool`, a `.pkg`, an upgrade over an installed copy.
+- **No exit.** A full-tunnel exit (routes, the resolver pointed at the exit, the kill switch armed for it) is refused with
+  "not available on macOS yet". The mode `auto` arms only with an exit, so on macOS it never arms.
+- **The switch is not there before the daemon.** pf rules are in the kernel, not on disk: after a reboot the machine is open
+  until launchd has started the daemon and the daemon has re-applied lockdown. A restart of the daemon was measured, a
+  reboot was not.
+- **A connection that is open when the switch is armed is reset** (stateless block, by design), including connections of
+  programs the person cares about; on the runner this also cut the runner's own link to GitHub for the length of the test.
+- **pf can only tell TCP and UDP sockets by group.** The service's ICMP is not exempt; a root process that sets its own group
+  passes; the probe was one ordinary process, one destination, IPv4. No second user's process and no IPv6 probe.
+- **A customised `/etc/pf.conf`** that lacks the `com.apple/*` anchor line makes the switch refuse to arm.
+- **Names.** `/etc/resolver` files are read by the system resolver (`getaddrinfo`, Safari, curl); tools that do their own
+  DNS (`dig` without `@`, `nslookup`) do not use them. The service's own lookups of a host name under lockdown with the
+  tunnel down were not tested (the test console is at a numeric loopback address). A VPN or another client that also writes
+  `/etc/resolver/mesh` makes the names report "not set up" instead of being overwritten.
+- **Relay fallback not tested on macOS** (the code is the shared code; no run blocked UDP), no remembered network
+  (no gateway identification on macOS), no Wi-Fi name.
+- **Intel** is cross-built and vetted, not run. One virtual machine, one network card, macOS 26 only; sleep and wake,
+  changing networks and a real Mac were not tested. The keys are in a root-only file store, not in the Keychain or the
+  Secure Enclave.
+- **No interface.** There is no menu-bar app or window; `neronet-appctl` is the interface, as on Linux.
