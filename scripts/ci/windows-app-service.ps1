@@ -71,9 +71,11 @@ New-Item -ItemType Directory -Force $work | Out-Null
 icacls $work /grant 'Users:(OI)(CI)M' | Out-Null
 $pw = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ }) + 'aA1!'
 Write-Host "::add-mask::$pw"
-net user neronetb $pw /add | Out-Null
+net user neronetb $pw /add /expires:never
+if ($LASTEXITCODE -ne 0) { throw "creating the second user failed" }
+net user neronetb | Select-String "active|expires|password"
 try {
-  $cred = New-Object System.Management.Automation.PSCredential('.\neronetb', (ConvertTo-SecureString $pw -AsPlainText -Force))
+  $cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\neronetb", (ConvertTo-SecureString $pw -AsPlainText -Force))
   $o = Join-Path $work 'second.out'; $e = Join-Path $work 'second.err'
   $p = Start-Process -FilePath $ctl -ArgumentList 'status' -Credential $cred -WorkingDirectory $work -RedirectStandardOutput $o -RedirectStandardError $e -Wait -PassThru
   $txt = (Get-Content $o, $e -Raw -ErrorAction SilentlyContinue) -join ' '
