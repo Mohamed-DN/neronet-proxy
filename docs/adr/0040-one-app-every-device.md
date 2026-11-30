@@ -370,7 +370,7 @@ made with `initdb`, the Node backend with no Valkey (its log says it runs on the
 | Lockdown across a restart | with the service stopped the filters are still in the platform and the probe still puts 0 packets on the card; after start the stored mode is back (`blocking`), and the service brings the tunnel up again under lockdown and reaches the peer; the ordinary probe is still refused |
 | Removal restores everything | `killswitch off`: no filter of ours left, the probe again puts 16 packets on the card, the tunnel and the peer are untouched |
 
-How it is built (`pkg/killswitch/wfp_windows.go`, on `github.com/tailscale/wf`, BSD-3, a new dependency):
+How it is built (`pkg/killswitch/wfp_windows.go`, on a direct binding of `fwpuclnt.dll` in `wfp_native_windows.go`; see "Memory safety of the filter calls" below):
 persistent filters in one sublayer at the outbound connect layers (ALE_AUTH_CONNECT, IPv4 and IPv6).
 Permitted: the service's own program (the application id of the installed `neronet-appd.exe`), loopback, the
 `nero0` interface (looked up by name at each change, since the adapter's identity changes when it is created
@@ -390,8 +390,67 @@ outside the Go heap with structures that hold pointers and relies on `//go:notin
 own Go toolchain, not by the standard one) to skip the write barrier, so a collection that was marking at that
 moment ended the process with `bulkBarrierPreWrite: unaligned arguments`. The kill switch now finishes a
 collection and forbids the next one while it calls the library (`quietGC`); the end-to-end run switches the
-mode 20 times to look for a service that dies now and then. That is a workaround for a dependency, not a
-fix of it.
+mode 20 times to look for a service that dies now and then. That was a workaround for a dependency, not a
+fix of it; the next section replaces it.
+
+#### Memory safety of the filter calls (December 2026)
+
+`github.com/tailscale/wf` and `quietGC` are gone. `pkg/killswitch/wfp_native_windows.go` binds the dozen
+`fwpuclnt.dll` calls the kill switch needs (engine open and close, transaction begin, commit and abort,
+provider, sublayer and filter add, filter, sublayer and provider delete by key, application id from file name
+and free memory) through `golang.org/x/sys/windows`. The rule, written at the top of that file: everything the
+platform reads is either a structure in `LocalAlloc` memory whose Go type holds no Go pointer (a `uintptr`
+stands for every pointer, so no store into it needs a write barrier and the collector has nothing to scan),
+or a small Go variable passed by address inside the argument list of `LazyProc.Call` (marked
+`//go:uintptrescapes`, so it is kept alive and not moved for the call). The memory is freed after the call, and
+nothing WFP returns is kept (the application id blob is copied into a string and released with
+`FwpmFreeMemory0`).
+
+What did not change: the provider, sublayer and filter keys (so filters left by an older build are replaced and
+removed by this one; there is nothing to migrate), weights, conditions (service application id, tunnel
+interface by name, loopback flag, DHCP, local network when allowed, endpoints), the hard block last, the
+persistent flag, and the add-then-remove generation swap. What did: one generation is added inside one
+transaction (all or none, where the earlier code rolled back by hand), and the FWPM_FILTER0 layout now follows
+the header (the library's copy had the context union as two fields). The code is 64-bit only: a 32-bit Windows
+build stops at compile time, because the layouts would be wrong.
+
+Proof, all on GitHub Actions `windows-latest` (nothing ran on a developer's computer):
+
+- Unit tests (`pkg/killswitch`): sizes, alignment and field offsets of each structure against the values of
+  the 64-bit headers written out by hand (FWPM_FILTER0 is 200 bytes, FWPM_FILTER_CONDITION0 40, FWPM_PROVIDER0
+  64, FWPM_SUBLAYER0 72, FWPM_SESSION0 72, FWP_V4/V6_ADDR_AND_MASK 8 and 17); a reflection check that no
+  native type holds a pointer, slice, string or interface; marshalled values read back from the arena (an
+  application id blob with its terminator, a 64-bit interface id, flags, ports, IPv4 and IPv6 prefixes and
+  addresses, hard block flags); 3000 marshalling rounds with a collection every 100. The package is also run
+  with `GOGC=1 GODEBUG=invalidptr=1,cgocheck=1` three times. arm64: the package builds, vets and its tests
+  compile (`scripts/dev/test-go.sh`); they were not run on an arm64 machine.
+- The whole windows-app workflow (sign-in, tunnel, names, the kill switch probes with `pktmon` counts) as before.
+- A stress step in the end-to-end script: the service is restarted with `GOGC=1` and
+  `GODEBUG=invalidptr=1,cgocheck=1` (set in the service's registry `Environment`; the service logs the values
+  it started with, and the step checks that line), then switched 300 times between lockdown and off. It must be
+  the same process at the end and answer, no filter of ours may be left after the last off, the probe must be
+  refused in lockdown with no packet on the card, pass with the switch off (packets on the card), and
+  `service.log` must hold no fatal error or panic.
+
+Measured, four runs of the workflow on the commit that introduced the binding (GitHub run ids 46474894158,
+46474925591, 46474938778 green; 46474932013 red, see below): 300 lockdown/off cycles (600 mode changes, each
+an Arm or a Disarm through the service) took 85, 87, 140 and 115 s; the service was the same process at the end
+of every run, handles went from 182-184 to 204-206 (a plateau, not growth per cycle), working set 18 to 20 MB,
+threads 12 to 13; no fatal error or panic in `service.log`; the probe was refused in lockdown with 0 packets on
+the card, and with the switch off the card saw 14 packets in the three green runs and 16 in the red one
+(16 before the first lockdown). The runs before this change failed once in four with the runtime crash; four
+runs without a crash is evidence, not proof (a crash that happened one time in four would stay hidden in four
+runs with probability about one third), which is why the construction (no Go pointer in memory the platform
+reads) and the unit tests carry the argument and the runs only back it.
+
+The red run failed in the part of the script that is not about the kill switch: after the service was stopped
+and started under lockdown and reconnected, the WireGuard handshake with the peer got no answer in the
+minute the script waits (in that run the first connection had also needed 19 s to get its answer, before any
+filter existed), and the peer was still unreachable after the kill switch was turned off. All kill switch
+checks of that run, the 300-cycle stress included, passed. It is a peer or tunnel start-up timing flake that
+this change neither caused nor fixed; it is not investigated here.
+
+`cgocheck=1` does nothing here (no cgo); it is set because it was asked for and costs nothing.
 
 ### What is not done
 
@@ -419,4 +478,4 @@ fix of it.
   to the profile of the Wintun network (public by default) and is not opened by the app.
 - The peer check by process id (above) and the owner being the installing user, not "the interactive user" of
   whoever is logged on: a second user of a shared PC has no app until they install their own.
-- Not run on a real PC (only a developer's unprivileged pipe tests) and not on a Windows client edition or ARM: the runner is a virtual Windows Server.
+- Not run on a real PC (only a developer's unprivileged pipe tests) and not on a Windows client edition or ARM: the runner is a virtual Windows Server. The filter calls are proved memory-safe by construction (no Go pointer in memory the platform reads) and by the runs above, not by a formal argument about the platform's own memory; a crash that never showed in the runs listed cannot be excluded.
