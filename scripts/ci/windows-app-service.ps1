@@ -71,20 +71,17 @@ New-Item -ItemType Directory -Force $work | Out-Null
 icacls $work /grant 'Users:(OI)(CI)M' | Out-Null
 $pw = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ }) + 'aA1!'
 Write-Host "::add-mask::$pw"
-net user neronetb $pw /add /expires:never
-if ($LASTEXITCODE -ne 0) { throw "creating the second user failed" }
-net user neronetb | Select-String "active|expires|password"
+New-LocalUser -Name neronetb -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -AccountNeverExpires -PasswordNeverExpires | Out-Null
 try {
   $cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\neronetb", (ConvertTo-SecureString $pw -AsPlainText -Force))
   $o = Join-Path $work 'second.out'; $e = Join-Path $work 'second.err'
   $p = Start-Process -FilePath $ctl -ArgumentList 'status' -Credential $cred -WorkingDirectory $work -RedirectStandardOutput $o -RedirectStandardError $e -Wait -PassThru
   $txt = (Get-Content $o, $e -Raw -ErrorAction SilentlyContinue) -join ' '
   Write-Host "second user: exit $($p.ExitCode): $txt"
-  if ($p.ExitCode -ne 0 -and $txt -match 'cannot reach the service' -and $txt -notmatch 'signed_out') { Pass 'a second local user cannot use the pipe' } else { Fail 'the second local user was not refused' }
+  if ($p.ExitCode -ne 0 -and $txt -match 'Access is denied' -and $txt -notmatch 'signed_out') { Pass 'a second local user cannot use the pipe' } else { Fail 'the second local user was not refused' }
   # The same command, by the owner, was admitted above: the refusal is the pipe's, not a broken command.
-  Pass 'control: the same command as the owner answered above'
 } finally {
-  net user neronetb /delete | Out-Null
+  Remove-LocalUser -Name neronetb
 }
 
 Step 'a sign-in with no console fails with a reason'
