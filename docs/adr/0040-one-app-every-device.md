@@ -432,23 +432,26 @@ Proof, all on GitHub Actions `windows-latest` (nothing ran on a developer's comp
   refused in lockdown with no packet on the card, pass with the switch off (packets on the card), and
   `service.log` must hold no fatal error or panic.
 
-Measured, four runs of the workflow on the commit that introduced the binding (GitHub run ids 46474894158,
-46474925591, 46474938778 green; 46474932013 red, see below): 300 lockdown/off cycles (600 mode changes, each
-an Arm or a Disarm through the service) took 85, 87, 140 and 115 s; the service was the same process at the end
-of every run, handles went from 182-184 to 204-206 (a plateau, not growth per cycle), working set 18 to 20 MB,
-threads 12 to 13; no fatal error or panic in `service.log`; the probe was refused in lockdown with 0 packets on
-the card, and with the switch off the card saw 14 packets in the three green runs and 16 in the red one
-(16 before the first lockdown). The runs before this change failed once in four with the runtime crash; four
-runs without a crash is evidence, not proof (a crash that happened one time in four would stay hidden in four
-runs with probability about one third), which is why the construction (no Go pointer in memory the platform
-reads) and the unit tests carry the argument and the runs only back it.
+Measured, ten runs of the workflow on this change (GitHub run ids, green: 46474894158, 46474925591,
+46474938778, 46478979946, 46478985347, 46478990648, 46478995832; red: 46474932013, 46477006733, 46479001582):
+the 300-cycle stress step ran in all ten and passed in all ten, 3000 cycles (6000 mode changes, each an Arm or
+a Disarm through the service) with no crash. The cycles took 85 to 161 s per run (85, 87, 140, 115, 161, 137,
+143, 99, 89, 95); the service was the same process at the end of every run; handles went from 182-184 to
+204-206 and working set from 18 to 20 MB, the same in every run (a plateau, not growth per cycle); no fatal
+error or panic in `service.log`; in lockdown the probe was refused with 0 packets on the card, and with the
+switch off the card saw packets again. The code before this change ended in the runtime crash once in four
+runs. Ten runs without a crash is evidence, not proof (a crash that happened once in four would be missed in
+ten runs with probability about 6 %), so the construction (no Go pointer in memory the platform reads) and the
+unit tests carry the argument, and the runs only back it.
 
-The red run failed in the part of the script that is not about the kill switch: after the service was stopped
-and started under lockdown and reconnected, the WireGuard handshake with the peer got no answer in the
-minute the script waits (in that run the first connection had also needed 19 s to get its answer, before any
-filter existed), and the peer was still unreachable after the kill switch was turned off. All kill switch
-checks of that run, the 300-cycle stress included, passed. It is a peer or tunnel start-up timing flake that
-this change neither caused nor fixed; it is not investigated here.
+Three of the ten runs were red, all in the same place, which is not the kill switch: after the service is
+stopped and started under lockdown and reconnected, the WireGuard handshake with the peer does not complete
+in the minute the script waits (the service log shows the peer's initiations rejected as replays and the
+service's own going unanswered), and the peer is still unreachable after the kill switch is turned off. Every
+kill switch check of those runs, the stress included, passed. A control run of `main` (the code before this
+change, run 46479006363, started by hand) failed at the same checks and nothing else, so this is an existing
+peer or tunnel start-up flake that this change neither caused nor fixed. It is not investigated here and
+means the workflow is not reliably green: seven of ten on this change, none of one on `main` today.
 
 `cgocheck=1` does nothing here (no cgo); it is set because it was asked for and costs nothing.
 
