@@ -111,3 +111,20 @@ router under its own name. Nothing starts until you enable it.
    reaches the relay.
 
 `/healthz` on the relay answers 200 only with a valid admission snapshot and 503 otherwise.
+
+## The mesh exit (optional, off by default)
+
+With `SOVEREIGN_ENABLE_EXIT_BRIDGE=true` in `node.env` this server registers as a mesh exit
+(ADR 0032): the internet traffic of the devices an administrator assigned to it leaves from this
+server, with this server's address. An administrator still has to choose the node as an exit in the
+console; the setting is only your consent as the operator. It works for profile devices behind a
+gateway and for devices that are direct clients of this exit.
+
+| | |
+|---|---|
+| Opens | The node's WireGuard port, UDP 51820 (the port the netmap names), on every address, for direct clients and mesh peers. The package opens nothing in the firewall: until you allow that port the exit is reached only through peers that can already reach the node. AmneziaWG stays off (`SOVEREIGN_AWG_LISTEN` is unset). |
+| Kernel | No IP forwarding, no masquerading, no capability: the exit is the userspace netstack. Nothing to undo in `sysctl` or `nftables`. |
+| Refused | Loopback, link-local (169.254.169.254 included), multicast, fragments and anything but TCP and UDP, always. Private ranges unless an administrator allowed them for that device. The unit also sets `IPAddressDeny=169.254.0.0/16 fe80::/10`, which systemd enforces with cgroup BPF where the kernel supports it (our test VM does not, so only the setting is verified there; the userspace refusal is the tested one). |
+| Limits | The node's: 384 MiB, 50 % CPU, low CPU weight, idle IO class. A busy exit is throttled before the host's other services are. |
+| The host sees | The destinations and the volume of the devices that exit here (it is the exit), and your provider sees the traffic leave. Devices' traffic to the mesh is WireGuard-encrypted until the node. |
+| Remove | Unset `SOVEREIGN_ENABLE_EXIT_BRIDGE` and restart the node: it never dials for a client again. Stopping the node stops every exit: nothing leaks, the clients' traffic has nowhere to go. |

@@ -404,6 +404,24 @@ describe('Transport policy authority', () => {
       assert.strictEqual(peer(await netmap(app, a.id), b.id).relay_homes, undefined);
     });
 
+    it('shows each relay with the homes the nodes measured, and zero once reports go stale', async () => {
+      await heartbeat(app, b.id, homes('relay-a'));
+      const listing = async () =>
+        Object.fromEntries(
+          (await request(app).get('/api/transports/relays').set('Authorization', `Bearer ${superToken}`)).body.relays.map(
+            (r) => [r.relay_id, r]
+          )
+        );
+      let relays = await listing();
+      assert.strictEqual(relays['relay-a'].homed_nodes, 1);
+      assert.ok(relays['relay-a'].last_home_report_at, 'no report time for a relay with a home');
+      assert.strictEqual(relays['relay-b'].homed_nodes, 0);
+      assert.strictEqual(relays['relay-b'].last_home_report_at, null);
+      await db.pool.query("UPDATE nodes SET relay_homes_reported_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [b.id]);
+      relays = await listing();
+      assert.strictEqual(relays['relay-a'].homed_nodes, 0, 'a stale report still counts as a home');
+    });
+
     it('does not move the version for a beat that repeats the same homes', async () => {
       await heartbeat(app, b.id, homes('relay-a'));
       const before = await NetmapService.getVersion();

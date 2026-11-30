@@ -56,6 +56,9 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
+# Defence in depth for the mesh exit: the node can never open a connection to link-local addresses (the
+# cloud metadata service lives at 169.254.169.254), whatever the userspace checks decide.
+IPAddressDeny=169.254.0.0/16 fe80::/10
 # Keep the server's own services first: the node yields CPU, disk and memory.
 MemoryMax=384M
 MemoryHigh=320M

@@ -364,8 +364,27 @@ class RelayError extends Error {
   }
 }
 
+/**
+ * The relays, each with what the nodes measured of it: how many nodes hold a home on it right now
+ * and when one last said so. A node reports its homes in every heartbeat (a home is a live DERP
+ * session the node itself opened), and a report older than the TTL counts for nothing, so an
+ * unreachable relay shows zero homes within the TTL without anyone polling it.
+ */
 async function listRelays() {
-  return (await getPgPool().query('SELECT * FROM transport_relays ORDER BY relay_id')).rows.map(publicRelay);
+  const db = getPgPool();
+  const rows = (await db.query('SELECT * FROM transport_relays ORDER BY relay_id')).rows;
+  const measured = await db.query(
+    `SELECT h->>'relay_id' AS relay_id, count(*)::int AS homed_nodes, max(n.relay_homes_reported_at) AS last_home_report_at
+       FROM nodes n, jsonb_array_elements(n.relay_homes) h
+      WHERE n.relay_homes_reported_at > NOW() - make_interval(secs => $1)
+      GROUP BY 1`,
+    [homeTtlSeconds()]
+  );
+  const byRelay = new Map(measured.rows.map((r) => [r.relay_id, r]));
+  return rows.map((row) => {
+    const m = byRelay.get(row.relay_id);
+    return { ...publicRelay(row), homed_nodes: m ? m.homed_nodes : 0, last_home_report_at: m ? m.last_home_report_at : null };
+  });
 }
 
 async function enabledCount(client) {

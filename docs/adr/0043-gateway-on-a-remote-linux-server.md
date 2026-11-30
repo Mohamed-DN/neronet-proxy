@@ -70,11 +70,21 @@ without dropping connections does better, one that restarts slowly does worse.
   port 80 or DNS-01 with certbot; a deploy hook installs it for the relay user; the package holds no
   secret). The relay does not implement STUN, so UDP 3478 is not opened. Admission is the existing
   snapshot: the test shows an admitted key gets a home through 443, relays a packet to another, and a
-  key outside the snapshot is refused. Not done: showing the relay's measured state in the console
-  (that is the console's existing relay registry, fed by the relay's credential) and a real HTTP-01
-  issue (the test uses a self-signed certificate).
-- **Mesh exit (slice 3).** `EXIT_BRIDGE` per ADR 0032, userspace netstack, plain WireGuard on UDP
-  51820 optional, approval as exit stays an admin action.
+  key outside the snapshot is refused. The console shows the relay with what the nodes measured: `GET /api/transports/relays` now
+  carries `homed_nodes` (nodes holding a live session on it, from their heartbeat reports, zero once
+  the reports are older than the TTL) and `last_home_report_at`; nothing polls the relay. Not done:
+  a real HTTP-01 issue (the test uses a self-signed certificate) and a column in the admin screen.
+- **Mesh exit (slice 3, built).** `SOVEREIGN_ENABLE_EXIT_BRIDGE=true` in `node.env` makes the node an
+  exit per ADR 0032 with its existing userspace egress: no kernel forwarding, no NAT, no capability.
+  Approval stays an administrator action in the console. The node unit additionally sets
+  `IPAddressDeny=169.254.0.0/16 fe80::/10` (enforced only where the kernel has cgroup BPF; verified as
+  set, not as effective, in the test VM). Tested with the real binary and real WireGuard
+  clients: an authorised direct client leaves with the server's address, loopback and the metadata
+  address are refused even for a client allowed the private ranges, a client outside the netmap and a
+  mesh member that is no exit client get nothing, and nothing leaves after the node stops. The node
+  binds UDP 51820 (the netmap's port) whenever the data plane is on; the package opens no firewall
+  port. UDP-blocked networks still reach the gateway over 443 (VLESS) only for traffic to the mesh;
+  carrying exit traffic over VLESS is not part of this slice.
 - **Offsite backups (slice 4).** The server as an append-only target for the installation's encrypted
   restic backups: an account that can add and cannot read or delete (restic `rest-server
   --append-only`, or an SFTP account restricted by `command=`), a quota, and these to agree first:

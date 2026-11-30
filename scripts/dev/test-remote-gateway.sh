@@ -15,7 +15,7 @@ XRAY_SHA256=b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
 LIMIT=${RGW_TIMEOUT:-900}
 
 # shellcheck disable=SC2016
-exec timeout "$LIMIT" "$ENGINE" run --rm \
+exec timeout "$LIMIT" "$ENGINE" run --rm --cap-add NET_ADMIN \
   -e XRAY_VERSION="$XRAY_VERSION" -e XRAY_SHA256="$XRAY_SHA256" \
   -v "$(HOST_PATH "$REPO_ROOT"):/src" \
   -v neronet-gomod:/go/pkg/mod \
@@ -24,7 +24,7 @@ exec timeout "$LIMIT" "$ENGINE" run --rm \
     set -eu
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq >/dev/null
-    apt-get install -y -qq --no-install-recommends nginx libnginx-mod-stream openssl curl unzip >/dev/null
+    apt-get install -y -qq --no-install-recommends nginx libnginx-mod-stream openssl curl unzip iproute2 >/dev/null
     mkdir -p /opt/xray
     curl -fsSL -o /opt/xray/x.zip "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-64.zip"
     echo "${XRAY_SHA256}  /opt/xray/x.zip" | sha256sum -c -
