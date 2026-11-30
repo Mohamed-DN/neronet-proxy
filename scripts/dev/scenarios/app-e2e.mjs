@@ -6,6 +6,7 @@
 //   node app-e2e.mjs revoke              the person revokes their app for good
 //   node app-e2e.mjs selfservice [off]  an administrator lets owners choose their device's exit (or not)
 //   node app-e2e.mjs peers EXCLUDE_ID    prints "<id> <overlay address>" of every other healthy node
+//   node app-e2e.mjs endpoints ID       prints the address and port fields of every node's row (diagnostics)
 //   node app-e2e.mjs node ID             prints the console's row for one node, or "gone"
 //
 // Environment: CONSOLE (https://frontend:8443), ADMIN_USER, ADMIN_PASS, WORK (a directory that keeps the
@@ -174,6 +175,15 @@ if (cmd === 'prepare') {
   const r = await api('GET', '/nodes?limit=100', admin);
   const nodes = r.json?.nodes || r.json || [];
   for (const n of nodes) if (n.id !== arg && n.overlay_ipv4 && n.is_healthy !== false) console.log(`${n.id} ${n.overlay_ipv4} ${n.name || ''}`);
+} else if (cmd === 'endpoints') {
+  // Every field of both nodes' rows that names an address or a port, for diagnosing a peer that does not answer.
+  const admin = await adminToken();
+  const r = await api('GET', '/nodes?limit=100', admin);
+  const nodes = r.json?.nodes || r.json || [];
+  for (const n of nodes) {
+    const keep = Object.fromEntries(Object.entries(n).filter(([k]) => /endpoint|addr|port|overlay|heartbeat|last_seen/i.test(k)));
+    console.log(`${n.id === arg ? 'this-device' : 'peer'} ${JSON.stringify(keep)}`);
+  }
 } else if (cmd === 'node') {
   const admin = await adminToken();
   const r = await api('GET', `/nodes/${arg}`, admin);

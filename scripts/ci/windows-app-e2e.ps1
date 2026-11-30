@@ -17,7 +17,10 @@
 #   6. disconnect and uninstall leave no adapter, no NRPT rule, no pipe and no service
 param(
   [Parameter(Mandatory = $true)][string]$Bin,
-  [string]$Repo = (Get-Location).Path
+  [string]$Repo = (Get-Location).Path,
+  # Extra service restarts under lockdown after the normal flow, each checked the same way (0 in normal runs).
+  # A manual dispatch sets it to measure how often the peer stays unreachable after a restart.
+  [int]$RestartLoops = 0
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -152,6 +155,40 @@ function RunTimed([string]$file, [string[]]$arguments, [int]$seconds = 120) {
 }
 function TailLog([string]$path, [int]$n = 40) {
   if (Test-Path $path) { Write-Host "---- $path"; Get-Content $path -Tail $n }
+}
+
+# What is needed to tell why a peer that answered a minute ago does not now: the machine's addresses and UDP
+# sockets, the console's endpoints for both nodes, the app's own state, and one capture of every packet of the two
+# WireGuard ports on every component of the packet path (pktmon, drops included, with their reasons).
+function Diag([string]$why) {
+  Write-Host "== diagnostics: $why"
+  Write-Host '-- addresses'
+  Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.InterfaceAlias) $($_.IPAddress)/$($_.PrefixLength) $($_.AddressState) $($_.SkipAsSource)" }
+  Write-Host '-- udp sockets of the two WireGuard ports'
+  Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 51820, 51899 } | ForEach-Object { Write-Host "  $($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }
+  Write-Host '-- the console, for both nodes'
+  try { Write-Host (Driver 'endpoints' $nodeId) } catch { Write-Host "  endpoints: $_" }
+  Write-Host '-- the app'
+  Write-Host (Ctl 'state')
+  $etl = Join-Path $work 'diag.etl'; $txt = Join-Path $work 'diag.txt'
+  Remove-Item $etl, $txt -ErrorAction SilentlyContinue
+  if (Get-Command pktmon.exe -ErrorAction SilentlyContinue) {
+    pktmon stop 2>&1 | Out-Null
+    pktmon filter remove 2>&1 | Out-Null
+    pktmon filter add wg1 -p 51820 2>&1 | Out-Null
+    pktmon filter add wg2 -p 51899 2>&1 | Out-Null
+    pktmon start --capture --comp all --type all --pkt-size 0 -f $etl 2>&1 | Out-Null
+    $r = PeerEcho "${peerAddr}:$echoPort" 'diag'
+    Start-Sleep -Seconds 12
+    pktmon stop 2>&1 | Out-Null
+    pktmon etl2txt $etl -o $txt 2>&1 | Out-Null
+    Write-Host "-- capture of UDP 51820/51899 during one more attempt (echo: $($r.Out))"
+    if (Test-Path $txt) {
+      $lines = @(Get-Content $txt | Where-Object { $_ -match 'Drop|Reason|5182[0-9]|51899' })
+      Write-Host "  $($lines.Count) lines"
+      $lines | Select-Object -First 80 | ForEach-Object { Write-Host "  $($_.Trim())" }
+    }
+  }
 }
 
 try {
@@ -337,9 +374,35 @@ try {
   if (WaitPhase 'connected' 60) { Pass 'under lockdown the service reconnects the tunnel (its own traffic passes)' } else { Fail "reconnect under lockdown: $(Ctl 'state')" }
   $r = $null
   for ($i = 0; $i -lt 60; $i += 3) { $r = PeerEcho "${peerAddr}:$echoPort" 'after-restart'; if ($r.Ok) { break }; Start-Sleep -Seconds 3 }
-  if ($r.Ok) { Pass "lockdown after restart and reconnect: the peer is reachable: $($r.Out)" } else { Fail "after restart: the peer is not reachable: $($r.Out)" }
+  if ($r.Ok) { Pass "lockdown after restart and reconnect: the peer is reachable: $($r.Out)" } else { Fail "after restart: the peer is not reachable: $($r.Out)"; Diag 'after restart' }
   $again = Capture
   if ($again.Probe.Tcp -like 'refused*' -and (-not $havePkt -or $again.Count -eq 0)) { Pass 'lockdown, tunnel up again: the ordinary process is still refused' } else { Fail "tunnel up again: probe $($again.Probe | ConvertTo-Json -Compress), packets $($again.Count)" }
+
+  # The same restart again and again, to see how often the peer stays unreachable after one.
+  if ($RestartLoops -gt 0) {
+    $okRounds = 0; $diagDone = $false
+    for ($k = 1; $k -le $RestartLoops; $k++) {
+      Step "restart round $k of $RestartLoops (lockdown armed: $(KsState))"
+      & $appd stop
+      & $appd start
+      $s = $null
+      for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
+      $o = Ctl 'connect'
+      $t0 = Get-Date
+      $up = WaitPhase 'connected' 60
+      $r = @{ Ok = $false; Out = 'no tunnel' }
+      if ($up) {
+        for ($i = 0; $i -lt 90; $i += 3) { $r = PeerEcho "${peerAddr}:$echoPort" "round-$k"; if ($r.Ok) { break }; Start-Sleep -Seconds 3 }
+      }
+      $secs = [int]((Get-Date) - $t0).TotalSeconds
+      if ($r.Ok) { $okRounds++; Pass "round ${k}: the peer answered $secs s after connect" }
+      else {
+        Fail "round ${k}: the peer did not answer in $secs s: $($r.Out)"
+        if (-not $diagDone) { $diagDone = $true; Diag "round $k" }
+      }
+    }
+    Write-Host "RESTART LOOPS: $okRounds of $RestartLoops rounds reached the peer"
+  }
 
   $o = Ctl 'killswitch' 'off'
   if ((KsState) -eq 'off/off') { Pass 'kill switch turned off' } else { Fail "after off: $(KsState)" }

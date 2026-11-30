@@ -11,6 +11,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      restart_loops:
+        description: 'Extra service restarts under lockdown, each checked for the peer (0 for the normal run)'
+        required: false
+        default: '0'
 
 concurrency:
   # A manual run has its own group, so several can run side by side (the kill switch stress is repeated).
