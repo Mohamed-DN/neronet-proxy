@@ -56,11 +56,16 @@ type osNames struct {
 	// windows selects the Windows way of doing everything here (NRPT, netsh); newOSNames sets it from the
 	// host, tests set it to see the commands without a Windows machine.
 	windows bool
+	// darwin selects the macOS way (files in /etc/resolver, ifconfig); resolverDir is where they go ("" is
+	// /etc/resolver, a directory of a test otherwise).
+	darwin      bool
+	resolverDir string
 }
 
 func newOSNames() *osNames {
 	return &osNames{
 		windows: runtime.GOOS == "windows",
+		darwin:  runtime.GOOS == "darwin",
 		run: func(stdin, name string, args ...string) error {
 			cmd := exec.Command(name, args...)
 			if stdin != "" {
@@ -111,6 +116,9 @@ func (o *osNames) apply(link, server string, domains []string) NamesState {
 	if o.windows {
 		return o.applyWindows(server, domains)
 	}
+	if o.darwin {
+		return o.applyDarwin(server, domains)
+	}
 	if len(domains) == 0 {
 		domains = defaultDomains
 	}
@@ -155,6 +163,10 @@ func (o *osNames) applyFull(link, server string) NamesState {
 	if o.windows {
 		return o.applyFullWindows()
 	}
+	if o.darwin {
+		return NamesState{Status: NamesNotSetUp, Method: "resolver-files",
+			Reason: "a full-tunnel exit is not available on macOS yet, so the system resolver is not pointed at an exit"}
+	}
 	switch {
 	case o.have("resolvectl") && o.resolvedRunning():
 		steps := [][]string{{"dns", link, server}, {"domain", link, "~."}, {"default-route", link, "yes"}}
@@ -183,6 +195,9 @@ func (o *osNames) applyFull(link, server string) NamesState {
 func (o *osNames) remove(link string) error {
 	if o.windows {
 		return o.removeWindows()
+	}
+	if o.darwin {
+		return o.removeDarwin()
 	}
 	switch {
 	case o.have("resolvectl") && o.resolvedRunning():

@@ -3,13 +3,15 @@
 package keystore
 
 import (
-	"errors"
 	"path/filepath"
 	"sync"
 )
 
 const backendEnclave = "apple_secure_enclave"
 
+// EnclaveKeyStore is named for the Secure Enclave but is an encrypted file store (FileKeyStore) in a
+// subdirectory: nothing is held by the Enclave. NewDefaultKeyStore therefore does not choose it on macOS, so
+// the backend a device reports is the file store it is.
 type EnclaveKeyStore struct {
 	dir     string
 	mu      sync.RWMutex

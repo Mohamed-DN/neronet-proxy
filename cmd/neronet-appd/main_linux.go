@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 // neronet-appd is the NeroNet app's service on Linux, headless: the core of ADR 0040 (pkg/clientcore) with a
 // local API on a private unix socket and the node agent's own tunnel (pkg/meshnode). An interface, or

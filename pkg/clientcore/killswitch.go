@@ -148,8 +148,9 @@ func (k *ksController) evaluate() error {
 	exe, _ := os.Executable()
 	return k.sw.Arm(killswitch.Plan{
 		Table: killSwitchTable, Iface: tunInterface, Mark: &mark, DHCP: true, AllowLAN: k.allowLAN,
-		// Windows has no packet mark: the service is told apart by its program.
-		AppPath: exe,
+		// Windows has no packet mark: the service is told apart by its program. macOS has none either: pf
+		// tells it by the group the service runs under.
+		AppPath: exe, Group: killswitch.ServiceGroup,
 	})
 }
 

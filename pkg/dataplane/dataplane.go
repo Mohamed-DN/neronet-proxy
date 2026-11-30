@@ -115,7 +115,7 @@ type Config struct {
 	// MTU of the overlay interface. Zero selects DefaultMTU.
 	MTU int
 
-	// InterfaceName is used in ModeTUN only. Empty selects "nero0".
+	// InterfaceName is used in ModeTUN only. Empty selects DefaultInterfaceName.
 	InterfaceName string
 
 	// Filter, when set, decides packet by packet what may leave and what may be
@@ -139,7 +139,7 @@ func (c *Config) applyDefaults() {
 		c.MTU = DefaultMTU
 	}
 	if c.InterfaceName == "" {
-		c.InterfaceName = "nero0"
+		c.InterfaceName = DefaultInterfaceName
 	}
 }
 

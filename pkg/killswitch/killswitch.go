@@ -1,5 +1,6 @@
 // Package killswitch keeps traffic from leaving a computer outside its tunnel: an nftables ruleset on Linux
-// (this file), Windows Filtering Platform filters on Windows (wfp_windows.go). It is the plan
+// (this file), Windows Filtering Platform filters on Windows (wfp_windows.go), pf rules in an
+// anchor on macOS (pf.go). It is the plan
 // cmd/neronet-linux used on its own, made into a package so the app uses the same one.
 //
 // The ruleset filters output only: everything is dropped except loopback, the tunnel interface, and the
@@ -33,6 +34,9 @@ type Plan struct {
 	// AppPath is the service's own executable. Windows only: its traffic is exempt, matched by the
 	// application id the kernel derives from this path (the counterpart of Mark, which Windows has not).
 	AppPath string
+	// Group is the group the service runs under. macOS only: pf matches the service's TCP and UDP sockets
+	// by it (the counterpart of Mark, which macOS has not).
+	Group string
 }
 
 // ValidName reports whether name is usable as an interface or table name in an nft rule: letters, digits,

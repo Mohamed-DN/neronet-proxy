@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/dataplane"
 	"github.com/sovereign/proxy/v4/pkg/meshnode"
 )
 
@@ -125,9 +126,9 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	}
 	if cfg.DataplaneMode == "tun" {
 		t.names = NewHostNameService()
-		// The kill switch is nftables on Linux and WFP filters on Windows; where there is none the state
+		// The kill switch is nftables on Linux, WFP filters on Windows and pf on macOS; where there is none the state
 		// says "unsupported" rather than "off". The full-tunnel routes are Linux-only (policy routing).
-		if sw := hostSwitch(); sw != nil {
+		if sw := hostSwitch(cfg.StateDir); sw != nil {
 			t.ks = newKSController(sw, cfg.StateDir)
 		}
 		if runtime.GOOS == "linux" {
@@ -137,8 +138,8 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	return t, nil
 }
 
-// tunInterface is the name the data plane gives its kernel interface.
-const tunInterface = "nero0"
+// tunInterface is the name the data plane gives its kernel interface (nero0; utun233 on macOS).
+const tunInterface = dataplane.DefaultInterfaceName
 
 // ClearStale removes the settings an earlier run of this service left in the system when it was killed.
 // The service calls it once at start.

@@ -1,0 +1,74 @@
+name: macos-probe
+on:
+  push:
+    branches: ["wp/app-macos-dec01"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: facts
+        run: |
+          sw_vers; uname -m; id
+          which pfctl tcpdump sysadminctl dscl python3 node psql brew || true
+          sudo /sbin/pfctl -si 2>&1 | head -5 || true
+          echo "--- main ruleset"; sudo /sbin/pfctl -sr 2>&1 | head -20 || true
+          echo "--- pf.conf"; cat /etc/pf.conf | head -30
+          route -n get default | egrep 'interface|gateway'
+          ifconfig | egrep '^[a-z0-9]+:|inet ' | head -30
+          ls /etc/resolver 2>&1 | head
+          ls -ld /private/var/run /usr/local /usr/local/libexec "/Library/Application Support" 2>&1
+          brew list --versions 2>/dev/null | egrep -i 'postgres|node' || true
+      - name: pf group match
+        run: |
+          set -x
+          sudo dscl . -create /Groups/_probegrp
+          sudo dscl . -create /Groups/_probegrp PrimaryGroupID 377
+          IFACE=$(route -n get default | awk '/interface:/{print $2}')
+          SRC=$(ipconfig getifaddr "$IFACE")
+          echo "iface=$IFACE src=$SRC"
+          cat > /tmp/send.py <<'PY'
+          import socket,sys,time
+          s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+          for i in range(5):
+              s.sendto(b"x",("198.51.100.7",9)); time.sleep(0.1)
+          PY
+          sed -i '' 's/^          //' /tmp/send.py
+          count() { sudo timeout 6 tcpdump -n -i "$IFACE" -c 100 "src host $SRC and dst host 198.51.100.7" > /tmp/cap.txt 2>/dev/null & sleep 1; "$@"; sleep 5; wait || true; grep -c "198.51.100.7" /tmp/cap.txt || true; }
+          echo "== off: ordinary root sends"; count sudo python3 /tmp/send.py
+          printf 'pass out quick on lo0 all\npass out quick proto { tcp, udp } from any to any group _probegrp\nblock return out quick all\n' > /tmp/rules
+          sudo /sbin/pfctl -a com.apple/100.probe -f /tmp/rules; echo "load rc=$?"
+          sudo /sbin/pfctl -E 2>&1 | tee /tmp/E.txt
+          sudo /sbin/pfctl -si | head -3
+          sudo /sbin/pfctl -a com.apple/100.probe -sr
+          echo "== armed: ordinary root sends"; count sudo python3 /tmp/send.py
+          echo "== armed: root with egid _probegrp sends"; count sudo -g _probegrp python3 /tmp/send.py
+          echo "== armed: runner user sends"; count python3 /tmp/send.py
+          TOKEN=$(sed -n 's/.*Token *: *\([0-9]*\).*/\1/p' /tmp/E.txt | head -1)
+          sudo /sbin/pfctl -X "$TOKEN"; sudo /sbin/pfctl -a com.apple/100.probe -F all
+          sudo /sbin/pfctl -si | head -3
+          echo "== released: send"; count sudo python3 /tmp/send.py
+          sudo dscl . -delete /Groups/_probegrp
+      - name: launchd GroupName
+        run: |
+          set -x
+          sudo dscl . -create /Groups/_probegrp2
+          sudo dscl . -create /Groups/_probegrp2 PrimaryGroupID 378
+          cat > /tmp/p.plist <<'PL'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>Label</key><string>com.probe.g</string>
+          <key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>id > /tmp/probe-id.txt</string></array>
+          <key>UserName</key><string>root</string><key>GroupName</key><string>_probegrp2</string>
+          <key>RunAtLoad</key><true/>
+          </dict></plist>
+          PL
+          sed -i '' 's/^          //' /tmp/p.plist
+          sudo cp /tmp/p.plist /Library/LaunchDaemons/com.probe.g.plist
+          sudo chown root:wheel /Library/LaunchDaemons/com.probe.g.plist
+          sudo launchctl bootstrap system /Library/LaunchDaemons/com.probe.g.plist
+          sleep 3; cat /tmp/probe-id.txt
+          sudo launchctl bootout system/com.probe.g; sudo rm /Library/LaunchDaemons/com.probe.g.plist; sudo dscl . -delete /Groups/_probegrp2

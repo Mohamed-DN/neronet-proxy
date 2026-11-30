@@ -9,8 +9,11 @@ import (
 // Windows addendum); a tunnel with no kill switch reports it as "unsupported", never "off".
 
 func errNoExit() error {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		return errors.New("a full-tunnel exit is not available on Windows yet")
+	case "darwin":
+		return errors.New("a full-tunnel exit is not available on macOS yet")
 	}
 	return errors.New("an exit needs the whole-computer (tun) mode")
 }

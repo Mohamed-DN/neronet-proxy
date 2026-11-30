@@ -15,7 +15,7 @@ import (
 )
 
 // ErrTUNUnsupported is returned when the kernel TUN mode cannot run here.
-var ErrTUNUnsupported = errors.New("dataplane: kernel TUN mode is only implemented on Linux and Windows")
+var ErrTUNUnsupported = errors.New("dataplane: kernel TUN mode is only implemented on Linux, macOS and Windows")
 
 // tunBackend uses a kernel TUN interface. The host stack does the routing, so the
 // node dials with the standard library and every process in the network namespace

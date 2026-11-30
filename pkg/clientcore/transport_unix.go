@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || darwin
 
 package clientcore
 
@@ -25,8 +25,9 @@ import (
 //     one is made 0700 and handed to the owner with Lchown, inside a parent nobody else can write.
 //     The socket is created inside it with no chmod or chown by path afterwards, so there is no
 //     moment at which a path the attacker controls is followed by a privileged call.
-//   - Every connection's peer credentials (SO_PEERCRED, set by the kernel and not forgeable by the
-//     peer) must be the owner (root only with AdmitRoot).
+//   - Every connection's peer credentials (SO_PEERCRED on Linux, LOCAL_PEERCRED on macOS: the same
+//     record getpeereid reads, set by the kernel and not forgeable by the peer) must be the owner (root
+//     only with AdmitRoot).
 //
 // A listener on a TCP port would be reachable by every user and every web page on the machine, so
 // there is none.
@@ -187,28 +188,6 @@ func holdsOnlyOurSocket(dir string) bool {
 		}
 	}
 	return true
-}
-
-func peerOf(conn net.Conn) (Peer, error) {
-	uc, ok := conn.(*net.UnixConn)
-	if !ok {
-		return Peer{}, errors.New("clientcore: not a unix connection")
-	}
-	raw, err := uc.SyscallConn()
-	if err != nil {
-		return Peer{}, err
-	}
-	var cred *syscall.Ucred
-	var cerr error
-	if err := raw.Control(func(fd uintptr) {
-		cred, cerr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
-	}); err != nil {
-		return Peer{}, err
-	}
-	if cerr != nil {
-		return Peer{}, cerr
-	}
-	return Peer{UID: cred.Uid, GID: cred.Gid, PID: cred.Pid}, nil
 }
 
 // Authorize reads the kernel's record of who is on the other end.

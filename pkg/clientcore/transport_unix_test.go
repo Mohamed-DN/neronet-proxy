@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || darwin
 
 package clientcore
 
@@ -46,7 +46,7 @@ func serveUnix(t *testing.T, tr UnixTransport) {
 // temporary directory of its own.
 func runDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "ncore")
+	dir, err := os.MkdirTemp(tempBase, "ncore")
 	if err != nil {
 		t.Fatal(err)
 	}

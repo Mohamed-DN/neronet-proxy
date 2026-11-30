@@ -19,11 +19,8 @@ func NewDefaultKeyStore(dir string) (KeyStore, error) {
 		if err == nil {
 			return ks, nil
 		}
-	case "darwin":
-		ks, err := NewEnclaveKeyStore(dir)
-		if err == nil {
-			return ks, nil
-		}
+		// macOS has no hardware-backed store here: EnclaveKeyStore is a file store under another name, so it is
+		// not chosen by default and a Mac reports the encrypted file store it uses.
 	}
 
 	// High-security fallback: AES-256-GCM encrypted file with 0600 permissions

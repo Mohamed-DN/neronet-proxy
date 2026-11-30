@@ -89,6 +89,9 @@ func (o *osNames) addResolverAddr(link string) error {
 		}
 		return nil
 	}
+	if o.darwin {
+		return o.run("", ifconfigBin, link, "inet", MeshResolverAddr, MeshResolverAddr, "netmask", "255.255.255.255", "alias")
+	}
 	if err := o.run("", "ip", "addr", "add", MeshResolverAddr+"/32", "dev", link); err != nil && !strings.Contains(err.Error(), "File exists") {
 		return err
 	}
@@ -98,6 +101,9 @@ func (o *osNames) addResolverAddr(link string) error {
 func (o *osNames) delResolverAddr(link string) error {
 	if o.windows {
 		return o.run("", "netsh", "interface", "ipv4", "delete", "address", "name="+link, "address="+MeshResolverAddr)
+	}
+	if o.darwin {
+		return o.run("", ifconfigBin, link, "inet", MeshResolverAddr, "-alias")
 	}
 	return o.run("", "ip", "addr", "del", MeshResolverAddr+"/32", "dev", link)
 }
