@@ -116,10 +116,14 @@ func startRelayRig(t *testing.T, dir, public string) (*relayRig, key.NodePrivate
 	}
 
 	bin := filepath.Join(dir, "sovereign-derp-relay")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/sovereign-derp-relay")
-	build.Dir = filepath.Join("..", "..")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build relay: %v\n%s", err, out)
+	if p := os.Getenv("RELAY_BIN"); p != "" {
+		bin = p // an already built relay (the arm64 package binary under emulation)
+	} else {
+		build := exec.Command("go", "build", "-o", bin, "./cmd/sovereign-derp-relay")
+		build.Dir = filepath.Join("..", "..")
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("go build relay: %v\n%s", err, out)
+		}
 	}
 	logf, _ := os.Create(filepath.Join(dir, "relay.log"))
 	cmd := exec.Command(bin)
