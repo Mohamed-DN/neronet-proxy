@@ -450,3 +450,13 @@ document are not evidence that its feature is delivered.
 
 AGPL-3.0. See [LICENSE](LICENSE).
 
+
+<!-- BEGIN MOHAMED-DN PROJECT CONTEXT -->
+## Project context
+
+NeroNet is the networking project in my NERO vision. It is under active development; this repository's current-state and security sections define its limits.
+
+Related work: [NeroFS](https://github.com/Mohamed-DN/NeroFs) (storage foundations; integration planned) · [NeroOS](https://github.com/Mohamed-DN/NeroOS) (long-term vision only).
+
+[About Mohamed and the full project map](https://github.com/Mohamed-DN)
+<!-- END MOHAMED-DN PROJECT CONTEXT -->
