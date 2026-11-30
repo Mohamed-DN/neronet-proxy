@@ -281,10 +281,94 @@ flows, never evicts a live one).
 - **A new device's first connect** may use the relay on a network that does not block UDP: its peers learn of
   it within one heartbeat (15 s), longer than the 8 s UDP wait. It then returns to UDP within one retry.
 - **Only the Linux app**, in containers: no real network that drops UDP, no real 443 (the lab relay listens on
-  8443), no Wi-Fi name (the container has none, so the network is named by the gateway alone), no Windows,
+  8443), no Wi-Fi name (the container has none, so the network is named by the gateway alone),
   macOS, Android or iOS.
 - **A network that blocks the relay too** (TLS inspection, 443 closed) is not tried; the order has no third
   method wired (AmneziaWG and VLESS are not in the app).
 - **The console is not told** the app's method (see Reporting).
 - The relay carries traffic only to peers that announce a home on it; a peer with no relay home is
   unreachable while UDP is blocked.
+
+## Addendum (30 November 2026): the Windows app, first slice
+
+**Status:** Started. A Windows service, a named-pipe API, a Wintun tunnel for the mesh prefix and mesh names
+through the Name Resolution Policy Table, each run on a real Windows runner. Not a finished app: there is no
+sign-in against a console, no peer, no kill switch, no exit and no installer on Windows yet (below).
+
+### What is built
+
+- **Local API on a named pipe** (`pkg/clientcore/transport_windows.go`, `pipe_sddl.go`). `\\.\pipe\neronet-app`,
+  the same newline-delimited JSON as the unix socket, never TCP and refused for remote clients. Three layers, as
+  on Linux: the first instance of the pipe is created with `FILE_CREATE` (a pipe that already exists stops the
+  service instead of being served); its DACL is protected and names SYSTEM and the installing user's SID only
+  (`D:P(A;;GA;;;SY)(A;;GRGW;;;<sid>)`, the user cannot rewrite it), so another user, an administrator included,
+  is refused at the open; and after the connection the process on the other end is looked up
+  (`GetNamedPipeClientProcessId`) and its token's user must be the owner or SYSTEM. The client opens at the
+  anonymous impersonation level, so the service cannot impersonate it and the second check is by process, which
+  a recycled process id could in principle fool; that is why it is the second layer. The client (`DialPipe`)
+  checks that the pipe is served by SYSTEM before it says anything, so a pipe an impostor made first is not
+  handed a sign-in code.
+- **`neronet-appd` as a service** (`cmd/neronet-appd`, `golang.org/x/sys/windows/svc`). `install`, `uninstall`,
+  `start`, `stop`, `run` (foreground). `install` records the installing user as the owner (`-owner-sid`
+  overrides), refuses to install a program that is not under Program Files (the service is SYSTEM; a
+  directory others can write is a way to SYSTEM), and refuses `-dataplane tun` without `wintun.dll` beside the
+  program. State (keys, stored netmap, `service.log`) is in `%ProgramData%\NeroNet\app`, protected to SYSTEM and
+  Administrators; keys are in the DPAPI store the Windows profile client already used. The service stops itself if
+  its API ends, rather than run unreachable.
+- **Tunnel** (`pkg/dataplane/tundev_windows.go`). A Wintun adapter named `nero0` through wireguard-go's `tun`
+  package; the address with the overlay prefix length, the IPv4 MTU, and one on-link route for the mesh prefix
+  (added only if the IP stack has not made it). No default route, no other route. `wintun.dll` is Wintun 0.14.1
+  from wintun.net, downloaded in CI and checked against the SHA-256 `07c25618...ef51` (the digest wintun.net
+  publishes) before it is extracted; it is never committed.
+- **Mesh names** (`pkg/clientcore/names_nrpt.go`). The service answers mesh names on 100.100.100.100 (added to the
+  adapter without becoming a source address) and one NRPT rule, `.mesh` and `.neronet` (the netmap's domains)
+  to that address, marked by a comment that names it. Only rules with that comment are ever removed: at
+  Stop, and at the next start of the service if it was killed. The domains come from the console and go into a
+  PowerShell command, so only plain labels are let through. Every other name keeps the network's resolvers.
+- **`neronet-appctl`** dials the pipe (`-socket` takes the pipe name, default the app's; `-service-sid` instead of
+  `-service-uid`).
+
+### What is measured
+
+Workflow `windows-app.yml` on `windows-latest` (a disposable runner, elevated), run 46443100306 on the code of the
+branch, all steps green:
+
+| Claim | Measured |
+|---|---|
+| Windows code builds, unit tests pass | `go build`, `go vet`, `go test ./pkg/clientcore ./cmd/...` (the pipe tests also run unprivileged on a developer's Windows 11) |
+| `wintun.dll` is the pinned one | SHA-256 of the zip checked before extraction |
+| A real Wintun adapter carries the mesh prefix | adapter `nerotest0` up with 100.64.7.2/10, IPv4 MTU 1420; a TCP connect to 100.64.7.9 comes out of the adapter as a packet read from the device; the adapter is gone after Close |
+| Mesh names resolve through the system resolver | a real lookup of `server.mesh` through Go's resolver (the system one on Windows) returned the address in the netmap, through the NRPT rule and the service on 100.100.100.100 (10.6 s for the whole test, with retries for the address check); after Stop the rule is gone and the name does not resolve |
+| The service installs, runs and stops | installed from Program Files and started by the SCM; an install from another directory is refused |
+| The owner reaches it over the pipe | `appctl status` says signed out; `killswitch lockdown` is refused with a reason |
+| A second local user is refused | a standard local user created in the runner runs `appctl status` and gets `open \\.\pipe\neronet-app: Access is denied` |
+| The state directory is closed | its ACL admits SYSTEM and Administrators only |
+| A sign-in with no console fails visibly | an error with the reason, and the service keeps answering |
+| Stop leaves nothing | pipe gone, no NRPT rule of ours, service removed |
+
+The CI job went red three times on real mistakes before it went green: the first run of the adapter test found
+the route call failing ("Element not found") and the MTU not being set, and a test that read the MTU through
+`net.Interface` saw the larger of the IPv4 and IPv6 values.
+
+### What is not done
+
+- **No sign-in, no tunnel with a peer.** The console (Node backend, PostgreSQL, the control plane) does not run on
+  a Windows runner: no Linux containers there, and a service container of another job is not reachable from a
+  Windows job. The job therefore stops before sign-in: `appctl signin` is shown to fail visibly against an
+  address with no console, and the adapter, route and names are exercised by their own tests instead of by a
+  tunnel that came up from a netmap. The service has not brought a tunnel up on Windows. Running the backend
+  natively on the runner (it falls back to an in-memory bus without Valkey) with native mesh nodes is the next
+  step, not started. "Ping a mesh peer by name" is therefore not done.
+- **Kill switch: not available on Windows.** The state reports `unsupported` (never `off`), `neronet-appctl status`
+  says in words that there is none and that traffic leaves the normal way if the tunnel is down, and
+  `killswitch <mode>` is refused. The Windows Filtering Platform work is not begun.
+- **No exit** (full-tunnel routes and the resolver for an exit), refused with a reason. **Relay fallback not
+  tested on Windows**: the code is the shared code and the 8 s UDP wait applies, but no Windows run has blocked
+  UDP. No remembered network (no gateway identification).
+- **No installer and no signing.** There is no MSI; `neronet-appd install` is run by hand from Program Files.
+  `wintun.dll` is loaded by the library from the program's directory with no Authenticode check of our own.
+- **No Windows Firewall rule**: an inbound connection from a mesh peer to a program on this computer is subject
+  to the profile of the Wintun network (public by default) and is not opened by the app.
+- The peer check by process id (above) and the owner being the installing user, not "the interactive user" of
+  whoever is logged on: a second user of a shared PC has no app until they install their own.
+- Not run on a real PC (only a developer's unprivileged pipe tests), and not on Windows Server or ARM.
