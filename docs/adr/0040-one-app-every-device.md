@@ -570,7 +570,7 @@ first full run 46505446342 (all steps green):
 | Upgrade 0.1.0 to 0.1.1 under lockdown with the tunnel up | version, `neronet-appd.exe` SHA-256 and process id changed; one Programs entry; same command line without any property; same node id and account; mode still lockdown, filters in the platform (never removed); the tunnel was up again with no `connect` asked for and the peer answered; an ordinary process was still refused |
 | Uninstall with KEEPSTATE=1 from lockdown, install again, uninstall | after the first uninstall no filter and the probe leaves the machine, the keys stay; after the install the sign-in is the same node and lockdown is back from the stored mode (filters in the platform); the final uninstall leaves nothing (list above) and the probe leaves |
 
-Run ids of the workflow on this change: RUNIDS.
+Run ids of the workflow on this change, all green: 46505446342 (head 42978a3), and on head e4157f5 46506956314 (push), 46506969908 and 46506975495 (manual dispatch; the red runs before the first green were 46504640253 and 46504988430, the two bugs below).
 
 Found on the way, in CI: a duplicate `SetProperty` id (WiX error 92), and a PowerShell step that took the exit
 code of its last native command (a clean script ended red); both fixed.
