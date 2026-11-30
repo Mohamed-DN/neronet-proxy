@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -125,8 +126,12 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	}
 	if cfg.DataplaneMode == "tun" {
 		t.names = NewHostNameService()
-		t.ks = newKSController(&killswitch.Switch{}, cfg.StateDir)
-		t.routes = newExitRoutes(runCommand)
+		// The kill switch and the full-tunnel routes are Linux-only (nftables, policy routing): on Windows
+		// there are none, and the state says "unsupported" rather than "off".
+		if runtime.GOOS == "linux" {
+			t.ks = newKSController(&killswitch.Switch{}, cfg.StateDir)
+			t.routes = newExitRoutes(runCommand)
+		}
 	}
 	return t, nil
 }
@@ -339,7 +344,7 @@ func (t *MeshTunnel) SetExit(ctx context.Context, nodeID string, allowLAN bool) 
 // startExit puts a connected tunnel on a full-tunnel exit. Callers hold t.mu.
 func (t *MeshTunnel) startExit(nodeID string) error {
 	if t.routes == nil {
-		return errors.New("an exit needs the whole-computer (tun) mode")
+		return errNoExit()
 	}
 	if t.ks != nil {
 		if err := t.ks.SetTunnel(true, true); err != nil {
@@ -385,7 +390,7 @@ func (t *MeshTunnel) KillSwitch() KillSwitchState {
 // SetKillSwitchMode and KillSwitchMode are the person's choice (see KillSwitchMode).
 func (t *MeshTunnel) SetKillSwitchMode(m KillSwitchMode) error {
 	if t.ks == nil {
-		return errors.New("this tunnel has no kill switch: it needs the whole-computer (tun) mode")
+		return errNoKillSwitch()
 	}
 	return t.ks.SetMode(m)
 }
@@ -428,7 +433,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		mode = "netstack"
 	}
 	if req.ExitNodeID != "" && t.routes == nil {
-		return errors.New("an exit needs the whole-computer (tun) mode")
+		return errNoExit()
 	}
 	t.setExitNode(req.ExitNodeID, false)
 	var onNames meshnode.NamesSink

@@ -29,8 +29,9 @@ func fail(format string, a ...any) {
 }
 
 func main() {
-	socket := flag.String("socket", "", "path of the service socket")
-	serviceUID := flag.Int("service-uid", os.Geteuid(), "the user the service runs as")
+	socket := flag.String("socket", "", "path of the service socket (Linux), or the named pipe (Windows; default the app's pipe)")
+	serviceUID := flag.Int("service-uid", os.Geteuid(), "the user the service runs as (Linux)")
+	serviceSID := flag.String("service-sid", "", "the account the service runs as (Windows); default SYSTEM")
 	flag.Parse()
 	args := flag.Args()
 	if len(args) == 0 {
@@ -40,10 +41,7 @@ func main() {
 		echo(args[1:])
 		return
 	}
-	if *socket == "" {
-		fail("neronet-appctl: -socket is required")
-	}
-	conn, err := clientcore.DialUnix(*socket, uint32(*serviceUID))
+	conn, err := dialService(*socket, *serviceUID, *serviceSID)
 	if err != nil {
 		fail("neronet-appctl: cannot reach the service: %v", err)
 	}

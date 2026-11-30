@@ -45,6 +45,8 @@ type Response struct {
 
 // Peer is who is on the other end of a connection, as the transport established it.
 type Peer struct {
+	// SID is the peer's user on Windows, in string form; UID and GID are not set there.
+	SID string
 	UID uint32
 	GID uint32
 	PID int32

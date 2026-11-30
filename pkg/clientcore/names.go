@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -52,10 +53,14 @@ type osNames struct {
 	have              func(name string) bool
 	resolvedRunning   func() bool
 	resolvconfManaged func() bool
+	// windows selects the Windows way of doing everything here (NRPT, netsh); newOSNames sets it from the
+	// host, tests set it to see the commands without a Windows machine.
+	windows bool
 }
 
 func newOSNames() *osNames {
 	return &osNames{
+		windows: runtime.GOOS == "windows",
 		run: func(stdin, name string, args ...string) error {
 			cmd := exec.Command(name, args...)
 			if stdin != "" {
@@ -103,6 +108,9 @@ func linkEntry(string) string { return "lo.neronet" }
 // domains only, never the default route), then resolvconf when it owns /etc/resolv.conf. With neither it
 // touches nothing and says why.
 func (o *osNames) apply(link, server string, domains []string) NamesState {
+	if o.windows {
+		return o.applyWindows(server, domains)
+	}
 	if len(domains) == 0 {
 		domains = defaultDomains
 	}
@@ -144,6 +152,9 @@ func (o *osNames) apply(link, server string, domains []string) NamesState {
 // the network. It is what a full-tunnel exit needs, where the exit answers (mesh names from the netmap,
 // the rest from its own resolver).
 func (o *osNames) applyFull(link, server string) NamesState {
+	if o.windows {
+		return o.applyFullWindows()
+	}
 	switch {
 	case o.have("resolvectl") && o.resolvedRunning():
 		steps := [][]string{{"dns", link, server}, {"domain", link, "~."}, {"default-route", link, "yes"}}
@@ -170,6 +181,9 @@ func (o *osNames) applyFull(link, server string) NamesState {
 
 // remove takes back what apply set, and only that: other settings are not read, let alone written.
 func (o *osNames) remove(link string) error {
+	if o.windows {
+		return o.removeWindows()
+	}
 	switch {
 	case o.have("resolvectl") && o.resolvedRunning():
 		return o.run("", "resolvectl", "revert", link)
@@ -256,10 +270,10 @@ func (n *NameService) Start(link string) error {
 		n.state = NamesState{Status: NamesNotSetUp, Reason: reason}
 		return nil
 	}
-	if err := n.os.run("", "ip", "addr", "add", MeshResolverAddr+"/32", "dev", link); err != nil && !strings.Contains(err.Error(), "File exists") {
+	if err := n.os.addResolverAddr(link); err != nil {
 		return notSetUp(err.Error())
 	}
-	conn, err := n.listen(net.JoinHostPort(MeshResolverAddr, "53"))
+	conn, err := n.listenResolver()
 	if err != nil {
 		return notSetUp("the mesh resolver cannot listen on " + MeshResolverAddr + ":53: " + err.Error())
 	}
@@ -312,7 +326,7 @@ func (n *NameService) Stop() {
 		_ = n.conn.Close()
 		// The address Start gave the interface goes with the resolver: left on it, it is a local address, and
 		// a system pointed at an exit's resolver on the same address would ask nobody (found end to end).
-		_ = n.os.run("", "ip", "addr", "del", MeshResolverAddr+"/32", "dev", n.link)
+		_ = n.os.delResolverAddr(n.link)
 	}
 	if n.tcp != nil {
 		_ = n.tcp.Close()

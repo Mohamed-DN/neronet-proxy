@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -39,7 +40,7 @@ func statusText(s *clientcore.State) string {
 	if s.Exit != "" {
 		fmt.Fprintf(&b, "exit:       %s (%s)\n", s.Exit, exitText(s.ExitStatus))
 	}
-	fmt.Fprintf(&b, "killswitch: %s\n", s.KillSwitch)
+	fmt.Fprintf(&b, "killswitch: %s\n", killSwitchText(s.KillSwitch))
 	if s.Message != "" {
 		fmt.Fprintf(&b, "note:       %s\n", s.Message)
 	}
@@ -89,4 +90,13 @@ func udpReasonText(reason string) string {
 		return "it failed"
 	}
 	return reason
+}
+
+// killSwitchText says "unsupported" in words where it matters: the Windows app has no kill switch yet, and
+// a status that said "off" or nothing would let a person think there is one.
+func killSwitchText(k clientcore.KillSwitchState) string {
+	if k == clientcore.KillSwitchUnknown && runtime.GOOS == "windows" {
+		return "unsupported - there is no kill switch on Windows yet: if the tunnel is down, traffic leaves the normal way"
+	}
+	return string(k)
 }

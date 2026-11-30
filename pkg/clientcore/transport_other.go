@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package clientcore
 
@@ -7,10 +7,9 @@ import (
 	"net"
 )
 
-// ErrNoTransport is returned on platforms whose local transport is not built yet: the
-// Windows named pipe with an ACL for the interactive user and administrators is phase 1,
-// and macOS reuses the unix socket with LOCAL_PEERCRED when its phase starts. Until then
-// the core refuses to listen rather than listening somewhere weaker.
+// ErrNoTransport is returned on platforms whose local transport is not built yet: macOS will reuse the
+// unix socket with LOCAL_PEERCRED when its phase starts (Windows has its named pipe, transport_windows.go).
+// Until then the core refuses to listen rather than listening somewhere weaker.
 var ErrNoTransport = errors.New("clientcore: no secure local transport on this platform yet")
 
 // UnixTransport is not available here.

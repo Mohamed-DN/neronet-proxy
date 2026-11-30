@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -429,7 +430,8 @@ func TestMemoryIsPerNetworkHashedAndPrivate(t *testing.T) {
 			t.Errorf("the memory file names the network: found %q in %s", leak, raw)
 		}
 	}
-	if st, _ := os.Stat(filepath.Join(dir, memoryFile)); st.Mode().Perm() != 0o600 {
+	// Windows reports 0666 for every file; there the state directory's ACL is the protection (appd restricts it).
+	if st, _ := os.Stat(filepath.Join(dir, memoryFile)); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", st.Mode().Perm())
 	}
 	// Another installation (another salt) hashes the same network to another name.

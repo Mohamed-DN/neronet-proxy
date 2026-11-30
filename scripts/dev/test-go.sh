@@ -19,6 +19,9 @@ exec $ENGINE run --rm \
     if [ -n "$unformatted" ]; then echo "$unformatted"; rc=1; fi
     echo "== go vet"
     go vet ./... || rc=1
+    echo "== GOOS=windows: build everything we ship for it, vet the Windows app (its tests run in CI, windows-app.yml)"
+    GOOS=windows go build ./pkg/... ./cmd/neronet-appd ./cmd/neronet-appctl ./cmd/neronet-windows || rc=1
+    GOOS=windows go vet ./pkg/clientcore/ ./pkg/dataplane/ ./pkg/meshnode/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ || rc=1
     echo "== go test -race (our packages)"
     go test $(go list ./... | grep -v /third_party/) -race -count=1 || rc=1
     # CI runs as an ordinary user and this container as root: tests that branch on the uid pass here and
