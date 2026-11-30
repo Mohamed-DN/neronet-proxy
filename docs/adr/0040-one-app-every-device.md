@@ -194,3 +194,97 @@ What remains: a process with CAP_NET_ADMIN can set the same mark and so leave; i
 reply to an inbound connection that arrived on the physical link is dropped on its way out (a server on this
 machine is unreachable while armed, by design); LAN discovery broadcasts are not marked and are blocked;
 established flows are cut on their next outbound packet, not at the instant of arming.
+
+## Addendum (30 November 2026): the relay fallback, part C
+
+**Status:** Accepted for the Linux app, proven end to end in containers. Part C of this ADR; the direct exit
+is part B (ADR 0032 addendum).
+
+When a network blocks UDP the app now carries its WireGuard inside TLS to a relay, goes back to UDP by
+itself when UDP works again, and says which it is using. No new transport and no new permission: the "wss"
+of the interface is the node's own derp-v2 transport (WireGuard's encrypted packets inside a TLS connection
+to a relay the console listed, port 443 in production, 8443 in the lab; the upgrade is the Tailscale DERP
+one, not RFC 6455 framing). The `wstunnel` path of `docker-compose.wss.yml` stays what it was: the way a
+stock WireGuard app, which has no netmap, reaches a gateway. The relay is available to an app only when the
+console's policy allows `derp` for the installation and the organisation, as for any node.
+
+### What is selected where
+
+- **A pin on the peers' paths** (`pkg/meshnode/transportpin.go`, `Params.Transport`, `Handle.SetTransport`).
+  `udp` keeps only UDP paths, `derp` only relay paths, empty keeps what the policy allows. The pin only
+  removes paths, never adds one, and refuses any other name. Every transport the policy allows stays open, so
+  a node pinned to UDP is still connected to its relays and reports them as its homes; changing the pin is a
+  change of peer set, with no socket closed and nothing reopened.
+- **The order** (`pkg/clientcore/tunnel_transport.go`). The connection order is unchanged: `wireguard` then
+  `wireguard-wss`, or the person's or organisation's. A method counts as working only when a peer completes
+  a WireGuard handshake over it. UDP is given 8 s (`-udp-wait`); no handshake means blocked and the walk
+  moves to the relay. A relay the policy does not offer is reported as such (`failed` in the state) and not
+  waited for. If every method ran and nobody answered on any (every other device off), the tunnel comes up on
+  the first method and says so (`transport_unverified`), as it did before methods were proved. A forced order
+  is never reordered and never falls back.
+- **While connected**, a supervisor changes which paths are used and touches nothing else (the interface, the
+  routes and the kill switch stay as they are). On the relay it allows every path for a 30 s window and
+  returns to UDP if a peer is reached over it; the tries start 15 s after the move (`-udp-retry-initial`) and
+  double up to 5 min (`-udp-retry-max`). On UDP, if no peer has handshaken for 3 minutes it tries the relay.
+- **What worked on a network is remembered** (`pkg/clientcore/netmemory.go`, `netid.go`). The network is the
+  default gateway's hardware address (its address when the neighbour table lacks it) and the Wi-Fi name when
+  `iwgetid` gives one, hashed with a salt made on the installation. The file is `transport-memory.json` in
+  the state directory, mode 0600, at most 32 networks, and no code path sends it anywhere; the tests check it
+  names neither the gateway nor the Wi-Fi. UDP that worked is remembered at once. The relay is remembered
+  only after a return to UDP has failed too, because a device that has just joined is unknown to its peers
+  for up to one heartbeat, so its first UDP attempt can fail on a network that does not block UDP (the first
+  full run of the scenario showed it). The next start tries the remembered method first.
+- **Reporting.** The state has `transport` (`udp` or `wss`) and `transport_unverified`; `neronet-appctl
+  status` prints them with the method, the exit, the kill switch and why a method was skipped or failed. The
+  console is not told: the app's state (exit status included) has never been reported to it. What it already
+  gets is the transport of every peer path in the heartbeat (ADR 0042). Reporting the app's own method to the
+  console needs a heartbeat field and a column and is not done.
+
+Three supporting changes: the relay connection dials through `pkg/sockmark` (before, the kill switch would
+have blocked it); a node sends a heartbeat as soon as its set of relay homes changes, not at the next 15 s
+tick (a peer reaches a node through a relay only once the console knows its home and the peer has fetched
+the netmap that names it); and the kill switch is replaced in one nft transaction (below).
+
+### What is measured
+
+`scripts/dev/test-app-e2e.sh --wss` runs the whole `--tun` scenario, then `app-wss-e2e.inc.sh`: the real
+binaries, console and database, three real mesh nodes, two real derp-v2 relays, the organisation allowing
+`udp,derp`, and the app as root with a TUN device. UDP is blocked with nftables inside the app's own
+namespace (DNS excepted), never by a flag in the app. Counters in the app's namespace: UDP leaving `eth0`,
+TCP leaving `eth0` for the relays, and every packet without the service's mark (`leakwatch`), while a probe
+of an ordinary user sends about five times a second through everything below, under kill switch lockdown.
+One run, 111 PASS lines for the whole scenario and no FAIL:
+
+| Claim | Measured |
+|---|---|
+| UDP open: the app uses UDP | state `udp`; 90 000 bytes to a peer and back: 99 640 bytes left as UDP, 104 bytes to the relays |
+| The block is real | it dropped packets of the running tunnel at once; (red first) forced to UDP the app does not connect and the peer is unreachable |
+| UDP blocked: connects over the relay | connected in 14.2 s (8 s of UDP, then the relay); the state says why UDP was left; real TCP to a peer over the relay; 90 000 bytes: 111 193 bytes to the relays' port, no UDP packet of the service left |
+| Memory skips the UDP wait | same restart, 14.3 s without the memory, 6.1 s with it; with it the state has no failed method |
+| The memory is private | 0600, 146 bytes, no gateway address, no `ssid`, no `mac:` in it |
+| Back to UDP by itself | 10 s after the block was lifted (tries at 5 s, doubling to 20 s in the lab); 90 000 bytes then went as 99 736 bytes of UDP, 0 to the relays; the next start goes straight to UDP (0.9 s) |
+| Nothing leaks while the path changes | leak4 5 to 5, dnsleak 10 to 10, leak6 0 to 0 over about 1 200 probe attempts through the forced failure, the walk, two restarts and the return; (red first) the same probe with no kill switch is counted (0 to 5) |
+
+The scenario found a real leak: with the previous kill switch code one probe packet left at a restart under
+lockdown (the watch's destination set held the probe's address). `Switch.Arm` deleted the old table with one
+`nft` command and loaded the new one with another. It is now one transaction (`add table`, `delete table`,
+then the ruleset, applied all or nothing); the test was changed first and failed against the old code.
+
+Also in this change: the exit flow table of ADR 0032 is capped at 65 536 flows (a full table drops new
+flows, never evicts a live one).
+
+### What is not covered
+
+- **A UDP path that goes quiet while connected** (moving from home to a hotel without reconnecting) has unit
+  tests with a fake node but no container scenario; its trigger is three minutes without a handshake, and the
+  scenario does not wait that long. Nothing in the scenario blocks UDP in the middle of a session.
+- **A new device's first connect** may use the relay on a network that does not block UDP: its peers learn of
+  it within one heartbeat (15 s), longer than the 8 s UDP wait. It then returns to UDP within one retry.
+- **Only the Linux app**, in containers: no real network that drops UDP, no real 443 (the lab relay listens on
+  8443), no Wi-Fi name (the container has none, so the network is named by the gateway alone), no Windows,
+  macOS, Android or iOS.
+- **A network that blocks the relay too** (TLS inspection, 443 closed) is not tried; the order has no third
+  method wired (AmneziaWG and VLESS are not in the app).
+- **The console is not told** the app's method (see Reporting).
+- The relay carries traffic only to peers that announce a home on it; a peer with no relay home is
+  unreachable while UDP is blocked.
