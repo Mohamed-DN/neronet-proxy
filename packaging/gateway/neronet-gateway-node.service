@@ -20,7 +20,9 @@ Environment=SOVEREIGN_VLESS_SOCKS_LISTEN=127.0.0.1:1081
 Environment=SOVEREIGN_VLESS_SOCKS_ADDR=127.0.0.1:1081
 Environment=SOVEREIGN_XRAY_CONFIG=/var/lib/neronet-gateway/xray/config.json
 Environment=SOVEREIGN_ENROLMENT_KEY_FILE=/var/lib/neronet-gateway/enrol.key
-ExecStart=/usr/lib/neronet-gateway/sovereign-node
+# A gateway needs no local HTTP CONNECT proxy; left on, its default 127.0.0.1:8080 collides with
+# whatever else the host runs there (seen on a server with a honeypot on 8080). Empty turns it off.
+ExecStart=/usr/lib/neronet-gateway/sovereign-node -http-addr=
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s

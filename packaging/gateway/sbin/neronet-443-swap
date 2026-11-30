@@ -129,15 +129,22 @@ tcp_open() { timeout 3 bash -c ": </dev/tcp/$1/$2" 2>/dev/null; }
 # --- router configuration ------------------------------------------------------------------
 
 stream_module_line() {
-	local v prefix
+	local v prefix flags
 	v=$("$NGINX" -V 2>&1) || return 0
-	case $v in
-	*--with-stream=dynamic*)
-		prefix=$(printf '%s' "$v" | tr ' ' '\n' | sed -n 's/^--modules-path=//p' | head -1)
-		[ -n "$prefix" ] || prefix=/usr/lib/nginx/modules
-		printf 'load_module %s/ngx_stream_module.so;\n' "$prefix"
-		;;
-	esac
+	flags=$(printf '%s' "$v" | tr ' ' '\n')
+	prefix=$(printf '%s\n' "$flags" | sed -n 's/^--modules-path=//p' | head -1)
+	[ -n "$prefix" ] || prefix=/usr/lib/nginx/modules
+	# Debian's nginx names the module as dynamic. Ubuntu 22.04's nginx-core does not name it at all
+	# and ships it in libnginx-mod-stream, so a module file and no compiled-in stream also mean
+	# "load it". Compiled in (nginx.org builds): no line.
+	if printf '%s\n' "$flags" | grep -qx -- '--with-stream=dynamic'; then
+		:
+	elif printf '%s\n' "$flags" | grep -qx -- '--with-stream'; then
+		return 0
+	elif [ ! -f "$prefix/ngx_stream_module.so" ]; then
+		return 0
+	fi
+	printf 'load_module %s/ngx_stream_module.so;\n' "$prefix"
 }
 
 render_conf() {
@@ -186,6 +193,7 @@ CONF
 
 FAILED=0
 FP_OTHER=""
+FP_OTHER_UNKNOWN=""
 FP_NERO=""
 FP_RELAY=""
 ok() { say "  ok    $*"; }
@@ -202,14 +210,16 @@ preflight() {
 	[ "$FAILED" = 0 ] || return 0
 
 	tmp=$(mktemp)
-	render_conf >"$tmp"
+	# The test names a pid file of its own: nginx 1.18 (Ubuntu 22.04) opens the pid path during -t,
+	# and the router's runtime directory exists only while systemd runs the router.
+	ROUTER_PID="$tmp.pid" render_conf >"$tmp"
 	if "$NGINX" -t -c "$tmp" >/dev/null 2>"$tmp.err"; then
 		ok "nginx -t accepts the router configuration"
 	else
 		bad "nginx -t refuses the router configuration (needs the stream module with ssl_preread):"
 		sed 's/^/          /' "$tmp.err"
 	fi
-	rm -f "$tmp" "$tmp.err"
+	rm -f "$tmp" "$tmp.err" "$tmp.pid"
 
 	split_hp "$OTHER_BACKEND"
 	fp_other=$(handshake "$H" "$P" "$OTHER_SNI")
@@ -217,6 +227,14 @@ preflight() {
 		ok "the other service answers on loopback ($OTHER_BACKEND)"
 	else
 		bad "the other service does not answer a TLS handshake on $OTHER_BACKEND: give it a loopback listener first"
+	fi
+	# How the other service answers a name nobody owns. A REALITY service such as 3x-ui completes no
+	# handshake for it at all; the probe after the swap then expects that same silence, not a certificate.
+	FP_OTHER_UNKNOWN=$(handshake "$H" "$P" "$UNKNOWN_SNI")
+	if [ -n "$FP_OTHER_UNKNOWN" ]; then
+		ok "the other service answers an unowned name on loopback too: the probe expects that answer"
+	else
+		ok "the other service completes no handshake for an unowned name: the probe expects the same through the router"
 	fi
 
 	split_hp "$NERONET_BACKEND"
@@ -277,8 +295,11 @@ probes_pass() {
 		r=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$RELAY_SNI")
 		[ -n "$r" ] && [ "$r" = "$FP_RELAY" ] || return 1
 	fi
+	# An unowned name answers the way the other service answers it on loopback (its certificate, or no
+	# handshake at all), and never with the gateway's certificate.
 	c=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$UNKNOWN_SNI")
-	[ -n "$c" ] && [ "$c" = "$FP_OTHER" ] || return 1
+	[ "$c" = "$FP_OTHER_UNKNOWN" ] || return 1
+	[ -z "$c" ] || [ "$c" != "$b" ] || return 1
 }
 
 run_cmd() {
