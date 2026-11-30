@@ -83,6 +83,10 @@ type Params struct {
 	// as it always did; an app that is refused must say so and not pretend to be connected.
 	RequireRegistration bool
 
+	// Transport pins the node's WireGuard to one transport inside what the policy allows: "udp", "derp" (the
+	// relay, TLS on 443) or "" for every allowed path. Handle.SetTransport changes it while the node runs.
+	Transport string
+
 	// Metrics is the collector this node counts into. Nil gives it one of its own, so that two nodes in
 	// one process do not share counters; the binary passes the process-wide one.
 	Metrics *NodeMetricsCollector
@@ -105,6 +109,7 @@ type Handle struct {
 	nodeID  *currentNodeID
 	regResp *control.RegisterResponse
 	netmaps *netmapHolder
+	pin     *transportPin
 	proxies []interface{ Close() error }
 	closers []func()
 	once    sync.Once
@@ -281,6 +286,11 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	ctx, cancel := context.WithCancel(parent)
 	closers = append(closers, cancel)
 
+	pin := &transportPin{}
+	if err := pin.set(p.Transport); err != nil {
+		return fail(err)
+	}
+
 	// The heartbeat loop starts as soon as registration succeeds; the data plane comes
 	// up after it, because it needs the overlay addresses registration returned. This
 	// is where the loop finds the netmap manager once it exists.
@@ -365,6 +375,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		go func() {
 			ticker := time.NewTicker(15 * time.Second)
 			defer ticker.Stop()
+			// A beat is also sent as soon as the node's relay homes change, so that its peers can reach it
+			// through a relay without waiting for the next tick (heartbeat.go).
+			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval)
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch
@@ -376,7 +389,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 			for {
 				select {
-				case <-ticker.C:
+				case <-beat:
 					att := buildAttestation(nodeID, p.CountryCode, isRootless, time.Now().UTC())
 
 					// Report measured memory rather than a constant. The previous call
@@ -518,6 +531,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	dpOpts.Netfilter = netfilter
 	dpOpts.Bridge = netstackBridge
 	dpOpts.Netmaps = netmaps
+	dpOpts.Pin = pin
 	stopDataplane, dpErr := startDataplane(ctx, dpOpts)
 	if dpErr != nil {
 		return fail(fmt.Errorf("Failed to start data plane: %v", dpErr))
@@ -544,7 +558,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		closers = append(closers, stopDrop)
 	}
 
-	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, proxies: proxies, closers: closers}, nil
+	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, pin: pin, proxies: proxies, closers: closers}, nil
 }
 
 // osReleasePath is the file the OS version is read from on Linux. It is a variable

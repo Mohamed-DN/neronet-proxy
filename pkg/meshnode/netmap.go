@@ -102,6 +102,9 @@ type netmapManager struct {
 	fallback *derp.FallbackManager
 	mux      *transport.Mux
 
+	// pin is the node's own restriction of the peers' paths (transportpin.go); nil means none.
+	pin *transportPin
+
 	// psk, when non-nil, rotates each peer's pre-shared key (classical; see pkg/crypto/pskepoch).
 	psk *pskepoch.Manager
 
@@ -386,6 +389,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	if err != nil {
 		return err
 	}
+	peers = m.pin.filterPeers(peers)
 	peers, dropped = m.enforceable(peers, dropped, netmap)
 	m.reconcileAWG(netmap)
 	m.reconcileVLESS(netmap, revoked)
@@ -488,6 +492,9 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	m.mu.Unlock()
 
 	peers, dropped, err := netmapPeers(current, revoked, doc)
+	if err == nil {
+		peers = m.pin.filterPeers(peers)
+	}
 	if err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not rebuild the peer set after a revocation, retrying at the next heartbeat: %v", err)

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"sync"
 	"time"
@@ -17,6 +18,8 @@ import (
 	"tailscale.com/net/netmon"
 	"tailscale.com/types/key"
 	"tailscale.com/types/logger"
+
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 )
 
 const Capability = "derp-v2"
@@ -133,6 +136,11 @@ func (p *Pool) ensureLocked(id string) (*session, error) {
 	if p.tls != nil {
 		c.TLSConfig = p.tls.Clone()
 	}
+	// The relay connection carries the service's packet mark when it has one (pkg/sockmark), as every other
+	// socket of the app does, so that the kill switch lets it through. Without a mark this is a plain dial.
+	c.SetURLDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return sockmark.Dialer().DialContext(ctx, network, addr)
+	})
 	ctx, cancel := context.WithCancel(p.ctx)
 	c.BaseContext = func() context.Context { return ctx }
 	s := &session{relay: relay, client: c, cancel: cancel}

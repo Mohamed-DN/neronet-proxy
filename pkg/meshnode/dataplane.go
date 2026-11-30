@@ -52,6 +52,9 @@ type dataplaneOptions struct {
 	// Netmaps is where the heartbeat loop finds the manager once it exists.
 	Netmaps *netmapHolder
 
+	// Pin is the node's own restriction of its paths (transportpin.go); nil means none.
+	Pin *transportPin
+
 	// OnNames, when set, is given the names of every netmap the node applies (see NamesSink).
 	OnNames NamesSink
 
@@ -216,6 +219,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		cfg.ListenPort, opts.StunServer,
 		opts.Keypair.PublicKey, nil,
 	)
+	manager.pin = opts.Pin
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()
 		manager.SetExit(true, dns)
