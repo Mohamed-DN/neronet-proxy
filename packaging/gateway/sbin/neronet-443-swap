@@ -37,7 +37,8 @@
 #   PROXY_LISTEN          loopback listener used for that   default 127.0.0.1:8446
 #   ROUTER_CONF           default /etc/neronet-gateway/router/nginx.conf
 #   ROUTER_PID            nginx pid file   default /run/neronet-443-router/nginx.pid
-#   ROUTER_START_CMD      default "systemctl start neronet-443-router.service"
+#   ROUTER_START_CMD      default "systemctl restart neronet-443-router.service" (restart: an apply
+#                         while swapped must load the new configuration, not find the router running)
 #   ROUTER_STOP_CMD       default "systemctl stop neronet-443-router.service"
 #   PROBE_DEADLINE        seconds, default 20
 #   STATE_FILE            default /run/neronet-443-swap.state
@@ -88,7 +89,7 @@ done
 : "${PROXY_LISTEN:=127.0.0.1:8446}"
 : "${ROUTER_CONF:=/etc/neronet-gateway/router/nginx.conf}"
 : "${ROUTER_PID:=/run/neronet-443-router/nginx.pid}"
-: "${ROUTER_START_CMD:=systemctl start neronet-443-router.service}"
+: "${ROUTER_START_CMD:=systemctl restart neronet-443-router.service}"
 : "${ROUTER_STOP_CMD:=systemctl stop neronet-443-router.service}"
 : "${PROBE_DEADLINE:=20}"
 : "${STATE_FILE:=/run/neronet-443-swap.state}"

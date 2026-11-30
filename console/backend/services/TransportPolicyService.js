@@ -340,6 +340,9 @@ function validRelayUrl(value) {
     u.password === '' &&
     u.search === '' &&
     u.hash === '' &&
+    // The relay serves DERP on /derp (cmd/sovereign-derp-relay); anything else answers 404 and the
+    // nodes reconnect in a loop. A prefix in front of it (a proxy path) is allowed.
+    u.pathname.endsWith('/derp') &&
     !value.includes('?') &&
     !value.includes('#')
   );
@@ -397,7 +400,8 @@ async function enabledCount(client) {
 
 async function createRelay({ relay_id: relayId, url }, actorId) {
   if (typeof relayId !== 'string' || !RELAY_ID.test(relayId)) throw new RelayError(400, 'invalid relay_id');
-  if (!validRelayUrl(url)) throw new RelayError(400, 'relay url must be https with a host and no credentials');
+  if (!validRelayUrl(url))
+    throw new RelayError(400, 'relay url must be https with a host, no credentials, and end in /derp');
   const client = await getPgPool().connect();
   try {
     await client.query('BEGIN');
@@ -427,7 +431,8 @@ async function updateRelay(relayId, body) {
   const sets = [];
   const params = [relayId];
   if (body.url !== undefined) {
-    if (!validRelayUrl(body.url)) throw new RelayError(400, 'relay url must be https with a host and no credentials');
+    if (!validRelayUrl(body.url))
+      throw new RelayError(400, 'relay url must be https with a host, no credentials, and end in /derp');
     params.push(body.url);
     sets.push(`url = $${params.length}`);
   }

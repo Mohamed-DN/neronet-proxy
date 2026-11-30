@@ -199,6 +199,11 @@ describe('Transport policy authority', () => {
         { relay_id: 'relay-c', url: 'https://user:pw@relay-c.example.test/derp' },
         { relay_id: 'relay-c', url: 'https:///derp' },
         { relay_id: 'relay-c', url: 'https://relay-c.example.test/derp?x=1' },
+        // The relay serves DERP on /derp only; a bare host answers 404 and every node loops reconnecting
+        // (seen on the first real relay, registered without the path).
+        { relay_id: 'relay-c', url: 'https://relay-c.example.test' },
+        { relay_id: 'relay-c', url: 'https://relay-c.example.test/' },
+        { relay_id: 'relay-c', url: 'https://relay-c.example.test/derp/' },
         { relay_id: 'Relay C', url: 'https://relay-c.example.test/derp' },
         { relay_id: 'relay/c', url: 'https://relay-c.example.test/derp' },
         { relay_id: '', url: 'https://relay-c.example.test/derp' }
@@ -626,7 +631,7 @@ describe('Transport policy authority', () => {
       const good = await request(app)
         .patch('/api/transports/relays/relay-a')
         .set('Authorization', `Bearer ${superToken}`)
-        .send({ url: 'https://relay-a.example.test:8443/derp%2Fv2' });
+        .send({ url: 'https://relay-a.example.test:8443/edge%2Dv2/derp' });
       assert.strictEqual(good.status, 200, JSON.stringify(good.body));
       assert.ok((await NetmapService.getVersion()) > before, 'a URL change did not move the version');
       await request(app)

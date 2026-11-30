@@ -66,9 +66,12 @@ without dropping connections does better, one that restarts slowly does worse.
 
 - **Relay (slice 2, built).** The DERP relay is a third unit of the same package, off by default,
   under its own user, listening on loopback and reached through the same router under its own name
-  (`RELAY_SNI` in `swap.conf`). Its certificate is issued for that name by the operator (HTTP-01 on
-  port 80 or DNS-01 with certbot; a deploy hook installs it for the relay user; the package holds no
-  secret). The relay does not implement STUN, so UDP 3478 is not opened. Admission is the existing
+  (`RELAY_SNI` in `swap.conf`). Its certificate is issued for that name and must be trusted the way
+  the nodes trust the console: nodes pinned to the control-plane CA use it for relays as well, so the
+  relay's certificate is signed by that CA (a public one made every node reconnect in a loop on the
+  first real install, 30 Nov 2026). certbot and the deploy hook apply only when the console has a
+  public certificate. The console now refuses a relay URL that does not end in `/derp`, the only path
+  the relay serves (registered without it, the nodes looped on a 404). The relay does not implement STUN, so UDP 3478 is not opened. Admission is the existing
   snapshot: the test shows an admitted key gets a home through 443, relays a packet to another, and a
   key outside the snapshot is refused. The console shows the relay with what the nodes measured: `GET /api/transports/relays` now
   carries `homed_nodes` (nodes holding a live session on it, from their heartbeat reports, zero once

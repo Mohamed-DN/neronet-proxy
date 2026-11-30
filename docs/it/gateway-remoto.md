@@ -64,7 +64,10 @@ sito di copertura; il rollback ripristina l'altro servizio in meno di un secondo
 Lo stesso pacchetto contiene il relay DERP come unità a sé (`neronet-gateway-relay`, utente
 `neronet-relay`), spenta finché non la abiliti. Condivide la 443 attraverso lo stesso router con un
 nome tutto suo (`RELAY_SNI` in `swap.conf`) e ascolta solo su loopback. Il certificato va emesso per
-quel nome (con certbot: HTTP-01 sulla porta 80 oppure DNS-01); il pacchetto non contiene segreti. Il
+quel nome e firmato dalla stessa autorità di cui i nodi si fidano per la console: un nodo legato a
+quell'autorità rifiuta un certificato pubblico anche per il relay e si ricollega all'infinito (visto al
+primo relay vero). Certbot va bene solo se anche la console ha un certificato pubblico. Il pacchetto
+non contiene segreti. L'indirizzo del relay in console finisce in `/derp`. Il
 relay non implementa STUN, quindi la UDP 3478 resta chiusa. Vede solo cifrato: inoltra pacchetti
 WireGuard tra nodi e non possiede alcuna chiave della mesh. Rifiuta ogni client finché non ha il primo
 elenco di ammissione dalla console, e rifiuta ogni chiave che l'elenco non cita. Dettagli e comandi:

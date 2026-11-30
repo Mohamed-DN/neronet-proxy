@@ -85,7 +85,7 @@ router under its own name. Nothing starts until you enable it.
 
 | | |
 |---|---|
-| Opens | Nothing of its own: the relay listens on `127.0.0.1:8447`; the router hands it the connections whose SNI is the relay's name. For the certificate, certbot needs TCP 80 (HTTP-01) or a DNS plugin (DNS-01), for a few seconds at issue and renewal. |
+| Opens | Nothing of its own: the relay listens on `127.0.0.1:8447`; the router hands it the connections whose SNI is the relay's name. Its certificate is signed by the CA the nodes pin for the console (see step 2); certbot, and TCP 80 for it, only when the nodes trust public CAs. |
 | STUN | Not offered: the relay does not implement STUN, so UDP 3478 stays closed and nothing here listens on it. |
 | Limits | 256 MiB / 50 % CPU, low CPU weight, idle IO class. |
 | The host sees | Ciphertext only: the relay forwards WireGuard packets between nodes and holds no mesh key. It sees which node keys connect and when, and their source addresses (127.0.0.1 behind the router). |
@@ -95,15 +95,22 @@ router under its own name. Nothing starts until you enable it.
    `/etc/neronet-gateway/relay/credential` (`root:neronet-relay`, mode 0640). Set
    `SOVEREIGN_RELAY_ADMISSION_URL` (https) and, if needed, `SOVEREIGN_RELAY_CA_FILE` in
    `/etc/neronet-gateway/relay.env`.
-2. Get a certificate for the relay's own name. The package contains no secret and no account; for
-   example, with certbot:
+2. Get a certificate for the relay's own name that the nodes trust **the way they trust the console**.
+   A node pinned to a control-plane CA (`SOVEREIGN_CONTROL_PLANE_CA`, the usual case) trusts only that
+   CA for relays too, so a public certificate is refused and every node reconnects in a loop. Make the
+   key here and have that CA sign it; the key never leaves this server:
 
    ```sh
-   sudo certbot certonly --standalone -d relay.example.org --deploy-hook /usr/lib/neronet-gateway/relay-cert-hook
+   sudo openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes      -keyout /etc/neronet-gateway/relay/tls.key -subj "/CN=relay.example.org" > relay.csr
+   # sign relay.csr with the control-plane CA (serverAuth, SAN DNS:relay.example.org), then:
+   sudo install -o root -g neronet-relay -m 0644 relay.crt /etc/neronet-gateway/relay/tls.crt
+   sudo chown root:neronet-relay /etc/neronet-gateway/relay/tls.key; sudo chmod 0640 /etc/neronet-gateway/relay/tls.key
    ```
 
-   The hook installs the files for the relay user only and restarts the relay if you enabled it.
-   Port 80 must be free while certbot runs (otherwise use `--webroot` or a DNS plugin).
+   Only when the console itself has a public certificate and the nodes use the system roots, a public
+   certificate works too, for example with certbot and the hook that installs it for the relay user:
+   `sudo certbot certonly --standalone -d relay.example.org --deploy-hook /usr/lib/neronet-gateway/relay-cert-hook`
+   (port 80 free while it runs, or `--webroot` / a DNS plugin).
 3. `sudo systemctl enable --now neronet-gateway-relay`. The relay refuses every client until it has
    fetched its first admission snapshot, and refuses any key the snapshot does not list.
 4. Add `RELAY_SNI=relay.example.org` to `/etc/neronet-gateway/swap.conf` and run
