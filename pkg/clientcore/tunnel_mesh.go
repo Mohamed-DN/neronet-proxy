@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -83,7 +82,7 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	}
 	if cfg.DataplaneMode == "tun" {
 		t.names = NewHostNameService()
-		t.ks = newKSController(&killswitch.Switch{}, cfg.StateDir, uint32(os.Getuid()))
+		t.ks = newKSController(&killswitch.Switch{}, cfg.StateDir)
 	}
 	return t, nil
 }

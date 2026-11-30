@@ -173,3 +173,24 @@ and the app state says `names: not_set_up` and why. What a query gets:
 
 In resolvconf mode the entry is named `lo.neronet` because resolvconf lists local resolvers before the
 interfaces of the network; without that the network's resolver was asked first and saw mesh names.
+
+### Kill switch (`pkg/killswitch`, `pkg/clientcore/killswitch.go`)
+
+An nftables table `neronet-app` filters output only. Accepted: loopback, the tunnel interface, packets
+carrying the service's packet mark (`0x4e45`), DHCP/DHCPv6, and the private ranges only when the person
+allows them. Everything else is refused at once (TCP reset, ICMP admin-prohibited), so a connection that
+was open when the switch was armed ends with its next packet instead of hanging.
+
+The service puts the mark on every socket it opens (`pkg/sockmark`: the WireGuard transport through
+`fwmark`, the control client, the DERP/WebSocket dialer, STUN and NAT sockets, its own name lookups). The
+exemption is therefore the service's traffic, not "root's": another root process is blocked while the
+switch is armed (tested).
+
+Modes: `auto` (default; armed while connected through a full-tunnel exit), `on` (while connected),
+`lockdown` (also after a disconnect and across restarts; removed only by `off` or by removing the package)
+and `off`.
+
+What remains: a process with CAP_NET_ADMIN can set the same mark and so leave; input is not filtered, so a
+reply to an inbound connection that arrived on the physical link is dropped on its way out (a server on this
+machine is unreachable while armed, by design); LAN discovery broadcasts are not marked and are blocked;
+established flows are cut on their next outbound packet, not at the instant of arming.

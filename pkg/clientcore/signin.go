@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"io"
 	"net/http"
 	"net/url"
@@ -216,7 +217,7 @@ func NewHTTPConsole(baseURL string, caPEM []byte) (*HTTPConsole, error) {
 	default:
 		return nil, errors.New("console address must be https")
 	}
-	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, DisableKeepAlives: true}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, DisableKeepAlives: true, DialContext: sockmark.Dialer().DialContext}
 	if len(caPEM) > 0 {
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(caPEM) {

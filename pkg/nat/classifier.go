@@ -3,6 +3,7 @@ package nat
 import (
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"time"
 )
@@ -39,7 +40,7 @@ func ClassifyNAT(stunServers []string, localConn *net.UDPConn, timeout time.Dura
 	conn := localConn
 	var shouldClose bool
 	if conn == nil {
-		c, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+		c, err := sockmark.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 		if err != nil {
 			return nil, fmt.Errorf("failed to bind UDP socket: %w", err)
 		}

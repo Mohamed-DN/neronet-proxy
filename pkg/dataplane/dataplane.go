@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"net/netip"
 	"strconv"
@@ -349,6 +350,11 @@ func New(cfg Config) (*Device, error) {
 
 	uapi := fmt.Sprintf("private_key=%s\nlisten_port=%d\n",
 		hex.EncodeToString(cfg.PrivateKey[:]), listenPort)
+	// The transport sockets carry the service's packet mark, when it has one (see pkg/sockmark): the kill
+	// switch accepts that mark, so the tunnel's own packets are not blocked by it.
+	if m := sockmark.Get(); m != 0 {
+		uapi += fmt.Sprintf("fwmark=%d\n", m)
+	}
 	if err := wgDev.IpcSet(uapi); err != nil {
 		wgDev.Close()
 		_ = filtered.Close()

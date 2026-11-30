@@ -18,10 +18,10 @@ type Plan struct {
 	Table string
 	// Iface is the tunnel interface; everything routed into it is accepted.
 	Iface string
-	// ServiceUID, when set, exempts everything that process owner sends: the service that carries the
-	// tunnel (transport to its peers, the control plane) is not itself a leak. Anything else running as
-	// that user is exempt too, which is why the service should have a user of its own where it can.
-	ServiceUID *uint32
+	// Mark, when set, exempts every packet that carries this packet mark: the service that carries the
+	// tunnel (its transport to the peers, the control plane, the relays) marks its own sockets (see
+	// pkg/sockmark), so it is not itself a leak while everything else, other root processes included, is.
+	Mark *uint32
 	// DHCP lets address requests out (IPv4 and DHCPv6 client to server), so a lease can be renewed.
 	DHCP bool
 	// AllowLAN lets traffic to the private ranges out: RFC 1918, link-local, ULA.
@@ -59,8 +59,8 @@ func Ruleset(p Plan) (string, error) {
 	b.WriteString("\t\ttype filter hook output priority filter; policy drop;\n")
 	b.WriteString("\t\toifname \"lo\" accept\n")
 	fmt.Fprintf(&b, "\t\toifname \"%s\" accept\n", p.Iface)
-	if p.ServiceUID != nil {
-		fmt.Fprintf(&b, "\t\tmeta skuid %d accept\n", *p.ServiceUID)
+	if p.Mark != nil {
+		fmt.Fprintf(&b, "\t\tmeta mark 0x%x accept\n", *p.Mark)
 	}
 	if p.DHCP {
 		b.WriteString("\t\tudp sport 68 udp dport 67 accept\n")
@@ -82,6 +82,10 @@ func Ruleset(p Plan) (string, error) {
 			fmt.Fprintf(&b, "\t\t%s daddr %s %s dport %d accept\n", family, ep.Addr(), e.proto, ep.Port())
 		}
 	}
+	// What is not accepted is refused at once, not silently dropped: a connection that was open before the
+	// switch was armed gets a reset instead of hanging, and a program learns that it has no way out.
+	b.WriteString("\t\tmeta l4proto tcp reject with tcp reset\n")
+	b.WriteString("\t\treject with icmpx type admin-prohibited\n")
 	b.WriteString("\t}\n}\n")
 	return b.String(), nil
 }

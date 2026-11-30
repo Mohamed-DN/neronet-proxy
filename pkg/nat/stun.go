@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"time"
 )
@@ -206,7 +207,7 @@ func QuerySTUN(serverAddr string, timeout time.Duration, existingConn *net.UDPCo
 	conn := existingConn
 	var shouldClose bool
 	if conn == nil {
-		c, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
+		c, err := sockmark.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 		if err != nil {
 			return nil, fmt.Errorf("failed to bind local UDP socket: %w", err)
 		}
@@ -262,7 +263,7 @@ func StartSTUNServer(bindAddr string) (*STUNServer, error) {
 		return nil, err
 	}
 
-	conn, err := net.ListenUDP("udp", laddr)
+	conn, err := sockmark.ListenUDP("udp", laddr)
 	if err != nil {
 		return nil, err
 	}
