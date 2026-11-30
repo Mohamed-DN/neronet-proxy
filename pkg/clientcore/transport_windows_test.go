@@ -163,7 +163,12 @@ func TestPipeACLIsWhatWeWrote(t *testing.T) {
 	if strings.Contains(s, ";;;WD)") || strings.Contains(s, ";;;BA)") || strings.Contains(s, ";;;BU)") || strings.Contains(s, ";;;AU)") {
 		t.Fatalf("the pipe admits a group: %s", s)
 	}
-	if !strings.Contains(s, ";;;SY)") || !strings.Contains(s, ";;;"+me+")") {
+	// SDDL writes the built-in administrator (RID 500) as LA.
+	meInSDDL := ";;;" + me + ")"
+	if strings.HasSuffix(me, "-500") {
+		meInSDDL = ";;;LA)"
+	}
+	if !strings.Contains(s, ";;;SY)") || !strings.Contains(s, meInSDDL) {
 		t.Fatalf("the pipe does not name SYSTEM and the owner: %s", s)
 	}
 }
