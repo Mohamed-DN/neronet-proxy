@@ -455,6 +455,50 @@ means the workflow is not reliably green: seven of ten on this change, none of o
 
 `cgocheck=1` does nothing here (no cgo); it is set because it was asked for and costs nothing.
 
+#### The flake that was not the kill switch: a peer that went deaf (30 November 2026)
+
+The red runs described above ("after restart: the peer is not reachable", still unreachable after the switch
+is off) had one cause, in product code, found from the peer node's own log (the e2e now prints it, and the
+console's endpoints, the app state and a `pktmon` capture of the two WireGuard ports, when the peer does not
+answer).
+
+- Evidence. In every red run that carried the new diagnostics (46486546596, 46486521899, 46486510912) the peer
+  node's log has, within seconds of the service being stopped, `[dataplane] Failed to receive wrapReceive
+  packet: An existing connection was forcibly closed by the remote host.` and nothing received after it: the
+  peer kept sending handshake initiations (the app answered each, "Sending handshake response"), and
+  nothing the app sent came back to it. Earlier red runs (46479006363, 46481657493) show the same picture from
+  the app's side. The peer sends initiations and keepalives to the app's UDP port only in the first minutes
+  after a connection (while its handshake is still being retried), and the service is stopped for a second or
+  two: a send that lands in that gap finds the port closed. That race is the 3 in 10.
+- Cause. A UDP send to a port nobody listens on draws an ICMP port unreachable, and Windows reports it as an
+  error (WSAECONNRESET) on the next read of the sending socket. wireguard-go ends a receive loop on an error it
+  does not know, so the peer's IPv4 socket was never read again; the node stayed deaf to the app until it
+  was restarted, which is why switching the kill switch off changed nothing. A node that restarts is the
+  normal case for a mesh, and the same would have hit the app when its peer restarted.
+- Fix (`pkg/transport/mux.go`, `peergone_*.go`). The mux's receive wrapper turns that error into an empty read,
+  so the loop goes on. Other errors, and a closed socket, pass through unchanged. The unit test
+  (`peergone_test.go`) fails without the change (the error reaches the loop) and passes with it.
+- A second, smaller finding of the same investigation: the mux drops, unread, a packet from an address no
+  peer declares, as designed, and said nothing. It now notes each such source once in 30 s with the declared
+  addresses (`[transport] dropped a packet from ...`). The peer log of the red runs shows it too, for the first
+  seconds of a connection, before the peer's netmap carries the app's endpoints; that is the 10 to 25 s the
+  first handshake takes and is not a fault.
+- Not the cause, and a harness fault of its own: one run failed `tunnel down: 1 packets left` (46480719699,
+  46486473580). The captured packet was inbound (`203.0.113.80.80 > runner`, a reset answering a SYN sent while
+  the switch was off). The capture now counts only packets whose destination is the probe address; the phase
+  with the switch off still has to capture the probe's own 14 to 16 packets, so a count that missed outbound
+  packets would fail there.
+
+Measured on `windows-latest`, same workflow. Before the fix: of the seven runs started on the diagnostics
+build, three failed at "after restart" (46486546596, 46486521899, 46486510912), one at the inbound packet
+(46486473580), three passed (46486534217, 46486498898, 46486487196); plus the earlier reds 46479006363,
+46481657493. After the fix (head 8acc4de): eleven of eleven green, run ids 46489067792, 46489069816,
+46489079598, 46489090949, 46489103322, 46489114197, 46489125987, 46489138427, 46489150012, 46489161783,
+46489172935. A loop of eight service restarts under lockdown (the `restart_loops` input) passed 8 of 8 even
+before the fix (46481676697, 46481710664): the peer only sends in the first minutes of a connection, so the
+loop is a regression check for the restart path, not the reproduction. Eleven green runs against a failure
+rate of 3 in 10 would be missed with probability 0.7^11, about 2 %.
+
 ### What is not done
 
 - **Kill switch and names.** The service's own name lookups go through the DNS Client service, not its own
