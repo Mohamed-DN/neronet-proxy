@@ -42,6 +42,7 @@ type stubControl struct {
 	auth     []string
 	vless    *control.VlessConfig
 	peer     control.NetmapPeer
+	override *control.NetmapResponse // when set, served as the netmap instead of the default document
 }
 
 func newStubControl(t *testing.T, tlsOn bool, cert *tls.Certificate, vless *control.VlessConfig, peer control.NetmapPeer) *stubControl {
@@ -80,6 +81,10 @@ func newStubControl(t *testing.T, tlsOn bool, cert *tls.Certificate, vless *cont
 		write(w, control.HeartbeatResponse{Acknowledged: true, NetmapVersion: 1})
 	})
 	mux.HandleFunc("/v4/control/netmap", func(w http.ResponseWriter, _ *http.Request) {
+		if s.override != nil {
+			write(w, s.override)
+			return
+		}
 		doc := control.NetmapResponse{
 			Version: 1, GeneratedAtUnix: time.Now().Unix(), MaxStalenessSeconds: 3600,
 			Self:  control.NetmapSelf{OverlayIPv4: "100.64.0.9", MTU: 1280, ListenPort: 0, Vless: s.vless},

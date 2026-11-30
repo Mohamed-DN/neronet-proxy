@@ -149,6 +149,28 @@ rm -f /var/lib/neronet-gateway/xray/config.json
 wait_until 15 "xray stopped after the file was removed" sh -c '! systemctl is-active --quiet neronet-gateway-xray.service'
 ss -Hltn | grep -q '127.0.0.1:8445' && die "port 8445 still open" || true
 
+step "the node unit cannot reach the cloud metadata address, whatever its userspace checks decide"
+deny=$(systemctl show -p IPAddressDeny --value neronet-gateway-node.service)
+echo "IPAddressDeny=$deny"
+case $deny in *169.254.0.0/16*) ;; *) die "the node unit does not deny 169.254.0.0/16" ;; esac
+ip addr add 169.254.169.254/32 dev lo
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout /tmp/meta.key -out /tmp/meta.crt -subj /CN=meta -days 1 2>/dev/null
+openssl s_server -quiet -accept 169.254.169.254:8999 -cert /tmp/meta.crt -key /tmp/meta.key >/dev/null 2>&1 &
+meta_pid=$!
+sleep 1
+reach() { systemd-run --wait --pipe "$@" sh -c 'echo | timeout 4 openssl s_client -connect 169.254.169.254:8999 2>&1 | grep -c "BEGIN CERTIFICATE"' 2>/dev/null | tail -1; }
+[ "$(reach)" = 1 ] || die "the test listener at 169.254.169.254 is not reachable without the property"
+# The kernel of some hosts and VMs has no cgroup BPF, where systemd silently cannot filter: a control
+# with IPAddressDeny=any tells which case this is, and the behaviour is only asserted where it works.
+if [ "$(reach -p IPAddressDeny=any)" = 0 ]; then
+	[ "$(reach -p IPAddressDeny=169.254.0.0/16)" = 0 ] || die "a unit with IPAddressDeny reached 169.254.169.254"
+	echo "169.254.169.254: reachable from an ordinary unit, refused under the node unit's setting"
+else
+	echo "NOTE: this kernel does not enforce IPAddressDeny (cgroup BPF unavailable here): the setting is checked as set, its effect is not"
+fi
+kill "$meta_pid" 2>/dev/null || true
+ip addr del 169.254.169.254/32 dev lo
+
 step "the relay: not without its certificate, then under its own user, refusing everyone with no admission snapshot"
 systemctl start neronet-gateway-relay.service 2>/dev/null || true
 active neronet-gateway-relay.service && die "the relay started without a certificate" || true

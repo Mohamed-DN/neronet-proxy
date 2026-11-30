@@ -69,3 +69,14 @@ relay non implementa STUN, quindi la UDP 3478 resta chiusa. Vede solo cifrato: i
 WireGuard tra nodi e non possiede alcuna chiave della mesh. Rifiuta ogni client finché non ha il primo
 elenco di ammissione dalla console, e rifiuta ogni chiave che l'elenco non cita. Dettagli e comandi:
 `packaging/gateway/README.md`.
+
+## Il server come uscita della mesh (facoltativo)
+
+Con `SOVEREIGN_ENABLE_EXIT_BRIDGE=true` in `node.env` il server si registra come uscita (ADR 0032): il
+traffico internet dei dispositivi che un amministratore gli ha assegnato esce da qui, con l'indirizzo del
+server. La scelta resta all'amministratore nella console; l'impostazione è solo il tuo consenso come
+operatore. Non servono inoltro del kernel, NAT né privilegi (l'uscita è in spazio utente). Loopback,
+indirizzi link-local (anche quello dei metadati cloud) e multicast non sono mai raggiungibili; gli
+intervalli privati solo se un amministratore li ha consentiti. Chi gestisce il server vede le
+destinazioni di quei dispositivi. Il nodo ascolta sulla UDP 51820; il pacchetto non apre nulla sul
+firewall. Per togliere l'uscita basta togliere l'impostazione e riavviare il nodo.
