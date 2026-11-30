@@ -156,3 +156,21 @@ func TestGatewayAnswersADuplicateNameWithTheLowestNodeID(t *testing.T) {
 		t.Fatalf("duplicate name answered %v, want the single address of dev-aaa (100.64.40.8)", msg.Answers)
 	}
 }
+
+// An exit that serves app devices (exit clients) answers their DNS too: the exit is where their names go.
+// It needs no profile device for that.
+func TestAnExitServingOnlyExitClientsAnswersMeshNames(t *testing.T) {
+	m, rec := meshNameManager(t, true)
+	doc := namedDoc()
+	for i := range doc.Peers {
+		doc.Peers[i].Profile = false
+		doc.Peers[i].PresharedKeyHex = ""
+	}
+	doc.ExitClients = []control.ExitClient{{NodeID: doc.Peers[0].NodeID, AllowedIPs: doc.Peers[0].AllowedIPs}}
+	if err := m.Apply(doc, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if rec.last() == nil {
+		t.Fatal("an exit with clients installed no resolver for them")
+	}
+}
