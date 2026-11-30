@@ -35,6 +35,9 @@ die() { echo "FATAL: $*"; exit 1; }
 WORK=${RUNNER_TEMP:-/tmp}/neronet-e2e
 rm -rf "$WORK"
 mkdir -p "$WORK"
+# The whole output is also kept in a file, uploaded as an artifact: while the kill switch is armed the runner
+# cannot send its log to GitHub.
+exec > >(tee "$WORK/script.log") 2>&1
 PG_PORT=55432
 API_PORT=8081
 CONSOLE=http://127.0.0.1:$API_PORT
@@ -140,14 +143,32 @@ capture() {
   head -3 "$WORK/cap.txt" | sed 's/^/  capture: /'
 }
 
+# The kill switch cuts the runner's own connection to GitHub while it is armed, which is the point of the test and
+# also a way to lose the job: a script that hangs with it armed cannot be cancelled or logged. The guard empties
+# our anchor after a time whatever the script is doing (and says so in the log); it is stopped when the switch is
+# turned off normally. It does not hide a failure: a check that needed the switch armed afterwards fails.
+GUARD=
+guard_start() {
+  guard_stop
+  (
+    sleep "$1"
+    sudo /sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1
+    echo "GUARD: the kill switch was still armed after $1 s; our anchor was emptied" >>"$WORK/guard.txt"
+  ) &
+  GUARD=$!
+}
+guard_stop() { [ -n "$GUARD" ] && kill "$GUARD" 2>/dev/null; GUARD=; }
+
 cleanup() {
   local rc=$?
+  guard_stop
   step "cleanup"
   sudo /usr/local/libexec/neronet-app/neronet-appd uninstall -purge-state >/dev/null 2>&1 || true
   for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done
   if [ -x "$PG_BIN/pg_ctl" ]; then "$PG_BIN/pg_ctl" -D "$WORK/pgdata" -m immediate stop >/dev/null 2>&1 || true; fi
   sudo dscl . -delete /Users/neronetother >/dev/null 2>&1 || true
   if [ "$rc" -ne 0 ] || [ "$FAILED" -ne 0 ]; then
+    cat "$WORK/guard.txt" 2>/dev/null
     for f in backend.out backend.err peer.err; do echo "---- $f"; tail -40 "$WORK/$f" 2>/dev/null; done
     echo "---- daemon log"; sudo tail -60 /var/log/neronet-app.log 2>/dev/null
   fi
@@ -327,6 +348,7 @@ echo "off: packets to $LEAK_IP seen leaving $IFACE: $LEAK_COUNT"
 if [ "$LEAK_COUNT" -gt 0 ]; then pass "off: the probe's packets leave through the network card ($LEAK_COUNT captured), so the probe is a real one"; else fail "off: the capture saw no packet of the probe: it would prove nothing"; fi
 [ -z "$(anchor_rules)" ] && [ "$(pf_status)" = "$BEFORE_PF" ] && pass "off: no rule in our anchor, pf is $BEFORE_PF as before" || fail "off: anchor '$(anchor_rules)' pf $(pf_status)"
 
+guard_start 300
 ctl killswitch lockdown >/dev/null
 [ "$(ks)" = "armed/lockdown" ] && pass "lockdown with the tunnel up: the app reports armed" || fail "after lockdown: $(ks)"
 anchor_rules | sed 's/^/  rule: /'
@@ -354,6 +376,8 @@ for ((i = 0; i < 60; i += 3)); do peer_echo "$PEER_ADDR:$ECHO_PORT" after-restar
 [ "$(ks)" = "armed/lockdown" ] && pass "restart: still armed, mode lockdown from the stored file" || fail "restart: $(ks)"
 
 ctl killswitch off >/dev/null
+guard_stop
+[ ! -s "$WORK/guard.txt" ] || fail "$(cat "$WORK/guard.txt")"
 [ "$(ks)" = "off/off" ] && pass "off again: the app reports off" || fail "after off: $(ks)"
 if [ -z "$(anchor_rules)" ] && [ "$(pf_status)" = "$BEFORE_PF" ] && [ ! -e "$STATE_DIR/pf-token" ]; then
   pass "off: our anchor is empty, pf is $BEFORE_PF again (the reference was given back) and the token file is gone"

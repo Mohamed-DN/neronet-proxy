@@ -76,3 +76,15 @@ jobs:
       - name: Sign-in, tunnel, a peer by address and by name, pf kill switch, uninstall (console and PostgreSQL native on the runner)
         timeout-minutes: 30
         run: bash scripts/ci/macos-app-e2e.sh bin "$PWD"
+
+      - name: Keep the logs of the run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-e2e-logs
+          path: |
+            ${{ runner.temp }}/neronet-e2e/*.out
+            ${{ runner.temp }}/neronet-e2e/*.err
+            ${{ runner.temp }}/neronet-e2e/*.log
+            ${{ runner.temp }}/neronet-e2e/*.txt
+          if-no-files-found: ignore
