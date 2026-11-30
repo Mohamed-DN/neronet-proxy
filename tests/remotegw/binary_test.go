@@ -122,6 +122,10 @@ func waitFor(t *testing.T, what string, d time.Duration, f func() bool) {
 
 func buildNode(t *testing.T, dir string) string {
 	t.Helper()
+	// NODE_BIN runs an already built node instead (the arm64 package binary under emulation).
+	if p := os.Getenv("NODE_BIN"); p != "" {
+		return p
+	}
 	bin := filepath.Join(dir, "sovereign-node")
 	cmd := exec.Command("go", "build", "-o", bin, "./cmd/sovereign-node")
 	cmd.Dir = filepath.Join("..", "..")
