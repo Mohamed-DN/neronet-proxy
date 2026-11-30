@@ -7,7 +7,11 @@
 # daemon, signs it in by code, brings the utun tunnel up, reaches the peer by address and by name, proves
 # the pf kill switch with a probe from an ordinary process, and removes all of it again.
 #
-# Usage: macos-app-e2e.sh BIN_DIR REPO_DIR     (BIN_DIR holds neronet-appd, neronet-appctl, sovereign-node)
+# Usage: macos-app-e2e.sh BIN_DIR REPO_DIR [PHASE]     (BIN_DIR holds neronet-appd, neronet-appctl, sovereign-node)
+#
+# PHASE is all (the default), or setup, kill, end, cleanup, run one after the other as separate workflow steps:
+# while the kill switch is armed the runner cannot send its log to GitHub, so the steps before it are complete
+# in the log, and the state (secrets, process ids, the peer's address) is passed on in a file of the work directory.
 #
 # Steps, each of which fails the script:
 #   1. PostgreSQL and the backend come up; a person with an authenticator exists
@@ -23,6 +27,7 @@ set -uo pipefail
 
 BIN=${1:?bin directory}
 REPO=${2:?repository}
+PHASE=${3:-all}
 BIN=$(cd "$BIN" && pwd)
 REPO=$(cd "$REPO" && pwd)
 
@@ -33,11 +38,13 @@ fail() { echo "FAIL: $*"; FAILED=$((FAILED + 1)); }
 die() { echo "FATAL: $*"; exit 1; }
 
 WORK=${RUNNER_TEMP:-/tmp}/neronet-e2e
-rm -rf "$WORK"
+if [ "$PHASE" = all ] || [ "$PHASE" = setup ]; then rm -rf "$WORK"; fi
 mkdir -p "$WORK"
+STATE_FILE=$WORK/state.env
+want() { [ "$PHASE" = all ] || [ "$PHASE" = "$1" ]; }
 # The whole output is also kept in a file, uploaded as an artifact: while the kill switch is armed the runner
 # cannot send its log to GitHub.
-exec > >(tee "$WORK/script.log") 2>&1
+exec > >(tee -a "$WORK/script.log") 2>&1
 PG_PORT=55432
 API_PORT=8081
 CONSOLE=http://127.0.0.1:$API_PORT
@@ -46,8 +53,6 @@ LEAK_IP=198.51.100.7 # TEST-NET-2: nobody answers there; what matters is whether
 ANCHOR=com.apple/100.neronet-app
 STATE_DIR="/Library/Application Support/NeroNet/app"
 SOCKET="/Library/Application Support/NeroNet/run/$(id -u)/core.sock"
-PIDS=()
-PG_BIN=
 
 rand() {
   local h
@@ -55,9 +60,24 @@ rand() {
   echo "::add-mask::$h" >&2
   echo "$h"
 }
-PG_PASS=$(rand 16)
-ADMIN_PASS=$(rand 16)
-REG_TOKEN=$(rand 24)
+PIDS=()
+PG_BIN=
+BEFORE_PF=
+NODE_ID=
+PEER_ADDR=
+PEER_NAME=
+LABEL=
+if [ -f "$STATE_FILE" ]; then
+  # shellcheck disable=SC1090
+  . "$STATE_FILE"
+else
+  PG_PASS=$(rand 16)
+  ADMIN_PASS=$(rand 16)
+  REG_TOKEN=$(rand 24)
+fi
+save_state() {
+  (umask 077; declare -p PG_PASS ADMIN_PASS REG_TOKEN PG_BIN BEFORE_PF NODE_ID PEER_ADDR PEER_NAME LABEL PIDS FAILED >"$STATE_FILE")
+}
 
 ctl() { "$BIN/neronet-appctl" -socket "$SOCKET" -service-uid 0 "$@"; }
 jget() { python3 -c 'import json,sys
@@ -173,9 +193,11 @@ cleanup() {
     echo "---- daemon log"; sudo tail -60 /var/log/neronet-app.log 2>/dev/null
   fi
 }
-trap cleanup EXIT
+if [ "$PHASE" = all ] || [ "$PHASE" = cleanup ]; then trap cleanup EXIT; fi
+if [ "$PHASE" != all ] && [ "$PHASE" != setup ] && [ ! -f "$STATE_FILE" ]; then die "no state from the setup phase"; fi
 
 # ---------------------------------------------------------------------------------------------------------
+if want setup; then
 step "PostgreSQL and the backend"
 for c in /opt/homebrew/opt/postgresql@*/bin /usr/local/opt/postgresql@*/bin /opt/homebrew/bin; do
   for d in $c; do [ -x "$d/initdb" ] && PG_BIN=$d && break 2; done
@@ -201,7 +223,7 @@ export SOVEREIGN_JWT_SECRET SOVEREIGN_REFRESH_SECRET SOVEREIGN_AUDIT_HMAC_SECRET
 export SOVEREIGN_ADMIN_PASS=$ADMIN_PASS SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN SOVEREIGN_MFA_MANDATORY=off
 export SOVEREIGN_DATA_DIR="$WORK/backend-data" SOVEREIGN_CONTRACT_SCHEMA_DIR="$REPO/api/contract/v4" CORS_ORIGIN=$CONSOLE
 mkdir -p "$SOVEREIGN_DATA_DIR"
-(cd "$REPO/console/backend" && exec node server.js >"$WORK/backend.out" 2>"$WORK/backend.err") &
+(cd "$REPO/console/backend" && exec nohup node server.js >"$WORK/backend.out" 2>"$WORK/backend.err") &
 PIDS+=($!)
 up=0
 for ((i = 0; i < 90; i++)); do
@@ -217,7 +239,7 @@ else
 fi
 
 step "a mesh node as the peer"
-(cd "$WORK" && exec env SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN "$BIN/sovereign-node" -control-url "$CONSOLE" -dataplane netstack \
+(cd "$WORK" && exec env SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN nohup "$BIN/sovereign-node" -control-url "$CONSOLE" -dataplane netstack \
   -overlay-echo-port $ECHO_PORT -wg-listen-port 51899 -identity "$WORK/peer.key" -socks-addr 127.0.0.1:1081 -http-addr 127.0.0.1:8088 \
   >"$WORK/peer.out" 2>"$WORK/peer.err") &
 PIDS+=($!)
@@ -339,6 +361,9 @@ else
   fail "resolver file: $(cat /etc/resolver/mesh 2>&1)"
 fi
 
+save_state
+fi
+if want kill; then
 # ---------------------------------------------------------------------------------------------------------
 step "kill switch on pf: off, lockdown with the tunnel up, a restart, off again"
 ks() { echo "$(cstate kill_switch)/$(cstate kill_switch_mode)"; }
@@ -388,6 +413,9 @@ capture
 if [ "$LEAK_COUNT" -gt 0 ]; then pass "off again: the probe's packets leave ($LEAK_COUNT), the machine is as before"; else fail "off again: the probe does not leave"; fi
 ctl killswitch auto >/dev/null
 
+save_state
+fi
+if want end; then
 # ---------------------------------------------------------------------------------------------------------
 step "disconnect, uninstall, and nothing is left"
 ctl disconnect >/dev/null
@@ -401,6 +429,8 @@ L=$(leftovers)
 [ "$(pf_status)" = "$BEFORE_PF" ] && pass "pf is $BEFORE_PF, as before the run" || fail "pf is $(pf_status), was $BEFORE_PF"
 [ ! -e "/Library/Application Support/NeroNet" ] && pass "the state directory is gone (-purge-state)" || fail "state left: $(ls "/Library/Application Support/NeroNet")"
 
+save_state
+fi
 echo
 if [ "$FAILED" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$FAILED CHECK(S) FAILED"; fi
 exit "$FAILED"

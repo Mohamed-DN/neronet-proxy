@@ -73,9 +73,26 @@ jobs:
           fi
           ls -d /opt/homebrew/opt/postgresql@*
 
-      - name: Sign-in, tunnel, a peer by address and by name, pf kill switch, uninstall (console and PostgreSQL native on the runner)
-        timeout-minutes: 30
-        run: bash scripts/ci/macos-app-e2e.sh bin "$PWD"
+      # One script in phases, one step each: while the kill switch is armed the runner cannot send its log to
+      # GitHub, so the steps before it are complete in the log whatever happens in it.
+      - name: Install the daemon, sign in, tunnel, a peer by address and by name (console and PostgreSQL native on the runner)
+        timeout-minutes: 20
+        run: bash scripts/ci/macos-app-e2e.sh bin "$PWD" setup
+
+      - name: pf kill switch (probe from an ordinary process, restart under lockdown)
+        if: always()
+        timeout-minutes: 15
+        run: bash scripts/ci/macos-app-e2e.sh bin "$PWD" kill
+
+      - name: Disconnect, uninstall, nothing is left
+        if: always()
+        timeout-minutes: 10
+        run: bash scripts/ci/macos-app-e2e.sh bin "$PWD" end
+
+      - name: Clean up the runner
+        if: always()
+        timeout-minutes: 5
+        run: bash scripts/ci/macos-app-e2e.sh bin "$PWD" cleanup
 
       - name: Keep the logs of the run
         if: always()
