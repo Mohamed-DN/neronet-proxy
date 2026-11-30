@@ -664,7 +664,7 @@ timed out; `netstat` showed `100.100.100.100 ... UH utun233`), fixed by making i
 end-to-end script sat for 35 minutes in one step because the runner loses its connection to GitHub while pf is
 armed, which is why the script now has phases and a guard that empties our anchor after five minutes.
 
-RUN_IDS_PLACEHOLDER
+Run ids of `macos-app.yml` on this change, green (every step, every check): 46539512652 (head d59e0ad) and 46540363956 (head 25cf68a), and the run of the commit that added these ids. The red runs before them found the bugs above: 46523114731 (unit tests), 46524016854 and 46530298059 (the single end-to-end step lost to the armed switch), 46533357011 and 46536724375 (stateful rules, then names).
 
 ### What is not done
 
