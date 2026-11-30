@@ -121,11 +121,10 @@ func (s *Switch) Arm(p Plan) error {
 	if err != nil {
 		return err
 	}
-	if s.Armed(p.Table) {
-		if err := s.run("", "nft", "delete", "table", "inet", p.Table); err != nil {
-			return err
-		}
-	}
+	// One nft transaction: make sure the table exists, delete it, load the new one. nft applies a file all or
+	// nothing, so there is no instant without a table. (Deleting first in a command of its own left one: a packet
+	// that arrived between the two commands was not filtered.)
+	script = "add table inet " + p.Table + "\ndelete table inet " + p.Table + "\n" + script
 	if err := s.run(script, "nft", "-f", "-"); err != nil {
 		return fmt.Errorf("loading the kill switch with nft: %w", err)
 	}

@@ -99,12 +99,23 @@ func TestArmReplacesAnOldTableAndDisarmRemovesItAndIsIdempotent(t *testing.T) {
 	if !sw.Armed("neronet-app") || !f.present {
 		t.Fatal("not armed")
 	}
-	deleted := false
+	// The old table goes in the same nft transaction that loads the new one: a separate delete would leave
+	// the machine without a kill switch between the two commands (the wss scenario's watch counted one packet
+	// leave at a restart under lockdown).
 	for _, c := range f.calls {
-		deleted = deleted || strings.HasPrefix(c, "nft delete table inet neronet-app")
+		if strings.HasPrefix(c, "nft delete") {
+			t.Errorf("the old table was deleted in a command of its own, leaving a gap: %q", f.calls)
+		}
 	}
-	if !deleted {
-		t.Errorf("an old table was stacked on, not replaced: %q", f.calls)
+	replaced := false
+	for _, in := range f.stdin {
+		add := strings.Index(in, "add table inet neronet-app\n")
+		del := strings.Index(in, "delete table inet neronet-app\n")
+		def := strings.Index(in, "table inet neronet-app {")
+		replaced = replaced || (add >= 0 && del > add && def > del)
+	}
+	if !replaced {
+		t.Errorf("an old table was stacked on, not replaced in one transaction: %q", f.stdin)
 	}
 	if err := sw.Disarm("neronet-app"); err != nil || f.present {
 		t.Fatalf("%v present=%v", err, f.present)
