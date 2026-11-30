@@ -65,16 +65,20 @@ func configureWintun(luid winipcfg.LUID, cfg Config) error {
 		if err := luid.SetIPAddressesForFamily(family, addrs); err != nil {
 			return fmt.Errorf("dataplane: setting the adapter addresses: %w", err)
 		}
-		var routes []*winipcfg.RouteData
 		unspec := netip.IPv4Unspecified()
 		if family == windows.AF_INET6 {
 			unspec = netip.IPv6Unspecified()
 		}
+		// The IP stack makes the on-link route of a prefix when the address is added; add it only if it is
+		// not there, so the mesh prefix is routed into the adapter either way.
 		for _, a := range addrs {
-			routes = append(routes, &winipcfg.RouteData{Destination: a.Masked(), NextHop: unspec, Metric: 0})
-		}
-		if err := luid.SetRoutesForFamily(family, routes); err != nil {
-			return fmt.Errorf("dataplane: setting the mesh route: %w", err)
+			dst := a.Masked()
+			if _, err := luid.Route(dst, unspec); err == nil {
+				continue
+			}
+			if err := luid.AddRoute(dst, unspec, 0); err != nil && err != windows.ERROR_OBJECT_ALREADY_EXISTS {
+				return fmt.Errorf("dataplane: adding the mesh route %s: %w", dst, err)
+			}
 		}
 		return nil
 	}
