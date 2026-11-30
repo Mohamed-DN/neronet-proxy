@@ -94,7 +94,8 @@ type Mux struct {
 
 	stats [5]counters // indexed by Rank
 
-	dropNoted sync.Map // "transport://address" -> time.Time of the last note
+	dropNotedAt atomic.Int64 // UnixNano of the last note about dropped packets (noteDropped)
+	dropCount   atomic.Int64 // packets dropped since that note
 }
 
 var _ conn.Bind = (*Mux)(nil)
@@ -553,18 +554,25 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 	}
 }
 
-// noteDropped says, at most once in 30 seconds for each source, that a packet came from an address no peer
-// declared and was dropped unread. Dropping is the rule (only a declared path may carry a peer's packets), but
-// it is silent otherwise, and a peer whose address the netmap does not carry yet is then indistinguishable from a
-// peer that is down.
+// noteDropped says, at most once in 30 seconds in all, that packets came from an address no peer declared and
+// were dropped unread: the last such source, and how many were dropped since the previous note. Dropping is the
+// rule (only a declared path may carry a peer's packets), but it is silent otherwise, and a peer whose address
+// the netmap does not carry yet is then indistinguishable from a peer that is down. One limit for every source,
+// not one per source: on a public port anyone can send from any number of forged addresses, and a table keyed
+// by source would grow without bound.
 func (m *Mux) noteDropped(tr, addr string) {
-	key := tr + "://" + addr
-	now := time.Now()
-	if last, ok := m.dropNoted.Load(key); ok && now.Sub(last.(time.Time)) < 30*time.Second {
+	n := m.dropCount.Add(1)
+	now := time.Now().UnixNano()
+	last := m.dropNotedAt.Load()
+	if last != 0 && now-last < int64(30*time.Second) {
 		return
 	}
-	m.dropNoted.Store(key, now)
-	m.cfg.logf("[transport] dropped a packet from %s: no peer declares that address (declared: %s)", key, m.declaredUDP())
+	if !m.dropNotedAt.CompareAndSwap(last, now) {
+		return
+	}
+	m.dropCount.Add(-n)
+	m.cfg.logf("[transport] dropped %d packet(s) from addresses no peer declares, the last from %s://%s (declared: %s)",
+		n, tr, addr, m.declaredUDP())
 }
 
 func (m *Mux) declaredUDP() string {
