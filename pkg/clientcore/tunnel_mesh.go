@@ -418,7 +418,10 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	}
 	t.h = h
 	t.setMethod(req.Method, canProve && !proven)
-	if proven {
+	// UDP that worked is remembered at once. The relay is remembered only once a return to UDP has failed
+	// (tunnel_transport.go): a device that has just joined is unknown to its peers for up to one heartbeat, so
+	// a first UDP attempt can fail on a network that does not block UDP.
+	if proven && req.Method == MethodWireGuard {
 		t.remember(req.Method)
 	}
 	if canProve {

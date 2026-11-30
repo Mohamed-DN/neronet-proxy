@@ -167,8 +167,8 @@ func TestBlockedUDPIsDetectedWithinTheBoundAndTheRelayIsUsed(t *testing.T) {
 	if opts.Transport != transport.DERP || tun.Transport() != "wss" {
 		t.Errorf("pin %q, transport %q", opts.Transport, tun.Transport())
 	}
-	if m, ok := tun.RememberedMethod(); !ok || m != MethodWireGuardWSS {
-		t.Errorf("remembered %q %v", m, ok)
+	if m, ok := tun.RememberedMethod(); ok {
+		t.Errorf("the relay was remembered %q before UDP had failed a second time", m)
 	}
 }
 
@@ -274,6 +274,9 @@ func TestOnTheRelayUDPIsTriedAgainWithBackoffAndTheTunnelReturnsToIt(t *testing.
 	}
 	if pin != transport.DERP || tun.Transport() != "wss" {
 		t.Fatalf("a failed try left pin %q, transport %q", pin, tun.Transport())
+	}
+	if m, ok := tun.RememberedMethod(); !ok || m != MethodWireGuardWSS {
+		t.Errorf("after a failed return to UDP the relay should be remembered: %q %v", m, ok)
 	}
 	// The block is lifted.
 	f.set(func() { f.udpOK = true })

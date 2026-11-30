@@ -245,6 +245,8 @@ func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method) {
 				continue
 			}
 			_ = pn.SetTransport(transport.DERP)
+			// UDP failed twice, a long way apart, while peers answered over the relay: it is blocked here.
+			t.remember(cur)
 			backoff = min(backoff*2, t.cfg.retryMax())
 			next = time.Now().Add(backoff)
 		default:
@@ -280,7 +282,6 @@ func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method) {
 				backoff = t.cfg.retryInitial()
 				next = time.Now().Add(backoff)
 				t.setMethod(cur, false)
-				t.remember(cur)
 				continue
 			}
 			_ = pn.SetTransport(transport.UDP)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: test-app-e2e.sh [--tun] [--keep]
+# Usage: test-app-e2e.sh [--tun] [--exit] [--wss] [--keep]
 #
 # The NeroNet app against a real stack (ADR 0040, phase 0): the real binaries in containers, the real
 # console, control plane, database and two real mesh nodes. In order:
@@ -17,6 +17,11 @@
 # proxy, and the routing table is compared before, during and after (a clean stop, kill -9, a leftover
 # device), including a route of someone else's that must not be touched.
 #
+# With --wss (it implies --tun) the console lists two derp-v2 relays and the organisation allows udp and derp. In the
+# app's own network namespace UDP is blocked with nftables and the app is shown to connect over WireGuard inside TLS
+# to a relay, reach a peer, return to UDP by itself when the block is lifted, and to skip the UDP wait on a network it
+# remembers, with no packet leaving the normal way while the path changes (scripts/dev/scenarios/app-wss-e2e.inc.sh).
+#
 # One stack, one at a time: it refuses to start while another test container is running, and uses its own
 # compose project (COMPOSE_PROJECT_NAME, default neronet-appe2e) which it removes at the end unless --keep.
 # Every step prints PASS or FAIL; the exit status is 0 only if every step passed.
@@ -27,6 +32,7 @@ cd "$REPO_ROOT"
 KEEP=0
 TUN=0
 EXIT=0
+WSS=0
 for arg in "$@"; do
   case "$arg" in
     --keep) KEEP=1 ;;
@@ -34,6 +40,10 @@ for arg in "$@"; do
     --exit)
       TUN=1
       EXIT=1
+      ;;
+    --wss)
+      TUN=1
+      WSS=1
       ;;
     *) die "unknown argument $arg" ;;
   esac
@@ -45,6 +55,13 @@ if [ "$EXIT" -eq 1 ]; then
   export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME%-tun}-exit"
   # The fake internet only the exits are attached to, and the server on it (profile-exit.compose.yml).
   export NERONET_EXTRA_COMPOSE_FILE=scripts/dev/scenarios/profile-exit.compose.yml
+fi
+[ "$WSS" -eq 0 ] || [ "$EXIT" -eq 0 ] || die "--wss and --exit are separate runs"
+if [ "$WSS" -eq 1 ]; then
+  export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME%-tun}-wss"
+  # The console may let organisations allow the relay (the installation's ceiling), and the relays refuse every
+  # client until the console lists them.
+  export NERONET_TRANSPORT_CEILING=udp,derp
 fi
 case "$COMPOSE_PROJECT_NAME" in
   neronet | *[!a-z0-9_-]*) die "set a safe COMPOSE_PROJECT_NAME for disposable tests; neronet is protected" ;;
@@ -175,12 +192,29 @@ else
   $STACK nodes relay-de client-it client-es
 fi
 sh scripts/dev/smoke.sh 3 240
+if [ "$WSS" -eq 1 ]; then
+  echo "== two derp-v2 relays, listed by the console and allowed by the organisation"
+  sh scripts/dev/gen-relay-certs.sh "$REPO_ROOT/certs" derp-a derp-b
+  for r in derp-a derp-b; do
+    cred=$(driver relay "$r https://$r:8443/derp") || die "registering relay $r failed"
+    # World-readable inside a directory only the developer can enter: see gen-relay-certs.sh.
+    (
+      umask 022
+      echo "$cred" > "certs/relays/$r/credential"
+    )
+    chmod 644 "certs/relays/$r/credential"
+  done
+  $STACK relays derp-a derp-b
+  echo "  transport policy: $(driver transports '["udp","derp"]') effective"
+fi
 
 echo "== the app image and service"
 $ENGINE build -q -f docker/Dockerfile.app -t "$IMAGE" . > /dev/null
 # The container only holds the namespace: the service is started inside it, so that it can be killed (kill -9)
 # and started again without the container, and the network it made, going away with it.
 APPD_ARGS="-control-url https://frontend:8443 -control-ca /certs/ca.crt -name E2E-laptop -owner-uid 10001"
+# The lab gives the return to UDP shorter waits than the defaults (15 s, 5 min) so that the run takes minutes.
+[ "$WSS" -eq 0 ] || APPD_ARGS="$APPD_ARGS -udp-retry-initial 5s -udp-retry-max 20s"
 RUN_AS="--user 10001"
 if [ "$TUN" -eq 1 ]; then
   RUN_AS="--user 0 --cap-add NET_ADMIN --device /dev/net/tun"
@@ -210,7 +244,9 @@ if [ "$TUN" -eq 1 ]; then
   [ -n "$CANARY_IP" ] || die "the canary resolver has no address"
   # The stack's own names (the console, the nodes) keep resolving from /etc/hosts: the canary answers
   # everything with one address, and the container's resolver is replaced by it below.
-  sh_in 'for h in frontend backend gateway relay-de client-it client-es; do a=$(getent ahostsv4 $h | head -1 | cut -d" " -f1); [ -z "$a" ] || echo "$a $h" >> /etc/hosts; done'
+  HOSTS="frontend backend gateway relay-de client-it client-es"
+  [ "$WSS" -eq 0 ] || HOSTS="$HOSTS derp-a derp-b"
+  sh_in 'for h in '"$HOSTS"'; do a=$(getent ahostsv4 $h | head -1 | cut -d" " -f1); [ -z "$a" ] || echo "$a $h" >> /etc/hosts; done'
   sh_in "echo 'nameserver $CANARY_IP' | resolvconf -a eth0.inet"
 fi
 [ "$(phase)" = signed_out ] && pass "the app starts signed out" || fail "the app did not start signed out: $(phase)"
@@ -406,6 +442,9 @@ fi
 
 # The app direct exit (ADR 0032 addendum): the whole computer through a mesh exit.
 [ "$EXIT" -eq 0 ] || . scripts/dev/scenarios/app-exit-e2e.inc.sh
+
+# The app's fallback to the relay when UDP is blocked (ADR 0040 part C).
+[ "$WSS" -eq 0 ] || . scripts/dev/scenarios/app-wss-e2e.inc.sh
 
 echo "== suspend: an administrator revokes all of the person's sessions"
 driver suspend > /dev/null

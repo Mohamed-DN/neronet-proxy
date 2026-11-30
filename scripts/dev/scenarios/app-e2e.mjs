@@ -147,6 +147,23 @@ if (cmd === 'prepare') {
   const r = await api('PUT', '/devices/exit-policy', admin, { self_service: arg !== 'off' });
   if (r.status !== 200) die(`setting the exit policy failed: ${r.status}`);
   console.log(JSON.stringify(r.json));
+} else if (cmd === 'relay') {
+  // Register a derp-v2 relay (arg: "NAME URL") and print its credential, rotating one that already exists.
+  const [name, url] = arg.split(' ');
+  const admin = await adminToken();
+  let r = await api('POST', '/transports/relays', admin, { relay_id: name, url });
+  if (!r.json?.credential) {
+    r = await api('POST', `/transports/relays/${name}/rotate-credential`, admin);
+    await api('PATCH', `/transports/relays/${name}`, admin, { enabled: true });
+  }
+  if (!r.json?.credential) die(`no credential for relay ${name}: ${r.status}`);
+  console.log(r.json.credential);
+} else if (cmd === 'transports') {
+  // The organisation's transport policy (arg: a JSON list such as ["udp","derp"]), as the console says it applies.
+  const admin = await adminToken();
+  const r = await api('PUT', '/organizations/org-default/transports', admin, { allowed_transports: JSON.parse(arg) });
+  if (r.status !== 200 || !r.json?.effective_transports) die(`setting the transport policy failed: ${r.status}`);
+  console.log(JSON.stringify(r.json.effective_transports));
 } else if (cmd === 'status') {
   const p = load();
   const token = await personToken(p);
@@ -162,5 +179,5 @@ if (cmd === 'prepare') {
   const r = await api('GET', `/nodes/${arg}`, admin);
   console.log(r.status === 200 ? JSON.stringify({ id: r.json?.node?.id || r.json?.id }) : 'gone');
 } else {
-  die('usage: app-e2e.mjs prepare|approve CODE|suspend|revoke|selfservice [off]|status|peers EXCLUDE_ID|node ID');
+  die('usage: app-e2e.mjs prepare|approve CODE|suspend|revoke|selfservice [off]|relay "NAME URL"|transports JSON|status|peers EXCLUDE_ID|node ID');
 }

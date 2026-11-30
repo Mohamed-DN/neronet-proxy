@@ -1,0 +1,329 @@
+# Sourced by scripts/dev/test-app-e2e.sh --wss; not run on its own. POSIX sh.
+#
+# The app's fallback to WireGuard inside TLS to a relay (ADR 0040 part C), with the real binaries: neronet-appd as
+# root with a kernel interface, three real mesh nodes, two real derp-v2 relays the console lists, and the
+# organisation's transport policy allowing udp and derp. UDP is blocked inside the app's own network namespace
+# with nftables (never a flag in the app), and every claim is a counter or a clock:
+#
+#   udpwatch    what leaves eth0 to the relays (TCP 8443, the relay's port in this lab, 443 in production) and
+#               what leaves as UDP with the service's mark, plus how many UDP packets the block dropped
+#   leakwatch   what leaves eth0 without the service's mark, while a probe of an ordinary user keeps sending
+#   clocks      the time from `connect` to "connected", with and without the memory of the network
+#
+# Needs from test-app-e2e.sh: pass, fail, ctl, field, sh_in, driver, phase, wait_phase, reach, start_service,
+# $WORK $APP $CANARY $CANARY_IP $NET $PEER $ENGINE $PROJECT $ECHO_PORT.
+
+echo "== wss: WireGuard over the relay when UDP is blocked"
+
+now_ms() { echo $(($(date +%s%N) / 1000000)); }
+cid_of() { $ENGINE ps -q --filter "name=^${PROJECT}[-_]$1[-_]1\$" | head -1; }
+# shellcheck disable=SC2016 # a Go template, not a shell expansion
+ip_on_net() { $ENGINE inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$1"; }
+as_user() { $ENGINE exec --user 10001 "$APP" "$@"; }
+transport() { ctl state 2> /dev/null | field transport; }
+wait_transport() {
+  i=0
+  while [ "$i" -lt "$2" ]; do
+    [ "$(transport)" = "$1" ] && return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+# One counter of a table in the app's namespace: packets or bytes.
+ncount() { sh_in "nft list table inet $1" | sed -n "s/.*packets \\([0-9]*\\) bytes \\([0-9]*\\) .*comment \"$2\".*/\\$3/p" | head -1; }
+pk() { ncount "$1" "$2" 1; }
+by() { ncount "$1" "$2" 2; }
+# Where each step left the watch, so that a count that moves can be put at a step.
+chk() { echo "  leak4 after $1: $(pk leakwatch leak4), dnsleak $(pk leakwatch dnsleak)"; }
+restart_service() {
+  sh_in 'killall -9 neronet-appd'
+  start_service
+  wait_phase disconnected 60
+  chk "a restart"
+}
+# Connect and time it: seconds (one decimal) from the command to "connected", or "failed".
+timed_connect() {
+  t0=$(now_ms)
+  if ctl connect > "$WORK/conn.out" 2>&1 && wait_phase connected 120; then
+    t1=$(now_ms)
+    echo "$(((t1 - t0) / 1000)).$((((t1 - t0) % 1000) / 100))"
+  else
+    echo failed
+  fi
+}
+secs() { echo "${1%.*}"; }
+
+# --- the stage ---
+PGC=$(cid_of postgres)
+[ -n "$PGC" ] || die "no postgres container to read the relay homes from"
+homed() { $ENGINE exec "$PGC" psql -U neronet -d neronet_db -tA -c "SELECT count(*) FROM nodes WHERE jsonb_array_length(relay_homes) >= 1 AND relay_homes_reported_at > now() - interval '60 seconds'" 2> /dev/null | tr -d ' \r'; }
+echo "  waiting for every node, the app included, to be homed on the relays"
+i=0
+until [ "$(homed)" -ge 4 ] 2> /dev/null || [ "$i" -ge 240 ]; do
+  sleep 5
+  i=$((i + 5))
+done
+[ "$(homed)" -ge 4 ] 2> /dev/null && pass "four nodes (three real nodes and the app) report a relay home after ${i}s" || die "fewer than four nodes are homed on the relays: $(homed)"
+RA_IP=$(ip_on_net "$(cid_of derp-a)")
+RB_IP=$(ip_on_net "$(cid_of derp-b)")
+[ -n "$RA_IP" ] && [ -n "$RB_IP" ] || die "the relays have no address"
+LAN_CIDR=$(sh_in 'ip -4 route show dev eth0 scope link' | head -1 | cut -d' ' -f1)
+[ -n "$LAN_CIDR" ] || die "no local network route"
+echo "  relays at $RA_IP and $RB_IP; local network $LAN_CIDR"
+
+cat > "$WORK/wsswatch.nft" << NFT
+table inet udpwatch {
+  chain post {
+    type filter hook postrouting priority 100; policy accept;
+    oifname "eth0" meta l4proto udp udp dport != 53 counter comment "udp_out"
+    oifname "eth0" tcp dport 8443 ip daddr { $RA_IP, $RB_IP } counter comment "relay_out"
+  }
+}
+table inet leakwatch {
+  set seen4 { type ipv4_addr; flags dynamic; size 64; }
+  chain post {
+    type filter hook postrouting priority 100; policy accept;
+    oifname "eth0" meta mark != 0x4e45 ip daddr $CANARY_IP counter comment "dnsleak"
+    oifname "eth0" meta mark != 0x4e45 ip daddr != $LAN_CIDR add @seen4 { ip daddr } counter comment "leak4"
+    oifname "eth0" meta mark != 0x4e45 ip6 daddr != { fe80::/10, ff02::/16 } counter comment "leak6"
+  }
+}
+NFT
+$ENGINE exec -i "$APP" nft -f - < "$WORK/wsswatch.nft" || die "the counters could not be installed"
+# The block itself, installed later; its counters say how many UDP packets it dropped. DNS is let through, as
+# in the derp scenario.
+cat > "$WORK/udpblock.nft" << NFT
+table inet udpblock {
+  chain out {
+    type filter hook output priority -10; policy accept;
+    meta l4proto udp udp dport != 53 counter drop comment "dropped_out"
+  }
+  chain in {
+    type filter hook input priority -10; policy accept;
+    meta l4proto udp udp sport != 53 counter drop comment "dropped_in"
+  }
+}
+NFT
+dropped() { echo $(($(pk udpblock dropped_out) + $(pk udpblock dropped_in))); }
+# What the app itself sent that the block dropped (the input side also counts what the peers send it).
+dropped_out() { pk udpblock dropped_out; }
+
+# An echo of 90000 bytes, from inside the container: the command line stays short.
+cat > "$WORK/big.sh" << 'BIG'
+#!/bin/sh
+# big.sh HOST PORT: send 90000 bytes through the tunnel to the echo and print how many came back.
+/bin/neronet-appctl echo direct "$1:$2" "$(head -c 90000 /dev/zero | tr '\0' a)" | tr -d '\n' | wc -c
+BIG
+$ENGINE exec -i "$APP" sh -c 'cat > /tmp/big.sh && chmod 755 /tmp/big.sh' < "$WORK/big.sh"
+big_echo() { sh_in "/tmp/big.sh $1 $ECHO_PORT" 2> /dev/null | tr -d ' \r'; }
+
+# The probes of an ordinary user: the internet by address, by name, and over IPv6.
+cat > "$WORK/wssprobe.sh" << 'PROBE'
+#!/bin/bash
+# wssprobe.sh SECONDS: one round about five times a second; a line each, then done.
+end=$((SECONDS + $1))
+while [ $SECONDS -lt $end ]; do
+  if timeout 1 bash -c 'exec 3<>/dev/tcp/198.51.100.80/80' 2> /dev/null; then echo "inet ok"; else echo "inet fail"; fi
+  if timeout 2 getent hosts example.org > /dev/null 2>&1; then echo "dns ok"; else echo "dns fail"; fi
+  if timeout 1 bash -c 'exec 3<>/dev/tcp/2001:db8::80/80' 2> /dev/null; then echo "v6 ok"; else echo "v6 fail"; fi
+  sleep 0.2
+done
+echo done
+PROBE
+$ENGINE exec -i "$APP" sh -c 'cat > /tmp/wssprobe.sh && chmod 755 /tmp/wssprobe.sh' < "$WORK/wssprobe.sh"
+start_wssprobe() { $ENGINE exec --user 10001 -d "$APP" bash -c "/tmp/wssprobe.sh $1 > /tmp/wssprobe.log 2>&1"; }
+
+# --- UDP open: the app uses UDP ---
+echo "== UDP open: the app uses UDP"
+ctl state > "$WORK/state.json"
+[ "$(field transport < "$WORK/state.json")" = udp ] && pass "the state says the packets travel over udp (method $(field method < "$WORK/state.json"))" || fail "transport with UDP open: $(cat "$WORK/state.json")"
+ctl status > "$WORK/status.txt" 2>&1
+grep -q '^transport:  udp' "$WORK/status.txt" && pass "neronet-appctl status says: $(grep '^transport' "$WORK/status.txt")" || fail "status: $(cat "$WORK/status.txt")"
+UDP0=$(by udpwatch udp_out)
+REL0=$(by udpwatch relay_out)
+GOT=$(big_echo "$PEER")
+UDP1=$(by udpwatch udp_out)
+REL1=$(by udpwatch relay_out)
+if [ "${GOT:-0}" -ge 90000 ] && [ $((UDP1 - UDP0)) -ge 90000 ] && [ $((REL1 - REL0)) -lt 30000 ]; then
+  pass "90000 bytes to $PEER and back: $((UDP1 - UDP0)) bytes left as UDP, $((REL1 - REL0)) bytes to the relays (their keepalives)"
+else
+  fail "with UDP open: echoed ${GOT:-0}, UDP bytes $((UDP1 - UDP0)), relay bytes $((REL1 - REL0))"
+fi
+ctl status | grep -q '^failed:' && fail "status shows a failed method with UDP open: $(ctl status | grep failed)" || pass "no method failed with UDP open"
+
+# --- the stage for the leak watch: red first, then lockdown ---
+echo "== a probe of an ordinary user, with the watch on the uplink"
+L4=$(pk leakwatch leak4)
+as_user rm -f /tmp/wssprobe.log
+start_wssprobe 5
+i=0
+until sh_in 'tail -1 /tmp/wssprobe.log 2> /dev/null' | grep -q '^done$' || [ "$i" -ge 30 ]; do
+  sleep 2
+  i=$((i + 2))
+done
+L4B=$(pk leakwatch leak4)
+[ "${L4B:-0}" -gt "${L4:-0}" ] && pass "(red first) with no kill switch the probe's packets reach the uplink and the watch counts them: leak4 $L4 -> $L4B" || fail "the watch counted nothing with no kill switch, so a zero later would prove nothing: leak4 $L4 -> $L4B"
+ctl killswitch lockdown > /dev/null 2>&1
+[ "$(ctl state | field kill_switch)" = armed ] && pass "the kill switch is in lockdown for everything that follows (state: armed)" || fail "kill switch state: $(ctl state)"
+LEAK4_0=$(pk leakwatch leak4)
+LEAK6_0=$(pk leakwatch leak6)
+DNSL_0=$(pk leakwatch dnsleak)
+as_user rm -f /tmp/wssprobe.log
+start_wssprobe 900
+
+# --- block UDP ---
+echo "== UDP blocked inside the app's namespace"
+$ENGINE exec -i "$APP" nft -f - < "$WORK/udpblock.nft" || die "the UDP block could not be installed"
+i=0
+while [ "$(dropped)" -eq 0 ] && [ "$i" -lt 60 ]; do
+  sleep 2
+  i=$((i + 2))
+done
+[ "$(dropped)" -gt 0 ] && pass "the block is in effect: it dropped $(dropped) UDP packets of the running tunnel within ${i}s" || die "the block dropped nothing: nothing below could be judged"
+
+# Red first: UDP only (a forced order) cannot connect, so the relay is what makes the difference.
+ctl disconnect > /dev/null 2>&1
+ctl order true wireguard > /dev/null 2>&1 || fail "forcing the order failed"
+T_RED=$(timed_connect)
+[ "$T_RED" = failed ] && pass "(red first) forced to UDP, the app does not connect with UDP blocked: $(ctl state | field message)" || fail "forced to UDP the app connected in ${T_RED}s although UDP is blocked"
+chk "the forced-UDP failure"
+reach "$PEER" red && fail "the peer answered a forced-UDP app with UDP blocked" || pass "(and the peer is not reachable)"
+ctl order false wireguard wireguard-wss > /dev/null 2>&1 || fail "restoring the order failed"
+
+# --- the walk: UDP first, the relay when UDP is blocked ---
+echo "== the connection order with UDP blocked"
+D0=$(dropped_out)
+OUT0=$(pk udpwatch udp_out)
+T_WALK=$(timed_connect)
+if [ "$T_WALK" = failed ]; then
+  fail "the app did not connect with UDP blocked: $(ctl state)"
+  die "cannot go on without a tunnel"
+fi
+ctl state > "$WORK/state.json"
+[ "$(field transport < "$WORK/state.json")" = wss ] && [ "$(field method < "$WORK/state.json")" = wireguard-wss ] && pass "connected over wss in ${T_WALK}s (method $(field method < "$WORK/state.json"), UDP tried first and given up)" || fail "state after the walk: $(cat "$WORK/state.json")"
+grep -q '"failed":{"wireguard":"no peer answered' "$WORK/state.json" && pass "the state says why UDP was left: $(sed -n 's/.*"failed":{"wireguard":"\([^"]*\)".*/\1/p' "$WORK/state.json")" || fail "the failed UDP attempt is not in the state: $(cat "$WORK/state.json")"
+ctl status | grep -q '^transport:  wss' && pass "neronet-appctl status says: $(ctl status | grep '^transport')" || fail "status: $(ctl status)"
+[ "$(($(dropped_out) - D0))" -gt 0 ] && pass "the UDP attempt was real: the block dropped $(($(dropped_out) - D0)) packets during the walk" || fail "the block dropped nothing during the walk"
+i=0
+while [ "$i" -lt 90 ] && ! reach "$PEER" wss; do
+  sleep 3
+  i=$((i + 3))
+done
+reach "$PEER" wss && pass "real TCP to $PEER over wss: $(cat "$WORK/echo.out") (reachable after ${i}s more)" || fail "the peer is not reachable over wss: $(cat "$WORK/echo.out")"
+D1=$(dropped)
+OUT1=$(pk udpwatch udp_out)
+UDP0=$(by udpwatch udp_out)
+REL0=$(by udpwatch relay_out)
+GOT=$(big_echo "$PEER")
+REL1=$(by udpwatch relay_out)
+UDP1=$(by udpwatch udp_out)
+if [ "${GOT:-0}" -ge 90000 ] && [ $((REL1 - REL0)) -ge 90000 ]; then
+  pass "90000 bytes to $PEER and back over the relay: $((REL1 - REL0)) bytes to the relays' TCP port"
+else
+  fail "over wss: echoed ${GOT:-0}, relay bytes $((REL1 - REL0))"
+fi
+[ "$UDP1" = "$UDP0" ] && [ "$OUT1" = "$OUT0" ] && pass "not one UDP packet of the service left the machine over wss (udp_out stays $OUT1)" || fail "UDP left while on wss: udp_out $OUT0 -> $OUT1 -> $UDP1"
+[ "$(ctl state | field kill_switch)" = armed ] && pass "the kill switch held through the walk (armed)" || fail "kill switch after the walk: $(ctl state)"
+
+chk "the walk"
+# --- the memory of the network ---
+echo "== the memory of the network: restart with and without it"
+MEM=/var/lib/neronet-app/transport-memory.json
+# The relay is remembered once a return to UDP has failed: wait for the first try (5 s, then its 30 s window).
+sleep 45 # 5 s to the first try, its 30 s window, and some margin
+sh_in "test -f $MEM" && pass "after 45 s on the relay with UDP failing again, the app wrote its memory of this network ($(sh_in "stat -c '%a %s bytes' $MEM"))" || fail "no memory file"
+GW=$(sh_in "ip -4 route show default" | sed -n 's/^default via \([0-9.]*\) .*/\1/p' | head -1)
+if [ -n "$GW" ] && ! sh_in "grep -q '$GW' $MEM" && ! sh_in "grep -qi -e ssid -e 'mac:' -e 'ip:' $MEM"; then
+  pass "the file does not name the network: no gateway address ($GW), no 'ssid', no 'mac:'"
+else
+  fail "the memory file names the network: $(sh_in "cat $MEM")"
+fi
+[ "$(sh_in "stat -c %a $MEM")" = 600 ] && pass "and it is readable by the service only (600)" || fail "mode of the memory file: $(sh_in "stat -c %a $MEM")"
+
+# Without it: the file is removed and the service restarted. UDP is tried first, and given up after its wait.
+sh_in "rm -f $MEM"
+chk "removing the memory"
+restart_service || fail "the service did not come back: $(phase)"
+D0=$(dropped_out)
+T_NOMEM=$(timed_connect)
+[ "$T_NOMEM" != failed ] && pass "no memory: connected over $(transport) in ${T_NOMEM}s (UDP tried first)" || fail "no memory: the connect failed"
+[ "$(($(dropped_out) - D0))" -gt 0 ] && pass "no memory: the app tried UDP (the block dropped $(($(dropped_out) - D0)) packets)" || fail "no memory and yet UDP was not tried"
+sleep 45 # the relay is remembered once the first return to UDP has failed
+sh_in "test -f $MEM" && pass "the relay was remembered again once UDP failed a second time" || fail "no memory file 45 s after the connect"
+# With it: the same restart.
+restart_service || fail "the service did not come back: $(phase)"
+D0=$(dropped_out)
+T_MEM=$(timed_connect)
+if [ "$T_MEM" = failed ]; then
+  fail "with the memory the connect failed"
+else
+  pass "with the memory: connected over $(transport) in ${T_MEM}s"
+  ctl state | grep -q '"failed":{"wireguard"' && fail "with the memory UDP was still tried first: $(ctl state)" || pass "with the memory UDP was not tried (no failed method in the state)"
+  [ "$(($(dropped_out) - D0))" -eq 0 ] && pass "and not one UDP packet was sent (the block dropped none)" || fail "with the memory the block dropped $(($(dropped_out) - D0)) UDP packets"
+  if [ "$T_NOMEM" != failed ] && [ "$(secs "$T_MEM")" -lt "$(($(secs "$T_NOMEM") - 4))" ]; then
+    pass "the memory skipped the UDP wait: ${T_NOMEM}s without it, ${T_MEM}s with it (the wait is 8 s)"
+  else
+    fail "the memory did not shorten the start: ${T_NOMEM}s without, ${T_MEM}s with"
+  fi
+fi
+
+# --- the block is lifted: the app goes back to UDP by itself ---
+echo "== the block is lifted"
+i=0
+while [ "$i" -lt 40 ] && ! reach "$PEER" before; do
+  sleep 3
+  i=$((i + 3))
+done
+reach "$PEER" before && pass "the peer is reachable over wss before the block is lifted" || fail "the peer is not reachable over wss: $(cat "$WORK/echo.out")"
+sh_in 'nft delete table inet udpblock' || die "the block could not be lifted"
+LIFT=$(now_ms)
+if wait_transport udp 150; then
+  pass "back on udp by itself, $((($(now_ms) - LIFT) / 1000)) s after the block was lifted (tries start 5 s after the move to the relay and double up to 20 s)"
+else
+  fail "the app is still on $(transport) 150 s after the block was lifted"
+fi
+ctl state > "$WORK/state.json"
+[ "$(field method < "$WORK/state.json")" = wireguard ] && [ "$(field kill_switch < "$WORK/state.json")" = armed ] && pass "the state says method wireguard and the kill switch is still armed" || fail "state after the return: $(cat "$WORK/state.json")"
+i=0
+while [ "$i" -lt 60 ] && ! reach "$PEER" back; do
+  sleep 3
+  i=$((i + 3))
+done
+UDP0=$(by udpwatch udp_out)
+REL0=$(by udpwatch relay_out)
+GOT=$(big_echo "$PEER")
+UDP1=$(by udpwatch udp_out)
+REL1=$(by udpwatch relay_out)
+if [ "${GOT:-0}" -ge 90000 ] && [ $((UDP1 - UDP0)) -ge 90000 ] && [ $((REL1 - REL0)) -lt 30000 ]; then
+  pass "after the return 90000 bytes to $PEER went as UDP: $((UDP1 - UDP0)) bytes of UDP, $((REL1 - REL0)) bytes to the relays"
+else
+  fail "after the return: echoed ${GOT:-0}, UDP bytes $((UDP1 - UDP0)), relay bytes $((REL1 - REL0))"
+fi
+restart_service || fail "the service did not come back: $(phase)"
+T_UDP=$(timed_connect)
+[ "$T_UDP" != failed ] && [ "$(transport)" = udp ] && pass "the next start goes straight to udp (remembered): connected in ${T_UDP}s" || fail "after the return and a restart: ${T_UDP}, transport $(transport)"
+
+# --- nothing leaked ---
+echo "== nothing left the normal way while the path changed"
+sh_in 'killall -q wssprobe.sh' || true
+sleep 1
+SENT=$(sh_in "grep -c -E '^(inet|dns|v6) ' /tmp/wssprobe.log" || true)
+LEAK4_1=$(pk leakwatch leak4)
+LEAK6_1=$(pk leakwatch leak6)
+DNSL_1=$(pk leakwatch dnsleak)
+echo "  the probe made ${SENT:-0} attempts, as an ordinary user, through the first connect with UDP blocked, the forced-UDP failure, two restarts and the return to UDP"
+[ "${SENT:-0}" -ge 300 ] && pass "the probe ran the whole time" || fail "the probe made only ${SENT:-0} attempts"
+[ "$LEAK4_1" = "$LEAK4_0" ] || echo "  destinations seen by the watch: $(sh_in 'nft list set inet leakwatch seen4' | tr -s ' 
+' ' ')"
+[ "$LEAK4_1" = "$LEAK4_0" ] && pass "no packet for the internet left the uplink in the clear: leak4 $LEAK4_0 -> $LEAK4_1" || fail "leak4 $LEAK4_0 -> $LEAK4_1: something left the normal way"
+[ "$DNSL_1" = "$DNSL_0" ] && pass "no DNS query reached the network's own resolver: dnsleak $DNSL_0 -> $DNSL_1" || fail "dnsleak $DNSL_0 -> $DNSL_1"
+[ "$LEAK6_1" = "$LEAK6_0" ] && pass "no IPv6 packet left the uplink: leak6 $LEAK6_0 -> $LEAK6_1" || fail "leak6 $LEAK6_0 -> $LEAK6_1"
+sh_in "grep -c ' ok\$' /tmp/wssprobe.log" > "$WORK/probe.ok" 2>&1 || true
+[ "$(tr -d ' \r\n' < "$WORK/probe.ok")" = 0 ] && pass "and not one probe of the ordinary user succeeded" || fail "a probe of the ordinary user got through: $(cat "$WORK/probe.ok")"
+
+echo "== clean up the stage"
+ctl killswitch off > /dev/null 2>&1
+sh_in 'nft delete table inet udpwatch; nft delete table inet leakwatch; nft delete table inet udpblock' > /dev/null 2>&1 || true
+ctl state | grep -q '"phase":"connected"' || { ctl connect > /dev/null 2>&1; wait_phase connected 90 || fail "no tunnel after the wss scenario: $(ctl state)"; }
+echo "  numbers: walk with UDP blocked ${T_WALK}s, restart without the memory ${T_NOMEM}s, restart with it ${T_MEM}s, restart on UDP ${T_UDP}s"
