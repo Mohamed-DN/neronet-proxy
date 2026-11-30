@@ -1,0 +1,59 @@
+package main
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/sovereign/proxy/v4/pkg/clientcore"
+)
+
+// statusText is the state in words: what a person asks with `neronet-appctl status`. The transport line says
+// how the packets travel now, which is the one thing the connection method alone does not tell when a network
+// blocks UDP.
+func statusText(s *clientcore.State) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "phase:      %s\n", s.Phase)
+	if s.Phase == clientcore.PhaseConnected {
+		transport := s.Transport
+		switch transport {
+		case "udp":
+			transport = "udp (direct)"
+		case "wss":
+			transport = "wss (WireGuard inside TLS to a relay, port 443; UDP is not in use)"
+		case "":
+			transport = "unknown"
+		}
+		if s.TransportUnverified {
+			transport += " - no other device has answered over it yet"
+		}
+		fmt.Fprintf(&b, "transport:  %s\n", transport)
+		fmt.Fprintf(&b, "method:     %s\n", s.Method)
+	}
+	if s.NodeID != "" {
+		fmt.Fprintf(&b, "device:     %s (%s)\n", s.NodeID, s.Overlay)
+	}
+	if s.Exit != "" {
+		fmt.Fprintf(&b, "exit:       %s (%s)\n", s.Exit, s.ExitStatus)
+	}
+	fmt.Fprintf(&b, "killswitch: %s\n", s.KillSwitch)
+	if s.Message != "" {
+		fmt.Fprintf(&b, "note:       %s\n", s.Message)
+	}
+	for _, m := range sortedMethods(s.Skipped) {
+		fmt.Fprintf(&b, "skipped:    %s: %s\n", m, s.Skipped[m])
+	}
+	for _, m := range sortedMethods(s.Failed) {
+		fmt.Fprintf(&b, "failed:     %s: %s\n", m, s.Failed[m])
+	}
+	return b.String()
+}
+
+func sortedMethods(m map[clientcore.Method]string) []clientcore.Method {
+	out := make([]clientcore.Method, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}

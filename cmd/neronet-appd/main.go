@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/clientcore"
 	"github.com/sovereign/proxy/v4/pkg/config"
@@ -39,6 +40,9 @@ func main() {
 	deviceName := config.BindStringFlag(flag.CommandLine, "name", "NERONET_APP_DEVICE_NAME", "", "Device name shown to the person who approves the sign-in (stated by the app, not checked)")
 	dataplane := config.BindStringFlag(flag.CommandLine, "dataplane", "NERONET_APP_DATAPLANE", "netstack", "netstack (userspace, no privilege) or tun")
 	socks := config.BindStringFlag(flag.CommandLine, "socks", "NERONET_APP_SOCKS", "127.0.0.1:1080", "Loopback SOCKS5 that carries a program's traffic into the mesh (netstack); empty starts none")
+	udpWait := config.BindDurationFlag(flag.CommandLine, "udp-wait", "NERONET_APP_UDP_WAIT", 8*time.Second, "How long UDP may go without a handshake before it counts as blocked and the relay (WebSocket on 443) is tried")
+	retryInitial := config.BindDurationFlag(flag.CommandLine, "udp-retry-initial", "NERONET_APP_UDP_RETRY_INITIAL", 15*time.Second, "On the relay: first try of UDP again after this long; the tries double up to -udp-retry-max")
+	retryMax := config.BindDurationFlag(flag.CommandLine, "udp-retry-max", "NERONET_APP_UDP_RETRY_MAX", 5*time.Minute, "On the relay: the longest wait between two tries of UDP")
 	flag.Parse()
 
 	if *dataplane == "tun" {
@@ -86,6 +90,7 @@ func main() {
 	}
 	tunnel, err := clientcore.NewMeshTunnel(clientcore.MeshConfig{
 		ControlURL: *controlURL, ControlCAPath: *controlCA, StateDir: *stateDir, DataplaneMode: *dataplane, SocksAddr: *socks,
+		UDPWait: *udpWait, RetryInitial: *retryInitial, RetryMax: *retryMax,
 	})
 	if err != nil {
 		log.Fatalf("neronet-appd: %v", err)

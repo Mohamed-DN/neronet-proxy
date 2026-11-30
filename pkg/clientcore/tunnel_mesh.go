@@ -37,6 +37,18 @@ type MeshConfig struct {
 	// SocksAddr, when set, is a loopback SOCKS5 proxy that carries a program's traffic into the mesh
 	// (netstack mode). Empty starts none.
 	SocksAddr string
+
+	// The choice of path (tunnel_transport.go); zero values mean the defaults, a negative UDPStale turns the
+	// watch for a quiet UDP path off.
+	UDPWait      time.Duration // UDP with no handshake for this long counts as blocked (8 s)
+	RetryInitial time.Duration // first try of UDP again after moving to the relay (15 s)
+	RetryMax     time.Duration // the tries double up to this (5 min)
+	RetryWindow  time.Duration // how long one try, or one move to the relay, is given (30 s)
+	UDPStale     time.Duration // on UDP, no handshake for this long moves to the relay (3 min)
+
+	// Network names the network the machine is on, for the memory of what worked there. Nil asks the host
+	// (default gateway and Wi-Fi name); "" means unknown and nothing is remembered.
+	Network func() string
 }
 
 // nodeHandle is what MeshTunnel needs of a running node: meshnode.Handle, or a fake in a test.
@@ -70,6 +82,15 @@ type MeshTunnel struct {
 	exitSeen  bool   // the netmap in force has it as a peer that routes everything
 	onChanged func()
 
+	// mem remembers, per network, the method that worked (netmemory.go).
+	mem *netMemory
+
+	// sm guards the method in force and the supervisor of the path (tunnel_transport.go).
+	sm         sync.Mutex
+	method     Method
+	unverified bool
+	cancelSup  context.CancelFunc
+
 	mu sync.Mutex
 	h  nodeHandle
 }
@@ -79,9 +100,14 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	if cfg.ControlURL == "" || cfg.StateDir == "" {
 		return nil, errors.New("clientcore: a control URL and a state directory are required")
 	}
+	network := cfg.Network
+	if network == nil {
+		network = hostNetworkID
+	}
 	t := &MeshTunnel{
 		cfg:  cfg,
 		poll: 100 * time.Millisecond,
+		mem:  newNetMemory(cfg.StateDir, network),
 		start: func(ctx context.Context, o meshnode.Options) (nodeHandle, error) {
 			h, err := meshnode.Start(ctx, o)
 			if err != nil {
@@ -249,8 +275,10 @@ func (t *MeshTunnel) Names() NamesState {
 	return t.names.State()
 }
 
-// Available is true for plain WireGuard only.
-func (t *MeshTunnel) Available(m Method) bool { return m == MethodWireGuard }
+// Available is true for the two WireGuard methods: over UDP, and over the relay. Whether the relay is offered to
+// this device is the console's policy, known only once the node has its netmap, so it is checked when the method
+// is tried and reported there; AmneziaWG is not wired into the app.
+func (t *MeshTunnel) Available(m Method) bool { return m == MethodWireGuard || m == MethodWireGuardWSS }
 
 // KillSwitch is what the kill switch is doing. A tunnel with no interface (netstack mode) has none, and
 // says so: "unsupported" is the truth, not "off".
@@ -281,7 +309,8 @@ func (t *MeshTunnel) KillSwitchMode() KillSwitchMode {
 // netmap, or ctx ends. The node's own lifetime is not ctx's: ctx bounds one attempt of the connection
 // order, and the node must outlive it.
 func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
-	if req.Method != MethodWireGuard {
+	pin, ok := pinFor(req.Method)
+	if !ok {
 		return fmt.Errorf("connection method %q is not available on this device", req.Method)
 	}
 	if req.Key == nil {
@@ -289,6 +318,8 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.stopSupervisor()
+	t.setMethod("", false)
 	if t.names != nil {
 		t.names.Stop()
 	}
@@ -322,6 +353,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		ControlCA:           t.cfg.ControlCAPath,
 		IdentityPath:        filepath.Join(t.cfg.StateDir, "node-state"),
 		DataplaneMode:       mode,
+		Transport:           pin,
 		Keypair:             req.Key,
 		MeshDNS:             true,
 		RequireRegistration: true,
@@ -348,6 +380,19 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		case <-tick.C:
 		}
 	}
+	// Which path works is a matter of evidence: a peer that completed a handshake over it. A node that cannot say
+	// (a fake, a build without the paths) is taken as it is.
+	pn, canProve := h.(pathNode)
+	proven := false
+	if canProve && !req.Unverified {
+		p, err := t.prove(ctx, pn, req.Method)
+		if err != nil {
+			h.Stop()
+			t.setExitNode("", false)
+			return err
+		}
+		proven = p
+	}
 	fullTunnel := req.ExitNodeID != ""
 	if t.ks != nil {
 		t.ks.SetAllowLAN(req.AllowLAN)
@@ -372,6 +417,13 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		}
 	}
 	t.h = h
+	t.setMethod(req.Method, canProve && !proven)
+	if proven {
+		t.remember(req.Method)
+	}
+	if canProve {
+		t.startSupervisor(pn, req.Method)
+	}
 	if t.names != nil && fullTunnel {
 		_ = t.names.StartRemote(tunInterface)
 	} else if t.names != nil {
@@ -385,6 +437,8 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 func (t *MeshTunnel) Down(context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.stopSupervisor()
+	t.setMethod("", false)
 	if t.names != nil {
 		t.names.Stop()
 	}

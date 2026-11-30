@@ -129,12 +129,12 @@ func TestMeshTunnelGivesUpAndStopsTheNodeWhenNoNetmapComes(t *testing.T) {
 	}
 }
 
-func TestMeshTunnelOnlyDoesPlainWireGuardAndAdmitsIt(t *testing.T) {
+func TestMeshTunnelDoesWireGuardOverUDPAndOverTheRelayAndAdmitsTheRest(t *testing.T) {
 	tun := tunnelWith(t, func(context.Context, meshnode.Options) (nodeHandle, error) { return &fakeNode{}, nil })
-	if !tun.Available(MethodWireGuard) || tun.Available(MethodWireGuardWSS) || tun.Available(MethodAmneziaWG) {
+	if !tun.Available(MethodWireGuard) || !tun.Available(MethodWireGuardWSS) || tun.Available(MethodAmneziaWG) {
 		t.Error("the tunnel claims methods it does not have")
 	}
-	err := tun.Up(context.Background(), UpRequest{Method: MethodWireGuardWSS, Key: testKey()})
+	err := tun.Up(context.Background(), UpRequest{Method: MethodAmneziaWG, Key: testKey()})
 	if err == nil || !strings.Contains(err.Error(), "not available") {
 		t.Errorf("got %v", err)
 	}

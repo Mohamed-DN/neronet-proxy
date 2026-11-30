@@ -57,6 +57,51 @@ type WalkResult struct {
 	Used    Method
 	Skipped map[Method]string // method -> why it was not tried
 	Failed  map[Method]string // method -> why it failed
+	// Errs holds the errors behind Failed, for a caller that must tell one kind of failure from another.
+	Errs map[Method]error
+}
+
+// NobodyAnswered says whether every method that was tried failed for the same reason: no peer completed a
+// handshake over it (ErrNoHandshake). That is not a blocked network (the relay was tried too): nobody was there
+// to answer.
+func (r WalkResult) NobodyAnswered() bool {
+	if len(r.Errs) == 0 {
+		return false
+	}
+	for _, err := range r.Errs {
+		if !errors.Is(err, ErrNoHandshake) {
+			return false
+		}
+	}
+	return true
+}
+
+// ErrNoHandshake is why a method that started fine was given up: the node ran, but no peer completed a
+// WireGuard handshake over that path in the time allowed.
+var ErrNoHandshake = errors.New("no peer answered on this path")
+
+// ErrNotAllowed is why a method was not tried: the network's policy does not allow its transport for this node.
+var ErrNotAllowed = errors.New("the network's policy does not allow this path")
+
+// PreferFirst puts a method at the front of an order that is not forced, keeping the rest in their order. A
+// forced order is the person's or the organisation's word and stays as it is; a method the order does not
+// contain is not added.
+func (o Order) PreferFirst(m Method) Order {
+	if o.Forced {
+		return o
+	}
+	i := -1
+	for j, x := range o.Methods {
+		if x == m {
+			i = j
+		}
+	}
+	if i <= 0 {
+		return o
+	}
+	methods := append([]Method{m}, o.Methods[:i]...)
+	methods = append(methods, o.Methods[i+1:]...)
+	return Order{Methods: methods, Forced: o.Forced}
 }
 
 // Walk tries the methods in order, once each, each bounded by perAttempt, and stops at the
@@ -65,7 +110,7 @@ type WalkResult struct {
 // silently dropped. With Forced only the first method is tried; there is no fallback from a
 // forced choice, because the person or the organisation asked for exactly that path.
 func Walk(ctx context.Context, order Order, available func(Method) bool, attempt Attempt, perAttempt time.Duration) (WalkResult, error) {
-	res := WalkResult{Skipped: map[Method]string{}, Failed: map[Method]string{}}
+	res := WalkResult{Skipped: map[Method]string{}, Failed: map[Method]string{}, Errs: map[Method]error{}}
 	if err := order.Validate(); err != nil {
 		return res, err
 	}
@@ -92,6 +137,7 @@ func Walk(ctx context.Context, order Order, available func(Method) bool, attempt
 			return res, ctx.Err()
 		}
 		res.Failed[m] = err.Error()
+		res.Errs[m] = err
 		// A device the console removed does not try another path: every path leads to the same
 		// refusal, and trying them all would only look like an attack.
 		if errors.Is(err, ErrRevoked) || errors.Is(err, ErrSuspended) {

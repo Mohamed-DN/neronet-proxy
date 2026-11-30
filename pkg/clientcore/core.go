@@ -59,6 +59,9 @@ type UpRequest struct {
 	AllowLAN bool
 	Key      *crypto.Keypair
 	NodeID   string
+	// Unverified brings the tunnel up on this method without waiting for a peer to answer over it. The core
+	// asks for it only after every method in the order was tried and nobody answered on any of them.
+	Unverified bool
 }
 
 // Tunnel starts and stops the data plane. Up must return once ctx ends.
@@ -96,9 +99,33 @@ func (c *Core) tunnelExitStatus() string {
 	return ""
 }
 
+// TransportReporter is what a Tunnel offers to say which path its packets take, and whether a peer has answered
+// over it yet.
+type TransportReporter interface {
+	Method() Method
+	Transport() string
+	Unverified() bool
+}
+
+// MethodRememberer is what a Tunnel offers to say which method last worked on the network it is on now.
+type MethodRememberer interface{ RememberedMethod() (Method, bool) }
+
+// applyTransport copies what the tunnel says about its path into the state.
+func (c *Core) applyTransport(s *State) {
+	r, ok := c.cfg.Tunnel.(TransportReporter)
+	if !ok {
+		return
+	}
+	s.Transport, s.TransportUnverified = r.Transport(), r.Unverified()
+	if m := r.Method(); m != "" && s.Phase == PhaseConnected {
+		s.Method = m
+	}
+}
+
 // refreshTunnelFacts brings what the tunnel reports into the state; the tunnel calls it when it changes.
 func (c *Core) refreshTunnelFacts() {
 	c.hub.Update(func(s *State) {
+		c.applyTransport(s)
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()
@@ -167,7 +194,7 @@ func New(cfg Config) (*Core, error) {
 		return nil, errors.New("clientcore: console, enroller, tunnel and key store are required")
 	}
 	if cfg.PerAttempt <= 0 {
-		cfg.PerAttempt = 12 * time.Second
+		cfg.PerAttempt = 45 * time.Second
 	}
 	req := StartRequest{Platform: cfg.Platform, DeviceName: cfg.DeviceName, PublicKeyHex: hex64Zero, SigningKeyHex: hex64Zero}
 	if err := req.Validate(); err != nil {
@@ -506,9 +533,31 @@ func (c *Core) Connect(ctx context.Context) error {
 	c.syncExit(ctx)
 	st = c.hub.Get()
 	c.hub.Update(func(s *State) { s.Phase = PhaseConnecting; s.Message = ""; s.Skipped = nil; s.Failed = nil })
-	res, err := Walk(ctx, st.Order, c.cfg.Tunnel.Available, func(actx context.Context, m Method) error {
-		return c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, ExitNodeID: st.ExitNodeID, AllowLAN: st.AllowLAN, Key: key, NodeID: st.NodeID})
-	}, c.cfg.PerAttempt)
+	order := st.Order
+	if r, ok := c.cfg.Tunnel.(MethodRememberer); ok {
+		// What worked the last time on this network goes first, unless the order is forced.
+		if m, found := r.RememberedMethod(); found {
+			order = order.PreferFirst(m)
+		}
+	}
+	up := func(actx context.Context, m Method, unverified bool) error {
+		return c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, ExitNodeID: st.ExitNodeID, AllowLAN: st.AllowLAN, Key: key, NodeID: st.NodeID, Unverified: unverified})
+	}
+	res, err := Walk(ctx, order, c.cfg.Tunnel.Available, func(actx context.Context, m Method) error { return up(actx, m, false) }, c.cfg.PerAttempt)
+	note := ""
+	if errors.Is(err, ErrNoMethod) && res.NobodyAnswered() && !order.Forced {
+		// The node ran on every path and nobody answered on any: not a blocked network, nobody was there
+		// (every other device is off, or this device may reach none). The tunnel stays up on the first
+		// method and says that nothing has answered yet, as it did before methods were proved.
+		first := order.Methods[0]
+		uctx, cancel := context.WithTimeout(ctx, c.cfg.PerAttempt)
+		uerr := up(uctx, first, true)
+		cancel()
+		if uerr == nil {
+			res.Used, err = first, nil
+			note = "Connected, but no other device has answered yet."
+		}
+	}
 	if errors.Is(err, ErrRevoked) {
 		_ = c.forget("This device was removed from your account. Install the app again to sign in.")
 		_ = c.rotateKeys()
@@ -533,8 +582,10 @@ func (c *Core) Connect(ctx context.Context) error {
 	}
 	c.hub.Update(func(s *State) {
 		s.Phase = PhaseConnected
+		s.Message = note
 		s.Method = res.Used
 		s.Skipped, s.Failed = res.Skipped, res.Failed
+		c.applyTransport(s)
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()
@@ -557,6 +608,7 @@ func (c *Core) Disconnect(ctx context.Context) error {
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()
 		s.ExitStatus = c.tunnelExitStatus()
+		c.applyTransport(s)
 		if s.NodeID != "" && (s.Phase == PhaseConnected || s.Phase == PhaseConnecting || s.Phase == PhaseFailed) {
 			s.Phase = PhaseDisconnected
 		}

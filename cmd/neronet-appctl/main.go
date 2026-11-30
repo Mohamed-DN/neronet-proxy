@@ -19,7 +19,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|signin|connect|disconnect|signout [force]|exit NAME|exits|lan allow|deny|killswitch auto|on|lockdown|off|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]")
+	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|status|signin|connect|disconnect|signout [force]|exit NAME|exits|lan allow|deny|killswitch auto|on|lockdown|off|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]")
 	os.Exit(2)
 }
 
@@ -52,9 +52,13 @@ func main() {
 
 	var cmd string
 	var a any
+	human := false
 	switch args[0] {
 	case "state":
 		cmd = "state.get"
+	case "status":
+		cmd = "state.get"
+		human = true
 	case "signin":
 		cmd = "signin.start"
 	case "connect":
@@ -93,6 +97,10 @@ func main() {
 	resp, err := cl.Do(cmd, a)
 	if err != nil {
 		fail("neronet-appctl: %v", err)
+	}
+	if human && resp.OK && resp.State != nil {
+		fmt.Print(statusText(resp.State))
+		return
 	}
 	out, _ := json.Marshal(resp)
 	fmt.Println(string(out))
