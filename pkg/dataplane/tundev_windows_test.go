@@ -8,6 +8,10 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.zx2c4.com/wireguard/tun"
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
 
 // TestWintunAdapterCarriesTheMeshPrefix brings up a real Wintun adapter and shows that its address is set,
@@ -45,8 +49,14 @@ func TestWintunAdapterCarriesTheMeshPrefix(t *testing.T) {
 	if !found {
 		t.Fatalf("the adapter has addresses %v, want 100.64.7.2/10", addrs)
 	}
-	if ifc.MTU != 1420 {
-		t.Errorf("MTU %d, want 1420", ifc.MTU)
+	// The IPv4 interface's own MTU (net.Interface reports the larger of the IPv4 and IPv6 ones, and the
+	// adapter has no IPv6 address).
+	ipif, err := winipcfg.LUID(b.dev.(*tun.NativeTun).LUID()).IPInterface(windows.AF_INET)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ipif.NLMTU != 1420 {
+		t.Errorf("IPv4 MTU %d, want 1420", ipif.NLMTU)
 	}
 
 	// A connection to a mesh address that nobody answers must leave through the adapter: its first packet
