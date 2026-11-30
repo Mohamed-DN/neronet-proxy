@@ -13,7 +13,7 @@
 
 const logger = require('../utils/logger');
 
-const DEBOUNCE_MS = Number(process.env.SOVEREIGN_NODE_UPDATED_DEBOUNCE_MS || 1000);
+let debounceMs = Number(process.env.SOVEREIGN_NODE_UPDATED_DEBOUNCE_MS || 1000);
 const EVENT = 'node:updated';
 
 const timers = new Map();
@@ -54,7 +54,7 @@ function notifyNodeUpdated(nodeId, { immediate = false } = {}) {
   const handle = setTimeout(() => {
     timers.delete(nodeId);
     fire(nodeId);
-  }, DEBOUNCE_MS);
+  }, debounceMs);
   if (typeof handle.unref === 'function') handle.unref();
   timers.set(nodeId, handle);
 }
@@ -63,10 +63,15 @@ function notifyMany(nodeIds) {
   for (const id of nodeIds) notifyNodeUpdated(id);
 }
 
+/** Change the window (tests that count events need one longer than the calls they make). */
+function setDebounceMs(ms) {
+  debounceMs = ms;
+}
+
 /** Drop pending timers (shutdown and tests). */
 function reset() {
   for (const handle of timers.values()) clearTimeout(handle);
   timers.clear();
 }
 
-module.exports = { EVENT, notifyNodeUpdated, notifyMany, setPublisher, reset };
+module.exports = { EVENT, notifyNodeUpdated, notifyMany, setPublisher, setDebounceMs, reset };

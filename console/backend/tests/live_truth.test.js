@@ -557,22 +557,26 @@ describe('Live truth: location, round trip, connection test', () => {
 
   describe('D. live: node:updated', () => {
     it('is debounced per device, names the device and nothing else about it', async () => {
+      // CI on 4ae3027 saw two events for five reports: the 40 ms window of this file was shorter than five
+      // heartbeats on a slow runner. The window here is long enough for the calls, and each wait outlasts it.
       const seen = [];
       NodeLive.setPublisher(async (id) => seen.push(id));
+      NodeLive.setDebounceMs(1500);
       try {
         const dev = await profileDevice(ORG_A, fx.ids.memberA, { handshakeAgoSeconds: 600 });
         const base = Math.floor(Date.now() / 1000) - 10;
         for (let i = 0; i < 5; i += 1) await beat(gwA, [observation(dev, { last_handshake_unix: base + i })]);
-        await sleep(150);
+        await sleep(1800);
         assert.deepEqual(seen, [dev], 'five reports, one event');
         await beat(gwA, [observation(dev, { last_handshake_unix: base + 9 })]);
-        await sleep(150);
+        await sleep(1800);
         assert.deepEqual(seen, [dev, dev]);
         await beat(gwA, [observation(dev, { last_handshake_unix: base + 2 })]);
-        await sleep(150);
+        await sleep(1800);
         assert.equal(seen.length, 2, 'a report that changes nothing announces nothing');
       } finally {
         NodeLive.setPublisher(null);
+        NodeLive.setDebounceMs(Number(process.env.SOVEREIGN_NODE_UPDATED_DEBOUNCE_MS));
       }
     });
 

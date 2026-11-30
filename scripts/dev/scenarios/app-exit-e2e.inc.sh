@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by scripts/dev/test-app-e2e.sh --exit; not run on its own. POSIX sh.
 #
 # The app's direct exit (ADR 0032 addendum, ADR 0040 part B), with the real binaries: neronet-appd as

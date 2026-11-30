@@ -691,6 +691,9 @@
       },
       "type": "array"
     },
+    "use_exit": {
+      "type": "string"
+    },
     "generated_at_unix": {
       "type": "integer"
     },
