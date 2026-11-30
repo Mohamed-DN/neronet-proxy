@@ -40,7 +40,10 @@ const (
 	logPath       = "/var/log/neronet-app.log"
 	stateRoot     = "/Library/Application Support/NeroNet"
 	defaultState  = stateRoot + "/app"
-	defaultRunDir = "/private/var/run/neronet"
+	// Not /var/run: that directory is writable by its group (daemon), and the transport refuses a run
+	// directory below one that others can write. The state root is made 0755 so that the person can
+	// reach their own socket directory; the state directory inside it is 0700.
+	defaultRunDir = stateRoot + "/run"
 )
 
 type darwinFlags struct {
@@ -103,6 +106,12 @@ func run(args []string) error {
 	owner := uint32(os.Geteuid())
 	if *d.ownerUID >= 0 {
 		owner = uint32(*d.ownerUID)
+	}
+	if err := os.MkdirAll(stateRoot, 0o755); err != nil {
+		return err
+	}
+	if err := os.Chmod(stateRoot, 0o755); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(*d.runDir, 0o755); err != nil {
 		return err
