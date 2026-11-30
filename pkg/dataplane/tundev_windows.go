@@ -54,16 +54,19 @@ func configureWintun(luid winipcfg.LUID, cfg Config) error {
 		if len(addrs) == 0 {
 			return nil
 		}
-		if ipif, err := luid.IPInterface(family); err == nil {
-			ipif.NLMTU = uint32(cfg.MTU)
-			ipif.UseAutomaticMetric = false
-			ipif.Metric = 0
-			if err := ipif.Set(); err != nil {
-				return fmt.Errorf("dataplane: setting the adapter MTU: %w", err)
-			}
-		}
 		if err := luid.SetIPAddressesForFamily(family, addrs); err != nil {
 			return fmt.Errorf("dataplane: setting the adapter addresses: %w", err)
+		}
+		// The interface row exists once it has an address; the MTU is set on it then.
+		ipif, err := luid.IPInterface(family)
+		if err != nil {
+			return fmt.Errorf("dataplane: reading the adapter's IP interface: %w", err)
+		}
+		ipif.NLMTU = uint32(cfg.MTU)
+		ipif.UseAutomaticMetric = false
+		ipif.Metric = 0
+		if err := ipif.Set(); err != nil {
+			return fmt.Errorf("dataplane: setting the adapter MTU: %w", err)
 		}
 		unspec := netip.IPv4Unspecified()
 		if family == windows.AF_INET6 {
