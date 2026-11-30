@@ -3,11 +3,11 @@ name: windows-app
 # The Windows app (ADR 0040, Windows addendum) on a disposable runner: it builds, runs the Windows unit
 # tests, brings a real Wintun adapter up, resolves a mesh name through an NRPT rule, installs the service
 # and drives it over its named pipe. Nothing here runs on a developer's computer. See the ADR for where it
-# stops (no console on the runner, so no sign-in and no peer).
+# stops (the sign-in job below runs the console natively).
 
 on:
   push:
-    branches: [main, "wp/app-windows-**"]
+    branches: [main, "wp/app-windows*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -36,6 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -45,6 +49,7 @@ jobs:
           New-Item -ItemType Directory -Force bin | Out-Null
           go build -o bin/neronet-appd.exe ./cmd/neronet-appd
           go build -o bin/neronet-appctl.exe ./cmd/neronet-appctl
+          go build -o bin/sovereign-node.exe ./cmd/sovereign-node
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: go vet
@@ -76,3 +81,7 @@ jobs:
 
       - name: Service, named pipe and a second local user
         run: ./scripts/ci/windows-app-service.ps1 -Bin bin
+
+      - name: Sign-in, tunnel, a peer by address and by name (console and PostgreSQL native on the runner)
+        timeout-minutes: 15
+        run: ./scripts/ci/windows-app-e2e.ps1 -Bin bin -Repo $PWD
