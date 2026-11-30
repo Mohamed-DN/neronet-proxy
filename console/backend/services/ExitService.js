@@ -206,7 +206,12 @@ async function appChoices(organizationId, revoked = new Set(), client = getPgPoo
     const ips = [];
     if (row.overlay_ipv4) ips.push(`${row.overlay_ipv4}/32`);
     if (row.overlay_ipv6) ips.push(`${row.overlay_ipv6}/128`);
-    out.push({ device_id: row.id, exit_id: row.exit_node_id, ips, internet_rules: internetRulesFrom(rules, row.overlay_ipv4) });
+    out.push({
+      device_id: row.id,
+      exit_id: row.exit_node_id,
+      ips,
+      internet_rules: internetRulesFrom(rules, row.overlay_ipv4)
+    });
   }
   return out;
 }

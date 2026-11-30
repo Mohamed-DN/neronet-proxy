@@ -1386,7 +1386,12 @@ async function exitState(session, client = getPgPool()) {
     client.query('SELECT id, role FROM users WHERE id = $1', [session.userId])
   ]);
   const row = own.rows[0] || {};
-  const canChoose = await ExitService.mayChooseExit(who.rows[0], session.organizationId, { ownerId: session.userId }, client);
+  const canChoose = await ExitService.mayChooseExit(
+    who.rows[0],
+    session.organizationId,
+    { ownerId: session.userId },
+    client
+  );
   const selected = row.exit_node_id ? exits.find((e) => e.node_id === row.exit_node_id) || null : null;
   return { can_choose: canChoose, exits, selected, allow_lan: Boolean(row.client_allow_lan) };
 }
@@ -1428,7 +1433,8 @@ async function setExit(session, body, ctx = {}) {
   try {
     await client.query('BEGIN');
     if (hasExit) await client.query('UPDATE nodes SET exit_node_id = $1 WHERE id = $2', [b.node_id, session.nodeId]);
-    if (b.allow_lan !== undefined) await client.query('UPDATE nodes SET client_allow_lan = $1 WHERE id = $2', [b.allow_lan, session.nodeId]);
+    if (b.allow_lan !== undefined)
+      await client.query('UPDATE nodes SET client_allow_lan = $1 WHERE id = $2', [b.allow_lan, session.nodeId]);
     await AclEngine.bumpNetmap(client);
     await client.query('COMMIT');
   } catch (err) {
@@ -1450,7 +1456,9 @@ async function setExit(session, body, ctx = {}) {
       ? `App device ${session.nodeId} sends all its traffic through ${state.selected.kind} ${state.selected.node_id}`
       : `App device ${session.nodeId} no longer uses an exit`,
     ipAddress: ctx.ip,
-    metadata: { after: { exit_node_id: state.selected ? state.selected.node_id : null, client_allow_lan: state.allow_lan } }
+    metadata: {
+      after: { exit_node_id: state.selected ? state.selected.node_id : null, client_allow_lan: state.allow_lan }
+    }
   });
   return state;
 }
