@@ -7,8 +7,8 @@
 #
 # Steps, each of which fails the script:
 #   1. install the service from Program Files (the installer refuses any other place) and start it
-#   2. the owner talks to it over the named pipe: status says signed out and that there is no kill switch
-#   3. the kill switch cannot be chosen, and says why
+#   2. the owner talks to it over the named pipe: status says signed out and the kill switch off
+#   3. the kill switch refuses a mode it does not know
 #   4. a second local user is refused at the pipe (red first: the owner is admitted by the same command)
 #   5. a sign-in that cannot reach a console fails with a reason and leaves the service running
 #   6. stop and uninstall: the pipe, the adapter and the NRPT rule are gone
@@ -55,11 +55,12 @@ for ($i = 0; $i -lt 20; $i++) {
 }
 Write-Host $status
 if ($status -match 'phase:\s+signed_out') { Pass 'status over the named pipe: signed out' } else { Fail 'status did not answer signed_out' }
-if ($status -match 'killswitch: unsupported - there is no kill switch on Windows yet') { Pass 'status says plainly that there is no kill switch' } else { Fail 'status does not say the kill switch is missing' }
+if ($status -match 'killswitch: off') { Pass 'status says the kill switch is off (there is one, not armed)' } else { Fail 'status does not say the kill switch is off' }
 
-Step 'the kill switch cannot be chosen'
-$out = (& $ctl killswitch lockdown 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0 -and $out -match 'not available on Windows yet') { Pass 'killswitch lockdown refused with a reason' } else { Fail "killswitch lockdown was not refused honestly: $out" }
+Step 'the kill switch refuses a mode it does not know'
+$out = (& $ctl killswitch sometimes 2>&1 | Out-String)
+if ($LASTEXITCODE -ne 0 -and $out -match 'auto, on, lockdown or off') { Pass 'an unknown kill switch mode is refused with the list of modes' } else { Fail "an unknown mode was not refused honestly: $out" }
+# The modes themselves, with a tunnel and a probe, are exercised by windows-app-e2e.ps1.
 
 Step 'the state directory and the pipe are not open to other users'
 $acl = (Get-Acl $state).Access | ForEach-Object { $_.IdentityReference.Value }

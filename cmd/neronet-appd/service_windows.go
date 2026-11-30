@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/sovereign/proxy/v4/pkg/clientcore"
+	"github.com/sovereign/proxy/v4/pkg/killswitch"
 )
 
 // handler is the service the Service Control Manager runs.
@@ -244,5 +245,11 @@ func uninstall() error {
 		return err
 	}
 	fmt.Printf("service %s removed\n", serviceName)
+	// The lockdown filters are persistent: with the service gone nothing would ever remove them, and the
+	// computer would stay shut off from every network.
+	if err := (&killswitch.WFP{}).Disarm(""); err != nil {
+		return fmt.Errorf("the service is removed but its kill switch filters could not be: %w", err)
+	}
+	fmt.Println("kill switch filters removed")
 	return nil
 }

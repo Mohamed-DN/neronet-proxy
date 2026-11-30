@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/control"
-	"github.com/sovereign/proxy/v4/pkg/killswitch"
 	"github.com/sovereign/proxy/v4/pkg/meshnode"
 )
 
@@ -126,10 +125,12 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	}
 	if cfg.DataplaneMode == "tun" {
 		t.names = NewHostNameService()
-		// The kill switch and the full-tunnel routes are Linux-only (nftables, policy routing): on Windows
-		// there are none, and the state says "unsupported" rather than "off".
+		// The kill switch is nftables on Linux and WFP filters on Windows; where there is none the state
+		// says "unsupported" rather than "off". The full-tunnel routes are Linux-only (policy routing).
+		if sw := hostSwitch(); sw != nil {
+			t.ks = newKSController(sw, cfg.StateDir)
+		}
 		if runtime.GOOS == "linux" {
-			t.ks = newKSController(&killswitch.Switch{}, cfg.StateDir)
 			t.routes = newExitRoutes(runCommand)
 		}
 	}

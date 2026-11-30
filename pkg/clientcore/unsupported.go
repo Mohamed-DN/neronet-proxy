@@ -5,8 +5,8 @@ import (
 	"runtime"
 )
 
-// What a platform cannot do is said as it is. On Windows the kill switch and the full-tunnel exit are not
-// built yet (ADR 0040, Windows addendum); the state reports the kill switch as "unsupported", never "off".
+// What a platform cannot do is said as it is. On Windows the full-tunnel exit is not built yet (ADR 0040,
+// Windows addendum); a tunnel with no kill switch reports it as "unsupported", never "off".
 
 func errNoExit() error {
 	if runtime.GOOS == "windows" {
@@ -16,8 +16,5 @@ func errNoExit() error {
 }
 
 func errNoKillSwitch() error {
-	if runtime.GOOS == "windows" {
-		return errors.New("the kill switch is not available on Windows yet")
-	}
 	return errors.New("this tunnel has no kill switch: it needs the whole-computer (tun) mode")
 }

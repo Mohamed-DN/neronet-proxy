@@ -145,8 +145,11 @@ func (k *ksController) evaluate() error {
 		return k.sw.Disarm(killSwitchTable)
 	}
 	mark := sockmark.ServiceMark
+	exe, _ := os.Executable()
 	return k.sw.Arm(killswitch.Plan{
 		Table: killSwitchTable, Iface: tunInterface, Mark: &mark, DHCP: true, AllowLAN: k.allowLAN,
+		// Windows has no packet mark: the service is told apart by its program.
+		AppPath: exe,
 	})
 }
 

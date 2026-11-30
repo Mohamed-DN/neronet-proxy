@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -92,11 +91,11 @@ func udpReasonText(reason string) string {
 	return reason
 }
 
-// killSwitchText says "unsupported" in words where it matters: the Windows app has no kill switch yet, and
-// a status that said "off" or nothing would let a person think there is one.
+// killSwitchText says "unsupported" in words where it matters: a tunnel with no interface (netstack mode) has
+// no kill switch, and a status that said "off" would let a person think there is one that is merely not armed.
 func killSwitchText(k clientcore.KillSwitchState) string {
-	if k == clientcore.KillSwitchUnknown && runtime.GOOS == "windows" {
-		return "unsupported - there is no kill switch on Windows yet: if the tunnel is down, traffic leaves the normal way"
+	if k == clientcore.KillSwitchUnknown {
+		return "unsupported - this tunnel has no kill switch (it needs the whole-computer mode): if it is down, traffic leaves the normal way"
 	}
 	return string(k)
 }

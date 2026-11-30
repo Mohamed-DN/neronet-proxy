@@ -121,6 +121,10 @@ func TestKillSwitchPlanExemptsTheServicesMarkAndNamesTheTunnelInterface(t *testi
 	if p.Iface != tunInterface || p.Mark == nil || *p.Mark != sockmark.ServiceMark || !p.DHCP || p.AllowLAN || p.Table != killSwitchTable {
 		t.Errorf("%+v", p)
 	}
+	// Windows tells the service apart by its program.
+	if p.AppPath == "" {
+		t.Error("the plan does not name the service's program")
+	}
 	k.SetAllowLAN(true)
 	if p := sw.plans[len(sw.plans)-1]; !p.AllowLAN {
 		t.Error("allowing the local network did not reach the ruleset")

@@ -1,5 +1,6 @@
-// Package killswitch is the nftables ruleset that keeps traffic from leaving a computer outside its tunnel.
-// It is the plan cmd/neronet-linux used on its own, made into a package so the app uses the same one.
+// Package killswitch keeps traffic from leaving a computer outside its tunnel: an nftables ruleset on Linux
+// (this file), Windows Filtering Platform filters on Windows (wfp_windows.go). It is the plan
+// cmd/neronet-linux used on its own, made into a package so the app uses the same one.
 //
 // The ruleset filters output only: everything is dropped except loopback, the tunnel interface, and the
 // exceptions the Plan lists. Input is not filtered; replies come in on the physical link.
@@ -29,6 +30,9 @@ type Plan struct {
 	// UDP and TCP are endpoints that may be reached outside the tunnel (a peer's transport port, the
 	// control plane).
 	UDP, TCP []netip.AddrPort
+	// AppPath is the service's own executable. Windows only: its traffic is exempt, matched by the
+	// application id the kernel derives from this path (the counterpart of Mark, which Windows has not).
+	AppPath string
 }
 
 // ValidName reports whether name is usable as an interface or table name in an nft rule: letters, digits,
