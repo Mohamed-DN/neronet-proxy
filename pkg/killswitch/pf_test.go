@@ -28,12 +28,12 @@ func TestPFRulesetPassesOnlyWhatTheKillSwitchPromises(t *testing.T) {
 		"pass out quick inet proto udp from any port 68 to any port 67",
 		"pass out quick inet6 proto udp from any port 546 to any port 547",
 	} {
-		if !strings.Contains(rules, want+"\n") {
+		if !strings.Contains(rules, want+" no state\n") {
 			t.Errorf("the ruleset lacks %q:\n%s", want, rules)
 		}
 	}
 	for _, l := range lines[:len(lines)-1] {
-		if !strings.HasPrefix(l, "pass out quick ") {
+		if !strings.HasPrefix(l, "pass out quick ") || !strings.HasSuffix(l, " no state") {
 			t.Errorf("rule %q is not a quick output pass: an input rule or a rule without quick would change what the last line promises", l)
 		}
 	}
@@ -58,7 +58,7 @@ func TestPFRulesetAllowsTheLocalNetworkAndEndpointsOnlyWhenAsked(t *testing.T) {
 		"pass out quick inet proto udp from any to 192.0.2.7 port 51820",
 		"pass out quick inet6 proto tcp from any to 2001:db8::1 port 443",
 	} {
-		if !strings.Contains(rules, want+"\n") {
+		if !strings.Contains(rules, want+" no state\n") {
 			t.Errorf("the ruleset lacks %q:\n%s", want, rules)
 		}
 	}

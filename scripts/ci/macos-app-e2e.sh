@@ -42,9 +42,6 @@ if [ "$PHASE" = all ] || [ "$PHASE" = setup ]; then rm -rf "$WORK"; fi
 mkdir -p "$WORK"
 STATE_FILE=$WORK/state.env
 want() { [ "$PHASE" = all ] || [ "$PHASE" = "$1" ]; }
-# The whole output is also kept in a file, uploaded as an artifact: while the kill switch is armed the runner
-# cannot send its log to GitHub.
-exec > >(tee -a "$WORK/script.log") 2>&1
 PG_PORT=55432
 API_PORT=8081
 CONSOLE=http://127.0.0.1:$API_PORT
@@ -124,6 +121,7 @@ leftovers() {
 pf_status() { sudo /sbin/pfctl -si 2>/dev/null | sed -n 's/^Status: \([A-Za-z]*\).*/\1/p'; }
 anchor_rules() { sudo /sbin/pfctl -a "$ANCHOR" -sr 2>/dev/null | grep -v ALTQ || true; }
 
+PROG=/usr/local/libexec/neronet-app/neronet-appd
 IFACE=$(route -n get default | awk '/interface:/{print $2}')
 SRC=$(ipconfig getifaddr "$IFACE")
 echo "network card $IFACE, address $SRC"
@@ -223,7 +221,7 @@ export SOVEREIGN_JWT_SECRET SOVEREIGN_REFRESH_SECRET SOVEREIGN_AUDIT_HMAC_SECRET
 export SOVEREIGN_ADMIN_PASS=$ADMIN_PASS SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN SOVEREIGN_MFA_MANDATORY=off
 export SOVEREIGN_DATA_DIR="$WORK/backend-data" SOVEREIGN_CONTRACT_SCHEMA_DIR="$REPO/api/contract/v4" CORS_ORIGIN=$CONSOLE
 mkdir -p "$SOVEREIGN_DATA_DIR"
-(cd "$REPO/console/backend" && exec nohup node server.js >"$WORK/backend.out" 2>"$WORK/backend.err") &
+(cd "$REPO/console/backend" && exec nohup node server.js </dev/null >"$WORK/backend.out" 2>"$WORK/backend.err") &
 PIDS+=($!)
 up=0
 for ((i = 0; i < 90; i++)); do
@@ -241,7 +239,7 @@ fi
 step "a mesh node as the peer"
 (cd "$WORK" && exec env SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN nohup "$BIN/sovereign-node" -control-url "$CONSOLE" -dataplane netstack \
   -overlay-echo-port $ECHO_PORT -wg-listen-port 51899 -identity "$WORK/peer.key" -socks-addr 127.0.0.1:1081 -http-addr 127.0.0.1:8088 \
-  >"$WORK/peer.out" 2>"$WORK/peer.err") &
+  </dev/null >"$WORK/peer.out" 2>"$WORK/peer.err") &
 PIDS+=($!)
 pass "sovereign-node started (netstack, WireGuard on UDP 51899, overlay echo on $ECHO_PORT)"
 
@@ -253,17 +251,17 @@ echo "pf before: $BEFORE_PF"
 sudo "$BIN/neronet-appd" install -control-url "$CONSOLE" -name ci-runner || die "install failed"
 for ((i = 0; i < 40; i++)); do [ "$(cstate phase)" = signed_out ] && break; sleep 0.5; done
 if [ "$(cstate phase)" = signed_out ]; then pass "the daemon answers on its socket, signed out"; else die "the daemon did not answer signed_out ($(ctl state 2>&1 | head -c 300))"; fi
-PROG=/usr/local/libexec/neronet-app/neronet-appd
 if [ "$(stat -f '%Su %Mp%Lp' "$PROG")" = "root 0755" ] && [ "$(stat -f '%Su %Mp%Lp' /Library/LaunchDaemons/com.neronet.app.plist)" = "root 0644" ]; then
   pass "the program and the launchd job belong to root, not writable by others"
 else
   fail "ownership of the program or the plist: $(stat -f '%Su %Mp%Lp' "$PROG") / $(stat -f '%Su %Mp%Lp' /Library/LaunchDaemons/com.neronet.app.plist)"
 fi
 DPID=$(sudo launchctl print system/com.neronet.app | sed -n 's/^[[:space:]]*pid = \([0-9]*\).*/\1/p' | head -1)
-if [ -n "$DPID" ] && [ "$(ps -o user=,group= -p "$DPID" | tr -s ' ' | sed 's/ *$//')" = "root _neronetapp" ]; then
-  pass "the daemon (pid $DPID) runs as root with the group _neronetapp"
+SVC_GID=$(dscl . -read /Groups/_neronetapp PrimaryGroupID | awk '{print $2}')
+if [ -n "$DPID" ] && [ "$(ps -o user= -p "$DPID" | tr -d ' ')" = root ] && [ "$(ps -o rgid= -p "$DPID" | tr -d ' ')" = "$SVC_GID" ]; then
+  pass "the daemon (pid $DPID) runs as root with the group _neronetapp (gid $SVC_GID)"
 else
-  fail "the daemon's user and group: $(ps -o user=,group= -p "${DPID:-0}" 2>&1)"
+  fail "the daemon's user and group: $(ps -o user=,rgid=,gid= -p "${DPID:-0}" 2>&1) (want root, $SVC_GID)"
 fi
 case "$(stat -f '%Su %Mp%Lp' "$(dirname "$SOCKET")")" in
   "$(id -un) 0700") pass "the socket directory belongs to the person and admits nobody else" ;;
@@ -352,6 +350,14 @@ for ((i = 0; i < 20; i++)); do
   [ -n "$ADDRS" ] && break
   sleep 0.5
 done
+if ! echo " $ADDRS " | grep -q " $PEER_ADDR "; then
+  echo "-- diagnostics: names"
+  dig +short +time=2 +tries=1 @100.100.100.100 "$LABEL.mesh" 2>&1 | sed 's/^/  dig @100.100.100.100: /'
+  dscacheutil -q host -a name "$LABEL.mesh" 2>&1 | sed 's/^/  dscacheutil: /'
+  scutil --dns 2>&1 | grep -B2 -A8 'domain   : mesh' | sed 's/^/  scutil: /'
+  python3 -c 'import socket,sys; print(socket.getaddrinfo(sys.argv[1], None))' "$LABEL.mesh" 2>&1 | tail -2 | sed 's/^/  python: /'
+  ifconfig utun233 2>&1 | sed 's/^/  ifconfig: /'; netstat -rn -f inet 2>&1 | grep -E '100\.|utun233' | sed 's/^/  route: /'
+fi
 if echo " $ADDRS " | grep -q " $PEER_ADDR "; then pass "$LABEL.mesh resolves to $PEER_ADDR with the system's own resolver (getaddrinfo)"; else fail "$LABEL.mesh did not resolve to $PEER_ADDR: '$ADDRS'"; fi
 if peer_echo "$LABEL.mesh:$ECHO_PORT" by-name; then pass "real TCP to $LABEL.mesh, by name"; else fail "echo by name"; fi
 if [ -z "$(resolve ghost.mesh)" ]; then pass "an unknown mesh name does not resolve"; else fail "an unknown mesh name resolved"; fi
@@ -377,10 +383,10 @@ guard_start 300
 ctl killswitch lockdown >/dev/null
 [ "$(ks)" = "armed/lockdown" ] && pass "lockdown with the tunnel up: the app reports armed" || fail "after lockdown: $(ks)"
 anchor_rules | sed 's/^/  rule: /'
-if anchor_rules | grep -q 'block return out quick' && anchor_rules | grep -q 'group _neronetapp' && [ "$(pf_status)" = Enabled ]; then
+if anchor_rules | grep -q 'block return out quick' && anchor_rules | grep -q "group = $(dscl . -read /Groups/_neronetapp PrimaryGroupID | awk '{print $2}')" && [ "$(pf_status)" = Enabled ]; then
   pass "lockdown: pf is enabled and our anchor holds the rules (block, service group, loopback, utun233)"
 else
-  fail "lockdown: the anchor does not hold the rules or pf is not enabled"
+  fail "lockdown: the anchor does not hold the rules or pf is not enabled (pf $(pf_status))"
 fi
 capture
 echo "lockdown: packets to $LEAK_IP seen leaving $IFACE: $LEAK_COUNT"

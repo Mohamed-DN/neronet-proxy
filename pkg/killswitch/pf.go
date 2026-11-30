@@ -63,16 +63,16 @@ func PFRuleset(p Plan) (string, error) {
 		return "", fmt.Errorf("group %q cannot be used in a firewall rule: pf tells the service's traffic by its group", p.Group)
 	}
 	var b strings.Builder
-	b.WriteString("pass out quick on lo0 all\n")
-	fmt.Fprintf(&b, "pass out quick on %s all\n", p.Iface)
-	fmt.Fprintf(&b, "pass out quick proto { tcp, udp } from any to any group %s\n", p.Group)
+	b.WriteString("pass out quick on lo0 all no state\n")
+	fmt.Fprintf(&b, "pass out quick on %s all no state\n", p.Iface)
+	fmt.Fprintf(&b, "pass out quick proto { tcp, udp } from any to any group %s no state\n", p.Group)
 	if p.DHCP {
-		b.WriteString("pass out quick inet proto udp from any port 68 to any port 67\n")
-		b.WriteString("pass out quick inet6 proto udp from any port 546 to any port 547\n")
+		b.WriteString("pass out quick inet proto udp from any port 68 to any port 67 no state\n")
+		b.WriteString("pass out quick inet6 proto udp from any port 546 to any port 547 no state\n")
 	}
 	if p.AllowLAN {
-		b.WriteString("pass out quick inet from any to { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 }\n")
-		b.WriteString("pass out quick inet6 from any to { fc00::/7, fe80::/10 }\n")
+		b.WriteString("pass out quick inet from any to { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } no state\n")
+		b.WriteString("pass out quick inet6 from any to { fc00::/7, fe80::/10 } no state\n")
 	}
 	for _, e := range []struct {
 		proto string
@@ -83,9 +83,14 @@ func PFRuleset(p Plan) (string, error) {
 			if ep.Addr().Is6() {
 				family = "inet6"
 			}
-			fmt.Fprintf(&b, "pass out quick %s proto %s from any to %s port %d\n", family, e.proto, ep.Addr(), ep.Port())
+			fmt.Fprintf(&b, "pass out quick %s proto %s from any to %s port %d no state\n", family, e.proto, ep.Addr(), ep.Port())
 		}
 	}
+	// Every pass rule is stateless ("no state"). A rule that creates state matches only the first packet of a TCP
+	// connection (flags S/SA), so a connection that was open before the switch was armed (the console's database
+	// connection on loopback, the service's own control connection) would fall through to the block below and be
+	// reset: found on a runner, where lockdown broke the loopback traffic of a program that was not meant to be
+	// touched. Input is not filtered, so replies need no state.
 	// Refused at once, as on Linux: a TCP connection gets a reset and a UDP socket an ICMP error, so a
 	// program learns that it has no way out instead of hanging.
 	b.WriteString("block return out quick all\n")
