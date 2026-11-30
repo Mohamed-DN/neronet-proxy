@@ -87,6 +87,11 @@ type Params struct {
 	// relay, TLS on 443) or "" for every allowed path. Handle.SetTransport changes it while the node runs.
 	Transport string
 
+	// ClientReport, when set, is asked for what the app says about its own connection on every heartbeat
+	// (control.ClientTransport); nil, or a nil answer, sends nothing. A change in the answer sends a heartbeat at
+	// once, so the console learns of a move from UDP to the relay without waiting for the next tick.
+	ClientReport func() *control.ClientTransport
+
 	// Metrics is the collector this node counts into. Nil gives it one of its own, so that two nodes in
 	// one process do not share counters; the binary passes the process-wide one.
 	Metrics *NodeMetricsCollector
@@ -377,7 +382,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			defer ticker.Stop()
 			// A beat is also sent as soon as the node's relay homes change, so that its peers can reach it
 			// through a relay without waiting for the next tick (heartbeat.go).
-			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval)
+			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval, clientReportKey(p.ClientReport))
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch
@@ -408,7 +413,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					hbStart := time.Now()
 					hbCtx, hbCancel := context.WithTimeout(ctx, 5*time.Second)
 					hbResp, hbErr := ctrlClient.SendHeartbeatWithPosture(
-						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport,
+						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, clientReportDecorator(p.ClientReport),
 					)
 					hbCancel()
 					metrics.RecordHeartbeat(time.Since(hbStart), hbErr == nil, hbResp != nil && hbResp.IsQuarantined)

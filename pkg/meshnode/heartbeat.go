@@ -2,9 +2,35 @@ package meshnode
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/control"
 )
+
+// clientReportDecorator puts the app's own report into a heartbeat; with no report function it adds nothing.
+func clientReportDecorator(report func() *control.ClientTransport) func(*control.HeartbeatRequest) {
+	if report == nil {
+		return nil
+	}
+	return func(r *control.HeartbeatRequest) { r.ClientTransport = report() }
+}
+
+// clientReportKey names what the app reports, without the time it has been so: a change of it is a reason to
+// send a heartbeat now. Nil when there is no report function.
+func clientReportKey(report func() *control.ClientTransport) func() string {
+	if report == nil {
+		return nil
+	}
+	return func() string {
+		c := report()
+		if c == nil {
+			return ""
+		}
+		return fmt.Sprintf("%s|%s|%s", c.Method, c.UDPFailedReason, c.ExitState)
+	}
+}
 
 // homeWatchInterval is how often the node looks at which relays it is connected to.
 const homeWatchInterval = 500 * time.Millisecond
@@ -23,7 +49,9 @@ func (h *netmapHolder) homesKey() string {
 // home there and the peer has fetched the netmap that names it; waiting for the next tick (15 s) before telling
 // the control plane doubled that wait for a node that has just come up. A beat goes out when the node first has
 // a relay and whenever the set changes (a node with no relay sends nothing extra).
-func beatsOrHomeChanges(ctx context.Context, ticks <-chan time.Time, h *netmapHolder, every time.Duration) <-chan struct{} {
+//
+// extra, when set, names one more thing whose change is a reason to beat (what the app reports about itself).
+func beatsOrHomeChanges(ctx context.Context, ticks <-chan time.Time, h *netmapHolder, every time.Duration, extra func() string) <-chan struct{} {
 	out := make(chan struct{}, 1)
 	send := func() {
 		select {
@@ -35,6 +63,10 @@ func beatsOrHomeChanges(ctx context.Context, ticks <-chan time.Time, h *netmapHo
 		watch := time.NewTicker(every)
 		defer watch.Stop()
 		last := ""
+		lastExtra := ""
+		if extra != nil {
+			lastExtra = extra()
+		}
 		for {
 			select {
 			case <-ctx.Done():
@@ -42,6 +74,12 @@ func beatsOrHomeChanges(ctx context.Context, ticks <-chan time.Time, h *netmapHo
 			case <-ticks:
 				send()
 			case <-watch.C:
+				if extra != nil {
+					if now := extra(); now != lastExtra {
+						lastExtra = now
+						send()
+					}
+				}
 				if now := h.homesKey(); now != last {
 					last = now
 					if now != "" {

@@ -183,6 +183,37 @@ type HeartbeatRequest struct {
 	TransportReportVersion string                `json:"transport_report_version,omitempty"`
 	RelayHomes             []RelayHome           `json:"relay_homes,omitempty"`
 	PeerPaths              []PeerPathObservation `json:"peer_paths,omitempty"`
+
+	// ClientTransport is what an app device says about its own connection: the method it is using now and,
+	// when it has an exit, whether that exit is answering. Only the app reports it. The console shows it to
+	// the device's owner and to administrators and never uses it to decide what a device may do.
+	ClientTransport *ClientTransport `json:"client_transport,omitempty"`
+}
+
+// Values of ClientTransport. The console accepts exactly these.
+const (
+	ClientMethodUDP   = "udp"
+	ClientMethodRelay = "relay"
+
+	// Why the app left UDP (empty while it is on UDP).
+	UDPFailedNoHandshake = "no_handshake" // UDP was tried at connect and no peer answered
+	UDPFailedWentQuiet   = "went_quiet"   // UDP worked, then no peer handshook for a long time
+	UDPFailedNotAllowed  = "not_allowed"  // the policy offers no UDP to this device
+	UDPFailedError       = "error"        // UDP failed some other way
+
+	// The state of the exit the app chose.
+	ExitStateWaiting      = "waiting"       // chosen, not yet in the netmap
+	ExitStateActive       = "active"        // in the netmap, nothing measured yet
+	ExitStateAnswering    = "answering"     // it completed a WireGuard handshake recently
+	ExitStateNotAnswering = "not_answering" // in the netmap and no recent handshake
+)
+
+// ClientTransport is the app's own connection method (heartbeat field client_transport).
+type ClientTransport struct {
+	Method          string `json:"method" jsonschema:"enum=udp,enum=relay"`
+	SinceUnix       int64  `json:"since_unix" jsonschema:"minimum=0"`
+	UDPFailedReason string `json:"udp_failed_reason,omitempty" jsonschema:"enum=no_handshake,enum=went_quiet,enum=not_allowed,enum=error"`
+	ExitState       string `json:"exit_state,omitempty" jsonschema:"enum=waiting,enum=active,enum=answering,enum=not_answering"`
 }
 
 type RelayHome struct {

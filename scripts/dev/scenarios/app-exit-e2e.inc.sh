@@ -62,6 +62,17 @@ wait_lan() {
   return 1
 }
 exit_status() { ctl state 2> /dev/null | field exit_status; }
+# "In the netmap": exit_status says active until the data plane has been asked, then answering or not_answering.
+in_netmap() { case "$(exit_status)" in active | answering | not_answering) return 0 ;; esac; return 1; }
+wait_in_netmap() {
+  i=0
+  while [ "$i" -lt "$1" ]; do
+    in_netmap && return 0
+    sleep 2
+    i=$((i + 2))
+  done
+  return 1
+}
 wait_exit_status() {
   i=0
   while [ "$i" -lt "$2" ]; do
@@ -174,7 +185,16 @@ grep -q '^203.0.113.80' "$WORK/dns.noexit" && pass "with no exit names go to the
 echo "== choose relay-de (by its node id)"
 CANARY_Q0=$($ENGINE logs "$CANARY" 2>&1 | grep -c 'Q inet-echo' || true)
 ctl exit "$XA" > "$WORK/exit.out" 2>&1 && pass "the app chose relay-de" || fail "choosing relay-de failed: $(cat "$WORK/exit.out")"
-wait_exit_status active 90 && pass "the exit is in the netmap and active" || fail "the exit never became active: $(ctl state)"
+wait_in_netmap 90 && pass "the exit is in the netmap (exit_status $(exit_status))" || fail "the exit never became active: $(ctl state)"
+# A live exit completes a WireGuard handshake with the app: answering, not only "in the netmap".
+wait_exit_status answering 90 && pass "the exit answers: it completed a WireGuard handshake (exit_status answering)" || fail "the exit never answered: $(ctl state)"
+ctl status | grep -q '^exit: .*(answering: ' && pass "neronet-appctl status says: $(ctl status | grep '^exit:')" || fail "status: $(ctl status)"
+if console_says exit_state answering 60; then
+  pass "the console API shows the exit as answering: $(console_ct)"
+  [ "$(console_ct_owner | field exit_state)" = answering ] && pass "and the person it belongs to sees the same" || fail "the owner's view: $(console_ct_owner)"
+else
+  fail "the console never showed exit_state answering: $(console_ct)"
+fi
 ctl state > "$WORK/state.json"
 [ "$(field exit_node_id < "$WORK/state.json")" = "$XA" ] && pass "the state names the exit: $(field exit < "$WORK/state.json") ($XA)" || fail "state: $(cat "$WORK/state.json")"
 [ "$(field kill_switch < "$WORK/state.json")" = armed ] && pass "the automatic kill switch armed itself with the exit" || fail "kill switch with an exit: $(cat "$WORK/state.json")"
@@ -216,7 +236,8 @@ LEAK4_0=$(count leak4)
 LEAK6_0=$(count leak6)
 DNSL_0=$(count dnsleak)
 sh_in 'rm -f /tmp/probe.log'
-start_probe 200
+# Long enough to cover the death of the exit and the wait until the app says it does not answer (about 6 minutes).
+start_probe 700
 sleep 4
 ctl exit "$XB" > "$WORK/exit.out" 2>&1 && pass "switched to relay-fr without coming down" || fail "switching to relay-fr failed: $(cat "$WORK/exit.out")"
 wait_src "$EXB_INET" 60 && pass "the internet server now sees relay-fr: $(src_seen)" || fail "after the switch the internet server saw $(src_seen), not $EXB_INET"
@@ -231,13 +252,14 @@ echo "  relay-de stopped"
 as_user sh -c 'echo mark_stopped >> /tmp/probe.log'
 OKS_AT_STOP=$(probe_ok inet)
 # The console keeps a stopped node as a peer (a node leaves the netmap when it is removed or quarantined, not
-# when its heartbeat stops), so exit_status says "in the netmap", not "answering": it stays active. What matters
-# is that nothing leaves while the exit is dead; the probe keeps sending through 45 s, longer than a keepalive.
+# when its heartbeat stops), so the exit stays in the netmap. What says it is dead is the data plane: no WireGuard
+# handshake with it for three minutes. What matters first is that nothing leaves while the exit is dead; the
+# probe keeps sending through 45 s, longer than a keepalive.
 echo "  holding for 45 s with the exit dead, the probe still sending..."
 sleep 45
 XS=$(exit_status)
 case "$XS" in
-  active | waiting) pass "exit_status with the exit stopped: $XS (recorded: it says whether the exit is in the netmap, not whether it answers)" ;;
+  active | waiting | answering | not_answering) pass "exit_status 45 s after the exit stopped: $XS (the last handshake is still recent, or already not)" ;;
   *) fail "exit_status with the exit stopped: '$XS' $(ctl state)" ;;
 esac
 ctl state > "$WORK/state.json"
@@ -246,9 +268,26 @@ ctl state > "$WORK/state.json"
 [ "$(src_seen)" = none ] && pass "the internet server is out of reach with the exit dead (nothing falls back to the open network)" || fail "the internet answered with the exit dead: $(src_seen)"
 OKS_DEAD=$(probe_ok inet)
 [ "$OKS_DEAD" = "$OKS_AT_STOP" ] && pass "not one probe got through between the exit's death and now" || fail "probes reached the internet after the exit died: $OKS_AT_STOP -> $OKS_DEAD"
+# The exit does not answer: after three minutes without a handshake the app says so, and so does the console.
+# The last handshake was at most two minutes before the stop (WireGuard rekeys every two), so five minutes are
+# more than enough; the probe goes on sending through all of it.
+if wait_exit_status not_answering 300; then
+  pass "the exit is dead and the app says it does not answer (exit_status not_answering)"
+else
+  fail "exit_status never became not_answering with the exit stopped: $(ctl state)"
+fi
+ctl status | grep -q '^exit: .*(not answering: ' && pass "neronet-appctl status says: $(ctl status | grep '^exit:')" || fail "status: $(ctl status)"
+if console_says exit_state not_answering 60; then
+  pass "the console API shows the exit as not_answering: $(console_ct)"
+  [ "$(console_ct_owner | field exit_state)" = not_answering ] && pass "and the person it belongs to sees the same" || fail "the owner's view: $(console_ct_owner)"
+else
+  fail "the console never showed exit_state not_answering: $(console_ct)"
+fi
+[ "$(src_seen)" = none ] && pass "and still nothing falls back to the open network (the internet server is out of reach)" || fail "the internet answered with the exit dead: $(src_seen)"
 # The second exit takes over, without the person restarting anything.
 ctl exit "$XB" > /dev/null 2>&1
-wait_exit_status active 90 && pass "choosing the other exit while one is dead works: active again" || fail "exit_status after moving to relay-fr: $(ctl state)"
+wait_exit_status answering 120 && pass "choosing the other exit while one is dead works: it answers (relay-fr)" || fail "exit_status after moving to relay-fr: $(ctl state)"
+console_says exit_state answering 60 && pass "and the console API follows: exit_state answering" || fail "the console API after the move: $(console_ct)"
 wait_src "$EXB_INET" 60 && pass "traffic leaves through relay-fr again: $(src_seen)" || fail "after moving to relay-fr the internet server saw $(src_seen)"
 as_user sh -c 'echo mark_rescued >> /tmp/probe.log'
 sh_in 'killall -q probe.sh' || true

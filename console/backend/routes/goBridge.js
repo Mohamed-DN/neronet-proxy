@@ -27,6 +27,7 @@ const { getPgPool } = require('../db/index');
 const { allocateNextVip, normalisePublicKeyHex } = require('../utils/crypto');
 const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
+const ClientTransport = require('../services/ClientTransport');
 const AclEngine = require('../services/AclEngine');
 const RouteEngine = require('../services/RouteEngine');
 const RevocationEngine = require('../services/RevocationEngine');
@@ -565,6 +566,13 @@ router.post('/heartbeat', normalizeRegisterBody, validateRequest('HeartbeatReque
     if (auth.node && auth.node.id === nodeId) {
       await ProfileHandshake.record(nodeId, req.body.peer_paths);
       await ProfileHandshake.recordRtt(nodeId, req.body.peer_paths);
+    }
+
+    // An app device's own word about its connection method and its exit. Only the node's own
+    // credential speaks for it, it is shown to the owner and administrators, and nothing decides
+    // anything from it (services/ClientTransport.js).
+    if (auth.node && auth.node.id === nodeId && req.body.client_transport) {
+      await ClientTransport.record(nodeId, req.body.client_transport);
     }
 
     // A node heard from again after silence has changed state for anyone watching: the

@@ -9,7 +9,7 @@ import { GlossaryHint } from '../../GlossaryHint';
 import { formatRelativeTime } from '../../../i18n/format';
 import { STATE_STATION, type LinkState, type NodeKind, type NodeState } from '../topologyGraph';
 import { KindSample, LinkSample } from './glyphs';
-import { LocationValue, ResponseValue } from '../liveValues';
+import { ConnectionMethodValue, ExitStateValue, LocationValue, ResponseValue } from '../liveValues';
 
 export interface PeerRow {
   node: TopologyNode;
@@ -110,6 +110,16 @@ export function DeviceDetails(props: DeviceDetailsProps) {
           {node.latency_ms !== null && node.latency_ms !== undefined ? `${node.latency_ms} ms` : t('state.notMeasured')}
         </Row>
         <Row term={t('inspector.path')}>{path}</Row>
+        {node.client_transport && (
+          <Row term={t('live.connectionTerm')}>
+            <ConnectionMethodValue transport={node.client_transport} now={props.now} />
+          </Row>
+        )}
+        {node.client_transport?.exit_state && (
+          <Row term={t('live.exitTerm')}>
+            <ExitStateValue state={node.client_transport.exit_state} />
+          </Row>
+        )}
         <Row term={t('nodeDrawer.country')}>
           <LocationValue countryCode={node.country} />
         </Row>

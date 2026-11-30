@@ -47,6 +47,8 @@ export interface MeshNode {
   rtt_ms?: number | null;
   rtt_measured_at?: string | null;
   rtt_method?: 'icmp' | null;
+  /** An app device's own connection method and exit state; see ClientTransport. */
+  client_transport?: ClientTransport | null;
   jitter_ms?: number | null;
   tx_bytes?: string | null;
   rx_bytes?: string | null;
@@ -71,6 +73,19 @@ export interface MeshNode {
   handshake_status?: 'connected' | 'not_connected' | 'not_measured' | null;
   last_seen_at?: string | null;
   [key: string]: unknown;
+}
+
+/**
+ * What an app device says about its own connection, as the node reported it (ADR 0040 addendum). The device's
+ * own word with the time it said it; null when nothing was reported lately, and always null for readers who are
+ * not the device's owner or an administrator.
+ */
+export interface ClientTransport {
+  method: 'udp' | 'relay';
+  since: string | null;
+  udp_failed_reason: 'no_handshake' | 'went_quiet' | 'not_allowed' | 'error' | null;
+  exit_state: 'waiting' | 'active' | 'answering' | 'not_answering' | null;
+  reported_at: string;
 }
 
 export interface TrafficCoverage {
@@ -431,6 +446,7 @@ export interface TopologyNode {
   latency_ms: number | null;
   rtt_ms?: number | null;
   rtt_measured_at?: string | null;
+  client_transport?: ClientTransport | null;
   compartment_id: string | null;
   compartment_name: string;
   is_ghost_vault: boolean;

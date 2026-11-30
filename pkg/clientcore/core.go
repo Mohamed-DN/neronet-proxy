@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"github.com/sovereign/proxy/v4/pkg/keystore"
 )
@@ -62,6 +63,9 @@ type UpRequest struct {
 	// Unverified brings the tunnel up on this method without waiting for a peer to answer over it. The core
 	// asks for it only after every method in the order was tried and nobody answered on any of them.
 	Unverified bool
+	// UDPFailed is why UDP was left, when the core tries a later method after UDP failed (a control.UDPFailed*
+	// value); empty otherwise. The tunnel reports it to the console with the method.
+	UDPFailed string
 }
 
 // Tunnel starts and stops the data plane. Up must return once ctx ends.
@@ -107,6 +111,20 @@ type TransportReporter interface {
 	Unverified() bool
 }
 
+// UDPReasonReporter is what a Tunnel offers to say why it left UDP (empty on UDP).
+type UDPReasonReporter interface{ UDPFailedReason() string }
+
+// udpFailReason is the control.UDPFailed* value for the error that ended an attempt over UDP.
+func udpFailReason(err error) string {
+	switch {
+	case errors.Is(err, ErrNoHandshake):
+		return control.UDPFailedNoHandshake
+	case errors.Is(err, ErrNotAllowed):
+		return control.UDPFailedNotAllowed
+	}
+	return control.UDPFailedError
+}
+
 // MethodRememberer is what a Tunnel offers to say which method last worked on the network it is on now.
 type MethodRememberer interface{ RememberedMethod() (Method, bool) }
 
@@ -117,6 +135,10 @@ func (c *Core) applyTransport(s *State) {
 		return
 	}
 	s.Transport, s.TransportUnverified = r.Transport(), r.Unverified()
+	s.UDPFailedReason = ""
+	if u, ok := c.cfg.Tunnel.(UDPReasonReporter); ok {
+		s.UDPFailedReason = u.UDPFailedReason()
+	}
 	if m := r.Method(); m != "" && s.Phase == PhaseConnected {
 		s.Method = m
 	}
@@ -540,8 +562,13 @@ func (c *Core) Connect(ctx context.Context) error {
 			order = order.PreferFirst(m)
 		}
 	}
+	udpReason := ""
 	up := func(actx context.Context, m Method, unverified bool) error {
-		return c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, ExitNodeID: st.ExitNodeID, AllowLAN: st.AllowLAN, Key: key, NodeID: st.NodeID, Unverified: unverified})
+		err := c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, ExitNodeID: st.ExitNodeID, AllowLAN: st.AllowLAN, Key: key, NodeID: st.NodeID, Unverified: unverified, UDPFailed: udpReason})
+		if m == MethodWireGuard && err != nil && udpReason == "" {
+			udpReason = udpFailReason(err)
+		}
+		return err
 	}
 	res, err := Walk(ctx, order, c.cfg.Tunnel.Available, func(actx context.Context, m Method) error { return up(actx, m, false) }, c.cfg.PerAttempt)
 	note := ""

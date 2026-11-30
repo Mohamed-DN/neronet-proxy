@@ -44,7 +44,14 @@ import { ResponsiveDetail } from '../../ui/ResponsiveDetail';
 import { StationRow, StationRowList } from '../../ui/StationRow';
 import { Table, type TableColumn } from '../../ui/Table';
 import { useLayoutSize } from '../../ui/useLayoutSize';
-import { LocationValue, ResponseValue, countryOptions, useNow } from './liveValues';
+import {
+  ConnectionMethodValue,
+  ExitStateValue,
+  LocationValue,
+  ResponseValue,
+  countryOptions,
+  useNow
+} from './liveValues';
 
 export type FilterKey = 'ALL' | 'ACTIVE' | 'QUARANTINED' | 'UNVERIFIED' | 'HIGH_RISK';
 
@@ -757,6 +764,34 @@ export default function NodesRoute() {
               )}
             </div>
           </Card>
+
+          {selectedNode.client_transport && (
+            <Card className="p-4" data-testid="app-connection">
+              <CardHeader as="h2" title={t('detail.appConnection.title')} />
+              <div className="flex flex-col gap-3 mt-3 text-sm">
+                <div>
+                  <span className="text-muted block text-xs">{t('detail.appConnection.method')}</span>
+                  <span className="font-medium">
+                    <ConnectionMethodValue transport={selectedNode.client_transport} now={now} />
+                  </span>
+                </div>
+                {selectedNode.client_transport.exit_state && (
+                  <div>
+                    <span className="text-muted block text-xs">{t('detail.appConnection.exit')}</span>
+                    <span className="font-medium">
+                      <ExitStateValue state={selectedNode.client_transport.exit_state} />
+                    </span>
+                  </div>
+                )}
+                <p className="text-muted">
+                  {t('detail.appConnection.note', {
+                    when:
+                      formatRelativeTime(i18n.language, selectedNode.client_transport.reported_at, new Date(now)) ?? '—'
+                  })}
+                </p>
+              </div>
+            </Card>
+          )}
 
           <Card className="p-4">
             <CardHeader as="h2" title={t('detail.connectionTest')} />

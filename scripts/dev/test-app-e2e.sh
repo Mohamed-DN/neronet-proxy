@@ -143,6 +143,21 @@ field() { grep -o "\"$1\":\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
 
 phase() { ctl state 2> /dev/null | field phase; }
 
+# What the console API says of the app's own node (client_transport): as an administrator, and as the person
+# the device belongs to. `console_says KEY VALUE SECONDS` waits until the administrator's view has it; the
+# heartbeat that carries it goes out within a second of a change and at the latest every 15 s.
+console_ct() { driver transport-of "$NODE" 2> /dev/null; }
+console_ct_owner() { driver transport-of-owner "$NODE" 2> /dev/null; }
+console_says() {
+  i=0
+  while [ "$i" -lt "$3" ]; do
+    [ "$(console_ct | field "$1")" = "$2" ] && return 0
+    sleep 2
+    i=$((i + 2))
+  done
+  return 1
+}
+
 wait_phase() {
   want=$1
   limit=${2:-90}

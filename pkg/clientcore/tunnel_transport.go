@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/meshnode"
 	"github.com/sovereign/proxy/v4/pkg/transport"
 )
@@ -142,6 +143,12 @@ func (t *MeshTunnel) RememberedMethod() (Method, bool) { return t.mem.Recall() }
 func (t *MeshTunnel) setMethod(m Method, unverified bool) {
 	t.sm.Lock()
 	changed := t.method != m || t.unverified != unverified
+	if t.method != m {
+		t.since = time.Now()
+	}
+	if m != MethodWireGuardWSS {
+		t.udpReason = ""
+	}
 	t.method, t.unverified = m, unverified
 	t.sm.Unlock()
 	if changed {
@@ -209,6 +216,7 @@ func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method, unp
 	backoff := t.cfg.retryInitial()
 	next := time.Now().Add(backoff)
 	lastGood := time.Now()
+	var lastExit time.Time
 	tick := time.NewTicker(t.poll)
 	defer tick.Stop()
 	for {
@@ -218,6 +226,10 @@ func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method, unp
 		case <-tick.C:
 		}
 		now := time.Now()
+		if now.Sub(lastExit) >= time.Second {
+			lastExit = now
+			t.refreshExit(pn.Paths(), now)
+		}
 		if unproven && handshaken(pn.Paths(), connected) {
 			// A peer answered at last (a device that has just joined is unknown to its peers for a heartbeat).
 			unproven = false
@@ -287,6 +299,9 @@ func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method, unp
 				return
 			}
 			if moved {
+				t.sm.Lock()
+				t.udpReason = control.UDPFailedWentQuiet
+				t.sm.Unlock()
 				cur = MethodWireGuardWSS
 				backoff = t.cfg.retryInitial()
 				next = time.Now().Add(backoff)

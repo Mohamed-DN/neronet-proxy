@@ -13,6 +13,7 @@ const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibi
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
 const NativeMetrics = require('../services/NativeMetrics');
 const ProfileHandshake = require('../services/ProfileHandshake');
+const ClientTransport = require('../services/ClientTransport');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 
 // The compartment a node counts as being in, the same expression AclEngine compiles
@@ -279,19 +280,19 @@ async function topologyHandler(req, res, next) {
 
     if (isSuperAdmin && !req.query.org_id) {
       const qRes = await pool.query(
-        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE 1=1 ${hiddenClause} ORDER BY n.created_at ASC`
+        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE 1=1 ${hiddenClause} ORDER BY n.created_at ASC`
       );
       visibleNodes = qRes.rows;
     } else if (isOrgPrivileged || isSuperAdmin) {
       const orgId = isSuperAdmin ? req.query.org_id : req.user.organization_id || 'org-default';
       const qRes = await pool.query(
-        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.organization_id = $1 ${hiddenClause} ORDER BY n.created_at ASC`,
+        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.organization_id = $1 ${hiddenClause} ORDER BY n.created_at ASC`,
         [orgId]
       );
       visibleNodes = qRes.rows;
     } else {
       const qRes = await pool.query(
-        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.user_id = $1 ${hiddenClause} ORDER BY n.created_at ASC`,
+        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.user_id = $1 ${hiddenClause} ORDER BY n.created_at ASC`,
         [req.user.id]
       );
       visibleNodes = qRes.rows;
@@ -324,7 +325,9 @@ async function topologyHandler(req, res, next) {
       // A profile device never heartbeats: it was last seen at its last handshake with
       // the gateway, as the gateway reported it (services/ProfileHandshake.js).
       last_seen_at: lastSeenAt(n),
-      handshake_status: n.device_kind === 'profile' ? ProfileHandshake.status(n.last_handshake_at) : null
+      handshake_status: n.device_kind === 'profile' ? ProfileHandshake.status(n.last_handshake_at) : null,
+      // The device's own word about its connection method and its exit: its owner and administrators only.
+      client_transport: ClientTransport.canSee(req.user, n) ? ClientTransport.view(n) : null
     }));
 
     // Links are the paths the policy permits, compiled by the same engine that

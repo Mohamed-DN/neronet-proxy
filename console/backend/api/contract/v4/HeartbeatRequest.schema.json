@@ -1,6 +1,45 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "ClientTransport": {
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "udp",
+            "relay"
+          ]
+        },
+        "since_unix": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "udp_failed_reason": {
+          "type": "string",
+          "enum": [
+            "no_handshake",
+            "went_quiet",
+            "not_allowed",
+            "error"
+          ]
+        },
+        "exit_state": {
+          "type": "string",
+          "enum": [
+            "waiting",
+            "active",
+            "answering",
+            "not_answering"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "method",
+        "since_unix"
+      ]
+    },
     "EndpointDesc": {
       "oneOf": [
         {
@@ -272,6 +311,9 @@
         "$ref": "#/$defs/PeerPathObservation"
       },
       "type": "array"
+    },
+    "client_transport": {
+      "$ref": "#/$defs/ClientTransport"
     }
   },
   "additionalProperties": false,

@@ -178,6 +178,13 @@ if (cmd === 'prepare') {
   const admin = await adminToken();
   const r = await api('GET', `/nodes/${arg}`, admin);
   console.log(r.status === 200 ? JSON.stringify({ id: r.json?.node?.id || r.json?.id }) : 'gone');
+} else if (cmd === 'transport-of' || cmd === 'transport-of-owner') {
+  // The device's own word about its connection, as the console API gives it: to an administrator, and to the
+  // person the device belongs to. Prints the JSON object, or null when the console gives none.
+  const token = cmd === 'transport-of' ? await adminToken() : await personToken(load());
+  const r = await api('GET', `/nodes/${arg}`, token);
+  if (r.status !== 200) die(`reading ${arg} failed: ${r.status}`);
+  console.log(JSON.stringify(r.json?.node?.client_transport ?? null));
 } else {
-  die('usage: app-e2e.mjs prepare|approve CODE|suspend|revoke|selfservice [off]|relay "NAME URL"|transports JSON|status|peers EXCLUDE_ID|node ID');
+  die('usage: app-e2e.mjs prepare|approve CODE|suspend|revoke|selfservice [off]|relay "NAME URL"|transports JSON|status|peers EXCLUDE_ID|node ID|transport-of ID|transport-of-owner ID');
 }

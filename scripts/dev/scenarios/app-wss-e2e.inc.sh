@@ -141,6 +141,15 @@ ctl state > "$WORK/state.json"
 [ "$(field transport < "$WORK/state.json")" = udp ] && pass "the state says the packets travel over udp (method $(field method < "$WORK/state.json"))" || fail "transport with UDP open: $(cat "$WORK/state.json")"
 ctl status > "$WORK/status.txt" 2>&1
 grep -q '^transport:  udp' "$WORK/status.txt" && pass "neronet-appctl status says: $(grep '^transport' "$WORK/status.txt")" || fail "status: $(cat "$WORK/status.txt")"
+# What the console API shows of this device while UDP is open: direct, no reason, to the administrator and to
+# the person it belongs to.
+if console_says method udp 60; then
+  pass "the console API shows the app's own method: $(console_ct)"
+  [ "$(console_ct_owner | field method)" = udp ] && pass "and the person it belongs to sees the same: $(console_ct_owner)" || fail "the owner's view: $(console_ct_owner)"
+  [ -z "$(console_ct | field udp_failed_reason)" ] && pass "with no reason for leaving UDP, because it was not left" || fail "a reason on UDP: $(console_ct)"
+else
+  fail "the console never showed method udp for $NODE: $(console_ct)"
+fi
 UDP0=$(by udpwatch udp_out)
 REL0=$(by udpwatch relay_out)
 GOT=$(big_echo "$PEER")
@@ -205,6 +214,15 @@ ctl state > "$WORK/state.json"
 [ "$(field transport < "$WORK/state.json")" = wss ] && [ "$(field method < "$WORK/state.json")" = wireguard-wss ] && pass "connected over wss in ${T_WALK}s (method $(field method < "$WORK/state.json"), UDP tried first and given up)" || fail "state after the walk: $(cat "$WORK/state.json")"
 grep -q '"failed":{"wireguard":"no peer answered' "$WORK/state.json" && pass "the state says why UDP was left: $(sed -n 's/.*"failed":{"wireguard":"\([^"]*\)".*/\1/p' "$WORK/state.json")" || fail "the failed UDP attempt is not in the state: $(cat "$WORK/state.json")"
 ctl status | grep -q '^transport:  wss' && pass "neronet-appctl status says: $(ctl status | grep '^transport')" || fail "status: $(ctl status)"
+ctl status | grep -q 'UDP was left: no device answered' && pass "and why UDP was left: $(ctl status | grep '^transport' | sed 's/.*UDP was left/UDP was left/')" || fail "status has no reason for leaving UDP: $(ctl status)"
+# The same, as the console API gives it: relay, and why UDP was left.
+if console_says method relay 60; then
+  pass "the console API shows the app's own method with UDP blocked: $(console_ct)"
+  [ "$(console_ct | field udp_failed_reason)" = no_handshake ] && pass "with the reason UDP was left (no_handshake)" || fail "reason: $(console_ct)"
+  [ "$(console_ct_owner | field method)" = relay ] && pass "and the person it belongs to sees relay too" || fail "the owner's view: $(console_ct_owner)"
+else
+  fail "the console never showed method relay for $NODE with UDP blocked: $(console_ct)"
+fi
 [ "$(($(dropped_out) - D0))" -gt 0 ] && pass "the UDP attempt was real: the block dropped $(($(dropped_out) - D0)) packets during the walk" || fail "the block dropped nothing during the walk"
 i=0
 while [ "$i" -lt 90 ] && ! reach "$PEER" wss; do
@@ -286,6 +304,13 @@ else
 fi
 ctl state > "$WORK/state.json"
 [ "$(field method < "$WORK/state.json")" = wireguard ] && [ "$(field kill_switch < "$WORK/state.json")" = armed ] && pass "the state says method wireguard and the kill switch is still armed" || fail "state after the return: $(cat "$WORK/state.json")"
+# And the console follows the return: udp again, with no reason left over from the relay.
+if console_says method udp 60; then
+  pass "after the return the console API shows udp again: $(console_ct)"
+  [ -z "$(console_ct | field udp_failed_reason)" ] && pass "and no reason is left over from the time on the relay" || fail "stale reason: $(console_ct)"
+else
+  fail "the console still shows $(console_ct | field method) after the return to UDP: $(console_ct)"
+fi
 i=0
 while [ "$i" -lt 60 ] && ! reach "$PEER" back; do
   sleep 3

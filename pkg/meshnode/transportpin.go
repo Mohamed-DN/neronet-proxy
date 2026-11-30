@@ -69,6 +69,8 @@ func (p *transportPin) filterPeers(peers []dataplane.Peer) []dataplane.Peer {
 // PathObservation is what the data plane knows about one peer: when it last completed a WireGuard handshake and
 // over which transport the last authenticated packet came ("udp", "derp", or "" when none has).
 type PathObservation struct {
+	// PublicKey is the peer's WireGuard public key as the data plane holds it (hex).
+	PublicKey     string
 	LastHandshake time.Time
 	// ObservedAt is when authenticated traffic was last seen on the current endpoint; zero when none has been.
 	ObservedAt time.Time
@@ -117,7 +119,7 @@ func (h *Handle) Paths() []PathObservation {
 	}
 	var out []PathObservation
 	for _, s := range m.dev.SampleAuthenticatedPaths() {
-		o := PathObservation{LastHandshake: s.LastHandshake, ObservedAt: s.ObservedAt}
+		o := PathObservation{PublicKey: s.PublicKey, LastHandshake: s.LastHandshake, ObservedAt: s.ObservedAt}
 		if !s.ObservedAt.IsZero() {
 			o.Transport = transport.Scheme(s.Endpoint)
 		}

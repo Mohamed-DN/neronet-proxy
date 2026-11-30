@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +46,7 @@ type MeshConfig struct {
 	RetryMax     time.Duration // the tries double up to this (5 min)
 	RetryWindow  time.Duration // how long one try, or one move to the relay, is given (30 s)
 	UDPStale     time.Duration // on UDP, no handshake for this long moves to the relay (3 min)
+	ExitStale    time.Duration // an exit with no handshake for this long is not answering (3 min)
 
 	// Network names the network the machine is on, for the memory of what worked there. Nil asks the host
 	// (default gateway and Wi-Fi name); "" means unknown and nothing is remembered.
@@ -80,6 +82,9 @@ type MeshTunnel struct {
 	xm        sync.Mutex
 	exitNode  string // the exit this tunnel was asked for; empty: none
 	exitSeen  bool   // the netmap in force has it as a peer that routes everything
+	exitKey   string // its WireGuard public key (hex), from the netmap
+	exitSince time.Time
+	exitLive  string // ExitAnswering or ExitNotAnswering once measured, "" before
 	onChanged func()
 
 	// mem remembers, per network, the method that worked (netmemory.go).
@@ -88,6 +93,8 @@ type MeshTunnel struct {
 	// sm guards the method in force and the supervisor of the path (tunnel_transport.go).
 	sm         sync.Mutex
 	method     Method
+	since      time.Time // when the method in force began
+	udpReason  string    // why UDP was left, while on the relay
 	unverified bool
 	cancelSup  context.CancelFunc
 
@@ -147,18 +154,28 @@ func (t *MeshTunnel) ClearStale() {
 
 // Exit status: whether the exit the person chose is in the netmap that is in force. With an exit chosen
 // and none in the netmap the routes stay, so nothing leaves the open way; the state says it is waiting.
+//
+// Active only says "in the netmap". Once the data plane can be asked, the state says what is true: the exit has
+// completed a WireGuard handshake recently (answering) or has not (not answering).
 const (
-	ExitActive  = "active"
-	ExitWaiting = "waiting"
+	ExitActive       = control.ExitStateActive
+	ExitWaiting      = control.ExitStateWaiting
+	ExitAnswering    = control.ExitStateAnswering
+	ExitNotAnswering = control.ExitStateNotAnswering
+
+	defaultExitStale = 3 * time.Minute  // WireGuard rekeys every 2 minutes while traffic flows
+	exitGrace        = 30 * time.Second // after the exit appears in the netmap, no handshake yet is not a failure
 )
 
-// ExitStatus is "" with no exit chosen, otherwise ExitActive or ExitWaiting.
+// ExitStatus is "" with no exit chosen, otherwise ExitWaiting, ExitActive, ExitAnswering or ExitNotAnswering.
 func (t *MeshTunnel) ExitStatus() string {
 	t.xm.Lock()
 	defer t.xm.Unlock()
 	switch {
 	case t.exitNode == "":
 		return ""
+	case t.exitSeen && t.exitLive != "":
+		return t.exitLive
 	case t.exitSeen:
 		return ExitActive
 	}
@@ -175,6 +192,12 @@ func (t *MeshTunnel) OnChange(f func()) {
 func (t *MeshTunnel) setExitNode(id string, seen bool) {
 	t.xm.Lock()
 	changed := t.exitNode != id || t.exitSeen != seen
+	if t.exitNode != id || !seen {
+		t.exitLive, t.exitKey = "", ""
+	}
+	if seen && (!t.exitSeen || t.exitNode != id) {
+		t.exitSince = time.Now()
+	}
 	t.exitNode, t.exitSeen = id, seen
 	f := t.onChanged
 	t.xm.Unlock()
@@ -192,6 +215,7 @@ func (t *MeshTunnel) observe(peers []control.NetmapPeer) {
 		return
 	}
 	seen := false
+	key := ""
 	for _, p := range peers {
 		if p.NodeID != id {
 			continue
@@ -199,10 +223,79 @@ func (t *MeshTunnel) observe(peers []control.NetmapPeer) {
 		for _, ip := range p.AllowedIPs {
 			if ip == "0.0.0.0/0" {
 				seen = true
+				key = p.PublicKeyHex
 			}
 		}
 	}
 	t.setExitNode(id, seen)
+	t.xm.Lock()
+	if seen {
+		t.exitKey = key
+	}
+	t.xm.Unlock()
+}
+
+// refreshExit decides from what the data plane holds whether the exit is answering: it has completed a WireGuard
+// handshake within ExitStale. An exit that appeared in the netmap a moment ago and has not handshaken yet is not
+// blamed (exitGrace). It tells the interface when the answer changes.
+func (t *MeshTunnel) refreshExit(paths []meshnode.PathObservation, now time.Time) {
+	stale := orDuration(t.cfg.ExitStale, defaultExitStale)
+	t.xm.Lock()
+	if t.exitNode == "" || !t.exitSeen || t.exitKey == "" {
+		t.xm.Unlock()
+		return
+	}
+	var hs time.Time
+	for _, o := range paths {
+		if strings.EqualFold(o.PublicKey, t.exitKey) && o.LastHandshake.After(hs) {
+			hs = o.LastHandshake
+		}
+	}
+	live := ""
+	switch {
+	case !hs.IsZero() && now.Sub(hs) <= stale:
+		live = ExitAnswering
+	case hs.IsZero() && now.Sub(t.exitSince) < exitGrace:
+		live = ""
+	default:
+		live = ExitNotAnswering
+	}
+	changed := live != t.exitLive
+	t.exitLive = live
+	f := t.onChanged
+	t.xm.Unlock()
+	if changed && f != nil {
+		f()
+	}
+}
+
+// ClientReport is what the app tells the console about its own connection with every heartbeat: the method in
+// force, since when, why UDP was left, and the state of the exit. Nil while no method is in force.
+func (t *MeshTunnel) ClientReport() *control.ClientTransport {
+	t.sm.Lock()
+	m, since, reason := t.method, t.since, t.udpReason
+	t.sm.Unlock()
+	c := &control.ClientTransport{SinceUnix: since.Unix(), ExitState: t.ExitStatus()}
+	switch m {
+	case MethodWireGuard:
+		c.Method = control.ClientMethodUDP
+	case MethodWireGuardWSS:
+		c.Method = control.ClientMethodRelay
+		c.UDPFailedReason = reason
+	default:
+		return nil
+	}
+	return c
+}
+
+// UDPFailedReason is why the app left UDP (a control.UDPFailed* value), empty while it is on UDP.
+func (t *MeshTunnel) UDPFailedReason() string {
+	t.sm.Lock()
+	defer t.sm.Unlock()
+	if t.method != MethodWireGuardWSS {
+		return ""
+	}
+	return t.udpReason
 }
 
 // SetExit changes the exit of a connected tunnel without taking it down: nothing is removed between one
@@ -354,6 +447,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		IdentityPath:        filepath.Join(t.cfg.StateDir, "node-state"),
 		DataplaneMode:       mode,
 		Transport:           pin,
+		ClientReport:        t.ClientReport,
 		Keypair:             req.Key,
 		MeshDNS:             true,
 		RequireRegistration: true,
@@ -417,6 +511,12 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		}
 	}
 	t.h = h
+	t.sm.Lock()
+	t.udpReason = ""
+	if req.Method == MethodWireGuardWSS {
+		t.udpReason = req.UDPFailed
+	}
+	t.sm.Unlock()
 	t.setMethod(req.Method, canProve && !proven)
 	// UDP that worked is remembered at once. The relay is remembered only once a return to UDP has failed
 	// (tunnel_transport.go): a device that has just joined is unknown to its peers for up to one heartbeat, so

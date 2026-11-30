@@ -135,6 +135,12 @@
       "gatewayUnreachable": "The gateway that serves this device did not answer. Try again shortly.",
       "unsupported": "This device cannot be tested from here: only devices that use the WireGuard app are pinged from their gateway.",
       "rateLimited": "Wait a moment before testing again."
+    },
+    "appConnection": {
+      "title": "App connection",
+      "method": "How it connects",
+      "exit": "Exit",
+      "note": "Reported by the app itself, {{when}}. The console did not measure it."
     }
   },
   "gateway": {

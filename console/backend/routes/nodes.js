@@ -16,6 +16,7 @@ const { resolveUserOrg } = require('../middleware/rbac');
 const EnrollmentService = require('../services/EnrollmentService');
 const NativeTelemetry = require('../services/NativeTelemetry');
 const ProfileHandshake = require('../services/ProfileHandshake');
+const ClientTransport = require('../services/ClientTransport');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
@@ -54,7 +55,7 @@ function parseJsonField(val, defaultVal = {}) {
   }
 }
 
-async function formatNode(row, telemetry) {
+async function formatNode(row, telemetry, viewer) {
   if (!row) return null;
   const observation = telemetry ||
     (await NativeTelemetry.readForNodes([row])).nodes[0] || {
@@ -128,6 +129,9 @@ async function formatNode(row, telemetry) {
     rtt_ms: row.rtt_ms === null || row.rtt_ms === undefined ? null : Number(row.rtt_ms),
     rtt_measured_at: row.rtt_measured_at ? new Date(row.rtt_measured_at).toISOString() : null,
     rtt_method: row.rtt_method || null,
+    // The device's own word about its connection (app devices): the method, why UDP was left and whether
+    // its exit answers. Only its owner and administrators see it; null for everyone else, and when stale.
+    client_transport: ClientTransport.canSee(viewer, row) ? ClientTransport.view(row) : null,
     jitter_ms: null,
     tx_bytes: fresh && observation.traffic_available ? observation.tx_bytes : null,
     rx_bytes: fresh && observation.traffic_available ? observation.rx_bytes : null,
@@ -228,7 +232,7 @@ router.get('/', async (req, res, next) => {
     const total = countRes.rows[0].n;
     const snapshots = await NativeTelemetry.readForNodes(result.rows);
     const byId = new Map(snapshots.nodes.map((node) => [node.node_id, node]));
-    const nodes = await Promise.all(result.rows.map((row) => formatNode(row, byId.get(row.id))));
+    const nodes = await Promise.all(result.rows.map((row) => formatNode(row, byId.get(row.id), req.user)));
     return res.status(200).json({ nodes, ...pageEnvelope({ items: nodes, total, limit, offset }) });
   } catch (err) {
     next(err);
@@ -369,7 +373,7 @@ router.post('/', async (req, res, next) => {
       );
 
       const createdRes = await client.query('SELECT * FROM nodes WHERE id = $1', [nodeId]);
-      const createdNode = await formatNode(createdRes.rows[0]);
+      const createdNode = await formatNode(createdRes.rows[0], undefined, req.user);
 
       // An added node has to appear in peer maps immediately.
       await bumpNetmap(client);
@@ -412,7 +416,7 @@ router.get('/:id', async (req, res, next) => {
     const node = resNode.rows[0] || null;
 
     if (!node) return res.status(404).json({ error: 'Node not found' });
-    return res.status(200).json({ node: await formatNode(node) });
+    return res.status(200).json({ node: await formatNode(node, undefined, req.user) });
   } catch (err) {
     next(err);
   }
@@ -465,7 +469,7 @@ router.put('/:id/location', async (req, res, next) => {
     });
     NodeLive.notifyNodeUpdated(existing.id, { immediate: true });
     const fresh = (await pool.query('SELECT * FROM nodes WHERE id = $1', [existing.id])).rows[0];
-    return res.status(200).json({ node: await formatNode(fresh) });
+    return res.status(200).json({ node: await formatNode(fresh, undefined, req.user) });
   } catch (err) {
     next(err);
   }
@@ -578,7 +582,7 @@ router.put('/:id', async (req, res, next) => {
     }
 
     const resUp = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const updatedNode = await formatNode(resUp.rows[0]);
+    const updatedNode = await formatNode(resUp.rows[0], undefined, req.user);
 
     if (req.body.status !== undefined || req.body.is_healthy !== undefined) {
       await bumpNetmap();
@@ -923,7 +927,7 @@ router.post('/:id/action', async (req, res, next) => {
         metadata: { onion_routing_enabled: newVal, onion_hops: hops }
       });
 
-      const formatted = await formatNode(updatedRow);
+      const formatted = await formatNode(updatedRow, undefined, req.user);
       await broadcastNodeEvent('NODE_ACTION_ONION', formatted, req.user);
 
       return res.status(200).json({
@@ -1061,7 +1065,7 @@ router.post('/:id/action', async (req, res, next) => {
       });
 
       const updatedRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [node.id]);
-      const formatted = await formatNode(updatedRes.rows[0]);
+      const formatted = await formatNode(updatedRes.rows[0], undefined, req.user);
 
       await broadcastNodeEvent('NODE_ACTION_TRANSPORT', formatted, req.user);
 
@@ -1098,7 +1102,7 @@ router.post('/:id/action', async (req, res, next) => {
       });
 
       const updatedRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [node.id]);
-      const formatted = await formatNode(updatedRes.rows[0]);
+      const formatted = await formatNode(updatedRes.rows[0], undefined, req.user);
 
       await broadcastNodeEvent('NODE_ACTION_DAITA', formatted, req.user);
 
@@ -1144,7 +1148,7 @@ router.post('/:id/action', async (req, res, next) => {
       });
 
       const updatedRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [node.id]);
-      const formatted = await formatNode(updatedRes.rows[0]);
+      const formatted = await formatNode(updatedRes.rows[0], undefined, req.user);
 
       await broadcastNodeEvent('NODE_ACTION_DNS_NAME', formatted, req.user);
 

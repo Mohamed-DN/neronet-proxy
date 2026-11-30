@@ -135,6 +135,12 @@
       "gatewayUnreachable": "Il gateway che serve questo dispositivo non ha risposto. Riprova tra poco.",
       "unsupported": "Questo dispositivo non si può provare da qui: solo i dispositivi che usano l’app WireGuard vengono contattati dal loro gateway.",
       "rateLimited": "Attendi un momento prima di riprovare."
+    },
+    "appConnection": {
+      "title": "Connessione dell’app",
+      "method": "Come si collega",
+      "exit": "Uscita",
+      "note": "Riportato dall’app stessa, {{when}}. La console non lo ha misurato."
     }
   },
   "gateway": {

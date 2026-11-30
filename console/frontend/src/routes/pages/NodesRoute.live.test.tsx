@@ -258,4 +258,110 @@ describe('device page: location, response time and the connection test', () => {
       'Il gateway che serve questo dispositivo non ha risposto'
     );
   });
+
+  it('shows how an app device connects and whether its exit answers, as the device said it', async () => {
+    const reportedAt = new Date(Date.now() - 20_000).toISOString();
+    mount(
+      'admin',
+      plane({
+        node: phone({
+          client_transport: {
+            method: 'relay',
+            since: new Date(Date.now() - 5 * 60_000).toISOString(),
+            udp_failed_reason: 'no_handshake',
+            exit_state: 'not_answering',
+            reported_at: reportedAt
+          }
+        })
+      })
+    );
+    const dialog = await screen.findByRole('dialog');
+    const card = await within(dialog).findByTestId('app-connection');
+    expect(within(card).getByText(/Through the relay · UDP got no answer · since 5 minutes ago/)).toBeInTheDocument();
+    expect(within(card).getByText('Not answering')).toBeInTheDocument();
+    expect(within(card).getByText(/Reported by the app itself, 20 seconds ago/)).toBeInTheDocument();
+  });
+
+  it('shows a direct UDP device with a working exit, and no exit line for a device without one', async () => {
+    const since = new Date(Date.now() - 60_000).toISOString();
+    const first = mount(
+      'admin',
+      plane({
+        node: phone({
+          client_transport: {
+            method: 'udp',
+            since,
+            udp_failed_reason: null,
+            exit_state: 'answering',
+            reported_at: since
+          }
+        })
+      })
+    );
+    let card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    expect(within(card).getByText(/Direct \(UDP\)/)).toBeInTheDocument();
+    expect(within(card).getByText('Answering')).toBeInTheDocument();
+    first.unmount();
+
+    mount(
+      'admin',
+      plane({
+        node: phone({
+          client_transport: { method: 'udp', since, udp_failed_reason: null, exit_state: null, reported_at: since }
+        })
+      })
+    );
+    card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    expect(within(card).queryByText('Exit')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing about the connection when the console did not give it (a reader who may not see it, or no report)', async () => {
+    mount('admin', plane({ node: phone({ client_transport: null }) }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Maria phone');
+    expect(within(dialog).queryByTestId('app-connection')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Through the relay|Direct \(UDP\)/)).not.toBeInTheDocument();
+  });
+
+  it('is worded in Italian: Diretta (UDP), Tramite relay, Uscita risponde / non risponde', async () => {
+    await setLanguage('it');
+    const since = new Date(Date.now() - 5 * 60_000).toISOString();
+    const first = mount(
+      'admin',
+      plane({
+        node: phone({
+          client_transport: {
+            method: 'relay',
+            since,
+            udp_failed_reason: 'went_quiet',
+            exit_state: 'not_answering',
+            reported_at: since
+          }
+        })
+      })
+    );
+    let card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    expect(within(card).getByText(/Tramite relay · UDP ha smesso di rispondere/)).toBeInTheDocument();
+    expect(within(card).getByText('Uscita')).toBeInTheDocument();
+    expect(within(card).getByText('Non risponde')).toBeInTheDocument();
+    first.unmount();
+
+    mount(
+      'admin',
+      plane({
+        node: phone({
+          client_transport: {
+            method: 'udp',
+            since,
+            udp_failed_reason: null,
+            exit_state: 'answering',
+            reported_at: since
+          }
+        })
+      })
+    );
+    card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    expect(within(card).getByText(/Diretta \(UDP\)/)).toBeInTheDocument();
+    expect(within(card).getByText('Risponde')).toBeInTheDocument();
+  });
 });

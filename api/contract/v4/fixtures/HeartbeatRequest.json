@@ -62,5 +62,11 @@
       "reason": "policy_has_no_candidate",
       "rtt_ms": null
     }
-  ]
+  ],
+  "client_transport": {
+    "method": "relay",
+    "since_unix": 1726939900,
+    "udp_failed_reason": "no_handshake",
+    "exit_state": "answering"
+  }
 }

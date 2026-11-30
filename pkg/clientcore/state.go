@@ -36,21 +36,23 @@ type State struct {
 	Method     Method `json:"method,omitempty"`
 	// Transport is how the tunnel's packets travel now: "udp", or "wss" (WireGuard inside TLS to a relay, on 443
 	// in production). Empty while disconnected. TransportUnverified: no peer has answered over it yet.
-	Transport           string            `json:"transport,omitempty"`
-	TransportUnverified bool              `json:"transport_unverified,omitempty"`
-	Exit                string            `json:"exit,omitempty"`
-	ExitNodeID          string            `json:"exit_node_id,omitempty"`
-	AllowLAN            bool              `json:"allow_lan,omitempty"`
-	ExitStatus          string            `json:"exit_status,omitempty"`
-	NodeID              string            `json:"node_id,omitempty"`
-	Account             string            `json:"account,omitempty"`
-	Overlay             string            `json:"overlay_address,omitempty"`
-	KillSwitch          KillSwitchState   `json:"kill_switch"`
-	KillSwitchMode      KillSwitchMode    `json:"kill_switch_mode,omitempty"`
-	Names               *NamesState       `json:"names,omitempty"`
-	Order               Order             `json:"order"`
-	Skipped             map[Method]string `json:"skipped,omitempty"`
-	Failed              map[Method]string `json:"failed,omitempty"`
+	Transport           string `json:"transport,omitempty"`
+	TransportUnverified bool   `json:"transport_unverified,omitempty"`
+	// UDPFailedReason is why the app left UDP (a control.UDPFailed* value); empty on UDP.
+	UDPFailedReason string            `json:"udp_failed_reason,omitempty"`
+	Exit            string            `json:"exit,omitempty"`
+	ExitNodeID      string            `json:"exit_node_id,omitempty"`
+	AllowLAN        bool              `json:"allow_lan,omitempty"`
+	ExitStatus      string            `json:"exit_status,omitempty"`
+	NodeID          string            `json:"node_id,omitempty"`
+	Account         string            `json:"account,omitempty"`
+	Overlay         string            `json:"overlay_address,omitempty"`
+	KillSwitch      KillSwitchState   `json:"kill_switch"`
+	KillSwitchMode  KillSwitchMode    `json:"kill_switch_mode,omitempty"`
+	Names           *NamesState       `json:"names,omitempty"`
+	Order           Order             `json:"order"`
+	Skipped         map[Method]string `json:"skipped,omitempty"`
+	Failed          map[Method]string `json:"failed,omitempty"`
 }
 
 // Hub keeps the latest State and fans changes out. A slow watcher never blocks the core: it

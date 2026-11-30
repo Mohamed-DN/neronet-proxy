@@ -102,6 +102,23 @@
     "locationAgent": "{{country}} · set by the device's operator",
     "responseValue": "{{rtt}} ms · {{when}}",
     "responseNoReply": "No reply · {{when}}",
-    "responseNotMeasured": "Not measured"
+    "responseNotMeasured": "Not measured",
+    "connectionTerm": "Connection",
+    "exitTerm": "Exit",
+    "connectionUdp": "Direct (UDP)",
+    "connectionRelay": "Through the relay",
+    "connectionSince": "since {{when}}",
+    "udpLeft": {
+      "no_handshake": "UDP got no answer",
+      "went_quiet": "UDP went quiet",
+      "not_allowed": "UDP is not allowed for this device",
+      "error": "UDP did not work"
+    },
+    "exit": {
+      "answering": "Answering",
+      "not_answering": "Not answering",
+      "waiting": "Waiting for the exit",
+      "active": "Not checked yet"
+    }
   }
 }

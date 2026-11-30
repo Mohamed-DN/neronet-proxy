@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../../i18n/format';
+import type { ClientTransport } from '../../services/types';
 
 /**
  * Values that age (ADR 0042): where a device is, and how fast it answered. Each one says
@@ -95,4 +96,40 @@ export function ResponseValue({ rttMs, measuredAt, now }: ResponseProps) {
   if (rttMs === null || rttMs === undefined)
     return <span className="text-muted">{t('live.responseNoReply', { when })}</span>;
   return <>{t('live.responseValue', { rtt: rttMs < 10 ? rttMs.toFixed(2) : rttMs.toFixed(1), when })}</>;
+}
+
+interface ConnectionProps {
+  transport: ClientTransport;
+  /** The shared clock; omit to let the value keep its own. */
+  now?: number;
+}
+
+/**
+ * How an app device reaches the network: direct over UDP, or through the relay (and why it left UDP), with how
+ * long it has been so. It is what the device itself reported, never something the console measured.
+ */
+export function ConnectionMethodValue({ transport, now }: ConnectionProps) {
+  const { t, i18n } = useTranslation('ui');
+  const own = useNow();
+  const clock = now ?? own;
+  const parts = [transport.method === 'udp' ? t('live.connectionUdp') : t('live.connectionRelay')];
+  if (transport.method === 'relay' && transport.udp_failed_reason)
+    parts.push(t(`live.udpLeft.${transport.udp_failed_reason}`));
+  const since = transport.since ? formatRelativeTime(i18n.language, transport.since, new Date(clock)) : null;
+  if (since) parts.push(t('live.connectionSince', { when: since }));
+  return <span data-client-method={transport.method}>{parts.join(' · ')}</span>;
+}
+
+/**
+ * Whether the exit an app device chose answers: it completed a WireGuard handshake recently, or it did not.
+ * Nothing is shown when the device has no exit.
+ */
+export function ExitStateValue({ state }: { state: ClientTransport['exit_state'] }) {
+  const { t } = useTranslation('ui');
+  if (!state) return null;
+  return (
+    <span data-exit-state={state} className={state === 'not_answering' ? 'text-danger' : undefined}>
+      {t(`live.exit.${state}`)}
+    </span>
+  );
 }
