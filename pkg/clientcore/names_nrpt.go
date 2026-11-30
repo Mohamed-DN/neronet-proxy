@@ -61,6 +61,16 @@ func (o *osNames) applyFullWindows() NamesState {
 		Reason: "a full-tunnel exit is not available on Windows yet, so the system resolver is not pointed at an exit"}
 }
 
+// RemoveMeshNameRules removes the NRPT rules this app made (by their comment) and nothing else. The
+// uninstaller calls it, so a service that was killed leaves no rule behind. Not Windows: nothing to do.
+func RemoveMeshNameRules() error {
+	o := newOSNames()
+	if !o.windows {
+		return nil
+	}
+	return o.removeWindows()
+}
+
 func (o *osNames) removeWindows() error {
 	return o.powershell(removeRuleScript + "; Clear-DnsClientCache")
 }

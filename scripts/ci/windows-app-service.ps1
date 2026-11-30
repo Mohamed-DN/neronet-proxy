@@ -104,4 +104,7 @@ if (Get-Service NeroNetApp -ErrorAction SilentlyContinue) { Fail 'the service is
 
 Write-Host '== service.log'
 Get-Content (Join-Path $state 'service.log') -ErrorAction SilentlyContinue
+# The next steps of the job install the MSI into the same place and look for what is left: leave a clean machine.
+Remove-Item $dest -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item (Split-Path -Parent $state) -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failed) { exit 1 }

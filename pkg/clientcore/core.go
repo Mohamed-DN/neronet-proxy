@@ -200,6 +200,7 @@ type Core struct {
 	mu      sync.Mutex // guards the fields below
 	key     *crypto.Keypair
 	sign    ed25519.PrivateKey
+	resume  bool               // Resume is on (EnableResume)
 	flow    context.CancelFunc // the running sign-in, if any
 	flowEnd chan struct{}      // closed when the running sign-in's goroutine has finished
 }
@@ -621,6 +622,7 @@ func (c *Core) Connect(ctx context.Context) error {
 		s.KillSwitchMode = c.tunnelKillMode()
 		s.ExitStatus = c.tunnelExitStatus()
 	})
+	c.markWanted(true)
 	return nil
 }
 
@@ -629,6 +631,7 @@ func (c *Core) Connect(ctx context.Context) error {
 func (c *Core) Disconnect(ctx context.Context) error {
 	c.ops.Lock()
 	defer c.ops.Unlock()
+	c.markWanted(false)
 	if err := c.cfg.Tunnel.Down(ctx); err != nil {
 		return err
 	}
@@ -717,7 +720,7 @@ func (c *Core) rotateKeys() error {
 
 func (c *Core) forget(msg string) error {
 	var failed error
-	for _, alias := range []string{aliasToken, aliasEnrolment, aliasExit} {
+	for _, alias := range []string{aliasToken, aliasEnrolment, aliasExit, aliasResume} {
 		if err := c.cfg.Store.DeleteKey(alias); err != nil && !errors.Is(err, keystore.ErrKeyNotFound) && failed == nil {
 			failed = fmt.Errorf("clientcore: could not remove %s: %w", alias, err)
 		}

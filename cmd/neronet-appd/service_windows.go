@@ -234,26 +234,99 @@ func waitState(s *mgr.Service, want svc.State) error {
 	}
 }
 
-func uninstall() error {
-	m, s, err := openService(windows.SERVICE_STOP | windows.SERVICE_QUERY_STATUS | windows.DELETE)
+// uninstall stops and removes the service, then what the service left in the system: the kill switch filters
+// (persistent: with the service gone nothing else would ever remove them, and the computer would stay shut off
+// from every network) and the mesh-name rule. It is safe to run again, and runs the rest even when the service
+// is already gone. Two switches serve the installer:
+//
+//	-keep-filters  leave the filters, for an upgrade: the next version of the program (same path, so the same
+//	               application id in the filters) starts under the stored mode, and the computer is never
+//	               unprotected in between
+//	-purge-state   delete the state directory too (keys, the sign-in, the stored netmap, the log); without it
+//	               the next install picks the sign-in up again
+func uninstall(args []string) error {
+	fs, c, _ := newFlags("neronet-appd uninstall")
+	keepFilters := fs.Bool("keep-filters", false, "leave the kill switch filters in place (an upgrade)")
+	purge := fs.Bool("purge-state", false, "also delete the state directory (keys, sign-in, log)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	stateDir := *c.stateDir
+	m, s, err := openService(windows.SERVICE_STOP | windows.SERVICE_QUERY_STATUS | windows.SERVICE_QUERY_CONFIG | windows.DELETE)
+	switch {
+	case err == nil:
+		defer m.Disconnect()
+		defer s.Close()
+		// The state directory is where the installed service was told to keep it, which is not the default
+		// when `install` was given -state-dir.
+		if cfg, cerr := s.Config(); cerr == nil {
+			if dir, ok := stateDirOf(cfg.BinaryPathName); ok {
+				stateDir = dir
+			}
+		}
+		if st, qerr := s.Query(); qerr == nil && st.State != svc.Stopped {
+			_, _ = s.Control(svc.Stop)
+			_ = waitState(s, svc.Stopped)
+		}
+		if err := s.Delete(); err != nil {
+			return err
+		}
+		fmt.Printf("service %s removed\n", serviceName)
+	case errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST):
+		fmt.Printf("service %s is not installed\n", serviceName)
+	default:
+		return err
+	}
+	if err := clientcore.RemoveMeshNameRules(); err != nil {
+		fmt.Fprintf(os.Stderr, "neronet-appd: the mesh name rule could not be removed: %v\n", err)
+	}
+	if *keepFilters {
+		fmt.Println("kill switch filters kept")
+	} else {
+		if err := (&killswitch.WFP{}).Disarm(""); err != nil {
+			return fmt.Errorf("the service is removed but its kill switch filters could not be: %w", err)
+		}
+		fmt.Println("kill switch filters removed")
+	}
+	if *purge {
+		if err := purgeStateDir(stateDir); err != nil {
+			return err
+		}
+		fmt.Printf("state directory %s removed\n", stateDir)
+	}
+	return nil
+}
+
+// stateDirOf reads the state directory out of the command line the service is registered with.
+func stateDirOf(commandLine string) (string, bool) {
+	args, err := windows.DecomposeCommandLine(commandLine)
 	if err != nil {
-		return err
+		return "", false
 	}
-	defer m.Disconnect()
-	defer s.Close()
-	if st, err := s.Query(); err == nil && st.State != svc.Stopped {
-		_, _ = s.Control(svc.Stop)
-		_ = waitState(s, svc.Stopped)
+	for i, a := range args {
+		if (a == "-state-dir" || a == "--state-dir") && i+1 < len(args) {
+			return args[i+1], true
+		}
+		if v, ok := strings.CutPrefix(a, "-state-dir="); ok {
+			return v, true
+		}
 	}
-	if err := s.Delete(); err != nil {
-		return err
+	return "", false
+}
+
+// purgeStateDir deletes the state directory. A directory is only deleted when it is clearly the app's own
+// place: an absolute path at least three levels down (never a drive, never ProgramData itself).
+func purgeStateDir(dir string) error {
+	dir = filepath.Clean(dir)
+	if !filepath.IsAbs(dir) || len(strings.Split(strings.Trim(dir, `\`), `\`)) < 3 {
+		return fmt.Errorf("refusing to delete %q: not a directory of the app's own", dir)
 	}
-	fmt.Printf("service %s removed\n", serviceName)
-	// The lockdown filters are persistent: with the service gone nothing would ever remove them, and the
-	// computer would stay shut off from every network.
-	if err := (&killswitch.WFP{}).Disarm(""); err != nil {
-		return fmt.Errorf("the service is removed but its kill switch filters could not be: %w", err)
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("delete %s: %w", dir, err)
 	}
-	fmt.Println("kill switch filters removed")
+	// NeroNet\ is the parent the app made; it goes too when it is empty.
+	if filepath.Base(filepath.Dir(dir)) == "NeroNet" {
+		_ = os.Remove(filepath.Dir(dir))
+	}
 	return nil
 }

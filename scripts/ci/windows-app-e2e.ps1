@@ -15,12 +15,21 @@
 #   5. the kill switch is switched 300 times between lockdown and off with GOGC=1 and the runtime's pointer
 #      checks on; the service stays up and the probe is refused in lockdown and passes with the switch off
 #   6. disconnect and uninstall leave no adapter, no NRPT rule, no pipe and no service
+#
+# With -Msi the service is installed by that MSI (msiexec /qn, with a log) instead of by copying the files, and the
+# script drives the installed copy. With -MsiUpgrade as well, after the kill switch checks a second, newer MSI is
+# installed over the first one and the script checks that the sign-in, the kill switch mode and the filters survive
+# and that the tunnel comes back by itself; then the MSI is uninstalled with KEEPSTATE=1 and installed again (the
+# sign-in must still be there), and uninstalled for good, and the machine must hold nothing of the app.
 param(
   [Parameter(Mandatory = $true)][string]$Bin,
   [string]$Repo = (Get-Location).Path,
   # Extra service restarts under lockdown after the normal flow, each checked the same way (0 in normal runs).
   # A manual dispatch sets it to measure how often the peer stays unreachable after a restart.
-  [int]$RestartLoops = 0
+  [int]$RestartLoops = 0,
+  [string]$Msi = '',
+  [string]$MsiUpgrade = '',
+  [string]$MsiLogDir = ''
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -51,6 +60,10 @@ $adminPass = RandomHex 16
 $regToken = RandomHex 24
 $procs = @()
 $serviceInstalled = $false
+if (-not $MsiLogDir) { $MsiLogDir = Join-Path $work 'msi' }
+New-Item -ItemType Directory -Force $MsiLogDir | Out-Null
+$script:msiN = 0
+$installedMsi = ''
 
 function PgBin {
   foreach ($c in @($env:PGBIN, $(if ($env:PGROOT) { Join-Path $env:PGROOT 'bin' }))) {
@@ -160,6 +173,38 @@ function TailLog([string]$path, [int]$n = 40) {
   if (Test-Path $path) { Write-Host "---- $path"; Get-Content $path -Tail $n }
 }
 
+# msiexec /qn with a log; returns the exit code and prints the interesting lines of the log when it is not 0.
+function MsiRun([string[]]$msiArgs, [string]$what) {
+  $script:msiN++
+  $log = Join-Path $MsiLogDir ("msi-{0}-{1}.log" -f $script:msiN, $what)
+  $p = Start-Process msiexec.exe -ArgumentList ($msiArgs + @('/qn', '/l*v', "`"$log`"")) -Wait -PassThru
+  Write-Host "msiexec $what exited with $($p.ExitCode) (log $log)"
+  if ($p.ExitCode -ne 0) {
+    Select-String -Path $log -Pattern 'Return value 3|error|Custom Action|neronet' | Select-Object -Last 40 | ForEach-Object { Write-Host "  $($_.Line.Trim())" }
+  }
+  return $p.ExitCode
+}
+function MachinePath { return [Environment]::GetEnvironmentVariable('Path', 'Machine') }
+function PipeUp { return [System.IO.Directory]::GetFiles('\\.\pipe\') -contains '\\.\pipe\neronet-app' }
+function NothingLeft([string]$when) {
+  $left = @()
+  if (Get-Service NeroNetApp -ErrorAction SilentlyContinue) { $left += 'service' }
+  if (Test-Path $dest) { $left += 'files' }
+  if (PipeUp) { $left += 'pipe' }
+  if (Test-Path (Join-Path $env:ProgramData 'NeroNet')) { $left += 'state directory' }
+  if ((MachinePath) -split ';' | Where-Object { $_.TrimEnd('\') -eq $dest }) { $left += 'PATH entry' }
+  if (Test-Path 'HKLM:\SOFTWARE\NeroNet') { $left += 'registry key' }
+  if (Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'NeroNet mesh names' }) { $left += 'NRPT rule' }
+  if (Get-NetAdapter -Name nero0 -ErrorAction SilentlyContinue) { $left += 'adapter' }
+  if ((OurFilters (WfpDump "gone-$($script:msiN)")) -gt 0) { $left += 'WFP filters' }
+  $uninst = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'NeroNet' }
+  if ($uninst) { $left += 'Add/Remove Programs entry' }
+  if ($left.Count -eq 0) { Pass "${when}: nothing is left (service, files, pipe, state directory, PATH entry, registry key, NRPT rule, adapter, WFP filters, Programs entry)" }
+  else { Fail "${when}: left behind: $($left -join ', ')" }
+}
+function SvcPid { return [int](Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").ProcessId }
+function SvcCommandLine { return (Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").PathName }
+
 # What is needed to tell why a peer that answered a minute ago does not now: the machine's addresses and UDP
 # sockets, the console's endpoints for both nodes, the app's own state, and one capture of every packet of the two
 # WireGuard ports on every component of the packet path (pktmon, drops included, with their reasons).
@@ -254,15 +299,23 @@ try {
   Remove-Item Env:\SOVEREIGN_REGISTRATION_TOKEN
   Pass 'sovereign-node started (netstack, WireGuard on UDP 51899, overlay echo on 9999)'
 
-  Step 'install the service'
-  New-Item -ItemType Directory -Force $dest | Out-Null
-  foreach ($f in 'neronet-appd.exe', 'neronet-appctl.exe', 'wintun.dll') { Copy-Item (Join-Path $Bin $f) $dest -Force }
   $appd = Join-Path $dest 'neronet-appd.exe'
-  & $appd install -control-url $console -name ci-runner
-  if ($LASTEXITCODE -ne 0) { throw 'install failed' }
-  $serviceInstalled = $true
-  & $appd start
-  if ($LASTEXITCODE -ne 0) { throw 'start failed' }
+  if ($Msi) {
+    Step 'install the service with the MSI'
+    if ((MsiRun @('/i', "`"$Msi`"", "CONTROLURL=$console", 'DEVICENAME=ci-runner') 'install') -ne 0) { throw 'the MSI did not install' }
+    $installedMsi = $Msi
+    $serviceInstalled = $true
+    if ((Get-Service NeroNetApp).Status -eq 'Running') { Pass 'the MSI installed the service and started it' } else { throw 'the service is not running after the MSI' }
+  } else {
+    Step 'install the service'
+    New-Item -ItemType Directory -Force $dest | Out-Null
+    foreach ($f in 'neronet-appd.exe', 'neronet-appctl.exe', 'wintun.dll') { Copy-Item (Join-Path $Bin $f) $dest -Force }
+    & $appd install -control-url $console -name ci-runner
+    if ($LASTEXITCODE -ne 0) { throw 'install failed' }
+    $serviceInstalled = $true
+    & $appd start
+    if ($LASTEXITCODE -ne 0) { throw 'start failed' }
+  }
   $s = $null
   for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
   if ($s -and $s.phase -eq 'signed_out') { Pass 'the service answers on the pipe, signed out' } else { throw 'the service did not answer signed_out' }
@@ -373,7 +426,8 @@ try {
   & $appd start
   $s = $null
   for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
-  if ((KsState) -eq 'blocking/lockdown') { Pass 'service started again: lockdown is back, blocking, from the stored mode' } else { Fail "after the restart: $(KsState)" }
+  # The service resumes the tunnel by itself, so by the time it answers the state may already be armed.
+  if (@('blocking/lockdown', 'armed/lockdown') -contains (KsState)) { Pass "service started again: lockdown is back from the stored mode ($(KsState))" } else { Fail "after the restart: $(KsState)" }
 
   # The service's own traffic under lockdown: it can bring the tunnel up again and the tunnel carries traffic.
   # Asked at once, whatever the service is doing after its start (it may be connecting by itself).
@@ -433,6 +487,8 @@ try {
   $s = $null
   for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
   if (-not $s) { Fail 'stress: the service does not answer after the restart with GOGC=1' }
+  # The service resumes the tunnel at start and a mode change waits for that; let it finish first.
+  if (-not (WaitPhase 'connected' 90)) { Fail "stress: the tunnel did not come back after the restart: $(Ctl 'state')" }
   $svcLog = Get-Content (Join-Path $state 'service.log') -ErrorAction SilentlyContinue
   if ($svcLog -match 'running \(GOGC="1" GODEBUG="invalidptr=1,cgocheck=1"\)') { Pass 'stress: the service runs with GOGC=1 and GODEBUG=invalidptr=1,cgocheck=1 (its own log line)' } else { Fail 'stress: the service did not take the environment' }
   function SvcProc { $id = (Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").ProcessId; if ($id) { return Get-Process -Id $id -ErrorAction SilentlyContinue } return $null }
@@ -462,12 +518,84 @@ try {
   if ($so.Probe.Tcp -notlike 'refused*' -and (-not $havePkt -or $so.Count -gt 0)) { Pass "stress: off at the end: the probe leaves the machine ($($so.Count) packets captured)" } else { Fail "stress: off at the end: probe $($so.Probe | ConvertTo-Json -Compress), packets $($so.Count)" }
   if (@(Get-Content (Join-Path $state 'service.log') | Where-Object { $_ -match 'fatal error|panic|goroutine \d+ \[' }).Count -eq 0) { Pass 'stress: no fatal error or panic in service.log' } else { Fail 'stress: service.log holds a fatal error or panic' }
 
+  if ($Msi -and $MsiUpgrade) {
+    Step 'upgrade: a newer MSI over the installed one, with the sign-in, lockdown and a tunnel up'
+    $o = Ctl 'killswitch' 'lockdown'
+    if (-not (WaitPhase 'connected' 60)) { $o = Ctl 'connect'; [void](WaitPhase 'connected' 60) }
+    $b = CtlState
+    $nodeBefore = P $b 'node_id'; $acctBefore = P $b 'account'
+    if ((P $b 'phase') -eq 'connected' -and (KsState) -eq 'armed/lockdown' -and $nodeBefore) { Pass "before the upgrade: $acctBefore signed in as $nodeBefore, the tunnel is up, lockdown is armed" } else { Fail "before the upgrade: phase $(P $b 'phase'), $(KsState)" }
+    if ((OurFilters (WfpDump 'pre-upgrade')) -ge 8) { Pass 'before the upgrade: the platform holds the filters of lockdown' } else { Fail 'before the upgrade: no filters' }
+    $pidBefore = SvcPid; $cmdBefore = SvcCommandLine
+    $hashBefore = (Get-FileHash $appd -Algorithm SHA256).Hash
+    $verBefore = (Get-ItemProperty 'HKLM:\SOFTWARE\NeroNet').Version
+    if ((MsiRun @('/i', "`"$MsiUpgrade`"") 'upgrade') -ne 0) { Fail 'the upgrade did not install'; throw 'the upgrade failed' }
+    $installedMsi = $MsiUpgrade
+    $verAfter = (Get-ItemProperty 'HKLM:\SOFTWARE\NeroNet').Version
+    if ($verAfter -ne $verBefore) { Pass "the installed version went from $verBefore to $verAfter" } else { Fail "the version is still $verAfter" }
+    $hashAfter = (Get-FileHash $appd -Algorithm SHA256).Hash
+    if ($hashAfter -ne $hashBefore) { Pass 'neronet-appd.exe was replaced by the new version (different SHA-256)' } else { Fail 'neronet-appd.exe is the old file' }
+    $entries = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'NeroNet' })
+    if ($entries.Count -eq 1) { Pass 'one NeroNet in Programs: the old version was replaced, not installed beside' } else { Fail "Programs lists NeroNet $($entries.Count) times" }
+    if ((Get-Service NeroNetApp).Status -eq 'Running' -and (SvcPid) -ne $pidBefore) { Pass "the service runs again as a new process (pid $pidBefore, then $(SvcPid))" } else { Fail 'the service did not restart' }
+    if ((SvcCommandLine) -eq $cmdBefore) { Pass 'the service is registered with the same command line (console address, name, owner) without the upgrade being given any property' } else { Fail "command line before: $cmdBefore`n  after: $(SvcCommandLine)" }
+    $s = $null
+    for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
+    if ($s -and (P $s 'node_id') -eq $nodeBefore -and (P $s 'account') -eq $acctBefore -and (P $s 'phase') -ne 'signed_out') { Pass "the sign-in survived the upgrade: $(P $s 'account') is still $nodeBefore" } else { Fail "after the upgrade: $(Ctl 'state')" }
+    if ((P $s 'kill_switch_mode') -eq 'lockdown') { Pass 'the kill switch mode survived: lockdown' } else { Fail "kill switch after the upgrade: $(KsState)" }
+    if ((OurFilters (WfpDump 'post-upgrade')) -ge 8) { Pass 'the filters of lockdown are in the platform after the upgrade (they were never removed)' } else { Fail 'the filters are gone after the upgrade' }
+    if (WaitPhase 'connected' 90) { Pass 'the tunnel came back by itself (no connect was asked for)' } else { Fail "the tunnel did not come back: $(Ctl 'state')" }
+    $r = $null
+    for ($i = 0; $i -lt 60; $i += 3) { $r = PeerEcho "${peerAddr}:$echoPort" 'after-upgrade'; if ($r.Ok) { break }; Start-Sleep -Seconds 3 }
+    if ($r.Ok) { Pass "after the upgrade the peer is reachable through the tunnel: $($r.Out)" } else { Fail "after the upgrade: $($r.Out)"; Diag 'after upgrade' }
+    $up = Probe
+    if ($up.Tcp -like 'refused*') { Pass 'after the upgrade lockdown still refuses an ordinary process' } else { Fail "after the upgrade the probe was not refused: $($up.Tcp)" }
+  }
+
   Step 'disconnect, stop and uninstall leave nothing behind'
   $o = Ctl 'disconnect'
   if (WaitPhase 'disconnected' 30) { Pass 'disconnected' } else { Fail "disconnect: $(Ctl 'state')" }
   Start-Sleep -Seconds 2
   if (Get-NetAdapter -Name nero0 -ErrorAction SilentlyContinue) { Fail 'the adapter nero0 is left after disconnect' } else { Pass 'no adapter after disconnect' }
   if (Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'NeroNet mesh names' }) { Fail 'an NRPT rule of ours is left after disconnect' } else { Pass 'no NRPT rule after disconnect' }
+
+  if ($Msi -and $MsiUpgrade) {
+    Step 'uninstall with KEEPSTATE=1 (the sign-in stays), install again, uninstall for good'
+    $s = CtlState
+    $nodeKept = P $s 'node_id'
+    if (-not $nodeKept) { Fail 'no node id to keep' }
+    # Lockdown is armed (the mode survived the upgrade, the tunnel is down by the person's own disconnect).
+    if ((KsState) -like '*/lockdown') { Pass "before the uninstall: $(KsState)" } else { Fail "before the uninstall: $(KsState)" }
+    if ((MsiRun @('/x', "`"$installedMsi`"", 'KEEPSTATE=1') 'uninstall-keepstate') -ne 0) { Fail 'the MSI did not uninstall with KEEPSTATE=1' }
+    $keysKept = Test-Path (Join-Path $state 'keys')
+    $leftover = @()
+    if (Get-Service NeroNetApp -ErrorAction SilentlyContinue) { $leftover += 'service' }
+    if (Test-Path $dest) { $leftover += 'files' }
+    if (PipeUp) { $leftover += 'pipe' }
+    if ((MachinePath) -split ';' | Where-Object { $_.TrimEnd('\') -eq $dest }) { $leftover += 'PATH entry' }
+    if ((OurFilters (WfpDump 'keepstate')) -gt 0) { $leftover += 'WFP filters' }
+    if (-not $leftover -and $keysKept) { Pass 'KEEPSTATE=1: service, files, pipe, PATH entry and filters are gone; the state directory (keys) is kept' } else { Fail "KEEPSTATE=1: left: $($leftover -join ', '); keys kept: $keysKept" }
+    $up = Probe
+    if ($up.Tcp -notlike 'refused*') { Pass 'KEEPSTATE=1: the uninstall removed lockdown, an ordinary process reaches out again' } else { Fail "after the uninstall the probe is still refused: $($up.Tcp)" }
+    $serviceInstalled = $false
+
+    # The same version again, given the console address again (the registry keeps nothing after an uninstall).
+    if ((MsiRun @('/i', "`"$Msi`"", "CONTROLURL=$console", 'DEVICENAME=ci-runner') 'reinstall') -ne 0) { throw 'the MSI did not install again' }
+    $installedMsi = $Msi
+    $serviceInstalled = $true
+    $s = $null
+    for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
+    if ($s -and (P $s 'node_id') -eq $nodeKept -and (P $s 'phase') -ne 'signed_out') { Pass "the sign-in was kept across uninstall and install: still $nodeKept" } else { Fail "after the reinstall: $(Ctl 'state')" }
+    if ((P $s 'kill_switch_mode') -eq 'lockdown' -and (OurFilters (WfpDump 'reinstalled')) -ge 8) { Pass 'the stored mode was applied at the first start: lockdown, filters in the platform' } else { Fail "after the reinstall: $(KsState)" }
+    TailLog (Join-Path $state 'service.log') 15
+
+    # And for good, from lockdown: the uninstall has to remove the filters and everything else, the state too.
+    if ((MsiRun @('/x', "`"$installedMsi`"") 'uninstall') -ne 0) { Fail 'the MSI did not uninstall' }
+    $serviceInstalled = $false
+    NothingLeft 'uninstall'
+    $up = Probe
+    if ($up.Tcp -notlike 'refused*') { Pass 'after the uninstall an ordinary process reaches out (no lockdown is left)' } else { Fail "after the uninstall the probe is refused: $($up.Tcp)" }
+  }
 } catch {
   Write-Host "ERROR: $_"
   $script:failed = $true

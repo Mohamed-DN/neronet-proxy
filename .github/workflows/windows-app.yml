@@ -4,6 +4,11 @@ name: windows-app
 # tests, brings a real Wintun adapter up, resolves a mesh name through an NRPT rule, installs the service
 # and drives it over its named pipe. Nothing here runs on a developer's computer. See the ADR for where it
 # stops (the sign-in job below runs the console natively).
+#
+# The app is installed by its MSI (packaging/windows, scripts/windows): the job builds it unsigned, installs
+# and removes it, runs the whole end-to-end script against the installed copy, upgrades it with a newer one
+# and uploads the unsigned MSI with its SHA256SUMS. The signed-release job signs it, only by hand, only from
+# main, only with the approval the windows-release environment asks for.
 
 on:
   push:
@@ -16,6 +21,10 @@ on:
         description: 'Extra service restarts under lockdown, each checked for the peer (0 for the normal run)'
         required: false
         default: '0'
+      signed_release:
+        description: Build and sign the MSI (needs the windows-release environment)
+        type: boolean
+        default: false
 
 concurrency:
   # A manual run has its own group, so several can run side by side (the kill switch stress is repeated).
@@ -79,6 +88,30 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\wintun\wintun\bin\amd64\wintun.dll" bin\
           Get-FileHash bin\wintun.dll -Algorithm SHA256
 
+      - name: Install WiX Toolset (pinned release, checked SHA-256)
+        run: ./scripts/windows/install-wix.ps1
+
+      - name: Build the MSI (unsigned) and a newer one for the upgrade
+        run: |
+          $ver = (Get-Content packaging/windows/version.txt -Raw).Trim()
+          $p = $ver.Split('.')
+          $newer = "$($p[0]).$($p[1]).$([int]$p[2] + 1)"
+          # The newer one is built from different bytes (stripped symbols), so the upgrade really replaces files.
+          New-Item -ItemType Directory -Force bin-upgrade, out | Out-Null
+          go build -ldflags '-s -w' -o bin-upgrade/neronet-appd.exe ./cmd/neronet-appd
+          go build -ldflags '-s -w' -o bin-upgrade/neronet-appctl.exe ./cmd/neronet-appctl
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item bin/wintun.dll bin-upgrade/
+          ./scripts/windows/build-msi.ps1 -Bin bin -Version $ver -Out "out/NeroNet-App-$ver-x64.msi"
+          ./scripts/windows/build-msi.ps1 -Bin bin-upgrade -Version $newer -Out "msi-test/NeroNet-App-$newer-x64.msi"
+          $msi = Get-Item "out/NeroNet-App-$ver-x64.msi"
+          # sha256sum's format, so that `sha256sum -c SHA256SUMS` checks it on any system.
+          "$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower())  $($msi.Name)" | Set-Content -Path out/SHA256SUMS -Encoding ascii
+          Get-Content out/SHA256SUMS
+
+      - name: MSI on a real machine, without a console (install, service identical to install, uninstall, KEEPSTATE, rollback)
+        run: ./scripts/ci/windows-msi-smoke.ps1 -Msi (Get-ChildItem out/*.msi).FullName -Bin bin -LogDir "$env:RUNNER_TEMP/msi-smoke"
+
       - name: Wintun adapter, mesh route and mesh names on a real machine
         run: |
           go test -c -o bin/dataplane.test.exe ./pkg/dataplane/
@@ -98,4 +131,77 @@ jobs:
         timeout-minutes: 40
         env:
           RESTART_LOOPS: ${{ github.event.inputs.restart_loops || '0' }}
-        run: ./scripts/ci/windows-app-e2e.ps1 -Bin bin -Repo $PWD -RestartLoops ([int]$env:RESTART_LOOPS)
+        run: |
+          ./scripts/ci/windows-app-e2e.ps1 -Bin bin -Repo $PWD -RestartLoops ([int]$env:RESTART_LOOPS) `
+            -Msi (Get-ChildItem out/*.msi).FullName -MsiUpgrade (Get-ChildItem msi-test/*.msi).FullName `
+            -MsiLogDir "$env:RUNNER_TEMP/msi-e2e"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Keep the logs of the MSI runs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: msi-logs
+          path: |
+            ${{ runner.temp }}/msi-smoke/*.log
+            ${{ runner.temp }}/msi-e2e/*.log
+          if-no-files-found: ignore
+
+      - name: Keep the unsigned MSI and its SHA256SUMS
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: neronet-app-msi-unsigned
+          path: out/
+          if-no-files-found: error
+
+  signed-release:
+    # Only by hand, only from main, only with the approval the environment asks for. There is no certificate
+    # yet: until the environment holds one this job stops with a message and the unsigned MSI above is the output.
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_release && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: windows-release
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build, fetch wintun.dll (pinned digest), install WiX (pinned), build and sign the MSI, verify the signature
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_CERT_SHA1: ${{ vars.WINDOWS_CERT_SHA1 }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          if (-not $env:WINDOWS_PFX_BASE64 -or -not $env:WINDOWS_CERT_SHA1) {
+            Write-Host 'the windows-release environment is not configured'
+            exit 1
+          }
+          New-Item -ItemType Directory -Force bin, out | Out-Null
+          go build -o bin/neronet-appd.exe ./cmd/neronet-appd
+          go build -o bin/neronet-appctl.exe ./cmd/neronet-appctl
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Invoke-WebRequest -Uri $env:WINTUN_URL -OutFile "$env:RUNNER_TEMP/wintun.zip"
+          $got = (Get-FileHash "$env:RUNNER_TEMP/wintun.zip" -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $env:WINTUN_SHA256) { throw "wintun.zip digest $got does not match the pinned $env:WINTUN_SHA256" }
+          Expand-Archive "$env:RUNNER_TEMP/wintun.zip" -DestinationPath "$env:RUNNER_TEMP/wintun"
+          Copy-Item "$env:RUNNER_TEMP/wintun/wintun/bin/amd64/wintun.dll" bin/
+          ./scripts/windows/install-wix.ps1
+          $ver = (Get-Content packaging/windows/version.txt -Raw).Trim()
+          ./scripts/windows/build-msi.ps1 -Bin bin -Version $ver -Out "out/NeroNet-App-$ver-x64.msi" -Sign
+          $msi = Get-Item "out/NeroNet-App-$ver-x64.msi"
+          "$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower())  $($msi.Name)" | Set-Content -Path out/SHA256SUMS -Encoding ascii
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: neronet-app-msi-signed
+          path: out/
+          if-no-files-found: error

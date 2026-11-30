@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The NeroNet app for Windows as an MSI (ADR 0040, Windows addendum, third slice).
+
+  Built with WiX Toolset v5 (scripts/windows/build-msi.ps1; the toolset is installed in CI from its official
+  release, version and SHA-256 pinned). Nothing but this file and the build script is committed.
+
+    wix build -arch x64 -d Bin=<dir> -d Version=<x.y.z> neronet-app.wxs
+
+  What it does
+    * per machine, x64: neronet-appd.exe, neronet-appctl.exe and wintun.dll into C:\Program Files\NeroNet
+      (the only kind of place `neronet-appd install` accepts: the service runs as SYSTEM)
+    * registers and starts the service by running the program's own `neronet-appd install` and `start`
+      (a deferred custom action, as SYSTEM), not by WiX ServiceInstall, so that the service is by construction
+      what `install` makes: one place decides its command line, its start type, its owner and its checks
+    * puts the install folder on the machine PATH, so `neronet-appctl` runs from any console
+    * uninstall: the program's own `uninstall` stops and removes the service, removes the kill switch
+      filters and the mesh-name rule, and deletes the state directory (keys, sign-in, log) unless the
+      person passes KEEPSTATE=1
+    * upgrade (a higher ProductVersion): the old version is removed with the filters and the state kept,
+      the new one is registered with the same owner and console address and started; the program brings
+      the tunnel back if it was up
+
+  Properties (msiexec /i NeroNet.msi CONTROLURL=https://console.example.com /qn)
+    CONTROLURL   required on the first install: the console the app signs in to. Kept in the registry and
+                 reused by an upgrade that does not give it.
+    DEVICENAME   optional: the name shown to the person who approves the sign-in.
+    OWNERSID     optional: the SID of the user the installation belongs to (who may use neronet-appctl).
+                 Default: the user that runs the installer (the UserSID property); an upgrade keeps the
+                 owner it had.
+    KEEPSTATE    on uninstall, 1 keeps the state directory (the next install picks the sign-in up again).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="NeroNet" Manufacturer="NeroNet" Version="$(Version)"
+           UpgradeCode="de8993ac-5a7e-4ec5-b49e-5756519ef85e" Scope="perMachine" InstallerVersion="500"
+           Compressed="yes">
+    <SummaryInformation Description="NeroNet app for Windows" />
+
+    <!-- The old version goes first (its custom actions run with UPGRADINGPRODUCTCODE set); a lower version
+         over a higher one is refused. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of NeroNet is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="CONTROLURL" Secure="yes" />
+    <Property Id="DEVICENAME" Secure="yes" />
+    <Property Id="OWNERSID" Secure="yes" />
+    <Property Id="KEEPSTATE" Secure="yes" />
+
+    <!-- What a previous install of this product recorded, read before the old version is removed. -->
+    <Property Id="PREV_CONTROLURL">
+      <RegistrySearch Id="PrevControlUrl" Root="HKLM" Key="SOFTWARE\NeroNet" Name="ControlUrl" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="PREV_DEVICENAME">
+      <RegistrySearch Id="PrevDeviceName" Root="HKLM" Key="SOFTWARE\NeroNet" Name="DeviceName" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="PREV_OWNERSID">
+      <RegistrySearch Id="PrevOwnerSid" Root="HKLM" Key="SOFTWARE\NeroNet" Name="OwnerSid" Type="raw" Bitness="always64" />
+    </Property>
+    <!-- Command line first, then the previous install, then the user running this installer. -->
+    <SetProperty Id="CONTROLURL" Value="[PREV_CONTROLURL]" After="AppSearch" Sequence="both" Condition="NOT CONTROLURL AND PREV_CONTROLURL" />
+    <SetProperty Id="DEVICENAME" Value="[PREV_DEVICENAME]" After="AppSearch" Sequence="both" Condition="NOT DEVICENAME AND PREV_DEVICENAME" />
+    <SetProperty Id="OWNERSID" Value="[PREV_OWNERSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID AND PREV_OWNERSID" />
+    <SetProperty Id="OWNERSID" Value="[UserSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID AND UserSID" />
+    <SetProperty Id="NAMEARG" Value="-name &quot;[DEVICENAME]&quot;" After="AppSearch" Sequence="both" Condition="DEVICENAME" />
+
+    <Launch Condition="Installed OR CONTROLURL" Message="NeroNet needs the address of its console: msiexec /i NeroNet.msi CONTROLURL=https://console.example.com" />
+    <Launch Condition="Installed OR OWNERSID" Message="NeroNet could not tell which user the installation is for: pass OWNERSID=&lt;the user's SID&gt;" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="NeroNet" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="NeroNet" Level="1">
+      <Component Id="AppdExe" Directory="INSTALLFOLDER" Guid="*">
+        <File Id="appd" Source="$(Bin)\neronet-appd.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="AppctlExe" Directory="INSTALLFOLDER" Guid="*">
+        <File Id="appctl" Source="$(Bin)\neronet-appctl.exe" KeyPath="yes" />
+        <Environment Id="NeroNetPath" Name="PATH" Value="[INSTALLFOLDER]" Action="set" Part="last" System="yes" Permanent="no" />
+      </Component>
+      <Component Id="WintunDll" Directory="INSTALLFOLDER" Guid="*">
+        <File Id="wintun" Source="$(Bin)\wintun.dll" KeyPath="yes" />
+      </Component>
+      <!-- What an upgrade needs to register the service as before. -->
+      <Component Id="Settings" Directory="INSTALLFOLDER" Guid="*">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="ControlUrl" Type="string" Value="[CONTROLURL]" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="OwnerSid" Type="string" Value="[OWNERSID]" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="Version" Type="string" Value="[ProductVersion]" />
+      </Component>
+      <Component Id="SettingsDeviceName" Directory="INSTALLFOLDER" Guid="*" Condition="DEVICENAME">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="DeviceName" Type="string" Value="[DEVICENAME]" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <!-- The program's own commands, run as SYSTEM after the files are in place (install) or before they go
+         (uninstall). Deferred, not impersonated, and a failure fails the installation. -->
+    <CustomAction Id="InstallService" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="install -control-url &quot;[CONTROLURL]&quot; -owner-sid [OWNERSID] [NAMEARG]" />
+    <CustomAction Id="StartService" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="start" />
+    <!-- If the installation fails after the service was made, take it back (the filters stay: an older version
+         that comes back under the rollback starts under its stored mode). -->
+    <CustomAction Id="RollbackService" FileRef="appd" Execute="rollback" Impersonate="no" Return="ignore"
+                  ExeCommand="uninstall -keep-filters" />
+    <!-- The version that is being replaced: service and mesh-name rule go, the filters and the state stay. -->
+    <CustomAction Id="RemoveServiceForUpgrade" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="uninstall -keep-filters" />
+    <CustomAction Id="RemoveServiceKeepState" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="uninstall" />
+    <CustomAction Id="RemoveServiceAndState" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="uninstall -purge-state" />
+
+    <InstallExecuteSequence>
+      <Custom Action="RollbackService" After="InstallFiles" Condition="NOT Installed" />
+      <Custom Action="InstallService" After="RollbackService" Condition="NOT Installed" />
+      <Custom Action="StartService" After="InstallService" Condition="NOT Installed" />
+      <Custom Action="RemoveServiceForUpgrade" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE" />
+      <Custom Action="RemoveServiceKeepState" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND KEEPSTATE" />
+      <Custom Action="RemoveServiceAndState" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND NOT KEEPSTATE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>
