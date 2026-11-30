@@ -33,13 +33,13 @@ import (
 )
 
 const (
-	daemonLabel   = "com.neronet.app"
-	plistPath     = "/Library/LaunchDaemons/com.neronet.app.plist"
-	installDir    = "/usr/local/libexec/neronet-app"
-	installedBin  = installDir + "/neronet-appd"
-	logPath       = "/var/log/neronet-app.log"
-	stateRoot     = "/Library/Application Support/NeroNet"
-	defaultState  = stateRoot + "/app"
+	daemonLabel  = "com.neronet.app"
+	plistPath    = "/Library/LaunchDaemons/com.neronet.app.plist"
+	installDir   = "/usr/local/libexec/neronet-app"
+	installedBin = installDir + "/neronet-appd"
+	logPath      = "/var/log/neronet-app.log"
+	stateRoot    = "/Library/Application Support/NeroNet"
+	defaultState = stateRoot + "/app"
 	// Not /var/run: that directory is writable by its group (daemon), and the transport refuses a run
 	// directory below one that others can write. The state root is made 0755 so that the person can
 	// reach their own socket directory; the state directory inside it is 0700.
@@ -100,7 +100,16 @@ func run(args []string) error {
 		return errors.New("the service must run as root (it creates the utun device, the resolver files and the pf rules)")
 	}
 	if *c.dataplane == "tun" {
-		// Before any socket is opened: with the service's group the kill switch tells its traffic.
+		// Before any socket is opened: the kill switch tells the service's traffic by its group, so the
+		// process takes that group itself (launchd's GroupName sets only the effective one) and every
+		// socket it opens afterwards carries it.
+		gid, err := serviceGroupID()
+		if err != nil {
+			return err
+		}
+		if err := syscall.Setgid(gid); err != nil {
+			return fmt.Errorf("taking the group %s: %w", killswitch.ServiceGroup, err)
+		}
 		clientcore.MarkServiceSockets()
 	}
 	owner := uint32(os.Geteuid())
@@ -141,6 +150,19 @@ func sh(name string, args ...string) (string, error) {
 		return string(out), fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return string(out), nil
+}
+
+// serviceGroupID is the id of the service group in the directory service (the pure-Go os/user does not read it).
+func serviceGroupID() (int, error) {
+	out, err := sh("/usr/bin/dscl", ".", "-read", "/Groups/"+killswitch.ServiceGroup, "PrimaryGroupID")
+	if err != nil {
+		return 0, fmt.Errorf("the group %s does not exist: run neronet-appd install", killswitch.ServiceGroup)
+	}
+	f := strings.Fields(out)
+	if len(f) != 2 {
+		return 0, fmt.Errorf("unexpected answer for the group id of %s: %q", killswitch.ServiceGroup, out)
+	}
+	return strconv.Atoi(f[1])
 }
 
 // ensureGroup makes the group the service runs under, with a free id in the range macOS leaves to services.

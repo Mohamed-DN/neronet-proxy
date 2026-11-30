@@ -1,0 +1,78 @@
+name: macos-app
+
+# The macOS app (ADR 0040, macOS addendum) on a disposable runner: it builds, runs the macOS unit tests,
+# brings a real utun device up, installs the launchd daemon and drives it over its unix socket, signs it in
+# against a console it starts on the runner (Node backend and PostgreSQL), reaches a peer by address and by
+# name, proves the pf kill switch with a probe from an ordinary process and removes everything again.
+# Nothing here runs on a developer's computer. There is no installer package and no notarization: both need
+# an Apple Developer ID, which the project does not have (see the ADR).
+
+on:
+  push:
+    branches: [main, "wp/app-macos*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # A manual run has its own group, so several can run side by side.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macos
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Runner facts
+        run: |
+          sw_vers
+          uname -m
+          sudo /sbin/pfctl -si 2>&1 | grep Status || true
+          sudo /sbin/pfctl -sr 2>&1 | grep -v ALTQ || true
+
+      - name: Build (arm64 here, amd64 cross-built) and vet
+        run: |
+          mkdir -p bin
+          go build -o bin/neronet-appd ./cmd/neronet-appd
+          go build -o bin/neronet-appctl ./cmd/neronet-appctl
+          go build -o bin/sovereign-node ./cmd/sovereign-node
+          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/neronet-appd
+          GOOS=darwin GOARCH=amd64 go build -o /dev/null ./cmd/neronet-appctl
+          go vet ./pkg/clientcore/ ./pkg/dataplane/ ./pkg/killswitch/ ./pkg/keystore/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/
+
+      - name: Unit tests (macOS)
+        run: go test ./pkg/clientcore/ ./pkg/killswitch/ ./pkg/dataplane/ ./pkg/keystore/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ -count=1
+
+      - name: utun device and mesh route on a real Mac (as root)
+        run: |
+          go test -c -o bin/dataplane.test ./pkg/dataplane/
+          go test -c -o bin/clientcore.test ./pkg/clientcore/
+          cd bin
+          sudo env NERONET_MACOS_INTEGRATION=1 ./dataplane.test -test.run TestUtunCarriesTheMeshPrefix -test.v -test.count=1
+
+      - name: PostgreSQL
+        run: |
+          # Homebrew checks the bottle against the SHA-256 in its formula before it unpacks it.
+          if ! ls /opt/homebrew/opt/postgresql@*/bin/initdb >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install postgresql@16
+          fi
+          ls -d /opt/homebrew/opt/postgresql@*
+
+      - name: Sign-in, tunnel, a peer by address and by name, pf kill switch, uninstall (console and PostgreSQL native on the runner)
+        timeout-minutes: 30
+        run: ./scripts/ci/macos-app-e2e.sh bin "$PWD"
