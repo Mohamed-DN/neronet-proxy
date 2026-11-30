@@ -85,27 +85,81 @@ function PeerEcho([string]$target, [string]$text) {
   $o = & (Join-Path $dest 'neronet-appctl.exe') echo direct $target $text 2>&1 | Out-String
   return @{ Ok = ($LASTEXITCODE -eq 0 -and $o.Trim() -eq $text); Out = $o.Trim() }
 }
+# The kill switch probe: an ordinary process (this one, never the service) sends to an address outside the
+# machine. 203.0.113.80 is TEST-NET-3, nobody answers there; what matters is whether a packet leaves.
+$leakIp = '203.0.113.80'
+function Probe {
+  $r = @{ Udp = 'sent'; Tcp = '' }
+  $u = New-Object System.Net.Sockets.UdpClient
+  try { 1..5 | ForEach-Object { [void]$u.Send([byte[]](1, 2, 3), 3, $leakIp, 9); Start-Sleep -Milliseconds 100 } }
+  catch { $r.Udp = "refused: $($_.Exception.Message)" } finally { $u.Close() }
+  $t = New-Object System.Net.Sockets.TcpClient
+  try {
+    $a = $t.BeginConnect($leakIp, 80, $null, $null)
+    if ($a.AsyncWaitHandle.WaitOne(3000)) {
+      try { $t.EndConnect($a); $r.Tcp = 'connected' } catch { $r.Tcp = "refused: $($_.Exception.Message)" }
+    } else { $r.Tcp = 'no answer in 3 s' }
+  } finally { $t.Close() }
+  return $r
+}
+# Runs the probe while the network card is captured (pktmon, filtered to the probe's address) and returns how
+# many packets to that address the card saw; -1 when there is no capture.
+function Capture {
+  $etl = Join-Path $work 'leak.etl'; $txt = Join-Path $work 'leak.txt'
+  Remove-Item $etl, $txt -ErrorAction SilentlyContinue
+  $n = -1
+  $havePkt = [bool](Get-Command pktmon.exe -ErrorAction SilentlyContinue)
+  if ($havePkt) {
+    pktmon stop 2>&1 | Out-Null
+    pktmon filter remove 2>&1 | Out-Null
+    pktmon filter add leak -i $leakIp 2>&1 | Out-Null
+    pktmon start --capture --comp nics --pkt-size 0 -f $etl 2>&1 | Out-Null
+  }
+  $res = Probe
+  if ($havePkt) {
+    pktmon stop 2>&1 | Out-Null
+    pktmon etl2txt $etl -o $txt 2>&1 | Out-Null
+    if (Test-Path $txt) { $n = @(Select-String -Path $txt -Pattern ([regex]::Escape($leakIp))).Count }
+  }
+  return @{ Count = $n; Probe = $res }
+}
+function WfpDump([string]$name) {
+  $f = Join-Path $work "wfp-$name.xml"
+  netsh wfp show filters file=$f 2>&1 | Out-Null
+  if (Test-Path $f) { return [System.IO.File]::ReadAllText($f) }
+  return ''
+}
+function OurFilters([string]$xml) { return ([regex]::Matches($xml, 'NeroNet kill switch: ')).Count }
+function KsState { $s = CtlState; return "$(P $s 'kill_switch')/$(P $s 'kill_switch_mode')" }
+# Runs a program to its end with a time limit, its output in a file (never a pipe: a server that a program
+# starts would inherit the pipe and keep it open for ever). Returns the exit code; prints the output.
+function RunTimed([string]$file, [string[]]$arguments, [int]$seconds = 120) {
+  $o = Join-Path $work ("run-" + [guid]::NewGuid().ToString('N') + '.out')
+  $e = "$o.err"
+  $quoted = $arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
+  $p = Start-Process -FilePath $file -ArgumentList $quoted -PassThru -WindowStyle Hidden -RedirectStandardOutput $o -RedirectStandardError $e
+  if (-not $p.WaitForExit($seconds * 1000)) { try { $p.Kill() } catch { }; Write-Host "TIMEOUT after $seconds s: $file $($arguments -join ' ')"; $code = -1 } else { $code = $p.ExitCode }
+  Get-Content $o, $e -ErrorAction SilentlyContinue | Select-Object -Last 15 | ForEach-Object { Write-Host "  | $_" }
+  return $code
+}
 function TailLog([string]$path, [int]$n = 40) {
   if (Test-Path $path) { Write-Host "---- $path"; Get-Content $path -Tail $n }
 }
 
 try {
   Step 'PostgreSQL and the backend'
+  Write-Host "work directory $work"
   $pgbin = PgBin
   $pgdata = Join-Path $work 'pgdata'
   Set-Content -Path (Join-Path $work 'pwfile') -Value $pgPass -NoNewline
-  & (Join-Path $pgbin 'initdb.exe') -D $pgdata -U neronet --pwfile (Join-Path $work 'pwfile') --auth=scram-sha-256 -E UTF8 | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw 'initdb failed' }
-  & (Join-Path $pgbin 'pg_ctl.exe') -D $pgdata -o "-p $pgPort -c listen_addresses=127.0.0.1" -l (Join-Path $work 'postgres.log') -w start | Out-Null
-  if ($LASTEXITCODE -ne 0) { TailLog (Join-Path $work 'postgres.log'); throw 'PostgreSQL did not start' }
+  if ((RunTimed (Join-Path $pgbin 'initdb.exe') @('-D', $pgdata, '-U', 'neronet', '--pwfile', (Join-Path $work 'pwfile'), '--auth=scram-sha-256', '-E', 'UTF8') 120) -ne 0) { throw 'initdb failed' }
+  if ((RunTimed (Join-Path $pgbin 'pg_ctl.exe') @('-D', $pgdata, '-o', "-p $pgPort -c listen_addresses=127.0.0.1", '-l', (Join-Path $work 'postgres.log'), '-w', 'start') 120) -ne 0) { TailLog (Join-Path $work 'postgres.log'); throw 'PostgreSQL did not start' }
   $env:PGPASSWORD = $pgPass
-  & (Join-Path $pgbin 'createdb.exe') -h 127.0.0.1 -p $pgPort -U neronet neronet_db
-  if ($LASTEXITCODE -ne 0) { throw 'createdb failed' }
-  Pass "PostgreSQL $(& (Join-Path $pgbin 'postgres.exe') --version) on 127.0.0.1:$pgPort"
+  if ((RunTimed (Join-Path $pgbin 'createdb.exe') @('-h', '127.0.0.1', '-p', "$pgPort", '-U', 'neronet', 'neronet_db') 60) -ne 0) { throw 'createdb failed' }
+  Pass "PostgreSQL (initdb, pg_ctl) on 127.0.0.1:$pgPort, $((Get-Item (Join-Path $pgbin 'postgres.exe')).VersionInfo.ProductVersion)"
 
   Push-Location (Join-Path $Repo 'console\backend')
-  npm ci --no-audit --no-fund 2>&1 | Select-Object -Last 3
-  if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+  if ((RunTimed (Get-Command npm.cmd).Source @('ci', '--no-audit', '--no-fund') 300) -ne 0) { throw 'npm ci failed' }
   Pop-Location
 
   $env:NODE_ENV = 'production'
@@ -221,6 +275,73 @@ try {
   $rules = Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'NeroNet mesh names' }
   if ($rules) { Pass "NRPT rule of ours: $(($rules.Namespace) -join ',') -> $(($rules.NameServers) -join ',')" } else { Fail 'no NRPT rule of ours while connected' }
 
+  Step 'kill switch on Windows Filtering Platform: off, lockdown with the tunnel up and down, a restart, off again'
+  $havePkt = [bool](Get-Command pktmon.exe -ErrorAction SilentlyContinue)
+  Write-Host "pktmon available: $havePkt"
+  if ((KsState) -eq 'off/auto') { Pass 'kill switch is off, mode auto, before the test' } else { Fail "kill switch state before: $(KsState)" }
+  $base = Capture
+  Write-Host "off: probe $($base.Probe | ConvertTo-Json -Compress), packets to $leakIp seen on the card: $($base.Count)"
+  if ($havePkt) {
+    if ($base.Count -gt 0) { Pass "off: the probe's packets leave through the network card ($($base.Count) captured), so the probe is a real one" } else { Fail 'off: the capture saw no packet of the probe: it would prove nothing' }
+  }
+  if ((OurFilters (WfpDump 'off')) -eq 0) { Pass 'off: the platform holds no filter of ours' } else { Fail 'off: filters of ours are in place' }
+
+  $o = Ctl 'killswitch' 'lockdown'
+  Write-Host $o
+  if ((KsState) -eq 'armed/lockdown') { Pass 'lockdown with the tunnel up: the app reports armed' } else { Fail "after lockdown: $(KsState)" }
+  $dump = WfpDump 'lockdown'
+  $nf = OurFilters $dump
+  if ($nf -ge 8) { Pass "lockdown: $nf filters of ours in the platform (IPv4 and IPv6 layers)" } else { Fail "lockdown: only $nf filters of ours" }
+  $exe = Select-String -InputObject $dump -Pattern 'neronet-appd\.exe' -AllMatches
+  if ($exe) { Pass 'lockdown: a filter matches the service by its program (neronet-appd.exe)' } else { Fail 'lockdown: no filter names the service program' }
+  $arm = Capture
+  Write-Host "lockdown, tunnel up: probe $($arm.Probe | ConvertTo-Json -Compress), packets seen: $($arm.Count)"
+  if ($arm.Probe.Tcp -like 'refused*') { Pass "lockdown, tunnel up: the ordinary process cannot connect out ($($arm.Probe.Tcp))" } else { Fail "lockdown: the probe was not refused: $($arm.Probe.Tcp)" }
+  if ($havePkt) { if ($arm.Count -eq 0) { Pass "lockdown, tunnel up: no packet to $leakIp reached the network card (0 of $($base.Count) that left with the switch off)" } else { Fail "lockdown: $($arm.Count) packets left" } }
+  $r = PeerEcho "${peerAddr}:$echoPort" 'under-lockdown'
+  if ($r.Ok) { Pass "lockdown: the peer is still reachable through the tunnel interface: $($r.Out)" } else { Fail "lockdown: the peer is not reachable: $($r.Out)" }
+  $r = PeerEcho "$label.mesh:$echoPort" 'by-name-lockdown'
+  if ($r.Ok) { Pass "lockdown: the peer is still reachable by name: $($r.Out)" } else { Fail "lockdown, by name: $($r.Out)" }
+
+  $o = Ctl 'disconnect'
+  if (WaitPhase 'disconnected' 30) { Pass 'disconnected under lockdown' } else { Fail "disconnect under lockdown: $(Ctl 'state')" }
+  Start-Sleep -Seconds 2
+  if ((KsState) -eq 'blocking/lockdown') { Pass 'lockdown with the tunnel down: the app reports blocking' } else { Fail "tunnel down: $(KsState)" }
+  $down = Capture
+  Write-Host "lockdown, tunnel down: probe $($down.Probe | ConvertTo-Json -Compress), packets seen: $($down.Count)"
+  if ($down.Probe.Tcp -like 'refused*') { Pass "lockdown, tunnel down: the ordinary process cannot connect out ($($down.Probe.Tcp))" } else { Fail "tunnel down: the probe was not refused: $($down.Probe.Tcp)" }
+  if ($havePkt) { if ($down.Count -eq 0) { Pass "lockdown, tunnel down: no packet to $leakIp reached the network card" } else { Fail "tunnel down: $($down.Count) packets left" } }
+  if (CtlState) { Pass 'the service still answers on its pipe under lockdown' } else { Fail 'the service does not answer under lockdown' }
+
+  & $appd stop
+  if ([System.IO.Directory]::GetFiles('\\.\pipe\') -contains '\\.\pipe\neronet-app') { Fail 'the pipe is still there after stop' } else { Pass 'service stopped' }
+  if ((OurFilters (WfpDump 'stopped')) -ge 8) { Pass 'lockdown holds with the service stopped: its filters are still in the platform' } else { Fail 'the filters went away with the service' }
+  $stopped = Capture
+  if ($stopped.Probe.Tcp -like 'refused*' -and (-not $havePkt -or $stopped.Count -eq 0)) { Pass 'service stopped: the probe is still refused and nothing left the card' } else { Fail "service stopped: probe $($stopped.Probe | ConvertTo-Json -Compress), packets $($stopped.Count)" }
+  & $appd start
+  $s = $null
+  for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
+  if ((KsState) -eq 'blocking/lockdown') { Pass 'service started again: lockdown is back, blocking, from the stored mode' } else { Fail "after the restart: $(KsState)" }
+
+  # The service's own traffic under lockdown: it can bring the tunnel up again and the tunnel carries traffic.
+  $ph = (P (CtlState) 'phase')
+  if ($ph -ne 'connected') { $o = Ctl 'connect'; Write-Host $o }
+  if (WaitPhase 'connected' 60) { Pass 'under lockdown the service reconnects the tunnel (its own traffic passes)' } else { Fail "reconnect under lockdown: $(Ctl 'state')" }
+  $r = $null
+  for ($i = 0; $i -lt 60; $i += 3) { $r = PeerEcho "${peerAddr}:$echoPort" 'after-restart'; if ($r.Ok) { break }; Start-Sleep -Seconds 3 }
+  if ($r.Ok) { Pass "lockdown after restart and reconnect: the peer is reachable: $($r.Out)" } else { Fail "after restart: the peer is not reachable: $($r.Out)" }
+  $again = Capture
+  if ($again.Probe.Tcp -like 'refused*' -and (-not $havePkt -or $again.Count -eq 0)) { Pass 'lockdown, tunnel up again: the ordinary process is still refused' } else { Fail "tunnel up again: probe $($again.Probe | ConvertTo-Json -Compress), packets $($again.Count)" }
+
+  $o = Ctl 'killswitch' 'off'
+  if ((KsState) -eq 'off/off') { Pass 'kill switch turned off' } else { Fail "after off: $(KsState)" }
+  if ((OurFilters (WfpDump 'removed')) -eq 0) { Pass 'off: every filter of ours is gone from the platform' } else { Fail 'off: filters of ours are left' }
+  $after = Capture
+  Write-Host "off again: probe $($after.Probe | ConvertTo-Json -Compress), packets seen: $($after.Count)"
+  if ($after.Probe.Tcp -notlike 'refused*' -and (-not $havePkt -or $after.Count -gt 0)) { Pass "off again: the probe leaves the machine as at the start ($($after.Count) packets captured)" } else { Fail "off again: probe $($after.Probe | ConvertTo-Json -Compress), packets $($after.Count)" }
+  $r = PeerEcho "${peerAddr}:$echoPort" 'after-off'
+  if ($r.Ok) { Pass "off: the tunnel is untouched, the peer is reachable: $($r.Out)" } else { Fail "after off: $($r.Out)" }
+
   Step 'disconnect, stop and uninstall leave nothing behind'
   $o = Ctl 'disconnect'
   if (WaitPhase 'disconnected' 30) { Pass 'disconnected' } else { Fail "disconnect: $(Ctl 'state')" }
@@ -234,6 +355,8 @@ try {
   Step 'cleanup'
   if ($serviceInstalled) {
     $appd = Join-Path $dest 'neronet-appd.exe'
+    # Whatever happened above, the machine is not left shut off.
+    try { Ctl 'killswitch' 'off' | Out-Null } catch { }
     & $appd stop
     if ([System.IO.Directory]::GetFiles('\\.\pipe\') -contains '\\.\pipe\neronet-app') { Fail 'the pipe is still there after stop' } else { Pass 'pipe gone after stop' }
     if (Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'NeroNet mesh names' }) { Fail 'an NRPT rule of ours is left' } else { Pass 'no NRPT rule of ours left' }
@@ -244,7 +367,7 @@ try {
     Get-Content (Join-Path $state 'service.log') -ErrorAction SilentlyContinue
   }
   foreach ($p in $procs) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { } }
-  try { & (Join-Path (PgBin) 'pg_ctl.exe') -D (Join-Path $work 'pgdata') -m immediate stop | Out-Null } catch { }
+  try { [void](RunTimed (Join-Path (PgBin) 'pg_ctl.exe') @('-D', (Join-Path $work 'pgdata'), '-m', 'immediate', 'stop') 60) } catch { }
   if ($script:failed) {
     TailLog (Join-Path $work 'backend.out') 60
     TailLog (Join-Path $work 'backend.err') 60
