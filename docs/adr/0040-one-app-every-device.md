@@ -291,9 +291,10 @@ flows, never evicts a live one).
 
 ## Addendum (30 November 2026): the Windows app, first slice
 
-**Status:** Started. A Windows service, a named-pipe API, a Wintun tunnel for the mesh prefix and mesh names
-through the Name Resolution Policy Table, each run on a real Windows runner. Not a finished app: there is no
-sign-in against a console, no peer, no kill switch, no exit and no installer on Windows yet (below).
+**Status:** Started. A Windows service, a named-pipe API, a Wintun tunnel for the mesh prefix, mesh names
+through the Name Resolution Policy Table, sign-in against a console with a peer, and a kill switch on Windows
+Filtering Platform filters, each run on a real Windows runner (second slice, below). Not a finished app: no
+exit, no installer, no signing on Windows yet.
 
 ### What is built
 
@@ -350,18 +351,59 @@ The CI job went red three times on real mistakes before it went green: the first
 the route call failing ("Element not found") and the MTU not being set, and a test that read the MTU through
 `net.Interface` saw the larger of the IPv4 and IPv6 values.
 
+### Second slice (30 November 2026): sign-in, a peer, and the kill switch
+
+Workflow `windows-app.yml`, run 46461927666 (all steps green, 0 failures; head 6ff270b) on `windows-latest`,
+elevated. `scripts/ci/windows-app-e2e.ps1` runs the console natively on the runner: a PostgreSQL 17 cluster
+made with `initdb`, the Node backend with no Valkey (its log says it runs on the in-memory state bus), a
+`sovereign-node` as the peer (netstack, its own WireGuard port, overlay echo on 9999), and the app's service.
+
+| Claim | Measured |
+|---|---|
+| Sign-in by code | `neronet-appctl signin` shows a code; the console API approves it for a person with an authenticator (the same driver as the Linux scenario); the service enrols and reports `disconnected` |
+| Tunnel, by address | method `wireguard`, transport `udp`; adapter `nero0` up with the overlay address; a real TCP echo to the peer's overlay address (100.64.0.1:9999) through the tunnel |
+| Tunnel, by name | the app reports names `nrpt`; the peer's `.mesh` name resolves with the system resolver to its address and a TCP echo by name works; an unknown mesh name does not resolve |
+| Teardown | after `disconnect` no adapter and no NRPT rule; after stop no pipe; after uninstall no service and no filter of ours |
+| Kill switch off | status `off/auto`; the platform holds no filter of ours; an ordinary process (the test's own PowerShell, not the service) sends five UDP datagrams and a TCP connect to 203.0.113.80 (TEST-NET-3), and `pktmon` on the network card counts 16 packets to that address |
+| Lockdown, tunnel up | status `armed`; 10 filters of ours, one naming `neronet-appd.exe` by application id; the same probe: TCP connect refused (WSAEACCES), 0 of 16 packets reach the card; the peer is still reached through the tunnel, by address and by name |
+| Lockdown, tunnel down | after `disconnect` status `blocking`, adapter gone, same probe: 0 packets; the service still answers on its pipe |
+| Lockdown across a restart | with the service stopped the filters are still in the platform and the probe still puts 0 packets on the card; after start the stored mode is back (`blocking`), and the service brings the tunnel up again under lockdown and reaches the peer; the ordinary probe is still refused |
+| Removal restores everything | `killswitch off`: no filter of ours left, the probe again puts 16 packets on the card, the tunnel and the peer are untouched |
+
+How it is built (`pkg/killswitch/wfp_windows.go`, on `github.com/tailscale/wf`, BSD-3, a new dependency):
+persistent filters in one sublayer at the outbound connect layers (ALE_AUTH_CONNECT, IPv4 and IPv6).
+Permitted: the service's own program (the application id of the installed `neronet-appd.exe`), loopback, the
+`nero0` interface (looked up by name at each change, since the adapter's identity changes when it is created
+again), DHCP and, when the person allows it, the local network. A hard block catches the rest. The modes are
+those of Linux (auto, on, lockdown, off, the same controller). The filters are persistent for every mode, so a
+killed service leaves the way out closed, as the nft table does on Linux; a start applies the stored mode
+(anything but lockdown removes them) and `neronet-appd uninstall` removes them. A change adds the new
+generation of filters before it removes the old, so no instant is without a block.
+
+Failures on the way, all real: the first run hung in `pg_ctl start` (the server inherited the script's pipe);
+the second had the app and the peer told the same WireGuard port by the console (`sovereign-node` has a
+`-wg-listen-port` now); the first armed runs counted 1 packet that was `pktmon`'s own listing of its filter,
+not traffic. One run lost the service right after a restart under lockdown with nothing in the log (a panic
+goes to the standard error, which a service does not have; it is now written to `service.log`); the next two
+runs, one of them asking for `connect` at once, did not reproduce it. The cause is not known.
+
 ### What is not done
 
-- **No sign-in, no tunnel with a peer.** The console (Node backend, PostgreSQL, the control plane) does not run on
-  a Windows runner: no Linux containers there, and a service container of another job is not reachable from a
-  Windows job. The job therefore stops before sign-in: `appctl signin` is shown to fail visibly against an
-  address with no console, and the adapter, route and names are exercised by their own tests instead of by a
-  tunnel that came up from a netmap. The service has not brought a tunnel up on Windows. Running the backend
-  natively on the runner (it falls back to an in-memory bus without Valkey) with native mesh nodes is the next
-  step, not started. "Ping a mesh peer by name" is therefore not done.
-- **Kill switch: not available on Windows.** The state reports `unsupported` (never `off`), `neronet-appctl status`
-  says in words that there is none and that traffic leaves the normal way if the tunnel is down, and
-  `killswitch <mode>` is refused. The Windows Filtering Platform work is not begun.
+- **Kill switch and names.** The service's own name lookups go through the DNS Client service, not its own
+  socket, and that service's queries are blocked while the switch is armed (which is also what stops other
+  programs' lookups from leaking). The tests use a console at a numeric loopback address. A console, relay or
+  peer given by a host name cannot be resolved by the service under lockdown with the tunnel down; the fix
+  (the service resolving by itself, or exempting the addresses it resolved) is not done. Mesh names resolve
+  under lockdown, through the tunnel.
+- **The service's exemption is shown by the filter dump and by reconnecting, not by a remote packet.** The
+  console and the peer in the test are local addresses, so a reconnect would also pass on a loopback rule.
+  The block was proved against one ordinary elevated process (TCP refused, nothing on the card), not a second
+  user, an IPv6 destination or ICMP. Another process started from the same program path is exempt.
+- **Auto mode never arms**: it arms with a full-tunnel exit, and Windows has no exit yet.
+- **A computer left in lockdown without the service** (removed by other means, or a service that cannot
+  start) stays shut off until the filters are removed: `neronet-appd uninstall` does it, and so does turning
+  the mode off.
+- Measured on one virtual machine with one network card, not on a real PC.
 - **No exit** (full-tunnel routes and the resolver for an exit), refused with a reason. **Relay fallback not
   tested on Windows**: the code is the shared code and the 8 s UDP wait applies, but no Windows run has blocked
   UDP. No remembered network (no gateway identification).
@@ -371,4 +413,4 @@ the route call failing ("Element not found") and the MTU not being set, and a te
   to the profile of the Wintun network (public by default) and is not opened by the app.
 - The peer check by process id (above) and the owner being the installing user, not "the interactive user" of
   whoever is logged on: a second user of a shared PC has no app until they install their own.
-- Not run on a real PC (only a developer's unprivileged pipe tests), and not on Windows Server or ARM.
+- Not run on a real PC (only a developer's unprivileged pipe tests) and not on a Windows client edition or ARM: the runner is a virtual Windows Server.
