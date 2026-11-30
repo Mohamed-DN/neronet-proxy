@@ -12,6 +12,8 @@
 
 const { getPgPool } = require('../db/index');
 const NodeLive = require('./NodeLive');
+const logger = require('../utils/logger');
+const { isValidClientTransport } = require('../middleware/contractValidator');
 
 const METHODS = Object.freeze(['udp', 'relay']);
 const UDP_FAILED_REASONS = Object.freeze(['no_handshake', 'went_quiet', 'not_allowed', 'error']);
@@ -47,6 +49,43 @@ function sanitize(report, nowMs = Date.now()) {
   return { method: report.method, since, reason, exit };
 }
 
+// Forward compatibility: an app newer than this console may say values this console does not know. That
+// costs the transport display only, never the heartbeat. What was dropped is counted and logged at most once
+// a minute; the log names the field and the reason, never a value the device sent.
+const IGNORED_LOG_INTERVAL_MS = 60_000;
+let ignoredTotal = 0;
+let ignoredSinceLog = 0;
+let lastIgnoredLogAt = 0;
+
+function noteIgnored(reason, nowMs = Date.now()) {
+  ignoredTotal += 1;
+  ignoredSinceLog += 1;
+  if (nowMs - lastIgnoredLogAt < IGNORED_LOG_INTERVAL_MS) return;
+  lastIgnoredLogAt = nowMs;
+  logger.warn(`[CLIENT-TRANSPORT] ignored client_transport (${reason}); ${ignoredSinceLog} since the last line`);
+  ignoredSinceLog = 0;
+}
+
+function ignoredCount() {
+  return ignoredTotal;
+}
+
+/**
+ * Heartbeat middleware, before contract validation: a client_transport that does not fit the contract is
+ * removed from the body, so the rest of the heartbeat is validated and processed as usual. The previously
+ * stored report is left as it is; it goes stale by itself after FRESH_SECONDS and is then not shown.
+ */
+function dropUnusableFromBody(req, _res, next) {
+  const body = req.body;
+  if (body && typeof body === 'object' && body.client_transport !== undefined) {
+    if (!isValidClientTransport(body.client_transport)) {
+      delete body.client_transport;
+      noteIgnored('malformed or oversized');
+    }
+  }
+  next();
+}
+
 /**
  * Store a node's own report and announce the change. Called only for a heartbeat that the node's own
  * credential signed. `node:updated` goes out when what is shown changed (method, reason, exit state),
@@ -55,7 +94,10 @@ function sanitize(report, nowMs = Date.now()) {
  */
 async function record(nodeId, report, client = null, nowMs = Date.now()) {
   const clean = sanitize(report, nowMs);
-  if (!clean) return false;
+  if (!clean) {
+    noteIgnored('unknown value', nowMs);
+    return false;
+  }
   const result = await (client || getPgPool()).query(
     `UPDATE nodes n SET
             client_transport_method = $2,
@@ -102,4 +144,16 @@ function canSee(user, row) {
   return sameOrg && ADMIN_ROLES.includes(user.org_role || user.role);
 }
 
-module.exports = { sanitize, record, view, canSee, FRESH_SECONDS, METHODS, UDP_FAILED_REASONS, EXIT_STATES };
+module.exports = {
+  sanitize,
+  record,
+  dropUnusableFromBody,
+  ignoredCount,
+  noteIgnored,
+  view,
+  canSee,
+  FRESH_SECONDS,
+  METHODS,
+  UDP_FAILED_REASONS,
+  EXIT_STATES
+};

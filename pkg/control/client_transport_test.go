@@ -28,3 +28,19 @@ func TestClientTransportIsOmittedUnlessSetAndRoundTrips(t *testing.T) {
 		t.Errorf("round trip: %+v %v", out.ClientTransport, err)
 	}
 }
+
+// The wire schema bounds the strings instead of listing the values, so every value this build sends
+// must fit the bound or an up-to-date console would drop the report.
+func TestClientTransportValuesFitTheWireBounds(t *testing.T) {
+	for _, v := range []string{ClientMethodUDP, ClientMethodRelay, UDPFailedNoHandshake, UDPFailedWentQuiet,
+		UDPFailedNotAllowed, UDPFailedError, ExitStateWaiting, ExitStateActive, ExitStateAnswering, ExitStateNotAnswering} {
+		if v == "" || len(v) > 32 {
+			t.Errorf("%q is empty or longer than 32", v)
+		}
+		for _, c := range v {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+				t.Errorf("%q has a character outside [a-z0-9_]", v)
+			}
+		}
+	}
+}

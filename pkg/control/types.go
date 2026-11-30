@@ -190,7 +190,9 @@ type HeartbeatRequest struct {
 	ClientTransport *ClientTransport `json:"client_transport,omitempty"`
 }
 
-// Values of ClientTransport. The console accepts exactly these.
+// Values of ClientTransport. The console stores exactly these. The wire schema only bounds the strings
+// (short, lowercase, digits, underscore) and does not list the values: a console older than the app must
+// still accept the heartbeat and merely ignore a value it does not know (services/ClientTransport.js).
 const (
 	ClientMethodUDP   = "udp"
 	ClientMethodRelay = "relay"
@@ -210,10 +212,10 @@ const (
 
 // ClientTransport is the app's own connection method (heartbeat field client_transport).
 type ClientTransport struct {
-	Method          string `json:"method" jsonschema:"enum=udp,enum=relay"`
-	SinceUnix       int64  `json:"since_unix" jsonschema:"minimum=0"`
-	UDPFailedReason string `json:"udp_failed_reason,omitempty" jsonschema:"enum=no_handshake,enum=went_quiet,enum=not_allowed,enum=error"`
-	ExitState       string `json:"exit_state,omitempty" jsonschema:"enum=waiting,enum=active,enum=answering,enum=not_answering"`
+	Method          string `json:"method" jsonschema:"minLength=1,maxLength=32,pattern=^[a-z0-9_]+$"`
+	SinceUnix       int64  `json:"since_unix" jsonschema:"minimum=0,maximum=9007199254740991"`
+	UDPFailedReason string `json:"udp_failed_reason,omitempty" jsonschema:"maxLength=32,pattern=^[a-z0-9_]+$"`
+	ExitState       string `json:"exit_state,omitempty" jsonschema:"maxLength=32,pattern=^[a-z0-9_]+$"`
 }
 
 type RelayHome struct {
