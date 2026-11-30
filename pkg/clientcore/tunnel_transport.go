@@ -170,12 +170,12 @@ func (t *MeshTunnel) stopSupervisor() {
 	}
 }
 
-func (t *MeshTunnel) startSupervisor(pn pathNode, m Method) {
+func (t *MeshTunnel) startSupervisor(pn pathNode, m Method, unproven bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.sm.Lock()
 	t.cancelSup = cancel
 	t.sm.Unlock()
-	go t.supervise(ctx, pn, m)
+	go t.supervise(ctx, pn, m, unproven)
 }
 
 // waitFor polls cond until it is true (returning true), the time is up or ctx ends.
@@ -204,7 +204,8 @@ func (t *MeshTunnel) waitFor(ctx context.Context, d time.Duration, cond func() b
 // a long time, tries the relay. Both moves are changes of which paths the node uses, made on the running node:
 // the interface, the routes and the kill switch are not touched, so nothing can leave the open way because the
 // path changed.
-func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method) {
+func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method, unproven bool) {
+	connected := time.Now()
 	backoff := t.cfg.retryInitial()
 	next := time.Now().Add(backoff)
 	lastGood := time.Now()
@@ -217,6 +218,14 @@ func (t *MeshTunnel) supervise(ctx context.Context, pn pathNode, cur Method) {
 		case <-tick.C:
 		}
 		now := time.Now()
+		if unproven && handshaken(pn.Paths(), connected) {
+			// A peer answered at last (a device that has just joined is unknown to its peers for a heartbeat).
+			unproven = false
+			t.setMethod(cur, false)
+			if cur == MethodWireGuard {
+				t.remember(cur)
+			}
+		}
 		switch cur {
 		case MethodWireGuardWSS:
 			if now.Before(next) {

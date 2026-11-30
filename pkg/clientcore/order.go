@@ -61,19 +61,24 @@ type WalkResult struct {
 	Errs map[Method]error
 }
 
-// NobodyAnswered says whether every method that was tried failed for the same reason: no peer completed a
-// handshake over it (ErrNoHandshake). That is not a blocked network (the relay was tried too): nobody was there
-// to answer.
+// NobodyAnswered says whether every method that failed did so because no peer completed a handshake over it
+// (ErrNoHandshake), or because the policy does not offer it (ErrNotAllowed), with at least one of the first.
+// That does not show a blocked network: either the relay was tried too, or there was no other path to try. A
+// device that has just joined is unknown to its peers for up to one heartbeat, and a device whose other devices
+// are all off has nobody to answer.
 func (r WalkResult) NobodyAnswered() bool {
-	if len(r.Errs) == 0 {
-		return false
-	}
+	sawNone := false
 	for _, err := range r.Errs {
-		if !errors.Is(err, ErrNoHandshake) {
+		switch {
+		case errors.Is(err, ErrNoHandshake):
+			sawNone = true
+		case errors.Is(err, ErrNotAllowed):
+			// A path the policy does not offer proves nothing about the others.
+		default:
 			return false
 		}
 	}
-	return true
+	return sawNone
 }
 
 // ErrNoHandshake is why a method that started fine was given up: the node ran, but no peer completed a

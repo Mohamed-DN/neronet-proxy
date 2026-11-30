@@ -226,10 +226,42 @@ func TestNobodyAnsweringOnAnyPathIsNotMistakenForABlockedNetwork(t *testing.T) {
 	if _, ok := tun.RememberedMethod(); ok {
 		t.Error("a path nobody answered on was remembered")
 	}
-	// One failure of another kind is not "nobody answered".
-	mixed := WalkResult{Errs: map[Method]error{MethodWireGuard: ErrNoHandshake, MethodWireGuardWSS: ErrNotAllowed}}
-	if mixed.NobodyAnswered() {
-		t.Error("a policy refusal counted as nobody answering")
+	// UDP unanswered and the relay not on offer: nothing shows UDP is blocked, so it is nobody answering too.
+	policy := WalkResult{Errs: map[Method]error{MethodWireGuard: ErrNoHandshake, MethodWireGuardWSS: ErrNotAllowed}}
+	if !policy.NobodyAnswered() {
+		t.Error("UDP unanswered with no relay on offer was taken for a blocked network")
+	}
+	// A refusal alone, or a failure of any other kind, is not.
+	if (WalkResult{Errs: map[Method]error{MethodWireGuardWSS: ErrNotAllowed}}).NobodyAnswered() {
+		t.Error("a policy refusal alone counted as nobody answering")
+	}
+	if (WalkResult{Errs: map[Method]error{MethodWireGuard: ErrNoHandshake, MethodWireGuardWSS: errors.New("tls: bad certificate")}}).NobodyAnswered() {
+		t.Error("a failure of another kind counted as nobody answering")
+	}
+}
+
+func TestAnUnverifiedTunnelBecomesVerifiedWhenAPeerAnswersAndUDPIsRemembered(t *testing.T) {
+	f := newPathFake()
+	f.set(func() { f.udpOK = false })
+	tun, _ := pathTunnel(t, f, nil)
+	req := upReq(MethodWireGuard)
+	req.Unverified = true
+	if err := tun.Up(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if !tun.Unverified() {
+		t.Fatal("not unverified at the start")
+	}
+	f.set(func() { f.udpOK = true; f.hs = time.Now() }) // the peers have learned of this device
+	deadline := time.Now().Add(2 * time.Second)
+	for tun.Unverified() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if tun.Unverified() {
+		t.Fatal("a peer answered and the state still says nobody did")
+	}
+	if m, ok := tun.RememberedMethod(); !ok || m != MethodWireGuard {
+		t.Errorf("remembered %q %v", m, ok)
 	}
 }
 

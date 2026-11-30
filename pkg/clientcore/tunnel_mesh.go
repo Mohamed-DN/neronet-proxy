@@ -425,7 +425,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		t.remember(req.Method)
 	}
 	if canProve {
-		t.startSupervisor(pn, req.Method)
+		t.startSupervisor(pn, req.Method, !proven)
 	}
 	if t.names != nil && fullTunnel {
 		_ = t.names.StartRemote(tunInterface)
