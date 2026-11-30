@@ -51,7 +51,7 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	done := make(chan error, 1)
 	go func() { done <- r.serve(ctx) }()
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
-	log.Printf("neronet-appd: running")
+	log.Printf("neronet-appd: running (GOGC=%q GODEBUG=%q)", os.Getenv("GOGC"), os.Getenv("GODEBUG"))
 	for {
 		select {
 		case c := <-req:

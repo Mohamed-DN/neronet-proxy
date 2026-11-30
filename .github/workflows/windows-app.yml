@@ -7,13 +7,14 @@ name: windows-app
 
 on:
   push:
-    branches: [main, "wp/app-windows*"]
+    branches: [main, "wp/app-windows*", "wp/wfp-hardening*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A manual run has its own group, so several can run side by side (the kill switch stress is repeated).
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -29,7 +30,7 @@ jobs:
   windows:
     name: windows
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -58,6 +59,12 @@ jobs:
       - name: Unit tests (Windows)
         run: go test ./pkg/clientcore/ ./pkg/killswitch/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ -count=1
 
+      - name: Kill switch marshalling tests with the collector always running
+        run: |
+          $env:GOGC = '1'
+          $env:GODEBUG = 'invalidptr=1,cgocheck=1'
+          go test ./pkg/killswitch/ -count=3 -v
+
       - name: Fetch wintun.dll (pinned digest)
         run: |
           Invoke-WebRequest -Uri $env:WINTUN_URL -OutFile "$env:RUNNER_TEMP\wintun.zip"
@@ -83,5 +90,5 @@ jobs:
         run: ./scripts/ci/windows-app-service.ps1 -Bin bin
 
       - name: Sign-in, tunnel, a peer by address and by name (console and PostgreSQL native on the runner)
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: ./scripts/ci/windows-app-e2e.ps1 -Bin bin -Repo $PWD

@@ -27,18 +27,7 @@ require (
 	tailscale.com v1.102.5
 )
 
-require (
-	github.com/amnezia-vpn/amneziawg-go v0.2.19
-	github.com/tailscale/wf v0.0.0-20240214030419-6fbb0a674ee6
-)
-
-require (
-	github.com/BurntSushi/toml v1.5.0 // indirect
-	golang.org/x/exp/typeparams v0.0.0-20240314144324-c7f7c6466f7f // indirect
-	golang.org/x/mod v0.41.0 // indirect
-	golang.org/x/tools v0.50.0 // indirect
-	honnef.co/go/tools v0.7.0 // indirect
-)
+require github.com/amnezia-vpn/amneziawg-go v0.2.19
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect

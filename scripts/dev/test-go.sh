@@ -22,6 +22,10 @@ exec $ENGINE run --rm \
     echo "== GOOS=windows: build everything we ship for it, vet the Windows app (its tests run in CI, windows-app.yml)"
     GOOS=windows go build ./pkg/... ./cmd/neronet-appd ./cmd/neronet-appctl ./cmd/neronet-windows || rc=1
     GOOS=windows go vet ./pkg/clientcore/ ./pkg/dataplane/ ./pkg/killswitch/ ./pkg/meshnode/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ || rc=1
+    echo "== GOOS=windows GOARCH=arm64: the Windows kill switch builds, vets and its tests compile (they run on amd64 in CI)"
+    GOOS=windows GOARCH=arm64 go build ./pkg/killswitch/ ./pkg/clientcore/ ./cmd/neronet-appd || rc=1
+    GOOS=windows GOARCH=arm64 go vet ./pkg/killswitch/ || rc=1
+    GOOS=windows GOARCH=arm64 go test -c -o /dev/null ./pkg/killswitch/ || rc=1
     echo "== go test -race (our packages)"
     go test $(go list ./... | grep -v /third_party/) -race -count=1 || rc=1
     # CI runs as an ordinary user and this container as root: tests that branch on the uid pass here and

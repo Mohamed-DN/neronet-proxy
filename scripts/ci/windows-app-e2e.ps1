@@ -12,7 +12,9 @@
 #   2. the service starts signed out; a sign-in by code is approved through the console API
 #   3. the tunnel comes up on a real Wintun adapter; the peer is reached by overlay address, TCP echo
 #   4. the peer is resolved by name through the NRPT rule and reached by name; an unknown name is not
-#   5. disconnect and uninstall leave no adapter, no NRPT rule, no pipe and no service
+#   5. the kill switch is switched 300 times between lockdown and off with GOGC=1 and the runtime's pointer
+#      checks on; the service stays up and the probe is refused in lockdown and passes with the switch off
+#   6. disconnect and uninstall leave no adapter, no NRPT rule, no pipe and no service
 param(
   [Parameter(Mandatory = $true)][string]$Bin,
   [string]$Repo = (Get-Location).Path
@@ -348,15 +350,47 @@ try {
   $r = PeerEcho "${peerAddr}:$echoPort" 'after-off'
   if ($r.Ok) { Pass "off: the tunnel is untouched, the peer is reachable: $($r.Out)" } else { Fail "after off: $($r.Out)" }
 
-  # The filters are built with a library that needs the garbage collector idle (pkg/killswitch quietGC): a
-  # service that dies now and then would show here.
-  $up = $true
-  for ($i = 1; $i -le 20 -and $up; $i++) {
-    $m = if ($i % 2) { 'lockdown' } else { 'off' }
-    $o = Ctl 'killswitch' $m
-    if ($o -notmatch '"ok":true') { $up = $false; Write-Host "toggle $i ($m): $o" }
+  # Stress: the filters are built by a direct binding of the platform's API (pkg/killswitch, no Go pointer in
+  # memory the platform reads). The service is restarted with a collector that runs all the time (GOGC=1) and
+  # the runtime's pointer checks on (the environment is read by the service control manager from the
+  # service's registry key), then switched between lockdown and off 300 times; it must be the same process
+  # at the end, still answering, and the probe must be refused in lockdown and pass with the switch off.
+  Step 'kill switch stress: 300 lockdown/off cycles, GOGC=1, GODEBUG=invalidptr=1,cgocheck=1'
+  $svcKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\NeroNetApp'
+  Set-ItemProperty -Path $svcKey -Name Environment -Type MultiString -Value @('GOGC=1', 'GODEBUG=invalidptr=1,cgocheck=1')
+  & $appd stop
+  & $appd start
+  $s = $null
+  for ($i = 0; $i -lt 30 -and -not $s; $i++) { $s = CtlState; if (-not $s) { Start-Sleep -Milliseconds 500 } }
+  if (-not $s) { Fail 'stress: the service does not answer after the restart with GOGC=1' }
+  $svcLog = Get-Content (Join-Path $state 'service.log') -ErrorAction SilentlyContinue
+  if ($svcLog -match 'running \(GOGC="1" GODEBUG="invalidptr=1,cgocheck=1"\)') { Pass 'stress: the service runs with GOGC=1 and GODEBUG=invalidptr=1,cgocheck=1 (its own log line)' } else { Fail 'stress: the service did not take the environment' }
+  function SvcProc { $id = (Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").ProcessId; if ($id) { return Get-Process -Id $id -ErrorAction SilentlyContinue } return $null }
+  $p0 = SvcProc
+  Write-Host "stress: service pid $($p0.Id), handles $($p0.HandleCount), working set $([int]($p0.WorkingSet64 / 1MB)) MB, threads $($p0.Threads.Count)"
+  $cycles = 300; $stressOk = $true; $t0 = Get-Date
+  for ($i = 1; $i -le $cycles -and $stressOk; $i++) {
+    foreach ($m in 'lockdown', 'off') {
+      $o = Ctl 'killswitch' $m
+      if ($o -notmatch '"ok":true') { $stressOk = $false; Write-Host "stress cycle $i ($m): $o"; break }
+    }
+    if ($i % 50 -eq 0) { Write-Host "stress: $i cycles, $([int]((Get-Date) - $t0).TotalSeconds) s" }
   }
-  if ($up -and (KsState) -eq 'off/off') { Pass 'the kill switch was switched 20 times between lockdown and off and the service stayed up' } else { Fail "toggling: up=$up, state $(KsState)" }
+  $secs = [int]((Get-Date) - $t0).TotalSeconds
+  $p1 = SvcProc
+  Write-Host "stress: $($i - 1) cycles in $secs s; service pid $($p1.Id), handles $($p1.HandleCount), working set $([int]($p1.WorkingSet64 / 1MB)) MB, threads $($p1.Threads.Count)"
+  if ($stressOk -and $p1 -and $p0 -and $p1.Id -eq $p0.Id -and (KsState) -eq 'off/off') { Pass "stress: $cycles lockdown/off cycles in $secs s, the service stayed up (same process, pid $($p1.Id)) and answers" } else { Fail "stress: ok=$stressOk, pid $($p0.Id) -> $($p1.Id), state $(KsState)" }
+  if ($p0 -and $p1 -and $p1.HandleCount -le $p0.HandleCount + 50) { Pass "stress: no handle leak ($($p0.HandleCount) -> $($p1.HandleCount) handles)" } else { Fail "stress: handles $($p0.HandleCount) -> $($p1.HandleCount)" }
+  if ((OurFilters (WfpDump 'stress-off')) -eq 0) { Pass 'stress: with the switch off after the cycles the platform holds no filter of ours' } else { Fail 'stress: filters of ours are left after the last off' }
+  $o = Ctl 'killswitch' 'lockdown'
+  $sl = Capture
+  Write-Host "stress, lockdown at the end: probe $($sl.Probe | ConvertTo-Json -Compress), packets seen: $($sl.Count)"
+  if ((OurFilters (WfpDump 'stress-lockdown')) -ge 8 -and $sl.Probe.Tcp -like 'refused*' -and (-not $havePkt -or $sl.Count -eq 0)) { Pass 'stress: lockdown at the end: filters in place, the probe is refused and nothing left the card' } else { Fail "stress: lockdown at the end: probe $($sl.Probe | ConvertTo-Json -Compress), packets $($sl.Count)" }
+  $o = Ctl 'killswitch' 'off'
+  $so = Capture
+  Write-Host "stress, off at the end: probe $($so.Probe | ConvertTo-Json -Compress), packets seen: $($so.Count)"
+  if ($so.Probe.Tcp -notlike 'refused*' -and (-not $havePkt -or $so.Count -gt 0)) { Pass "stress: off at the end: the probe leaves the machine ($($so.Count) packets captured)" } else { Fail "stress: off at the end: probe $($so.Probe | ConvertTo-Json -Compress), packets $($so.Count)" }
+  if (@(Get-Content (Join-Path $state 'service.log') | Where-Object { $_ -match 'fatal error|panic|goroutine \d+ \[' }).Count -eq 0) { Pass 'stress: no fatal error or panic in service.log' } else { Fail 'stress: service.log holds a fatal error or panic' }
 
   Step 'disconnect, stop and uninstall leave nothing behind'
   $o = Ctl 'disconnect'
