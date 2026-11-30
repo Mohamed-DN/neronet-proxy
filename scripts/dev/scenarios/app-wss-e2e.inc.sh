@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by scripts/dev/test-app-e2e.sh --wss; not run on its own. POSIX sh.
 #
 # The app's fallback to WireGuard inside TLS to a relay (ADR 0040 part C), with the real binaries: neronet-appd as
