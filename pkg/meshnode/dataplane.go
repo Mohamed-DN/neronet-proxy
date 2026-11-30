@@ -29,6 +29,10 @@ type dataplaneOptions struct {
 	// everything else, so it answers only what the policy permits.
 	EchoPort uint16
 
+	// WGListenPort, when non-zero, is the WireGuard UDP port this node binds instead of the one the console
+	// names for every node. Two nodes on one computer (the Windows end-to-end test) cannot share a port.
+	WGListenPort uint16
+
 	// StunServer, when set, is asked for this node's reflexive address so peers
 	// behind other networks have a candidate to try.
 	StunServer string
@@ -177,7 +181,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		Mode:       mode,
 		PrivateKey: opts.Keypair.PrivateKey,
 		Addresses:  addrs,
-		ListenPort: listenPort(spike, self),
+		ListenPort: listenPortFor(opts.WGListenPort, spike, self),
 		MTU:        overlayMTU(spike, self),
 		// Unconditional. There is no configuration that turns this off: the filter is
 		// where the compiled policy meets the packets, and a node that carries traffic
@@ -354,6 +358,13 @@ func selfFrom(fetched *control.NetmapResponse, stored *persistedNetmap) control.
 		return stored.Netmap.Self
 	}
 	return control.NetmapSelf{}
+}
+
+func listenPortFor(operator uint16, spike *dataplane.SpikeConfig, self control.NetmapSelf) uint16 {
+	if operator != 0 {
+		return operator
+	}
+	return listenPort(spike, self)
 }
 
 func listenPort(spike *dataplane.SpikeConfig, self control.NetmapSelf) uint16 {

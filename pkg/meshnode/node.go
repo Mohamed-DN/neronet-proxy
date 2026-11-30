@@ -50,6 +50,7 @@ type Params struct {
 	XrayConfig       string
 	SpikePeers       string
 	OverlayEchoPort  int
+	WGListenPort     uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
 	StunServer       string
 	MetricsAddr      string
 	DropListen       string
@@ -865,6 +866,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		Mode:         p.DataplaneMode,
 		SpikeConfig:  p.SpikePeers,
 		EchoPort:     uint16(p.OverlayEchoPort),
+		WGListenPort: p.WGListenPort,
 		StunServer:   p.StunServer,
 		IdentityPath: p.IdentityPath,
 		Keypair:      p.Keypair,

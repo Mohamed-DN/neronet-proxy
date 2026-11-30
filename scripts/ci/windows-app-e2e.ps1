@@ -199,10 +199,10 @@ try {
   $env:SOVEREIGN_REGISTRATION_TOKEN = $regToken
   $peerOut = Join-Path $work 'peer.out'; $peerErr = Join-Path $work 'peer.err'
   $procs += Start-Process -FilePath (Join-Path $Bin 'sovereign-node.exe') -WorkingDirectory $work -PassThru -WindowStyle Hidden `
-    -ArgumentList '-control-url', $console, '-dataplane', 'netstack', '-overlay-echo-port', "$echoPort", '-identity', (Join-Path $work 'peer.key'), '-socks-addr', '127.0.0.1:1081', '-http-addr', '127.0.0.1:8088' `
+    -ArgumentList '-control-url', $console, '-dataplane', 'netstack', '-overlay-echo-port', "$echoPort", '-wg-listen-port', '51899', '-identity', (Join-Path $work 'peer.key'), '-socks-addr', '127.0.0.1:1081', '-http-addr', '127.0.0.1:8088' `
     -RedirectStandardOutput $peerOut -RedirectStandardError $peerErr
   Remove-Item Env:\SOVEREIGN_REGISTRATION_TOKEN
-  Pass 'sovereign-node started (netstack, overlay echo on 9999)'
+  Pass 'sovereign-node started (netstack, WireGuard on UDP 51899, overlay echo on 9999)'
 
   Step 'install the service'
   New-Item -ItemType Directory -Force $dest | Out-Null
