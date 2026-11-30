@@ -121,6 +121,8 @@ function Capture {
     pktmon etl2txt $etl -o $txt 2>&1 | Out-Null
     if (Test-Path $txt) {
       $hits = @(Select-String -Path $txt -Pattern ([regex]::Escape($leakIp)))
+      # pktmon also lists its own filter in the text; that line is not a packet.
+      $hits = @($hits | Where-Object { $_.Line -notmatch 'Microsoft-Windows-PktMon\] Packet Filter' })
       $n = $hits.Count
       $hits | Select-Object -First 3 | ForEach-Object { Write-Host "  capture: $($_.Line.Trim())" }
     }
@@ -328,8 +330,8 @@ try {
   if ((KsState) -eq 'blocking/lockdown') { Pass 'service started again: lockdown is back, blocking, from the stored mode' } else { Fail "after the restart: $(KsState)" }
 
   # The service's own traffic under lockdown: it can bring the tunnel up again and the tunnel carries traffic.
-  $ph = (P (CtlState) 'phase')
-  if ($ph -ne 'connected') { $o = Ctl 'connect'; Write-Host $o }
+  # Asked at once, whatever the service is doing after its start (it may be connecting by itself).
+  $o = Ctl 'connect'; Write-Host $o
   if (WaitPhase 'connected' 60) { Pass 'under lockdown the service reconnects the tunnel (its own traffic passes)' } else { Fail "reconnect under lockdown: $(Ctl 'state')" }
   $r = $null
   for ($i = 0; $i -lt 60; $i += 3) { $r = PeerEcho "${peerAddr}:$echoPort" 'after-restart'; if ($r.Ok) { break }; Start-Sleep -Seconds 3 }
