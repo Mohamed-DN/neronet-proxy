@@ -12,8 +12,8 @@ android {
         applicationId = "com.darknero.neronet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
     }
 
     // The release key is never in the repository: CI supplies it at build time (see clients/android/README.md).
