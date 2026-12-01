@@ -692,3 +692,98 @@ Run ids of `macos-app.yml` on this change, green (every step, every check): 4653
   changing networks and a real Mac were not tested. The keys are in a root-only file store, not in the Keychain or the
   Secure Enclave.
 - **No interface.** There is no menu-bar app or window; `neronet-appctl` is the interface, as on Linux.
+
+## Addendum (December 2026): the Android app as a node, first slice
+
+Status: built and measured in an emulator on a disposable runner; not released, not on a phone. The profile mode of the
+app (ADR 0035) is untouched; the new mode is beside it, behind a button on the home screen: "Accedi con NeroNet".
+
+The app signs in with a device code, joins the mesh as its own device and runs the node of `pkg/meshnode` in its own
+VPN service. It is the same core as the other apps (`pkg/clientcore`: sign-in, the connection order, the exit
+choice); what is Android's own is the edge. Everything below was run on the GitHub Actions `ubuntu-latest` runner
+(KVM, an Android 14 / API 34 `x86_64` Google APIs emulator, `reactivecircus/android-emulator-runner` pinned by SHA),
+workflow `android-e2e.yml`. No emulator and no Android SDK were installed on a developer's computer: the library and
+the APK are built in containers (`clients/android/build-aar.sh`, `build.sh`).
+
+### What is built
+
+| Part | How |
+|---|---|
+| The library | `pkg/mobile`, a small surface for gomobile: `NewNode`, `SignIn` (the code and the approval address show in `Status`), `Start` with the descriptor of the interface, `Stop`, `Status` (phase, connected, `udp` or `relay`, overlay address, exit and its state), `ListExits`, `ChooseExit`, `SetProtector`, `SetUnderlyingDNS`. Built by `clients/android/build-aar.sh` in the SDK image of `build.sh`: Go 1.26.11 from go.dev checked against a SHA-256, NDK r27c from sdkmanager, gomobile at the version of `clients/android/gomobile/go.mod` (a module of its own, so gomobile is not a requirement of the shared Go module and the other builds resolve what they resolved before). The tests of `pkg/mobile` run first, on the versions that ship. The `.aar` is `app/libs/neronet-mobile.aar`, never committed. |
+| The interface | The VpnService makes it and hands the node its descriptor (`detachFd`); `tun.CreateUnmonitoredTUNFromFD` makes the device. The data plane takes it as `Config.ExternalTUN` and makes, names, addresses and routes nothing. The plan is `VpnPlan`: the overlay address as /32, the mesh prefix (100.64.0.0/10) as the only route, **0.0.0.0/0 and ::/0 only when an exit is chosen**, DNS 100.100.100.100, the search domain `mesh`, MTU 1280. |
+| Keeping the node out of its own tunnel | Android has no packet mark an app may set. `pkg/sockmark` has a `Protector` (`VpnService.protect`) applied to every socket opened through it (the console, the relays, the STUN probes), and `ProtectBind` for the two sockets of wireguard-go's UDP bind (`PeekLookAtSocketFd4/6`, which exist only in Android builds). A socket the system will not protect is not opened. Go has no `/etc/resolv.conf` on Android, so the node's own lookups go to the resolvers of the network through protected sockets. |
+| One interface, several starts | The connection order may bring the node up on UDP, stop it and bring it up on the relay, and the app must not lose its VPN in between. `hostTUN` owns the real device for the whole VPN session and lends it to the node in sessions; closing a session never closes the device. One reader serves it for good. |
+| Mesh names | Android sends the DNS of every app to the VPN's server, so a query to 100.100.100.100 enters the interface and the same reader answers it: a mesh name from the netmap in force, an unknown name under a mesh domain NXDOMAIN and never asked of any other resolver, any other name relayed to the resolvers of the network through protected sockets, and, **with an exit chosen, not answered here at all**: the query goes on through the tunnel and the exit's resolver answers it, so nothing is resolved around the exit. |
+| The exit, and the interface | The exit is read from the console at every connection, so it may have changed under an interface planned for the other. `Start` takes whether the interface carries everything; if the exit says otherwise it stops and returns `ErrExitChanged`, and the app makes the interface again, once. A tunnel with the host's interface answers `ErrHostMustReconfigure` when an exit starts or ends on a live tunnel, since the host owns the routes. |
+| The app | `node/` (engine boundary with a fake for the tests, the repository, the plan), `system/NeroNetVpnService.kt`, `ui/node/` (the screen and a line on the home screen that says where the node is), Italian and English copy in plain words. The console address is typed once; the code is shown and the approval page opens in a Custom Tab. The secret that encrypts the node's key store is 32 random bytes wrapped by a key in the Android Keystore (`SecretVault`), not derived from the phone's name. |
+| For the test only | `E2eActivity`, in the debug build only: started by adb, it calls the app's own classes and answers in a JSON file. It stands in for the person's taps. |
+
+### What is measured
+
+Workflow `android-e2e.yml`, script `scripts/ci/android-app-e2e.sh`: PostgreSQL 16 in a container, the console's Node
+backend (in-memory state bus, as on the macOS run), one mesh node as the peer (`-overlay-echo-port 9999`), a derp-v2
+relay listed by the console and allowed by the organisation, a CA of the run, and a TLS front for the console (as nginx
+is in the real stack). The phone reaches the console and the relay through `adb reverse`. The VPN permission is given
+with `appops set ... ACTIVATE_VPN allow` before the test; the code is approved through the console API as an
+administrator, as in the Windows and macOS scripts.
+
+| Claim | Measured |
+|---|---|
+| Sign-in by code | the app asked the console for a code and showed it; the approval page is on the console (`/collega#code=`); after the API approval the app was enrolled as a node with the mesh address 100.64.0.2, about 5 s |
+| The VPN is up | Android lists one VPN network, `tun0` holds `100.64.0.2/32`; the app reports `CONNECTED`, method `RELAY`, and no "nobody answered yet" flag, i.e. a peer completed a WireGuard handshake over it |
+| The way the packets travel | UDP is tried first (8 s) and left, then the relay (24 s and 29 s from the command to connected in the two runs); reconnecting after a disconnect, 15 s in both. Direct UDP could not be shown: see below |
+| The peer by address | real TCP from the app's process to `100.64.0.1:9999` through the VPN, mode byte `E`, the text echoed back, at the first try |
+| The peer by name | `<name>.mesh` resolves to `100.64.0.1` with the system's own resolver (`InetAddress`, answered inside the interface) and real TCP to it echoes; an unknown `.mesh` name does not resolve; `example.com` still resolves (relayed to the network's resolver) |
+| Disconnect | the node is `DISCONNECTED`, no VPN network, no mesh address on any interface; the peer is no longer reachable; a second connect (no new sign-in) reaches the peer again, and a second disconnect leaves no VPN |
+| Two Go runtimes in one process | after the node had run, the WireGuard library's own Go runtime (`libwg-go.so`, profile mode) was loaded in the same process and answered its version; the node still answered afterwards |
+| Size | the library is 9.8 MB (10299362 bytes: `libgojni.so` 13.4 MB for arm64-v8a, 14.4 MB for x86_64). Debug APK 26.7 MB (27961387 bytes, was 23.3 MB; the budget is now 28.0 MB, was 24.0 MB). Release APK 9.4 MB (9381218 bytes, budget unchanged at 14.0 MB). Stored as the system prefers (uncompressed and aligned) the release APK was 34.7 MB, so the native libraries are compressed in the APK (`useLegacyPackaging`), which costs the same space on the phone again, and the library has no 32-bit Arm build (12.7 MB less) |
+| Unit tests | Go: `go test -race` of `pkg/mobile` (built packets and their checksums, mesh and unknown names, relay and SERVFAIL, the exit passing queries on, truncation, sessions that keep the interface, the system taking the VPN away, a reopened state, another secret refused), of `pkg/sockmark` (protect on dial and listen, a refusal, a bind with one or no socket), and of the host-interface mode of `clientcore`. Kotlin: 16 tests of the repository, 7 of the plan, 12 of the screen model and 6 of the screen, the 336 existing tests still green (377 tests in 55 classes in all) |
+
+The first run of the end-to-end test (46555762541) was red where it should have been: everything up to the data path
+passed, and the peer was not reached. The peer's log said it dropped the phone's packets "from addresses no peer
+declares". The emulator's NAT gives every UDP flow a new source port, a mesh node takes a peer's packets only from an
+address the netmap declares, and the phone declares none: on this emulator (API 34) the node's own log says
+`Could not enumerate interfaces for endpoint discovery: route ip+net: netlinkrib: permission denied`, so its address
+discovery returns nothing. That is what a phone on a mobile network looks like, and
+its way in is the relay: the stack got a relay, and the test now expects it.
+
+Found on the way: `tundev_linux.go` also builds for `GOOS=android` (the `linux` tag holds) and would have tried to make an
+interface by name; the 32-bit Arm library and the uncompressed native libraries would have taken the release APK to
+34.7 MB; the first `android.yml` run failed on a dependency download from Maven Central and passed on its re-run.
+
+Run ids on this branch, green: `android-e2e.yml` 46558638448 (push) and 46559942609 (manual, `workflow_dispatch`), both on head b0eb5a9, every step and every check (28 PASS lines in the whole job and no FAIL, both times); `android.yml` (unit tests, debug and unsigned release builds)
+46555762469 (head dc4c40a, second attempt after a failed download) and 46558638258 (head b0eb5a9). `android-e2e.yml` 46555762541
+(head dc4c40a) is the red run above.
+
+### What is not done
+
+- **Direct UDP was not measured on Android, and the phone cannot receive it.** It declares no endpoint to the console
+  (the interface list is refused with `netlinkrib: permission denied`, above) and does no STUN, so a peer drops its UDP packets, and every
+  connect spends the 8 s of the UDP wait before it moves to the relay. A phone on the same network as a peer, or with a
+  public IPv6 address, would be reachable directly if the app gave the node the addresses of `ConnectivityManager`
+  (not done), and one behind a NAT that keeps ports needs the STUN of the node agent (not wired here).
+- **The relay worked, on a runner, with one relay.** The return from the relay to UDP, a relay that is blocked as well,
+  and a network change while connected (Wi-Fi to mobile) were not run. The node's sockets are protected and follow the
+  default network, but the resolvers are read when the app connects, not when the network changes. No remembered network
+  per Wi-Fi: an app cannot read the gateway or the SSID the way the desktop apps do, so the node is told none.
+- **Always-on and lockdown through the system setting** ("Always-on VPN", "Block connections without VPN") were not
+  tried. The service starts the node when the system starts it without an action, which is what always-on does, but
+  nothing was run, and a lockdown with the node down blocks the phone's network until the app brings it up.
+- **Exit on Android: built, never run against an exit.** The plan, the restart when the choice changes, the DNS that
+  goes on to the exit, the 0.0.0.0/0 and ::/0 routes and the list and choice on the screen are unit-tested; no exit node
+  was in the stack, so "nothing leaves beside the exit" was not measured, the way the Linux scenario measures it.
+- **IPv6 overlay** is not carried: the interface has the IPv4 mesh address only.
+- **The screens were not driven by taps on an emulator.** `E2eActivity` stands in for them, and the VPN permission was
+  given with `appops`, not at the system's dialog. The Compose screens are tested with Robolectric. The Custom Tab, the
+  consent dialog and the 12-and-later notification flow of the profile mode were not exercised for the new mode, and
+  the new mode has no notification and no Quick Settings tile of its own.
+- **The release APK was built, not run.** It is unsigned and R8 rules keep the classes the native code finds by name
+  (`proguard-rules.pro`); only the debug build ran in the emulator. The signed release job of `android.yml` was not run
+  and its key and environment were not touched.
+- **No Play Store.** An AAB, the data-safety form, a foreground-service declaration if one is needed, and the review.
+  A 32-bit Arm phone has no library: the NeroNet screen says it is not available there and the profile mode works.
+- **Keys.** The node's key store is an encrypted file in the app's private directory; the secret that opens it is in the
+  Keystore (hardware-backed where the phone has it, not checked), the node's keys are not themselves Keystore keys.
+- **Licences.** The licences screen names the largest parts of the node (gVisor, the Go libraries, the Tailscale relay
+  client); the other modules in `go.sum` are not each given an entry yet.
+- **One emulator, one Android version, one network.** API 34 `x86_64` only; no real phone, no ARM, no cellular network.
