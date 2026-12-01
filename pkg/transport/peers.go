@@ -81,6 +81,14 @@ type peerState struct {
 	profile  bool
 	roamAddr string
 	roamEP   conn.Endpoint
+
+	// A mesh peer that declares no UDP path that works may be given one learned address (learned.go, ADR 0044).
+	// It is never part of paths.
+	learnedAddr      string
+	learnedEP        conn.Endpoint
+	learnedConfirmed bool
+	learnedUntil     time.Time
+	lastDeclaredAuth time.Time // the last authenticated packet over a declared UDP path
 }
 
 type peerTable struct {
@@ -298,6 +306,7 @@ func (m *Mux) RemovePeer(key string) {
 		m.dropAttempt(ps)
 		ps.mu.Lock()
 		ps.paths = nil
+		ps.learnedAddr, ps.learnedEP, ps.learnedConfirmed = "", nil, false
 		ps.mu.Unlock()
 	}
 }
@@ -399,16 +408,29 @@ func (m *Mux) ConfirmAuthenticated(key, address string) bool {
 		return false
 	}
 
-	ps.mu.Lock()
-	defer ps.mu.Unlock()
 	tr, addr, ok := strings.Cut(address, "://")
 	if !ok || !m.Allows(tr) {
 		return false
 	}
+	ps.mu.Lock()
 	permitted := m.peerAllowsLocked(ps, tr, addr)
 	if !permitted {
-		return false
+		ps.mu.Unlock()
+		// WireGuard moved the peer's endpoint to an address no path of the peer has, after authenticating a packet
+		// from it: that is what a node that declares nothing looks like (ADR 0044). Only UDP, and only while no
+		// declared path works.
+		if tr != UDP || !m.learnFromSampler(ps, addr) {
+			return false
+		}
+		ps.mu.Lock()
+	} else if tr == UDP {
+		if ps.learnedAddr == addr {
+			ps.learnedConfirmed, ps.learnedUntil = true, m.clockNow().Add(learnedConfirmedTTL)
+		} else {
+			ps.lastDeclaredAuth = m.clockNow()
+		}
 	}
+	defer ps.mu.Unlock()
 	ps.lastAuthenticated = time.Now()
 	ps.winner = tr
 	ps.fails = 0
@@ -519,6 +541,9 @@ func (m *Mux) peerAllowsLocked(ps *peerState, tr, addr string) bool {
 	if ps.profile && tr == UDP && ps.roamAddr != "" && addr == ps.roamAddr {
 		return true
 	}
+	if m.learnedAllowsLocked(ps, tr, addr) {
+		return true
+	}
 	for _, p := range ps.paths {
 		if p.tr != tr {
 			continue
@@ -562,6 +587,7 @@ func (m *Mux) SetProfilePeer(key string) error {
 		ps.winner = ""
 		ps.roamAddr = ""
 		ps.roamEP = nil
+		ps.learnedAddr, ps.learnedEP, ps.learnedConfirmed = "", nil, false
 	}
 	ps.profile = true
 	return nil
@@ -682,6 +708,19 @@ func (m *Mux) candidates(ps *peerState, own *endpoint) []candidate {
 	// A profile device's only path is the address its last handshake was answered at.
 	if ps.profile && ps.roamEP != nil {
 		list = append(list, candidate{tr: UDP, addr: ps.roamAddr, ep: ps.roamEP})
+	}
+	// A learned address comes after every declared path of its transport (ADR 0044).
+	if addr, ep := m.learnedLocked(ps, m.clockNow()); addr != "" && !ps.declaresUDPLocked(addr) {
+		at := len(list)
+		for i, c := range list {
+			if Rank(c.tr) > Rank(UDP) {
+				at = i
+				break
+			}
+		}
+		list = append(list, candidate{})
+		copy(list[at+1:], list[at:])
+		list[at] = candidate{tr: UDP, addr: addr, ep: ep}
 	}
 	ps.mu.Unlock()
 

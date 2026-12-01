@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/blake2s"
 	"golang.zx2c4.com/wireguard/conn"
@@ -54,7 +55,8 @@ func gateway(t *testing.T) (*Mux, *fakeTransport) {
 	declared, _ := conn.NewStdNetBind().ParseEndpoint("10.0.0.2:51820")
 	meshKey := hex.EncodeToString(meshPub[:])
 	m.peers.byKey[meshKey] = &peerState{key: meshKey, pub: meshPub, mac1: mac1Key(meshPub),
-		paths: []candidate{{tr: UDP, addr: declared.DstToString(), ep: declared}}}
+		paths:            []candidate{{tr: UDP, addr: declared.DstToString(), ep: declared}},
+		lastDeclaredAuth: time.Now()} // its declared path works: an address nobody declared is nobody's (ADR 0044)
 	return m, udp
 }
 

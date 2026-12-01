@@ -82,6 +82,9 @@ type Mux struct {
 	cfg     Config
 	stagger time.Duration
 	clock   clock
+	now     func() time.Time // the time of learned paths (learned.go); tests replace it
+
+	unknown budget // packets from unknown addresses that may reach WireGuard
 
 	allowed  atomic.Pointer[nameSet]
 	relayIDs atomic.Pointer[nameSet]
@@ -119,6 +122,7 @@ func NewMux(cfg Config, allowed []string, opts ...Option) *Mux {
 		cfg:     cfg,
 		stagger: DefaultStagger,
 		clock:   realClock{},
+		now:     time.Now,
 		open:    map[string]Transport{},
 		peers:   newPeerTable(),
 	}
@@ -395,7 +399,10 @@ func (m *Mux) sendConcrete(ep *endpoint, bufs [][]byte) error {
 			ps = m.incomingPeer(ep.tr, ep.inner.DstToString())
 		}
 		if ps == nil && ep.tr == UDP {
-			if ps = m.bindProfile(bufs, ep.inner); ps != nil {
+			if ps = m.bindProfile(bufs, ep.inner); ps == nil {
+				ps = m.bindLearned(bufs, ep.inner)
+			}
+			if ps != nil {
 				ep.peer.Store(ps)
 			}
 		}
@@ -533,6 +540,14 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 				// wireguard-go authenticates it; the answer may only go back if its MAC1
 				// names a profile device (bindProfile). Anything else stays dropped.
 				if name == UDP && isInitiation(packets[i][:sizes[i]]) && m.hasProfilePeer() {
+					c.rxPackets.Add(1)
+					c.rxBytes.Add(uint64(sizes[i]))
+					eps[i] = newConcrete(name, eps[i])
+					continue
+				}
+				// A node that cannot declare an address (ADR 0044) speaks first from wherever it is. WireGuard
+				// authenticates what reaches it; only what it authenticated can become a path (learned.go).
+				if name == UDP && m.admitUnknown(packets[i][:sizes[i]]) {
 					c.rxPackets.Add(1)
 					c.rxBytes.Add(uint64(sizes[i]))
 					eps[i] = newConcrete(name, eps[i])
