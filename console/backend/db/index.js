@@ -34,6 +34,16 @@ function getPgPool() {
   pgPoolInstance.on('error', (err) => {
     logger.error(`PostgreSQL pool unexpected error: ${err.message}`);
   });
+  // The pool listens only to its idle clients. A client that is checked out when its connection dies
+  // emits 'error' on itself, and with no listener Node throws it and the console stops (a windows-app
+  // run lost its backend that way when PostgreSQL dropped every connection). Every client the pool
+  // makes gets a listener for its whole life; the query or transaction in progress still fails, and
+  // the pool discards the broken client when it is released.
+  pgPoolInstance.on('connect', (client) => {
+    client.on('error', (err) => {
+      logger.warn(`PostgreSQL connection lost while in use: ${err.message}`);
+    });
+  });
 
   return pgPoolInstance;
 }
