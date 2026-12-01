@@ -2,6 +2,7 @@ package com.darknero.neronet
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import java.io.File
 import com.darknero.neronet.node.GoNodeEngine
@@ -74,7 +75,20 @@ open class NeroNetApplication : Application() {
 
     /** The Go node, for the console at [url]. Tests replace it: the library's native code does not run on the JVM. */
     protected open fun createNodeEngine(url: String): NodeEngine =
-        GoNodeEngine(this, url, Build.MODEL.orEmpty().ifBlank { "Android" }, SecretVault(File(filesDir, "node-secret.bin")).secret())
+        GoNodeEngine(
+            this, url, Build.MODEL.orEmpty().ifBlank { "Android" },
+            SecretVault(File(filesDir, "node-secret.bin")).secret(), debugControlCa(),
+        )
+
+    /**
+     * A debuggable build (never a release) trusts the CA in files/e2e-ca.pem, if there is one: the end-to-end test
+     * (scripts/ci/android-app-e2e.sh) runs a console of its own, signed by a CA of its own.
+     */
+    private fun debugControlCa(): String {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return ""
+        val file = File(filesDir, "e2e-ca.pem")
+        return if (file.isFile) file.readText() else ""
+    }
 
     protected open fun createEngine(): TunnelEngine =
         GoTunnelEngine(this) { tunnels.alwaysOnStarted(settings.lastProfileId) }

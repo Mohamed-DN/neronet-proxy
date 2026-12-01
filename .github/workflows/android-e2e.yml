@@ -56,10 +56,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      - name: Build the peer (a mesh node)
+      - name: Build the peer (a mesh node) and the relay
         run: |
           mkdir -p bin
           go build -o bin/sovereign-node ./cmd/sovereign-node
+          go build -o bin/sovereign-derp-relay ./cmd/sovereign-derp-relay
 
       - name: Build the debug APK (the Go node is built into it first, in a pinned container)
         run: bash clients/android/build.sh assembleDebug

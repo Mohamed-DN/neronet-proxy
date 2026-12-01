@@ -9,6 +9,12 @@
 # brings its VPN up, reaches the peer's overlay echo (port 9999, mode byte 'E') by address and by name,
 # disconnects and checks the VPN is gone. Phase "down" stops what "stack" started.
 #
+# The way the packets travel is the relay (WireGuard inside TLS), not UDP, and that is not a choice of the test: the
+# emulator puts the phone behind a NAT that gives every UDP flow a new source port, a mesh node accepts a peer's
+# packets only from an address the netmap declares, and the phone declares none (Android denies an app the list of its
+# interfaces). So the stack has a derp-v2 relay, listed by the console and allowed by the organisation, as a phone on
+# a mobile network has in real life; the console is behind a TLS front, as it is behind nginx.
+#
 # Usage: android-app-e2e.sh PHASE REPO_DIR [APK]
 #
 # What the app is made to do is done by the debug build's E2eActivity (clients/android/app/src/debug), started by
@@ -35,7 +41,11 @@ mkdir -p "$WORK"
 STATE_FILE=$WORK/state.env
 PG_PORT=55432
 API_PORT=8081
+TLS_PORT=8444
+RELAY_PORT=8443
+# The administrator's API, in plain http on loopback (the driver); and the console as a node, an app and a relay see it.
 CONSOLE=http://127.0.0.1:$API_PORT
+HTTPS=https://127.0.0.1:$TLS_PORT
 ECHO_PORT=9999
 PKG=com.darknero.neronet
 
@@ -96,6 +106,8 @@ if [ "$PHASE" = stack ]; then
   SOVEREIGN_SHRED_KEK_SECRET=$(rand 32)
   export SOVEREIGN_JWT_SECRET SOVEREIGN_REFRESH_SECRET SOVEREIGN_AUDIT_HMAC_SECRET SOVEREIGN_SHRED_KEK_SECRET
   export SOVEREIGN_ADMIN_PASS=$ADMIN_PASS SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN SOVEREIGN_MFA_MANDATORY=off
+  # The installation allows organisations to use the relay; the organisation's own policy is set below.
+  export SOVEREIGN_TRANSPORT_CEILING=udp,derp
   export SOVEREIGN_DATA_DIR="$WORK/backend-data" SOVEREIGN_CONTRACT_SCHEMA_DIR="$REPO/api/contract/v4" CORS_ORIGIN=$CONSOLE
   mkdir -p "$SOVEREIGN_DATA_DIR"
   (cd "$REPO/console/backend" && exec nohup node server.js </dev/null >"$WORK/backend.out" 2>"$WORK/backend.err") &
@@ -108,9 +120,34 @@ if [ "$PHASE" = stack ]; then
   [ "$up" = 1 ] || { tail -30 "$WORK/backend.err"; die "the backend did not become healthy"; }
   pass "the console backend answers /api/health on $CONSOLE"
 
-  # The peer: a mesh node with the overlay echo. It has no address the phone could not reach through the
-  # emulator's own network: the phone starts every conversation.
-  (cd "$WORK" && exec env "SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN" nohup "$REPO/bin/sovereign-node" -control-url "$CONSOLE" -dataplane netstack \
+  # The run's own CA, and one certificate for the console front and the relay (the address is 127.0.0.1: the phone
+  # reaches both through adb reverse, so its own 127.0.0.1 is the runner's).
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$WORK/ca.key" -out "$WORK/ca.crt" \
+    -subj "/CN=neronet android e2e CA" -days 2 -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign 2>/dev/null || die "no CA"
+  openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$WORK/tls.key" -out "$WORK/tls.csr" -subj "/CN=127.0.0.1" 2>/dev/null || die "no key"
+  printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1,DNS:localhost\n' >"$WORK/tls.ext"
+  openssl x509 -req -in "$WORK/tls.csr" -CA "$WORK/ca.crt" -CAkey "$WORK/ca.key" -CAcreateserial -out "$WORK/tls.crt" -days 2 -extfile "$WORK/tls.ext" 2>/dev/null || die "no certificate"
+  (cd "$WORK" && exec nohup node "$REPO/scripts/ci/tls-proxy.mjs" "$WORK/tls.crt" "$WORK/tls.key" $TLS_PORT $API_PORT </dev/null >"$WORK/tls-proxy.out" 2>"$WORK/tls-proxy.err") &
+  PIDS="$PIDS $!"
+  for ((i = 0; i < 20; i++)); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 --cacert "$WORK/ca.crt" "$HTTPS/api/health")" = 200 ] && break
+    sleep 1
+  done
+  [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 --cacert "$WORK/ca.crt" "$HTTPS/api/health")" = 200 ] || { cat "$WORK/tls-proxy.err"; die "the TLS front does not answer"; }
+  pass "the console answers over https at $HTTPS with the run's CA"
+
+  cred=$(driver relay "relay-a https://127.0.0.1:$RELAY_PORT/derp") || die "registering the relay failed: $cred"
+  echo "::add-mask::$cred"
+  (umask 077; echo "$cred" >"$WORK/relay.credential")
+  (cd "$WORK" && exec env SOVEREIGN_RELAY_LISTEN_ADDR=127.0.0.1:$RELAY_PORT SOVEREIGN_RELAY_TLS_CERT="$WORK/tls.crt" SOVEREIGN_RELAY_TLS_KEY="$WORK/tls.key" \
+    SOVEREIGN_RELAY_CREDENTIAL_FILE="$WORK/relay.credential" SOVEREIGN_RELAY_IDENTITY_FILE="$WORK/relay-identity" \
+    SOVEREIGN_RELAY_ADMISSION_URL="$HTTPS/v4/control/relay/admission" SOVEREIGN_RELAY_CA_FILE="$WORK/ca.crt" \
+    nohup "$REPO/bin/sovereign-derp-relay" </dev/null >"$WORK/relay.out" 2>"$WORK/relay.err") &
+  PIDS="$PIDS $!"
+  pass "a derp-v2 relay listed by the console and started on 127.0.0.1:$RELAY_PORT; transport policy $(driver transports '["udp","derp"]') effective"
+
+  # The peer: a mesh node with the overlay echo, enrolled through the https console like the phone.
+  (cd "$WORK" && exec env "SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN" nohup "$REPO/bin/sovereign-node" -control-url "$HTTPS" -control-ca "$WORK/ca.crt" -dataplane netstack \
     -overlay-echo-port $ECHO_PORT -wg-listen-port 51899 -identity "$WORK/peer.key" -socks-addr 127.0.0.1:1081 -http-addr 127.0.0.1:8088 \
     </dev/null >"$WORK/peer.out" 2>"$WORK/peer.err") &
   PIDS="$PIDS $!"
@@ -171,7 +208,7 @@ cleanup() {
   adb shell dumpsys connectivity 2>/dev/null | grep -iE 'vpn|tun' | head -40 >"$WORK/dumpsys-vpn.txt" || true
   if [ "$rc" -ne 0 ] || [ "$FAILED" -ne 0 ]; then
     echo "---- logcat (Go node and VPN)"; tail -80 "$WORK/logcat.txt"
-    for f in backend.err peer.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
+    for f in backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
   fi
 }
 trap cleanup EXIT
@@ -184,18 +221,21 @@ for ((i = 0; i < 120; i++)); do
 done
 echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r')), $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
 adb shell input keyevent 82 >/dev/null 2>&1 || true
-# The phone reaches the console on the runner through adb: its own 127.0.0.1:8081 is the runner's. The node accepts
-# plain http only for a loopback host, and this is one.
-adb reverse tcp:$API_PORT tcp:$API_PORT >/dev/null || die "adb reverse failed"
+# The phone reaches the console's TLS front and the relay on the runner through adb: its own 127.0.0.1 is the runner's.
+adb reverse tcp:$TLS_PORT tcp:$TLS_PORT >/dev/null || die "adb reverse failed"
+adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT >/dev/null || die "adb reverse failed"
 
 step "install the debug APK and give the VPN permission"
 adb install -r "$APK" >/dev/null 2>&1 || adb install -r "$APK" || die "install failed"
 adb shell appops set $PKG ACTIVATE_VPN allow >/dev/null 2>&1 || adb shell cmd appops set $PKG ACTIVATE_VPN allow || true
 echo "appops ACTIVATE_VPN: $(adb shell appops get $PKG ACTIVATE_VPN 2>&1 | tr -d '\r' | head -1)"
+# The run's CA, for the debug build to trust (it reads files/e2e-ca.pem only when it is debuggable): the console and the
+# relay are signed by it.
+adb shell "run-as $PKG sh -c 'mkdir -p files && cat > files/e2e-ca.pem'" <"$WORK/ca.crt" || die "could not give the CA to the app"
 if [ "$(vpn_count)" = 0 ]; then pass "no VPN on the phone before the test"; else fail "a VPN is already up before the test"; fi
 
 step "sign in by code, approved through the console API"
-o=$(e2e signin console "$CONSOLE") || die "the sign-in did not answer"
+o=$(e2e signin console "$HTTPS") || die "the sign-in did not answer"
 CODE=$(echo "$o" | jget user_code)
 [ -n "$CODE" ] || die "no user code in the sign-in answer: $o"
 pass "the app asked the console for a code and shows it ($CODE); the approval page is $(echo "$o" | jget verify_url | sed 's/code=.*/code=.../')"
@@ -229,6 +269,12 @@ if [ "$(echo "$o" | jget phase)" = CONNECTED ]; then
 else
   fail "the node did not connect: $o"
   die "cannot go on without a tunnel"
+fi
+# UDP is tried first (8 s); behind the emulator's NAT no peer can answer it, so the proven method is the relay.
+if [ "$(echo "$o" | jget method)" = RELAY ] && [ "$(echo "$o" | jget unverified)" = false ]; then
+  pass "UDP was tried and left, and a peer answered over the relay"
+else
+  fail "expected the relay with a peer that answered, got: $o"
 fi
 if [ "$(vpn_count)" = 1 ]; then pass "Android lists one VPN network"; else fail "VPN networks: $(vpn_count)"; fi
 if [ "$(overlay_up)" -ge 1 ]; then

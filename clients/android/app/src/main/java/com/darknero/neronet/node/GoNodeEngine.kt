@@ -10,10 +10,17 @@ import com.darknero.neronet.mobile.Protector
  * The state directory is private to the app; the key store inside it is encrypted with a secret that
  * [SecretVault] keeps wrapped by the Android Keystore.
  */
-class GoNodeEngine(context: Context, consoleUrl: String, deviceName: String, secret: ByteArray) : NodeEngine {
+class GoNodeEngine(
+    context: Context,
+    consoleUrl: String,
+    deviceName: String,
+    secret: ByteArray,
+    /** The PEM of the only CA trusted for the console and its relays; empty uses the system's roots. */
+    controlCa: String = "",
+) : NodeEngine {
 
     private val node: Node = try {
-        Node(context.filesDir.resolve("node").absolutePath, consoleUrl, "", deviceName, secret)
+        Node(context.filesDir.resolve("node").absolutePath, consoleUrl, controlCa, deviceName, secret)
     } catch (e: Exception) {
         throw NodeException(e.message.orEmpty())
     }
