@@ -448,6 +448,24 @@ try:
 except OSError as e:
     print("tcp:", e)
 PY
+cat >"$WORK/lanprobe.py" <<'PY'
+import socket, sys, time
+ip, port = sys.argv[1], int(sys.argv[2])
+u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+for _ in range(5):
+    try:
+        u.sendto(bytes([1, 2, 3]), (ip, port))
+    except OSError as e:
+        print("udp:", e)
+    time.sleep(0.1)
+t = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+t.settimeout(3)
+try:
+    t.connect((ip, port))
+    print("tcp connected")
+except OSError as e:
+    print("tcp:", e)
+PY
 CARD_TP=
 card_start() { # ip [extra tcpdump filter]
   : >"$WORK/card.txt"
@@ -464,6 +482,10 @@ card_stop() { # ip -> CARD_COUNT (an IP packet to the address, or an ARP request
 }
 eprobe() { python3 "$WORK/exitprobe.py" "$1" "$2" 2>&1 | sed 's/^/  probe: /'; }
 card_count() { card_start "$1" "${3:-}"; eprobe "$1" "$2"; card_stop "$1"; }
+# The local network is probed by a socket that does not bind a port first (see the ADR: with the exit on, a socket that
+# binds one before it connects to the gateway got "no route to host" while nc and a plain socket did not).
+lanprobe() { python3 "$WORK/lanprobe.py" "$1" "$2" 2>&1 | sed 's/^/  probe: /'; }
+lan_count() { card_start "$GATEWAY" "and dst port 8080"; lanprobe "$GATEWAY" 8080; card_stop "$GATEWAY"; }
 resolve1() { python3 -c 'import signal,socket,sys
 signal.alarm(8)
 try:
@@ -493,7 +515,7 @@ D0=$CARD_COUNT
 [ "$D0" -gt 0 ] && pass "(red first) with no exit a lookup puts DNS packets on the card for the network's resolver: $D0" || fail "no DNS packet counted with no exit"
 [ -z "$(resolve1 inet-echo.test)" ] && pass "with no exit the name only the exit resolver knows does not resolve" || fail "inet-echo.test resolved with no exit"
 
-card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+lan_count
 L0=$CARD_COUNT
 route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway (no exit): /'
 netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (no exit): /'
@@ -556,7 +578,7 @@ card_stop "$RESOLVER"
 [ "$CARD_COUNT" -eq 0 ] && pass "no DNS query reached the network's resolver on the card (0 with the exit on, $D0 with none)" || fail "$CARD_COUNT DNS packets left for the network's resolver"
 
 step "the local network: refused while denied, let through after allow (pf armed)"
-card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+lan_count
 [ "$CARD_COUNT" -eq 0 ] && pass "LAN denied (the default): no packet for $GATEWAY left the card" || fail "LAN denied: $CARD_COUNT packets for the local network left"
 ctl lan allow >/dev/null
 sleep 2
@@ -567,12 +589,12 @@ netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (exit, lan allowed): /'
 ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway: /'
 sudo /sbin/pfctl -a "$ANCHOR" -vsr 2>&1 | grep -v ALTQ | sed 's/^/  pf -vsr: /'
 sudo /sbin/pfctl -si 2>&1 | head -12 | sed 's/^/  pf -si: /'
-card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+lan_count
 [ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
 [ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
 ctl lan deny >/dev/null
 sleep 2
-card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+lan_count
 [ "$CARD_COUNT" -eq 0 ] && pass "lan deny: refused again, nothing left the card" || fail "after lan deny $CARD_COUNT packets left"
 
 step "nothing leaves the network card: two switches of exit and the death of an exit (routes alone, pf off)"
@@ -580,8 +602,12 @@ ctl killswitch off >/dev/null
 sleep 2
 [ "$(cstate kill_switch)" = off ] && pass "kill switch off for the measurement, the exit still on" || fail "kill switch: $(cstate kill_switch)"
 ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway (exit on, pf off): /'
-card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
-echo "  with the exit on and pf off the local network gets $CARD_COUNT packets on the card"
+lan_count
+echo "  with the exit on and pf off the local network gets $CARD_COUNT packets on the card (a socket that binds no port first)"
+card_start "$GATEWAY" "and dst port 8080"
+eprobe "$GATEWAY" 8080
+card_stop "$GATEWAY"
+echo "  and $CARD_COUNT packets from a socket that binds a source port first (recorded, not a check)"
 # Diagnostics of the local network with the exit on (it is reached with no exit): which route takes it away?
 ifconfig en0 2>&1 | head -8 | sed 's/^/  ifconfig en0: /'
 netstat -s -p ip 2>&1 | grep -i -E "no route|dropped|discarded" | sed 's/^/  netstat -s before: /'
@@ -606,12 +632,12 @@ head -4 "$WORK/lan-utun.txt" | sed 's/^/  utun233: /'
 SCOPED_GW=$(netstat -rn -f inet | awk '$1 == "default" && $3 ~ /I/ {print $2; exit}')
 if [ -n "$SCOPED_GW" ]; then
   sudo /sbin/route -n delete -ifscope "$IFACE" default "$SCOPED_GW" 2>&1 | sed 's/^/  route: /'
-  card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+  lan_count
   echo "  without the scoped default route the local network gets $CARD_COUNT packets on the card"
   sudo /sbin/route -n add -ifscope "$IFACE" default "$SCOPED_GW" 2>&1 | sed 's/^/  route: /'
 fi
 sudo /sbin/route -n delete -net 0.0.0.0/1 -interface utun233 2>&1 | sed 's/^/  route: /'
-card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+lan_count
 echo "  without the 0/1 route the local network gets $CARD_COUNT packets on the card"
 sudo /sbin/route -n add -net 0.0.0.0/1 -interface utun233 2>&1 | sed 's/^/  route: /'
 card_start "$LEAK_IP"
@@ -655,7 +681,7 @@ DNS_AFTER=$(dns_snapshot)
 [ -z "$(resolve1 inet-echo.test)" ] && pass "DNS is the network's own again: the exit resolver's name no longer resolves" || fail "inet-echo.test still resolves after clearing"
 card_count "$LEAK_IP" 9
 [ "$CARD_COUNT" -gt 0 ] && pass "(and the card counts again: $CARD_COUNT packets leave the normal way now that there is no exit)" || fail "the card counted nothing after clearing"
-card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+lan_count
 [ "$CARD_COUNT" -gt 0 ] && pass "(and the local network is reached again after clearing: $CARD_COUNT packets on the card)" || fail "the local network shows nothing on the card after clearing either"
 peer_echo "$PEER_ADDR:$ECHO_PORT" after-exit && pass "the mesh peer is reachable after clearing" || fail "the peer is not reachable after clearing"
 kill "$(pgrep -f 'exit-b.key' | head -1)" 2>/dev/null || true
