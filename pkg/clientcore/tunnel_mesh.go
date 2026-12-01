@@ -96,7 +96,7 @@ type MeshTunnel struct {
 	ks *ksController
 
 	// routes puts everything into the tunnel for a full-tunnel exit; only tun mode has them.
-	routes *exitRoutes
+	routes exitRouter
 
 	// xm guards what the netmap tells about the exit.
 	xm        sync.Mutex
@@ -151,12 +151,16 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 	if cfg.DataplaneMode == "tun" && cfg.TUN == nil {
 		t.names = NewHostNameService()
 		// The kill switch is nftables on Linux, WFP filters on Windows and pf on macOS; where there is none the state
-		// says "unsupported" rather than "off". The full-tunnel routes are Linux-only (policy routing).
+		// says "unsupported" rather than "off". The full-tunnel routes are policy routing on Linux and two split
+		// default routes on Windows and macOS.
 		if sw := hostSwitch(cfg.StateDir); sw != nil {
 			t.ks = newKSController(sw, cfg.StateDir)
 		}
-		if runtime.GOOS == "linux" {
+		switch runtime.GOOS {
+		case "linux":
 			t.routes = newExitRoutes(runCommand)
+		case "windows", "darwin":
+			t.routes = newDesktopExitRoutes(runtime.GOOS, tunInterface, runCommand, physicalInterface)
 		}
 	}
 	return t, nil

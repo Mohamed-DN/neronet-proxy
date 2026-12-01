@@ -9,7 +9,7 @@ name: macos-app
 
 on:
   push:
-    branches: [main, "wp/app-macos*", "wp/keystore-secret*"]
+    branches: [main, "wp/app-macos*", "wp/app-exit-desktop*", "wp/keystore-secret*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -64,6 +64,9 @@ jobs:
           go test -c -o bin/clientcore.test ./pkg/clientcore/
           cd bin
           sudo env NERONET_MACOS_INTEGRATION=1 ./dataplane.test -test.run TestUtunCarriesTheMeshPrefix -test.v -test.count=1
+          # The exit's routing (ADR 0032 addendum): split default routes into the utun capture an ordinary socket's
+          # packets, the service's own sockets still reach the real network, removing the routes undoes both.
+          sudo env NERONET_EXIT_INTEGRATION=1 ./clientcore.test -test.run TestExitRoutesCaptureOrdinaryTrafficAndLetTheServiceThrough -test.v -test.count=1
 
       - name: PostgreSQL
         run: |

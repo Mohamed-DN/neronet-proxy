@@ -29,6 +29,9 @@ func Control(network, address string, c syscall.RawConn) error {
 	if err := protect(c); err != nil {
 		return err
 	}
+	if err := controlBound(network, address, c); err != nil {
+		return err
+	}
 	m := Get()
 	if m == 0 {
 		return nil

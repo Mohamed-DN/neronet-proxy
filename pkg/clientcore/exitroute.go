@@ -26,6 +26,14 @@ const (
 	exitPrefMark     = 17001
 )
 
+// exitRouter is what puts the whole computer into the tunnel and takes it out again. Linux does it with policy
+// routing (exitRoutes, below); Windows and macOS with split default routes and sockets tied to the real interface
+// (exitroute_desktop.go).
+type exitRouter interface {
+	Install() error
+	Remove() error
+}
+
 type exitRoutes struct {
 	run func(stdin, name string, args ...string) error
 }

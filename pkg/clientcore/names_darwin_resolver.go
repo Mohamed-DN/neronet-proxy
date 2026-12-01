@@ -1,6 +1,8 @@
 package clientcore
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -118,4 +120,136 @@ func (o *osNames) removeDarwin() error {
 	// The directory does not exist on a stock macOS; one that is empty now is taken away with our files.
 	_ = os.Remove(dir)
 	return first
+}
+
+// darwinDNSRestoreFile keeps what the DNS servers of every network service were before a full-tunnel exit pointed
+// them at the exit's resolver, so that taking the exit away (or the next start of a service that was killed)
+// puts back exactly that.
+const darwinDNSRestoreFile = "/Library/Application Support/NeroNet/app/dns-restore.json"
+
+func (o *osNames) dnsRestorePath() string {
+	if o.dnsRestore != "" {
+		return o.dnsRestore
+	}
+	return darwinDNSRestoreFile
+}
+
+const networksetupBin = "/usr/sbin/networksetup"
+
+// networkServices lists the enabled network services (Wi-Fi, Ethernet, ...). A service marked disabled has an
+// asterisk in front of its name and is left alone.
+func (o *osNames) networkServices() ([]string, error) {
+	out, err := o.output(networksetupBin, "-listallnetworkservices")
+	if err != nil {
+		return nil, fmt.Errorf("networksetup -listallnetworkservices: %w: %s", err, strings.TrimSpace(out))
+	}
+	var svcs []string
+	for i, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "*") || (i == 0 && strings.HasPrefix(line, "An asterisk")) {
+			continue
+		}
+		svcs = append(svcs, line)
+	}
+	return svcs, nil
+}
+
+// currentDNS returns the DNS servers set by hand on a service, empty when it has none set (it then uses what its
+// DHCP lease says, which is what "Empty" gives back).
+func (o *osNames) currentDNS(svc string) ([]string, error) {
+	out, err := o.output(networksetupBin, "-getdnsservers", svc)
+	if err != nil {
+		return nil, fmt.Errorf("networksetup -getdnsservers %q: %w: %s", svc, err, strings.TrimSpace(out))
+	}
+	var servers []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if net.ParseIP(line) != nil {
+			servers = append(servers, line)
+		}
+	}
+	return servers, nil
+}
+
+// applyFullDarwin points every network service at the exit's resolver. The resolver files of the mesh domains
+// stay out of the way: a catch-all through the exit answers mesh names as well. The settings of a service are the
+// only thing macOS offers that makes every name, whatever the interface, go to one server and that is undone by
+// writing the old value back; the person's own DNS servers, if any, are remembered in a file and written back.
+func (o *osNames) applyFullDarwin(server string) NamesState {
+	const method = "networksetup"
+	if net.ParseIP(server) == nil {
+		return NamesState{Status: NamesNotSetUp, Method: method, Reason: "the resolver address is not an IP address"}
+	}
+	// A restore file of an earlier run (a service that was killed) is honoured first: what was there before us is
+	// in it, and reading the services now would take our own setting for theirs.
+	_ = o.restoreDarwinDNS()
+	svcs, err := o.networkServices()
+	if err != nil {
+		return NamesState{Status: NamesNotSetUp, Method: method, Reason: err.Error()}
+	}
+	if len(svcs) == 0 {
+		return NamesState{Status: NamesNotSetUp, Method: method, Reason: "no network service was found to point at the exit's resolver"}
+	}
+	saved := map[string][]string{}
+	for _, s := range svcs {
+		cur, err := o.currentDNS(s)
+		if err != nil {
+			return NamesState{Status: NamesNotSetUp, Method: method, Reason: err.Error()}
+		}
+		saved[s] = cur
+	}
+	b, _ := json.Marshal(saved)
+	if err := os.MkdirAll(filepath.Dir(o.dnsRestorePath()), 0o700); err != nil {
+		return NamesState{Status: NamesNotSetUp, Method: method, Reason: err.Error()}
+	}
+	if err := os.WriteFile(o.dnsRestorePath(), b, 0o600); err != nil {
+		return NamesState{Status: NamesNotSetUp, Method: method, Reason: err.Error()}
+	}
+	for _, s := range svcs {
+		if err := o.run("", networksetupBin, "-setdnsservers", s, server); err != nil {
+			_ = o.restoreDarwinDNS()
+			return NamesState{Status: NamesNotSetUp, Method: method, Reason: err.Error()}
+		}
+	}
+	o.flushDarwinDNS()
+	return NamesState{Status: NamesOK, Method: method}
+}
+
+// restoreDarwinDNS writes back the DNS servers remembered by applyFullDarwin and removes the file. Without the
+// file there is nothing to do.
+func (o *osNames) restoreDarwinDNS() error {
+	b, err := os.ReadFile(o.dnsRestorePath())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var saved map[string][]string
+	if err := json.Unmarshal(b, &saved); err != nil {
+		_ = os.Remove(o.dnsRestorePath())
+		return errors.New("the DNS restore file is unreadable and was removed")
+	}
+	var first error
+	for svc, servers := range saved {
+		args := []string{"-setdnsservers", svc}
+		if len(servers) == 0 {
+			args = append(args, "Empty")
+		} else {
+			args = append(args, servers...)
+		}
+		if err := o.run("", networksetupBin, args...); err != nil && first == nil {
+			first = err
+		}
+	}
+	if first == nil {
+		_ = os.Remove(o.dnsRestorePath())
+	}
+	o.flushDarwinDNS()
+	return first
+}
+
+func (o *osNames) flushDarwinDNS() {
+	_ = o.run("", "/usr/bin/dscacheutil", "-flushcache")
+	_ = o.run("", "/usr/bin/killall", "-HUP", "mDNSResponder")
 }

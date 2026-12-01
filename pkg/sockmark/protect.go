@@ -53,6 +53,7 @@ type socketPeeker interface {
 // On Android a bind that cannot show its sockets is an error (the packets would go into the tunnel); elsewhere
 // a protector means nothing, and a bind without the methods is left as it is.
 func ProtectBind(bind any) error {
+	registerBind(bind)
 	p := protector.Load()
 	if p == nil {
 		return nil

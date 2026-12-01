@@ -12,7 +12,7 @@ name: windows-app
 
 on:
   push:
-    branches: [main, "wp/app-windows*", "wp/wfp-hardening*", "wp/keystore-secret*"]
+    branches: [main, "wp/app-windows*", "wp/app-exit-desktop*", "wp/wfp-hardening*", "wp/keystore-secret*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -121,6 +121,11 @@ jobs:
           .\dataplane.test.exe '-test.run=TestWintunAdapterCarriesTheMeshPrefix' '-test.v' '-test.count=1'
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\clientcore.test.exe '-test.run=TestMeshNamesResolveThroughNRPT' '-test.v' '-test.count=1'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The exit's routing (ADR 0032 addendum): split default routes into the adapter capture an ordinary socket's
+          # packets, the service's own sockets still reach the real network, removing the routes undoes both.
+          $env:NERONET_EXIT_INTEGRATION = '1'
+          .\clientcore.test.exe '-test.run=TestExitRoutesCaptureOrdinaryTrafficAndLetTheServiceThrough' '-test.v' '-test.count=1'
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Pop-Location
 

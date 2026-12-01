@@ -64,11 +64,28 @@ func TestWindowsNamesRemoveOnlyOurRule(t *testing.T) {
 	}
 }
 
-func TestWindowsFullTunnelNamesAreNotAvailableAndSaySo(t *testing.T) {
+func TestWindowsFullTunnelNamesAreOneCatchAllRuleOfOurs(t *testing.T) {
 	r := &recordedRunner{}
 	st := windowsHost(r).applyFull("nero0", "100.100.100.100")
-	if st.Status != NamesNotSetUp || !strings.Contains(st.Reason, "not available on Windows yet") || len(r.calls) != 0 {
+	if st.Status != NamesOK || st.Method != "nrpt" || len(r.calls) != 1 {
 		t.Fatalf("%+v %q", st, r.calls)
+	}
+	c := r.calls[0]
+	for _, want := range []string{
+		"Add-DnsClientNrptRule -Namespace '.' -NameServers '100.100.100.100' -Comment 'NeroNet mesh names'",
+		"Where-Object { $_.Comment -eq 'NeroNet mesh names' }",
+	} {
+		if !strings.Contains(c, want) {
+			t.Errorf("missing %q in %s", want, c)
+		}
+	}
+	if i, j := strings.Index(c, "Remove-DnsClientNrptRule"), strings.Index(c, "Add-DnsClientNrptRule"); i < 0 || j < i {
+		t.Errorf("the old rule must be removed before the new one is added: %s", c)
+	}
+	// Only the resolver address of the mesh is let into the script.
+	r2 := &recordedRunner{}
+	if st := windowsHost(r2).applyFull("nero0", "1.2.3.4'; calc; '"); st.Status != NamesNotSetUp || len(r2.calls) != 0 {
+		t.Errorf("an address with a quote was used: %+v %q", st, r2.calls)
 	}
 }
 

@@ -2,6 +2,7 @@ package clientcore
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -49,7 +50,9 @@ var defaultDomains = []string{"mesh", "neronet"}
 // osNames sets the resolver of the system up and takes it down. Every step is a command of the host's own
 // tools, so that a test can see exactly what would be done.
 type osNames struct {
-	run               func(stdin, name string, args ...string) error
+	run func(stdin, name string, args ...string) error
+	// output runs a command and returns what it printed (macOS reads the DNS servers of a network service with it).
+	output            func(name string, args ...string) (string, error)
 	have              func(name string) bool
 	resolvedRunning   func() bool
 	resolvconfManaged func() bool
@@ -60,6 +63,9 @@ type osNames struct {
 	// /etc/resolver, a directory of a test otherwise).
 	darwin      bool
 	resolverDir string
+	// dnsRestore is where the DNS servers of the network services are remembered during a full-tunnel exit on macOS
+	// ("" is the state directory of the app, a path of a test otherwise).
+	dnsRestore string
 }
 
 func newOSNames() *osNames {
@@ -88,6 +94,12 @@ func newOSNames() *osNames {
 				_ = cmd.Process.Kill()
 				return fmt.Errorf("%s %s: timed out", name, strings.Join(args, " "))
 			}
+		},
+		output: func(name string, args ...string) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			b, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+			return string(b), err
 		},
 		have: func(name string) bool { _, err := exec.LookPath(name); return err == nil },
 		resolvedRunning: func() bool {
@@ -161,11 +173,10 @@ func (o *osNames) apply(link, server string, domains []string) NamesState {
 // the rest from its own resolver).
 func (o *osNames) applyFull(link, server string) NamesState {
 	if o.windows {
-		return o.applyFullWindows()
+		return o.applyFullWindows(server)
 	}
 	if o.darwin {
-		return NamesState{Status: NamesNotSetUp, Method: "resolver-files",
-			Reason: "a full-tunnel exit is not available on macOS yet, so the system resolver is not pointed at an exit"}
+		return o.applyFullDarwin(server)
 	}
 	switch {
 	case o.have("resolvectl") && o.resolvedRunning():
@@ -198,6 +209,9 @@ func (o *osNames) remove(link string) error {
 	}
 	if o.darwin {
 		err := o.removeDarwin()
+		if e := o.restoreDarwinDNS(); e != nil && err == nil {
+			err = e
+		}
 		// Also the address of the resolver, which an earlier service that was killed may have left on lo0.
 		_ = o.delLoopbackAlias()
 		return err

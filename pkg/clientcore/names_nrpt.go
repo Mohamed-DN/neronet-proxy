@@ -13,7 +13,7 @@ import (
 // address it gives the Wintun adapter, and points the system at it with a Name Resolution Policy Table rule
 // for the mesh domains only: every other name keeps going to the resolvers of the network. The rule is the
 // service's own (it carries a comment that names it), is removed when the tunnel goes down and again at the
-// next start of the service if it was killed, and is never a catch-all.
+// next start of the service if it was killed, and is a catch-all only while a full-tunnel exit is on.
 //
 // The commands are those of the host (netsh, and the DnsClient cmdlets of PowerShell); the code that builds
 // them has no Windows-only dependency, so the Linux tests show exactly what would be run.
@@ -56,9 +56,22 @@ func (o *osNames) applyWindows(server string, domains []string) NamesState {
 	return NamesState{Status: NamesOK, Method: method}
 }
 
-func (o *osNames) applyFullWindows() NamesState {
-	return NamesState{Status: NamesNotSetUp, Method: "nrpt",
-		Reason: "a full-tunnel exit is not available on Windows yet, so the system resolver is not pointed at an exit"}
+// applyFullWindows points every name at the exit's resolver with one more NRPT rule, for the namespace "." (all
+// names), carrying the same comment as the mesh rule so that the same cleanup, at the end of the tunnel, at the
+// next start of the service and in the uninstaller, removes it. NRPT, not the DNS servers of the adapters: it is
+// one rule of ours instead of a change to every adapter the person has, it takes precedence over the servers of
+// every adapter (so no name goes to the network's resolver, whichever adapter is first), and removing it
+// restores the previous state exactly because nothing else was written.
+func (o *osNames) applyFullWindows(server string) NamesState {
+	const method = "nrpt"
+	if net.ParseIP(server) == nil || strings.ContainsAny(server, "' \t") {
+		return NamesState{Status: NamesNotSetUp, Method: method, Reason: "the resolver address is not an IP address"}
+	}
+	script := removeRuleScript + "; Add-DnsClientNrptRule -Namespace '.' -NameServers '" + server + "' -Comment '" + nrptComment + "'; Clear-DnsClientCache"
+	if err := o.powershell(script); err != nil {
+		return NamesState{Status: NamesNotSetUp, Method: method, Reason: err.Error()}
+	}
+	return NamesState{Status: NamesOK, Method: method}
 }
 
 // RemoveMeshNameRules removes the NRPT rules this app made (by their comment) and nothing else. The

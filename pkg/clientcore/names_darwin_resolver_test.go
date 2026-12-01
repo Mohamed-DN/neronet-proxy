@@ -1,6 +1,7 @@
 package clientcore
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,10 +128,83 @@ func TestMacResolverAddressIsAnAliasOfTheLoopback(t *testing.T) {
 	}
 }
 
-func TestMacFullTunnelNamesAreNotAvailableAndSayWhy(t *testing.T) {
-	h, _, _ := darwinHost(t)
+// macFull is a Mac whose services are listed and queried by canned answers.
+func macFull(t *testing.T, answers map[string]string) (*osNames, *recordedRunner) {
+	t.Helper()
+	h, _, r := darwinHost(t)
+	h.dnsRestore = filepath.Join(t.TempDir(), "dns-restore.json")
+	h.output = func(name string, args ...string) (string, error) {
+		return answers[name+" "+strings.Join(args, " ")], nil
+	}
+	return h, r
+}
+
+const macServices = "An asterisk (*) denotes that a network service is disabled.\nEthernet\n*Thunderbolt Bridge\nWi-Fi\n"
+
+func TestMacFullTunnelPointsEveryEnabledServiceAtTheExitAndRemembersTheOldServers(t *testing.T) {
+	h, r := macFull(t, map[string]string{
+		"/usr/sbin/networksetup -listallnetworkservices": macServices,
+		"/usr/sbin/networksetup -getdnsservers Ethernet": "192.0.2.53\n192.0.2.54\n",
+		"/usr/sbin/networksetup -getdnsservers Wi-Fi":    "There aren't any DNS Servers set on Wi-Fi.\n",
+	})
 	st := h.applyFull("utun233", MeshResolverAddr)
-	if st.Status != NamesNotSetUp || !strings.Contains(st.Reason, "macOS") {
-		t.Errorf("%+v", st)
+	if st.Status != NamesOK || st.Method != "networksetup" {
+		t.Fatalf("%+v", st)
+	}
+	var sets []string
+	for _, c := range r.calls {
+		if strings.Contains(c, "-setdnsservers") {
+			sets = append(sets, c)
+		}
+	}
+	want := []string{
+		"/usr/sbin/networksetup -setdnsservers Ethernet 100.100.100.100",
+		"/usr/sbin/networksetup -setdnsservers Wi-Fi 100.100.100.100",
+	}
+	if strings.Join(sets, "|") != strings.Join(want, "|") {
+		t.Errorf("set calls %q (a disabled service must be left alone)", sets)
+	}
+	b, err := os.ReadFile(h.dnsRestore)
+	if err != nil || !strings.Contains(string(b), "192.0.2.53") {
+		t.Fatalf("the old servers were not remembered: %v %s", err, b)
+	}
+	// Taking it away writes back exactly what was there: the two servers by hand, and "Empty" for the service that had none.
+	r.calls = nil
+	if err := h.remove("utun233"); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(r.calls, "|")
+	for _, w := range []string{
+		"/usr/sbin/networksetup -setdnsservers Ethernet 192.0.2.53 192.0.2.54",
+		"/usr/sbin/networksetup -setdnsservers Wi-Fi Empty",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in %q", w, got)
+		}
+	}
+	if _, err := os.Stat(h.dnsRestore); !os.IsNotExist(err) {
+		t.Errorf("the restore file is still there: %v", err)
+	}
+}
+
+func TestMacFullTunnelThatFailsHalfWayPutsTheServersBack(t *testing.T) {
+	h, r := macFull(t, map[string]string{
+		"/usr/sbin/networksetup -listallnetworkservices": macServices,
+		"/usr/sbin/networksetup -getdnsservers Ethernet": "192.0.2.53\n",
+	})
+	r.fail = map[string]error{"/usr/sbin/networksetup -setdnsservers Wi-Fi 100.": errors.New("boom")}
+	st := h.applyFull("utun233", MeshResolverAddr)
+	if st.Status != NamesNotSetUp {
+		t.Fatalf("%+v", st)
+	}
+	if got := strings.Join(r.calls, "|"); !strings.Contains(got, "-setdnsservers Ethernet 192.0.2.53") {
+		t.Errorf("the first service was left pointed at the exit: %q", r.calls)
+	}
+}
+
+func TestMacFullTunnelRefusesAnAddressThatIsNotAnIP(t *testing.T) {
+	h, r := macFull(t, nil)
+	if st := h.applyFull("utun233", "x; reboot"); st.Status != NamesNotSetUp || len(r.calls) != 0 {
+		t.Errorf("%+v %q", st, r.calls)
 	}
 }
