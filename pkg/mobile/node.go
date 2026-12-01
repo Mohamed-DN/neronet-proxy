@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -246,9 +245,8 @@ func statusOf(st clientcore.State) *Status {
 // a netmap, or with the reason it could not. Whatever the outcome, the descriptor is the node's: the app does not
 // close it.
 func (n *Node) Start(tunFD int, mtu int, fullTunnel bool) error {
-	dev, _, err := tun.CreateUnmonitoredTUNFromFD(tunFD)
+	dev, err := deviceFromFD(tunFD)
 	if err != nil {
-		_ = syscall.Close(tunFD)
 		return fmt.Errorf("the interface could not be used: %w", err)
 	}
 	return n.startOn(dev, mtu, fullTunnel)
