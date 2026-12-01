@@ -1,11 +1,30 @@
 name: Android app
 
 on:
+  # The app links the Go node (pkg/mobile and what it is built on), so a change there is a change to the app.
   push:
-    branches: [main]
-    paths: ['clients/android/**', '.github/workflows/android.yml']
+    branches: [main, "wp/app-android*"]
+    paths:
+      - 'clients/android/**'
+      - 'pkg/mobile/**'
+      - 'pkg/sockmark/**'
+      - 'pkg/clientcore/**'
+      - 'pkg/meshnode/**'
+      - 'pkg/dataplane/**'
+      - 'pkg/transport/**'
+      - 'pkg/keystore/**'
+      - '.github/workflows/android.yml'
   pull_request:
-    paths: ['clients/android/**', '.github/workflows/android.yml']
+    paths:
+      - 'clients/android/**'
+      - 'pkg/mobile/**'
+      - 'pkg/sockmark/**'
+      - 'pkg/clientcore/**'
+      - 'pkg/meshnode/**'
+      - 'pkg/dataplane/**'
+      - 'pkg/transport/**'
+      - 'pkg/keystore/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
     inputs:
       signed_release:

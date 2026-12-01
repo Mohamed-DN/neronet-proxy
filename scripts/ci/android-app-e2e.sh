@@ -1,0 +1,300 @@
+#!/bin/bash
+# The Android app as a real NeroNet node, signed in against a real console, with a real peer (ADR 0040, Android
+# addendum).
+#
+# Runs on a GitHub Actions ubuntu runner (a disposable virtual machine with KVM), never on a developer's computer.
+# Phase "stack" starts PostgreSQL (a container), the console's Node backend and one mesh node as the peer, on the
+# runner. Phase "app" runs inside the Android emulator's session (reactivecircus/android-emulator-runner): it
+# installs the debug APK, signs the app in by code (approved through the console API as an administrator),
+# brings its VPN up, reaches the peer's overlay echo (port 9999, mode byte 'E') by address and by name,
+# disconnects and checks the VPN is gone. Phase "down" stops what "stack" started.
+#
+# Usage: android-app-e2e.sh PHASE REPO_DIR [APK]
+#
+# What the app is made to do is done by the debug build's E2eActivity (clients/android/app/src/debug), started by
+# adb, answering in a JSON file: it stands in for the person's taps, not for the app. The VPN permission is given
+# with appops before the test, as the person would at the system's dialog. Everything else is the app's own code:
+# the sign-in, the VpnService, the Go node.
+#
+# Every check prints PASS or FAIL; the script's exit status is the number of failures.
+set -uo pipefail
+
+PHASE=${1:?phase: stack, app or down}
+REPO=${2:?repository}
+APK=${3:-}
+REPO=$(cd "$REPO" && pwd)
+
+FAILED=0
+step() { echo "== $*"; }
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*"; FAILED=$((FAILED + 1)); }
+die() { echo "FATAL: $*"; exit 1; }
+
+WORK=${RUNNER_TEMP:-/tmp}/neronet-e2e
+mkdir -p "$WORK"
+STATE_FILE=$WORK/state.env
+PG_PORT=55432
+API_PORT=8081
+CONSOLE=http://127.0.0.1:$API_PORT
+ECHO_PORT=9999
+PKG=com.darknero.neronet
+
+rand() {
+  local h
+  h=$(openssl rand -hex "$1")
+  echo "::add-mask::$h" >&2
+  echo "$h"
+}
+
+if [ -f "$STATE_FILE" ]; then
+  # shellcheck disable=SC1090
+  . "$STATE_FILE"
+else
+  PG_PASS=$(rand 16)
+  ADMIN_PASS=$(rand 16)
+  REG_TOKEN=$(rand 24)
+fi
+PIDS=${PIDS:-}
+save_state() { (umask 077; declare -p PG_PASS ADMIN_PASS REG_TOKEN PIDS >"$STATE_FILE"); }
+
+jget() {
+  python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+for k in sys.argv[1].split("."):
+    d=d.get(k) if isinstance(d,dict) else None
+print("" if d is None else str(d).lower() if isinstance(d,bool) else d)' "$1"
+}
+driver() {
+  CONSOLE=$CONSOLE ADMIN_PASS=$ADMIN_PASS WORK=$WORK node "$REPO/scripts/dev/scenarios/app-e2e.mjs" "$@"
+}
+
+# ---------------------------------------------------------------------------------------------------------
+if [ "$PHASE" = stack ]; then
+  step "PostgreSQL, the console backend and a mesh node as the peer"
+  docker run -d --name nn-e2e-pg -e POSTGRES_USER=neronet -e "POSTGRES_PASSWORD=$PG_PASS" -e POSTGRES_DB=neronet_db \
+    -p "127.0.0.1:$PG_PORT:5432" postgres:16-alpine >/dev/null || die "PostgreSQL did not start"
+  for ((i = 0; i < 60; i++)); do
+    docker exec nn-e2e-pg psql -U neronet -d neronet_db -c 'select 1' >/dev/null 2>&1 && break
+    sleep 1
+  done
+  docker exec nn-e2e-pg psql -U neronet -d neronet_db -c 'select 1' >/dev/null 2>&1 || die "PostgreSQL does not answer"
+  pass "PostgreSQL on 127.0.0.1:$PG_PORT"
+
+  (cd "$REPO/console/backend" && npm ci --no-audit --no-fund >"$WORK/npm.log" 2>&1) || { tail -20 "$WORK/npm.log"; die "npm ci failed"; }
+  export NODE_ENV=production HOST=127.0.0.1 PORT=$API_PORT
+  export DATABASE_URL="postgresql://neronet:$PG_PASS@127.0.0.1:$PG_PORT/neronet_db"
+  export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=$PG_PORT POSTGRES_USER=neronet POSTGRES_PASSWORD=$PG_PASS POSTGRES_DB=neronet_db
+  # No Valkey on this runner and none is configured: the address below has nobody listening, and the backend runs on
+  # its in-memory state bus (the macOS and Windows runs do the same).
+  export VALKEY_URL=redis://127.0.0.1:6399 VALKEY_HOST=127.0.0.1 VALKEY_PORT=6399
+  SOVEREIGN_JWT_SECRET=$(rand 32)
+  SOVEREIGN_REFRESH_SECRET=$(rand 32)
+  SOVEREIGN_AUDIT_HMAC_SECRET=$(rand 32)
+  SOVEREIGN_SHRED_KEK_SECRET=$(rand 32)
+  export SOVEREIGN_JWT_SECRET SOVEREIGN_REFRESH_SECRET SOVEREIGN_AUDIT_HMAC_SECRET SOVEREIGN_SHRED_KEK_SECRET
+  export SOVEREIGN_ADMIN_PASS=$ADMIN_PASS SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN SOVEREIGN_MFA_MANDATORY=off
+  export SOVEREIGN_DATA_DIR="$WORK/backend-data" SOVEREIGN_CONTRACT_SCHEMA_DIR="$REPO/api/contract/v4" CORS_ORIGIN=$CONSOLE
+  mkdir -p "$SOVEREIGN_DATA_DIR"
+  (cd "$REPO/console/backend" && exec nohup node server.js </dev/null >"$WORK/backend.out" 2>"$WORK/backend.err") &
+  PIDS="$PIDS $!"
+  up=0
+  for ((i = 0; i < 90; i++)); do
+    if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$CONSOLE/api/health")" = 200 ]; then up=1; break; fi
+    sleep 1
+  done
+  [ "$up" = 1 ] || { tail -30 "$WORK/backend.err"; die "the backend did not become healthy"; }
+  pass "the console backend answers /api/health on $CONSOLE"
+
+  # The peer: a mesh node with the overlay echo. It has no address the phone could not reach through the
+  # emulator's own network: the phone starts every conversation.
+  (cd "$WORK" && exec env "SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN" nohup "$REPO/bin/sovereign-node" -control-url "$CONSOLE" -dataplane netstack \
+    -overlay-echo-port $ECHO_PORT -wg-listen-port 51899 -identity "$WORK/peer.key" -socks-addr 127.0.0.1:1081 -http-addr 127.0.0.1:8088 \
+    </dev/null >"$WORK/peer.out" 2>"$WORK/peer.err") &
+  PIDS="$PIDS $!"
+  pass "sovereign-node started as the peer (netstack, WireGuard on UDP 51899, overlay echo on $ECHO_PORT)"
+
+  o=$(driver prepare) || die "prepare failed: $o"
+  pass "a person turned on an authenticator ($(echo "$o" | jget person))"
+  save_state
+  echo
+  if [ "$FAILED" -eq 0 ]; then echo "STACK UP"; else echo "$FAILED CHECK(S) FAILED"; fi
+  exit "$FAILED"
+fi
+
+# ---------------------------------------------------------------------------------------------------------
+if [ "$PHASE" = down ]; then
+  step "stop the stack"
+  for p in $PIDS; do kill "$p" 2>/dev/null || true; done
+  docker rm -f nn-e2e-pg >/dev/null 2>&1 || true
+  exit 0
+fi
+
+[ "$PHASE" = app ] || die "unknown phase $PHASE"
+[ -f "$STATE_FILE" ] || die "no state from the stack phase"
+[ -f "$APK" ] || die "no APK at '$APK'"
+
+# One thing done by the app, as JSON: starts the debug activity, then waits for the file it writes.
+e2e() { # action [key value]...
+  local action=$1 args="" out i
+  shift
+  while [ $# -gt 1 ]; do
+    args="$args --es $1 '$2'"
+    shift 2
+  done
+  adb shell "run-as $PKG rm -f files/e2e/$action.json" >/dev/null 2>&1 || true
+  adb shell "am start -W -n $PKG/.debug.E2eActivity --es action $action $args" >/dev/null 2>&1 || return 1
+  for ((i = 0; i < ${E2E_WAIT:-240}; i++)); do
+    out=$(adb shell "run-as $PKG cat files/e2e/$action.json" 2>/dev/null | tr -d '\r')
+    if [ -n "$out" ] && echo "$out" | jget ok >/dev/null 2>&1; then
+      echo "$out"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+vpn_count() { e2e vpn_networks | jget count; }
+overlay_up() { adb shell ip -o -4 addr 2>/dev/null | tr -d '\r' | grep -c 'inet 100\.'; }
+peer_probe() { # target text -> 0 when the peer echoed the text back
+  local out
+  out=$(e2e probe target "$1" port $ECHO_PORT text "$2") || return 1
+  [ "$(echo "$out" | jget ok)" = true ] && [ "$(echo "$out" | jget echo)" = "$2" ]
+}
+
+cleanup() {
+  local rc=$?
+  step "logs"
+  adb logcat -d -v time 2>/dev/null | grep -E 'GoLog|SOVEREIGN-NODE|NeroNet|neronet|VpnService|Vpn' >"$WORK/logcat.txt" || true
+  adb shell dumpsys connectivity 2>/dev/null | grep -iE 'vpn|tun' | head -40 >"$WORK/dumpsys-vpn.txt" || true
+  if [ "$rc" -ne 0 ] || [ "$FAILED" -ne 0 ]; then
+    echo "---- logcat (Go node and VPN)"; tail -80 "$WORK/logcat.txt"
+    for f in backend.err peer.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
+  fi
+}
+trap cleanup EXIT
+
+step "the emulator"
+adb wait-for-device
+for ((i = 0; i < 120; i++)); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+  sleep 2
+done
+echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r')), $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+adb shell input keyevent 82 >/dev/null 2>&1 || true
+# The phone reaches the console on the runner through adb: its own 127.0.0.1:8081 is the runner's. The node accepts
+# plain http only for a loopback host, and this is one.
+adb reverse tcp:$API_PORT tcp:$API_PORT >/dev/null || die "adb reverse failed"
+
+step "install the debug APK and give the VPN permission"
+adb install -r "$APK" >/dev/null 2>&1 || adb install -r "$APK" || die "install failed"
+adb shell appops set $PKG ACTIVATE_VPN allow >/dev/null 2>&1 || adb shell cmd appops set $PKG ACTIVATE_VPN allow || true
+echo "appops ACTIVATE_VPN: $(adb shell appops get $PKG ACTIVATE_VPN 2>&1 | tr -d '\r' | head -1)"
+if [ "$(vpn_count)" = 0 ]; then pass "no VPN on the phone before the test"; else fail "a VPN is already up before the test"; fi
+
+step "sign in by code, approved through the console API"
+o=$(e2e signin console "$CONSOLE") || die "the sign-in did not answer"
+CODE=$(echo "$o" | jget user_code)
+[ -n "$CODE" ] || die "no user code in the sign-in answer: $o"
+pass "the app asked the console for a code and shows it ($CODE); the approval page is $(echo "$o" | jget verify_url | sed 's/code=.*/code=.../')"
+driver approve "$CODE" || die "approve failed"
+o=$(e2e wait_signed_in) || die "wait_signed_in did not answer"
+NODE_ID=$(echo "$o" | jget node_id)
+OVERLAY=$(echo "$o" | jget overlay)
+if [ -n "$NODE_ID" ] && [ -n "$OVERLAY" ]; then pass "signed in and joined as $NODE_ID with the mesh address $OVERLAY"; else die "sign-in did not end with the app joined: $o"; fi
+
+step "wait for the peer to be in the console"
+PEER_ADDR=
+PEER_NAME=
+for ((i = 0; i < 90; i++)); do
+  line=$(driver peers "$NODE_ID" 2>/dev/null | head -1)
+  if [ -n "$line" ]; then
+    PEER_ADDR=$(echo "$line" | awk '{print $2}')
+    PEER_NAME=$(echo "$line" | awk '{print $3}')
+    break
+  fi
+  sleep 1
+done
+[ -n "$PEER_ADDR" ] || die "the peer never registered"
+LABEL=$(echo "$PEER_NAME" | tr '[:upper:]' '[:lower:]')
+pass "the peer is $PEER_NAME at $PEER_ADDR"
+
+step "bring the VPN up"
+o=$(e2e connect) || die "connect did not answer"
+echo "connect: $o"
+if [ "$(echo "$o" | jget phase)" = CONNECTED ]; then
+  pass "the node is connected (method $(echo "$o" | jget method), nobody-answered-yet flag $(echo "$o" | jget unverified))"
+else
+  fail "the node did not connect: $o"
+  die "cannot go on without a tunnel"
+fi
+if [ "$(vpn_count)" = 1 ]; then pass "Android lists one VPN network"; else fail "VPN networks: $(vpn_count)"; fi
+if [ "$(overlay_up)" -ge 1 ]; then
+  pass "the interface carries the mesh address: $(adb shell ip -o -4 addr | tr -d '\r' | grep 'inet 100\.' | awk '{print $2, $4}' | tr '\n' ' ')"
+else
+  fail "no interface with a mesh address: $(adb shell ip -o -4 addr | tr -d '\r' | head -5)"
+fi
+adb shell ip route 2>/dev/null | tr -d '\r' | grep -E '^100\.' | sed 's/^/  route: /'
+
+step "the peer by its overlay address"
+ok=0
+for ((i = 0; i < 60; i += 3)); do
+  peer_probe "$PEER_ADDR" hello-first && ok=1 && break
+  sleep 3
+done
+if peer_probe "$PEER_ADDR" hello-address; then pass "real TCP to $PEER_ADDR:$ECHO_PORT through the app's VPN, echoed back (first tries ok=$ok)"; else fail "the peer is not reachable by address"; fi
+
+step "the peer by name (the node answers mesh names inside the interface)"
+o=$(e2e resolve name "$LABEL.mesh") || o=
+echo "resolve $LABEL.mesh: $o"
+if echo " $(echo "$o" | jget addresses) " | grep -q " $PEER_ADDR "; then pass "$LABEL.mesh resolves to $PEER_ADDR with the system's own resolver"; else fail "$LABEL.mesh did not resolve to $PEER_ADDR"; fi
+if peer_probe "$LABEL.mesh" hello-name; then pass "real TCP to $LABEL.mesh:$ECHO_PORT, by name"; else fail "echo by name"; fi
+o=$(e2e resolve name ghost.mesh) || o=
+if [ "$(echo "$o" | jget ok)" = false ]; then pass "an unknown mesh name does not resolve"; else fail "an unknown mesh name resolved: $o"; fi
+o=$(e2e resolve name example.com) || o=
+echo "resolve example.com: $o"
+if [ "$(echo "$o" | jget ok)" = true ]; then pass "a name outside the mesh still resolves (through the VPN's resolver, on to the network's)"; else fail "a name outside the mesh did not resolve: $o"; fi
+
+step "the node says where it is"
+o=$(e2e status) || o=
+if [ "$(echo "$o" | jget phase)" = CONNECTED ]; then pass "status: connected, method $(echo "$o" | jget method)"; else fail "status: $o"; fi
+
+step "disconnect, and the VPN is gone"
+o=$(e2e disconnect) || o=
+if [ "$(echo "$o" | jget phase)" = DISCONNECTED ]; then pass "the node is disconnected"; else fail "disconnect: $o"; fi
+gone=0
+for ((i = 0; i < 20; i++)); do
+  [ "$(vpn_count)" = 0 ] && [ "$(overlay_up)" -eq 0 ] && { gone=1; break; }
+  sleep 1
+done
+if [ "$gone" = 1 ]; then pass "no VPN network and no mesh address on the phone"; else fail "the VPN is still there: networks $(vpn_count), interface addresses $(overlay_up)"; fi
+if peer_probe "$PEER_ADDR" after-disconnect; then fail "the peer is still reachable after the VPN was taken down"; else pass "the peer is no longer reachable"; fi
+
+step "connect again (the same installation, no new sign-in)"
+o=$(e2e connect) || o=
+if [ "$(echo "$o" | jget phase)" = CONNECTED ]; then pass "connected again (method $(echo "$o" | jget method))"; else fail "second connect: $o"; fi
+ok=0
+for ((i = 0; i < 60; i += 3)); do
+  peer_probe "$PEER_ADDR" second-time && ok=1 && break
+  sleep 3
+done
+[ "$ok" = 1 ] && pass "the peer answers again" || fail "the peer does not answer after the second connect"
+o=$(e2e disconnect) || o=
+[ "$(echo "$o" | jget phase)" = DISCONNECTED ] && [ "$(vpn_count)" = 0 ] && pass "disconnected again, no VPN left" || fail "second disconnect: $o"
+
+step "two Go runtimes in one process: the node's and the WireGuard library's"
+o=$(e2e coexist) || o=
+echo "coexist: $o"
+if [ "$(echo "$o" | jget ok)" = true ]; then
+  pass "the WireGuard library loaded beside the node in one process (wireguard-go $(echo "$o" | jget wireguard_go))"
+else
+  fail "the WireGuard library did not load beside the node: $o"
+fi
+o=$(e2e status) || o=
+[ -n "$(echo "$o" | jget phase)" ] && pass "and the node still answers afterwards" || fail "the node does not answer after the WireGuard library loaded"
+
+echo
+if [ "$FAILED" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$FAILED CHECK(S) FAILED"; fi
+exit "$FAILED"

@@ -33,6 +33,10 @@ exec $ENGINE run --rm \
       GOOS=darwin GOARCH=$arch go test -c -o /dev/null ./pkg/clientcore/ || rc=1
       GOOS=darwin GOARCH=$arch go test -c -o /dev/null ./pkg/dataplane/ || rc=1
     done
+    echo "== GOOS=android (arm64 and amd64): the node of the Android app and what it is built on compile (the library itself is made by clients/android/build-aar.sh, with cgo and the NDK)"
+    for arch in arm64 amd64; do
+      GOOS=android GOARCH=$arch CGO_ENABLED=0 go build ./pkg/mobile/ ./pkg/clientcore/ ./pkg/meshnode/ ./pkg/dataplane/ ./pkg/sockmark/ ./pkg/transport/... || rc=1
+    done
     echo "== go test -race (our packages)"
     go test $(go list ./... | grep -v /third_party/) -race -count=1 || rc=1
     # CI runs as an ordinary user and this container as root: tests that branch on the uid pass here and

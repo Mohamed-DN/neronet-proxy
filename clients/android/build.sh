@@ -29,6 +29,14 @@ while [ -n "$DERP_FLAG" ] && [ -e "$DERP_FLAG" ]; do
   sleep 60
 done
 
+# The Go node of the app (pkg/mobile) is built first, in its own pinned container: the app links it as
+# app/libs/neronet-mobile.aar. NERONET_SKIP_AAR=1 reuses one that is already there (a rebuild of the app alone).
+if [ "${NERONET_SKIP_AAR:-}" = 1 ] && [ -f "$APP_DIR/libs/neronet-mobile.aar" ]; then
+  echo "Reusing $APP_DIR/libs/neronet-mobile.aar (NERONET_SKIP_AAR=1)"
+else
+  bash "$HERE/build-aar.sh"
+fi
+
 # Release signing, only when the caller provides it: the keystore is mounted read-only and the secrets
 # reach the container by name, so no value appears in an argument list.
 SIGN=()
@@ -67,8 +75,11 @@ if [ -f "$APK" ]; then
   ls -l "$APK" | awk '{ printf "Size: %.1f MB (%d bytes)\n", $5/1048576, $5 }'
 fi
 
-# APK budgets from the v1 plan: debug at most 24.0 MB, release (R8, unsigned) at most 14.0 MB.
-DEBUG_BUDGET_BYTES=25165824
+# APK budgets: debug at most 28.0 MB, release (R8, unsigned) at most 14.0 MB. The debug budget was 24.0 MB until the
+# Go node (pkg/mobile, 13 MB of native code per processor, arm64 and the emulator's x86_64) was added: the debug APK
+# measured 26.7 MB (27961387 bytes) with it, and 28.0 MB leaves about 5 percent. The release budget is unchanged: the
+# release APK measured 9.4 MB (9381218 bytes), as it carries arm64 only of the node's two processors.
+DEBUG_BUDGET_BYTES=29360128
 RELEASE_BUDGET_BYTES=14680064
 RELEASE_APK="$APP_DIR/build/outputs/apk/release/app-release-unsigned.apk"
 [ -f "$APP_DIR/build/outputs/apk/release/app-release.apk" ] && RELEASE_APK="$APP_DIR/build/outputs/apk/release/app-release.apk"

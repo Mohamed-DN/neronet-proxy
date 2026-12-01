@@ -1,0 +1,98 @@
+name: android-e2e
+
+# The Android app as a real NeroNet node (ADR 0040, Android addendum) on a disposable runner: it builds the Go node
+# into the debug APK, starts the console stack (PostgreSQL in a container, the Node backend) and one mesh node as the
+# peer on the runner, boots an Android emulator (KVM), installs the APK, signs in by code (approved through the
+# console API as an administrator), brings the app's VPN up, reaches the peer's overlay echo by address and by name,
+# disconnects and checks the VPN is gone. Nothing here runs on a developer's computer, and nothing here signs
+# anything: the signed release is android.yml's, by hand, in its own environment.
+
+on:
+  push:
+    branches: [main, "wp/app-android*"]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'clients/android/**'
+      - 'pkg/mobile/**'
+      - 'pkg/sockmark/**'
+      - 'pkg/clientcore/**'
+      - 'pkg/meshnode/**'
+      - 'pkg/dataplane/**'
+      - 'scripts/ci/android-app-e2e.sh'
+      - '.github/workflows/android-e2e.yml'
+  workflow_dispatch:
+
+concurrency:
+  # A manual run has its own group, so several can run side by side.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android-e2e:
+    name: android-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Build the peer (a mesh node)
+        run: |
+          mkdir -p bin
+          go build -o bin/sovereign-node ./cmd/sovereign-node
+
+      - name: Build the debug APK (the Go node is built into it first, in a pinned container)
+        run: bash clients/android/build.sh assembleDebug
+
+      - name: Console stack and the peer (on the runner)
+        timeout-minutes: 10
+        run: bash scripts/ci/android-app-e2e.sh stack "$PWD"
+
+      # The emulator's session runs one command: the script has its own steps and its own PASS and FAIL lines.
+      - name: Emulator - sign in, VPN up, the peer by address and by name, VPN down
+        timeout-minutes: 40
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash scripts/ci/android-app-e2e.sh app "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/clients/android/app/build/outputs/apk/debug/app-debug.apk"
+
+      - name: Stop the stack
+        if: always()
+        run: bash scripts/ci/android-app-e2e.sh down "$PWD"
+
+      - name: Keep the logs of the run
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-e2e-logs
+          path: |
+            ${{ runner.temp }}/neronet-e2e/*.out
+            ${{ runner.temp }}/neronet-e2e/*.err
+            ${{ runner.temp }}/neronet-e2e/*.log
+            ${{ runner.temp }}/neronet-e2e/*.txt
+          if-no-files-found: ignore

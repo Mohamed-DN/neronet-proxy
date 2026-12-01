@@ -30,6 +30,24 @@ object LicenseCatalog {
             "bsd-3-go.txt",
             emptyList(),
         ),
+        LicenseEntry(
+            "gVisor network stack, inside the NeroNet node",
+            "Apache License 2.0",
+            "apache-2.0.txt",
+            emptyList(),
+        ),
+        LicenseEntry(
+            "Go libraries (golang.org/x), inside the NeroNet node",
+            "BSD 3-Clause License",
+            "bsd-3-go.txt",
+            emptyList(),
+        ),
+        LicenseEntry(
+            "Tailscale relay client, inside the NeroNet node",
+            "BSD 3-Clause License",
+            "bsd-3-tailscale.txt",
+            emptyList(),
+        ),
         LicenseEntry("AndroidX and Jetpack Compose", "Apache License 2.0", "apache-2.0.txt", listOf("androidx.")),
         LicenseEntry(
             "Kotlin and kotlinx.coroutines",

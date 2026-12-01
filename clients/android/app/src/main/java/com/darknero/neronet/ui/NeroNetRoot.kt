@@ -53,6 +53,12 @@ import com.darknero.neronet.tunnel.TunnelPhase
 import com.darknero.neronet.ui.home.ErrorAction
 import com.darknero.neronet.ui.home.HomeScreen
 import com.darknero.neronet.ui.home.HomeViewModel
+import com.darknero.neronet.ui.home.NodeEntry
+import com.darknero.neronet.ui.node.NodeScreen
+import com.darknero.neronet.ui.node.NodeScreenActions
+import com.darknero.neronet.ui.node.nodeEntryText
+import com.darknero.neronet.system.NeroNetVpnService
+import com.darknero.neronet.node.NodePhase
 import com.darknero.neronet.ui.profiles.AddProfileScreen
 import com.darknero.neronet.ui.profiles.PasteProfileScreen
 import com.darknero.neronet.ui.profiles.ProfileOptionsScreen
@@ -94,6 +100,7 @@ fun NeroNetRoot(app: NeroNetApplication) {
     val lastImport by profilesVm.lastImport.collectAsStateWithLifecycle()
     val tunnel by app.tunnels.state.collectAsStateWithLifecycle()
     val themeMode by app.settings.themeMode.collectAsStateWithLifecycle()
+    val node by app.nodes.state.collectAsStateWithLifecycle()
 
     val config = LocalConfiguration.current
     val layout = LayoutMode.of(config.screenWidthDp, config.screenHeightDp)
@@ -127,6 +134,51 @@ fun NeroNetRoot(app: NeroNetApplication) {
         val consent = VpnService.prepare(context)
         if (consent == null) homeVm.onToggle(true) else consentLauncher.launch(consent)
     }
+
+    // The native node ("Accedi con NeroNet") has its own VPN service and asks for the same permission. The system
+    // allows one VPN at a time, so the profile tunnel goes down first (starting the other would end it anyway).
+    val nodeConsentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) NeroNetVpnService.start(context) else app.nodes.vpnPermissionDenied()
+    }
+    fun connectNode() {
+        if (tunnel.phase !is TunnelPhase.Disconnected) homeVm.onToggle(false)
+        val consent = VpnService.prepare(context)
+        if (consent == null) NeroNetVpnService.start(context) else nodeConsentLauncher.launch(consent)
+    }
+    val openApproval: (String) -> Unit = { url ->
+        try {
+            CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
+        } catch (e: ActivityNotFoundException) {
+            say(context.getString(R.string.no_browser))
+        }
+    }
+    // The page where the code is approved opens by itself the first time the code is on the screen.
+    val approvalUrl = node.status.verifyUrl
+    LaunchedEffect(approvalUrl, node.status.phase, nav.current) {
+        if (nav.current == Route.NODE && node.status.phase == NodePhase.SIGNING_IN && approvalUrl.startsWith("https://")) {
+            openApproval(approvalUrl)
+        }
+    }
+    LaunchedEffect(nav.current) {
+        app.nodes.refresh()
+        if (nav.current == Route.NODE) app.nodes.loadExits()
+    }
+    val nodeActions = NodeScreenActions(
+        onSignIn = { app.nodes.signIn(it) },
+        onCancelSignIn = { app.nodes.cancelSignIn() },
+        onConnect = ::connectNode,
+        onDisconnect = { NeroNetVpnService.stop(context) },
+        onSignOut = { force -> app.nodes.signOut(force) },
+        onOpenApproval = openApproval,
+        onChooseExit = { name ->
+            // A connected node follows the choice by setting the interface up again: an exit changes what it carries.
+            val wasConnected = node.status.connected
+            app.nodes.chooseExit(name) { if (wasConnected) NeroNetVpnService.start(context) }
+        },
+        onDismissError = { app.nodes.dismissError() },
+        onBack = { nav.pop() },
+    )
+    val nodeEntry = NodeEntry(nodeEntryText(node).resolve(context)) { nav.push(Route.NODE) }
 
     // Notification permission: asked once, the first time a connection succeeds while the app is open.
     val notificationsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -303,6 +355,7 @@ fun NeroNetRoot(app: NeroNetApplication) {
                     onBack = { nav.pop() },
                 )
                 nav.current == Route.LICENSES -> LicensesScreen(onBack = { nav.pop() })
+                nav.current == Route.NODE -> NodeScreen(node, nodeActions, fullScreenModifier)
                 layout == LayoutMode.TWO_PANE -> HomeScreen(
                     state = home,
                     layout = layout,
@@ -318,6 +371,7 @@ fun NeroNetRoot(app: NeroNetApplication) {
                     onSettings = { nav.push(Route.SETTINGS) },
                     playAllaccio = allaccio,
                     onAllaccioDone = homeVm::onAllaccioDone,
+                    nodeEntry = nodeEntry,
                     secondaryPane = {
                         when (nav.current) {
                             Route.ADD_PROFILE -> addContent(ComposeModifier, { nav.pop() })
@@ -344,6 +398,7 @@ fun NeroNetRoot(app: NeroNetApplication) {
                     secondaryPane = {},
                     playAllaccio = allaccio,
                     onAllaccioDone = homeVm::onAllaccioDone,
+                    nodeEntry = nodeEntry,
                 )
                 nav.current == Route.PROFILES -> profilesContent(fullScreenModifier) { nav.pop() }
                 nav.current == Route.ADD_PROFILE -> addContent(fullScreenModifier) { nav.pop() }

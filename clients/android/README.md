@@ -28,8 +28,8 @@ The script fails when an APK is over budget:
 
 | APK | Budget | Measured in version 1.0.0 |
 |---|---|---|
-| debug (`app/build/outputs/apk/debug/app-debug.apk`, all ABIs) | 24.0 MB (25165824 bytes) | 23.3 MB (24461338 bytes, with the Allaccio animation) |
-| release (`app/build/outputs/apk/release/app-release-unsigned.apk`, R8, arm64-v8a and armeabi-v7a) | 14.0 MB (14680064 bytes) | 8.0 MB (8424106 bytes, with the Allaccio animation) |
+| debug (`app/build/outputs/apk/debug/app-debug.apk`, all ABIs) | 28.0 MB (29360128 bytes; 24.0 MB before the Go node) | 26.7 MB (27961387 bytes, with the Go node) |
+| release (`app/build/outputs/apk/release/app-release-unsigned.apk`, R8, arm64-v8a and armeabi-v7a) | 14.0 MB (14680064 bytes) | 9.4 MB (9381218 bytes, with the Go node, arm64 only) |
 
 Pinned versions: Gradle 8.10.2, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk and targetSdk 35,
 minSdk 26, Compose BOM 2024.12.01 (Material 3 1.3.1), `activity-compose` 1.9.3,
@@ -66,8 +66,31 @@ own release key exists. Updates then need the same key, so do not mix debug and 
   `PreDown`, `Table` and `SaveConfig` are refused, as is any key the app does not know.
 - Profiles are kept in the app's private storage. They are not encrypted at rest; the device's private
   key is stored there. Deleting a profile removes its file. Deleting the connected profile disconnects first.
-- The app never shows or sends a private key. It makes no network calls of its own; only the WireGuard
-  tunnel and the browser (for the console) reach the network.
+- The app never shows or sends a private key. In profile mode it makes no network calls of its own; only the
+  WireGuard tunnel and the browser (for the console) reach the network. The NeroNet mode below talks to the
+  console it signs in to, from its own node.
+
+## Accedi con NeroNet: the app as a node (ADR 0040, Android addendum)
+
+Beside the profile mode, which is untouched, the app can be a real NeroNet node: it signs in with a device code
+(the console's approval page opens in a Custom Tab), joins the mesh as its own device, and runs the node of
+`pkg/meshnode` in its own VPN service. The Go part is `pkg/mobile`, made into a library with gomobile:
+
+```bash
+clients/android/build-aar.sh        # writes app/libs/neronet-mobile.aar (never committed); build.sh runs it first
+```
+
+`build-aar.sh` runs in the same pinned image as `build.sh`, with Go taken from go.dev and checked against a SHA-256,
+NDK r27c from sdkmanager, and gomobile and the code it binds at the versions of `gomobile/go.mod` (a module of its own,
+so that gomobile is not a requirement of the shared Go module). It runs the tests of `pkg/mobile` on those versions
+before it binds. Set `NERONET_SKIP_AAR=1` to reuse a library that is already built. The library holds arm64-v8a and
+x86_64 (the emulator); a phone with another processor (a 32-bit Arm one) says "not available" on the NeroNet screen and
+keeps the profile mode. The native libraries are compressed in the APK (`useLegacyPackaging`), which is what keeps the
+release APK at 9.4 MB.
+
+The app's side is in `node/` (the repository, the plan for the interface, the Keystore-wrapped secret of the node's key
+store), `system/NeroNetVpnService.kt` and `ui/node/`. `src/debug/` holds `E2eActivity`, the hands of the end-to-end test
+(`.github/workflows/android-e2e.yml`, `scripts/ci/android-app-e2e.sh`); it is only in the debug build.
 
 ## Profile options (ADR 0035, phase A)
 

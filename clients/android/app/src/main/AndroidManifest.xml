@@ -51,6 +51,16 @@
             android:taskAffinity=""
             android:theme="@style/Theme.NeroNet.Translucent" />
 
+        <!-- The native node's VPN (ADR 0040, Android addendum). The profile mode's is the WireGuard library's. -->
+        <service
+            android:name=".system.NeroNetVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".system.DisconnectReceiver"
             android:exported="false" />

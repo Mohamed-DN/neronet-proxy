@@ -27,6 +27,13 @@ class SettingsStore(private val prefs: SharedPreferences) {
             prefs.edit().putString(KEY_LAST_PROFILE, value).apply()
         }
 
+    /** The console the person signed in to with "Accedi con NeroNet"; empty before the first time. Not a secret. */
+    var nodeConsoleUrl: String
+        get() = prefs.getString(KEY_NODE_CONSOLE, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_NODE_CONSOLE, value).apply()
+        }
+
     /** True once the notification permission has been asked for, so it is asked only once. */
     var notificationsAsked: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS_ASKED, false)
@@ -80,6 +87,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
         const val PREFS_NAME = "neronet_settings"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LAST_PROFILE = "last_profile_id"
+        private const val KEY_NODE_CONSOLE = "node_console_url"
         private const val KEY_NOTIFICATIONS_ASKED = "notifications_asked"
         private const val KEY_KILL_SWITCH = "kill_switch_"
         private const val KEY_APP_MODE = "app_rules_mode_"

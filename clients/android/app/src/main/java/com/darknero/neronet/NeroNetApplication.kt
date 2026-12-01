@@ -2,8 +2,14 @@ package com.darknero.neronet
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import java.io.File
+import com.darknero.neronet.node.GoNodeEngine
+import com.darknero.neronet.node.NodeEngine
+import com.darknero.neronet.node.NodeRepository
+import com.darknero.neronet.node.SecretVault
 import com.darknero.neronet.system.ConnectionNotifier
+import com.darknero.neronet.system.underlyingDnsServers
 import com.darknero.neronet.tunnel.Clock
 import com.darknero.neronet.tunnel.GoTunnelEngine
 import com.darknero.neronet.tunnel.SystemClockSource
@@ -13,6 +19,7 @@ import com.darknero.neronet.tunnel.TunnelRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers.IO
 
 /**
  * The app graph. The tunnel engine is built on first use of [tunnels]: GoBackend loads a native library
@@ -40,6 +47,22 @@ open class NeroNetApplication : Application() {
         )
     }
 
+    /**
+     * The native node ("Accedi con NeroNet"): signs in by code and runs the node in the app's own VPN service. Its Go
+     * library is loaded on first use, and a phone that cannot load it says so on the screen; profile mode never
+     * touches it.
+     */
+    val nodes: NodeRepository by lazy {
+        NodeRepository(
+            create = { url -> createNodeEngine(url) },
+            savedConsoleUrl = { settings.nodeConsoleUrl },
+            saveConsoleUrl = { settings.nodeConsoleUrl = it },
+            dnsServers = { underlyingDnsServers(this) },
+            scope = applicationScope,
+            io = IO,
+        )
+    }
+
     private val clock: Clock = SystemClockSource
 
     override fun onCreate() {
@@ -48,6 +71,10 @@ open class NeroNetApplication : Application() {
         profiles = ProfileRepository(ProfileStore(File(filesDir, "profiles")), settings)
         ConnectionNotifier(this, tunnels, profiles, applicationScope).start()
     }
+
+    /** The Go node, for the console at [url]. Tests replace it: the library's native code does not run on the JVM. */
+    protected open fun createNodeEngine(url: String): NodeEngine =
+        GoNodeEngine(this, url, Build.MODEL.orEmpty().ifBlank { "Android" }, SecretVault(File(filesDir, "node-secret.bin")).secret())
 
     protected open fun createEngine(): TunnelEngine =
         GoTunnelEngine(this) { tunnels.alwaysOnStarted(settings.lastProfileId) }

@@ -24,6 +24,21 @@ Go standard library, inside the tunnel library
   Licence text: bsd-3-go.txt.
   Copyright: Copyright 2009 The Go Authors.
 
+gVisor network stack, inside the NeroNet node
+  Licence: Apache License 2.0. Licence text: apache-2.0.txt.
+  The NeroNet node (pkg/mobile, built with gomobile by clients/android/build-aar.sh) is a Go library inside the
+  app. This entry and the next two cover its largest third-party parts; the other Go modules it links are
+  listed by clients/android/gomobile/go.mod and go.sum and are not yet each given their own entry.
+
+Go libraries (golang.org/x), inside the NeroNet node
+  Licence: BSD 3-Clause License.
+  Licence text: bsd-3-go.txt.
+  Copyright: Copyright 2009 The Go Authors.
+
+Tailscale relay client, inside the NeroNet node
+  Licence: BSD 3-Clause License.
+  Licence text: bsd-3-tailscale.txt (the repository's licenses/tailscale-v1.102.5.txt).
+
 AndroidX and Jetpack Compose
   Licence: Apache License 2.0. Licence text: apache-2.0.txt.
 

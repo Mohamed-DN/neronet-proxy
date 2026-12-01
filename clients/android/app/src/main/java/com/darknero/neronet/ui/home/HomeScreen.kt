@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +58,7 @@ fun HomeScreen(
     secondaryPane: @Composable () -> Unit,
     playAllaccio: Boolean = false,
     onAllaccioDone: () -> Unit = {},
+    nodeEntry: NodeEntry? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val twoPane = layout == LayoutMode.TWO_PANE
@@ -72,6 +76,7 @@ fun HomeScreen(
         if (twoPane) {
             Row(Modifier.padding(padding).padding(horizontal = 24.dp, vertical = 16.dp).fillMaxSize()) {
                 Column(Modifier.weight(3f).fillMaxHeight()) {
+                    nodeEntry?.let { NodeEntryButton(it) }
                     MapAndStatus(
                         state = state,
                         onToggle = onToggle,
@@ -105,6 +110,7 @@ fun HomeScreen(
             }
         } else {
             Column(Modifier.padding(padding).padding(horizontal = 16.dp, vertical = 8.dp).fillMaxSize()) {
+                nodeEntry?.let { NodeEntryButton(it) }
                 MapAndStatus(
                     state = state,
                     onToggle = onToggle,
@@ -187,5 +193,18 @@ private fun MapAndStatus(
                 )
             }
         }
+    }
+}
+
+/** The way into the NeroNet screen ("Accedi con NeroNet"): its text says where the native node is. */
+data class NodeEntry(val text: String, val onClick: () -> Unit)
+
+@Composable
+private fun NodeEntryButton(entry: NodeEntry) {
+    OutlinedButton(
+        onClick = entry.onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Text(entry.text)
     }
 }

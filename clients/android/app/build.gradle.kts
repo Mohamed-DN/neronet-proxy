@@ -46,7 +46,7 @@ android {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             ndk {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
@@ -55,6 +55,16 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    // The Go node's native library is 13 MB per processor. Stored as the system prefers (uncompressed and aligned,
+    // so that it can be mapped from the APK) it made the release APK 34.7 MB; compressed in the APK and extracted at
+    // install it is far smaller, at the price of the same space on the phone again. The APK is side-loaded, so its size
+    // is what the owner downloads.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     compileOptions {
@@ -97,6 +107,8 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // Official WireGuard tunnel library (GoBackend, Config.parse). Newest release, published 2026-01-02.
     implementation("com.wireguard.android:tunnel:1.0.20260102")
+    // The Go node (pkg/mobile) made by clients/android/build-aar.sh, which build.sh runs first. Never committed.
+    implementation(files("libs/neronet-mobile.aar"))
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

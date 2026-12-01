@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            The end-to-end test's hands (scripts/ci/android-app-e2e.sh). Debug builds only: it is not in the release
+            APK, and it can be started by adb because it is exported.
+        -->
+        <activity
+            android:name=".debug.E2eActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.NeroNet.Translucent" />
+    </application>
+
+</manifest>
