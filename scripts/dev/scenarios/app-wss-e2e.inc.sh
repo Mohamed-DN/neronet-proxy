@@ -351,6 +351,7 @@ table ip natlab {
 }
 NFT
 $ENGINE exec -i "$APP" nft -f - < "$WORK/natlab.nft" || die "the NAT could not be installed (does the kernel have nf_nat?)"
+natcount() { sh_in "nft list table ip natlab" | sed -n 's/.*packets \([0-9]*\) bytes \([0-9]*\) .*comment "natted".*/\1/p' | head -1; }
 nat_seen() {
   n=0
   for c in client-it client-es relay-de; do
@@ -367,19 +368,26 @@ DROP0=$(nat_seen "dropped")
 LEARN0=$(nat_seen "learned udp path")
 APPD_ARGS="$APPD_ARGS -no-endpoints"
 restart_service || fail "the service did not come back: $(phase)"
-NAT0=$(pk natlab natted)
-T_NOEP=$(timed_connect)
-if [ "$T_NOEP" = failed ]; then
-  fail "the app with no endpoint did not connect: $(ctl state)"
-else
-  pass "the app with no endpoint to declare connected in ${T_NOEP}s over $(transport)"
-fi
+# The first connect after the switch: the peers may still hold the address this node used to declare (a node whose
+# declared path worked a moment ago is not given a learned one, and the console's list reaches them within a heartbeat).
+T_NOEP_FIRST=$(timed_connect)
+echo "  first connect after the switch, while the peers may still hold the old address: ${T_NOEP_FIRST}s over $(transport)"
 i=0
 until [ "$(PGC_EP)" = "[]" ] || [ "$i" -ge 40 ]; do
   sleep 2
   i=$((i + 2))
 done
 [ "$(PGC_EP)" = "[]" ] && pass "the console holds no endpoint for the app (nodes.endpoints is [])" || fail "the console still holds endpoints for the app: $(PGC_EP)"
+# A device that declares nothing, as a new phone is: wait until no peer holds an old address or a recent declared path.
+sleep 45
+ctl disconnect > /dev/null 2>&1
+NAT0=$(natcount)
+T_NOEP=$(timed_connect)
+if [ "$T_NOEP" = failed ]; then
+  fail "the app with no endpoint did not connect: $(ctl state)"
+else
+  pass "the app with no endpoint to declare connected in ${T_NOEP}s over $(transport)"
+fi
 if [ "$T_NOEP" != failed ] && [ "$(secs "$T_NOEP")" -lt 5 ]; then
   pass "no 8 s wait for an address nobody can dial: connected in ${T_NOEP}s"
 else
@@ -405,7 +413,7 @@ REL0=$(by udpwatch relay_out)
 GOT=$(big_echo "$PEER")
 UDP1=$(by udpwatch udp_out)
 REL1=$(by udpwatch relay_out)
-NAT1=$(pk natlab natted)
+NAT1=$(natcount)
 if [ "${GOT:-0}" -ge 90000 ] && [ $((UDP1 - UDP0)) -ge 90000 ] && [ $((REL1 - REL0)) -lt 30000 ]; then
   pass "90000 bytes to $PEER and back as UDP through the NAT: $((UDP1 - UDP0)) bytes of UDP, $((REL1 - REL0)) bytes to the relays"
 else
@@ -428,10 +436,12 @@ if [ "$T_NOEP_WSS" != failed ] && [ "$(transport)" = wss ]; then
 else
   fail "with UDP blocked the app with no endpoint: ${T_NOEP_WSS}s, transport $(transport)"
 fi
-if [ "$T_NOEP_WSS" != failed ] && [ "$(secs "$T_NOEP_WSS")" -lt 5 ]; then
-  pass "and it did not wait 8 s for UDP: ${T_NOEP_WSS}s"
+# What reaching the relay costs by itself is T_MEM (a start that skips UDP on a remembered network); the 8 s wait would be
+# on top of that.
+if [ "$T_NOEP_WSS" != failed ] && [ "$T_MEM" != failed ] && [ "$(secs "$T_NOEP_WSS")" -le "$(($(secs "$T_MEM") + 3))" ]; then
+  pass "and it did not wait 8 s for UDP: ${T_NOEP_WSS}s, against ${T_MEM}s for the relay alone"
 else
-  fail "it waited: ${T_NOEP_WSS}s to reach the relay"
+  fail "it waited: ${T_NOEP_WSS}s to reach the relay, against ${T_MEM}s for the relay alone"
 fi
 [ "$(($(dropped_out) - D0))" -gt 0 ] && pass "UDP was still tried first: the block dropped $(($(dropped_out) - D0)) packets" || fail "UDP was not tried (the block dropped nothing)"
 if console_says method relay 60; then pass "the console shows relay: $(console_ct)"; else fail "the console shows $(console_ct | field method), not relay"; fi
@@ -455,7 +465,7 @@ while [ "$i" -lt 60 ] && ! reach "$PEER" noep-back; do
   i=$((i + 3))
 done
 reach "$PEER" noep-back && pass "the peer is reachable after the return: $(cat "$WORK/echo.out")" || fail "after the return: $(cat "$WORK/echo.out")"
-echo "  numbers: no endpoint, behind a NAT: connect ${T_NOEP}s with UDP open, ${T_NOEP_WSS}s with UDP blocked"
+echo "  numbers: no endpoint, behind a NAT: connect ${T_NOEP}s with UDP open (${T_NOEP_FIRST}s the first time after the switch), ${T_NOEP_WSS}s with UDP blocked"
 sh_in 'nft delete table ip natlab' > /dev/null 2>&1 || true
 sh_in "ip addr del $NAT_IP/$APP_BITS dev eth0" > /dev/null 2>&1 || true
 
