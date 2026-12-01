@@ -524,13 +524,19 @@ L0=$CARD_COUNT
 route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway (no exit): /'
 netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (no exit): /'
 [ "$L0" -gt 0 ] && pass "(red first) with no exit the probe's packets for the local network ($GATEWAY) reach the card: $L0 counted" || fail "the card counted nothing for the local network with no exit: a zero later would prove nothing"
-guard_start 360
+guard_start 240
 ctl exit "$XA" >"$WORK/exit.out" 2>&1 && pass "the app chose exit $XA" || fail "choosing the exit failed: $(cat "$WORK/exit.out")"
 wait_exit_status answering 120 && pass "the exit answers: it completed a WireGuard handshake (exit_status answering)" || fail "the exit never answered: $(ctl state)"
 [ "$(cstate exit_node_id)" = "$XA" ] && pass "the state names the exit: $XA" || fail "state: $(ctl state | head -c 300)"
 [ "$(cstate kill_switch)" = armed ] && pass "the automatic kill switch armed itself with the exit" || fail "kill switch with an exit: $(cstate kill_switch)"
 anchor_rules | sed 's/^/  rule: /'
 anchor_rules | grep -q 'block return out quick' && pass "pf: our anchor holds the block rule while the exit is on" || fail "pf: no block rule in the anchor"
+# Armed it cuts the runner's link to GitHub, so it is armed only as long as its own checks take: here, and again below for
+# the local network. Everything between is the routes alone, with pf off (which is the stronger test of them).
+guard_stop
+ctl killswitch off >/dev/null
+sleep 2
+[ "$(cstate kill_switch)" = off ] && pass "kill switch turned off after its own checks; the exit stays on" || fail "kill switch: $(cstate kill_switch)"
 NR=$(netstat -rn -f inet | grep -w utun233 | grep -cE '^(0/1|128\.0/1|128/1) ')
 [ "$NR" -ge 2 ] && pass "the routes 0/1 and 128.0/1 are on utun233" || fail "routes on utun233: $(netstat -rn -f inet | grep -w utun233 | tr '\n' ';')"
 netstat -rn -f inet -n | grep -E '^(0/1|128\.0/1|128/1) ' | sed 's/^/  route: /'
@@ -581,30 +587,7 @@ resolve1 example-lookup.test >/dev/null
 card_stop "$RESOLVER"
 [ "$CARD_COUNT" -eq 0 ] && pass "no DNS query reached the network's resolver on the card (0 with the exit on, $D0 with none)" || fail "$CARD_COUNT DNS packets left for the network's resolver"
 
-step "the local network: refused while denied, let through after allow (pf armed)"
-lan_count
-[ "$CARD_COUNT" -eq 0 ] && pass "LAN denied (the default): no packet for $GATEWAY left the card" || fail "LAN denied: $CARD_COUNT packets for the local network left"
-ctl lan allow >/dev/null
-sleep 2
-anchor_rules | sed 's/^/  rule after lan allow: /'
-route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway: /'
-arp -an 2>&1 | head -5 | sed 's/^/  arp: /'
-netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (exit, lan allowed): /'
-ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway: /'
-sudo /sbin/pfctl -a "$ANCHOR" -vsr 2>&1 | grep -v ALTQ | sed 's/^/  pf -vsr: /'
-sudo /sbin/pfctl -si 2>&1 | head -12 | sed 's/^/  pf -si: /'
-lan_count
-[ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
-[ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
-ctl lan deny >/dev/null
-sleep 2
-lan_count
-[ "$CARD_COUNT" -eq 0 ] && pass "lan deny: refused again, nothing left the card" || fail "after lan deny $CARD_COUNT packets left"
-
 step "nothing leaves the network card: two switches of exit and the death of an exit (routes alone, pf off)"
-guard_stop
-ctl killswitch off >/dev/null
-sleep 2
 [ "$(cstate kill_switch)" = off ] && pass "kill switch off for the measurement, the exit still on" || fail "kill switch: $(cstate kill_switch)"
 ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway (exit on, pf off): /'
 lan_count
@@ -665,10 +648,30 @@ case "$(exit_status)" in active | answering | not_answering) pass "exit_status w
 [ "$(netstat -rn -f inet | grep -w utun233 | grep -cE '^(0/1|128\.0/1|128/1) ')" -ge 2 ] && pass "the routes stay while the exit is dead" || fail "the routes were removed with the exit dead"
 ctl exit "$XB" >/dev/null 2>&1
 wait_exit_status answering 120 && pass "choosing the other exit while one is dead works: it answers" || fail "after moving to the live exit: $(ctl state | head -c 300)"
-guard_start 180
+
+step "the local network, with mode auto again: refused while denied, let through after allow (pf armed)"
+guard_start 240
 ctl killswitch auto >/dev/null
 sleep 2
 [ "$(cstate kill_switch)" = armed ] && pass "mode auto again: armed with the exit still on" || fail "kill switch: $(cstate kill_switch)"
+lan_count
+[ "$CARD_COUNT" -eq 0 ] && pass "LAN denied (the default): no packet for $GATEWAY left the card" || fail "LAN denied: $CARD_COUNT packets for the local network left"
+ctl lan allow >/dev/null
+sleep 2
+anchor_rules | sed 's/^/  rule after lan allow: /'
+route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway: /'
+arp -an 2>&1 | head -5 | sed 's/^/  arp: /'
+netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (exit, lan allowed): /'
+ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway: /'
+sudo /sbin/pfctl -a "$ANCHOR" -vsr 2>&1 | grep -v ALTQ | sed 's/^/  pf -vsr: /'
+sudo /sbin/pfctl -si 2>&1 | head -12 | sed 's/^/  pf -si: /'
+lan_count
+[ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
+[ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
+ctl lan deny >/dev/null
+sleep 2
+lan_count
+[ "$CARD_COUNT" -eq 0 ] && pass "lan deny: refused again, nothing left the card" || fail "after lan deny $CARD_COUNT packets left"
 
 step "clear the exit: routes, DNS and the kill switch are as before"
 ctl exit "" >"$WORK/exit.out" 2>&1 || fail "clearing the exit failed: $(cat "$WORK/exit.out")"
