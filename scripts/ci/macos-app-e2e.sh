@@ -524,6 +524,12 @@ L0=$CARD_COUNT
 route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway (no exit): /'
 netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (no exit): /'
 [ "$L0" -gt 0 ] && pass "(red first) with no exit the probe's packets for the local network ($GATEWAY) reach the card: $L0 counted" || fail "the card counted nothing for the local network with no exit: a zero later would prove nothing"
+# The runner's own connections to GitHub would be captured by the exit's routes for the minutes the measurements take (the
+# job is then marked cancelled although every check passed). Host routes through the real gateway keep them where they
+# are; they name only addresses the runner program is talking to, none of the probes' addresses, and are deleted below.
+AGENT_IPS=$(sudo lsof -nP -iTCP -sTCP:ESTABLISHED 2>/dev/null | awk '/Runner/ { n = split($9, a, "->"); if (n == 2) { sub(/:[0-9]+$/, "", a[2]); print a[2] } }' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u)
+for ip in $AGENT_IPS; do sudo /sbin/route -n add -host "$ip" "$GATEWAY" >/dev/null 2>&1 && echo "  kept the runner's connection to $ip on the real gateway"; done
+agent_routes_off() { for ip in $AGENT_IPS; do sudo /sbin/route -n delete -host "$ip" >/dev/null 2>&1; done; }
 guard_start 240
 ctl exit "$XA" >"$WORK/exit.out" 2>&1 && pass "the app chose exit $XA" || fail "choosing the exit failed: $(cat "$WORK/exit.out")"
 wait_exit_status answering 120 && pass "the exit answers: it completed a WireGuard handshake (exit_status answering)" || fail "the exit never answered: $(ctl state)"
@@ -674,6 +680,7 @@ lan_count
 [ "$CARD_COUNT" -eq 0 ] && pass "lan deny: refused again, nothing left the card" || fail "after lan deny $CARD_COUNT packets left"
 
 step "clear the exit: routes, DNS and the kill switch are as before"
+agent_routes_off
 ctl exit "" >"$WORK/exit.out" 2>&1 || fail "clearing the exit failed: $(cat "$WORK/exit.out")"
 sleep 3
 guard_stop
