@@ -1,6 +1,7 @@
 package keystore
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -18,32 +19,58 @@ import (
 const (
 	saltFileName = ".keystore_salt"
 	backendFile  = "secure_file_0600"
+
+	// migratedMarker says every key file is in the current format, so the machine-name derivation of the old
+	// store is never computed again for this store.
+	migratedMarker = ".keystore_v2"
 )
+
+// fileMagic starts every key file written since the secret became random. An older file is nonce||ciphertext
+// with no header.
+var fileMagic = []byte{'N', 'K', 'S', '2'}
 
 // FileKeyStore implements KeyStore using AES-256-GCM encrypted files with strict 0600 permissions.
 type FileKeyStore struct {
 	dir    string
 	mu     sync.RWMutex
 	encKey []byte
+	// legacyKey is the key the old store derived from the machine's name. It is set only while files in the old
+	// format remain, to open them once and rewrite them under encKey; after that it is nil, for good.
+	legacyKey []byte
 }
 
-// NewFileKeyStore initializes a secure file-based keystore in the specified directory.
+// NewFileKeyStore initializes a secure file-based keystore in the specified directory. The encryption key is
+// derived from a random 32-byte secret that the platform protects (see platformSecret), never from the machine's
+// name. A store written by an earlier version, which did use the machine's name, is opened with that derivation
+// once, and each key is rewritten under the new secret the first time it is read.
 func NewFileKeyStore(dir string) (*FileKeyStore, error) {
-	return NewFileKeyStoreWithSecret(dir, getMachineSecret())
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("creating keystore directory: %w", err)
+	}
+	secret, err := platformSecret(dir)
+	if err != nil {
+		return nil, fmt.Errorf("keystore secret: %w", err)
+	}
+	return openFileKeyStore(dir, secret, true)
 }
 
 // NewFileKeyStoreWithSecret is NewFileKeyStore with the secret the encryption key is derived from chosen by the
-// caller. A host that has a better place for a secret than the machine's name (the Android app keeps one wrapped
-// by the Android Keystore) hands it over here; an empty secret falls back to the machine's.
+// caller. A host that has a better place for a secret (the Android app keeps one wrapped by the Android
+// Keystore) hands it over here; an empty secret means the platform's own, as in NewFileKeyStore.
 func NewFileKeyStoreWithSecret(dir string, secret []byte) (*FileKeyStore, error) {
 	if len(secret) == 0 {
-		secret = getMachineSecret()
+		return NewFileKeyStore(dir)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating keystore directory: %w", err)
 	}
+	return openFileKeyStore(dir, secret, false)
+}
 
-	// Read or generate machine salt
+// openFileKeyStore derives the key. machineLegacy says the files already there, if any, may have been written by
+// the version that derived its key from the machine's name.
+func openFileKeyStore(dir string, secret []byte, machineLegacy bool) (*FileKeyStore, error) {
+	// Read or generate the salt
 	saltPath := filepath.Join(dir, saltFileName)
 	salt, err := os.ReadFile(saltPath)
 	if os.IsNotExist(err) {
@@ -58,17 +85,66 @@ func NewFileKeyStoreWithSecret(dir string, secret []byte) (*FileKeyStore, error)
 		return nil, fmt.Errorf("reading keystore salt: %w", err)
 	}
 
-	// Derive AES-256-GCM encryption key via HKDF-SHA256
+	encKey, err := deriveKey(secret, salt)
+	if err != nil {
+		return nil, err
+	}
+	fs := &FileKeyStore{dir: dir, encKey: encKey}
+
+	if machineLegacy {
+		if _, err := os.Stat(filepath.Join(dir, migratedMarker)); err == nil {
+			return fs, nil
+		}
+		if legacyFiles(dir) == 0 {
+			// Nothing in the old format (a new installation, or a finished migration): never derive the old key.
+			if err := fs.markMigrated(); err != nil {
+				return nil, err
+			}
+			return fs, nil
+		}
+		if fs.legacyKey, err = deriveKey(legacyMachineSecret(), salt); err != nil {
+			return nil, err
+		}
+	}
+	return fs, nil
+}
+
+// deriveKey derives the AES-256-GCM encryption key via HKDF-SHA256.
+func deriveKey(secret, salt []byte) ([]byte, error) {
 	h := hkdf.New(sha256.New, secret, salt, []byte("NeroNet-Keystore-v4-Binding"))
-	encKey := make([]byte, 32)
-	if _, err := io.ReadFull(h, encKey); err != nil {
+	k := make([]byte, 32)
+	if _, err := io.ReadFull(h, k); err != nil {
 		return nil, fmt.Errorf("deriving keystore key: %w", err)
 	}
+	return k, nil
+}
 
-	return &FileKeyStore{
-		dir:    dir,
-		encKey: encKey,
-	}, nil
+// legacyFiles counts the key files that are not in the current format.
+func legacyFiles(dir string) int {
+	names, _ := filepath.Glob(filepath.Join(dir, "*.key"))
+	n := 0
+	for _, name := range names {
+		f, err := os.Open(name)
+		if err != nil {
+			n++
+			continue
+		}
+		head := make([]byte, len(fileMagic))
+		if _, err := io.ReadFull(f, head); err != nil || !bytes.Equal(head, fileMagic) {
+			n++
+		}
+		_ = f.Close()
+	}
+	return n
+}
+
+// markMigrated records that no key file is in the old format and drops the old key.
+func (fs *FileKeyStore) markMigrated() error {
+	if err := atomicWrite(filepath.Join(fs.dir, migratedMarker), []byte("2\n")); err != nil {
+		return fmt.Errorf("recording the keystore migration: %w", err)
+	}
+	fs.legacyKey = nil
+	return nil
 }
 
 func (fs *FileKeyStore) BackendType() string {
@@ -85,34 +161,62 @@ func (fs *FileKeyStore) keyPath(alias string) string {
 func (fs *FileKeyStore) StoreKey(alias string, key []byte) error {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
+	return fs.storeLocked(alias, key)
+}
 
-	block, err := aes.NewCipher(fs.encKey)
+func (fs *FileKeyStore) storeLocked(alias string, key []byte) error {
+	ct, err := seal(fs.encKey, alias, key)
 	if err != nil {
 		return err
+	}
+	return atomicWrite(fs.keyPath(alias), append(append([]byte{}, fileMagic...), ct...))
+}
+
+func seal(encKey []byte, alias string, key []byte) ([]byte, error) {
+	block, err := aes.NewCipher(encKey)
+	if err != nil {
+		return nil, err
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
 	nonce := make([]byte, gcm.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
-		return err
+		return nil, err
 	}
-
 	// Additional data binds ciphertext to alias
-	ad := []byte(alias)
-	ciphertext := gcm.Seal(nonce, nonce, key, ad)
+	return gcm.Seal(nonce, nonce, key, []byte(alias)), nil
+}
 
-	targetPath := fs.keyPath(alias)
-	tmpPath := fmt.Sprintf("%s.tmp.%d", targetPath, randInt())
+func openSealed(encKey []byte, alias string, data []byte) ([]byte, error) {
+	block, err := aes.NewCipher(encKey)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	n := gcm.NonceSize()
+	if len(data) < n {
+		return nil, ErrTamperedKey
+	}
+	pt, err := gcm.Open(nil, data[:n], data[n:], []byte(alias))
+	if err != nil {
+		return nil, ErrTamperedKey
+	}
+	return pt, nil
+}
 
-	f, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+// atomicWrite writes data to path with mode 0600 through a temporary file that is synced, then renamed.
+func atomicWrite(path string, data []byte) error {
+	tmpPath := fmt.Sprintf("%s.tmp.%d", path, randInt())
+	f, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-
-	if _, err := f.Write(ciphertext); err != nil {
+	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		_ = os.Remove(tmpPath)
 		return err
@@ -126,14 +230,18 @@ func (fs *FileKeyStore) StoreKey(alias string, key []byte) error {
 		_ = os.Remove(tmpPath)
 		return err
 	}
-
-	return os.Rename(tmpPath, targetPath)
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
 }
 
-// LoadKey reads and decrypts the key, verifying its integrity and permissions.
+// LoadKey reads and decrypts the key, verifying its integrity and permissions. A key still in the format of the
+// old machine-name store is opened with the old derivation and rewritten under the new secret.
 func (fs *FileKeyStore) LoadKey(alias string) ([]byte, error) {
-	fs.mu.RLock()
-	defer fs.mu.RUnlock()
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
 
 	targetPath := fs.keyPath(alias)
 	info, err := os.Stat(targetPath)
@@ -157,28 +265,33 @@ func (fs *FileKeyStore) LoadKey(alias string) ([]byte, error) {
 		return nil, err
 	}
 
-	block, err := aes.NewCipher(fs.encKey)
-	if err != nil {
-		return nil, err
+	if bytes.HasPrefix(data, fileMagic) {
+		if pt, err := openSealed(fs.encKey, alias, data[len(fileMagic):]); err == nil {
+			return pt, nil
+		}
+		if fs.legacyKey == nil {
+			return nil, ErrTamperedKey
+		}
+		// Else: an old-format file whose random nonce happens to start like the header, tried below.
 	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
+	// The old format. With a secret the caller chose (Android) the key is the same one; with the platform's
+	// secret it is the machine-name one, and only while the migration is unfinished.
+	pt, err := openSealed(fs.encKey, alias, data)
+	if err != nil && fs.legacyKey != nil {
+		pt, err = openSealed(fs.legacyKey, alias, data)
 	}
-
-	nonceSize := gcm.NonceSize()
-	if len(data) < nonceSize {
-		return nil, ErrTamperedKey
-	}
-
-	nonce, ciphertext := data[:nonceSize], data[nonceSize:]
-	ad := []byte(alias)
-	plaintext, err := gcm.Open(nil, nonce, ciphertext, ad)
 	if err != nil {
 		return nil, ErrTamperedKey
 	}
-
-	return plaintext, nil
+	if err := fs.storeLocked(alias, pt); err != nil {
+		return nil, fmt.Errorf("rewriting the key under the new secret: %w", err)
+	}
+	if fs.legacyKey != nil && legacyFiles(fs.dir) == 0 {
+		if err := fs.markMigrated(); err != nil {
+			return nil, err
+		}
+	}
+	return pt, nil
 }
 
 // DeleteKey zeroes out the key file before removing it (crypto-shredding).
@@ -195,21 +308,27 @@ func (fs *FileKeyStore) DeleteKey(alias string) error {
 		return err
 	}
 
-	// Overwrite with random bytes
+	// Overwrite with zeroes
 	zeroes := make([]byte, info.Size())
 	_ = os.WriteFile(targetPath, zeroes, 0o600)
 
-	return os.Remove(targetPath)
+	if err := os.Remove(targetPath); err != nil {
+		return err
+	}
+	if fs.legacyKey != nil && legacyFiles(fs.dir) == 0 {
+		return fs.markMigrated()
+	}
+	return nil
 }
 
-func getMachineSecret() []byte {
-	// 1. Try Linux /etc/machine-id
+// legacyMachineSecret is what the first versions derived the key from: the machine's id or its name. It is
+// guessable, so it is used only to open a store that was written that way, once.
+func legacyMachineSecret() []byte {
 	for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
 		if data, err := os.ReadFile(p); err == nil && len(data) > 0 {
 			return data
 		}
 	}
-	// 2. Fallback to host info
 	hostname, _ := os.Hostname()
 	return []byte(hostname + runtime.GOOS + runtime.GOARCH)
 }

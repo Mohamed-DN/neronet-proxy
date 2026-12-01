@@ -133,3 +133,60 @@ func (d *DPAPIKeyStore) DeleteKey(alias string) error {
 	_ = os.WriteFile(target, make([]byte, 64), 0o600)
 	return os.Remove(target)
 }
+
+const cryptProtectLocalMachine = 0x4
+
+// secretEntropy ties the key store's secret blob to this purpose: another blob made by the same machine cannot
+// be handed to the key store in its place.
+var secretEntropy = []byte("NeroNet-Keystore-Secret-v1")
+
+// dpapiProtect encrypts data with DPAPI. machine selects machine scope (any process on this machine can open
+// the blob, the right scope for a service account and for a secret that sits in an Administrators-only folder).
+func dpapiProtect(data, entropy []byte, machine bool) ([]byte, error) {
+	if len(data) == 0 {
+		return nil, fmt.Errorf("nothing to protect")
+	}
+	in := dataBlob{cbData: uint32(len(data)), pbData: &data[0]}
+	var ent dataBlob
+	var entPtr uintptr
+	if len(entropy) > 0 {
+		ent = dataBlob{cbData: uint32(len(entropy)), pbData: &entropy[0]}
+		entPtr = uintptr(unsafe.Pointer(&ent))
+	}
+	flags := uintptr(cryptProtectUIForbidden)
+	if machine {
+		flags |= cryptProtectLocalMachine
+	}
+	var out dataBlob
+	r1, _, err := procCryptProtectData.Call(uintptr(unsafe.Pointer(&in)), 0, entPtr, 0, 0, flags, uintptr(unsafe.Pointer(&out)))
+	if r1 == 0 {
+		return nil, fmt.Errorf("CryptProtectData failed: %w", err)
+	}
+	defer syscall.LocalFree(syscall.Handle(unsafe.Pointer(out.pbData)))
+	res := make([]byte, out.cbData)
+	copy(res, unsafe.Slice(out.pbData, out.cbData))
+	return res, nil
+}
+
+// dpapiUnprotect opens a blob made by dpapiProtect with the same entropy.
+func dpapiUnprotect(blob, entropy []byte) ([]byte, error) {
+	if len(blob) == 0 {
+		return nil, ErrTamperedKey
+	}
+	in := dataBlob{cbData: uint32(len(blob)), pbData: &blob[0]}
+	var ent dataBlob
+	var entPtr uintptr
+	if len(entropy) > 0 {
+		ent = dataBlob{cbData: uint32(len(entropy)), pbData: &entropy[0]}
+		entPtr = uintptr(unsafe.Pointer(&ent))
+	}
+	var out dataBlob
+	r1, _, err := procCryptUnprotectData.Call(uintptr(unsafe.Pointer(&in)), 0, entPtr, 0, 0, cryptProtectUIForbidden, uintptr(unsafe.Pointer(&out)))
+	if r1 == 0 {
+		return nil, fmt.Errorf("CryptUnprotectData failed: %w", err)
+	}
+	defer syscall.LocalFree(syscall.Handle(unsafe.Pointer(out.pbData)))
+	res := make([]byte, out.cbData)
+	copy(res, unsafe.Slice(out.pbData, out.cbData))
+	return res, nil
+}

@@ -787,3 +787,40 @@ Run ids on this branch, green: `android-e2e.yml` 46558638448 (push) and 46559942
 - **Licences.** The licences screen names the largest parts of the node (gVisor, the Go libraries, the Tailscale relay
   client); the other modules in `go.sum` are not each given an entry yet.
 - **One emulator, one Android version, one network.** API 34 `x86_64` only; no real phone, no ARM, no cellular network.
+
+## Addendum (December 2026): the key store secret is random and platform-protected
+
+**What was wrong.** `FileKeyStore` derived its AES-256-GCM key (HKDF-SHA256 over a per-store salt) from the
+machine's id or its name. Anyone who could read the key files and knew or guessed the name could open them: the
+salt sits next to the files, so the name was the only secret.
+
+**Decision.** The secret the key is derived from is 32 bytes from `crypto/rand`, created once per key store and
+protected by the platform. The key store's own directory (`<state>/keys`, with `tpm_sealed/` and `enclave/` below
+it where those backends are used) holds it, so it is on the persistent volume with the keys and never in an image.
+
+| Platform | Where the secret is |
+|---|---|
+| Linux | A systemd credential named `keystore.secret` (`LoadCredentialEncrypted=` or `LoadCredential=`, read from `$CREDENTIALS_DIRECTORY`) when the unit has one, nothing is written then; otherwise `keystore.secret`, created with `O_EXCL` through a synced temporary file linked into place, mode 0600, owned by the running user. A secret file with another mode, owner, type or length is refused, not used. |
+| Windows | `keystore.secret` holds the secret protected with DPAPI in machine scope (the service runs as SYSTEM) and a fixed entropy string for this purpose; the folder's ACL admits SYSTEM and Administrators only. |
+| macOS | The same root-only file as Linux. The System keychain needs the Security framework, which needs cgo; the macOS build here is cross-built with cgo off, and the `security` tool would put the secret on a command line. So it is a file in the root-only state directory until the daemon is built with cgo. |
+| Android | Unchanged: 32 random bytes wrapped by the Android Keystore, handed in through `NewFileKeyStoreWithSecret`. |
+
+The Windows app's default store is `DPAPIKeyStore` (one DPAPI blob per key, no file key); the file store is its
+fallback and is covered by the same secret. `sovereign-node`, the gateway and `meshnode` do not use this key store
+(they keep their own 0600 files), so nothing in the gateway container or its compose files changes; a container that
+ever opens a `FileKeyStore` must mount the directory on its persistent volume, where the secret is created.
+
+**Migration.** A store written the old way is opened with the old derivation, once. Key files are named by a hash
+of the alias and the alias is part of what GCM authenticates, so the files cannot be listed and converted in one pass;
+each key is converted the first time it is read: decrypted with the old key, written under the new key to a
+temporary file, synced, renamed over the old one. New files begin with a four-byte header, so the files still in the
+old format can be counted. When none is left, `.keystore_v2` is written and the old key is dropped from memory; with
+the marker present, or in a store that never had an old file, the machine-name derivation is not computed at all and
+a file planted in the old format is refused. Until then (the store has keys that were never read) the old derivation
+stays available to open them. A crash half way leaves a mix that the next start finishes.
+
+**Not covered.** The secret file is protected by file permissions only on Linux and macOS: root on the machine, a
+backup of the state directory or a snapshot of the disk still yields keys and secret together unless the Linux
+credential is used. Windows machine scope lets any process on the machine open the blob; the folder ACL is the guard.
+The macOS keychain is not used. A deployment that adds the Linux credential after the first start must put the bytes of
+the existing `keystore.secret` into it, or the keys already stored cannot be opened.

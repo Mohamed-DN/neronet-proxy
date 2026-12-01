@@ -9,7 +9,7 @@ name: macos-app
 
 on:
   push:
-    branches: [main, "wp/app-macos*"]
+    branches: [main, "wp/app-macos*", "wp/keystore-secret*"]
   pull_request:
     branches: [main]
   workflow_dispatch:

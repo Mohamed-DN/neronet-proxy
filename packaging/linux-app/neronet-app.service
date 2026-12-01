@@ -18,6 +18,12 @@ RuntimeDirectory=neronet
 RuntimeDirectoryMode=0755
 StateDirectory=neronet-app
 StateDirectoryMode=0700
+# The key store secret is a random file in the state directory. To keep it out of the disk image and its
+# backups, make a credential (systemd-creds encrypt --name=keystore.secret - /etc/neronet-app/keystore.secret.cred)
+# and uncomment the next line: the service then reads it from $CREDENTIALS_DIRECTORY and writes no file. Do it
+# before the first start, or put the bytes of the existing keystore.secret in the credential: another value
+# cannot open the keys already stored.
+#LoadCredentialEncrypted=keystore.secret:/etc/neronet-app/keystore.secret.cred
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true

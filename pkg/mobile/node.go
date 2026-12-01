@@ -104,7 +104,8 @@ type Node struct {
 
 // NewNode opens (or creates) the installation in stateDir, an app-private directory. controlURL is the console's
 // address; controlCA, when not empty, is the PEM of the only CA trusted for it. secret is what the key store's
-// encryption key is derived from, kept by the app in the Android Keystore; empty falls back to a weaker one. It
+// encryption key is derived from, kept by the app in the Android Keystore; empty means a random secret kept in the
+// state directory (keystore.secret), never the name of the machine. It
 // signs nothing in and opens no connection.
 func NewNode(stateDir, controlURL, controlCA, deviceName string, secret []byte) (*Node, error) {
 	if stateDir == "" || controlURL == "" {
