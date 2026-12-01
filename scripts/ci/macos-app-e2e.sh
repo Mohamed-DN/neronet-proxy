@@ -523,14 +523,18 @@ if [ "$ADDRS" != 198.51.100.80 ]; then
   dscacheutil -q host -a name inet-echo.test 2>&1 | sed 's/^/  dscacheutil: /'
   dig +short +time=2 +tries=1 @100.100.100.100 inet-echo.test 2>&1 | sed 's/^/  dig @100.100.100.100: /'
   route -n get 100.100.100.100 2>&1 | sed 's/^/  route get: /'
-  ( sudo timeout 6 tcpdump -n -c 6 -i en0 'host 100.100.100.100' 2>&1 | sed 's/^/  en0: /' ) &
+  sudo tcpdump -n -l -U -i en0 'host 100.100.100.100' >"$WORK/dns-en0.txt" 2>&1 &
   dp1=$!
-  ( sudo timeout 6 tcpdump -n -c 6 -i utun233 'port 53' 2>&1 | sed 's/^/  utun233: /' ) &
+  sudo tcpdump -n -l -U -i utun233 'port 53' >"$WORK/dns-utun.txt" 2>&1 &
   dp2=$!
-  sleep 1
+  sleep 2
   resolve1 inet-echo.test >/dev/null
   dig +short +time=2 +tries=1 @100.100.100.100 inet-echo.test >/dev/null 2>&1
-  wait "$dp1" "$dp2"
+  sleep 1
+  sudo kill "$dp1" "$dp2" 2>/dev/null
+  wait "$dp1" "$dp2" 2>/dev/null
+  head -6 "$WORK/dns-en0.txt" | sed 's/^/  en0: /'
+  head -6 "$WORK/dns-utun.txt" | sed 's/^/  utun233: /'
   python3 -c 'import socket
 q = bytes([0x12,0x34,1,0,0,1,0,0,0,0,0,0,9]) + b"inet-echo" + bytes([4]) + b"test" + bytes([0,0,1,0,1])
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -579,11 +583,14 @@ ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway (exit on, pf off): /'
 card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 echo "  with the exit on and pf off the local network gets $CARD_COUNT packets on the card"
 # Diagnostics of the local network with the exit on (it is reached with no exit): which route takes it away?
-( sudo tcpdump -n -c 4 -i utun233 "host $GATEWAY" 2>&1 | sed 's/^/  utun233: /' ) &
+sudo tcpdump -n -l -U -i utun233 "host $GATEWAY" >"$WORK/lan-utun.txt" 2>&1 &
 dp1=$!
-sleep 1
+sleep 2
 eprobe "$GATEWAY" 8080 >/dev/null
-wait "$dp1"
+sleep 1
+sudo kill "$dp1" 2>/dev/null
+wait "$dp1" 2>/dev/null
+head -4 "$WORK/lan-utun.txt" | sed 's/^/  utun233: /'
 SCOPED_GW=$(netstat -rn -f inet | awk '$1 == "default" && $3 ~ /I/ {print $2; exit}')
 if [ -n "$SCOPED_GW" ]; then
   sudo /sbin/route -n delete -ifscope "$IFACE" default "$SCOPED_GW" 2>&1 | sed 's/^/  route: /'
