@@ -34,6 +34,10 @@ type MeshConfig struct {
 	ControlURL    string
 	ControlCAPath string
 
+	// NoEndpoints makes the node declare no UDP address to the console (meshnode.Options.NoEndpoints). The Android app
+	// has none to declare; the lab uses it to stand in for a phone.
+	NoEndpoints bool
+
 	// StateDir holds the node's stored netmap, so that it can start on the last document it had.
 	StateDir string
 
@@ -499,6 +503,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		IdentityPath:        filepath.Join(t.cfg.StateDir, "node-state"),
 		DataplaneMode:       mode,
 		Transport:           pin,
+		NoEndpoints:         t.cfg.NoEndpoints,
 		ClientReport:        t.ClientReport,
 		Keypair:             req.Key,
 		MeshDNS:             true,

@@ -28,6 +28,7 @@ func platform() string {
 type common struct {
 	controlURL, controlCA, stateDir, deviceName, dataplane, socks *string
 	udpWait, retryInitial, retryMax                               *time.Duration
+	noEndpoints                                                   *bool
 }
 
 // bindCommon registers the flags every platform has. The defaults that differ (the state directory, the
@@ -43,6 +44,7 @@ func bindCommon(fs *flag.FlagSet, stateDir, dataplane, socks string) *common {
 		udpWait:      config.BindDurationFlag(fs, "udp-wait", "NERONET_APP_UDP_WAIT", 8*time.Second, "How long UDP may go without a handshake before it counts as blocked and the relay (WebSocket on 443) is tried"),
 		retryInitial: config.BindDurationFlag(fs, "udp-retry-initial", "NERONET_APP_UDP_RETRY_INITIAL", 15*time.Second, "On the relay: first try of UDP again after this long; the tries double up to -udp-retry-max"),
 		retryMax:     config.BindDurationFlag(fs, "udp-retry-max", "NERONET_APP_UDP_RETRY_MAX", 5*time.Minute, "On the relay: the longest wait between two tries of UDP"),
+		noEndpoints:  config.BindBoolFlag(fs, "no-endpoints", "NERONET_APP_NO_ENDPOINTS", false, "Tell the console no UDP address for this device (peers reach it through a relay, or by a path learned from its own packets), as on a phone that cannot list its interfaces"),
 	}
 }
 
@@ -85,7 +87,7 @@ func (c *common) build() (*clientcore.Core, *clientcore.MeshTunnel, error) {
 	}
 	tunnel, err := clientcore.NewMeshTunnel(clientcore.MeshConfig{
 		ControlURL: *c.controlURL, ControlCAPath: *c.controlCA, StateDir: *c.stateDir, DataplaneMode: *c.dataplane, SocksAddr: *c.socks,
-		UDPWait: *c.udpWait, RetryInitial: *c.retryInitial, RetryMax: *c.retryMax,
+		UDPWait: *c.udpWait, RetryInitial: *c.retryInitial, RetryMax: *c.retryMax, NoEndpoints: *c.noEndpoints,
 	})
 	if err != nil {
 		return nil, nil, err

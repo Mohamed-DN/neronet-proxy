@@ -160,3 +160,14 @@ func (m *netmapManager) reapplyPaths() {
 	}
 	m.syncPSKPeers(peers)
 }
+
+// DeclaresEndpoints says whether this node has a UDP address to tell the control plane. False means that no peer can
+// dial it: a direct path can only come from its own packets, and the app does not give UDP a long wait it cannot win
+// (ADR 0044). True before the first netmap, so that nothing is decided without knowing.
+func (h *Handle) DeclaresEndpoints() bool {
+	m := h.netmaps.get()
+	if m == nil {
+		return true
+	}
+	return m.canDeclare()
+}

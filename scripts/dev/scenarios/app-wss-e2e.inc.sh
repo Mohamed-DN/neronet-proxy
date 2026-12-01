@@ -330,6 +330,133 @@ restart_service || fail "the service did not come back: $(phase)"
 T_UDP=$(timed_connect)
 [ "$T_UDP" != failed ] && [ "$(transport)" = udp ] && pass "the next start goes straight to udp (remembered): connected in ${T_UDP}s" || fail "after the return and a restart: ${T_UDP}, transport $(transport)"
 
+# --- a node that declares no endpoint, behind a NAT, reaches a peer that is publicly reachable (ADR 0044) ---
+echo "== a node with no endpoint to declare, behind a NAT"
+# What a phone is: the node declares no UDP address (-no-endpoints; Android cannot list its interfaces), and what the
+# peers see of it is the translated address of a NAT, never an address anybody declared. The NAT is the app's own
+# namespace translating the source of its UDP (nftables snat to an address the interface also holds, so that the
+# answers come back and are translated back by conntrack). Peers still declare their own addresses, as a public peer does.
+APP_CIDR=$(sh_in 'ip -4 -o addr show dev eth0' | awk '{print $4}' | head -1)
+APP_IP=${APP_CIDR%/*}
+APP_BITS=${APP_CIDR#*/}
+NAT_IP="${APP_IP%.*}.250"
+[ "$APP_IP" != "$NAT_IP" ] || NAT_IP="${APP_IP%.*}.249"
+sh_in "ip addr add $NAT_IP/$APP_BITS dev eth0" || die "the NAT address could not be added"
+cat > "$WORK/natlab.nft" << NFT
+table ip natlab {
+  chain post {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "eth0" meta l4proto udp udp dport != 53 counter snat to $NAT_IP:40000-49999 comment "natted"
+  }
+}
+NFT
+$ENGINE exec -i "$APP" nft -f - < "$WORK/natlab.nft" || die "the NAT could not be installed (does the kernel have nf_nat?)"
+nat_seen() {
+  n=0
+  for c in client-it client-es relay-de; do
+    id=$(cid_of "$c")
+    [ -z "$id" ] || n=$((n + $($ENGINE logs "$id" 2>&1 | grep -c "$1.*$NAT_IP:") ))
+  done
+  echo "$n"
+}
+PGC_EP() { $ENGINE exec "$PGC" psql -U neronet -d neronet_db -tA -c "SELECT endpoints::text FROM nodes WHERE id = '$NODE'" 2> /dev/null | tr -d ' \r\n'; }
+echo "  the app's address $APP_IP is seen by its peers as $NAT_IP:40000-49999 (counter 'natted')"
+DROP0=$(nat_seen "dropped")
+LEARN0=$(nat_seen "learned udp path")
+APPD_ARGS="$APPD_ARGS -no-endpoints"
+restart_service || fail "the service did not come back: $(phase)"
+NAT0=$(pk natlab natted)
+T_NOEP=$(timed_connect)
+if [ "$T_NOEP" = failed ]; then
+  fail "the app with no endpoint did not connect: $(ctl state)"
+else
+  pass "the app with no endpoint to declare connected in ${T_NOEP}s over $(transport)"
+fi
+i=0
+until [ "$(PGC_EP)" = "[]" ] || [ "$i" -ge 40 ]; do
+  sleep 2
+  i=$((i + 2))
+done
+[ "$(PGC_EP)" = "[]" ] && pass "the console holds no endpoint for the app (nodes.endpoints is [])" || fail "the console still holds endpoints for the app: $(PGC_EP)"
+if [ "$T_NOEP" != failed ] && [ "$(secs "$T_NOEP")" -lt 5 ]; then
+  pass "no 8 s wait for an address nobody can dial: connected in ${T_NOEP}s"
+else
+  fail "the connect took ${T_NOEP}s (the UDP wait is 8 s)"
+fi
+if wait_transport udp 20; then
+  pass "the app is on udp, behind the NAT, with no endpoint declared (state: $(ctl state | field transport))"
+else
+  fail "the app is on $(transport), not udp, with no endpoint declared"
+fi
+if console_says method udp 60; then
+  pass "the console API shows the app's method: $(console_ct)"
+else
+  fail "the console shows method $(console_ct | field method), not udp, for the app with no endpoint: $(console_ct)"
+fi
+i=0
+while [ "$i" -lt 60 ] && ! reach "$PEER" noep; do
+  sleep 3
+  i=$((i + 3))
+done
+UDP0=$(by udpwatch udp_out)
+REL0=$(by udpwatch relay_out)
+GOT=$(big_echo "$PEER")
+UDP1=$(by udpwatch udp_out)
+REL1=$(by udpwatch relay_out)
+NAT1=$(pk natlab natted)
+if [ "${GOT:-0}" -ge 90000 ] && [ $((UDP1 - UDP0)) -ge 90000 ] && [ $((REL1 - REL0)) -lt 30000 ]; then
+  pass "90000 bytes to $PEER and back as UDP through the NAT: $((UDP1 - UDP0)) bytes of UDP, $((REL1 - REL0)) bytes to the relays"
+else
+  fail "no endpoint: echoed ${GOT:-0}, UDP bytes $((UDP1 - UDP0)), relay bytes $((REL1 - REL0))"
+fi
+[ "${NAT1:-0}" -gt "${NAT0:-0}" ] && pass "the packets really went through the NAT: $((NAT1 - NAT0)) translated" || fail "the NAT translated nothing (natted $NAT0 -> $NAT1), so the test would prove nothing"
+LEARN1=$(nat_seen "learned udp path")
+DROP1=$(nat_seen "dropped")
+[ "$LEARN1" -gt "$LEARN0" ] && pass "the peers logged learning the NAT address of the app from an authenticated handshake ($((LEARN1 - LEARN0)) lines)" || fail "no peer logged learning $NAT_IP: learned $LEARN0 -> $LEARN1, dropped $DROP0 -> $DROP1"
+echo "  lines about $NAT_IP in the peers' logs: dropped $DROP0 -> $DROP1, learned $LEARN0 -> $LEARN1"
+
+# Back and forth: UDP blocked, the app moves to the relay; the block is lifted, the app returns to UDP by itself, and
+# a peer that cannot dial it takes the path it learns.
+$ENGINE exec -i "$APP" nft -f - < "$WORK/udpblock.nft" || die "the UDP block could not be installed again"
+restart_service || fail "the service did not come back: $(phase)"
+D0=$(dropped_out)
+T_NOEP_WSS=$(timed_connect)
+if [ "$T_NOEP_WSS" != failed ] && [ "$(transport)" = wss ]; then
+  pass "with UDP blocked the app with no endpoint connected over the relay in ${T_NOEP_WSS}s"
+else
+  fail "with UDP blocked the app with no endpoint: ${T_NOEP_WSS}s, transport $(transport)"
+fi
+if [ "$T_NOEP_WSS" != failed ] && [ "$(secs "$T_NOEP_WSS")" -lt 5 ]; then
+  pass "and it did not wait 8 s for UDP: ${T_NOEP_WSS}s"
+else
+  fail "it waited: ${T_NOEP_WSS}s to reach the relay"
+fi
+[ "$(($(dropped_out) - D0))" -gt 0 ] && pass "UDP was still tried first: the block dropped $(($(dropped_out) - D0)) packets" || fail "UDP was not tried (the block dropped nothing)"
+if console_says method relay 60; then pass "the console shows relay: $(console_ct)"; else fail "the console shows $(console_ct | field method), not relay"; fi
+i=0
+while [ "$i" -lt 60 ] && ! reach "$PEER" noep-wss; do
+  sleep 3
+  i=$((i + 3))
+done
+reach "$PEER" noep-wss && pass "the peer is reachable over the relay: $(cat "$WORK/echo.out")" || fail "no endpoint, on the relay: $(cat "$WORK/echo.out")"
+sh_in 'nft delete table inet udpblock' || die "the block could not be lifted"
+LIFT=$(now_ms)
+if wait_transport udp 150; then
+  pass "relay to udp: the app with no endpoint is back on udp $((($(now_ms) - LIFT) / 1000)) s after the block was lifted"
+else
+  fail "relay to udp: still on $(transport) 150 s after the block was lifted"
+fi
+if console_says method udp 60; then pass "the console shows udp again: $(console_ct)"; else fail "the console shows $(console_ct | field method) after the return"; fi
+i=0
+while [ "$i" -lt 60 ] && ! reach "$PEER" noep-back; do
+  sleep 3
+  i=$((i + 3))
+done
+reach "$PEER" noep-back && pass "the peer is reachable after the return: $(cat "$WORK/echo.out")" || fail "after the return: $(cat "$WORK/echo.out")"
+echo "  numbers: no endpoint, behind a NAT: connect ${T_NOEP}s with UDP open, ${T_NOEP_WSS}s with UDP blocked"
+sh_in 'nft delete table ip natlab' > /dev/null 2>&1 || true
+sh_in "ip addr del $NAT_IP/$APP_BITS dev eth0" > /dev/null 2>&1 || true
+
 # --- nothing leaked ---
 echo "== nothing left the normal way while the path changed"
 sh_in 'killall -q wssprobe.sh' || true

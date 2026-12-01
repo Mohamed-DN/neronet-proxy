@@ -97,6 +97,9 @@ type netmapManager struct {
 	// stunServer, when set, is asked for this node's reflexive address.
 	stunServer string
 
+	// noEndpoints: the node declares no UDP address (Params.NoEndpoints).
+	noEndpoints bool
+
 	// fallback, when non-nil, is the DERP relay fallback manager. It is updated
 	// with fresh relay URLs every time a netmap is applied.
 	fallback *derp.FallbackManager
@@ -695,7 +698,20 @@ func (m *netmapManager) persist(netmap *control.NetmapResponse, fetchedAt time.T
 
 // Endpoints reports this node's candidate addresses for the heartbeat.
 func (m *netmapManager) Endpoints() []control.EndpointDesc {
+	if m.noEndpoints {
+		return nil
+	}
 	return discoverEndpoints(m.listenPort, m.stunServer)
+}
+
+// canDeclare says whether this node has an address to declare: it was not told to declare none, it has a WireGuard
+// port, and either a STUN server may give it one or an interface has one. A node that cannot is dialled by nobody;
+// UDP can only work if it speaks first (ADR 0044). The list is read locally, without asking the STUN server.
+func (m *netmapManager) canDeclare() bool {
+	if m.noEndpoints || m.listenPort == 0 {
+		return false
+	}
+	return m.stunServer != "" || len(discoverEndpoints(m.listenPort, "")) > 0
 }
 
 // installForwarding gives the data plane the gateway's forwarding table (ADR 0029):

@@ -53,12 +53,17 @@ type Params struct {
 	OverlayEchoPort  int
 	WGListenPort     uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
 	StunServer       string
-	MetricsAddr      string
-	DropListen       string
-	DropDir          string
-	DropMaxMiB       int
-	DropQuotaMiB     int
-	DropMaxAge       string
+	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
+	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
+	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
+	// it can ask for.
+	NoEndpoints  bool
+	MetricsAddr  string
+	DropListen   string
+	DropDir      string
+	DropMaxMiB   int
+	DropQuotaMiB int
+	DropMaxAge   string
 
 	// What the binary reads from its environment (see env.go), so that the node reads none.
 	ExitDNS   netip.AddrPort
@@ -874,6 +879,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		EchoPort:     uint16(p.OverlayEchoPort),
 		WGListenPort: p.WGListenPort,
 		StunServer:   p.StunServer,
+		NoEndpoints:  p.NoEndpoints,
 		IdentityPath: p.IdentityPath,
 		Keypair:      p.Keypair,
 		ExitEnabled:  p.EnableExit,

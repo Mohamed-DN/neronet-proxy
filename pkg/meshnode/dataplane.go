@@ -38,6 +38,9 @@ type dataplaneOptions struct {
 	// behind other networks have a candidate to try.
 	StunServer string
 
+	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
+	NoEndpoints bool
+
 	Keypair      *crypto.Keypair
 	IdentityPath string
 
@@ -229,6 +232,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		opts.Keypair.PublicKey, nil,
 	)
 	manager.pin = opts.Pin
+	manager.noEndpoints = opts.NoEndpoints
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()
 		manager.SetExit(true, dns)
