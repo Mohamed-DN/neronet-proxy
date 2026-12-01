@@ -757,7 +757,7 @@ Run ids on this branch, green: `android-e2e.yml` 46558638448 (push) and 46559942
 
 ### What is not done
 
-- **Direct UDP was not measured on Android, and the phone cannot receive it.** It declares no endpoint to the console
+- **Direct UDP was not measured on Android, and the phone cannot receive it.** (ADR 0044 changes this: a peer learns the phone's address from an authenticated handshake, and the phone no longer waits 8 s for a path nobody can dial. What follows is the state when this addendum was written.) It declares no endpoint to the console
   (the interface list is refused with `netlinkrib: permission denied`, above) and does no STUN, so a peer drops its UDP packets, and every
   connect spends the 8 s of the UDP wait before it moves to the relay. A phone on the same network as a peer, or with a
   public IPv6 address, would be reachable directly if the app gave the node the addresses of `ConnectivityManager`

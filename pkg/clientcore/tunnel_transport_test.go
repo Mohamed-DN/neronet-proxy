@@ -29,6 +29,7 @@ type pathFake struct {
 	hs           time.Time
 	probes       int // SetTransport("") calls: the tries of UDP again
 	sets         []string
+	noDeclare    bool // the node has no address to declare (ADR 0044)
 }
 
 func newPathFake() *pathFake {
@@ -92,6 +93,12 @@ func (f *pathFake) Paths() []meshnode.PathObservation {
 		out = append(out, o)
 	}
 	return out
+}
+
+func (f *pathFake) DeclaresEndpoints() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.noDeclare
 }
 
 func (f *pathFake) set(fn func()) { f.mu.Lock(); fn(); f.mu.Unlock() }

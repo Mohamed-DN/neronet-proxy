@@ -9,11 +9,13 @@
 # brings its VPN up, reaches the peer's overlay echo (port 9999, mode byte 'E') by address and by name,
 # disconnects and checks the VPN is gone. Phase "down" stops what "stack" started.
 #
-# The way the packets travel is the relay (WireGuard inside TLS), not UDP, and that is not a choice of the test: the
-# emulator puts the phone behind a NAT that gives every UDP flow a new source port, a mesh node accepts a peer's
-# packets only from an address the netmap declares, and the phone declares none (Android denies an app the list of its
-# interfaces). So the stack has a derp-v2 relay, listed by the console and allowed by the organisation, as a phone on
-# a mobile network has in real life; the console is behind a TLS front, as it is behind nginx.
+# The emulator puts the phone behind a NAT that gives every UDP flow a new source port, and the phone declares no
+# address to the console (Android denies an app the list of its interfaces), so a mesh node used to drop its UDP
+# packets ("from addresses no peer declares") and every connect spent the 8 s UDP wait before it fell back to the relay
+# (24 s and 29 s from the command to connected in the first two green runs). Since ADR 0044 the app starts on every
+# path, the peer learns the phone's NAT address from the handshake WireGuard authenticated, and the phone is on UDP at
+# once; the stack still has a derp-v2 relay, listed by the console and allowed by the organisation, as a phone on a
+# mobile network has in real life, and the console is behind a TLS front, as it is behind nginx.
 #
 # Usage: android-app-e2e.sh PHASE REPO_DIR [APK]
 #
@@ -262,20 +264,37 @@ LABEL=$(echo "$PEER_NAME" | tr '[:upper:]' '[:lower:]')
 pass "the peer is $PEER_NAME at $PEER_ADDR"
 
 step "bring the VPN up"
+T0=$(date +%s%N)
 o=$(e2e connect) || die "connect did not answer"
+T_CONNECT_MS=$((($(date +%s%N) - T0) / 1000000))
 echo "connect: $o"
+echo "time from the command to connected (the activity is started and its answer polled once a second): ${T_CONNECT_MS} ms"
 if [ "$(echo "$o" | jget phase)" = CONNECTED ]; then
   pass "the node is connected (method $(echo "$o" | jget method), nobody-answered-yet flag $(echo "$o" | jget unverified))"
 else
   fail "the node did not connect: $o"
   die "cannot go on without a tunnel"
 fi
-# UDP is tried first (8 s); behind the emulator's NAT no peer can answer it, so the proven method is the relay.
-if [ "$(echo "$o" | jget method)" = RELAY ] && [ "$(echo "$o" | jget unverified)" = false ]; then
-  pass "UDP was tried and left, and a peer answered over the relay"
+# The phone declares no address and sits behind the emulator's NAT; the peer is reachable from it. The first handshake
+# is raced over UDP and the relay, and UDP answers because the peer learns the phone's translated address.
+if [ "$(echo "$o" | jget method)" = UDP ] && [ "$(echo "$o" | jget unverified)" = false ]; then
+  pass "a peer answered over UDP, learned behind the NAT, ${T_CONNECT_MS} ms after the command (it was 24 to 29 s on the relay)"
 else
-  fail "expected the relay with a peer that answered, got: $o"
+  fail "expected UDP with a peer that answered, got: $o"
 fi
+if [ "$T_CONNECT_MS" -lt 8000 ]; then pass "no 8 s UDP wait: connected in ${T_CONNECT_MS} ms"; else fail "connect took ${T_CONNECT_MS} ms"; fi
+if grep -q 'learned udp path for peer' "$WORK/peer.err"; then
+  pass "the peer logged learning the phone's address: $(grep 'learned udp path for peer' "$WORK/peer.err" | head -1 | sed 's/^[^[]*//')"
+else
+  fail "the peer never logged a learned path"
+fi
+ct=
+for ((i = 0; i < 60; i += 2)); do
+  ct=$(driver transport-of "$NODE_ID" 2>/dev/null | jget method)
+  [ "$ct" = udp ] && break
+  sleep 2
+done
+if [ "$ct" = udp ]; then pass "the console API shows the app's own method: udp"; else fail "the console shows method '$ct' for the app, not udp"; fi
 if [ "$(vpn_count)" = 1 ]; then pass "Android lists one VPN network"; else fail "VPN networks: $(vpn_count)"; fi
 if [ "$(overlay_up)" -ge 1 ]; then
   pass "the interface carries the mesh address: $(adb shell ip -o -4 addr | tr -d '\r' | grep 'inet 100\.' | awk '{print $2, $4}' | tr '\n' ' ')"

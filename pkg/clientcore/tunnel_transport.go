@@ -26,6 +26,10 @@ type pathNode interface {
 	Paths() []meshnode.PathObservation
 }
 
+// endpointDeclarer is what a node says of itself: whether it has a UDP address to tell the control plane. A node that
+// does not implement it is taken to have one.
+type endpointDeclarer interface{ DeclaresEndpoints() bool }
+
 // Defaults of the choice of path; MeshConfig can change each.
 const (
 	defaultUDPWait      = 8 * time.Second  // no handshake over UDP in this time: UDP counts as blocked
@@ -116,6 +120,54 @@ func (t *MeshTunnel) prove(ctx context.Context, pn pathNode, m Method) (bool, er
 				return false, err
 			}
 			return false, fmt.Errorf("%w (%s, %s)", ErrNoHandshake, TransportName(m), time.Since(started).Round(100*time.Millisecond))
+		case <-tick.C:
+		}
+	}
+}
+
+// proveOpen is the UDP attempt of a node with no address to declare (ADR 0044). Nobody can dial such a node, so UDP can
+// only work if the node speaks first and a peer learns its address from the handshake, and the relay is the way in that
+// does not depend on that. The node therefore starts on every path the policy allows: the Mux sends a handshake
+// initiation over UDP at once and over the relay a quarter of a second later unless UDP has answered, and the first
+// handshake that completes says which path works. It returns the method that is true of it: WireGuard when a direct path
+// answered, WireGuard over the relay (with the reason UDP was left) when only the relay did, and then pins the node to
+// that path as a node that tried UDP and the relay in turn would be.
+//
+// With nobody to ask it proves nothing and puts the node back on the pin the method asked for. When no peer answers on
+// any path in udpWait it returns ErrNoHandshake, as the pinned attempt does.
+func (t *MeshTunnel) proveOpen(ctx context.Context, pn pathNode) (Method, bool, error) {
+	_ = pn.SetTransport("")
+	started := time.Now()
+	wait, cancel := context.WithTimeout(ctx, t.cfg.udpWait())
+	defer cancel()
+	tick := time.NewTicker(t.poll)
+	defer tick.Stop()
+	for {
+		obs := pn.Paths()
+		if len(obs) == 0 {
+			_ = pn.SetTransport(transport.UDP)
+			return MethodWireGuard, false, nil
+		}
+		if handshaken(obs, started) {
+			viaUDP := false
+			for _, o := range obs {
+				if o.Transport == transport.UDP && !o.LastHandshake.IsZero() && o.LastHandshake.Unix() >= started.Unix() {
+					viaUDP = true
+				}
+			}
+			if viaUDP {
+				_ = pn.SetTransport(transport.UDP)
+				return MethodWireGuard, true, nil
+			}
+			_ = pn.SetTransport(transport.DERP)
+			return MethodWireGuardWSS, true, nil
+		}
+		select {
+		case <-wait.Done():
+			if err := ctx.Err(); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+				return "", false, err
+			}
+			return "", false, fmt.Errorf("%w (%s, %s)", ErrNoHandshake, TransportName(MethodWireGuard), time.Since(started).Round(100*time.Millisecond))
 		case <-tick.C:
 		}
 	}

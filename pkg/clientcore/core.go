@@ -66,6 +66,9 @@ type UpRequest struct {
 	// UDPFailed is why UDP was left, when the core tries a later method after UDP failed (a control.UDPFailed*
 	// value); empty otherwise. The tunnel reports it to the console with the method.
 	UDPFailed string
+	// Forced says the order is the person's or the organisation's word for exactly this method and no other. A tunnel
+	// does not open a UDP attempt to the relay then, even for a node that cannot be dialled.
+	Forced bool
 }
 
 // Tunnel starts and stops the data plane. Up must return once ctx ends.
@@ -568,7 +571,7 @@ func (c *Core) Connect(ctx context.Context) error {
 	}
 	udpReason := ""
 	up := func(actx context.Context, m Method, unverified bool) error {
-		err := c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, ExitNodeID: st.ExitNodeID, AllowLAN: st.AllowLAN, Key: key, NodeID: st.NodeID, Unverified: unverified, UDPFailed: udpReason})
+		err := c.cfg.Tunnel.Up(actx, UpRequest{Method: m, Exit: st.Exit, ExitNodeID: st.ExitNodeID, AllowLAN: st.AllowLAN, Key: key, NodeID: st.NodeID, Unverified: unverified, UDPFailed: udpReason, Forced: order.Forced})
 		if m == MethodWireGuard && err != nil && udpReason == "" {
 			udpReason = udpFailReason(err)
 		}

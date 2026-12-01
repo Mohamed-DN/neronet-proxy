@@ -540,7 +540,30 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	// (a fake, a build without the paths) is taken as it is.
 	pn, canProve := h.(pathNode)
 	proven := false
-	if canProve && !req.Unverified {
+	method := req.Method
+	udpFailed := ""
+	if req.Method == MethodWireGuardWSS {
+		udpFailed = req.UDPFailed
+	}
+	// A node with nothing to declare gets no UDP wait it cannot win (ADR 0044), unless the order is forced to UDP.
+	open := false
+	if canProve && !req.Unverified && !req.Forced && req.Method == MethodWireGuard && pn.TransportAllowed(pin) {
+		if d, ok := h.(endpointDeclarer); ok && !d.DeclaresEndpoints() {
+			open = true
+		}
+	}
+	if open {
+		m, p, err := t.proveOpen(ctx, pn)
+		if err != nil {
+			h.Stop()
+			t.setExitNode("", false)
+			return err
+		}
+		method, proven = m, p
+		if method == MethodWireGuardWSS {
+			udpFailed = control.UDPFailedNoHandshake
+		}
+	} else if canProve && !req.Unverified {
 		p, err := t.prove(ctx, pn, req.Method)
 		if err != nil {
 			h.Stop()
@@ -574,20 +597,17 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	}
 	t.h = h
 	t.sm.Lock()
-	t.udpReason = ""
-	if req.Method == MethodWireGuardWSS {
-		t.udpReason = req.UDPFailed
-	}
+	t.udpReason = udpFailed
 	t.sm.Unlock()
-	t.setMethod(req.Method, canProve && !proven)
+	t.setMethod(method, canProve && !proven)
 	// UDP that worked is remembered at once. The relay is remembered only once a return to UDP has failed
 	// (tunnel_transport.go): a device that has just joined is unknown to its peers for up to one heartbeat, so
 	// a first UDP attempt can fail on a network that does not block UDP.
-	if proven && req.Method == MethodWireGuard {
-		t.remember(req.Method)
+	if proven && method == MethodWireGuard {
+		t.remember(method)
 	}
 	if canProve {
-		t.startSupervisor(pn, req.Method, !proven)
+		t.startSupervisor(pn, method, !proven)
 	}
 	if t.names != nil && fullTunnel {
 		_ = t.names.StartRemote(tunInterface)
