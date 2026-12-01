@@ -524,7 +524,7 @@ L0=$CARD_COUNT
 route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway (no exit): /'
 netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (no exit): /'
 [ "$L0" -gt 0 ] && pass "(red first) with no exit the probe's packets for the local network ($GATEWAY) reach the card: $L0 counted" || fail "the card counted nothing for the local network with no exit: a zero later would prove nothing"
-guard_start 480
+guard_start 360
 ctl exit "$XA" >"$WORK/exit.out" 2>&1 && pass "the app chose exit $XA" || fail "choosing the exit failed: $(cat "$WORK/exit.out")"
 wait_exit_status answering 120 && pass "the exit answers: it completed a WireGuard handshake (exit_status answering)" || fail "the exit never answered: $(ctl state)"
 [ "$(cstate exit_node_id)" = "$XA" ] && pass "the state names the exit: $XA" || fail "state: $(ctl state | head -c 300)"
@@ -602,6 +602,7 @@ lan_count
 [ "$CARD_COUNT" -eq 0 ] && pass "lan deny: refused again, nothing left the card" || fail "after lan deny $CARD_COUNT packets left"
 
 step "nothing leaves the network card: two switches of exit and the death of an exit (routes alone, pf off)"
+guard_stop
 ctl killswitch off >/dev/null
 sleep 2
 [ "$(cstate kill_switch)" = off ] && pass "kill switch off for the measurement, the exit still on" || fail "kill switch: $(cstate kill_switch)"
@@ -664,6 +665,7 @@ case "$(exit_status)" in active | answering | not_answering) pass "exit_status w
 [ "$(netstat -rn -f inet | grep -w utun233 | grep -cE '^(0/1|128\.0/1|128/1) ')" -ge 2 ] && pass "the routes stay while the exit is dead" || fail "the routes were removed with the exit dead"
 ctl exit "$XB" >/dev/null 2>&1
 wait_exit_status answering 120 && pass "choosing the other exit while one is dead works: it answers" || fail "after moving to the live exit: $(ctl state | head -c 300)"
+guard_start 180
 ctl killswitch auto >/dev/null
 sleep 2
 [ "$(cstate kill_switch)" = armed ] && pass "mode auto again: armed with the exit still on" || fail "kill switch: $(cstate kill_switch)"
