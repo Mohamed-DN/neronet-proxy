@@ -56,7 +56,7 @@ jobs:
           go vet ./pkg/clientcore/ ./pkg/dataplane/ ./pkg/killswitch/ ./pkg/keystore/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/
 
       - name: Unit tests (macOS)
-        run: go test ./pkg/clientcore/ ./pkg/killswitch/ ./pkg/dataplane/ ./pkg/keystore/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ -count=1
+        run: go test ./pkg/clientcore/ ./pkg/sockmark/ ./pkg/killswitch/ ./pkg/dataplane/ ./pkg/keystore/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ -count=1
 
       - name: utun device and mesh route on a real Mac (as root)
         run: |

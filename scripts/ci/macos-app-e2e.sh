@@ -560,7 +560,9 @@ anchor_rules | sed 's/^/  rule after lan allow: /'
 route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway: /'
 arp -an 2>&1 | head -5 | sed 's/^/  arp: /'
 netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (exit, lan allowed): /'
-ping -c1 -t2 "$GATEWAY" 2>&1 | tail -2 | sed 's/^/  ping gateway: /'
+ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway: /'
+sudo /sbin/pfctl -a "$ANCHOR" -vsr 2>&1 | grep -v ALTQ | sed 's/^/  pf -vsr: /'
+sudo /sbin/pfctl -si 2>&1 | head -12 | sed 's/^/  pf -si: /'
 card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 [ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
 [ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
@@ -573,6 +575,9 @@ step "nothing leaves the network card: two switches of exit and the death of an 
 ctl killswitch off >/dev/null
 sleep 2
 [ "$(cstate kill_switch)" = off ] && pass "kill switch off for the measurement, the exit still on" || fail "kill switch: $(cstate kill_switch)"
+ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway (exit on, pf off): /'
+card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+echo "  with the exit on and pf off the local network gets $CARD_COUNT packets on the card"
 card_start "$LEAK_IP"
 eprobe "$LEAK_IP" 9
 ctl exit "$XB" >/dev/null 2>&1; S1=$(cstate exit_node_id)
