@@ -174,8 +174,8 @@ func TestADeclaredPathWorkingAgainStopsLearningAndLearnedNeverReplacesIt(t *test
 	}
 	server := r.m.peerByKey(serverKey)
 	cands := r.m.candidates(server, nil)
-	if len(cands) != 2 || cands[0].ep.DstToString() != "10.0.0.2:51820" || cands[1].ep.DstToString() != "203.0.113.9:5555" {
-		t.Fatalf("candidates = %v; the declared path must come first and the learned one after it", describe(cands))
+	if len(cands) != 2 || cands[0].ep.DstToString() != "203.0.113.9:5555" || cands[1].ep.DstToString() != "10.0.0.2:51820" {
+		t.Fatalf("candidates = %v; while no declared path works, the address an authenticated packet came from goes first and the declared one stays", describe(cands))
 	}
 	if got := r.m.PeerPaths(serverKey); len(got) != 1 || got[0] != "udp://10.0.0.2:51820" {
 		t.Fatalf("declared paths changed: %v", got)
@@ -183,6 +183,9 @@ func TestADeclaredPathWorkingAgainStopsLearningAndLearnedNeverReplacesIt(t *test
 	// The declared path answers: learning stops, the learned address is not extended.
 	if !r.m.ConfirmAuthenticated(serverKey, "udp://10.0.0.2:51820") {
 		t.Fatal("the declared address was not confirmed")
+	}
+	if c := r.m.candidates(server, nil); len(c) != 1 || c[0].ep.DstToString() != "10.0.0.2:51820" {
+		t.Fatalf("candidates = %v; a declared path that works is the only UDP path, the learned address is not a candidate", describe(c))
 	}
 	r.clock.advance(time.Second)
 	if r.m.ConfirmAuthenticated(serverKey, "udp://203.0.113.9:5555") {
@@ -373,5 +376,51 @@ func TestARemovedPeerTakesItsLearnedAddressWithIt(t *testing.T) {
 	r.m.RemovePeer(phoneKey)
 	if r.m.incomingPeer(UDP, phoneAddr) != nil {
 		t.Fatal("a revoked peer's learned address still carries packets")
+	}
+}
+
+// destTransport records where each packet is sent.
+type destTransport struct {
+	mu  sync.Mutex
+	dst []string
+}
+
+func (d *destTransport) Open(uint16) ([]conn.ReceiveFunc, uint16, error) { return nil, 0, nil }
+func (d *destTransport) Close() error                                    { return nil }
+func (d *destTransport) SetMark(uint32) error                            { return nil }
+func (d *destTransport) Send(bufs [][]byte, ep conn.Endpoint) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for range bufs {
+		d.dst = append(d.dst, ep.DstToString())
+	}
+	return nil
+}
+func (d *destTransport) first() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.dst) == 0 {
+		return ""
+	}
+	return d.dst[0]
+}
+
+// A peer that used to declare an address (now stale: nothing authenticated has come from it) is answered first at the
+// address its authenticated packets come from. The answer to its initiation went first to the dead declared address and
+// only a quarter of a second later to the learned one, and a handshake that waited for the relay copy took 5 s more.
+func TestAnswerToAPeerWhoseDeclaredAddressIsDeadGoesToTheLearnedOneFirst(t *testing.T) {
+	r := newLearnRig(t)
+	rec := &destTransport{}
+	r.m.open[UDP] = rec
+	r.m.ConfirmAuthenticated(serverKey, "udp://203.0.113.9:5555")
+	server := r.m.peerByKey(serverKey)
+	server.mu.Lock()
+	server.lastAuthenticated = time.Now().Add(-time.Minute) // the peer has been quiet: the send is a race over its paths
+	server.mu.Unlock()
+	if err := r.m.Send([][]byte{wirePacket(4, 64)}, unattributed(t, "203.0.113.9:5555")); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.first(); got != "203.0.113.9:5555" {
+		t.Fatalf("the first copy went to %q, want the learned address", got)
 	}
 }

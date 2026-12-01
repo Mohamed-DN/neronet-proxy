@@ -67,9 +67,13 @@ Both (c) and (a), with (b) not built.
    not a handshake initiation or a data packet is dropped as before, and those two are let through to
    WireGuard only within a global budget (200 packets a second, burst 400). A flood of forged sources
    exhausts the budget, creates no state, and the packets beyond it are dropped as today.
-4. **A declared path always wins.** The learned address is tried after every declared path of the same
-   transport, never replaces one, never appears in the declared list (`PeerPaths`), and is dropped when
-   a declared path with the same address arrives. An address that becomes declared is no longer "learned".
+4. **A declared path that works always wins.** While a declared UDP path of the peer has carried an authenticated
+   packet in the last 30 s, the learned address is not a candidate and is not renewed. While none has, the learned
+   address is tried first among the UDP paths, because an authenticated packet came from it and none has come from the
+   declared ones; the declared ones stay in the list. (The first version put it last: a peer that used to declare an
+   address answered a phone's handshake first at the dead declared address and only 250 ms later at the learned one, and
+   when the relay copy was not there yet the phone waited 5 s for the retransmission.) A learned address never replaces a
+   declared one, never appears in the declared list (`PeerPaths`), and is not "learned" when it is a declared address.
 5. **Logged, and it expires.** Learning, replacing and expiring each write one line naming the peer by
    the first eight characters of its key and the address, only when the address changes (a renewal is
    silent). Expiry is checked on every use, so an address that stops being renewed is gone after 15 s

@@ -709,11 +709,14 @@ func (m *Mux) candidates(ps *peerState, own *endpoint) []candidate {
 	if ps.profile && ps.roamEP != nil {
 		list = append(list, candidate{tr: UDP, addr: ps.roamAddr, ep: ps.roamEP})
 	}
-	// A learned address comes after every declared path of its transport (ADR 0044).
-	if addr, ep := m.learnedLocked(ps, m.clockNow()); addr != "" && !ps.declaresUDPLocked(addr) {
+	// A learned address is used only while no declared UDP path works (ADR 0044), and then it goes first among the UDP
+	// paths: an authenticated packet came from it, and none has come from the declared ones. While a declared path
+	// works the learned address is not a candidate at all.
+	now := m.clockNow()
+	if addr, ep := m.learnedLocked(ps, now); addr != "" && !ps.declaresUDPLocked(addr) && !declaredUDPWorksLocked(ps, now) {
 		at := len(list)
 		for i, c := range list {
-			if Rank(c.tr) > Rank(UDP) {
+			if Rank(c.tr) >= Rank(UDP) {
 				at = i
 				break
 			}
