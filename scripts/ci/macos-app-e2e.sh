@@ -578,6 +578,23 @@ sleep 2
 ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway (exit on, pf off): /'
 card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 echo "  with the exit on and pf off the local network gets $CARD_COUNT packets on the card"
+# Diagnostics of the local network with the exit on (it is reached with no exit): which route takes it away?
+( sudo tcpdump -n -c 4 -i utun233 "host $GATEWAY" 2>&1 | sed 's/^/  utun233: /' ) &
+dp1=$!
+sleep 1
+eprobe "$GATEWAY" 8080 >/dev/null
+wait "$dp1"
+SCOPED_GW=$(netstat -rn -f inet | awk '$1 == "default" && $3 ~ /I/ {print $2; exit}')
+if [ -n "$SCOPED_GW" ]; then
+  sudo /sbin/route -n delete -ifscope "$IFACE" default "$SCOPED_GW" 2>&1 | sed 's/^/  route: /'
+  card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+  echo "  without the scoped default route the local network gets $CARD_COUNT packets on the card"
+  sudo /sbin/route -n add -ifscope "$IFACE" default "$SCOPED_GW" 2>&1 | sed 's/^/  route: /'
+fi
+sudo /sbin/route -n delete -net 0.0.0.0/1 -interface utun233 2>&1 | sed 's/^/  route: /'
+card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+echo "  without the 0/1 route the local network gets $CARD_COUNT packets on the card"
+sudo /sbin/route -n add -net 0.0.0.0/1 -interface utun233 2>&1 | sed 's/^/  route: /'
 card_start "$LEAK_IP"
 eprobe "$LEAK_IP" 9
 ctl exit "$XB" >/dev/null 2>&1; S1=$(cstate exit_node_id)
