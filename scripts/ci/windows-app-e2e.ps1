@@ -410,7 +410,9 @@ try {
   $exitIds = @()
   for ($i = 0; $i -lt 90 -and $exitIds.Count -lt 2; $i++) {
     $o = Ctl 'exits'
-    $exitIds = @([regex]::Matches($o, '"node_id":"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    # The exits are the entries of "exits"; the app's own state in the same answer has a node_id too.
+    $exitIds = @()
+    try { $exitIds = @(($o | ConvertFrom-Json).exits | ForEach-Object { $_.node_id }) } catch { }
     if ($exitIds.Count -lt 2) { Start-Sleep -Seconds 1 }
   }
   if ($exitIds.Count -ge 2 -and $o -match '"can_choose":true') { Pass "the console offers both exits: $($exitIds -join ', ')" } else { Fail "exits offered: $o"; throw 'no exits to choose' }
@@ -452,7 +454,9 @@ try {
     $hits | Select-Object -First 2 | ForEach-Object { Write-Host "  card: $($_.Line.Trim())" }
     return $hits.Count
   }
-  $leakPattern = "\.$leakPorts\s*>\s*" + [regex]::Escape($leakIp) + '[.:]'
+  # 'ethertype' is on the lines of the network card (an Ethernet frame) and not on those of the Wintun adapter, which pktmon also
+  # lists as a NIC: a packet read from the tunnel interface is the exit working, not a leak.
+  $leakPattern = 'ethertype IPv4.*' + "\.$leakPorts\s*>\s*" + [regex]::Escape($leakIp) + '[.:]'
   function RouteTable { return ((Get-NetRoute -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceAlias -ne 'nero0' } | Sort-Object InterfaceAlias, DestinationPrefix, NextHop | ForEach-Object { "$($_.InterfaceAlias) $($_.DestinationPrefix) $($_.NextHop) $($_.RouteMetric)" }) -join "`n") }
   function NrptOurs { return @(Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'NeroNet mesh names' } | ForEach-Object { ($_.Namespace -join ',') + '>' + ($_.NameServers -join ',') }) -join ';' }
 
@@ -468,7 +472,7 @@ try {
   $phys = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { $_.InterfaceAlias -ne 'nero0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceAlias
   $resolver = @((Get-DnsClientServerAddress -InterfaceAlias $phys -AddressFamily IPv4).ServerAddresses)[0]
   Write-Host "the network's own resolver: $resolver (on $phys)"
-  $dnsPattern = '>\s*' + [regex]::Escape($resolver) + '\.53'
+  $dnsPattern = 'ethertype IPv4.*>\s*' + [regex]::Escape($resolver) + '\.53'
   $d0 = CardCount $resolver { try { [void][System.Net.Dns]::GetHostAddresses('inet-echo.test') } catch { } } $dnsPattern
   if ($havePkt) { if ($d0 -gt 0) { Pass "(red first) with no exit a lookup puts DNS packets on the card for the network's resolver: $d0" } else { Fail 'no DNS packet counted with no exit' } }
   $dnsAnswered = $false
@@ -503,16 +507,16 @@ try {
   if ($havePkt) { if ($d1 -eq 0) { Pass "no DNS query reached the network's resolver on the card (0 with the exit on, $d0 with none)" } else { Fail "$d1 DNS packets left for the network's resolver" } }
 
   Step 'the local network: refused while denied, let through after allow (kill switch armed)'
-  $l0 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
+  $l0 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('ethertype IPv4.*\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
   if ($havePkt) { if ($l0 -eq 0) { Pass "LAN denied (the default): no packet for $lanIp left the card" } else { Fail "LAN denied: $l0 packets for the local network left" } }
   $o = Ctl 'lan' 'allow'
   Start-Sleep -Seconds 2
-  $l1 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
+  $l1 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('ethertype IPv4.*\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
   if ($havePkt) { if ($l1 -gt 0) { Pass "LAN allowed: packets for $lanIp leave the card ($l1 counted)" } else { Fail 'after lan allow no packet for the local network left the card' } }
   if ((CtlState).allow_lan -eq $true) { Pass 'the state says the LAN is allowed' } else { Fail 'allow_lan missing from the state' }
   $o = Ctl 'lan' 'deny'
   Start-Sleep -Seconds 2
-  $l2 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
+  $l2 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('ethertype IPv4.*\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
   if ($havePkt) { if ($l2 -eq 0) { Pass 'lan deny: refused again, nothing left the card' } else { Fail "after lan deny $l2 packets left" } }
 
   Step 'nothing leaves the network card: two switches of exit and the death of an exit (routes alone, kill switch off)'

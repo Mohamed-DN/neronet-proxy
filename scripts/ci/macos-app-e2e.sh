@@ -401,7 +401,14 @@ driver selfservice >/dev/null || fail "the organisation's exit policy could not 
 ids=
 for ((i = 0; i < 90; i++)); do
   EXITS_JSON=$(ctl exits 2>&1)
-  ids=$(echo "$EXITS_JSON" | grep -o '"node_id":"[^"]*"' | cut -d'"' -f4 | sort -u)
+  # The exits are the entries of "exits"; the app's own state in the same answer has a node_id too.
+  ids=$(echo "$EXITS_JSON" | python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+print("
+".join(e["node_id"] for e in (d.get("exits") or {}).get("exits", [])))')
   [ "$(echo "$ids" | grep -c .)" -ge 2 ] && break
   sleep 1
 done
@@ -445,15 +452,15 @@ PY
 CARD_TP=
 card_start() { # ip [extra tcpdump filter]
   : >"$WORK/card.txt"
-  sudo tcpdump -n -l -U -i "$IFACE" "dst host $1 ${2:-and src portrange 40001-40009}" >"$WORK/card.txt" 2>/dev/null &
+  sudo tcpdump -n -l -U -i "$IFACE" "(dst host $1 ${2:-and src portrange 40001-40009})" >"$WORK/card.txt" 2>/dev/null &
   CARD_TP=$!
   sleep 2
 }
-card_stop() { # ip -> CARD_COUNT
+card_stop() { # ip -> CARD_COUNT (an IP packet to the address, or an ARP request for it)
   sleep 1
   sudo kill "$CARD_TP" 2>/dev/null
   wait "$CARD_TP" 2>/dev/null
-  CARD_COUNT=$(grep -c "> $1\." "$WORK/card.txt" || true)
+  CARD_COUNT=$(grep -c -E "> $1\.|who-has $1 " "$WORK/card.txt" || true)
   head -2 "$WORK/card.txt" | sed 's/^/  card: /'
 }
 eprobe() { python3 "$WORK/exitprobe.py" "$1" "$2" 2>&1 | sed 's/^/  probe: /'; }
@@ -467,7 +474,7 @@ except Exception:
 all_services() { networksetup -listallnetworkservices | tail -n +2 | grep -v '^\*'; }
 dns_snapshot() { while IFS= read -r s; do echo "$s: $(networksetup -getdnsservers "$s" | tr '\n' ' ')"; done < <(all_services); }
 utun_routes() { netstat -rn -f inet | grep -w utun233 | awk '{print $1, $2}' | sort; }
-default_route() { netstat -rn -f inet | awk '$1 == "default"' | awk '{print $1, $2, $4}' | sort | head -3; }
+default_route() { netstat -rn -f inet | awk '$1 == "default" && $3 !~ /I/ {print $1, $2, $4}' | sort | head -3; }
 GATEWAY=$(route -n get default | awk '/gateway:/{print $2}')
 RESOLVER=$(scutil --dns | awk '/nameserver\[0\]/{print $3; exit}')
 echo "the card's gateway (a host of the local network): $GATEWAY; the network's own resolver: $RESOLVER"
@@ -506,6 +513,20 @@ SVC_DNS=$(networksetup -getdnsservers "$(all_services | head -1)" | tr '\n' ' ')
 peer_echo "$PEER_ADDR:$ECHO_PORT" with-exit && pass "the mesh peer is still reachable with the exit on" || fail "the peer is not reachable with the exit on"
 ADDRS=
 for ((i = 0; i < 20; i++)); do ADDRS=$(resolve1 inet-echo.test); [ -n "$ADDRS" ] && break; sleep 0.5; done
+if [ "$ADDRS" != 198.51.100.80 ]; then
+  echo "-- diagnostics: DNS through the exit"
+  scutil --dns 2>&1 | head -40 | sed 's/^/  scutil: /'
+  dscacheutil -q host -a name inet-echo.test 2>&1 | sed 's/^/  dscacheutil: /'
+  dig +short +time=2 +tries=1 @100.100.100.100 inet-echo.test 2>&1 | sed 's/^/  dig @100.100.100.100: /'
+  route -n get 100.100.100.100 2>&1 | sed 's/^/  route get: /'
+  ( sudo timeout 6 tcpdump -n -c 6 -i en0 'host 100.100.100.100' 2>&1 | sed 's/^/  en0: /' ) &
+  ( sudo timeout 6 tcpdump -n -c 6 -i utun233 'port 53' 2>&1 | sed 's/^/  utun233: /' ) &
+  sleep 1
+  resolve1 inet-echo.test >/dev/null
+  dig +short +time=2 +tries=1 @100.100.100.100 inet-echo.test >/dev/null 2>&1
+  wait
+  cat "$WORK/exitdns.log" | sed 's/^/  fake dns log: /'
+fi
 [ "$ADDRS" = 198.51.100.80 ] && pass "DNS through the exit: inet-echo.test resolves to 198.51.100.80, a name only the exit's resolver knows" || fail "inet-echo.test: '$ADDRS'"
 grep -qx 'inet-echo.test' "$WORK/exitdns.log" && pass "the exit's own upstream resolver saw the name" || fail "the exit resolver did not see inet-echo.test"
 card_start "$RESOLVER" "and dst port 53"
@@ -514,16 +535,17 @@ card_stop "$RESOLVER"
 [ "$CARD_COUNT" -eq 0 ] && pass "no DNS query reached the network's resolver on the card (0 with the exit on, $D0 with none)" || fail "$CARD_COUNT DNS packets left for the network's resolver"
 
 step "the local network: refused while denied, let through after allow (pf armed)"
-card_count "$GATEWAY" 8080 "and src portrange 40001-40009"
+card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 [ "$CARD_COUNT" -eq 0 ] && pass "LAN denied (the default): no packet for $GATEWAY left the card" || fail "LAN denied: $CARD_COUNT packets for the local network left"
 ctl lan allow >/dev/null
 sleep 2
-card_count "$GATEWAY" 8080 "and src portrange 40001-40009"
+anchor_rules | sed 's/^/  rule after lan allow: /'
+card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 [ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
 [ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
 ctl lan deny >/dev/null
 sleep 2
-card_count "$GATEWAY" 8080 "and src portrange 40001-40009"
+card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 [ "$CARD_COUNT" -eq 0 ] && pass "lan deny: refused again, nothing left the card" || fail "after lan deny $CARD_COUNT packets left"
 
 step "nothing leaves the network card: two switches of exit and the death of an exit (routes alone, pf off)"
