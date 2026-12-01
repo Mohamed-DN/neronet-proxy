@@ -482,9 +482,13 @@ card_stop() { # ip -> CARD_COUNT (an IP packet to the address, or an ARP request
 }
 eprobe() { python3 "$WORK/exitprobe.py" "$1" "$2" 2>&1 | sed 's/^/  probe: /'; }
 card_count() { card_start "$1" "${3:-}"; eprobe "$1" "$2"; card_stop "$1"; }
-# The local network is probed by a socket that does not bind a port first (see the ADR: with the exit on, a socket that
-# binds one before it connects to the gateway got "no route to host" while nc and a plain socket did not).
-lanprobe() { python3 "$WORK/lanprobe.py" "$1" "$2" 2>&1 | sed 's/^/  probe: /'; }
+# The local network is probed with nc, a program of the system: with the exit on, Python got "no route to host" for the
+# gateway with or without a bound port and nc did not (see the ADR; macOS's local network privacy is the suspect).
+lanprobe() {
+  nc -z -w 2 "$1" "$2" 2>&1 | sed 's/^/  probe tcp: /'
+  nc -u -z -w 1 "$1" "$2" 2>&1 | sed 's/^/  probe udp: /'
+  nc -u -z -w 1 "$1" "$2" 2>&1 | sed 's/^/  probe udp: /'
+}
 lan_count() { card_start "$GATEWAY" "and dst port 8080"; lanprobe "$GATEWAY" 8080; card_stop "$GATEWAY"; }
 resolve1() { python3 -c 'import signal,socket,sys
 signal.alarm(8)
