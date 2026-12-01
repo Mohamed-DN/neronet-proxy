@@ -82,6 +82,11 @@ jobs:
         timeout-minutes: 20
         run: bash scripts/ci/macos-app-e2e.sh bin "$PWD" setup
 
+      - name: The exit through the app (two peers as exits; routes, DNS, pf, nothing on the network card)
+        if: always()
+        timeout-minutes: 20
+        run: bash scripts/ci/macos-app-e2e.sh bin "$PWD" exit
+
       - name: pf kill switch (probe from an ordinary process, restart under lockdown)
         if: always()
         timeout-minutes: 15

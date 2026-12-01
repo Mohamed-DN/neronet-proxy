@@ -12,6 +12,9 @@
 #   2. the service starts signed out; a sign-in by code is approved through the console API
 #   3. the tunnel comes up on a real Wintun adapter; the peer is reached by overlay address, TCP echo
 #   4. the peer is resolved by name through the NRPT rule and reached by name; an unknown name is not
+#   4b. the direct exit: two more peers as exits, the exit chosen in the app: routes, DNS through the exit, the kill
+#      switch armed by mode auto, LAN refused and let through, nothing of an ordinary process on the card through two
+#      switches and the death of an exit, clearing restores routes, DNS and the kill switch
 #   5. the kill switch is switched 300 times between lockdown and off with GOGC=1 and the runtime's pointer
 #      checks on; the service stays up and the probe is refused in lockdown and passes with the switch off
 #   6. disconnect and uninstall leave no adapter, no NRPT rule, no pipe and no service
@@ -377,6 +380,190 @@ try {
   if (-not $ghost) { Pass 'an unknown mesh name does not resolve' } else { Fail "an unknown mesh name resolved: $ghost" }
   $rules = Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'NeroNet mesh names' }
   if ($rules) { Pass "NRPT rule of ours: $(($rules.Namespace) -join ',') -> $(($rules.NameServers) -join ',')" } else { Fail 'no NRPT rule of ours while connected' }
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # The direct exit (ADR 0032 addendum) on Windows. Two more peers run as exits (the exit bridge), on one computer with
+  # the app, so what can and cannot be shown is bounded by that: the exit's own dial to a public address would follow the
+  # app's routes into the adapter again (see the ADR), so this section proves what the app does to THIS computer -
+  # routes, DNS, the kill switch, and that no packet of an ordinary process leaves the network card - and not what a
+  # remote server sees. Counting is on the network card (pktmon), outbound packets only, from the source ports of the
+  # probe (40001-40009, below the dynamic range, so no other program uses them).
+  Step 'two peers as exits, and the exit chosen in the app'
+  $havePkt = [bool](Get-Command pktmon.exe -ErrorAction SilentlyContinue)
+  Write-Host "pktmon available: $havePkt"
+  $dnsLog = Join-Path $work 'exitdns.log'
+  Set-Content -Path $dnsLog -Value '' -NoNewline
+  $procs += Start-Process -FilePath node -ArgumentList (Join-Path $Repo 'scripts\ci\fake-dns.mjs'), '127.0.0.1', '5353', $dnsLog -PassThru -WindowStyle Hidden `
+    -RedirectStandardOutput (Join-Path $work 'fakedns.out') -RedirectStandardError (Join-Path $work 'fakedns.err')
+  $exitProcs = @{}
+  $exitSpec = @(@{ n = 'a'; wg = 51898; socks = 1082; http = 8089 }, @{ n = 'b'; wg = 51897; socks = 1083; http = 8090 })
+  $env:SOVEREIGN_REGISTRATION_TOKEN = $regToken
+  $env:SOVEREIGN_EXIT_DNS = '127.0.0.1:5353'
+  foreach ($e in $exitSpec) {
+    $p = Start-Process -FilePath (Join-Path $Bin 'sovereign-node.exe') -WorkingDirectory $work -PassThru -WindowStyle Hidden `
+      -ArgumentList '-control-url', $console, '-dataplane', 'netstack', '-enable-exit=true', '-wg-listen-port', "$($e.wg)", '-identity', (Join-Path $work "exit-$($e.n).key"), '-socks-addr', "127.0.0.1:$($e.socks)", '-http-addr', "127.0.0.1:$($e.http)" `
+      -RedirectStandardOutput (Join-Path $work "exit-$($e.n).out") -RedirectStandardError (Join-Path $work "exit-$($e.n).err")
+    $procs += $p; $exitProcs[$e.n] = $p
+  }
+  Remove-Item Env:\SOVEREIGN_REGISTRATION_TOKEN; Remove-Item Env:\SOVEREIGN_EXIT_DNS
+  [void](Driver 'selfservice')
+  $exitIds = @()
+  for ($i = 0; $i -lt 90 -and $exitIds.Count -lt 2; $i++) {
+    $o = Ctl 'exits'
+    $exitIds = @([regex]::Matches($o, '"node_id":"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    if ($exitIds.Count -lt 2) { Start-Sleep -Seconds 1 }
+  }
+  if ($exitIds.Count -ge 2 -and $o -match '"can_choose":true') { Pass "the console offers both exits: $($exitIds -join ', ')" } else { Fail "exits offered: $o"; throw 'no exits to choose' }
+  $xa = $exitIds[0]; $xb = $exitIds[1]
+  function ExitState { $s = CtlState; return @{ Node = (P $s 'exit_node_id'); Status = (P $s 'exit_status'); Ks = (P $s 'kill_switch'); Lan = (P $s 'allow_lan'); Names = (P $s 'names') } }
+  function WaitExitStatus([string]$want, [int]$seconds) {
+    for ($i = 0; $i -lt $seconds; $i += 2) { if ((ExitState).Status -eq $want) { return $true }; Start-Sleep -Seconds 2 }
+    return $false
+  }
+  # What the probe is: an ordinary process, fixed source ports. Only outbound packets from those ports to the address are
+  # counted on the card; late inbound answers name the address as their source and are not.
+  $leakPorts = '4000[1-9]'
+  function ExitProbe([string]$ip, [int]$port) {
+    $u = New-Object System.Net.Sockets.UdpClient(40001)
+    try { 1..5 | ForEach-Object { [void]$u.Send([byte[]](1, 2, 3), 3, $ip, $port); Start-Sleep -Milliseconds 100 } } catch { } finally { $u.Close() }
+    $t = New-Object System.Net.Sockets.TcpClient((New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 40002)))
+    $r = 'no answer'
+    try {
+      $a = $t.BeginConnect($ip, $port, $null, $null)
+      if ($a.AsyncWaitHandle.WaitOne(3000)) { try { $t.EndConnect($a); $r = 'connected' } catch { $r = "refused: $($_.Exception.Message)" } }
+    } finally { $t.Close() }
+    return $r
+  }
+  # Runs an action while the card is captured, filtered to one address; returns the outbound packets counted (-1: no pktmon).
+  function CardCount([string]$ip, [scriptblock]$action, [string]$pattern) {
+    if (-not $havePkt) { & $action | Out-Null; return -1 }
+    $etl = Join-Path $work 'card.etl'; $txt = Join-Path $work 'card.txt'
+    Remove-Item $etl, $txt -ErrorAction SilentlyContinue
+    pktmon stop 2>&1 | Out-Null
+    pktmon filter remove 2>&1 | Out-Null
+    pktmon filter add card -i $ip 2>&1 | Out-Null
+    pktmon start --capture --comp nics --pkt-size 0 -f $etl 2>&1 | Out-Null
+    & $action | Out-Null
+    Start-Sleep -Seconds 1
+    pktmon stop 2>&1 | Out-Null
+    pktmon etl2txt $etl -o $txt 2>&1 | Out-Null
+    if (-not (Test-Path $txt)) { return -1 }
+    $hits = @(Select-String -Path $txt -Pattern $pattern | Where-Object { $_.Line -notmatch 'Microsoft-Windows-PktMon\] Packet Filter' })
+    $hits | Select-Object -First 2 | ForEach-Object { Write-Host "  card: $($_.Line.Trim())" }
+    return $hits.Count
+  }
+  $leakPattern = "\.$leakPorts\s*>\s*" + [regex]::Escape($leakIp) + '[.:]'
+  function RouteTable { return ((Get-NetRoute -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceAlias -ne 'nero0' } | Sort-Object InterfaceAlias, DestinationPrefix, NextHop | ForEach-Object { "$($_.InterfaceAlias) $($_.DestinationPrefix) $($_.NextHop) $($_.RouteMetric)" }) -join "`n") }
+  function NrptOurs { return @(Get-DnsClientNrptRule | Where-Object { $_.Comment -eq 'NeroNet mesh names' } | ForEach-Object { ($_.Namespace -join ',') + '>' + ($_.NameServers -join ',') }) -join ';' }
+
+  $o = Ctl 'killswitch' 'auto'
+  if ((ExitState).Ks -ne 'armed') { Pass 'with no exit the automatic kill switch is not armed' } else { Fail 'armed with no exit' }
+  $routesBefore = RouteTable
+  $nrptBefore = NrptOurs
+  $lanIp = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { $_.InterfaceAlias -ne 'nero0' } | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+  Write-Host "the card's gateway, used as a host of the local network: $lanIp"
+  # Red first: with no exit the same probe puts packets on the card, and the name of the exit's resolver is not known.
+  $c0 = CardCount $leakIp { ExitProbe $leakIp 9 } $leakPattern
+  if ($havePkt) { if ($c0 -gt 0) { Pass "(red first) with no exit the ordinary probe's packets reach the card: $c0 counted" } else { Fail 'the card counted nothing with no exit: a zero later would prove nothing' } }
+  $phys = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { $_.InterfaceAlias -ne 'nero0' } | Sort-Object RouteMetric | Select-Object -First 1).InterfaceAlias
+  $resolver = @((Get-DnsClientServerAddress -InterfaceAlias $phys -AddressFamily IPv4).ServerAddresses)[0]
+  Write-Host "the network's own resolver: $resolver (on $phys)"
+  $dnsPattern = '>\s*' + [regex]::Escape($resolver) + '\.53'
+  $d0 = CardCount $resolver { try { [void][System.Net.Dns]::GetHostAddresses('inet-echo.test') } catch { } } $dnsPattern
+  if ($havePkt) { if ($d0 -gt 0) { Pass "(red first) with no exit a lookup puts DNS packets on the card for the network's resolver: $d0" } else { Fail 'no DNS packet counted with no exit' } }
+  $dnsAnswered = $false
+  try { $dnsAnswered = [bool][System.Net.Dns]::GetHostAddresses('inet-echo.test') } catch { }
+  if (-not $dnsAnswered) { Pass 'with no exit the name only the exit resolver knows does not resolve' } else { Fail 'inet-echo.test resolved with no exit' }
+
+  # Choose exit a.
+  $o = Ctl 'exit' $xa
+  Write-Host $o
+  if (WaitExitStatus 'answering' 120) { Pass "the exit answers: it completed a WireGuard handshake (exit_status answering), exit $xa" } else { Fail "the exit never answered: $(Ctl 'state')" }
+  $es = ExitState
+  if ($es.Node -eq $xa) { Pass "the state names the exit: $xa" } else { Fail "state: $($es.Node)" }
+  if ($es.Ks -eq 'armed') { Pass 'the automatic kill switch armed itself with the exit' } else { Fail "kill switch with an exit: $($es.Ks)" }
+  $r4 = @(Get-NetRoute -InterfaceAlias nero0 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/1', '128.0.0.0/1', '::/1', '8000::/1' })
+  if ($r4.Count -eq 4) { Pass 'four routes of ours on nero0: 0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1' } else { Fail "routes on nero0: $(($r4 | ForEach-Object { $_.DestinationPrefix }) -join ',')" }
+  $best = (Find-NetRoute -RemoteIPAddress $leakIp -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceAlias } | Select-Object -First 1).InterfaceAlias
+  if ($best -eq 'nero0') { Pass "the best route to $leakIp is on nero0" } else { Fail "the best route to $leakIp is on $best" }
+  $def = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { $_.InterfaceAlias -ne 'nero0' })
+  if ($def.Count -ge 1) { Pass "the network's default route is untouched ($($def[0].InterfaceAlias), metric $($def[0].RouteMetric))" } else { Fail 'the default route is gone' }
+  if ((RouteTable) -eq $routesBefore) { Pass 'every route of every other adapter is as before the exit' } else { Fail 'routes of other adapters changed' }
+  if ((NrptOurs) -eq '.>100.100.100.100') { Pass 'DNS: one NRPT rule of ours, namespace "." to 100.100.100.100' } else { Fail "NRPT rules of ours: $(NrptOurs)" }
+  if ($es.Names -and $es.Names.status -eq 'ok') { Pass 'the app reports names as set up' } else { Fail "names: $($es.Names | ConvertTo-Json -Compress)" }
+  $r = PeerEcho "${peerAddr}:$echoPort" 'with-exit'
+  if ($r.Ok) { Pass "the mesh peer is still reachable with the exit on: $($r.Out)" } else { Fail "the peer is not reachable with the exit on: $($r.Out)" }
+
+  # DNS through the exit, with the kill switch armed (the resolver is reached through the tunnel interface).
+  $addrs = $null
+  for ($i = 0; $i -lt 20 -and -not $addrs; $i++) { try { $addrs = [System.Net.Dns]::GetHostAddresses('inet-echo.test') | ForEach-Object { $_.IPAddressToString } } catch { Start-Sleep -Milliseconds 500 } }
+  if ($addrs -contains '198.51.100.80') { Pass "DNS through the exit: inet-echo.test resolves to 198.51.100.80, a name only the exit's resolver knows" } else { Fail "inet-echo.test: $addrs" }
+  if ((Get-Content $dnsLog) -contains 'inet-echo.test') { Pass "the exit's own upstream resolver saw the name" } else { Fail 'the exit resolver did not see inet-echo.test' }
+  $d1 = CardCount $resolver { try { [void][System.Net.Dns]::GetHostAddresses('example-lookup.test') } catch { } } $dnsPattern
+  if ($havePkt) { if ($d1 -eq 0) { Pass "no DNS query reached the network's resolver on the card (0 with the exit on, $d0 with none)" } else { Fail "$d1 DNS packets left for the network's resolver" } }
+
+  Step 'the local network: refused while denied, let through after allow (kill switch armed)'
+  $l0 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
+  if ($havePkt) { if ($l0 -eq 0) { Pass "LAN denied (the default): no packet for $lanIp left the card" } else { Fail "LAN denied: $l0 packets for the local network left" } }
+  $o = Ctl 'lan' 'allow'
+  Start-Sleep -Seconds 2
+  $l1 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
+  if ($havePkt) { if ($l1 -gt 0) { Pass "LAN allowed: packets for $lanIp leave the card ($l1 counted)" } else { Fail 'after lan allow no packet for the local network left the card' } }
+  if ((CtlState).allow_lan -eq $true) { Pass 'the state says the LAN is allowed' } else { Fail 'allow_lan missing from the state' }
+  $o = Ctl 'lan' 'deny'
+  Start-Sleep -Seconds 2
+  $l2 = CardCount $lanIp { ExitProbe $lanIp 8080 } ('\s>\s*' + [regex]::Escape($lanIp) + '[.:]')
+  if ($havePkt) { if ($l2 -eq 0) { Pass 'lan deny: refused again, nothing left the card' } else { Fail "after lan deny $l2 packets left" } }
+
+  Step 'nothing leaves the network card: two switches of exit and the death of an exit (routes alone, kill switch off)'
+  # The routes must hold by themselves: the switch is turned off for this part, so a leak would not be hidden by it.
+  $o = Ctl 'killswitch' 'off'
+  Start-Sleep -Seconds 2
+  if ((ExitState).Ks -eq 'off') { Pass 'kill switch off for the measurement, the exit still on' } else { Fail "kill switch: $((ExitState).Ks)" }
+  $script:swNode = @()
+  $c1 = CardCount $leakIp {
+    ExitProbe $leakIp 9
+    Ctl 'exit' $xb | Out-Null; $script:swNode += (ExitState).Node
+    ExitProbe $leakIp 9
+    Ctl 'exit' $xa | Out-Null; $script:swNode += (ExitState).Node
+    ExitProbe $leakIp 9
+  } $leakPattern
+  if ($script:swNode[0] -eq $xb -and $script:swNode[1] -eq $xa) { Pass 'switched to the other exit and back without coming down' } else { Fail "switch: $($script:swNode -join ',')" }
+  if ($havePkt) { if ($c1 -eq 0) { Pass "through two switches of exit no packet of the probe left the card: 0 (it was $c0 with no exit)" } else { Fail "$c1 packets left the card during the switches" } }
+  $r4 = @(Get-NetRoute -InterfaceAlias nero0 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/1', '128.0.0.0/1' })
+  if ($r4.Count -eq 2) { Pass 'the routes were in place after the switches' } else { Fail 'routes after the switches' }
+  Stop-Process -Id $exitProcs['a'].Id -Force -ErrorAction SilentlyContinue
+  Write-Host 'exit a stopped; probing for 40 s'
+  $c2 = CardCount $leakIp { 1..4 | ForEach-Object { ExitProbe $leakIp 9; Start-Sleep -Seconds 6 } } $leakPattern
+  if ($havePkt) { if ($c2 -eq 0) { Pass "with the exit dead not one packet of the probe left the card: 0 (nothing falls back to the open network)" } else { Fail "$c2 packets left the card with the exit dead" } }
+  if (@('active', 'answering', 'not_answering') -contains (ExitState).Status) { Pass "exit_status with the exit dead: $((ExitState).Status)" } else { Fail "exit_status: $((ExitState).Status)" }
+  $r4 = @(Get-NetRoute -InterfaceAlias nero0 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/1', '128.0.0.0/1' })
+  if ($r4.Count -eq 2) { Pass 'the routes stay while the exit is dead' } else { Fail 'the routes were removed with the exit dead' }
+  $o = Ctl 'exit' $xb
+  if (WaitExitStatus 'answering' 120) { Pass 'choosing the other exit while one is dead works: it answers' } else { Fail "after moving to the live exit: $(Ctl 'state')" }
+  $o = Ctl 'killswitch' 'auto'
+  Start-Sleep -Seconds 2
+  if ((ExitState).Ks -eq 'armed') { Pass 'mode auto again: armed with the exit still on' } else { Fail "kill switch: $((ExitState).Ks)" }
+
+  Step 'clear the exit: routes, DNS and the kill switch are as before'
+  $o = Ctl 'exit' ''
+  Write-Host $o
+  Start-Sleep -Seconds 3
+  $es = ExitState
+  if (-not $es.Node -and -not $es.Status) { Pass 'the state has no exit' } else { Fail "state after clearing: $($es.Node) $($es.Status)" }
+  if ($es.Ks -ne 'armed') { Pass 'the automatic kill switch disarmed itself' } else { Fail 'still armed after clearing' }
+  $r4 = @(Get-NetRoute -InterfaceAlias nero0 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/1', '128.0.0.0/1', '::/1', '8000::/1' })
+  if ($r4.Count -eq 0) { Pass 'no route of the exit is left' } else { Fail "routes left: $(($r4 | ForEach-Object { $_.DestinationPrefix }) -join ',')" }
+  if ((RouteTable) -eq $routesBefore) { Pass 'the routing table of the other adapters is exactly as before the exit' } else { Fail 'routes differ after clearing' }
+  if ((NrptOurs) -eq $nrptBefore) { Pass "the NRPT rules of ours are as before ('$nrptBefore')" } else { Fail "NRPT rules of ours: '$(NrptOurs)' (before '$nrptBefore')" }
+  $still = $false
+  try { $still = [bool][System.Net.Dns]::GetHostAddresses('inet-echo.test') } catch { }
+  if (-not $still) { Pass 'DNS is the network''s own again: the exit resolver''s name no longer resolves' } else { Fail 'inet-echo.test still resolves after clearing' }
+  $c3 = CardCount $leakIp { ExitProbe $leakIp 9 } $leakPattern
+  if ($havePkt) { if ($c3 -gt 0) { Pass "(and the card counts again: $c3 packets leave the normal way now that there is no exit)" } else { Fail 'the card counted nothing after clearing' } }
+  $r = PeerEcho "${peerAddr}:$echoPort" 'after-exit'
+  if ($r.Ok) { Pass "the mesh peer is reachable after clearing: $($r.Out)" } else { Fail "after clearing: $($r.Out)" }
+  foreach ($e in $exitProcs.Values) { Stop-Process -Id $e.Id -Force -ErrorAction SilentlyContinue }
 
   Step 'kill switch on Windows Filtering Platform: off, lockdown with the tunnel up and down, a restart, off again'
   $havePkt = [bool](Get-Command pktmon.exe -ErrorAction SilentlyContinue)

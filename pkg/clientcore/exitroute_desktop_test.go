@@ -16,6 +16,7 @@ func newDesktopForTest(goos string, r *recordedRunner, physical func(string) (ui
 	x := newDesktopExitRoutes(goos, "nero0", r.run, physical)
 	x.watch = 0
 	x.dns = nil
+	x.scoped = func() (string, string, error) { return "en0", "192.0.2.1", nil }
 	return x
 }
 
@@ -53,6 +54,7 @@ func TestMacExitRoutesAreTwoHalvesOfTheAddressSpaceOnTheUtun(t *testing.T) {
 	}
 	defer sockmark.SetBoundInterface(0)
 	want := []string{
+		"/sbin/route -n add -ifscope en0 default 192.0.2.1",
 		"/sbin/route -n add -net 0.0.0.0/1 -interface nero0",
 		"/sbin/route -n add -net 128.0.0.0/1 -interface nero0",
 		"/sbin/route -n add -inet6 -net ::/1 -interface nero0",
@@ -140,5 +142,41 @@ func TestRouteInterfaceAndScutilParsing(t *testing.T) {
 	got := parseScutilDNS(dns)
 	if strings.Join(got, ",") != "192.0.2.53,192.0.2.54" {
 		t.Errorf("servers %v (only the first resolver, IPv4 only)", got)
+	}
+}
+
+func TestMacExitRoutesDeleteTheScopedDefaultOnlyWhenTheyAddedIt(t *testing.T) {
+	r := &recordedRunner{}
+	x := newDesktopForTest("darwin", r, fixedPhysical(4, nil))
+	if err := x.Install(); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(r.calls, "|"); !strings.Contains(got, "/sbin/route -n delete -ifscope en0 default 192.0.2.1") {
+		t.Errorf("the scoped default this install added was left: %q", r.calls)
+	}
+	// Already there (the system made it): not ours, not deleted.
+	r2 := &recordedRunner{fail: map[string]error{"/sbin/route -n add -ifscope": errors.New("route: writing to routing socket: File exists")}}
+	x2 := newDesktopForTest("darwin", r2, fixedPhysical(4, nil))
+	if err := x2.Install(); err != nil {
+		t.Fatalf("a scoped default that exists is not an error: %v", err)
+	}
+	if err := x2.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(r2.calls, "|"); strings.Contains(got, "delete -ifscope") {
+		t.Errorf("deleted a scoped default that is not ours: %q", r2.calls)
+	}
+}
+
+func TestRouteGatewayParsing(t *testing.T) {
+	out := "   route to: default\n    gateway: 192.168.64.1\n  interface: en0\n"
+	if got := parseRouteGateway(out); got != "192.168.64.1" {
+		t.Errorf("gateway %q", got)
+	}
+	if got := parseRouteGateway("gateway: not-an-address\n"); got != "" {
+		t.Errorf("gateway %q", got)
 	}
 }

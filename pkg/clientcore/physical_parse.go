@@ -39,3 +39,16 @@ func parseScutilDNS(out string) []string {
 	}
 	return servers
 }
+
+// parseRouteGateway reads the gateway address from the output of `route -n get default` ("gateway: 192.0.2.1").
+func parseRouteGateway(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(line, "gateway:"); ok {
+			if ip := net.ParseIP(strings.TrimSpace(rest)); ip != nil {
+				return ip.String()
+			}
+		}
+	}
+	return ""
+}

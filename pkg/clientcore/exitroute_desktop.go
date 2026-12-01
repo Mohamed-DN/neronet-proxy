@@ -41,15 +41,18 @@ type desktopExitRoutes struct {
 	run      func(stdin, name string, args ...string) error
 	physical func(skip string) (uint32, error)
 	dns      func(skip string) []string
-	watch    time.Duration
+	// scoped is macOS only: the interface and gateway of the default route, for the scoped copy of it.
+	scoped func() (string, string, error)
+	watch  time.Duration
 
-	mu       sync.Mutex
-	stop     chan struct{}
-	prevRslv *net.Resolver
+	mu          sync.Mutex
+	stop        chan struct{}
+	prevRslv    *net.Resolver
+	scopedAdded []string // the arguments of the scoped default route this install added, to delete it again
 }
 
 func newDesktopExitRoutes(goos, iface string, run func(stdin, name string, args ...string) error, physical func(skip string) (uint32, error)) *desktopExitRoutes {
-	return &desktopExitRoutes{goos: goos, iface: iface, run: run, physical: physical, dns: physicalDNS, watch: 5 * time.Second}
+	return &desktopExitRoutes{goos: goos, iface: iface, run: run, physical: physical, dns: physicalDNS, scoped: scopedDefault, watch: 5 * time.Second}
 }
 
 var splitV4 = []string{"0.0.0.0/1", "128.0.0.0/1"}
@@ -100,6 +103,9 @@ func (x *desktopExitRoutes) Install() error {
 	idx, err := x.physical(x.iface)
 	if err != nil {
 		return fmt.Errorf("routing everything into the tunnel: no real network interface to keep the service on: %w", err)
+	}
+	if err := x.addScopedDefault(); err != nil {
+		return fmt.Errorf("routing everything into the tunnel: %w", err)
 	}
 	sockmark.SetBoundInterface(idx)
 	x.useRealResolvers()
@@ -156,7 +162,36 @@ func (x *desktopExitRoutes) removeLocked() error {
 	}
 	sockmark.SetBoundInterface(0)
 	x.restoreResolver()
+	x.removeScopedDefault()
 	return nil
+}
+
+// addScopedDefault gives macOS the default route a socket tied to the real interface is looked up by: the same
+// gateway on the same interface, scoped to it. It is the one route besides the four that the exit adds, and
+// Remove deletes it again unless it was already there.
+func (x *desktopExitRoutes) addScopedDefault() error {
+	if x.goos != "darwin" || x.scoped == nil {
+		return nil
+	}
+	iface, gw, err := x.scoped()
+	if err != nil {
+		return err
+	}
+	if err := x.run("", "/sbin/route", "-n", "add", "-ifscope", iface, "default", gw); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "exist") {
+			return nil
+		}
+		return err
+	}
+	x.scopedAdded = []string{iface, gw}
+	return nil
+}
+
+func (x *desktopExitRoutes) removeScopedDefault() {
+	if len(x.scopedAdded) == 2 {
+		_ = x.run("", "/sbin/route", "-n", "delete", "-ifscope", x.scopedAdded[0], "default", x.scopedAdded[1])
+		x.scopedAdded = nil
+	}
 }
 
 // useRealResolvers makes the service's own name lookups (the control plane's and the relays' names) go to the

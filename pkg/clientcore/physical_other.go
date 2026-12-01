@@ -10,3 +10,7 @@ func physicalInterface(string) (uint32, error) {
 }
 
 func physicalDNS(string) []string { return nil }
+
+func scopedDefault() (string, string, error) {
+	return "", "", errors.New("scoped routes are a macOS matter")
+}

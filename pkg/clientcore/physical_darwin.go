@@ -45,3 +45,21 @@ func physicalDNS(skip string) []string {
 	}
 	return parseScutilDNS(string(out))
 }
+
+// scopedDefault returns the interface name and the gateway of the default route, which is what an interface-scoped
+// default route needs. macOS looks a socket tied to an interface up among the routes scoped to that interface; the
+// system makes a scoped copy of the default route only when it manages more than one connection, so the exit adds
+// its own (and removes only the one it added) rather than counting on it.
+func scopedDefault() (iface, gateway string, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/sbin/route", "-n", "get", "default").CombinedOutput()
+	if err != nil {
+		return "", "", fmt.Errorf("route -n get default: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	iface, gateway = parseRouteInterface(string(out)), parseRouteGateway(string(out))
+	if iface == "" || gateway == "" {
+		return "", "", errors.New("the default route has no gateway to scope")
+	}
+	return iface, gateway, nil
+}

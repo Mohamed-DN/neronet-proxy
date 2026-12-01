@@ -9,7 +9,7 @@
 #
 # Usage: macos-app-e2e.sh BIN_DIR REPO_DIR [PHASE]     (BIN_DIR holds neronet-appd, neronet-appctl, sovereign-node)
 #
-# PHASE is all (the default), or setup, kill, end, cleanup, run one after the other as separate workflow steps:
+# PHASE is all (the default), or setup, exit, kill, end, cleanup, run one after the other as separate workflow steps:
 # while the kill switch is armed the runner cannot send its log to GitHub, so the steps before it are complete
 # in the log, and the state (secrets, process ids, the peer's address) is passed on in a file of the work directory.
 #
@@ -18,10 +18,13 @@
 #   2. the daemon is installed (neronet-appd install) and answers signed out; a second local user is refused
 #   3. a sign-in by code is approved through the console API; the tunnel comes up on a real utun
 #   4. the peer is reached by overlay address and by name (/etc/resolver); an unknown name is not resolved
-#   5. kill switch: with it off the probe's packets leave the network card (so the probe is real); in
+#   5. the direct exit (phase exit): two more peers as exits, the exit chosen in the app: routes, DNS through the exit,
+#      the pf kill switch armed by mode auto, LAN refused and let through, nothing of an ordinary process on the card
+#      through two switches and the death of an exit, clearing restores routes, DNS and pf exactly
+#   6. kill switch: with it off the probe's packets leave the network card (so the probe is real); in
 #      lockdown none does while the tunnel still works; a restart of the daemon keeps it armed; off again
 #      restores pf exactly (disabled, no anchor, no token)
-#   6. disconnect and uninstall leave nothing: no plist, job, utun, resolver file, pf anchor or token, socket,
+#   7. disconnect and uninstall leave nothing: no plist, job, utun, resolver file, pf anchor or token, socket,
 #      program, group
 set -uo pipefail
 
@@ -372,6 +375,204 @@ if [ "$(sed -n 2p /etc/resolver/mesh)" = "nameserver 100.100.100.100" ] && [ -z 
 else
   fail "resolver file: $(cat /etc/resolver/mesh 2>&1)"
 fi
+
+save_state
+fi
+if want exit; then
+# ---------------------------------------------------------------------------------------------------------
+# The direct exit (ADR 0032 addendum) on macOS. Two more peers run as exits (the exit bridge) on the computer of the
+# app, so what can and cannot be shown is bounded by that: the exit's own dial to a public address would follow the
+# app's routes into the utun again (see the ADR), so this section proves what the app does to THIS computer - routes,
+# DNS, the pf kill switch, and that no packet of an ordinary process leaves the network card - and not what a remote
+# server sees. Counting is on the card (tcpdump), outbound packets only, from the source ports of the probe
+# (40001-40009, below the dynamic range, so no other program uses them).
+step "two peers as exits, and the exit chosen in the app"
+: >"$WORK/exitdns.log"
+(exec nohup node "$REPO/scripts/ci/fake-dns.mjs" 127.0.0.1 5353 "$WORK/exitdns.log" </dev/null >"$WORK/fakedns.out" 2>"$WORK/fakedns.err") &
+PIDS+=($!)
+for spec in "a 51898 1082 8089" "b 51897 1083 8090"; do
+  set -- $spec
+  (cd "$WORK" && exec env SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN SOVEREIGN_EXIT_DNS=127.0.0.1:5353 nohup "$BIN/sovereign-node" -control-url "$CONSOLE" -dataplane netstack -enable-exit=true \
+    -wg-listen-port "$2" -identity "$WORK/exit-$1.key" -socks-addr "127.0.0.1:$3" -http-addr "127.0.0.1:$4" </dev/null >"$WORK/exit-$1.out" 2>"$WORK/exit-$1.err") &
+  PIDS+=($!)
+  [ "$1" = a ] && EXIT_A_PID=$!
+done
+driver selfservice >/dev/null || fail "the organisation's exit policy could not be set"
+ids=
+for ((i = 0; i < 90; i++)); do
+  EXITS_JSON=$(ctl exits 2>&1)
+  ids=$(echo "$EXITS_JSON" | grep -o '"node_id":"[^"]*"' | cut -d'"' -f4 | sort -u)
+  [ "$(echo "$ids" | grep -c .)" -ge 2 ] && break
+  sleep 1
+done
+if [ "$(echo "$ids" | grep -c .)" -ge 2 ] && echo "$EXITS_JSON" | grep -q '"can_choose":true'; then
+  XA=$(echo "$ids" | sed -n 1p)
+  XB=$(echo "$ids" | sed -n 2p)
+  pass "the console offers both exits: $XA, $XB"
+else
+  fail "exits offered: $EXITS_JSON"
+  die "no exits to choose"
+fi
+exit_status() { cstate exit_status; }
+wait_exit_status() {
+  local i
+  for ((i = 0; i < $2; i += 2)); do
+    [ "$(exit_status)" = "$1" ] && return 0
+    sleep 2
+  done
+  return 1
+}
+cat >"$WORK/exitprobe.py" <<'PY'
+import socket, sys, time
+ip, port = sys.argv[1], int(sys.argv[2])
+u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+u.bind(("", 40001))
+for _ in range(5):
+    try:
+        u.sendto(b"\x01\x02\x03", (ip, port))
+    except OSError:
+        pass
+    time.sleep(0.1)
+t = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+t.bind(("", 40002))
+t.settimeout(3)
+try:
+    t.connect((ip, port))
+    print("tcp connected")
+except OSError as e:
+    print("tcp:", e)
+PY
+CARD_TP=
+card_start() { # ip [extra tcpdump filter]
+  : >"$WORK/card.txt"
+  sudo tcpdump -n -l -U -i "$IFACE" "dst host $1 ${2:-and src portrange 40001-40009}" >"$WORK/card.txt" 2>/dev/null &
+  CARD_TP=$!
+  sleep 2
+}
+card_stop() { # ip -> CARD_COUNT
+  sleep 1
+  sudo kill "$CARD_TP" 2>/dev/null
+  wait "$CARD_TP" 2>/dev/null
+  CARD_COUNT=$(grep -c "> $1\." "$WORK/card.txt" || true)
+  head -2 "$WORK/card.txt" | sed 's/^/  card: /'
+}
+eprobe() { python3 "$WORK/exitprobe.py" "$1" "$2" 2>&1 | sed 's/^/  probe: /'; }
+card_count() { card_start "$1" "${3:-}"; eprobe "$1" "$2"; card_stop "$1"; }
+resolve1() { python3 -c 'import signal,socket,sys
+signal.alarm(8)
+try:
+    print(" ".join(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1], None, socket.AF_INET)})))
+except Exception:
+    print("")' "$1"; }
+all_services() { networksetup -listallnetworkservices | tail -n +2 | grep -v '^\*'; }
+dns_snapshot() { while IFS= read -r s; do echo "$s: $(networksetup -getdnsservers "$s" | tr '\n' ' ')"; done < <(all_services); }
+utun_routes() { netstat -rn -f inet | grep -w utun233 | awk '{print $1, $2}' | sort; }
+default_route() { netstat -rn -f inet | awk '$1 == "default"' | awk '{print $1, $2, $4}' | sort | head -3; }
+GATEWAY=$(route -n get default | awk '/gateway:/{print $2}')
+RESOLVER=$(scutil --dns | awk '/nameserver\[0\]/{print $3; exit}')
+echo "the card's gateway (a host of the local network): $GATEWAY; the network's own resolver: $RESOLVER"
+
+ctl killswitch auto >/dev/null
+[ "$(cstate kill_switch)" != armed ] && pass "with no exit the automatic kill switch is not armed" || fail "armed with no exit"
+DNS_BEFORE=$(dns_snapshot)
+UTUN_BEFORE=$(utun_routes)
+DEF_BEFORE=$(default_route)
+card_count "$LEAK_IP" 9
+C0=$CARD_COUNT
+[ "$C0" -gt 0 ] && pass "(red first) with no exit the ordinary probe's packets reach the card: $C0 counted" || fail "the card counted nothing with no exit: a zero later would prove nothing"
+card_start "$RESOLVER" "and dst port 53"
+resolve1 inet-echo.test >/dev/null
+card_stop "$RESOLVER"
+D0=$CARD_COUNT
+[ "$D0" -gt 0 ] && pass "(red first) with no exit a lookup puts DNS packets on the card for the network's resolver: $D0" || fail "no DNS packet counted with no exit"
+[ -z "$(resolve1 inet-echo.test)" ] && pass "with no exit the name only the exit resolver knows does not resolve" || fail "inet-echo.test resolved with no exit"
+
+guard_start 480
+ctl exit "$XA" >"$WORK/exit.out" 2>&1 && pass "the app chose exit $XA" || fail "choosing the exit failed: $(cat "$WORK/exit.out")"
+wait_exit_status answering 120 && pass "the exit answers: it completed a WireGuard handshake (exit_status answering)" || fail "the exit never answered: $(ctl state)"
+[ "$(cstate exit_node_id)" = "$XA" ] && pass "the state names the exit: $XA" || fail "state: $(ctl state | head -c 300)"
+[ "$(cstate kill_switch)" = armed ] && pass "the automatic kill switch armed itself with the exit" || fail "kill switch with an exit: $(cstate kill_switch)"
+anchor_rules | sed 's/^/  rule: /'
+anchor_rules | grep -q 'block return out quick' && pass "pf: our anchor holds the block rule while the exit is on" || fail "pf: no block rule in the anchor"
+NR=$(netstat -rn -f inet | grep -w utun233 | grep -cE '^(0/1|128\.0/1|128/1) ')
+[ "$NR" -ge 2 ] && pass "the routes 0/1 and 128.0/1 are on utun233" || fail "routes on utun233: $(netstat -rn -f inet | grep -w utun233 | tr '\n' ';')"
+netstat -rn -f inet -n | grep -E '^(0/1|128\.0/1|128/1) ' | sed 's/^/  route: /'
+BR=$(route -n get "$LEAK_IP" | awk '/interface:/{print $2}')
+[ "$BR" = utun233 ] && pass "the best route to $LEAK_IP is on utun233" || fail "the best route to $LEAK_IP is on $BR"
+[ "$(default_route)" = "$DEF_BEFORE" ] && pass "the network's default route is untouched: $(echo "$DEF_BEFORE" | head -1)" || fail "default route changed: $(default_route)"
+SVC_DNS=$(networksetup -getdnsservers "$(all_services | head -1)" | tr '\n' ' ')
+[ "$SVC_DNS" = "100.100.100.100 " ] && pass "DNS: every enabled network service has 100.100.100.100 as its only server" || fail "DNS servers of the first service: $SVC_DNS"
+[ "$(cstate names.status)" = ok ] && pass "the app reports names as set up ($(cstate names.method))" || fail "names: $(ctl state | head -c 300)"
+peer_echo "$PEER_ADDR:$ECHO_PORT" with-exit && pass "the mesh peer is still reachable with the exit on" || fail "the peer is not reachable with the exit on"
+ADDRS=
+for ((i = 0; i < 20; i++)); do ADDRS=$(resolve1 inet-echo.test); [ -n "$ADDRS" ] && break; sleep 0.5; done
+[ "$ADDRS" = 198.51.100.80 ] && pass "DNS through the exit: inet-echo.test resolves to 198.51.100.80, a name only the exit's resolver knows" || fail "inet-echo.test: '$ADDRS'"
+grep -qx 'inet-echo.test' "$WORK/exitdns.log" && pass "the exit's own upstream resolver saw the name" || fail "the exit resolver did not see inet-echo.test"
+card_start "$RESOLVER" "and dst port 53"
+resolve1 example-lookup.test >/dev/null
+card_stop "$RESOLVER"
+[ "$CARD_COUNT" -eq 0 ] && pass "no DNS query reached the network's resolver on the card (0 with the exit on, $D0 with none)" || fail "$CARD_COUNT DNS packets left for the network's resolver"
+
+step "the local network: refused while denied, let through after allow (pf armed)"
+card_count "$GATEWAY" 8080 "and src portrange 40001-40009"
+[ "$CARD_COUNT" -eq 0 ] && pass "LAN denied (the default): no packet for $GATEWAY left the card" || fail "LAN denied: $CARD_COUNT packets for the local network left"
+ctl lan allow >/dev/null
+sleep 2
+card_count "$GATEWAY" 8080 "and src portrange 40001-40009"
+[ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
+[ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
+ctl lan deny >/dev/null
+sleep 2
+card_count "$GATEWAY" 8080 "and src portrange 40001-40009"
+[ "$CARD_COUNT" -eq 0 ] && pass "lan deny: refused again, nothing left the card" || fail "after lan deny $CARD_COUNT packets left"
+
+step "nothing leaves the network card: two switches of exit and the death of an exit (routes alone, pf off)"
+ctl killswitch off >/dev/null
+sleep 2
+[ "$(cstate kill_switch)" = off ] && pass "kill switch off for the measurement, the exit still on" || fail "kill switch: $(cstate kill_switch)"
+card_start "$LEAK_IP"
+eprobe "$LEAK_IP" 9
+ctl exit "$XB" >/dev/null 2>&1; S1=$(cstate exit_node_id)
+eprobe "$LEAK_IP" 9
+ctl exit "$XA" >/dev/null 2>&1; S2=$(cstate exit_node_id)
+eprobe "$LEAK_IP" 9
+card_stop "$LEAK_IP"
+[ "$S1" = "$XB" ] && [ "$S2" = "$XA" ] && pass "switched to the other exit and back without coming down" || fail "switch: $S1 $S2"
+[ "$CARD_COUNT" -eq 0 ] && pass "through two switches of exit no packet of the probe left the card: 0 (it was $C0 with no exit)" || fail "$CARD_COUNT packets left the card during the switches"
+[ "$(netstat -rn -f inet | grep -w utun233 | grep -cE '^(0/1|128\.0/1|128/1) ')" -ge 2 ] && pass "the routes were in place after the switches" || fail "routes after the switches"
+kill "$EXIT_A_PID" 2>/dev/null
+echo "exit a stopped; probing for 40 s"
+card_start "$LEAK_IP"
+for _ in 1 2 3 4; do eprobe "$LEAK_IP" 9; sleep 6; done
+card_stop "$LEAK_IP"
+[ "$CARD_COUNT" -eq 0 ] && pass "with the exit dead not one packet of the probe left the card: 0 (nothing falls back to the open network)" || fail "$CARD_COUNT packets left the card with the exit dead"
+case "$(exit_status)" in active | answering | not_answering) pass "exit_status with the exit dead: $(exit_status)" ;; *) fail "exit_status: $(exit_status)" ;; esac
+[ "$(netstat -rn -f inet | grep -w utun233 | grep -cE '^(0/1|128\.0/1|128/1) ')" -ge 2 ] && pass "the routes stay while the exit is dead" || fail "the routes were removed with the exit dead"
+ctl exit "$XB" >/dev/null 2>&1
+wait_exit_status answering 120 && pass "choosing the other exit while one is dead works: it answers" || fail "after moving to the live exit: $(ctl state | head -c 300)"
+ctl killswitch auto >/dev/null
+sleep 2
+[ "$(cstate kill_switch)" = armed ] && pass "mode auto again: armed with the exit still on" || fail "kill switch: $(cstate kill_switch)"
+
+step "clear the exit: routes, DNS and the kill switch are as before"
+ctl exit "" >"$WORK/exit.out" 2>&1 || fail "clearing the exit failed: $(cat "$WORK/exit.out")"
+sleep 3
+guard_stop
+[ ! -s "$WORK/guard.txt" ] || fail "$(cat "$WORK/guard.txt")"
+[ -z "$(cstate exit_node_id)" ] && [ -z "$(exit_status)" ] && pass "the state has no exit" || fail "state after clearing: $(cstate exit_node_id) $(exit_status)"
+[ "$(cstate kill_switch)" != armed ] && pass "the automatic kill switch disarmed itself" || fail "still armed after clearing"
+[ -z "$(anchor_rules)" ] && [ "$(pf_status)" = "$BEFORE_PF" ] && pass "pf is $BEFORE_PF again and our anchor is empty" || fail "pf after clearing: '$(anchor_rules)' $(pf_status)"
+[ "$(netstat -rn -f inet | grep -w utun233 | grep -cE '^(0/1|128\.0/1|128/1) ')" -eq 0 ] && pass "no route of the exit is left" || fail "routes left on utun233"
+[ "$(utun_routes)" = "$UTUN_BEFORE" ] && pass "the routes of utun233 are exactly as before the exit" || fail "utun233 routes differ: $(utun_routes | tr '\n' ';')"
+[ "$(default_route)" = "$DEF_BEFORE" ] && pass "the default route is as before" || fail "default route after clearing: $(default_route)"
+DNS_AFTER=$(dns_snapshot)
+[ "$DNS_AFTER" = "$DNS_BEFORE" ] && pass "the DNS servers of every network service are exactly as before the exit" || fail "DNS before: $DNS_BEFORE / after: $DNS_AFTER"
+[ ! -e "$STATE_DIR/dns-restore.json" ] && pass "the DNS restore file is gone" || fail "dns-restore.json is left"
+[ -z "$(resolve1 inet-echo.test)" ] && pass "DNS is the network's own again: the exit resolver's name no longer resolves" || fail "inet-echo.test still resolves after clearing"
+card_count "$LEAK_IP" 9
+[ "$CARD_COUNT" -gt 0 ] && pass "(and the card counts again: $CARD_COUNT packets leave the normal way now that there is no exit)" || fail "the card counted nothing after clearing"
+peer_echo "$PEER_ADDR:$ECHO_PORT" after-exit && pass "the mesh peer is reachable after clearing" || fail "the peer is not reachable after clearing"
+kill "$(pgrep -f 'exit-b.key' | head -1)" 2>/dev/null || true
 
 save_state
 fi
