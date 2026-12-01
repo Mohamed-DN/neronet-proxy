@@ -495,6 +495,8 @@ D0=$CARD_COUNT
 
 card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 L0=$CARD_COUNT
+route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway (no exit): /'
+netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (no exit): /'
 [ "$L0" -gt 0 ] && pass "(red first) with no exit the probe's packets for the local network ($GATEWAY) reach the card: $L0 counted" || fail "the card counted nothing for the local network with no exit: a zero later would prove nothing"
 guard_start 480
 ctl exit "$XA" >"$WORK/exit.out" 2>&1 && pass "the app chose exit $XA" || fail "choosing the exit failed: $(cat "$WORK/exit.out")"
@@ -557,6 +559,8 @@ sleep 2
 anchor_rules | sed 's/^/  rule after lan allow: /'
 route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway: /'
 arp -an 2>&1 | head -5 | sed 's/^/  arp: /'
+netstat -rn -f inet 2>&1 | head -25 | sed 's/^/  netstat (exit, lan allowed): /'
+ping -c1 -t2 "$GATEWAY" 2>&1 | tail -2 | sed 's/^/  ping gateway: /'
 card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 [ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
 [ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
