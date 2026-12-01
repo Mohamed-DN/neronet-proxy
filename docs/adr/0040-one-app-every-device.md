@@ -824,3 +824,103 @@ backup of the state directory or a snapshot of the disk still yields keys and se
 credential is used. Windows machine scope lets any process on the machine open the blob; the folder ACL is the guard.
 The macOS keychain is not used. A deployment that adds the Linux credential after the first start must put the bytes of
 the existing `keystore.secret` into it, or the keys already stored cannot be opened.
+
+## Addendum (December 2026): downloadable apps for one deployment
+
+Goal: the Linux and the Windows app can be downloaded from the console's download page and used with a double
+click, without the person typing the console address or a CA.
+
+### Where the deployment's values live, and why
+
+The repository is public, so no real host name is committed. The console address and the CA the app pins are two
+**public facts of one deployment**, not secrets, and they differ between deployments. They are therefore kept as
+GitHub **variables** (not secrets) of the repository (or of an environment) and baked into the artifacts by the
+release jobs:
+
+| Variable | Needed | Meaning |
+|---|---|---|
+| `NERONET_CONTROL_URL` | for the downloads job | `https://host[:port]` of the console, no path |
+| `NERONET_CONTROL_CA_PEM` | no | PEM text of the only CA trusted for it (certificates only; a private key is refused). Unset when the console's certificate chains to a public root |
+| `WINDOWS_CERT_SHA1`, `WINDOWS_TIMESTAMP_URL` | signing only | as before, variables of `windows-release`; the PFX and its password stay secrets |
+
+Why baked in the artifact and not fetched at first start: the app must know whom to trust before it talks to anyone;
+a configuration fetched from a console would be trusted on first use, which defeats pinning. A value baked at build
+time travels with the checksum-verified file.
+
+**Both builds are generic when the values are not set.** `build-neronet-app-package.sh` and `build-msi.ps1` produce
+exactly the previous package and MSI (the MSI still refuses to install without `CONTROLURL`). The downloads job,
+whose purpose is a configured download, stops with a message if `NERONET_CONTROL_URL` is missing.
+
+**Precedence is the same on both systems: what the person says beats what the previous install had, which beats
+what the build baked in.**
+
+- *Linux.* One code path, `scripts/dev/build-neronet-app-package.sh` (the release build and
+  `test-neronet-app-deb.sh` both run it; version from `git describe` made valid for dpkg, as for the gateway package;
+  amd64 and arm64; `SHA256SUMS`). A configured package adds `/etc/neronet-app/deployment.env`
+  (`NERONET_APP_CONTROL_URL`, and `NERONET_APP_CONTROL_CA=/etc/neronet-app/console-ca.pem` when there is a CA) and
+  `console-ca.pem`, all **conffiles**, so an administrator's edit survives an upgrade and purge removes them. The
+  unit reads `deployment.env` (optional, `EnvironmentFile=-`) **before** `appd.env`; systemd lets a later file
+  override an earlier one, so a line in `appd.env` wins. `appd.env` no longer carries an empty
+  `NERONET_APP_CONTROL_URL=` line (an empty value there would override the default; the app treats an empty value
+  as unset, so the generic package behaves as before). The CA is a separate file, not a line of text, because the
+  app takes a path (`-control-ca`). Pointing the app at another console means also setting
+  `NERONET_APP_CONTROL_CA=` (empty, system roots) in `appd.env`, or the deployment's CA stays pinned.
+- *Windows.* `build-msi.ps1 -ControlUrl -ConsoleCa` (or the two environment variables) pass the WiX preprocessor
+  defines `DefaultControlUrl` and `ConsoleCa`. The default is applied only when neither the command line nor the
+  registry of a previous install gave a console (`SetProperty` with the conditions `NOT CONTROLURL AND NOT
+  PREV_CONTROLURL`), so an upgrade never replaces the console the person chose. The CA is installed as
+  `console-ca.pem` beside the program and passed to `neronet-appd install` as `-control-ca`, but **only while the
+  console in use is the baked one**: a CA for one console must not silently pin another. A new optional property
+  `CONTROLCA` (a PEM path) pins a file of the person's own for an explicit console.
+
+The build refuses what is not a console address or a CA: `http://`, a path or spaces in the address, anything but
+`CERTIFICATE` blocks in the CA (a private key pasted by mistake never reaches a public download).
+
+### The downloads job
+
+`.github/workflows/downloads.yml`, `workflow_dispatch` only, every job guarded to `refs/heads/main`: `linux` (the two
+`.deb` through the shared script, `NERONET_ENGINE=docker`), `windows-unsigned` or, with the input `sign_windows`,
+`windows-signed` (environment `windows-release`, the existing signing and verification in `build-msi.ps1`; it fails,
+never falls back to unsigned, if the certificate is missing), and `collect`: every file is checked against its
+`SHA256SUMS`, one `SHA256SUMS` is written for all, and `scripts/ops/publish-downloads.sh` writes `manifest.json` in
+the console's format. One artifact, `neronet-downloads`. The manifest has one entry per platform, so the Linux entry
+is the amd64 package; the arm64 package is in the artifact and in `SHA256SUMS` but not in the manifest.
+
+The manifest gained an optional `signed` flag, written for Windows by `publish-downloads.sh` (`#signed`; unsigned by
+default), so the page cannot claim more than the build did. `build-windows-release.ps1` checks the file's real
+Authenticode status against the flag it will carry.
+
+### The download page
+
+Windows shows as available when the manifest has it; while `signed` is not `true` the line "Windows mostrerà «editore
+sconosciuto»: è normale finché l'app non è firmata" is under it. Linux shows the command
+`sudo apt install ./<file>` built from the published file name (only for a `.deb`). Copy follows the existing
+download strings (Italian and English, parity test); the new lines are plain text in the existing list row, so the
+page keeps its structure, headings and the 44 px targets; the axe test runs in both themes with Windows and Linux
+listed.
+
+### What was measured
+
+- windows-app run 46662529364 (head d3bd000), green: the deployment MSI is built with a default console and CA; installed
+  with no property, the service's command line carries the baked console; with an explicit CONTROLURL the service uses
+  that console and the baked CA is not pinned for it; with CONTROLCA the person's own CA file is pinned. The existing
+  e2e (sign-in, tunnel, names, kill switch, upgrade, uninstall) stayed green in the same run.
+- scripts/dev/test-neronet-app-deb.sh: exit 0, every step PASS (shared build path, generic and configured packages,
+  conffiles, explicit override, upgrade keeping a local edit, purge; arm64 built and inspected).
+- scripts/dev/test-go.sh: exit 0. gitleaks v8.30.1 over a fresh clone: no leaks (901 commits). shellcheck at error
+  severity over every tracked script: exit 0. check-links: 0 broken. actionlint 1.7.12 on downloads.yml, windows-app.yml
+  and ci.yml: exit 0. test-publish-downloads.sh: exit 0.
+- Frontend in node:22 with the CI steps: format:check, typecheck, eslint src/ui, build and budget exit 0; 104 test files,
+  981 tests passed (including the new download-page lines and an axe check).
+
+### What is not covered
+
+- The downloads workflow was not run: it is `main`-only and was not run on `main` by this change. It was read by
+  actionlint (1.7.12) and its collect step was run locally on made-up files, but the `linux`, `windows-*` jobs have
+  not run as a whole, and the signing path remains unrun (no certificate).
+- The configured `.deb` is tested with a throwaway CA and example.org, installed in a container without systemd: the
+  unit's `EnvironmentFile` order is applied by a shell loop that reads the unit's own lines, not by systemd itself.
+  Nothing connected to a console with the baked values.
+- arm64 packages are built and inspected (architecture field, ELF machine type), not installed or run.
+- A repair (`msiexec /f`) and an upgrade from an MSI that lacks the registry values are still not run; Windows
+  ARM and a real PC are not covered.
