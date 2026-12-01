@@ -136,4 +136,72 @@ the node itself reported.
 
 ## Proof
 
-Filled in at the end of the work, with the run ids and the numbers (see the section below).
+What was built: `pkg/transport/learned.go` (the learning, the budget, the expiry), `Mux.ConfirmAuthenticated` and the
+send path taking the two events, `meshnode.Options.NoEndpoints` and `DeclaresEndpoints`, `clientcore` starting a node with
+nothing to declare on every path (and still pinning a forced UDP order, and a node that can declare an address), and
+`neronet-appd -no-endpoints`. Tests were written before the code: the mux tests did not compile without the clock and the
+learned fields, the `clientcore` tests failed on the old code (checked with only the `Forced` field added), and the
+test for the order of candidates fails on the first version of it.
+
+Unit tests (Go, `-race`): a response WireGuard wrote binds the address to the peer whose MAC1 it carries; nothing else
+becomes a path (data, a cookie, an initiation, a response for a stranger, a response whose MAC1 fails); an address is
+learned from the sampler only for a peer with no working declared path, only for UDP, never for a profile device or a key
+that is not in the netmap; one address per peer and one peer per address; expiry at 15 s and 2 minutes with renewal,
+logged once; a declared path that works blocks learning and a learned address never appears among the declared ones; a
+flood of forged sources reaches WireGuard only within the budget, leaves no state and the budget refills; a removed peer
+takes its learned address with it. `clientcore`: no wait when the node has nothing to declare, UDP when a learned path
+answers, the relay at once when none does (with the reason `no_handshake`), a handshake whose path is not known yet is not
+taken for the relay, a forced UDP order keeps the wait, a node that can declare an address keeps the wait, the return from
+the relay to UDP when a learned path answers, and the core passes `Forced` to the tunnel.
+
+End to end, Linux app in containers (`scripts/dev/test-app-e2e.sh --wss`, the scenario "a node with no endpoint to
+declare, behind a NAT"): the app runs with `-no-endpoints`, so the console holds `[]` for it, and its UDP leaves through a
+NAT (nftables `snat` to another address of its interface, with only answers let back in). The three real peers declare
+their own addresses.
+
+| | Before (commit 4af829e: the option and the scenario, no learning) | After (final head) |
+|---|---|---|
+| Connect, UDP open | 14.2 s, on the relay (8 s of UDP wait, then the relay) | 1.0 s, on UDP (1.6 s the first time after the switch, while peers still held the old address) |
+| What the peers logged about the NAT address | 9 packets dropped, nothing learned | 3 lines: learned from an authenticated handshake; 1 line of drops |
+| 90 000 bytes echoed | 111 658 bytes to the relays, 0 as UDP | 99 984 bytes as UDP, 0 to the relays |
+| UDP flows through the NAT | none carried traffic | 3 translated |
+| Console `client_transport` | relay, reason `no_handshake` | udp, no reason |
+| UDP blocked, then lifted | stays on the relay (150 s waited) | back on UDP 11 s after the lift (the lab shortens the retry to 5 s) |
+| Connect with UDP blocked | (the memory skipped UDP in that run, so not comparable; a node that can declare waits 14.2 s) | 6.3 s on the relay, against 6.2 s for the relay alone: no UDP wait |
+
+Nothing leaked while the path changed: with the kill switch in lockdown and a probe of an ordinary user running
+throughout (2538 attempts, every kind), the watch on the uplink counted `leak4` 4 to 4, `dnsleak` 8 to 8, `leak6` 0 to 0,
+and not one probe succeeded. `--wss` ended with 136 PASS and exit 0; the plain run and `--exit` ended with exit 0.
+
+Android emulator (`android-e2e.yml`, API 34, the phone behind the emulator's NAT, declaring nothing because the system
+refuses the interface list): run 46599099727 on 05fc068 connected on UDP in 2.1 s from the command (the activity is started
+and polled once a second), the peer logged learning the phone's address, the console showed `udp`, and every check passed.
+The two earlier green runs of the first slice took 24 and 29 s and ended on the relay; those times also contained the
+wait for the peer's heartbeat to bring the phone into its netmap (a device that has just joined is unknown to its peers
+for up to one heartbeat), which the script now waits for before it times the connect (8 s in that run), so they are not
+a like-for-like "before". `android.yml` on the same head: run 46599103552, green on its second attempt (the first failed
+downloading a Robolectric artifact from Maven Central, HTTP 429).
+
+### Found on the way
+
+- A node that used to declare an address and now declares none keeps, at its peers, a declared path that "worked" a
+  moment ago, and for 30 s the peers will not learn another; the first connect after the switch is therefore on the relay
+  in the lab. A new phone never declared one.
+- The first version tried a learned address after the declared ones. A peer then answered the phone's handshake first at
+  the dead declared address and only 250 ms later at the learned one, and the phone waited 5 s for the retransmission.
+- The first handshake of a node that was pinned to UDP at start went over UDP alone and was repeated over every path
+  5 s later, which made the relay connect 6.1 s against 1.1 s. The tunnel now decides before it starts.
+- Whichever handshake completes first sets the method. A peer's own handshake over the relay can win the race against
+  the phone's UDP one; the node then starts on the relay and the existing return to UDP moves it within its first retry.
+
+### Not covered
+
+- A phone whose system does list its interfaces declares its private addresses, so the app keeps the pinned UDP wait for
+  such a node. A peer still learns its translated address from the handshake.
+- Nothing was run on a real phone, on a mobile network, or on more than one emulator image.
+- Two nodes that are both behind NATs reach each other through the relay only; no hole punching is attempted.
+- The 30 s window in which a declared path counts as working, the 2 minutes and 15 s lifetimes and the 200 packets a
+  second budget were chosen, not tuned.
+- Learning from the sampler waits for its tick (200 ms); data from a new address that WireGuard authenticates is dropped
+  by the mux on the way back until then.
+- (b), a reflexive address through the relay or the control plane, is not built.
