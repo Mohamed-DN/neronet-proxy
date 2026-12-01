@@ -107,6 +107,10 @@ type MeshTunnel struct {
 	exitLive  string // ExitAnswering or ExitNotAnswering once measured, "" before
 	onChanged func()
 
+	// declarable says whether this computer has an address a peer could dial; it is read before the node starts, to
+	// decide whether the first handshake may go over every path (meshnode.HasDeclarableAddress; tests replace it).
+	declarable func() bool
+
 	// mem remembers, per network, the method that worked (netmemory.go).
 	mem *netMemory
 
@@ -132,9 +136,10 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 		network = hostNetworkID
 	}
 	t := &MeshTunnel{
-		cfg:  cfg,
-		poll: 100 * time.Millisecond,
-		mem:  newNetMemory(cfg.StateDir, network),
+		cfg:        cfg,
+		declarable: meshnode.HasDeclarableAddress,
+		poll:       100 * time.Millisecond,
+		mem:        newNetMemory(cfg.StateDir, network),
 		start: func(ctx context.Context, o meshnode.Options) (nodeHandle, error) {
 			h, err := meshnode.Start(ctx, o)
 			if err != nil {
@@ -481,6 +486,13 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		}
 	}
 	t.setExitNode(req.ExitNodeID, false)
+	// A node that has nothing to declare starts on every path, so that its first handshake is raced over UDP and the
+	// relay and not sent over UDP alone and repeated five seconds later (ADR 0044). A forced UDP order keeps the pin.
+	startPin := pin
+	preOpen := req.Method == MethodWireGuard && !req.Forced && !req.Unverified && (t.cfg.NoEndpoints || !t.declarable())
+	if preOpen {
+		startPin = ""
+	}
 	var onNames meshnode.NamesSink
 	if t.cfg.OnNames != nil {
 		hostNames := t.cfg.OnNames
@@ -503,7 +515,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		ControlCA:           t.cfg.ControlCAPath,
 		IdentityPath:        filepath.Join(t.cfg.StateDir, "node-state"),
 		DataplaneMode:       mode,
-		Transport:           pin,
+		Transport:           startPin,
 		NoEndpoints:         t.cfg.NoEndpoints,
 		ClientReport:        t.ClientReport,
 		Keypair:             req.Key,
@@ -552,6 +564,11 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		if d, ok := h.(endpointDeclarer); ok && !d.DeclaresEndpoints() {
 			open = true
 		}
+	}
+	if preOpen && !open && canProve {
+		// The node turned out to have something to declare after all (or UDP is not on offer): it is where the method
+		// puts it, on UDP alone.
+		_ = pn.SetTransport(pin)
 	}
 	if open {
 		m, p, err := t.proveOpen(ctx, pn, upBegan)

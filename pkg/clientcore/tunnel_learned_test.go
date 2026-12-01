@@ -91,6 +91,55 @@ func TestAHandshakeWhosePathIsNotKnownYetIsNotTakenForTheRelay(t *testing.T) {
 	}
 }
 
+func TestANodeWithNothingToDeclareStartsOnEveryPathAndANodeWithSomethingStartsOnUDP(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		noEndpoint bool
+		nothing    bool
+		forced     bool
+		want       string
+	}{
+		{"told to declare none", true, false, false, ""},
+		{"no interface address to declare", false, true, false, ""},
+		{"an address to declare", false, false, false, transport.UDP},
+		{"told to declare none but UDP is forced", true, false, true, transport.UDP},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newPathFake()
+			tun, opts := pathTunnel(t, f, func(cfg *MeshConfig) { cfg.NoEndpoints = c.noEndpoint })
+			tun.declarable = func() bool { return !c.nothing }
+			f.set(func() { f.noDeclare = c.noEndpoint || c.nothing })
+			req := upReq(MethodWireGuard)
+			req.Forced = c.forced
+			if err := tun.Up(context.Background(), req); err != nil {
+				t.Fatal(err)
+			}
+			if opts.Transport != c.want {
+				t.Errorf("the node started pinned to %q, want %q", opts.Transport, c.want)
+			}
+			if !opts.NoEndpoints && c.noEndpoint {
+				t.Error("the node was not told to declare nothing")
+			}
+		})
+	}
+}
+
+func TestANodeThatStartedOnEveryPathIsPutBackOnUDPWhenItHasSomethingToDeclare(t *testing.T) {
+	f := newPathFake()
+	tun, _ := pathTunnel(t, f, nil)
+	tun.declarable = func() bool { return false } // the interfaces could not be listed at the start...
+	// ...and the node says it can declare after all (an address came up): it is not an open node.
+	if err := tun.Up(context.Background(), upReq(MethodWireGuard)); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	pin := f.pin
+	f.mu.Unlock()
+	if pin != transport.UDP || tun.Transport() != "udp" {
+		t.Errorf("pin %q transport %q, want UDP alone", pin, tun.Transport())
+	}
+}
+
 func TestForcedUDPKeepsTheWaitEvenWithNothingToDeclare(t *testing.T) {
 	f := newPathFake()
 	f.set(func() { f.udpOK = false })

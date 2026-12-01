@@ -125,6 +125,7 @@ func pathTunnel(t *testing.T, f *pathFake, mutate func(*MeshConfig)) (*MeshTunne
 	if err != nil {
 		t.Fatal(err)
 	}
+	tun.declarable = func() bool { return true } // not what this computer's interfaces say
 	var got meshnode.Options
 	tun.start = func(_ context.Context, o meshnode.Options) (nodeHandle, error) {
 		got = o

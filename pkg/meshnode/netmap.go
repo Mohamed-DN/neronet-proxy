@@ -704,6 +704,11 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	return discoverEndpoints(m.listenPort, m.stunServer)
 }
 
+// HasDeclarableAddress says whether an interface of this computer has an address a peer could dial (the list the node
+// would declare, before it exists). It is false where the system refuses the list, as on Android, and the caller can then
+// start the node on every path instead of on UDP alone (ADR 0044).
+func HasDeclarableAddress() bool { return len(discoverEndpoints(1, "")) > 0 }
+
 // canDeclare says whether this node has an address to declare: it was not told to declare none, it has a WireGuard
 // port, and either a STUN server may give it one or an interface has one. A node that cannot is dialled by nobody;
 // UDP can only work if it speaks first (ADR 0044). The list is read locally, without asking the STUN server.

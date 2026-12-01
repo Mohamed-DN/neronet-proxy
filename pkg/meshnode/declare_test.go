@@ -31,3 +31,9 @@ func TestOperatorSettingNoEndpointsReachesTheNode(t *testing.T) {
 		t.Fatal("NoEndpoints is read and never handed over")
 	}
 }
+
+func TestHasDeclarableAddressAgreesWithTheDiscoveryItStandsFor(t *testing.T) {
+	if got, want := HasDeclarableAddress(), len(discoverEndpoints(1, "")) > 0; got != want {
+		t.Fatalf("HasDeclarableAddress = %v, discovery found %v", got, want)
+	}
+}
