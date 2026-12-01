@@ -519,12 +519,25 @@ if [ "$ADDRS" != 198.51.100.80 ]; then
   dig +short +time=2 +tries=1 @100.100.100.100 inet-echo.test 2>&1 | sed 's/^/  dig @100.100.100.100: /'
   route -n get 100.100.100.100 2>&1 | sed 's/^/  route get: /'
   ( sudo timeout 6 tcpdump -n -c 6 -i en0 'host 100.100.100.100' 2>&1 | sed 's/^/  en0: /' ) &
+  dp1=$!
   ( sudo timeout 6 tcpdump -n -c 6 -i utun233 'port 53' 2>&1 | sed 's/^/  utun233: /' ) &
+  dp2=$!
   sleep 1
   resolve1 inet-echo.test >/dev/null
   dig +short +time=2 +tries=1 @100.100.100.100 inet-echo.test >/dev/null 2>&1
-  wait
-  cat "$WORK/exitdns.log" | sed 's/^/  fake dns log: /'
+  wait "$dp1" "$dp2"
+  python3 -c 'import socket
+q = bytes([0x12,0x34,1,0,0,1,0,0,0,0,0,0,9]) + b"inet-echo" + bytes([4]) + b"test" + bytes([0,0,1,0,1])
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.settimeout(2)
+try:
+    s.sendto(q, ("127.0.0.1", 5353))
+    r = s.recvfrom(512)[0]
+    print("answer of", len(r), "bytes, last four", list(r[-4:]))
+except Exception as e:
+    print("no answer:", e)' 2>&1 | sed 's/^/  fake DNS asked directly: /'
+  sed 's/^/  fake dns log: /' "$WORK/exitdns.log"
+  for f in exit-a.err fakedns.err; do echo "---- $f"; tail -25 "$WORK/$f" 2>/dev/null; done
 fi
 [ "$ADDRS" = 198.51.100.80 ] && pass "DNS through the exit: inet-echo.test resolves to 198.51.100.80, a name only the exit's resolver knows" || fail "inet-echo.test: '$ADDRS'"
 grep -qx 'inet-echo.test' "$WORK/exitdns.log" && pass "the exit's own upstream resolver saw the name" || fail "the exit resolver did not see inet-echo.test"

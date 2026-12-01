@@ -436,6 +436,18 @@ try {
     } finally { $t.Close() }
     return $r
   }
+  # Asks the fake resolver directly (127.0.0.1:5353) for inet-echo.test, to tell a broken resolver from a broken path.
+  function FakeDnsAsk {
+    $q = [byte[]](0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00) + [byte[]](9) + [System.Text.Encoding]::ASCII.GetBytes('inet-echo') + [byte[]](4) + [System.Text.Encoding]::ASCII.GetBytes('test') + [byte[]](0, 0, 1, 0, 1)
+    $u = New-Object System.Net.Sockets.UdpClient
+    try {
+      $u.Client.ReceiveTimeout = 2000
+      [void]$u.Send($q, $q.Length, '127.0.0.1', 5353)
+      $ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+      $r = $u.Receive([ref]$ep)
+      return "answer of $($r.Length) bytes, last four: $($r[-4..-1] -join '.')"
+    } catch { return "no answer: $($_.Exception.Message)" } finally { $u.Close() }
+  }
   # Runs an action while the card is captured, filtered to one address; returns the outbound packets counted (-1: no pktmon).
   function CardCount([string]$ip, [scriptblock]$action, [string]$pattern) {
     if (-not $havePkt) { & $action | Out-Null; return -1 }
@@ -501,7 +513,16 @@ try {
   # DNS through the exit, with the kill switch armed (the resolver is reached through the tunnel interface).
   $addrs = $null
   for ($i = 0; $i -lt 20 -and -not $addrs; $i++) { try { $addrs = [System.Net.Dns]::GetHostAddresses('inet-echo.test') | ForEach-Object { $_.IPAddressToString } } catch { Start-Sleep -Milliseconds 500 } }
-  if ($addrs -contains '198.51.100.80') { Pass "DNS through the exit: inet-echo.test resolves to 198.51.100.80, a name only the exit's resolver knows" } else { Fail "inet-echo.test: $addrs" }
+  if ($addrs -contains '198.51.100.80') { Pass "DNS through the exit: inet-echo.test resolves to 198.51.100.80, a name only the exit's resolver knows" } else {
+    Fail "inet-echo.test: $addrs"
+    Write-Host '-- diagnostics: DNS through the exit'
+    try { Resolve-DnsName -Name inet-echo.test -Server 100.100.100.100 -DnsOnly -Type A -ErrorAction Stop | ForEach-Object { Write-Host "  Resolve-DnsName @100.100.100.100: $($_.IPAddress)" } } catch { Write-Host "  Resolve-DnsName @100.100.100.100: $($_.Exception.Message)" }
+    try { Resolve-DnsName -Name inet-echo.test -DnsOnly -Type A -ErrorAction Stop | ForEach-Object { Write-Host "  Resolve-DnsName (system): $($_.IPAddress)" } } catch { Write-Host "  Resolve-DnsName (system): $($_.Exception.Message)" }
+    Write-Host "  fake DNS asked directly: $(FakeDnsAsk)"
+    Get-NetIPAddress -InterfaceAlias nero0 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  nero0 address: $($_.IPAddress) $($_.AddressState)" }
+    Get-NetRoute -DestinationPrefix '100.100.100.100/32' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  route to the resolver: $($_.InterfaceAlias) $($_.NextHop)" }
+    foreach ($f in 'exit-a.err', 'exit-a.out', 'fakedns.err') { TailLog (Join-Path $work $f) 25 }
+  }
   if ((Get-Content $dnsLog) -contains 'inet-echo.test') { Pass "the exit's own upstream resolver saw the name" } else { Fail 'the exit resolver did not see inet-echo.test' }
   $d1 = CardCount $resolver { try { [void][System.Net.Dns]::GetHostAddresses('example-lookup.test') } catch { } } $dnsPattern
   if ($havePkt) { if ($d1 -eq 0) { Pass "no DNS query reached the network's resolver on the card (0 with the exit on, $d0 with none)" } else { Fail "$d1 DNS packets left for the network's resolver" } }
