@@ -583,6 +583,18 @@ ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping gateway (exit on, pf off): /'
 card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 echo "  with the exit on and pf off the local network gets $CARD_COUNT packets on the card"
 # Diagnostics of the local network with the exit on (it is reached with no exit): which route takes it away?
+ifconfig en0 2>&1 | head -8 | sed 's/^/  ifconfig en0: /'
+netstat -s -p ip 2>&1 | grep -i -E "no route|dropped|discarded" | sed 's/^/  netstat -s before: /'
+sudo tcpdump -n -l -U -i pktap,all -k NP "host $GATEWAY" >"$WORK/lan-pktap.txt" 2>&1 &
+pk=$!
+sleep 2
+nc -z -w 2 -v "$GATEWAY" 8080 2>&1 | sed 's/^/  nc: /'
+ping -c1 -t2 "$GATEWAY" 2>&1 | sed 's/^/  ping (pktap): /'
+sleep 1
+sudo kill "$pk" 2>/dev/null
+wait "$pk" 2>/dev/null
+head -8 "$WORK/lan-pktap.txt" | sed 's/^/  pktap: /'
+netstat -s -p ip 2>&1 | grep -i -E "no route|dropped|discarded" | sed 's/^/  netstat -s after: /'
 sudo tcpdump -n -l -U -i utun233 "host $GATEWAY" >"$WORK/lan-utun.txt" 2>&1 &
 dp1=$!
 sleep 2
@@ -643,6 +655,8 @@ DNS_AFTER=$(dns_snapshot)
 [ -z "$(resolve1 inet-echo.test)" ] && pass "DNS is the network's own again: the exit resolver's name no longer resolves" || fail "inet-echo.test still resolves after clearing"
 card_count "$LEAK_IP" 9
 [ "$CARD_COUNT" -gt 0 ] && pass "(and the card counts again: $CARD_COUNT packets leave the normal way now that there is no exit)" || fail "the card counted nothing after clearing"
+card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+[ "$CARD_COUNT" -gt 0 ] && pass "(and the local network is reached again after clearing: $CARD_COUNT packets on the card)" || fail "the local network shows nothing on the card after clearing either"
 peer_echo "$PEER_ADDR:$ECHO_PORT" after-exit && pass "the mesh peer is reachable after clearing" || fail "the peer is not reachable after clearing"
 kill "$(pgrep -f 'exit-b.key' | head -1)" 2>/dev/null || true
 
