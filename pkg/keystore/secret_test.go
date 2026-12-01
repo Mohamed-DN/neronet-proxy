@@ -169,6 +169,7 @@ func TestSecretFromSystemdCredential(t *testing.T) {
 		t.Fatal("a secret file was written next to a credential")
 	}
 	// A credential that is too short is an error, not a silent fallback to a file.
+	_ = os.Remove(filepath.Join(cred, secretFileName))
 	if err := os.WriteFile(filepath.Join(cred, secretFileName), []byte("short"), 0o400); err != nil {
 		t.Fatal(err)
 	}
