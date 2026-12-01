@@ -67,6 +67,8 @@
     "ourApp": "NeroNet per {{platform}}, versione {{version}}, {{size}}",
     "download": "Scarica per {{platform}}",
     "checksum": "Codice di controllo (SHA-256): {{sha}}",
+    "windowsUnsigned": "Windows mostrerà «editore sconosciuto»: è normale finché l'app non è firmata.",
+    "linuxInstall": "Su Debian o Ubuntu si installa con questo comando:",
     "notPublished": "NeroNet per {{platform}} non è ancora pubblicata. Per ora usa l'app WireGuard.",
     "ios": "Su iPhone e iPad installa l'app ufficiale WireGuard, poi aggiungi il dispositivo da qui.",
     "wireguard": "L'app ufficiale WireGuard funziona su ogni tipo di dispositivo.",

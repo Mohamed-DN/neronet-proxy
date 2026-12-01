@@ -63,6 +63,17 @@ export default function DownloadApps() {
                       <p className="break-all text-caption text-subtle">
                         {t('downloads.checksum', { sha: app.sha256 })}
                       </p>
+                      {platform === 'windows' && app.signed !== true && (
+                        <p className="text-caption text-muted">{t('downloads.windowsUnsigned')}</p>
+                      )}
+                      {platform === 'linux' && app.file.endsWith('.deb') && (
+                        <>
+                          <p className="text-caption text-muted">{t('downloads.linuxInstall')}</p>
+                          <p className="text-caption text-content">
+                            <code className="break-all">sudo apt install ./{app.file}</code>
+                          </p>
+                        </>
+                      )}
                     </>
                   ) : (
                     <p className="text-caption text-muted">{t('downloads.notPublished', { platform: platformName })}</p>

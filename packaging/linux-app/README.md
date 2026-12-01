@@ -2,7 +2,9 @@
 
 The NeroNet app for Linux: `neronet-appd`, the service, and `neronet-appctl`, its command line.
 
-Install, then edit `/etc/neronet-app/appd.env` (the console address and the user the app belongs to), then:
+Install, then edit `/etc/neronet-app/appd.env` (the user the app belongs to, and the console address unless the
+package came with it: a package built for one deployment carries `/etc/neronet-app/deployment.env`, and
+`console-ca.pem` when that console is pinned to a CA; a line in `appd.env` overrides `deployment.env`), then:
 
     sudo systemctl enable --now neronet-app
     neronet-appctl signin          # shows a code; approve it on the console

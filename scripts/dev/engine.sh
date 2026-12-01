@@ -49,3 +49,20 @@ case "$(uname -s)" in
     HOST_PATH() { (cd "$1" && pwd); }
     ;;
 esac
+
+# wait_quiet: wait (up to 30 minutes) while another test container is running, so that two container
+# jobs never run at once on a shared machine. The long-lived web container and the gateway systemd test
+# are not counted. Used by the scripts that build or test inside containers.
+quiet() {
+  $ENGINE ps --format '{{.Names}} {{.Image}}' | grep -v darknero-web | grep -v 'neronet-gateway-systemd-test' \
+    | grep -c -E 'node:22|golang|postgres|valkey|xray|debian' || true
+}
+wait_quiet() {
+  waited=0
+  while [ "$(quiet)" -gt 0 ]; do
+    [ "$waited" -lt 1800 ] || die "another test container kept running for 30 minutes"
+    [ "$waited" -ne 0 ] || echo "waiting: another test container is running"
+    sleep 30
+    waited=$((waited + 30))
+  done
+}

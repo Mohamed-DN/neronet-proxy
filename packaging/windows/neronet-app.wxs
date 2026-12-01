@@ -22,13 +22,25 @@
       the tunnel back if it was up
 
   Properties (msiexec /i NeroNet.msi CONTROLURL=https://console.example.com /qn)
-    CONTROLURL   required on the first install: the console the app signs in to. Kept in the registry and
-                 reused by an upgrade that does not give it.
+    CONTROLURL   the console the app signs in to. Required on the first install unless the MSI was built for
+                 one deployment (below). Kept in the registry and reused by an upgrade that does not give it.
+                 Order: the command line, then the previous install, then the deployment default, then nothing
+                 (the install stops with a message).
+    CONTROLCA    optional: the path of a PEM file of the only CA trusted for that console (default: the system
+                 roots, or the deployment's CA when CONTROLURL is the deployment's own).
     DEVICENAME   optional: the name shown to the person who approves the sign-in.
     OWNERSID     optional: the SID of the user the installation belongs to (who may use neronet-appctl).
                  Default: the user that runs the installer (the UserSID property); an upgrade keeps the
                  owner it had.
     KEEPSTATE    on uninstall, 1 keeps the state directory (the next install picks the sign-in up again).
+
+  A build for one deployment (scripts/windows/build-msi.ps1 -ControlUrl/-ConsoleCa; the values come from CI
+  variables and never from git). Two optional preprocessor defines:
+    DefaultControlUrl  the console address used when the person gives none (a double click needs no property)
+    ConsoleCa          a PEM file of that console's CA, installed as console-ca.pem next to the program and
+                       passed to the service as -control-ca, but only while CONTROLURL is the deployment's own
+                       address: another console is not pinned to this CA.
+  Without them the MSI is the generic one.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="NeroNet" Manufacturer="NeroNet" Version="$(Version)"
@@ -44,6 +56,7 @@
     <Property Id="CONTROLURL" Secure="yes" />
     <Property Id="DEVICENAME" Secure="yes" />
     <Property Id="OWNERSID" Secure="yes" />
+    <Property Id="CONTROLCA" Secure="yes" />
     <Property Id="KEEPSTATE" Secure="yes" />
 
     <!-- What a previous install of this product recorded, read before the old version is removed. -->
@@ -58,10 +71,19 @@
     </Property>
     <!-- Command line first, then the previous install, then the user running this installer. -->
     <SetProperty Id="CONTROLURL" Value="[PREV_CONTROLURL]" After="AppSearch" Sequence="both" Condition="NOT CONTROLURL AND PREV_CONTROLURL" />
+    <?ifdef DefaultControlUrl?>
+    <!-- Neither the command line nor a previous install gave one: the deployment's own (the two conditions never both hold). -->
+    <SetProperty Id="CONTROLURL" Action="SetControlUrlDefault" Value="$(DefaultControlUrl)" After="AppSearch" Sequence="both" Condition="NOT CONTROLURL AND NOT PREV_CONTROLURL" />
+    <?endif?>
     <SetProperty Id="DEVICENAME" Value="[PREV_DEVICENAME]" After="AppSearch" Sequence="both" Condition="NOT DEVICENAME AND PREV_DEVICENAME" />
     <SetProperty Id="OWNERSID" Value="[PREV_OWNERSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID AND PREV_OWNERSID" />
     <SetProperty Id="OWNERFALLBACK" Value="[UserSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID AND NOT PREV_OWNERSID AND UserSID" />
     <SetProperty Id="NAMEARG" Value="-name &quot;[DEVICENAME]&quot;" After="AppSearch" Sequence="both" Condition="DEVICENAME" />
+    <!-- The CA the service pins: the person's own file, else the deployment's, and that only for its own console. -->
+    <SetProperty Id="CAARG" Action="SetCaArgOwn" Value="-control-ca &quot;[CONTROLCA]&quot;" After="AppSearch" Sequence="both" Condition="CONTROLCA" />
+    <?ifdef ConsoleCa?>
+    <SetProperty Id="CAARG" Action="SetCaArgDeployment" Value="-control-ca &quot;[INSTALLFOLDER]console-ca.pem&quot;" After="CostFinalize" Sequence="execute" Condition="NOT CONTROLCA AND CONTROLURL=&quot;$(DefaultControlUrl)&quot;" />
+    <?endif?>
 
     <Launch Condition="Installed OR CONTROLURL" Message="NeroNet needs the address of its console: msiexec /i NeroNet.msi CONTROLURL=https://console.example.com" />
     <Launch Condition="Installed OR OWNERSID OR OWNERFALLBACK" Message="NeroNet could not tell which user the installation is for: pass OWNERSID=&lt;the user's SID&gt;" />
@@ -81,6 +103,11 @@
       <Component Id="WintunDll" Directory="INSTALLFOLDER" Guid="*">
         <File Id="wintun" Source="$(Bin)\wintun.dll" KeyPath="yes" />
       </Component>
+      <?ifdef ConsoleCa?>
+      <Component Id="ConsoleCaPem" Directory="INSTALLFOLDER" Guid="*">
+        <File Id="consoleca" Name="console-ca.pem" Source="$(ConsoleCa)" KeyPath="yes" />
+      </Component>
+      <?endif?>
       <!-- What an upgrade needs to register the service as before. -->
       <Component Id="Settings" Directory="INSTALLFOLDER" Guid="*">
         <RegistryValue Root="HKLM" Key="SOFTWARE\NeroNet" Name="ControlUrl" Type="string" Value="[CONTROLURL]" KeyPath="yes" />
@@ -95,7 +122,7 @@
     <!-- The program's own commands, run as SYSTEM after the files are in place (install) or before they go
          (uninstall). Deferred, not impersonated, and a failure fails the installation. -->
     <CustomAction Id="InstallService" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
-                  ExeCommand="install -control-url &quot;[CONTROLURL]&quot; -owner-sid [OWNERSID][OWNERFALLBACK] [NAMEARG]" />
+                  ExeCommand="install -control-url &quot;[CONTROLURL]&quot; -owner-sid [OWNERSID][OWNERFALLBACK] [NAMEARG] [CAARG]" />
     <CustomAction Id="StartService" FileRef="appd" Execute="deferred" Impersonate="no" Return="check"
                   ExeCommand="start" />
     <!-- If the installation fails after the service was made, take it back (the filters stay: an older version

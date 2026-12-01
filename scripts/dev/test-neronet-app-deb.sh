@@ -1,11 +1,14 @@
 #!/bin/sh
 # Usage: test-neronet-app-deb.sh
 #
-# Builds the neronet-app .deb (the service neronet-appd and neronet-appctl) and tests it in clean Debian
-# containers: install, upgrade, remove and purge. Every step prints PASS or FAIL; the exit status is 0 only if
+# Builds the neronet-app .deb (the service neronet-appd and neronet-appctl) with the release build script
+# (scripts/dev/build-neronet-app-package.sh, fake versions here) and tests it in clean Debian
+# containers: install, upgrade, remove and purge, and the package built for one deployment (the console address
+# and its CA as conffiles, overridden by appd.env). Every step prints PASS or FAIL; the exit status is 0 only if
 # every step passed. One container at a time: it waits while another test container is running.
 #
-#   build     the two binaries are built static in golang, the package in debian:13-slim with dpkg-deb
+#   build     the release build script: binaries static in golang, the package in debian:13-slim with dpkg-deb;
+#             bad deployment values are refused; the deployment package is built for amd64 and arm64
 #   install   only the package's own files appear; nothing of another package changes; resolv.conf is as it was
 #   upgrade   a changed configuration file and the stored keys survive; the version changes
 #   remove    the files go, the configuration and the keys stay, and a kill switch / resolver entry the service
@@ -21,20 +24,6 @@ OUT=$REPO_ROOT/dist/app-deb
 rm -rf "$OUT"
 mkdir -p "$OUT/stage" "$OUT/pkg"
 
-quiet() {
-  $ENGINE ps --format '{{.Names}} {{.Image}}' | grep -v darknero-web | grep -v 'neronet-gateway-systemd-test' \
-    | grep -c -E 'node:22|golang|postgres|valkey|xray|debian' || true
-}
-wait_quiet() {
-  waited=0
-  while [ "$(quiet)" -gt 0 ]; do
-    [ "$waited" -lt 1800 ] || die "another test container kept running for 30 minutes"
-    [ "$waited" -ne 0 ] || echo "waiting: another test container is running"
-    sleep 30
-    waited=$((waited + 30))
-  done
-}
-
 FAILED=0
 pass() { echo "PASS: $*"; }
 fail() {
@@ -43,104 +32,57 @@ fail() {
 }
 
 echo "== build"
-wait_quiet
-$ENGINE run --rm -v "$(HOST_PATH "$REPO_ROOT")":/src -v "$(HOST_PATH "$OUT")":/out -v neronet-gomod:/go/pkg/mod -v neronet-gocache:/root/.cache/go-build \
-  -w /src "$GOIMG" sh -c 'CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags awg -ldflags="-s -w" -o /out/stage/neronet-appd ./cmd/neronet-appd \
-    && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /out/stage/neronet-appctl ./cmd/neronet-appctl' \
-  || die "building the binaries failed"
-[ -s "$OUT/stage/neronet-appd" ] && [ -s "$OUT/stage/neronet-appctl" ] && pass "both binaries built (static)" || die "no binaries"
+# The package is made by the release build script, the one code path of the .deb: here with fake versions,
+# one architecture, and no deployment values.
+env -u NERONET_CONTROL_URL -u NERONET_CONTROL_CA_PEM -u NERONET_CONTROL_CA_FILE \
+  sh "$REPO_ROOT/scripts/dev/build-neronet-app-package.sh" --out "$OUT" --arches amd64 --versions "0.0.1 0.0.2" \
+  || die "building the package failed"
+[ -s "$OUT/stage/amd64/neronet-appd" ] && [ -s "$OUT/stage/amd64/neronet-appctl" ] && pass "both binaries built (static)" || die "no binaries"
+[ -s "$OUT/pkg/neronet-app_0.0.1_amd64.deb" ] && [ -s "$OUT/pkg/neronet-app_0.0.2_amd64.deb" ] && pass "two package versions built" || die "no packages"
 
-# The package tree is made inside Debian: dpkg-deb, not the host, decides owners and modes.
-cat > "$OUT/make-deb.sh" <<'XX'
-#!/bin/sh
-set -eu
-V=$1
-ROOT=/src
-P=/tmp/pkg/neronet-app_${V}_amd64
-rm -rf "$P"
-mkdir -p "$P/DEBIAN" "$P/usr/sbin" "$P/usr/bin" "$P/usr/lib/systemd/system" "$P/etc/neronet-app" "$P/usr/share/doc/neronet-app"
-install -m 0755 /out/stage/neronet-appd "$P/usr/sbin/neronet-appd"
-install -m 0755 /out/stage/neronet-appctl "$P/usr/bin/neronet-appctl"
-install -m 0644 "$ROOT/packaging/linux-app/neronet-app.service" "$P/usr/lib/systemd/system/neronet-app.service"
-install -m 0644 "$ROOT/packaging/linux-app/appd.env" "$P/etc/neronet-app/appd.env"
-install -m 0644 "$ROOT/packaging/linux-app/README.md" "$P/usr/share/doc/neronet-app/README.md"
-cat > "$P/usr/share/doc/neronet-app/copyright" <<'EOF'
-Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: neronet-app
+# The deployment values are checked before anything is built: a bad one stops the build, a private key is refused.
+BUILD_SH=$REPO_ROOT/scripts/dev/build-neronet-app-package.sh
+if NERONET_CONTROL_URL='http://console.example.org' sh "$BUILD_SH" --out "$OUT/bad" > /dev/null 2>&1; then fail "an http:// console address was accepted"; else pass "an address that is not https://host is refused"; fi
+if NERONET_CONTROL_URL='https://console.example.org/path' sh "$BUILD_SH" --out "$OUT/bad" > /dev/null 2>&1; then fail "an address with a path was accepted"; else pass "an address with a path is refused"; fi
+printf -- '-----BEGIN PRIVATE KEY-----\nQUJD\n-----END PRIVATE KEY-----\n' > "$OUT/not-a-ca.pem"
+if NERONET_CONTROL_URL='https://console.example.org' NERONET_CONTROL_CA_FILE="$OUT/not-a-ca.pem" sh "$BUILD_SH" --out "$OUT/bad" > /dev/null 2>&1; then fail "a private key was accepted as the CA"; else pass "a private key is refused as the CA"; fi
+if NERONET_CONTROL_CA_PEM='x' sh "$BUILD_SH" --out "$OUT/bad" > /dev/null 2>&1; then fail "a CA without an address was accepted"; else pass "a CA without an address is refused"; fi
 
-Files: *
-Copyright: not named in the repository; see the LICENSE file (AGPL-3.0)
-License: AGPL-3
- On Debian systems, the complete text of the GNU Affero General Public
- License version 3 can be found in /usr/share/common-licenses/AGPL-3.
-EOF
-printf 'neronet-app (%s) unstable; urgency=medium\n\n  * The NeroNet app service and command line.\n\n -- NeroNet <noreply@example.invalid>  %s\n' "$V" "$(date -R -u)" | gzip -9n > "$P/usr/share/doc/neronet-app/changelog.gz"
-echo /etc/neronet-app/appd.env > "$P/DEBIAN/conffiles"
-cat > "$P/DEBIAN/postinst" <<'EOF'
-#!/bin/sh
-set -e
-# Only reload unit files; the service is never started or enabled by the package.
-if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
-	systemctl daemon-reload || true
-fi
-exit 0
-EOF
-cat > "$P/DEBIAN/prerm" <<'EOF'
-#!/bin/sh
-set -e
-case "$1" in
-remove | purge | deconfigure)
-	if [ -d /run/systemd/system ]; then
-		systemctl stop neronet-app.service || true
-	fi
-	# What the service may have left in the system: a lockdown must not outlive the service that could lift
-	# it, and the resolver entry points at an address that goes away with the tunnel.
-	if command -v nft > /dev/null 2>&1; then nft delete table inet neronet-app > /dev/null 2>&1 || true; fi
-	if command -v resolvconf > /dev/null 2>&1; then resolvconf -d lo.neronet > /dev/null 2>&1 || true; fi
-	;;
-esac
-exit 0
-EOF
-cat > "$P/DEBIAN/postrm" <<'EOF'
-#!/bin/sh
-set -e
-case "$1" in
-purge)
-	rm -rf /var/lib/neronet-app
-	rmdir /etc/neronet-app 2> /dev/null || true
-	;;
-esac
-if [ -d /run/systemd/system ]; then
-	systemctl daemon-reload || true
-fi
-exit 0
-EOF
-chmod 0755 "$P/DEBIAN/postinst" "$P/DEBIAN/prerm" "$P/DEBIAN/postrm"
-size=$(du -sk --exclude=DEBIAN "$P" | cut -f1)
-cat > "$P/DEBIAN/control" <<EOF
-Package: neronet-app
-Version: $V
-Architecture: amd64
-Maintainer: NeroNet <noreply@example.invalid>
-Section: net
-Priority: optional
-Installed-Size: $size
-Depends: iproute2, nftables
-Recommends: systemd-resolved | openresolv | resolvconf
-Description: NeroNet app: the whole-computer tunnel service and its command line
- neronet-appd signs in to a NeroNet console by code, joins the mesh as this
- computer, and carries the whole computer through a kernel tunnel interface,
- with mesh names, a kill switch and a local control socket. neronet-appctl
- drives it. The package never starts the service and replaces no file of
- another package.
-EOF
-find "$P" -type d -exec chmod 0755 {} +
-dpkg-deb --root-owner-group --build "$P" "/out/pkg/neronet-app_${V}_amd64.deb" > /dev/null
+# A throwaway CA (the standard library makes it) and the deployment build: both architectures, two versions.
+cat > "$OUT/genca.go" <<'XX'
+package main
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"os"
+	"time"
+)
+
+func main() {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	t := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test console CA"},
+		NotBefore: time.Now(), NotAfter: time.Now().Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign}
+	der, _ := x509.CreateCertificate(rand.Reader, t, t, &k.PublicKey, k)
+	_ = pem.Encode(os.Stdout, &pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
 XX
 wait_quiet
-$ENGINE run --rm -v "$(HOST_PATH "$REPO_ROOT")":/src:ro -v "$(HOST_PATH "$OUT")":/out "$DEBIMG" sh -c 'sh /out/make-deb.sh 0.0.1 && sh /out/make-deb.sh 0.0.2' \
-  || die "building the packages failed"
-[ -s "$OUT/pkg/neronet-app_0.0.1_amd64.deb" ] && [ -s "$OUT/pkg/neronet-app_0.0.2_amd64.deb" ] && pass "two package versions built" || die "no packages"
+$ENGINE run --rm -v "$(HOST_PATH "$OUT")":/out -w /out "$GOIMG" sh -c 'go run genca.go > ca.pem' || die "making the test CA failed"
+grep -q 'BEGIN CERTIFICATE' "$OUT/ca.pem" || die "no test CA"
+NERONET_CONTROL_URL='https://console.example.org' NERONET_CONTROL_CA_FILE="$OUT/ca.pem" \
+  sh "$BUILD_SH" --out "$OUT/cfg" --arches "amd64 arm64" --versions "0.0.3 0.0.4" \
+  || die "building the deployment package failed"
+[ -s "$OUT/cfg/pkg/neronet-app_0.0.3_amd64.deb" ] && [ -s "$OUT/cfg/pkg/neronet-app_0.0.4_arm64.deb" ] && pass "the deployment package is built for amd64 and arm64, in two versions" || die "no deployment packages"
+# ELF header: e_machine at offset 18 is 0xb7 for aarch64 and 0x3e for x86-64.
+[ "$(od -An -tx1 -j18 -N1 "$OUT/cfg/stage/arm64/neronet-appd" | tr -d ' ')" = b7 ] && [ "$(od -An -tx1 -j18 -N1 "$OUT/cfg/stage/amd64/neronet-appd" | tr -d ' ')" = 3e ] \
+  && pass "the arm64 binary is aarch64 and the amd64 one is x86-64" || fail "wrong machine type in the binaries"
 
 # The test itself, in a clean Debian that is thrown away.
 cat > "$OUT/inside.sh" <<'XX'
@@ -196,6 +138,49 @@ dpkg -l neronet-app 2>&1 | grep -q '^ii' && no "still installed" || ok "dpkg no 
 snap > /tmp/end.txt
 left=$(diff /tmp/before.txt /tmp/end.txt | grep -v -E 'ldconfig|ld.so' | grep . || true)
 [ -z "$left" ] && ok "the machine is as it was before the package" || no "left behind: $(echo "$left" | head -5)"
+
+# What the unit does with its EnvironmentFile lines, in its order and with later files overriding earlier ones,
+# done by hand: the container has no systemd, so this is the unit's documented rule, not systemd itself.
+unit_env() {
+  for f in $(sed -n 's/^EnvironmentFile=-\{0,1\}//p' /usr/lib/systemd/system/neronet-app.service); do
+    if [ -f "$f" ]; then set -a; . "$f"; set +a; fi
+  done
+}
+flag_default() { (unit_env; /usr/sbin/neronet-appd -h 2>&1 | grep -A2 -- "^  -$1 " | grep -o 'default "[^"]*"' || true); }
+
+echo "== generic package carries no deployment values"
+dpkg -i /pkg/neronet-app_0.0.1_amd64.deb > /tmp/inst.log 2>&1 && ok "the generic package installs" || { no "install: $(tail -5 /tmp/inst.log)"; exit 1; }
+[ ! -e /etc/neronet-app/deployment.env ] && [ ! -e /etc/neronet-app/console-ca.pem ] && ok "no deployment.env and no CA file in the generic package" || no "deployment files in the generic package"
+[ -z "$(flag_default control-url)" ] && [ -z "$(flag_default control-ca)" ] && ok "the generic package defaults to no console and no CA (today's behaviour)" || no "generic defaults: $(flag_default control-url) $(flag_default control-ca)"
+dpkg -P neronet-app > /dev/null 2>&1
+
+echo "== deployment package (address and CA baked in as conffiles)"
+cd /t/cfg/pkg && sha256sum -c SHA256SUMS > /tmp/sums.log 2>&1 && ok "SHA256SUMS checks all four packages" || no "checksums: $(cat /tmp/sums.log)"
+cd /
+[ "$(dpkg-deb -f /t/cfg/pkg/neronet-app_0.0.3_arm64.deb Architecture)" = arm64 ] && ok "the arm64 package says arm64" || no "arm64 architecture field"
+dpkg -i /t/cfg/pkg/neronet-app_0.0.3_amd64.deb > /tmp/inst.log 2>&1 && ok "the deployment package installs" || { no "install: $(tail -5 /tmp/inst.log)"; exit 1; }
+conf=$(dpkg-query -W -f='${Conffiles}
+' neronet-app)
+for c in /etc/neronet-app/appd.env /etc/neronet-app/deployment.env /etc/neronet-app/console-ca.pem; do
+  echo "$conf" | grep -q "^ $c " && ok "$c is a conffile" || no "$c is not a conffile"
+done
+cmp -s /etc/neronet-app/console-ca.pem /t/ca.pem && ok "console-ca.pem is the CA the build was given" || no "CA file differs"
+[ "$(flag_default control-url)" = 'default "https://console.example.org"' ] && ok "with no setting of its own the service gets the deployment's console address" || no "control-url default: $(flag_default control-url)"
+[ "$(flag_default control-ca)" = 'default "/etc/neronet-app/console-ca.pem"' ] && ok "and pins the deployment's CA" || no "control-ca default: $(flag_default control-ca)"
+cp /etc/neronet-app/appd.env /tmp/appd.env.orig
+{ echo 'NERONET_APP_CONTROL_URL=https://other.example.org'; echo 'NERONET_APP_CONTROL_CA='; } >> /etc/neronet-app/appd.env
+[ "$(flag_default control-url)" = 'default "https://other.example.org"' ] && ok "an address in appd.env overrides the baked one" || no "override: $(flag_default control-url)"
+[ -z "$(flag_default control-ca)" ] && ok "an empty CA there removes the pin (system roots)" || no "CA override: $(flag_default control-ca)"
+cp /tmp/appd.env.orig /etc/neronet-app/appd.env
+echo "# local change" >> /etc/neronet-app/deployment.env
+dpkg -i /t/cfg/pkg/neronet-app_0.0.4_amd64.deb > /tmp/up.log 2>&1 && ok "the deployment package upgrades" || no "upgrade: $(tail -5 /tmp/up.log)"
+grep -q '# local change' /etc/neronet-app/deployment.env && grep -q 'console.example.org' /etc/neronet-app/deployment.env && ok "a locally changed deployment.env survives the upgrade" || no "deployment.env was overwritten"
+dpkg -P neronet-app > /tmp/purge.log 2>&1 && ok "purge of the deployment package" || no "purge: $(tail -5 /tmp/purge.log)"
+[ ! -e /etc/neronet-app ] && [ ! -e /var/lib/neronet-app ] && ok "purge removes deployment.env and the CA too" || no "purge left: $(ls -d /etc/neronet-app 2> /dev/null)"
+snap > /tmp/end2.txt
+left=$(diff /tmp/before.txt /tmp/end2.txt | grep -v -E 'ldconfig|ld.so' | grep . || true)
+[ -z "$left" ] && ok "the machine is as it was before the deployment package" || no "left behind: $(echo "$left" | head -5)"
+echo "done"
 XX
 wait_quiet
 $ENGINE run --rm --cap-add NET_ADMIN -v "$(HOST_PATH "$OUT/pkg")":/pkg:ro -v "$(HOST_PATH "$OUT")":/t:ro "$DEBIMG" sh /t/inside.sh > "$OUT/inside.out" 2>&1 || true
@@ -203,7 +188,7 @@ cat "$OUT/inside.out"
 grep -c '^FAIL' "$OUT/inside.out" > "$OUT/inside.fails" || true
 inside_fails=$(cat "$OUT/inside.fails")
 FAILED=$((FAILED + inside_fails))
-grep -q '^PASS: dpkg -P purges' "$OUT/inside.out" || fail "the test did not run to the end"
+grep -q '^done$' "$OUT/inside.out" || fail "the test did not run to the end"
 
 echo
 if [ "$FAILED" -ne 0 ]; then

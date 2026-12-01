@@ -67,6 +67,8 @@
     "ourApp": "NeroNet for {{platform}}, version {{version}}, {{size}}",
     "download": "Download for {{platform}}",
     "checksum": "Check code (SHA-256): {{sha}}",
+    "windowsUnsigned": "Windows will show \"unknown publisher\". This is normal until the app is signed.",
+    "linuxInstall": "Install on Debian or Ubuntu with this command:",
     "notPublished": "NeroNet for {{platform}} is not published yet. Use the WireGuard app for now.",
     "ios": "On iPhone and iPad, install the official WireGuard app, then add the device from here.",
     "wireguard": "The official WireGuard app works on every kind of device.",

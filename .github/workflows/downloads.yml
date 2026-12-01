@@ -1,0 +1,183 @@
+name: downloads
+
+# The apps for the console's download page (ADR 0040, release packages addendum): the Linux .deb (amd64 and
+# arm64) and the Windows MSI, built for ONE deployment and ready to publish. Only by hand and only from main.
+#
+# Which console the apps talk to is a public fact of the deployment and stays out of git. It comes from GitHub
+# variables (Settings, Secrets and variables, Actions, Variables), not secrets:
+#   NERONET_CONTROL_URL     required. https://host[:port] of the console. The job stops with a message without it.
+#   NERONET_CONTROL_CA_PEM  optional. The PEM text of the only CA trusted for that console (certificates only; a
+#                           private key is refused). Leave it unset when the console's certificate is public.
+# The Windows signing path is the one of windows-app.yml: with the input sign_windows the MSI is signed by the
+# windows-release environment (secrets WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD; variables WINDOWS_CERT_SHA1 and
+# optionally WINDOWS_TIMESTAMP_URL) after its approval, and it fails, never falling back, if the certificate is not
+# there. Without it the MSI is built unsigned and the manifest says so.
+#
+# The result is one artifact, neronet-downloads: the files, SHA256SUMS, and manifest.json in the format of the
+# console's download page (scripts/ops/publish-downloads.sh wrote it). Copy the folder to the downloads directory,
+# or run publish-downloads.sh there with the files, to publish.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: Sign the MSI (needs the windows-release environment and its certificate)
+        type: boolean
+        default: false
+
+concurrency:
+  group: downloads
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Wintun 0.14.1, as in windows-app.yml: the zip is checked against this digest before it is extracted.
+  WINTUN_URL: https://www.wintun.net/builds/wintun-0.14.1.zip
+  WINTUN_SHA256: 07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+
+jobs:
+  linux:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # git describe gives the package version, so the tags are needed.
+          fetch-depth: 0
+      - name: Build the .deb for amd64 and arm64 for this deployment
+        env:
+          NERONET_ENGINE: docker
+          NERONET_CONTROL_URL: ${{ vars.NERONET_CONTROL_URL }}
+          NERONET_CONTROL_CA_PEM: ${{ vars.NERONET_CONTROL_CA_PEM }}
+        run: |
+          set -eu
+          if [ -z "$NERONET_CONTROL_URL" ]; then
+            echo "::error::the repository variable NERONET_CONTROL_URL is not set"
+            exit 1
+          fi
+          sh scripts/dev/build-neronet-app-package.sh --out "$RUNNER_TEMP/linux"
+          (cd "$RUNNER_TEMP/linux/pkg" && sha256sum -c SHA256SUMS)
+          mkdir -p out && cp "$RUNNER_TEMP"/linux/pkg/*.deb "$RUNNER_TEMP"/linux/pkg/SHA256SUMS out/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: downloads-linux
+          path: out/
+          if-no-files-found: error
+
+  windows-unsigned:
+    if: github.ref == 'refs/heads/main' && !inputs.sign_windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build the MSI for this deployment (unsigned)
+        env:
+          NERONET_CONTROL_URL: ${{ vars.NERONET_CONTROL_URL }}
+          NERONET_CONTROL_CA_PEM: ${{ vars.NERONET_CONTROL_CA_PEM }}
+        run: |
+          ./scripts/ci/build-windows-release.ps1 -Out out
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: downloads-windows
+          path: out/
+          if-no-files-found: error
+
+  windows-signed:
+    if: github.ref == 'refs/heads/main' && inputs.sign_windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: windows-release
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build the MSI for this deployment, sign it and verify the signature
+        env:
+          NERONET_CONTROL_URL: ${{ vars.NERONET_CONTROL_URL }}
+          NERONET_CONTROL_CA_PEM: ${{ vars.NERONET_CONTROL_CA_PEM }}
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_CERT_SHA1: ${{ vars.WINDOWS_CERT_SHA1 }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          if (-not $env:WINDOWS_PFX_BASE64 -or -not $env:WINDOWS_CERT_SHA1) {
+            Write-Host 'the windows-release environment is not configured'
+            exit 1
+          }
+          ./scripts/ci/build-windows-release.ps1 -Out out -Sign
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: downloads-windows
+          path: out/
+          if-no-files-found: error
+
+  collect:
+    # One artifact from the two platforms: every file checked against its SHA256SUMS, one SHA256SUMS for all,
+    # and the manifest the download page reads.
+    needs: [linux, windows-unsigned, windows-signed]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.linux.result == 'success' && (needs.windows-unsigned.result == 'success' || needs.windows-signed.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: downloads-linux
+          path: in/linux
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: downloads-windows
+          path: in/windows
+      - name: Verify, gather and write the manifest
+        env:
+          SIGNED: ${{ inputs.sign_windows }}
+        run: |
+          set -eu
+          (cd in/linux && sha256sum -c SHA256SUMS)
+          (cd in/windows && sha256sum -c SHA256SUMS)
+          mkdir -p out
+          cp in/linux/*.deb in/windows/*.msi out/
+          amd64=(out/neronet-app_*_amd64.deb)
+          arm64=(out/neronet-app_*_arm64.deb)
+          msis=(out/*.msi)
+          [ "${#amd64[@]}" = 1 ] && [ -e "${amd64[0]}" ] || { echo "::error::expected exactly one amd64 .deb"; exit 1; }
+          [ "${#arm64[@]}" = 1 ] && [ -e "${arm64[0]}" ] || { echo "::error::expected exactly one arm64 .deb"; exit 1; }
+          [ "${#msis[@]}" = 1 ] && [ -e "${msis[0]}" ] || { echo "::error::expected exactly one MSI"; exit 1; }
+          deb_amd64=${amd64[0]}
+          msi=${msis[0]}
+          deb_version=$(basename "$deb_amd64" _amd64.deb)
+          deb_version=${deb_version#neronet-app_}
+          msi_version=$(basename "$msi" -x64.msi)
+          msi_version=${msi_version#NeroNet-App-}
+          flag=unsigned
+          if [ "$SIGNED" = true ]; then flag=signed; fi
+          sh scripts/ops/publish-downloads.sh out "windows=$msi@$msi_version#$flag" "linux=$deb_amd64@$deb_version"
+          (cd out && sha256sum -- *.deb *.msi > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cat out/manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: neronet-downloads
+          path: out/
+          if-no-files-found: error

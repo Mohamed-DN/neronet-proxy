@@ -3,12 +3,15 @@
 #
 #   publish-downloads.sh ~/neronet/downloads \
 #     linux=dist/linux/neronet_4.0.0_amd64.deb@4.0.0 \
-#     android=app-debug.apk@1.0.0-debug
+#     android=app-debug.apk@1.0.0-debug #     windows=NeroNet-App-0.1.0-x64.msi@0.1.0#signed
 #
 # Copies each file into <downloads-dir> and writes <downloads-dir>/manifest.json, the
 # list the /me page shows (platform, version, file, size, SHA-256). Platforms: android,
 # windows, macos, linux; one file each, a later argument for the same platform wins.
-# Sizes and hashes are measured here, never typed by hand. Platforms already in the
+# A Windows entry says whether the installer is signed: "#signed" after the version marks it signed, no
+# suffix (or "#unsigned") unsigned, and the page tells the person honestly which it is ("signed": true or false
+# in the manifest; an entry without the field counts as unsigned). Sizes and hashes are measured here, never
+# typed by hand. Platforms already in the
 # manifest and not named again are kept, with their files.
 #
 # The manifest is replaced in one rename, so the page never reads half a file. Serve the
@@ -34,6 +37,13 @@ for arg in "$@"; do
   rest=${arg#*=}
   [ "$platform" != "$arg" ] || die "expected <platform>=<file>, got '$arg'"
   case "$platform" in android|windows|macos|linux) ;; *) die "unknown platform '$platform'" ;; esac
+  signed=""
+  case "$rest" in
+    *'#signed') signed=true; rest=${rest%'#signed'} ;;
+    *'#unsigned') signed=false; rest=${rest%'#unsigned'} ;;
+  esac
+  if [ -n "$signed" ] && [ "$platform" != windows ]; then die "#signed / #unsigned only applies to windows"; fi
+  [ "$platform" != windows ] || [ -n "$signed" ] || signed=false
   case "$rest" in *@*) src=${rest%@*}; version=${rest##*@} ;; *) src=$rest; version=unknown ;; esac
   [ -f "$src" ] || die "no file $src"
   name=$(basename "$src")
@@ -42,7 +52,7 @@ for arg in "$@"; do
   cp "$src" "$DIR/$name.tmp" && mv "$DIR/$name.tmp" "$DIR/$name"
   size=$(wc -c < "$DIR/$name" | tr -d ' ')
   sum=$(sha256_of "$DIR/$name")
-  entries="$entries$platform $version $name $size $sum
+  entries="$entries$platform $version $name $size $sum ${signed:--}
 "
   echo "published $platform $version: $name ($size bytes, sha256 $sum)"
 done
@@ -59,9 +69,11 @@ if os.path.exists(path):
     except (ValueError, KeyError, AttributeError):
         apps = {}
 for line in sys.stdin.read().splitlines():
-    platform, version, name, size, sha = line.split(" ")
+    platform, version, name, size, sha, signed = line.split(" ")
     apps[platform] = {"platform": platform, "version": version, "file": name,
                       "size_bytes": int(size), "sha256": sha}
+    if signed != "-":
+        apps[platform]["signed"] = signed == "true"
 order = ["android", "windows", "macos", "linux"]
 out = {"apps": [apps[p] for p in order if p in apps]}
 tmp = path + ".tmp"

@@ -357,6 +357,9 @@ jobs:
       - name: Release workflow reports every failed build and signature
         run: sh scripts/dev/test-release-workflow.sh
 
+      - name: The download manifest says honestly whether the Windows installer is signed
+        run: sh scripts/ops/test-publish-downloads.sh
+
       - name: Infrastructure files claim only what exists
         run: sh scripts/dev/test-honest-infra.sh
 

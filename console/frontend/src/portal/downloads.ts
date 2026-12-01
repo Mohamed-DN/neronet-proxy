@@ -15,6 +15,8 @@ export interface PublishedApp {
   file: string;
   size_bytes: number;
   sha256: string;
+  /** Windows only: true when the installer carries a signature. Missing counts as unsigned, the honest default. */
+  signed?: boolean;
 }
 
 export const MANIFEST_PATH = '/downloads/manifest.json';

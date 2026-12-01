@@ -12,7 +12,7 @@ name: windows-app
 
 on:
   push:
-    branches: [main, "wp/app-windows*", "wp/wfp-hardening*", "wp/keystore-secret*"]
+    branches: [main, "wp/app-windows*", "wp/wfp-hardening*", "wp/keystore-secret*", "wp/release-packages*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -112,6 +112,11 @@ jobs:
       - name: MSI on a real machine, without a console (install, service identical to install, uninstall, KEEPSTATE, rollback)
         run: ./scripts/ci/windows-msi-smoke.ps1 -Msi (Get-ChildItem out/*.msi).FullName -Bin bin -LogDir "$env:RUNNER_TEMP/msi-smoke"
 
+      - name: MSI built for one deployment (installs with no property, an explicit value overrides, an upgrade keeps the person's console)
+        run: |
+          ./scripts/ci/windows-msi-default.ps1 -Bin bin -GenericMsi (Get-ChildItem out/*.msi).FullName -LogDir "$env:RUNNER_TEMP/msi-default"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Wintun adapter, mesh route and mesh names on a real machine
         run: |
           go test -c -o bin/dataplane.test.exe ./pkg/dataplane/
@@ -144,6 +149,7 @@ jobs:
           name: msi-logs
           path: |
             ${{ runner.temp }}/msi-smoke/*.log
+            ${{ runner.temp }}/msi-default/*.log
             ${{ runner.temp }}/msi-e2e/*.log
           if-no-files-found: ignore
 

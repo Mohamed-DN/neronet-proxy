@@ -1,6 +1,13 @@
 # Builds the NeroNet app MSI from packaging/windows/neronet-app.wxs, and signs it when asked to.
 #
 #   build-msi.ps1 -Bin <dir with neronet-appd.exe, neronet-appctl.exe, wintun.dll> -Out <file.msi> [-Version x.y.z] [-Sign]
+#                 [-ControlUrl https://host[:port]] [-ConsoleCa <PEM file>]
+#
+# -ControlUrl / -ConsoleCa build the MSI for one deployment: the console address becomes the default of the
+# CONTROLURL property (an install with CONTROLURL still overrides it) and the CA is installed and pinned for that
+# console. Both are public facts of the deployment and come from CI variables, never from git; without them the
+# MSI is the generic one. When the parameters are empty the environment variables NERONET_CONTROL_URL and
+# NERONET_CONTROL_CA_PEM (the PEM text) are used, if the caller passes them.
 #
 # Unsigned by default. -Sign signs with the certificate the environment provides and then verifies the signature,
 # and fails if the certificate is not provided (it never falls back to an unsigned file):
@@ -13,6 +20,8 @@ param(
   [Parameter(Mandatory = $true)][string]$Bin,
   [Parameter(Mandatory = $true)][string]$Out,
   [string]$Version = '',
+  [string]$ControlUrl = '',
+  [string]$ConsoleCa = '',
   [switch]$Sign
 )
 $ErrorActionPreference = 'Stop'
@@ -26,13 +35,42 @@ $Bin = (Resolve-Path $Bin).Path
 foreach ($f in 'neronet-appd.exe', 'neronet-appctl.exe', 'wintun.dll') {
   if (-not (Test-Path (Join-Path $Bin $f))) { throw "$f is not in $Bin" }
 }
+if (-not $ControlUrl) { $ControlUrl = "$env:NERONET_CONTROL_URL".Trim() }
+$caTemp = $null
+if (-not $ConsoleCa -and "$env:NERONET_CONTROL_CA_PEM".Trim()) {
+  $caTemp = Join-Path ([System.IO.Path]::GetTempPath()) ("console-ca-" + [guid]::NewGuid().ToString('N') + '.pem')
+  [System.IO.File]::WriteAllText($caTemp, ("$env:NERONET_CONTROL_CA_PEM".Trim() -replace "`r", '') + "`n", (New-Object System.Text.UTF8Encoding($false)))
+  $ConsoleCa = $caTemp
+}
+$defines = @()
+if ($ConsoleCa -and -not $ControlUrl) { throw 'a CA was given without a console address (-ControlUrl)' }
+if ($ControlUrl) {
+  if ($ControlUrl -notmatch '^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$') { throw "the console address must look like https://host[:port] (no path, no spaces), got '$ControlUrl'" }
+  $defines += @('-d', "DefaultControlUrl=$ControlUrl")
+}
+if ($ConsoleCa) {
+  $pem = (Get-Content -Raw -LiteralPath $ConsoleCa) -replace "`r", ''
+  $lines = @($pem -split "`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ })
+  # Certificates only: a private key pasted by mistake must never end up in a public download.
+  if ($lines[0] -ne '-----BEGIN CERTIFICATE-----' -or $lines[-1] -ne '-----END CERTIFICATE-----' -or ($lines | Where-Object { $_ -notmatch '^(-----(BEGIN|END) CERTIFICATE-----|[A-Za-z0-9+/=]+)$' })) {
+    throw 'the CA must hold PEM certificate blocks and nothing else'
+  }
+  foreach ($b in ($lines | Where-Object { $_ -notmatch '^-----' })) { [void][Convert]::FromBase64String($b.PadRight([math]::Ceiling($b.Length / 4) * 4, '=')) }
+  $ConsoleCa = (Resolve-Path -LiteralPath $ConsoleCa).Path
+  $defines += @('-d', "ConsoleCa=$ConsoleCa")
+}
 New-Item -ItemType Directory -Force (Split-Path -Parent ([System.IO.Path]::GetFullPath($Out))) | Out-Null
 $Out = [System.IO.Path]::GetFullPath($Out)
 Remove-Item $Out -ErrorAction SilentlyContinue
 
-& wix build -arch x64 -d "Bin=$Bin" -d "Version=$Version" -pdbtype none -o $Out $wxs
-if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
-Write-Host "built $Out ($((Get-Item $Out).Length) bytes), version $Version, unsigned"
+try {
+  & wix build -arch x64 -d "Bin=$Bin" -d "Version=$Version" @defines -pdbtype none -o $Out $wxs
+  if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
+} finally {
+  if ($caTemp) { Remove-Item $caTemp -Force -ErrorAction SilentlyContinue }
+}
+$note = if ($ControlUrl) { ", default console $ControlUrl$(if ($ConsoleCa) { ' with its CA' })" } else { ', generic (no default console)' }
+Write-Host "built $Out ($((Get-Item $Out).Length) bytes), version $Version, unsigned$note"
 
 if (-not $Sign) { return }
 

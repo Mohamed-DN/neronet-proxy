@@ -52,6 +52,77 @@ describe('DownloadApps', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/downloads\/manifest\.json$/);
   });
 
+  const WINDOWS = {
+    platform: 'windows',
+    version: '0.1.0',
+    file: 'NeroNet-App-0.1.0-x64.msi',
+    size_bytes: 9_000_000,
+    sha256: 'aaa111'
+  };
+  const LINUX = {
+    platform: 'linux',
+    version: '1.2.3',
+    file: 'neronet-app_1.2.3_amd64.deb',
+    size_bytes: 5_900_000,
+    sha256: 'bbb222'
+  };
+
+  it('offers Windows and says honestly that an unsigned installer shows an unknown publisher', async () => {
+    stubFetch(
+      () =>
+        new Response(JSON.stringify({ apps: [WINDOWS] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    );
+    renderApps();
+    const link = await screen.findByRole('link', { name: 'Download for Windows' });
+    expect(link).toHaveAttribute('href', '/downloads/NeroNet-App-0.1.0-x64.msi');
+    expect(
+      screen.getByText(/Windows will show "unknown publisher"\. This is normal until the app is signed\./)
+    ).toBeInTheDocument();
+  });
+
+  it('drops the unknown-publisher line once the manifest says the installer is signed', async () => {
+    stubFetch(
+      () =>
+        new Response(JSON.stringify({ apps: [{ ...WINDOWS, signed: true }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    );
+    renderApps();
+    await screen.findByRole('link', { name: 'Download for Windows' });
+    expect(screen.queryByText(/unknown publisher/)).toBeNull();
+  });
+
+  it('shows the install command under Linux, built from the published file name', async () => {
+    stubFetch(
+      () =>
+        new Response(JSON.stringify({ apps: [LINUX] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    );
+    renderApps();
+    await screen.findByRole('link', { name: 'Download for Linux' });
+    expect(screen.getByText('sudo apt install ./neronet-app_1.2.3_amd64.deb')).toBeInTheDocument();
+    expect(screen.queryByText(/unknown publisher/)).toBeNull();
+  });
+
+  it('is accessible with Windows and Linux listed', async () => {
+    stubFetch(
+      () =>
+        new Response(JSON.stringify({ apps: [WINDOWS, LINUX] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    );
+    const view = renderApps('dark');
+    await screen.findByRole('link', { name: 'Download for Linux' });
+    await expectNoAxeViolations(view.container, 'dark');
+  });
+
   it('shows the well-formed apps even when another entry in the manifest is malformed', async () => {
     const mixed = { apps: [{ platform: 'windows', version: 3 }, ...MANIFEST.apps] };
     stubFetch(

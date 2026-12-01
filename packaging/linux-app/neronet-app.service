@@ -6,6 +6,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# deployment.env is there only in a package built for one deployment (the console address and its CA); appd.env
+# is read after it, so a line there overrides it.
+EnvironmentFile=-/etc/neronet-app/deployment.env
 EnvironmentFile=/etc/neronet-app/appd.env
 ExecStart=/usr/sbin/neronet-appd
 Restart=on-failure
