@@ -355,7 +355,9 @@ nat_seen() {
   n=0
   for c in client-it client-es relay-de; do
     id=$(cid_of "$c")
-    [ -z "$id" ] || n=$((n + $($ENGINE logs "$id" 2>&1 | grep -c "$1.*$NAT_IP:") ))
+    k=0
+    [ -z "$id" ] || k=$($ENGINE logs "$id" 2>&1 | grep -c "$1.*$NAT_IP:" || true)
+    n=$((n + k))
   done
   echo "$n"
 }
