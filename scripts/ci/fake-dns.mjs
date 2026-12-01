@@ -3,7 +3,7 @@
 // own resolver. It answers inet-echo.test with an address of the TEST-NET-2 range and everything else with
 // NXDOMAIN, and appends every name it is asked to the log file, one per line.
 //
-//   node fake-dns.mjs 127.0.0.1 5353 /path/to/queries.log
+//   node fake-dns.mjs 127.0.0.1 5399 /path/to/queries.log   (not 5353: that is the port of mDNS, which both systems keep open)
 import dgram from 'node:dgram';
 import { appendFileSync } from 'node:fs';
 
@@ -46,5 +46,9 @@ s.on('message', (msg, rinfo) => {
     parts.push(a);
   }
   s.send(Buffer.concat(parts), rinfo.port, rinfo.address);
+});
+s.on("error", (e) => {
+  console.error(`fake dns: ${e.message}`);
+  process.exit(1);
 });
 s.bind(Number(port), host, () => console.log(`fake dns on ${host}:${port}`));

@@ -393,12 +393,12 @@ try {
   Write-Host "pktmon available: $havePkt"
   $dnsLog = Join-Path $work 'exitdns.log'
   Set-Content -Path $dnsLog -Value '' -NoNewline
-  $procs += Start-Process -FilePath node -ArgumentList (Join-Path $Repo 'scripts\ci\fake-dns.mjs'), '127.0.0.1', '5353', $dnsLog -PassThru -WindowStyle Hidden `
+  $procs += Start-Process -FilePath node -ArgumentList (Join-Path $Repo 'scripts\ci\fake-dns.mjs'), '127.0.0.1', '5399', $dnsLog -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $work 'fakedns.out') -RedirectStandardError (Join-Path $work 'fakedns.err')
   $exitProcs = @{}
   $exitSpec = @(@{ n = 'a'; wg = 51898; socks = 1082; http = 8089 }, @{ n = 'b'; wg = 51897; socks = 1083; http = 8090 })
   $env:SOVEREIGN_REGISTRATION_TOKEN = $regToken
-  $env:SOVEREIGN_EXIT_DNS = '127.0.0.1:5353'
+  $env:SOVEREIGN_EXIT_DNS = '127.0.0.1:5399'
   foreach ($e in $exitSpec) {
     $p = Start-Process -FilePath (Join-Path $Bin 'sovereign-node.exe') -WorkingDirectory $work -PassThru -WindowStyle Hidden `
       -ArgumentList '-control-url', $console, '-dataplane', 'netstack', '-enable-exit=true', '-wg-listen-port', "$($e.wg)", '-identity', (Join-Path $work "exit-$($e.n).key"), '-socks-addr', "127.0.0.1:$($e.socks)", '-http-addr', "127.0.0.1:$($e.http)" `
@@ -436,13 +436,13 @@ try {
     } finally { $t.Close() }
     return $r
   }
-  # Asks the fake resolver directly (127.0.0.1:5353) for inet-echo.test, to tell a broken resolver from a broken path.
+  # Asks the fake resolver directly (127.0.0.1:5399) for inet-echo.test, to tell a broken resolver from a broken path.
   function FakeDnsAsk {
     $q = [byte[]](0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00) + [byte[]](9) + [System.Text.Encoding]::ASCII.GetBytes('inet-echo') + [byte[]](4) + [System.Text.Encoding]::ASCII.GetBytes('test') + [byte[]](0, 0, 1, 0, 1)
     $u = New-Object System.Net.Sockets.UdpClient
     try {
       $u.Client.ReceiveTimeout = 2000
-      [void]$u.Send($q, $q.Length, '127.0.0.1', 5353)
+      [void]$u.Send($q, $q.Length, '127.0.0.1', 5399)
       $ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
       $r = $u.Receive([ref]$ep)
       return "answer of $($r.Length) bytes, last four: $($r[-4..-1] -join '.')"

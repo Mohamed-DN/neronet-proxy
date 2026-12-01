@@ -388,11 +388,11 @@ if want exit; then
 # (40001-40009, below the dynamic range, so no other program uses them).
 step "two peers as exits, and the exit chosen in the app"
 : >"$WORK/exitdns.log"
-(exec nohup node "$REPO/scripts/ci/fake-dns.mjs" 127.0.0.1 5353 "$WORK/exitdns.log" </dev/null >"$WORK/fakedns.out" 2>"$WORK/fakedns.err") &
+(exec nohup node "$REPO/scripts/ci/fake-dns.mjs" 127.0.0.1 5399 "$WORK/exitdns.log" </dev/null >"$WORK/fakedns.out" 2>"$WORK/fakedns.err") &
 PIDS+=($!)
 for spec in "a 51898 1082 8089" "b 51897 1083 8090"; do
   set -- $spec
-  (cd "$WORK" && exec env SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN SOVEREIGN_EXIT_DNS=127.0.0.1:5353 nohup "$BIN/sovereign-node" -control-url "$CONSOLE" -dataplane netstack -enable-exit=true \
+  (cd "$WORK" && exec env SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN SOVEREIGN_EXIT_DNS=127.0.0.1:5399 nohup "$BIN/sovereign-node" -control-url "$CONSOLE" -dataplane netstack -enable-exit=true \
     -wg-listen-port "$2" -identity "$WORK/exit-$1.key" -socks-addr "127.0.0.1:$3" -http-addr "127.0.0.1:$4" </dev/null >"$WORK/exit-$1.out" 2>"$WORK/exit-$1.err") &
   PIDS+=($!)
   [ "$1" = a ] && EXIT_A_PID=$!
@@ -493,6 +493,9 @@ D0=$CARD_COUNT
 [ "$D0" -gt 0 ] && pass "(red first) with no exit a lookup puts DNS packets on the card for the network's resolver: $D0" || fail "no DNS packet counted with no exit"
 [ -z "$(resolve1 inet-echo.test)" ] && pass "with no exit the name only the exit resolver knows does not resolve" || fail "inet-echo.test resolved with no exit"
 
+card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
+L0=$CARD_COUNT
+[ "$L0" -gt 0 ] && pass "(red first) with no exit the probe's packets for the local network ($GATEWAY) reach the card: $L0 counted" || fail "the card counted nothing for the local network with no exit: a zero later would prove nothing"
 guard_start 480
 ctl exit "$XA" >"$WORK/exit.out" 2>&1 && pass "the app chose exit $XA" || fail "choosing the exit failed: $(cat "$WORK/exit.out")"
 wait_exit_status answering 120 && pass "the exit answers: it completed a WireGuard handshake (exit_status answering)" || fail "the exit never answered: $(ctl state)"
@@ -531,7 +534,7 @@ q = bytes([0x12,0x34,1,0,0,1,0,0,0,0,0,0,9]) + b"inet-echo" + bytes([4]) + b"tes
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.settimeout(2)
 try:
-    s.sendto(q, ("127.0.0.1", 5353))
+    s.sendto(q, ("127.0.0.1", 5399))
     r = s.recvfrom(512)[0]
     print("answer of", len(r), "bytes, last four", list(r[-4:]))
 except Exception as e:
@@ -552,6 +555,8 @@ card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 ctl lan allow >/dev/null
 sleep 2
 anchor_rules | sed 's/^/  rule after lan allow: /'
+route -n get "$GATEWAY" 2>&1 | sed 's/^/  route get gateway: /'
+arp -an 2>&1 | head -5 | sed 's/^/  arp: /'
 card_count "$GATEWAY" 8080 "or (arp and dst host $GATEWAY)"
 [ "$CARD_COUNT" -gt 0 ] && pass "LAN allowed: packets for $GATEWAY leave the card ($CARD_COUNT counted)" || fail "after lan allow no packet for the local network left the card"
 [ "$(cstate allow_lan)" = True ] && pass "the state says the LAN is allowed" || fail "allow_lan: $(cstate allow_lan)"
