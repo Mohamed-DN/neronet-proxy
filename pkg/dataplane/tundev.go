@@ -30,7 +30,12 @@ type tunBackend struct {
 	name string
 }
 
-func newTUNBackend(cfg Config) (*tunBackend, error) { return platformTUN(cfg) }
+func newTUNBackend(cfg Config) (*tunBackend, error) {
+	if cfg.ExternalTUN != nil {
+		return &tunBackend{dev: cfg.ExternalTUN, name: "external"}, nil
+	}
+	return platformTUN(cfg)
+}
 
 func (b *tunBackend) tunDevice() tun.Device { return b.dev }
 

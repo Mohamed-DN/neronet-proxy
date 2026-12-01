@@ -3,6 +3,7 @@ package udp
 import (
 	"net"
 
+	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"github.com/sovereign/proxy/v4/pkg/transport"
 	"golang.zx2c4.com/wireguard/conn"
 )
@@ -21,6 +22,14 @@ func (b *bind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 		_ = c.Close()
 	}
 	fns, actual, err := b.Bind.Open(port)
+	if err == nil {
+		// Where the system has a way to keep the node's own sockets out of its tunnel (Android's VpnService.protect),
+		// the two sockets just opened go through it before the first packet is sent.
+		if perr := sockmark.ProtectBind(b.Bind); perr != nil {
+			_ = b.Bind.Close()
+			return nil, 0, perr
+		}
+	}
 	if actual == 0 && err == nil {
 		actual = port
 	}

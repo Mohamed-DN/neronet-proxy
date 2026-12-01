@@ -17,6 +17,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/crypto/pskepoch"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 	"github.com/sovereign/proxy/v4/pkg/transport"
+	"golang.zx2c4.com/wireguard/tun"
 )
 
 // dataplaneOptions is everything the data plane needs from main.
@@ -83,6 +84,9 @@ type dataplaneOptions struct {
 
 	// MeshDNS is whether the node answers mesh names for profile devices.
 	MeshDNS bool
+
+	// ExternalTUN is a device the host app made (Android); see Params.ExternalTUN.
+	ExternalTUN tun.Device
 
 	// ExitEnabled is the operator's consent to be an exit (-enable-exit): without it the
 	// node never dials the internet for a client, whatever the netmap says (ADR 0032).
@@ -178,11 +182,12 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 
 	cfg := dataplane.Config{
-		Mode:       mode,
-		PrivateKey: opts.Keypair.PrivateKey,
-		Addresses:  addrs,
-		ListenPort: listenPortFor(opts.WGListenPort, spike, self),
-		MTU:        overlayMTU(spike, self),
+		Mode:        mode,
+		PrivateKey:  opts.Keypair.PrivateKey,
+		Addresses:   addrs,
+		ExternalTUN: opts.ExternalTUN,
+		ListenPort:  listenPortFor(opts.WGListenPort, spike, self),
+		MTU:         overlayMTU(spike, self),
 		// Unconditional. There is no configuration that turns this off: the filter is
 		// where the compiled policy meets the packets, and a node that carries traffic
 		// it has not been given a policy for is the failure this whole package exists

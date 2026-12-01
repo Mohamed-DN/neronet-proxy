@@ -14,7 +14,12 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 	"github.com/sovereign/proxy/v4/pkg/meshnode"
+	"golang.zx2c4.com/wireguard/tun"
 )
+
+// ErrHostMustReconfigure is what SetExit says to a host that owns the interface when the choice changes what the
+// interface must carry (everything, or only the mesh): the host sets it up again and connects again.
+var ErrHostMustReconfigure = errors.New("the interface must be set up again for this exit choice")
 
 // ErrSuspended is what a Tunnel returns when the console ended the app's approval in a way a new
 // approval puts right (a blocked device, a changed password, an expired lifetime). The installation and
@@ -52,6 +57,16 @@ type MeshConfig struct {
 	// Network names the network the machine is on, for the memory of what worked there. Nil asks the host
 	// (default gateway and Wi-Fi name); "" means unknown and nothing is remembered.
 	Network func() string
+
+	// TUN, when set, is how a host that makes the interface itself gives the node one (Android: the VpnService
+	// creates the interface and hands over its descriptor). Every Up asks for a device and the node runs on it as
+	// it is: the tunnel creates no interface, sets no route, resolver or firewall, and the host is responsible for
+	// what the interface carries. It implies the "tun" data plane mode. The device is closed when the node stops.
+	TUN func() (tun.Device, error)
+
+	// OnNames, with TUN, is given the mesh names of every netmap the node applies, for a host that answers
+	// them itself (the Android app answers them inside its interface).
+	OnNames meshnode.NamesSink
 }
 
 // nodeHandle is what MeshTunnel needs of a running node: meshnode.Handle, or a fake in a test.
@@ -124,7 +139,7 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 			return h, nil
 		},
 	}
-	if cfg.DataplaneMode == "tun" {
+	if cfg.DataplaneMode == "tun" && cfg.TUN == nil {
 		t.names = NewHostNameService()
 		// The kill switch is nftables on Linux, WFP filters on Windows and pf on macOS; where there is none the state
 		// says "unsupported" rather than "off". The full-tunnel routes are Linux-only (policy routing).
@@ -316,6 +331,19 @@ func (t *MeshTunnel) SetExit(ctx context.Context, nodeID string, allowLAN bool) 
 	if t.h == nil {
 		return nil
 	}
+	if t.cfg.TUN != nil {
+		// The host owns the routes. Moving from one exit to another changes none; starting or leaving an exit does.
+		t.xm.Lock()
+		prev := t.exitNode
+		t.xm.Unlock()
+		if (nodeID == "") != (prev == "") {
+			return ErrHostMustReconfigure
+		}
+		if nodeID != "" && nodeID != prev {
+			t.setExitNode(nodeID, false)
+		}
+		return nil
+	}
 	if t.ks != nil {
 		t.ks.SetAllowLAN(allowLAN)
 	}
@@ -434,11 +462,28 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	if mode == "" {
 		mode = "netstack"
 	}
-	if req.ExitNodeID != "" && t.routes == nil {
+	if t.cfg.TUN != nil {
+		mode = "tun"
+	}
+	if req.ExitNodeID != "" && t.routes == nil && t.cfg.TUN == nil {
 		return errNoExit()
+	}
+	var hostDev tun.Device
+	if t.cfg.TUN != nil {
+		var derr error
+		if hostDev, derr = t.cfg.TUN(); derr != nil {
+			return derr
+		}
 	}
 	t.setExitNode(req.ExitNodeID, false)
 	var onNames meshnode.NamesSink
+	if t.cfg.OnNames != nil {
+		hostNames := t.cfg.OnNames
+		onNames = func(doc *control.NetmapResponse, peers []control.NetmapPeer) {
+			hostNames(doc, peers)
+			t.observe(peers)
+		}
+	}
 	if t.names != nil {
 		sink := t.names.Sink()
 		onNames = func(doc *control.NetmapResponse, peers []control.NetmapPeer) {
@@ -458,8 +503,13 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		Keypair:             req.Key,
 		MeshDNS:             true,
 		RequireRegistration: true,
+		ExternalTUN:         hostDev,
 	})
 	if err != nil {
+		if hostDev != nil {
+			// Closing a device the node never took is harmless; one it took is already closed.
+			_ = hostDev.Close()
+		}
 		var re *meshnode.RegistrationError
 		if errors.As(err, &re) {
 			switch {
@@ -506,7 +556,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 			return fmt.Errorf("the kill switch could not be armed: %w", err)
 		}
 	}
-	if fullTunnel {
+	if fullTunnel && t.routes != nil {
 		if err := t.routes.Install(); err != nil {
 			// An exit whose routes are not there would send its traffic the open way.
 			h.Stop()

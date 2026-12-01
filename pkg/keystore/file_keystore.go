@@ -29,6 +29,16 @@ type FileKeyStore struct {
 
 // NewFileKeyStore initializes a secure file-based keystore in the specified directory.
 func NewFileKeyStore(dir string) (*FileKeyStore, error) {
+	return NewFileKeyStoreWithSecret(dir, getMachineSecret())
+}
+
+// NewFileKeyStoreWithSecret is NewFileKeyStore with the secret the encryption key is derived from chosen by the
+// caller. A host that has a better place for a secret than the machine's name (the Android app keeps one wrapped
+// by the Android Keystore) hands it over here; an empty secret falls back to the machine's.
+func NewFileKeyStoreWithSecret(dir string, secret []byte) (*FileKeyStore, error) {
+	if len(secret) == 0 {
+		secret = getMachineSecret()
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating keystore directory: %w", err)
 	}
@@ -49,7 +59,6 @@ func NewFileKeyStore(dir string) (*FileKeyStore, error) {
 	}
 
 	// Derive AES-256-GCM encryption key via HKDF-SHA256
-	secret := getMachineSecret()
 	h := hkdf.New(sha256.New, secret, salt, []byte("NeroNet-Keystore-v4-Binding"))
 	encKey := make([]byte, 32)
 	if _, err := io.ReadFull(h, encKey); err != nil {

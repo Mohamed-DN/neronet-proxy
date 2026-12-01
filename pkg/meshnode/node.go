@@ -25,6 +25,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 	"github.com/sovereign/proxy/v4/pkg/posture"
 	"github.com/sovereign/proxy/v4/pkg/transport"
+	"golang.zx2c4.com/wireguard/tun"
 )
 
 const ClientVersion = "v4.0.0"
@@ -92,6 +93,11 @@ type Params struct {
 	// (control.ClientTransport); nil, or a nil answer, sends nothing. A change in the answer sends a heartbeat at
 	// once, so the console learns of a move from UDP to the relay without waiting for the next tick.
 	ClientReport func() *control.ClientTransport
+
+	// ExternalTUN, when set (with DataplaneMode "tun"), is a device the host app made and configured: Android's
+	// VpnService hands the node its descriptor. The node creates, addresses and routes no interface of its own, and
+	// closes this one when it stops.
+	ExternalTUN tun.Device
 
 	// Metrics is the collector this node counts into. Nil gives it one of its own, so that two nodes in
 	// one process do not share counters; the binary passes the process-wide one.
@@ -876,6 +882,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		AWGParams:    p.AWGParams,
 		MeshDNS:      p.MeshDNS,
 		OnNames:      p.OnNames,
+		ExternalTUN:  p.ExternalTUN,
 
 		VLESSSocksListen: p.VLESSSocksListen,
 		VLESSSocksAddr:   p.VLESSSocksAddr,

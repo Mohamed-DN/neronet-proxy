@@ -26,6 +26,9 @@ func Get() uint32 { return mark.Load() }
 
 // Control is a net.Dialer / net.ListenConfig Control function that applies the mark.
 func Control(network, address string, c syscall.RawConn) error {
+	if err := protect(c); err != nil {
+		return err
+	}
 	m := Get()
 	if m == 0 {
 		return nil

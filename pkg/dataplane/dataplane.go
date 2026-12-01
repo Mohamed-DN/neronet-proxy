@@ -118,6 +118,12 @@ type Config struct {
 	// InterfaceName is used in ModeTUN only. Empty selects DefaultInterfaceName.
 	InterfaceName string
 
+	// ExternalTUN, in ModeTUN, is a device somebody else made and configured: on Android the VpnService makes the
+	// interface (address, routes, DNS) and hands the node its file descriptor. The data plane then creates, names,
+	// addresses and routes nothing, and does not wake its reader with a datagram of its own (a packet to the
+	// device's own address never enters it). Closing the data plane closes the device.
+	ExternalTUN tun.Device
+
 	// Filter, when set, decides packet by packet what may leave and what may be
 	// delivered. Nil means no enforcement, which is what the spike measurements
 	// run with. Production wiring passes an ACL-backed filter; see ACLFilter.
@@ -323,7 +329,7 @@ func New(cfg Config) (*Device, error) {
 	for _, a := range cfg.Addresses {
 		filtered.local = append(filtered.local, a.Addr().Unmap())
 	}
-	if dst, ok := wakeDestination(cfg.Mode, cfg.Addresses); ok {
+	if dst, ok := wakeDestination(cfg.Mode, cfg.Addresses); ok && cfg.ExternalTUN == nil {
 		if _, err := rand.Read(filtered.wakeToken[:]); err == nil {
 			filtered.wakeDst = dst
 			token := filtered.wakeToken

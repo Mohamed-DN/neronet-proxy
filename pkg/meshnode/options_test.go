@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"golang.zx2c4.com/wireguard/tun"
 )
 
 // Every setting that Params and the data plane options both name must reach the data plane. VLESS was
@@ -31,6 +33,8 @@ func TestEveryOperatorSettingReachesTheDataPlane(t *testing.T) {
 			v.SetBool(true)
 		case f.Type.Kind() == reflect.Uint16:
 			v.SetUint(4242)
+		case f.Type == reflect.TypeOf((*tun.Device)(nil)).Elem():
+			v.Set(reflect.ValueOf(struct{ tun.Device }{}))
 		case f.Type.Kind() == reflect.Func:
 			v.Set(reflect.MakeFunc(f.Type, func([]reflect.Value) []reflect.Value { return nil }))
 		case f.Type.Kind() == reflect.Pointer:
