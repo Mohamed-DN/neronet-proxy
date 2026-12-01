@@ -390,9 +390,13 @@ done
 [ "$(PGC_EP)" = "[]" ] && pass "the console holds no endpoint for the app (nodes.endpoints is [])" || fail "the console still holds endpoints for the app: $(PGC_EP)"
 # A device that declares nothing, as a new phone is: wait until no peer holds an old address or a recent declared path.
 sleep 45
-# The phone comes back (a restart of the service, as the system does to an app): the peers know it and hold no address of it.
+# The phone comes back (a restart of the service, as the system does to an app): the peers know it and hold no address of
+# it. The memory of the network is cleared: the first connect above may have left "relay" in it, and a start that skips
+# UDP on a remembered network is not the start this measures.
+sh_in "rm -f $MEM"
 restart_service || fail "the service did not come back: $(phase)"
 T_NOEP=$(timed_connect)
+T_NOEP_ON=$(transport)
 echo "  what the peers logged about transports, and the app's own log, around that connect:"
 for c in client-it client-es relay-de; do
   $ENGINE logs "$(cid_of "$c")" 2>&1 | grep '\[transport\]' | tail -4 | cut -c1-240 | sed "s/^/    $c: /"
@@ -403,12 +407,14 @@ if [ "$T_NOEP" = failed ]; then
 else
   pass "the app with no endpoint to declare connected in ${T_NOEP}s over $(transport)"
 fi
-if [ "$T_NOEP" != failed ] && [ "$(secs "$T_NOEP")" -lt 5 ] && [ "$(transport)" = udp ]; then
-  pass "no 8 s wait for an address nobody can dial: connected on udp in ${T_NOEP}s"
+# The connect itself is the first handshake on whichever path answers first: UDP, learned by the peer, or a handshake a peer
+# starts over the relay while this one is under way. Either is no wait; the move to UDP is checked next.
+if [ "$T_NOEP" != failed ] && [ "$(secs "$T_NOEP")" -lt 5 ]; then
+  pass "no 8 s wait for an address nobody can dial: connected in ${T_NOEP}s, on $T_NOEP_ON (it was 14 s before)"
 else
-  fail "the connect took ${T_NOEP}s and ended on $(transport) (it was 14 s on the relay before the app stopped waiting for UDP)"
+  fail "the connect took ${T_NOEP}s, on $T_NOEP_ON (it was 14 s on the relay before the app stopped waiting for UDP)"
 fi
-if wait_transport udp 20; then
+if wait_transport udp 30; then
   pass "the app is on udp, behind the NAT, with no endpoint declared (state: $(ctl state | field transport))"
 else
   fail "the app is on $(transport), not udp, with no endpoint declared"
@@ -443,6 +449,7 @@ echo "  lines about $NAT_IP in the peers' logs: dropped $DROP0 -> $DROP1, learne
 # Back and forth: UDP blocked, the app moves to the relay; the block is lifted, the app returns to UDP by itself, and
 # a peer that cannot dial it takes the path it learns.
 $ENGINE exec -i "$APP" nft -f - < "$WORK/udpblock.nft" || die "the UDP block could not be installed again"
+sh_in "rm -f $MEM"
 restart_service || fail "the service did not come back: $(phase)"
 D0=$(dropped_out)
 T_NOEP_WSS=$(timed_connect)

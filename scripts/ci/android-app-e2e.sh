@@ -263,6 +263,17 @@ done
 LABEL=$(echo "$PEER_NAME" | tr '[:upper:]' '[:lower:]')
 pass "the peer is $PEER_NAME at $PEER_ADDR"
 
+step "wait until the peer has the phone in its netmap"
+# A device that has just joined is unknown to its peers until their next heartbeat applies a netmap that holds it, and
+# until then no handshake can complete on any path. The connect below is timed from the moment the peer knows the phone,
+# so that the time is the connect's and not the heartbeat's.
+known=0
+for ((i = 0; i < 120; i += 2)); do
+  if grep -q 'applied: 1 peer(s)' "$WORK/peer.err" 2>/dev/null; then known=1; break; fi
+  sleep 2
+done
+if [ "$known" = 1 ]; then pass "the peer applied a netmap with the phone ${i} s after the phone was listed: $(grep 'applied: 1 peer(s)' "$WORK/peer.err" | head -1 | sed 's/^[^[]*//' | cut -c1-80)"; else fail "the peer never applied a netmap with the phone in 120 s"; fi
+
 step "bring the VPN up"
 T0=$(date +%s%N)
 o=$(e2e connect) || die "connect did not answer"
