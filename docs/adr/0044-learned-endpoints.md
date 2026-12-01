@@ -162,9 +162,9 @@ their own addresses.
 | | Before (commit 4af829e: the option and the scenario, no learning) | After (final head) |
 |---|---|---|
 | Connect, UDP open | 14.2 s, on the relay (8 s of UDP wait, then the relay) | 1.0 s, on UDP (1.6 s the first time after the switch, while peers still held the old address) |
-| What the peers logged about the NAT address | 9 packets dropped, nothing learned | 3 lines: learned from an authenticated handshake; 1 line of drops |
+| What the peers logged about the NAT address | 9 notes of dropped packets, nothing learned | 3 lines: learned from an authenticated handshake; 1 note of dropped packets |
 | 90 000 bytes echoed | 111 658 bytes to the relays, 0 as UDP | 99 984 bytes as UDP, 0 to the relays |
-| UDP flows through the NAT | none carried traffic | 3 translated |
+| UDP flows through the NAT | not counted (the counter read the wrong table on that run) | 3 translated |
 | Console `client_transport` | relay, reason `no_handshake` | udp, no reason |
 | UDP blocked, then lifted | stays on the relay (150 s waited) | back on UDP 11 s after the lift (the lab shortens the retry to 5 s) |
 | Connect with UDP blocked | (the memory skipped UDP in that run, so not comparable; a node that can declare waits 14.2 s) | 6.3 s on the relay, against 6.2 s for the relay alone: no UDP wait |
