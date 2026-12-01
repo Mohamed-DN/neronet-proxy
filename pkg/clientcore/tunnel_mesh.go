@@ -450,6 +450,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	upBegan := time.Now()
 	t.stopSupervisor()
 	t.setMethod("", false)
 	if t.names != nil {
@@ -553,7 +554,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		}
 	}
 	if open {
-		m, p, err := t.proveOpen(ctx, pn)
+		m, p, err := t.proveOpen(ctx, pn, upBegan)
 		if err != nil {
 			h.Stop()
 			t.setExitNode("", false)

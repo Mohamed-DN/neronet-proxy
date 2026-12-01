@@ -79,6 +79,18 @@ func TestANodeWithNothingToDeclareIsOnTheRelayAtOnceWhenNoPeerLearnsIt(t *testin
 	}
 }
 
+func TestAHandshakeWhosePathIsNotKnownYetIsNotTakenForTheRelay(t *testing.T) {
+	f := newPathFake() // a handshake over UDP completed, and the sampler has not said over what yet
+	f.set(func() { f.blankReads = 6 })
+	tun, _ := noDeclareTunnel(t, f)
+	if err := tun.Up(context.Background(), upReq(MethodWireGuard)); err != nil {
+		t.Fatal(err)
+	}
+	if tun.Transport() != "udp" || tun.Method() != MethodWireGuard {
+		t.Fatalf("transport %q method %q: a handshake whose path was unknown was read as the relay", tun.Transport(), tun.Method())
+	}
+}
+
 func TestForcedUDPKeepsTheWaitEvenWithNothingToDeclare(t *testing.T) {
 	f := newPathFake()
 	f.set(func() { f.udpOK = false })

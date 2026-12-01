@@ -30,6 +30,7 @@ type pathFake struct {
 	probes       int // SetTransport("") calls: the tries of UDP again
 	sets         []string
 	noDeclare    bool // the node has no address to declare (ADR 0044)
+	blankReads   int  // the next Paths() calls report a handshake whose path is not known yet
 }
 
 func newPathFake() *pathFake {
@@ -89,8 +90,14 @@ func (f *pathFake) Paths() []meshnode.PathObservation {
 		o := meshnode.PathObservation{}
 		if tr := f.effective(); tr != "" {
 			o.LastHandshake, o.ObservedAt, o.Transport = f.hs, f.hs, tr
+			if f.blankReads > 0 {
+				o.ObservedAt, o.Transport = time.Time{}, ""
+			}
 		}
 		out = append(out, o)
+	}
+	if f.blankReads > 0 {
+		f.blankReads--
 	}
 	return out
 }

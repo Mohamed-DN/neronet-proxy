@@ -349,6 +349,15 @@ table ip natlab {
     oifname "eth0" meta l4proto udp udp dport != 53 counter snat to $NAT_IP:40000-49999 comment "natted"
   }
 }
+# A NAT lets in only the answers to what was sent out: a peer that sends to the address the app used to declare gets no
+# answer, as it would not reach a phone's private address.
+table inet natin {
+  chain in {
+    type filter hook input priority -5; policy accept;
+    ct state established,related accept
+    iifname "eth0" meta l4proto udp udp dport != 53 counter drop comment "unsolicited"
+  }
+}
 NFT
 $ENGINE exec -i "$APP" nft -f - < "$WORK/natlab.nft" || die "the NAT could not be installed (does the kernel have nf_nat?)"
 natcount() { sh_in "nft list table ip natlab" | sed -n 's/.*packets \([0-9]*\) bytes \([0-9]*\) .*comment "natted".*/\1/p' | head -1; }
@@ -367,6 +376,7 @@ echo "  the app's address $APP_IP is seen by its peers as $NAT_IP:40000-49999 (c
 DROP0=$(nat_seen "dropped")
 LEARN0=$(nat_seen "learned udp path")
 APPD_ARGS="$APPD_ARGS -no-endpoints"
+NAT0=$(natcount)
 restart_service || fail "the service did not come back: $(phase)"
 # The first connect after the switch: the peers may still hold the address this node used to declare (a node whose
 # declared path worked a moment ago is not given a learned one, and the console's list reaches them within a heartbeat).
@@ -380,18 +390,23 @@ done
 [ "$(PGC_EP)" = "[]" ] && pass "the console holds no endpoint for the app (nodes.endpoints is [])" || fail "the console still holds endpoints for the app: $(PGC_EP)"
 # A device that declares nothing, as a new phone is: wait until no peer holds an old address or a recent declared path.
 sleep 45
-ctl disconnect > /dev/null 2>&1
-NAT0=$(natcount)
+# The phone comes back (a restart of the service, as the system does to an app): the peers know it and hold no address of it.
+restart_service || fail "the service did not come back: $(phase)"
 T_NOEP=$(timed_connect)
+echo "  what the peers logged about transports, and the app's own log, around that connect:"
+for c in client-it client-es relay-de; do
+  $ENGINE logs "$(cid_of "$c")" 2>&1 | grep '\[transport\]' | tail -4 | cut -c1-240 | sed "s/^/    $c: /"
+done
+sh_in 'tail -12 /tmp/appd.log' | cut -c1-240 | sed 's/^/    app: /'
 if [ "$T_NOEP" = failed ]; then
   fail "the app with no endpoint did not connect: $(ctl state)"
 else
   pass "the app with no endpoint to declare connected in ${T_NOEP}s over $(transport)"
 fi
-if [ "$T_NOEP" != failed ] && [ "$(secs "$T_NOEP")" -lt 5 ]; then
-  pass "no 8 s wait for an address nobody can dial: connected in ${T_NOEP}s"
+if [ "$T_NOEP" != failed ] && [ "$(secs "$T_NOEP")" -lt 5 ] && [ "$(transport)" = udp ]; then
+  pass "no 8 s wait for an address nobody can dial: connected on udp in ${T_NOEP}s"
 else
-  fail "the connect took ${T_NOEP}s (the UDP wait is 8 s)"
+  fail "the connect took ${T_NOEP}s and ended on $(transport) (it was 14 s on the relay before the app stopped waiting for UDP)"
 fi
 if wait_transport udp 20; then
   pass "the app is on udp, behind the NAT, with no endpoint declared (state: $(ctl state | field transport))"
@@ -419,7 +434,7 @@ if [ "${GOT:-0}" -ge 90000 ] && [ $((UDP1 - UDP0)) -ge 90000 ] && [ $((REL1 - RE
 else
   fail "no endpoint: echoed ${GOT:-0}, UDP bytes $((UDP1 - UDP0)), relay bytes $((REL1 - REL0))"
 fi
-[ "${NAT1:-0}" -gt "${NAT0:-0}" ] && pass "the packets really went through the NAT: $((NAT1 - NAT0)) translated" || fail "the NAT translated nothing (natted $NAT0 -> $NAT1), so the test would prove nothing"
+[ "${NAT1:-0}" -gt "${NAT0:-0}" ] && pass "the packets really went through the NAT: $((NAT1 - NAT0)) UDP flows translated (the rule counts the first packet of each flow)" || fail "the NAT translated no flow (natted $NAT0 -> $NAT1), so the test would prove nothing"
 LEARN1=$(nat_seen "learned udp path")
 DROP1=$(nat_seen "dropped")
 [ "$LEARN1" -gt "$LEARN0" ] && pass "the peers logged learning the NAT address of the app from an authenticated handshake ($((LEARN1 - LEARN0)) lines)" || fail "no peer logged learning $NAT_IP: learned $LEARN0 -> $LEARN1, dropped $DROP0 -> $DROP1"
@@ -466,7 +481,7 @@ while [ "$i" -lt 60 ] && ! reach "$PEER" noep-back; do
 done
 reach "$PEER" noep-back && pass "the peer is reachable after the return: $(cat "$WORK/echo.out")" || fail "after the return: $(cat "$WORK/echo.out")"
 echo "  numbers: no endpoint, behind a NAT: connect ${T_NOEP}s with UDP open (${T_NOEP_FIRST}s the first time after the switch), ${T_NOEP_WSS}s with UDP blocked"
-sh_in 'nft delete table ip natlab' > /dev/null 2>&1 || true
+sh_in 'nft delete table ip natlab; nft delete table inet natin' > /dev/null 2>&1 || true
 sh_in "ip addr del $NAT_IP/$APP_BITS dev eth0" > /dev/null 2>&1 || true
 
 # --- nothing leaked ---

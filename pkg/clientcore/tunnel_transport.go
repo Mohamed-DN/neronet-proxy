@@ -135,9 +135,12 @@ func (t *MeshTunnel) prove(ctx context.Context, pn pathNode, m Method) (bool, er
 //
 // With nobody to ask it proves nothing and puts the node back on the pin the method asked for. When no peer answers on
 // any path in udpWait it returns ErrNoHandshake, as the pinned attempt does.
-func (t *MeshTunnel) proveOpen(ctx context.Context, pn pathNode) (Method, bool, error) {
+//
+// since is when this Up began: the node is new, so a handshake after it is this node's, even one that completed on UDP
+// before the node was ready and this function was reached.
+func (t *MeshTunnel) proveOpen(ctx context.Context, pn pathNode, since time.Time) (Method, bool, error) {
 	_ = pn.SetTransport("")
-	started := time.Now()
+	started := since
 	wait, cancel := context.WithTimeout(ctx, t.cfg.udpWait())
 	defer cancel()
 	tick := time.NewTicker(t.poll)
@@ -149,18 +152,28 @@ func (t *MeshTunnel) proveOpen(ctx context.Context, pn pathNode) (Method, bool, 
 			return MethodWireGuard, false, nil
 		}
 		if handshaken(obs, started) {
-			viaUDP := false
+			// Which path carried it is read from the observation of each peer that handshook; one whose path is not
+			// known yet (the sampler has not confirmed it) is waited for, never taken for the relay.
+			viaUDP, viaRelay := false, false
 			for _, o := range obs {
-				if o.Transport == transport.UDP && !o.LastHandshake.IsZero() && o.LastHandshake.Unix() >= started.Unix() {
+				if o.LastHandshake.IsZero() || o.LastHandshake.Unix() < started.Unix() {
+					continue
+				}
+				switch o.Transport {
+				case transport.UDP:
 					viaUDP = true
+				case transport.DERP:
+					viaRelay = true
 				}
 			}
 			if viaUDP {
 				_ = pn.SetTransport(transport.UDP)
 				return MethodWireGuard, true, nil
 			}
-			_ = pn.SetTransport(transport.DERP)
-			return MethodWireGuardWSS, true, nil
+			if viaRelay {
+				_ = pn.SetTransport(transport.DERP)
+				return MethodWireGuardWSS, true, nil
+			}
 		}
 		select {
 		case <-wait.Done():
