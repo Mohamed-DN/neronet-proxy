@@ -412,7 +412,7 @@ try {
     $o = Ctl 'exits'
     # The exits are the entries of "exits"; the app's own state in the same answer has a node_id too.
     $exitIds = @()
-    try { $exitIds = @(($o | ConvertFrom-Json).exits | ForEach-Object { $_.node_id }) } catch { }
+    try { $exitIds = @(($o | ConvertFrom-Json).exits.exits | ForEach-Object { $_.node_id }) } catch { }
     if ($exitIds.Count -lt 2) { Start-Sleep -Seconds 1 }
   }
   if ($exitIds.Count -ge 2 -and $o -match '"can_choose":true') { Pass "the console offers both exits: $($exitIds -join ', ')" } else { Fail "exits offered: $o"; throw 'no exits to choose' }

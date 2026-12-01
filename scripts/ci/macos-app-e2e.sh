@@ -407,8 +407,7 @@ try:
     d=json.load(sys.stdin)
 except Exception:
     sys.exit(0)
-print("
-".join(e["node_id"] for e in (d.get("exits") or {}).get("exits", [])))')
+print(*[e["node_id"] for e in (d.get("exits") or {}).get("exits", [])], sep=chr(10))')
   [ "$(echo "$ids" | grep -c .)" -ge 2 ] && break
   sleep 1
 done
