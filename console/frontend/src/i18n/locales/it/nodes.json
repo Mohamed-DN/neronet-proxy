@@ -165,5 +165,67 @@
     "low": "basso",
     "medium": "medio",
     "high": "alto"
+  },
+  "name": {
+    "title": "Nome",
+    "label": "Nome del dispositivo",
+    "save": "Salva il nome",
+    "saved": "Nome salvato.",
+    "dns": "Nome da usare dagli altri dispositivi",
+    "inUse": "Un altro dispositivo ha già questo nome. Scegline uno diverso.",
+    "invalid": "Scrivi un nome da 1 a 64 caratteri.",
+    "failed": "Il nome non è stato salvato. Riprova."
+  },
+  "connection": {
+    "title": "Collegamento",
+    "state": {
+      "service": "Collegato",
+      "interrupted": "Non collegato",
+      "blocked": "Bloccato"
+    },
+    "lastContact": "Ultimo contatto: {{when}}.",
+    "whatToTry": "Che cosa provare",
+    "reason": {
+      "connected": "Il dispositivo è in rete.",
+      "blocked": "Un amministratore ha bloccato questo dispositivo, quindi gli altri non lo accettano.",
+      "gatewayDown": "Il gateway da cui passa questo dispositivo non risponde. Il dispositivo potrebbe essere a posto.",
+      "noGateway": "Nessun gateway serve questo dispositivo, quindi non ha niente a cui collegarsi.",
+      "appNever": "Il profilo è stato creato, ma l'app WireGuard non si è mai collegata con questo profilo.",
+      "appStopped": "L'app WireGuard ha smesso di collegarsi. Spesso il telefono è spento, o il tunnel è stato spento nell'app.",
+      "agentNever": "Il dispositivo è registrato, ma non ha mai parlato con la console.",
+      "agentStopped": "Il dispositivo ha smesso di parlare con la console. Può essere spento, senza internet, oppure NeroNet si è fermato."
+    },
+    "try": {
+      "blocked": {
+        "1": "Se il blocco non serve più, toglilo in fondo a questa pagina."
+      },
+      "gatewayDown": {
+        "1": "Apri la pagina del gateway e controlla perché non è collegato.",
+        "2": "Se resta spento, sposta questo dispositivo su un altro gateway più in basso in questa pagina."
+      },
+      "noGateway": {
+        "1": "Scegli un gateway nelle Impostazioni."
+      },
+      "appNever": {
+        "1": "Apri l'app WireGuard sul dispositivo e controlla che il tunnel NeroNet sia nell'elenco. Se non c'è, aggiungi di nuovo il dispositivo e inquadra il nuovo codice.",
+        "2": "Accendi il tunnel nell'app.",
+        "3": "Prova da un'altra rete, per esempio i dati del telefono: alcune reti bloccano le VPN."
+      },
+      "appStopped": {
+        "1": "Apri l'app WireGuard, spegni il tunnel e riaccendilo.",
+        "2": "Controlla che il dispositivo riesca ad aprire un sito.",
+        "3": "Prova da un'altra rete, per esempio i dati del telefono: alcune reti bloccano le VPN."
+      },
+      "agentNever": {
+        "1": "Sul server, esegui: sudo docker logs neronet-node",
+        "2": "Controlla che il server riesca ad aprire l'indirizzo di questa console.",
+        "3": "Controlla che data e ora del server siano giuste."
+      },
+      "agentStopped": {
+        "1": "Controlla che il server sia acceso e riesca ad aprire un sito.",
+        "2": "Se usa Docker, riavvialo: sudo docker start neronet-node",
+        "3": "Leggi che cosa dice: sudo docker logs --tail 50 neronet-node"
+      }
+    }
   }
 }

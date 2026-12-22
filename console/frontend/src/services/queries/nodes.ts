@@ -159,6 +159,20 @@ export function useDeleteOwnDevice() {
   });
 }
 
+/** Gives a device another name. Its name in the network (dns_name) follows. */
+export function useRenameNode() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: string; name: string }) =>
+      apiPut<{ node: MeshNode }>(`/nodes/${encodeURIComponent(id)}`, { name }),
+    onSuccess: (_, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.node(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
+    }
+  });
+}
+
 /**
  * States where a device is (ADR 0042). Administrators only; the control plane validates the
  * code and records who stated it. `null` marks the location as unknown again.

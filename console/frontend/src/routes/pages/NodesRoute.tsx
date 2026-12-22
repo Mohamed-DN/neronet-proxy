@@ -8,6 +8,8 @@ import AuthContext from '../../context/AuthContext';
 import { formatRelativeTime } from '../../i18n/format';
 import { PageFrame } from '../PageFrame';
 import { DeviceConnectionOrderCard } from './DeviceConnectionOrderCard';
+import { DeviceConnectionCard } from './nodes/DeviceConnectionCard';
+import { DeviceNameCard } from './nodes/DeviceNameCard';
 import { DeviceGatewayCard } from './DeviceGatewayCard';
 import { GlossaryHint } from '../GlossaryHint';
 import { ROUTES, nodePath } from '../paths';
@@ -439,14 +441,8 @@ export default function NodesRoute() {
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <Stat label={t('counts.total')} value={counts.total} />
         <Stat label={t('counts.reachable')} value={counts.reachable} />
-        <div className="relative">
-          <Stat label={t('counts.blocked')} value={counts.quarantined} />
-          <GlossaryHint className="absolute right-0 top-0" term="quarantine" />
-        </div>
-        <div className="relative">
-          <Stat label={t('counts.unverified')} value={unverifiedCount} />
-          <GlossaryHint className="absolute right-0 top-0" term="posture" />
-        </div>
+        <Stat label={t('counts.blocked')} value={counts.quarantined} info={<GlossaryHint term="quarantine" />} />
+        <Stat label={t('counts.unverified')} value={unverifiedCount} info={<GlossaryHint term="posture" />} />
       </div>
 
       {allUnverified && (
@@ -563,6 +559,9 @@ export default function NodesRoute() {
               )}
             </div>
           ) : null}
+
+          <DeviceConnectionCard device={selectedNode} nodes={nodes} now={now} />
+          <DeviceNameCard key={selectedNode.id} device={selectedNode} mayRename={mayDeclare} />
 
           <Card className="p-4">
             <CardHeader
