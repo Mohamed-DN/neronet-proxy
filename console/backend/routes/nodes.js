@@ -28,6 +28,7 @@ const NodeLocation = require('../services/NodeLocation');
 const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 const DeviceAdmission = require('../services/DeviceAdmission');
+const KeyRotation = require('../services/KeyRotation');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
 // Organisation roles that decide what a node is for the rest of the mesh.
@@ -135,6 +136,9 @@ async function formatNode(row, telemetry, viewer) {
     key_auto_renew: Boolean(row.key_auto_renew),
     key_lifetime_days: row.key_lifetime_days || null,
     key_fingerprint: keyFingerprint(row.public_key),
+    key_rotated_at: row.key_rotated_at ? new Date(row.key_rotated_at).toISOString() : null,
+    key_rotation_requested: Boolean(row.key_rotation_requested_at),
+    key_rotation_supported: KeyRotation.obstacle(row) === null,
     is_exit_node: isExit,
     risk_score: Number(row.risk_score) || 0,
     status: isQuarantined ? 'quarantined' : row.is_healthy ? 'active' : 'degraded',
@@ -838,6 +842,21 @@ for (const decision of ['approve', 'reject']) {
     }
   });
 }
+
+// Ask a device for a new key (ADR 0046). It answers at its next heartbeat; its id and address stay.
+router.post('/:id/rotate-key', async (req, res, next) => {
+  try {
+    const node = await nodeToAdminister(req, res);
+    if (!node) return;
+    const asked = await KeyRotation.request(node, req.user, req.ip);
+    return res.status(202).json({ node: await formatNode(asked, undefined, req.user) });
+  } catch (err) {
+    if (err instanceof KeyRotation.RotationError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    next(err);
+  }
+});
 
 router.put('/:id/key-expiry', async (req, res, next) => {
   try {

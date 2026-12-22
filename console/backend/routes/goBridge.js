@@ -24,7 +24,7 @@
 const express = require('express');
 
 const { getPgPool } = require('../db/index');
-const { allocateNextVip, normalisePublicKeyHex } = require('../utils/crypto');
+const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
 const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
@@ -37,6 +37,7 @@ const PreAuthKeyService = require('../services/PreAuthKeyService');
 const AppAuthService = require('../services/AppAuthService');
 const NodeCredentialService = require('../services/NodeCredentialService');
 const DeviceAdmission = require('../services/DeviceAdmission');
+const KeyRotation = require('../services/KeyRotation');
 const EnrollmentService = require('../services/EnrollmentService');
 const NativeTelemetry = require('../services/NativeTelemetry');
 const ProfileHandshake = require('../services/ProfileHandshake');
@@ -62,6 +63,7 @@ router.use(
     '/challenge': 'ChallengeResponse',
     '/register': 'RegisterResponse',
     '/heartbeat': 'HeartbeatResponse',
+    '/rotate-key': 'RotateKeyResponse',
     '/discover': 'DiscoverResponse',
     '/circuit': 'CircuitResponse',
     '/sync-acls': 'ACLSyncResponse',
@@ -167,7 +169,8 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       return res.status(400).json({ error: 'public_key_hex must be 64 hex characters' });
     }
 
-    const nodeId = deriveNodeId(publicKeyHex);
+    // The id a new node gets. One that replaced its key keeps the id it was enrolled with (ADR 0046).
+    let nodeId = deriveNodeId(publicKeyHex);
     // Proof of possession, for every registration. A public key is not a secret --
     // every peer receives it in its netmap -- so a registration that only named a key
     // let anyone holding the fleet token be issued the credential of a node they did
@@ -197,9 +200,21 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       // Re-read only after the lifecycle barrier. A shred must see this entire
       // enrollment, or finish before any authorization or credential is consumed.
       const { rows: existing } = await client.query(
-        'SELECT overlay_ipv4, overlay_ipv6, role, ip_class, country_code, latitude, longitude, user_id, organization_id, is_healthy, is_quarantined, id, admission_hold, key_expires_at, key_auto_renew, key_lifetime_days, profile_gateway_endpoint FROM nodes WHERE id = $1 FOR UPDATE',
-        [nodeId]
+        'SELECT overlay_ipv4, overlay_ipv6, role, ip_class, country_code, latitude, longitude, user_id, organization_id, is_healthy, is_quarantined, id, admission_hold, key_expires_at, key_auto_renew, key_lifetime_days, profile_gateway_endpoint FROM nodes WHERE public_key = ANY($1::text[]) FOR UPDATE',
+        [publicKeyForms(publicKeyHex)]
       );
+      if (existing.length > 0) {
+        nodeId = existing[0].id;
+      } else {
+        if (await KeyRotation.retiredFrom(publicKeyHex, client)) {
+          throw Object.assign(EnrollmentService.denied(403, 'this key was replaced by a newer one'), {
+            code: 'key_rotated'
+          });
+        }
+        // The id is 64 bits of the key: another key can be made to have it, and must not be taken for the node.
+        const sameId = await client.query('SELECT 1 FROM nodes WHERE id = $1', [nodeId]);
+        if (sameId.rowCount > 0) throw EnrollmentService.denied(409, 'this node id belongs to another key');
+      }
 
       // A revoked key stays out. It used to register again and get a new credential. An app that is only
       // suspended is not on this list for good: it is told below to be approved again, which is a different
@@ -595,9 +610,10 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     // The node must exist before its heartbeat is buffered, otherwise an unknown id
     // accumulates state that no flush can ever apply.
     const known = await runQuery(
-      `SELECT id, is_quarantined, quarantine_reason, last_heartbeat, admission_hold, key_expires_at, key_auto_renew,
-              key_lifetime_days
-         FROM nodes WHERE id = $1`,
+      `SELECT n.id, n.is_quarantined, n.quarantine_reason, n.last_heartbeat, n.admission_hold, n.key_expires_at,
+              n.key_auto_renew, n.key_lifetime_days, n.created_at, n.key_rotated_at, n.key_rotation_requested_at,
+              n.node_capabilities, n.profile_gateway_endpoint, o.device_key_rotation_days
+         FROM nodes n LEFT JOIN organizations o ON o.id = n.organization_id WHERE n.id = $1`,
       [nodeId],
       'SELECT is_quarantined, quarantine_reason, last_heartbeat FROM nodes WHERE id = ?',
       [nodeId]
@@ -748,6 +764,8 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       netmap_version: await NetmapService.getVersion()
     };
 
+    if (auth.node && KeyRotation.due(known[0])) responsePayload.rotate_key = true;
+
     if (rotatedCred) {
       responsePayload.new_credential = rotatedCred.new_credential;
       responsePayload.credential_expires_at = rotatedCred.credential_expires_at;
@@ -757,6 +775,24 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
   } catch (err) {
     logger.error(`[GO-BRIDGE] Heartbeat failed: ${err.message}`);
     return res.status(err.status || 500).json({ error: publicMessage(err), ...(err.code ? { code: err.code } : {}) });
+  }
+});
+
+// POST /v4/control/rotate-key
+//
+// A node replaces its own key (ADR 0046). It takes the node's credential and proof that it holds both keys: a
+// copied credential, or a copied key, is not enough by itself.
+router.post('/rotate-key', validateRequest('RotateKeyRequest'), async (req, res) => {
+  try {
+    const auth = await checkNodeAuth(req);
+    if (!auth.ok) return res.status(auth.status).json(authRefusal(auth));
+    if (!auth.node) return res.status(401).json({ error: 'node credential required' });
+    return res.json(await KeyRotation.rotate(auth.node, req.body, req.ip));
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] Key rotation failed: ${err.message}`);
+    return res
+      .status(err.status || 500)
+      .json({ error: publicMessage(err), ...(err.code && err.status ? { code: err.code } : {}) });
   }
 });
 

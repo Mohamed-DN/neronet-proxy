@@ -51,6 +51,8 @@ restituita dalla console (`key_fingerprint`).
 | Chiave valida fino a una data fissa | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
 | Chiave senza scadenza | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
 | Pre-auth key i cui dispositivi non vanno approvati | `POST /api/preauth-keys` `{"pre_approved":true}` |
+| Cambiare la chiave di un dispositivo; identificativo e indirizzo restano ([ADR 0046](../adr/0046-node-key-rotation.md)) | `POST /api/nodes/{id}/rotate-key` |
+| Cambiare le chiavi più vecchie di `n` giorni (spento in partenza) | `PUT /api/organizations/{id}` `{"device_key_rotation_days":n}` |
 | La scelta dell'organizzazione | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
 
 Non restano in attesa: i dispositivi già iscritti prima di questa versione, un'app a cui il

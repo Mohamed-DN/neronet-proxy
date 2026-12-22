@@ -318,6 +318,27 @@ type HeartbeatResponse struct {
 	NetmapVersion       uint64 `json:"netmap_version"`
 	NewCredential       string `json:"new_credential,omitempty"`
 	CredentialExpiresAt string `json:"credential_expires_at,omitempty"`
+
+	// RotateKey asks the node to replace its key now (RotateKey, ADR 0046). Only a node that
+	// announced RotationCapability is asked.
+	RotateKey bool `json:"rotate_key,omitempty"`
+}
+
+// RotateKeyRequest replaces the key of the node its credential names. OldProof is made with the key in use over
+// "rotate:<new key>", NewProof with the new key over "rotate:<old key>", both for the same Nonce.
+type RotateKeyRequest struct {
+	NodeID          string `json:"node_id"`
+	NewPublicKeyHex string `json:"new_public_key_hex"`
+	Nonce           string `json:"nonce"`
+	OldProof        string `json:"old_proof"`
+	NewProof        string `json:"new_proof"`
+}
+
+// RotateKeyResponse confirms that the new key is the node's key and the old one is refused from now on. The
+// node's credential is revoked with it: it registers again with the new key.
+type RotateKeyResponse struct {
+	Rotated bool   `json:"rotated"`
+	NodeID  string `json:"node_id"`
 }
 
 type DiscoverRequest struct {

@@ -231,12 +231,17 @@ func (c *Client) SetAuthToken(token string) {
 func errorFromResponse(what string, resp *http.Response) error {
 	var body struct {
 		Error string `json:"error"`
+		Code  string `json:"code"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body)
+	err := fmt.Errorf("%s: status %d", what, resp.StatusCode)
 	if body.Error != "" {
-		return fmt.Errorf("%s: status %d: %s", what, resp.StatusCode, body.Error)
+		err = fmt.Errorf("%s: status %d: %s", what, resp.StatusCode, body.Error)
 	}
-	return fmt.Errorf("%s: status %d", what, resp.StatusCode)
+	if body.Code == "key_rotated" {
+		return &keyRotatedError{err}
+	}
+	return err
 }
 
 // SendHeartbeat sends periodic telemetry and liveness heartbeats

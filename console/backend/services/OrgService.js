@@ -116,7 +116,8 @@ class OrgService {
       default_daita_mode,
       search_domain,
       require_device_approval,
-      device_key_lifetime_days
+      device_key_lifetime_days,
+      device_key_rotation_days
     },
     actor
   ) {
@@ -190,15 +191,14 @@ class OrgService {
       updates.push(`require_device_approval = $${idx++}`);
       params.push(require_device_approval);
     }
-    if (device_key_lifetime_days !== undefined) {
-      const days = device_key_lifetime_days;
+    for (const [column, days] of Object.entries({ device_key_lifetime_days, device_key_rotation_days })) {
+      if (days === undefined) continue;
       if (days !== null && (!Number.isInteger(days) || days < 1 || days > MAX_LIFETIME_DAYS)) {
-        throw Object.assign(
-          new Error(`device_key_lifetime_days must be null or a whole number from 1 to ${MAX_LIFETIME_DAYS}`),
-          { status: 400 }
-        );
+        throw Object.assign(new Error(`${column} must be null or a whole number from 1 to ${MAX_LIFETIME_DAYS}`), {
+          status: 400
+        });
       }
-      updates.push(`device_key_lifetime_days = $${idx++}`);
+      updates.push(`${column} = $${idx++}`);
       params.push(days);
     }
 
