@@ -52,7 +52,13 @@ An expiry that locks the owner out is worse than none, so:
 ## Consequences
 
 - An installation that enrols with ordinary pre-auth keys and no person needs `pre_approved` keys.
-- Devices added in the console as WireGuard profiles are created by a signed-in person and are not held.
+- Devices added in the console, by hand or as WireGuard profiles, are created by a signed-in person and are not held.
+  Their key is in a file that person carries around, so it is worth only what the profile is: `/register` gives no
+  credential to it, and it cannot rotate. Only a device that enrolled itself comes back with its key alone.
+- The devices of a person removed from the organisation wait for approval like new ones, and what the person could
+  still use (sessions, apps, keys and invitations they made) ends with them. Exits, relays and gateways keep
+  running and pass to an owner. Someone who is left without any organisation has their account suspended until
+  they are added to one.
 - A held device takes an overlay address. Keys are single-use unless an administrator says otherwise, which bounds it.
 - After a rollback to an earlier version, held devices stay out: that version cannot lift the hold, and the script is
   gone. `UPDATE nodes SET admission_hold = NULL WHERE id = '...'` admits one by hand.

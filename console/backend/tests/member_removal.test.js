@@ -1,0 +1,168 @@
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const request = require('supertest');
+
+const FLEET_TOKEN = crypto.randomBytes(24).toString('hex');
+process.env.SOVEREIGN_REGISTRATION_TOKEN = FLEET_TOKEN;
+
+const { setupTestDatabase } = require('./helpers/db');
+const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { createApp } = require('../server');
+const { nodeKey, register } = require('./helpers/nodeEnrolment');
+
+/** A person removed from an organisation keeps nothing there that works, and the network does not stop with them. */
+describe('Removing a member', () => {
+  let helper;
+  let pool;
+  let app;
+  let owner;
+
+  const as = (token, method, path, body) =>
+    request(app)[method](path).set('Authorization', `Bearer ${token}`).send(body);
+
+  async function organisation(id) {
+    await pool.query(
+      "INSERT INTO organizations (id, name, slug, default_policy) VALUES ($1::text, $1::text, $1::text, 'open')",
+      [id]
+    );
+  }
+
+  async function join(id, role, org) {
+    await pool.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
+      `mem-${id}-${org}`,
+      id,
+      org,
+      role
+    ]);
+  }
+
+  async function person(id, role, home = 'org-rm') {
+    await pool.query(
+      `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+       VALUES ($1::text, $1::text, $1::text || '@example.test', 'x', 'user', $2)`,
+      [id, home]
+    );
+    await join(id, role, home);
+    return issueConsoleTestToken(
+      { id, username: id, role: 'user', organization_id: home, org_role: role },
+      { expiresIn: '15m' }
+    );
+  }
+
+  /** A running device of `userId`. */
+  async function device(userId, org = 'org-rm', role = 'CLIENT_ORIGIN') {
+    const key = nodeKey();
+    const body = { public_key_hex: key, role: 'CLIENT_ORIGIN', endpoints: [], capability: { enabled: true } };
+    const res = await register(app, body, { token: FLEET_TOKEN });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    const id = res.body.assigned_node_id;
+    await pool.query('UPDATE nodes SET user_id = $2, organization_id = $3, role = $4 WHERE id = $1', [
+      id,
+      userId,
+      org,
+      role
+    ]);
+    return { id, credential: res.body.credential };
+  }
+  const beat = async (node) =>
+    (await as(node.credential, 'post', '/v4/control/heartbeat', { node_id: node.id })).status;
+  const user = async (id) => (await pool.query('SELECT * FROM users WHERE id = $1', [id])).rows[0];
+  const remove = (id, token = owner) => as(token, 'delete', `/api/organizations/org-rm/members/${id}`);
+
+  before(async () => {
+    helper = await setupTestDatabase();
+    pool = helper.pool;
+    app = createApp();
+    await organisation('org-rm');
+    await organisation('org-rm-other');
+    owner = await person('rm-owner', 'owner');
+  });
+
+  after(async () => {
+    if (helper) await helper.cleanup();
+  });
+
+  it('cuts off their devices, sessions, keys and invitations', async () => {
+    const token = await person('rm-admin', 'admin');
+    const laptop = await device('rm-admin');
+    const colleague = await device('rm-owner');
+    const key = (await as(token, 'post', '/api/preauth-keys', { pre_approved: true })).body;
+    assert.ok(key.secret);
+    const invited = await as(token, 'post', '/api/organizations/org-rm/invitations', { role: 'member' });
+    assert.strictEqual(invited.status, 201, JSON.stringify(invited.body));
+    assert.strictEqual(await beat(laptop), 200);
+
+    const res = await remove('rm-admin');
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.deepStrictEqual(res.body.held, [laptop.id]);
+
+    assert.strictEqual(await beat(laptop), 403);
+    assert.strictEqual(await beat(colleague), 200, 'nobody else loses anything');
+    assert.strictEqual((await as(token, 'get', '/api/nodes')).status, 401);
+    assert.strictEqual((await user('rm-admin')).status, 'suspended');
+    const used = await register(app, {
+      public_key_hex: nodeKey(),
+      role: 'CLIENT_ORIGIN',
+      endpoints: [],
+      preauth_key: key.secret
+    });
+    assert.ok([401, 403].includes(used.status), JSON.stringify(used.body));
+    const left = await pool.query("SELECT 1 FROM invitations WHERE created_by = 'rm-admin' AND revoked_at IS NULL");
+    assert.strictEqual(left.rowCount, 0);
+  });
+
+  it('keeps the machines others depend on and gives them to an owner', async () => {
+    await person('rm-installer', 'admin');
+    const exit = await device('rm-installer', 'org-rm', 'EXIT_BRIDGE');
+    const gateway = await device('rm-installer');
+    await pool.query("UPDATE nodes SET profile_gateway_endpoint = 'gw.example.test:51820' WHERE id = $1", [gateway.id]);
+    const res = await remove('rm-installer');
+    assert.deepStrictEqual(res.body.kept.toSorted(), [exit.id, gateway.id].toSorted());
+    assert.deepStrictEqual(res.body.held, []);
+    for (const node of [exit, gateway]) {
+      assert.strictEqual(await beat(node), 200);
+      const { user_id: now } = (await pool.query('SELECT user_id FROM nodes WHERE id = $1', [node.id])).rows[0];
+      assert.strictEqual(now, 'rm-owner');
+    }
+  });
+
+  it('leaves what they have in another organisation, and moves them there', async () => {
+    await person('rm-two', 'member');
+    await join('rm-two', 'member', 'org-rm-other');
+    const here = await device('rm-two');
+    const there = await device('rm-two', 'org-rm-other');
+    const res = await remove('rm-two');
+    assert.strictEqual(res.body.account_suspended, false);
+    assert.strictEqual(await beat(here), 403);
+    assert.strictEqual(await beat(there), 200);
+    const now = await user('rm-two');
+    assert.deepStrictEqual([now.status, now.organization_id], ['active', 'org-rm-other']);
+  });
+
+  it('lets them back in when they are added again, but not past a suspension someone decided', async () => {
+    await person('rm-back', 'member');
+    const laptop = await device('rm-back');
+    await remove('rm-back');
+    const add = (id) => as(owner, 'post', '/api/organizations/org-rm/members', { user_id: id, role: 'member' });
+    const added = await add('rm-back');
+    assert.strictEqual(added.status, 201, JSON.stringify(added.body));
+    assert.strictEqual((await user('rm-back')).status, 'active');
+    assert.strictEqual(await beat(laptop), 403, 'the device still waits for an administrator');
+    assert.strictEqual((await as(owner, 'post', `/api/nodes/${laptop.id}/approve`)).status, 200);
+    assert.strictEqual(await beat(laptop), 200);
+
+    await person('rm-bad', 'member');
+    await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'rm-bad'");
+    await remove('rm-bad');
+    await add('rm-bad');
+    assert.strictEqual((await user('rm-bad')).status, 'suspended');
+  });
+
+  it('does not remove the last owner, nor half of anything', async () => {
+    const node = await device('rm-owner');
+    assert.strictEqual((await remove('rm-owner')).status, 400);
+    assert.strictEqual(await beat(node), 200);
+    assert.strictEqual((await remove('rm-nobody')).status, 404);
+  });
+});

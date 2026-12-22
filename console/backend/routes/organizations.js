@@ -338,7 +338,7 @@ router.delete('/:id/members/:userId', requireOrgRole('owner', 'admin'), async (r
       return res.status(404).json({ error: 'Member not found' });
     }
 
-    return res.status(200).json({ success: true, message: 'Member removed' });
+    return res.status(200).json({ success: true, message: 'Member removed', ...removed });
   } catch (err) {
     if (err.message && err.message.includes('last owner')) {
       return res.status(400).json({ error: err.message });

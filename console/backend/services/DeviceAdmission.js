@@ -286,6 +286,7 @@ function stopSweeper() {
 
 module.exports = {
   AdmissionError,
+  INFRASTRUCTURE_ROLES,
   MAX_LIFETIME_DAYS,
   refusal,
   heldOnly,

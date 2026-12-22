@@ -304,11 +304,14 @@ class OrgService {
       return null;
     }
 
-    // Update user's active organization_id if not set
-    await pool.query('UPDATE users SET organization_id = $1 WHERE id = $2 AND organization_id IS NULL', [
-      orgId,
-      userId
-    ]);
+    // Update user's active organization_id if not set,
+    // or if they belonged to none since they were removed from their last one: that also suspended the account.
+    await pool.query(
+      `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
+              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended' THEN 'active' ELSE status END
+        WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
+      [orgId, userId]
+    );
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_ADD',
@@ -380,46 +383,24 @@ class OrgService {
    * Remove member from organization
    */
   static async removeMember(orgId, userId, actor) {
-    const pool = getPgPool();
-
-    // Guard: cannot remove the last owner
-    const memberRes = await pool.query('SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2', [
-      orgId,
-      userId
-    ]);
-
-    if (memberRes.rows.length === 0) {
-      return false;
-    }
-
-    if (memberRes.rows[0].role === 'owner') {
-      const ownerCountRes = await pool.query(
-        "SELECT count(*)::int AS count FROM memberships WHERE organization_id = $1 AND role = 'owner'",
-        [orgId]
-      );
-      if (ownerCountRes.rows[0].count <= 1) {
-        throw new Error('Cannot remove the last owner of the organization');
-      }
-    }
-
-    const removed = await pool.query(
-      'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING organization_id',
-      [orgId, userId]
-    );
-    if (!removed.rows.length) return false;
+    const removed = await require('./MemberRemoval').removeMember(orgId, userId, actor);
+    if (!removed) return false;
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_REMOVE',
-      organizationId: removed.rows[0].organization_id,
+      organizationId: orgId,
       severity: 'warn',
       actorUserId: actor?.id,
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `User ${userId} removed from org ${orgId}`
+      message:
+        `User ${userId} removed from org ${orgId}: ${removed.held.length} devices now wait for approval, ` +
+        `${removed.kept.length} machines others depend on passed to an owner`,
+      metadata: removed
     });
 
-    return true;
+    return removed;
   }
 
   /**
