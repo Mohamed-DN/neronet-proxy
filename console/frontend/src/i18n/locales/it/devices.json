@@ -8,14 +8,23 @@
       "go": "Continua in I miei dispositivi"
     },
     "agent": {
-      "title": "Server o computer con l'agente NeroNet",
-      "body": "Crea una chiave di registrazione per l'agente.",
-      "create": "Crea la chiave di registrazione",
-      "howTo": "Imposta questa riga nell'ambiente del server, poi avvia l'agente NeroNet.",
-      "expiry": "La chiave funziona una sola volta e scade tra 24 ore.",
-      "copy": "Copia",
-      "copied": "Copiato.",
-      "failed": "La chiave non è stata creata. Riprova."
+      "title": "Server o computer Linux sempre acceso",
+      "body": "Per un NAS, un server o un mini PC con Docker. Ricevi due comandi da incollare.",
+      "create": "Mostra i comandi",
+      "howTo": "Apri un terminale sul server e incolla questi due comandi, uno dopo l'altro.",
+      "expiry": "Il secondo comando contiene una chiave per un solo server. Vale una volta, entro 24 ore. Non condividerla.",
+      "failed": "La chiave non è stata creata. Riprova.",
+      "name": "Nome del server",
+      "nameHint": "Per esempio NAS ufficio. È il nome che vedrai ovunque.",
+      "step1": "1. Prepara NeroNet (solo la prima volta)",
+      "step2": "2. Avvialo ed entra nella rete",
+      "waiting": "In attesa che {{name}} entri nella rete. Puoi lasciare aperta questa finestra: si aggiorna da sola.",
+      "joined": "{{name}} è in rete all'indirizzo {{address}}.",
+      "open": "Apri la sua pagina",
+      "trouble": "Non compare?",
+      "troubleLogs": "Leggi che cosa dice: sudo docker logs neronet-node",
+      "troubleNetwork": "Controlla che il server riesca ad aprire {{origin}}",
+      "troubleCertificate": "Se la console usa un certificato fatto da te, il server deve conoscerne l'autorità. Nel secondo comando, prima di neronet-node, aggiungi: {{option}}"
     }
   }
 }

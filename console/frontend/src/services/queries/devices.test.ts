@@ -63,10 +63,10 @@ describe('device hooks', () => {
     const { wrapper } = wrapperWith();
     const { result } = renderHook(() => useCreateRegistrationKey(), { wrapper });
 
-    result.current.mutate();
+    result.current.mutate('Office NAS');
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/preauth-keys$/);
-    expect(sentBody(fetchMock)).toEqual({ expires_in_hours: 24, is_reusable: false });
+    expect(sentBody(fetchMock)).toEqual({ expires_in_hours: 24, is_reusable: false, device_name: 'Office NAS' });
   });
 });
