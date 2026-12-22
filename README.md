@@ -81,7 +81,7 @@ traversal (`pkg/nat`, not run against real NATs) and the active-defence daemon
 (`cmd/sovereign-security-daemon`).
 
 Not implemented, though offered at some point: OpenVPN, VLESS/REALITY, ShadowTLS, Tor
-exits, onion circuits, a post-quantum tunnel, mobile clients and release signing. They
+exits, onion circuits, mobile clients and release signing. They
 are listed with their plans in [roadmap section 13](docs/ROADMAP.md#13-advertised-not-implemented).
 [docs/HANDBOOK.md](docs/HANDBOOK.md) states the state of each part in more detail.
 
@@ -172,7 +172,7 @@ flowchart LR
   kms["KMS or HSM<br/>key-encryption keys"]
 
   subgraph mesh["Overlay"]
-    wg["WireGuard with hybrid<br/>ML-KEM-768 pre-shared keys"]
+    wg["WireGuard with hybrid<br/>X25519 + ML-KEM-768 handshake"]
     onion["Onion circuits<br/>after external review"]
   end
 
@@ -380,7 +380,9 @@ Known gaps:
 - Host-installed Windows/Linux clients, mobile tunnel providers and authenticated
   redundant DERP still need their end-to-end acceptance gates. Container traffic
   tests do not establish readiness on these platforms.
-- The tunnel is classical X25519. The post-quantum pre-shared key is planned.
+- Tunnels between nodes use X25519 and ML-KEM-768 together when both nodes can
+  ([ADR 0045](docs/adr/0045-hybrid-post-quantum-handshake.md)). Node identity, signatures
+  and VLESS + REALITY are classical; stock WireGuard clients rely on a static pre-shared key.
 - Crypto-shredding covers organisation secrets only; other data is deleted, not
   encrypted. The key-encryption key is an environment secret, not a KMS or HSM.
 - Audit events carry no organisation, so the ledger is readable in bulk by the platform
@@ -412,7 +414,7 @@ profile. Future work remains planned; the order below does not remove earlier id
    HTTPS edge, Valkey, jobs, certificates, relay and gateway failure scenarios.
 
 Keep the longer-term tracks: subnet and exit-gateway resilience, federation,
-competitor parity, plugins, regulated builds, KMS/HSM, hybrid post-quantum keys,
+competitor parity, plugins, regulated builds, KMS/HSM, post-quantum identity and signatures,
 reviewed onion circuits, large-fleet performance, cloud/workspace features and
 additional deployment targets. OpenVPN, VLESS/REALITY and ShadowTLS remain separate
 proposals, not currently usable VPN choices. Cryptographic and advanced network

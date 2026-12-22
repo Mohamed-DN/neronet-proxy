@@ -2,6 +2,7 @@ package meshnode
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -119,9 +120,16 @@ func TestRequiredReachesTheDeviceOfAStartedNode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			free, err := net.ListenPacket("udp4", ":0") // not the default port: the computer may run WireGuard
+			if err != nil {
+				t.Fatal(err)
+			}
+			port := uint16(free.LocalAddr().(*net.UDPAddr).Port)
+			_ = free.Close()
 			dir := t.TempDir()
 			opts := dataplaneOptions{
-				Mode: string(dataplane.ModeNetstack), Keypair: keys, IdentityPath: filepath.Join(dir, "node.key"),
+				WGListenPort: port,
+				Mode:         string(dataplane.ModeNetstack), Keypair: keys, IdentityPath: filepath.Join(dir, "node.key"),
 				Netfilter: acl.NewNetstackFilter(), Netmaps: &netmapHolder{}, PostQuantum: mode, NoEndpoints: true,
 				Bridge: bridge.NewNetstackBridge(bridge.NewSandboxPolicyEngine(bridge.SandboxPolicyConfig{}), bridge.NewDoHResolver(nil), bridge.NewGuardian(0)),
 			}

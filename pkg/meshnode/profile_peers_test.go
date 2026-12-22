@@ -63,7 +63,7 @@ func TestProfilePeerIsLeftOutOfTheRotation(t *testing.T) {
 }
 
 func TestProfilePeerWithoutAUsableStaticPSKIsDropped(t *testing.T) {
-	for name, psk := range map[string]string{"missing": "", "short": "abab", "not hex": strings.Repeat("zz", 32)} {
+	for name, psk := range map[string]string{"missing": "", "short": "abab", "not hex": strings.Repeat("zz", 32), "all zeros": strings.Repeat("00", 32)} {
 		doc := profileDoc()
 		doc[1].PresharedKeyHex = psk
 		peers, dropped, err := netmapPeers(doc, nil)

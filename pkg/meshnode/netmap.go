@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -838,10 +839,11 @@ func (m *netmapManager) syncPSKPeers(applied []dataplane.Peer) {
 	}
 }
 
-// staticPSK is a profile device's PSK, or "" when the entry carries none usable.
+// staticPSK is a profile device's PSK, or "" when the entry carries none usable. All zeros is how
+// WireGuard writes "no pre-shared key".
 func staticPSK(p control.NetmapPeer) string {
 	k := strings.ToLower(strings.TrimSpace(p.PresharedKeyHex))
-	if raw, err := hex.DecodeString(k); err != nil || len(raw) != 32 {
+	if raw, err := hex.DecodeString(k); err != nil || len(raw) != 32 || !slices.ContainsFunc(raw, func(b byte) bool { return b != 0 }) {
 		return ""
 	}
 	return k

@@ -506,8 +506,16 @@ func (d *Device) SetPeers(peers []Peer) error {
 		}
 		snapshot := d.mux.SnapshotPeers(touched)
 		defer func() {
-			if !applied {
-				d.mux.RestorePeers(snapshot)
+			if applied {
+				return
+			}
+			d.mux.RestorePeers(snapshot)
+			// A request that failed halfway may have removed a peer already. The next set would
+			// not name it either, so its address would stay admitted for good.
+			for _, key := range touched {
+				if _, there := d.peerKeys[strings.ToLower(strings.TrimSpace(key))]; !there {
+					d.mux.RemovePeer(key)
+				}
 			}
 		}()
 	}
@@ -631,6 +639,8 @@ func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 		return fmt.Errorf("%w: %.8s", ErrUnknownPeer, pubKey)
 	}
 
+	// update_only: should the engine lack the peer all the same, nothing happens. The next peer
+	// set brings it back, and the next rotation its key.
 	uapi := fmt.Sprintf("public_key=%s\nupdate_only=true\npreshared_key=%s\n", pubKey, psk)
 	if err := d.applyUAPI(uapi); err != nil {
 		return fmt.Errorf("dataplane: updating peer %.8s PSK: %w", pubKey, err)

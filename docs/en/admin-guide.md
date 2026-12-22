@@ -57,7 +57,9 @@ heartbeat, 15 seconds by default.
 ## Transports
 
 The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared key of
-each pair rotates every two minutes; it is classical cryptography, not post-quantum.
+each pair rotates every two minutes; that rotation is classical cryptography. The handshake
+between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. Once every node
+is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels without it.
 Nodes use DERP relays for inbound traffic only: there is no relayed fallback for a
 pair that cannot reach each other directly yet. AmneziaWG-style obfuscation exists in
 the code and is not switched on by the node. There is no OpenVPN or VLESS transport.
