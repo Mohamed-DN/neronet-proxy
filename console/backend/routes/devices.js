@@ -15,6 +15,7 @@ const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { AUTO_QUARANTINE_REASON, isAdministrator } = require('../utils/quarantine');
 const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
+const { firstFreeName } = require('../utils/deviceName');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
 const ExitService = require('../services/ExitService');
@@ -480,7 +481,7 @@ router.get('/profile/methods', async (req, res, next) => {
 router.post('/profile', async (req, res, next) => {
   try {
     const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method } = req.body || {};
-    const label = typeof name === 'string' ? name.trim() : '';
+    let label = typeof name === 'string' ? name.trim() : '';
     if (!label || label.length > 64) return res.status(400).json({ error: 'name must be 1 to 64 characters' });
     if (!isKey(public_key)) return res.status(400).json({ error: 'public_key must be a 32-byte base64 key' });
     if (!isKey(preshared_key)) return res.status(400).json({ error: 'preshared_key must be a 32-byte base64 key' });
@@ -600,6 +601,7 @@ router.post('/profile', async (req, res, next) => {
       organizationId = actor.organization_id;
       const org = await client.query('SELECT search_domain, slug FROM organizations WHERE id = $1', [organizationId]);
       searchDomain = effectiveSearchDomain(org.rows[0] && org.rows[0].search_domain, org.rows[0] && org.rows[0].slug);
+      label = await firstFreeName(client, { organizationId, name: label, exceptId: id });
       vips = await allocateNextVip(client);
       // The name other devices reach this one by (ADR 0034), unique in the organisation.
       storedDnsName = await DeviceNameService.insertWithDnsName(

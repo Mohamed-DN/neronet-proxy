@@ -276,6 +276,12 @@ describe('the effect of an access rule before it is saved', () => {
     });
 
     it('says when a rule reaches further than the devices shown', async () => {
+      for (const organization_id of ['', ' ', 0, false]) {
+        const bad = { ...rule(LAPTOP, NAS, 'DROP', 10), organization_id };
+        assert.strictEqual((await post('rules', bad)).status, 400, JSON.stringify(organization_id));
+        assert.strictEqual((await post('rules/batch', { rules: [bad] })).status, 400);
+        assert.strictEqual((await post('impact', { create: [bad] })).status, 400);
+      }
       const own = await post('impact', { create: [rule(LAPTOP, NAS, 'DROP', 10)] });
       assert.strictEqual(own.body.every_organization, false);
       const all = await post('impact', { create: [{ ...rule(LAPTOP, NAS, 'DROP', 10), organization_id: null }] });
@@ -312,6 +318,19 @@ describe('the effect of an access rule before it is saved', () => {
       .send({ ...dead, protocol: 'TCP' });
     const changed = await request(app).put(`/api/acl/rules/${tcp.body.rule.id}`).set(admin).send({ protocol: 'ICMP' });
     assert.strictEqual(changed.status, 400);
+  });
+
+  it('refuses what is not a rule, instead of allowing everything', async () => {
+    for (const item of [null, 'x', 7, []]) {
+      const batch = await request(app)
+        .post('/api/acl/rules/batch')
+        .set(admin)
+        .send({ rules: [item] });
+      assert.strictEqual(batch.status, 400, JSON.stringify(item));
+      assert.strictEqual((await impact({ create: [item] })).status, 400, JSON.stringify(item));
+    }
+    assert.strictEqual((await request(app).post('/api/acl/rules').set(admin).send([])).status, 400);
+    assert.deepStrictEqual(await AclEngine.listRules(ORG), []);
   });
 
   it('refuses an order number that the check and the save would read differently', async () => {

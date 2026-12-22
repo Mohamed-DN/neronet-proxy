@@ -20,7 +20,7 @@ const ClientTransport = require('../services/ClientTransport');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
-const { DEVICE_NAME_MAX, parseDeviceName, lockNames, isNameTaken } = require('../utils/deviceName');
+const { INVALID_NAME, parseDeviceName, lockNames, isNameTaken, firstFreeName } = require('../utils/deviceName');
 const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 
@@ -260,9 +260,9 @@ router.post('/', async (req, res, next) => {
       metadata
     } = req.body || {};
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ error: 'Missing node name' });
-    }
+    if (!name) return res.status(400).json({ error: 'Missing node name' });
+    const givenName = parseDeviceName(name);
+    if (!givenName) return res.status(400).json(INVALID_NAME);
 
     if (role !== undefined && role !== null && !VALID_ROLES.includes(role)) {
       return res.status(400).json({ error: `role must be one of ${VALID_ROLES.join(', ')}` });
@@ -329,6 +329,7 @@ router.post('/', async (req, res, next) => {
         throw EnrollmentService.denied(409, 'Public key already registered');
       }
 
+      const freeName = await firstFreeName(client, { organizationId: orgId, name: givenName, exceptId: nodeId });
       const { overlayIpv4, overlayIpv6 } = await allocateNextVip(client);
 
       const lat = statedCoordinates ? statedCoordinates.latitude : null;
@@ -353,7 +354,7 @@ router.post('/', async (req, res, next) => {
           nodeId,
           actor.id,
           orgId,
-          name.trim(),
+          freeName,
           finalPubKey,
           overlayIpv4,
           overlayIpv6,
@@ -508,7 +509,8 @@ router.get('/:id/probe/:requestId', async (req, res, next) => {
 /**
  * Two devices with one name cannot be told apart in a rule, and a mesh node's name in the
  * network (its DNS label) is made from it. Checked and written under one lock; false, and
- * nothing written, when another device has the name.
+ * nothing written, when another device has the name. That can be a device the caller does not
+ * see: names are the organisation's mesh names, which every device of it can look up anyway.
  */
 async function updateUnlessNamed(pool, node, name, statement, params) {
   const organizationId = node.organization_id;
@@ -558,9 +560,7 @@ router.put('/:id', async (req, res, next) => {
     if (req.body.name !== undefined) {
       name = parseDeviceName(req.body.name);
       if (!name) {
-        return res
-          .status(400)
-          .json({ error: `name must be 1 to ${DEVICE_NAME_MAX} printable characters`, code: 'invalid_name' });
+        return res.status(400).json(INVALID_NAME);
       }
     }
     const renamed = name !== null && name !== existing.name;

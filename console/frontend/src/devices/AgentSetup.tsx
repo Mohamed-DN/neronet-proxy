@@ -37,10 +37,10 @@ const OWN_CA = '-v /path/ca.crt:/ca.crt:ro -e SOVEREIGN_CONTROL_PLANE_CA=/ca.crt
 
 const NAME_MAX = 64;
 
-/** Whether the server may have named a device `name` when asked for `wanted`: it adds a number to a taken name. */
+/** Whether the server may have named a device `name` when asked for `wanted`: a taken name gets a number, within 63 characters. */
 function isNamedAfter(name: string, wanted: string): boolean {
   const suffix = / \d+$/.exec(name)?.[0] ?? '';
-  return [wanted, wanted.slice(0, NAME_MAX - suffix.length) + suffix].some(
+  return [wanted, wanted.slice(0, NAME_MAX - 1 - suffix.length) + suffix].some(
     (possible) => possible.toLowerCase() === name.toLowerCase()
   );
 }

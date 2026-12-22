@@ -30,8 +30,12 @@ const orgOf = (req) => req.user.organization_id || 'org-default';
  * platform is written on purpose (organization_id: null), not by leaving a field out.
  */
 function ruleOrganization(req, rule) {
-  if (!isSuperAdmin(req) || !rule) return orgOf(req);
-  return rule.organization_id === null ? null : rule.organization_id || orgOf(req);
+  if (!isSuperAdmin(req) || !rule || rule.organization_id === undefined) return orgOf(req);
+  const named = rule.organization_id;
+  if (named === null || (typeof named === 'string' && named.trim())) return named;
+  throw Object.assign(new Error('organization_id must be the id of an organisation, or null for every one'), {
+    status: 400
+  });
 }
 
 // Open means every peer is permitted: no rule applies and the default policy is open.
@@ -122,6 +126,8 @@ function invalidPriority({ priority }) {
 
 /** Why a rule in a request cannot be stored, as the body of a 400, or null when it can. */
 function invalidRule(rule) {
+  // Every field has a default, so anything that is not a rule would become one that allows everything.
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return { error: 'a rule must be an object' };
   const cidr = invalidCidr({
     source_cidr: rule.source_cidr || '0.0.0.0/0',
     destination_cidr: rule.destination_cidr || '0.0.0.0/0'
@@ -227,10 +233,10 @@ router.get('/rules', requirePolicyReader, async (req, res, next) => {
 // 2. Create ACL rule
 router.post('/rules', requireAclAdmin, async (req, res, next) => {
   try {
-    const body = { ...(req.body || {}) };
-    const organizationId = ruleOrganization(req, body);
-    const bad = invalidRule(body);
+    const bad = invalidRule(req.body || {});
     if (bad) return res.status(400).json(bad);
+    const body = { ...req.body };
+    const organizationId = ruleOrganization(req, body);
     delete body.created_at;
     body.id = body.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
 
@@ -284,9 +290,9 @@ router.post('/rules/batch', requireAclAdmin, async (req, res, next) => {
     const group = crypto.randomBytes(6).toString('hex');
     const rules = [];
     for (const [i, item] of list.entries()) {
-      const rule = { ...(item || {}), id: `acl-${group}-${String(i).padStart(3, '0')}`, created_at: undefined };
-      const bad = invalidRule(rule);
+      const bad = invalidRule(item);
       if (bad) return res.status(400).json(bad);
+      const rule = { ...item, id: `acl-${group}-${String(i).padStart(3, '0')}`, created_at: undefined };
       rules.push(AclPolicyGuard.normalizeRule(rule, organizationId));
     }
 
@@ -369,7 +375,7 @@ router.post('/impact', requireAclAdmin, async (req, res, next) => {
     } else if (create !== undefined) {
       const rules = [];
       for (const [i, item] of create.entries()) {
-        const bad = invalidRule(item || {});
+        const bad = invalidRule(item);
         if (bad) return res.status(400).json(bad);
         const id = `candidate-${String(i).padStart(3, '0')}`;
         rules.push(AclPolicyGuard.normalizeRule({ ...item, id, created_at: undefined }, org));

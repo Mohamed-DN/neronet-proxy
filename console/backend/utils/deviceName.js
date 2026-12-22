@@ -4,12 +4,19 @@
 const { slugLabel } = require('./meshNames');
 
 const DEVICE_NAME_MAX = 64;
+/** A longer name is cut for the mesh, and a number at its end with it. */
+const MESH_LABEL_MAX = 63;
+const INVALID_NAME = {
+  error: `name must be 1 to ${DEVICE_NAME_MAX} visible characters, with a letter or a digit`,
+  code: 'invalid_name'
+};
 
 /** The name as it is stored, or null when it cannot be one. */
 function parseDeviceName(value) {
   if (typeof value !== 'string') return null;
-  // Control and formatting characters would let one name look like another.
-  if (/[\p{Cc}\p{Cf}]/u.test(value.trim())) return null;
+  // Characters nobody sees would let one name look like another. U+FE0F only colours an emoji.
+  if (/[\p{Cc}\p{Cf}\u2800]|(?!\ufe0f)\p{Default_Ignorable_Code_Point}/u.test(value.trim())) return null;
+  if (!/[\p{L}\p{N}]/u.test(value)) return null;
   const name = value.trim().replace(/\s+/g, ' ');
   return name && name.length <= DEVICE_NAME_MAX ? name : null;
 }
@@ -51,10 +58,10 @@ async function firstFreeName(client, { organizationId, name, exceptId }) {
   const taken = await otherNames(client, organizationId, exceptId);
   for (let n = 1; n <= taken.size + 1; n++) {
     const suffix = n === 1 ? '' : ` ${n}`;
-    const candidate = `${name.slice(0, DEVICE_NAME_MAX - suffix.length)}${suffix}`;
+    const candidate = suffix ? `${name.slice(0, MESH_LABEL_MAX - suffix.length)}${suffix}` : name;
     if (!taken.has(keyOf(candidate))) return candidate;
   }
   return name;
 }
 
-module.exports = { DEVICE_NAME_MAX, parseDeviceName, lockNames, isNameTaken, firstFreeName };
+module.exports = { INVALID_NAME, parseDeviceName, lockNames, isNameTaken, firstFreeName };
