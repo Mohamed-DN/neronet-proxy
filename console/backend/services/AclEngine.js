@@ -168,10 +168,25 @@ const DEFAULT_ORG = 'org-default';
  * With an organisation, the rules that apply to its nodes: its own and the platform's
  * (organization_id NULL). Without one, every rule, for the platform super-admin.
  */
+/**
+ * The order rules are judged in. Among rules with one priority the older comes first: the id is
+ * random, so ordering by it alone made the outcome of a tie a coin toss nobody could preview.
+ * Milliseconds, because that is what a JavaScript Date keeps (byEvaluationOrder is the same order).
+ */
+const RULE_ORDER = "priority ASC, date_trunc('milliseconds', created_at) ASC, id ASC";
+
+/** RULE_ORDER for rules in memory. One that is not stored yet will be the newest. */
+const ageOf = (rule) => (rule.created_at ? new Date(rule.created_at).getTime() : Infinity);
+function byEvaluationOrder(a, b) {
+  if (Number(a.priority) !== Number(b.priority)) return Number(a.priority) - Number(b.priority);
+  if (ageOf(a) !== ageOf(b)) return ageOf(a) < ageOf(b) ? -1 : 1;
+  return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+}
+
 async function listRules(organizationId) {
   if (organizationId === undefined) {
     return query(
-      'SELECT * FROM acl_rules WHERE enabled = TRUE ORDER BY priority ASC, id ASC',
+      `SELECT * FROM acl_rules WHERE enabled = TRUE ORDER BY ${RULE_ORDER}`,
       [],
       'SELECT * FROM acl_rules WHERE enabled = 1 ORDER BY priority ASC, id ASC',
       []
@@ -179,11 +194,26 @@ async function listRules(organizationId) {
   }
   return query(
     `SELECT * FROM acl_rules WHERE enabled = TRUE AND (organization_id = $1 OR organization_id IS NULL)
-      ORDER BY priority ASC, id ASC`,
+      ORDER BY ${RULE_ORDER}`,
     [organizationId],
     `SELECT * FROM acl_rules WHERE enabled = 1 AND (organization_id = ? OR organization_id IS NULL)
       ORDER BY priority ASC, id ASC`,
     [organizationId]
+  );
+}
+
+/**
+ * Every rule an administrator can edit, the disabled ones included, for the console's list.
+ * Nothing that decides traffic may read this: listRules is the enabled set.
+ */
+async function listRulesForEditing(organizationId) {
+  const scope = organizationId === undefined ? '' : 'WHERE organization_id = $1 OR organization_id IS NULL';
+  const params = organizationId === undefined ? [] : [organizationId];
+  return query(
+    `SELECT * FROM acl_rules ${scope} ORDER BY ${RULE_ORDER}`,
+    params,
+    `SELECT * FROM acl_rules ${scope.replace('$1', '?')} ORDER BY priority ASC, id ASC`,
+    params
   );
 }
 
@@ -197,7 +227,10 @@ async function listRuleById(id) {
  * Create a rule. organizationId scopes it to one organisation's nodes; null makes it a
  * platform rule, which applies in every organisation.
  */
-async function createRule(rule, { organizationId = null, returnAuditContext = false } = {}) {
+async function createRule(
+  rule,
+  { organizationId = null, returnAuditContext = false, client = null, bump = true } = {}
+) {
   refusePortRange(rule);
   const id = rule.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
   const ports = portRangeOf(rule);
@@ -212,7 +245,8 @@ async function createRule(rule, { organizationId = null, returnAuditContext = fa
     ports.end,
     (rule.action || 'ACCEPT').toUpperCase(),
     rule.description || '',
-    organizationId
+    organizationId,
+    rule.enabled === undefined ? true : Boolean(rule.enabled)
   ];
 
   for (const cidr of [values[2], values[3]]) {
@@ -224,15 +258,16 @@ async function createRule(rule, { organizationId = null, returnAuditContext = fa
   }
 
   const inserted = await query(
-    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING organization_id`,
+    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id, enabled)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING organization_id`,
     values,
-    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    values
+    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id, enabled)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [...values.slice(0, 10), values[10] ? 1 : 0],
+    client
   );
 
-  await bumpEpoch('acl');
+  if (bump) await bumpEpoch('acl', client);
   return returnAuditContext ? { id, organizationId: inserted[0].organization_id } : id;
 }
 
@@ -355,9 +390,12 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
 
   let rules = await listRules(self.organization_id);
   if (candidateRule) {
+    // Read by id, because a rule that is switched off keeps its age too.
+    const stored = await listRuleById(candidateRule.id);
+    const replaced = stored && [null, self.organization_id].includes(stored.organization_id) ? stored : null;
     rules = rules.filter((r) => r.id !== candidateRule.id);
-    if (candidateRule.enabled) rules.push(candidateRule);
-    rules.sort((a, b) => (Number(a.priority) || 100) - (Number(b.priority) || 100));
+    if (candidateRule.enabled) rules.push({ ...candidateRule, created_at: replaced ? replaced.created_at : undefined });
+    rules.sort(byEvaluationOrder);
   }
   const epoch = await getEpoch('acl');
 
@@ -664,12 +702,15 @@ module.exports = {
   bumpEpoch,
   bumpNetmap,
   listRules,
+  listRulesForEditing,
   listRuleById,
+  opensByDefault,
   createRule,
   updateRule,
   deleteRule,
   compilePolicyFor,
   compilePreview,
+  byEvaluationOrder,
   nodeOrganization,
   simulatePacket
 };

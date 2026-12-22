@@ -182,8 +182,8 @@ type Peer struct {
 	AWG bool `json:"awg,omitempty"`
 
 	// Hybrid makes the handshakes with this peer hybrid: X25519 and ML-KEM-768 together
-	// (ADR 0045). Both ends must have the same value. A peer whose handshake is of the other
-	// kind is refused, in both directions, so a mismatch never ends in a weaker session.
+	// (ADR 0050). A peer that has it set is refused a classical handshake, so a mismatch never
+	// ends in a weaker session. A peer without it that asks for a hybrid one is answered in kind.
 	Hybrid bool `json:"hybrid,omitempty"`
 }
 
@@ -600,7 +600,7 @@ func (d *Device) SetPeers(peers []Peer) error {
 // It refuses a peer the device does not have (ErrUnknownPeer).
 // This is called by the pre-shared key rotation (pkg/crypto/pskepoch) every rotation
 // interval (2 minutes). It is classical; the post-quantum part of the key is in the
-// handshake itself (Peer.Hybrid, ADR 0045).
+// handshake itself (Peer.Hybrid, ADR 0050).
 func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 	d.mu.Lock()
 	closed := d.closed

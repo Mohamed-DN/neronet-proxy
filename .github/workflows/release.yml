@@ -1,163 +1,171 @@
-name: Enterprise Release Engineering & Artifact Signing
+name: Release
+
+# A pushed tag builds everything and leaves a DRAFT release. Nothing here can sign for the
+# owner: the release key is on the owner's own computer (docs/en/releasing.md). The owner
+# checks the draft, signs the list of its files with neronet-sign, adds the signed list and
+# publishes.
 
 on:
   push:
     tags: ['v*']
 
+# Each job asks for what it needs. The one that compiles can write nothing.
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-publish-containers:
-    name: Build & Publish Multi-Arch Container Images
+  node-image:
+    name: node image
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        component:
-          # Every component listed here must build: there is no silent skip. The
-          # sovereign-honeypot image the Helm chart names has no maintained Dockerfile
-          # (docker/Dockerfile.honeypot never existed), so it is not published.
-          - name: sovereign-node
-            dockerfile: docker/Dockerfile.node
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      # A short-lived certificate for this workflow run, for cosign and the provenance.
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/sovereign-node
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set up QEMU Emulation
-        uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Log in to GitHub Container Registry (GHCR)
-        uses: docker/login-action@v3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker Metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.component.name }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+      # Lower case, as a registry requires, and without the v. There is no `latest`: a tag
+      # that moves by itself would reach installations before the owner has signed.
+      - name: Name the image
+        id: name
+        run: |
+          image=${IMAGE,,}
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tag=$image:${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and Push Multi-Arch Container
-        uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
         with:
           context: .
-          file: ${{ matrix.component.dockerfile }}
+          file: docker/Dockerfile.node
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ steps.name.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
 
-      - name: Install Cosign for Container Signing
-        uses: sigstore/cosign-installer@v3.5.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Sign Container Images with Cosign
+      # By digest: a tag can be moved between the build and the signature.
+      - name: Sign the image
         env:
-          COSIGN_EXPERIMENTAL: "true"
-          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
-        run: |
-          IMAGE_URI="ghcr.io/${{ github.repository_owner }}/${{ matrix.component.name }}:${{ github.ref_name }}"
-          echo "Signing image: $IMAGE_URI"
-          # One way to sign, chosen up front, and the step fails if it does not sign.
-          # The old chain ended in `echo "Cosign signature recorded."`, which reported
-          # a signature that had not been made.
-          if [ -n "${COSIGN_KEY:-}" ]; then
-            cosign sign --yes --key env://COSIGN_KEY "$IMAGE_URI"
-          else
-            cosign sign --yes "$IMAGE_URI"
-          fi
+          REF: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$REF"
 
-  package-helm-and-binaries:
-    name: Package Multi-Arch Binaries & Helm Charts
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          fetch-depth: 0
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
+  binaries:
+    name: binaries and chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No cache: a cache another workflow wrote is an input nobody reviewed.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          cache: false
 
-      - name: Set up Helm
-        uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
         with:
           version: v3.14.0
 
-      - name: Build Multi-Platform Binaries (Linux, Darwin, Windows)
+      # A program built without the owner's key can check no release, and one that trusts the
+      # test key must not reach everybody. Neither gets as far as a draft.
+      - name: Check the release keys
+        run: go run ./cmd/neronet-sign roots -version "$GITHUB_REF_NAME"
+
+      # A listed binary that is missing or does not build fails the release.
+      - name: Build
         run: |
           mkdir -p dist
-          VERSION="${{ github.ref_name }}"
-          
-          PLATFORMS=(
-            "linux/amd64"
-            "linux/arm64"
-            "darwin/amd64"
-            "darwin/arm64"
-            "windows/amd64"
-          )
-          
+          PLATFORMS=(linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64)
           BINARIES=(
             "sovereign-cli"
             "sovereign-node"
             "sovereign-derp-relay"
+            "neronet-sign"
           )
-          
-          # A listed binary that is missing or does not build fails the release; a
-          # release with a hole in it is not published.
-          if [ -f go.mod ]; then
-            for bin in "${BINARIES[@]}"; do
-              [ -d "cmd/${bin}" ] || { echo "::error::cmd/${bin} does not exist"; exit 1; }
-              {
-                for platform in "${PLATFORMS[@]}"; do
-                  platform_split=(${platform//\// })
-                  GOOS=${platform_split[0]}
-                  GOARCH=${platform_split[1]}
-                  EXT=""
-                  if [ "$GOOS" = "windows" ]; then
-                    EXT=".exe"
-                  fi
-                  OUTPUT_NAME="${bin}-${VERSION}-${GOOS}-${GOARCH}${EXT}"
-                  echo "Compiling $OUTPUT_NAME..."
-                  GOOS=$GOOS GOARCH=$GOARCH go build -ldflags="-s -w -X main.Version=${VERSION}" -o "dist/${OUTPUT_NAME}" "./cmd/${bin}"
-                done
-              }
+          for bin in "${BINARIES[@]}"; do
+            [ -d "cmd/${bin}" ] || { echo "::error::cmd/${bin} does not exist"; exit 1; }
+            for platform in "${PLATFORMS[@]}"; do
+              os=${platform%/*} arch=${platform#*/} ext=
+              if [ "$os" = windows ]; then ext=.exe; fi
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -buildid=" \
+                -o "dist/${bin}-${GITHUB_REF_NAME}-${os}-${arch}${ext}" "./cmd/${bin}"
             done
-          fi
+          done
+          helm package charts/sovereign-mesh/ --destination dist/
 
-      - name: Package Helm Charts
-        run: |
-          if [ -d "charts/sovereign-mesh" ]; then
-            helm package charts/sovereign-mesh/ --destination dist/
-            helm repo index dist/ --url "https://${{ github.repository_owner }}.github.io/sovereign-oci-proxy/"
-          fi
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .
 
-      - name: Generate Checksums and Sign Release Artifacts
-        run: |
-          bash scripts/gitops/sign_release_artifacts.sh dist/
-
-      - name: Publish GitHub Release & Upload Assets
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: "Sovereign Proxy ${{ github.ref_name }} — Enterprise Decentralized Mesh"
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          files: |
-            dist/*
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: draft release
+    needs: [node-image, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Check what the build job handed over
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Create the draft
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes \
+            --title "NeroNet $GITHUB_REF_NAME"

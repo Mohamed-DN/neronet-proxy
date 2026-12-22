@@ -128,6 +128,7 @@ export function RootLayout() {
     nodeCount: counts.total,
     reachableCount: counts.reachable,
     quarantinedCount: counts.quarantined,
+    waitingCount: counts.waiting,
     highRiskCount: counts.highRisk,
     nukeArmed: shell.nukeArmed,
     nukeScheduledAt: shell.nukeScheduledAt,

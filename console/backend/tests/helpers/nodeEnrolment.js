@@ -53,4 +53,14 @@ async function proveKey(app, publicKeyHex, role) {
   };
 }
 
-module.exports = { nodeKey, register, proveKey };
+/** One proof for a challenge already fetched, by the private half of `publicKeyHex`. */
+function proveWith(challenge, publicKeyHex, role) {
+  return ControlPlaneKeyService.computeClientProof(
+    privateKeys.get(publicKeyHex),
+    challenge.cp_public_key,
+    challenge.nonce,
+    role
+  );
+}
+
+module.exports = { nodeKey, register, proveKey, proveWith };

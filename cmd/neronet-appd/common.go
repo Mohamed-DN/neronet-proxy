@@ -28,7 +28,7 @@ func platform() string {
 type common struct {
 	controlURL, controlCA, stateDir, deviceName, dataplane, socks *string
 	udpWait, retryInitial, retryMax                               *time.Duration
-	noEndpoints                                                   *bool
+	noEndpoints, useTPM                                           *bool
 }
 
 // bindCommon registers the flags every platform has. The defaults that differ (the state directory, the
@@ -39,6 +39,7 @@ func bindCommon(fs *flag.FlagSet, stateDir, dataplane, socks string) *common {
 		controlCA:    config.BindStringFlag(fs, "control-ca", "NERONET_APP_CONTROL_CA", "", "PEM file of the only CA trusted for the console; empty uses the system roots"),
 		stateDir:     config.BindStringFlag(fs, "state-dir", "NERONET_APP_STATE_DIR", stateDir, "Where the app keeps its keys and its stored netmap"),
 		deviceName:   config.BindStringFlag(fs, "name", "NERONET_APP_DEVICE_NAME", "", "Device name shown to the person who approves the sign-in (stated by the app, not checked)"),
+		useTPM:       config.BindBoolFlag(fs, "tpm", "NERONET_APP_TPM", false, "Linux: seal the app's keys to this machine's TPM 2.0, so that a copy of its files does not open elsewhere. Clearing the TPM then signs the device out for good"),
 		dataplane:    config.BindStringFlag(fs, "dataplane", "NERONET_APP_DATAPLANE", dataplane, "netstack (userspace, no privilege) or tun"),
 		socks:        config.BindStringFlag(fs, "socks", "NERONET_APP_SOCKS", socks, "Loopback SOCKS5 that carries a program's traffic into the mesh (netstack); empty starts none"),
 		udpWait:      config.BindDurationFlag(fs, "udp-wait", "NERONET_APP_UDP_WAIT", 8*time.Second, "How long UDP may go without a handshake before it counts as blocked and the relay (WebSocket on 443) is tried"),
@@ -81,7 +82,7 @@ func (c *common) build() (*clientcore.Core, *clientcore.MeshTunnel, error) {
 	if err := os.MkdirAll(*c.stateDir, 0o700); err != nil {
 		return nil, nil, err
 	}
-	store, err := keystore.NewDefaultKeyStore(filepath.Join(*c.stateDir, "keys"))
+	store, err := openKeyStore(filepath.Join(*c.stateDir, "keys"), *c.useTPM)
 	if err != nil {
 		return nil, nil, fmt.Errorf("key store: %w", err)
 	}
@@ -101,4 +102,13 @@ func (c *common) build() (*clientcore.Core, *clientcore.MeshTunnel, error) {
 		return nil, nil, err
 	}
 	return core, tunnel, nil
+}
+
+// openKeyStore opens the app's key store. Asking for the TPM where there is none is an
+// error: the person would otherwise believe in a protection the device does not have.
+func openKeyStore(dir string, useTPM bool) (keystore.KeyStore, error) {
+	if useTPM {
+		return keystore.NewKeyStoreByBackend("linux_tpm2", dir)
+	}
+	return keystore.NewDefaultKeyStore(dir)
 }

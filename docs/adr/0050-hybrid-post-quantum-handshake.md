@@ -1,4 +1,4 @@
-# ADR 0045: Nodes use a hybrid post-quantum handshake with every node that can
+# ADR 0050: Nodes use a hybrid post-quantum handshake with every node that can
 
 Status: accepted. 22 December 2026. Replaces the Rosenpass plan of [ADR 0008](0008-wireguard-data-plane-transport.md)
 and [ADR 0020](0020-data-plane.md), section 7.
@@ -23,8 +23,8 @@ another, so both are used and both have to fall.
 | Alters handshake messages on the way | no session | no session: both kinds authenticate the whole exchange |
 | Can break X25519 today, in real time | impersonates a node | still impersonates a node |
 
-The last row is the limit of this decision: identity stays X25519. So does every signature in the
-product (see "What stays classical").
+The last row is the limit of this decision: identity stays X25519. Most signatures are classical too
+(see "What stays classical").
 
 ## What was compared
 
@@ -47,8 +47,10 @@ AmneziaWG keep their own engine.
 
 **The control plane matches, the node enforces.** A node announces `hybrid-kex-v1`. The netmap
 marks a peer with `hybrid_handshake` only when both ends announced it, and leaves the field out
-otherwise, so older nodes see the document they know. The engine is told the kind per peer and
-refuses the other kind in both directions. There is no negotiation on the wire that could be steered.
+otherwise, so older nodes see the document they know. The engine is told the kind per peer. A peer
+marked hybrid is never asked for, or given, a classical handshake. A peer not marked yet that asks
+for a hybrid one gets it: that only makes the session stronger. There is no negotiation on the wire
+that could be steered.
 
 **The operator can insist.** `SOVEREIGN_POST_QUANTUM` (`-post-quantum`):
 
@@ -61,7 +63,8 @@ refuses the other kind in both directions. There is no negotiation on the wire t
 With `required` the netmap cannot weaken the handshake with a node. It still says which entries are
 stock WireGuard devices; those are classical and are refused without a pre-shared key. The node does not start with
 VLESS + REALITY configured, whose key exchange is classical. An unknown value stops the node: a typo
-in `required` must not start a node that accepts less.
+in `required` must not start a node that accepts less. A node set to `off` announces nothing and asks for nothing, but
+still answers a peer that insists on hybrid.
 
 **Stock WireGuard clients stay classical and keep their static 256-bit pre-shared key.** It is random
 and not derived from X25519, so a recording is protected as long as that key stays secret. It
@@ -75,8 +78,11 @@ one until every node has it.
 
 - New with new: hybrid. New with old: classical, as before. `required` with old: nothing.
 - The two ends learn of a change from their own heartbeats, up to about 20 seconds apart. A live
-  session keeps its keys through that gap. A handshake that falls into it fails and is retried. If one end cannot reach
-  the console, the mismatch lasts until it can.
+  session keeps its keys through that gap. In it, a handshake started by the end that already knows is
+  hybrid at once; one started by the other end is classical, is refused and is retried. If one end cannot
+  reach the console, that lasts until it can. The first version of this decision refused both: the Android
+  app, whose sign-in announces nothing and whose first connection does, then took 21.8 s to connect
+  and stayed on the relay, against 2.4 s before.
 - After the switch a session keeps its old keys until it is renewed, at most 3 minutes.
 - A node put back to an older version registers without the capability and its peers go back to classical.
 
@@ -119,8 +125,9 @@ In the order in which it should change:
 
 1. The link to the console is plain HTTP unless the operator puts TLS in front. With TLS, Go and the
    nginx configuration agree on X25519MLKEM768, but both still accept TLS 1.2, which cannot.
-2. Signatures on releases, images and apps.
-3. Node identity and the registration proof (X25519 with HMAC-SHA256).
+2. The signature under each platform's own packages. The release manifest and the owner's device list
+   ([ADR 0047](0047-signed-device-list.md)) already carry Ed25519 and ML-DSA-87 together.
+3. Node identity, the registration proof (X25519 with HMAC-SHA256) and key changes ([ADR 0046](0046-node-key-rotation.md)).
 4. The internal CA (ECDSA P-256), peering invitations, app sign-in, canary and audit checkpoints (Ed25519).
 5. The relay's own handshake (X25519). It carries WireGuard packets, so it exposes who talks to whom,
    not what they say.

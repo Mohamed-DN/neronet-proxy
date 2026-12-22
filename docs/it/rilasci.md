@@ -1,0 +1,87 @@
+# Pubblicare una versione di NeroNet
+
+Questa pagina serve solo al proprietario del progetto. Chi usa NeroNet non ne ha bisogno: non vede mai una chiave né un
+comando.
+
+Un tag inviato a GitHub costruisce i file e lascia una bozza. Il computer del proprietario firma l'elenco dei file e
+pubblica. La chiave di firma non va mai a GitHub, alla console o a un server: nessuno di loro può fare una versione
+che i client accettano.
+
+## Una volta sola: creare la chiave
+
+Serve il programma `neronet-sign`. Ogni versione pubblicata lo contiene, già pronto. Prima della prima versione si
+costruisce dalla cartella di questo repository; serve [Go](https://go.dev/dl/), che scarica da solo la versione esatta.
+
+### Windows (PowerShell)
+
+```powershell
+go build -o neronet-sign.exe .\cmd\neronet-sign
+.\neronet-sign.exe setup
+```
+
+Oppure doppio clic su `neronet-sign.exe` e scelta 1. La chiave è in `%AppData%\NeroNet\signing`.
+
+### macOS (Terminale)
+
+```sh
+go build -o neronet-sign ./cmd/neronet-sign
+./neronet-sign setup
+```
+
+La chiave è in `~/Library/Application Support/NeroNet/signing`.
+
+### Linux (terminale)
+
+```sh
+go build -o neronet-sign ./cmd/neronet-sign
+./neronet-sign setup
+```
+
+La chiave è in `~/.config/NeroNet/signing`.
+
+### Su tutti e tre
+
+Il programma chiede una frase segreta e la cartella di una chiavetta USB, vi mette una seconda copia e controlla che si
+apra. Tieni la chiavetta lontana dal computer. Una chiave persa non si recupera, e quella nuova va portata a ogni
+client senza che la vecchia possa garantirla.
+
+- `owner.key` è la chiave privata, cifrata con la frase segreta. Resta solo sul computer e sulla chiavetta.
+- `owner-public.json` è pubblica. Aggiungila alle chiavi con cui si costruiscono i programmi e registra la modifica nel
+  repository: `neronet-sign trust -public <percorso di owner-public.json>`
+
+La chiave è doppia, Ed25519 e ML-DSA-87: un client accetta una versione solo se entrambe le firme sono valide.
+
+## A ogni versione
+
+1. Invia il tag, per esempio `v4.1.0`. GitHub si ferma se i programmi non contengono la chiave, o se una versione
+   pubblica contiene quella di prova. Altrimenti costruisce tutto e lascia una bozza.
+2. Firma e pubblica con un comando (su Windows `.\neronet-sign.exe`), oppure apri il programma e scegli 3. I pacchetti
+   costruiti altrove si indicano in fondo:
+
+   ```sh
+   neronet-sign publish -version v4.1.0 NeroNet-Setup.exe NeroNet.dmg
+   ```
+
+Serve [`gh`](https://cli.github.com) con l'accesso già fatto. Il programma controlla che ogni file della bozza venga da
+quel tag e che i programmi conoscano la tua chiave, firma l'elenco, mostra che cosa sta per pubblicare e aspetta
+un `yes`. Una versione con un suffisso, come `v4.1.0-rc.1`, esce come versione di prova.
+
+## Una chiave per le prove
+
+`neronet-sign setup -test` crea `test.key` e `test-public.json`. Non può passare per quella vera:
+
+- il nome comincia con `test-` e fa parte di ciò che viene firmato;
+- firma solo versioni con un suffisso, come `v4.1.0-test.1`, e su ogni altra i client la rifiutano anche se la
+  conoscono;
+- GitHub ferma una versione pubblica i cui programmi si fidano ancora di una chiave di prova.
+
+Prima della prima versione pubblica: togli la chiave di prova da
+[`pkg/release/roots.json`](../../pkg/release/roots.json), crea quella vera con `neronet-sign setup` e aggiungila con
+`neronet-sign trust`. Un programma costruito con la sola chiave di prova non accetta quella vera: va reinstallato una
+volta.
+
+## Il resto
+
+Il controllo di un file scaricato, il cambio della chiave e i limiti sono in [Releasing NeroNet](../en/releasing.md). Per ora
+nulla installa un aggiornamento: i comandi lo trovano, lo controllano e lo scaricano. La firma dell'app Android è
+separata e questa procedura non ne tocca la chiave.

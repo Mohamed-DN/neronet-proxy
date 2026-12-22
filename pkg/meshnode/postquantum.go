@@ -10,10 +10,10 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 )
 
-// Hybrid post-quantum handshakes between nodes (ADR 0045).
+// Hybrid post-quantum handshakes between nodes (ADR 0050).
 //
-// The engine refuses a handshake of the kind a peer is not configured for, so the only
-// decision here is which kind each peer gets. By default the control plane makes it: a node
+// The engine never does a classical handshake with a peer marked hybrid, so the only
+// decision here is which peers are. By default the control plane makes it: a node
 // says it can (HybridCapability), and the netmap marks a peer only when both ends said so. An
 // operator who prefers no connection to a classical one sets "required", and from then on the
 // document cannot weaken a node's handshake. It still says which entries are profile devices:

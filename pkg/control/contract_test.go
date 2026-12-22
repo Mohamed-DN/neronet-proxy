@@ -25,6 +25,8 @@ func TestContractFixturesRoundTrip(t *testing.T) {
 		{"RegisterResponse.json", func() any { return &control.RegisterResponse{} }},
 		{"HeartbeatRequest.json", func() any { return &control.HeartbeatRequest{} }},
 		{"HeartbeatResponse.json", func() any { return &control.HeartbeatResponse{} }},
+		{"RotateKeyRequest.json", func() any { return &control.RotateKeyRequest{} }},
+		{"RotateKeyResponse.json", func() any { return &control.RotateKeyResponse{} }},
 		{"DiscoverRequest.json", func() any { return &control.DiscoverRequest{} }},
 		{"DiscoverResponse.json", func() any { return &control.DiscoverResponse{} }},
 		{"CircuitRequest.json", func() any { return &control.CircuitRequest{} }},

@@ -27,13 +27,15 @@ const (
 
 // State is everything an interface shows. It carries no secret: no token, no key, no grant.
 type State struct {
-	Version    int    `json:"version"`
-	Seq        uint64 `json:"seq"`
-	Phase      Phase  `json:"phase"`
-	Message    string `json:"message,omitempty"`
-	UserCode   string `json:"user_code,omitempty"`
-	VerifyPath string `json:"verification_uri_complete,omitempty"`
-	Method     Method `json:"method,omitempty"`
+	Version int    `json:"version"`
+	Seq     uint64 `json:"seq"`
+	Phase   Phase  `json:"phase"`
+	Message string `json:"message,omitempty"`
+	// Failure is set while Phase is failed and the reason is known.
+	Failure    Failure `json:"failure,omitempty"`
+	UserCode   string  `json:"user_code,omitempty"`
+	VerifyPath string  `json:"verification_uri_complete,omitempty"`
+	Method     Method  `json:"method,omitempty"`
 	// Transport is how the tunnel's packets travel now: "udp", or "wss" (WireGuard inside TLS to a relay, on 443
 	// in production). Empty while disconnected. TransportUnverified: no peer has answered over it yet.
 	Transport           string `json:"transport,omitempty"`

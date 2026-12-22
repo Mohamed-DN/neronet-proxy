@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useAuth } from '../context/AuthContext';
-import { useCreateRegistrationKey } from '../services/queries/devices';
 import { ROUTES } from '../routes/paths';
 import { canAddAgentDevice, effectiveRole } from '../services/roles';
-import { Button, CodeText, Dialog } from '../ui';
+import { Dialog } from '../ui';
 import { cn } from '../ui/cn';
+import { AgentSetup } from './AgentSetup';
 
 export interface AddDeviceDialogProps {
   open: boolean;
@@ -69,8 +69,6 @@ export default function AddDeviceDialog({ open, onOpenChange }: AddDeviceDialogP
   const role = effectiveRole(user);
   const agentAllowed = canAddAgentDevice(role);
   const [choice, setChoice] = useState<Choice>('profile');
-  const createKey = useCreateRegistrationKey();
-  const key = createKey.data?.enrolment_string;
 
   return (
     <Dialog
@@ -78,7 +76,7 @@ export default function AddDeviceDialog({ open, onOpenChange }: AddDeviceDialogP
       onOpenChange={onOpenChange}
       title={t('devices.title')}
       description={t('devices.description')}
-      size="md"
+      size="lg"
     >
       <div role="radiogroup" aria-label={t('devices.title')} className="space-y-2">
         <ChoiceOption
@@ -108,25 +106,7 @@ export default function AddDeviceDialog({ open, onOpenChange }: AddDeviceDialogP
             {t('devices.profile.go')}
           </Link>
         ) : (
-          <>
-            <Button variant="primary" loading={createKey.isPending} onClick={() => createKey.mutate()}>
-              {t('devices.agent.create')}
-            </Button>
-
-            {createKey.isError && (
-              <p role="alert" className="text-caption text-danger">
-                {t('devices.agent.failed')}
-              </p>
-            )}
-
-            {key && (
-              <div className="space-y-2">
-                <CodeText copyable>{`SOVEREIGN_ENROLMENT_KEY=${key}`}</CodeText>
-                <p className="text-caption text-content">{t('devices.agent.howTo')}</p>
-                <p className="text-caption text-muted">{t('devices.agent.expiry')}</p>
-              </div>
-            )}
-          </>
+          <AgentSetup />
         )}
       </div>
     </Dialog>

@@ -226,6 +226,10 @@
     <string name="node_connected_unverified">Collegato, ma nessun altro dispositivo ha ancora risposto.</string>
     <string name="node_failed_title">Collegamento non riuscito</string>
     <string name="node_failed_line">Riprova tra poco. Se continua, controlla la connessione a internet.</string>
+    <string name="node_failed_console">La console non risponde come dovrebbe. Controlla che il telefono sia su internet, poi riprova.</string>
+    <string name="node_failed_refused">La console non ha accettato questo telefono. Chiedi a chi gestisce la rete.</string>
+    <string name="node_failed_not_admitted">La console non lascia entrare questo telefono nella rete. Chiedi a chi la gestisce.</string>
+    <string name="node_failed_no_path">Nessun altro dispositivo ha risposto. Controlla che almeno uno sia acceso e collegato, poi riprova.</string>
     <string name="node_unavailable_title">Non disponibile</string>
     <string name="node_error_unavailable">Questa funzione non è disponibile su questo telefono. I profili WireGuard funzionano come sempre.</string>
     <string name="node_error_console">L\'indirizzo non va bene. Scrivilo come console.esempio.it, senza altro dopo il nome.</string>

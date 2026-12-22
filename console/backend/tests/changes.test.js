@@ -11,6 +11,8 @@ process.env.SOVEREIGN_NETMAP_WAIT_MS = '1000';
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
 const ChangeWatch = require('../services/ChangeWatch');
+const DeviceAdmission = require('../services/DeviceAdmission');
+const PreAuthKeyService = require('../services/PreAuthKeyService');
 const NetmapService = require('../services/NetmapService');
 const RevocationEngine = require('../services/RevocationEngine');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
@@ -61,6 +63,36 @@ describe('Changes are announced to waiting nodes', () => {
       assert.ok(res.at - begin < 1000, `${res.at - begin} ms`);
     }
     await RevocationEngine.liftQuarantineRevocation(nodes[1].id);
+  });
+
+  it('tells waiting nodes at once that a device was approved, and that its key expired', async () => {
+    const { secret } = await PreAuthKeyService.createPreAuthKey({ ownerId: 'usr-admin' });
+    const key = nodeKey();
+    const body = { public_key_hex: key, role: 'CLIENT_ORIGIN', endpoints: [], capability: {}, preauth_key: secret };
+    const joined = await register(app, body);
+    assert.strictEqual(joined.status, 200, JSON.stringify(joined.body));
+    const id = joined.body.assigned_node_id;
+    const hold = async () =>
+      (await db.pool.query('SELECT admission_hold FROM nodes WHERE id = $1', [id])).rows[0].admission_hold;
+    assert.strictEqual(await hold(), 'pending_approval');
+
+    const told = async (what, act) => {
+      const seen = await NetmapService.getVersion();
+      const waiter = wait(nodes[0].credential, seen);
+      await held(1);
+      const begin = Date.now();
+      await act();
+      const res = await waiter;
+      assert.ok(res.body.netmap_version > seen, what);
+      assert.ok(res.at - begin < 1000, `${what}: ${res.at - begin} ms`);
+    };
+    await told('approval', () => DeviceAdmission.decide(id, 'approve', { id: 'usr-admin', username: 'admin' }, null));
+    await db.pool.query(
+      "UPDATE nodes SET key_expires_at = NOW() - INTERVAL '1 minute', key_auto_renew = FALSE WHERE id = $1",
+      [id]
+    );
+    await told('expiry', () => DeviceAdmission.sweepExpired());
+    assert.strictEqual(await hold(), 'key_expired');
   });
 
   it('answers with the same version when the hold ends, and stops reading once nobody waits', async () => {

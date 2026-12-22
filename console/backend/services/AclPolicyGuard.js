@@ -47,7 +47,8 @@ function normalizeRule(rule, organizationId) {
   const ports = AclEngine.portRangeOf(rule);
   return {
     id: rule.id,
-    priority: Number(rule.priority) || 100,
+    // Zero is refused today, but an older rule can hold it and is judged by it.
+    priority: Number(rule.priority ?? 100),
     source_cidr: rule.source_cidr || '0.0.0.0/0',
     destination_cidr: rule.destination_cidr || '0.0.0.0/0',
     protocol: String(rule.protocol || 'ALL').toUpperCase(),
@@ -56,7 +57,8 @@ function normalizeRule(rule, organizationId) {
     action: String(rule.action || 'ACCEPT').toUpperCase(),
     description: rule.description || '',
     enabled: rule.enabled === undefined ? true : Boolean(rule.enabled),
-    organization_id: organizationId
+    organization_id: organizationId,
+    created_at: rule.created_at
   };
 }
 
@@ -74,20 +76,19 @@ function mergeUpdate(existing, updates) {
       port_end: pick('port_end'),
       action: pick('action'),
       description: pick('description'),
-      enabled: pick('enabled')
+      enabled: pick('enabled'),
+      created_at: existing.created_at
     },
     existing.organization_id
   );
 }
 
-const byEvaluationOrder = (a, b) =>
-  Number(a.priority) - Number(b.priority) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
-
 /**
  * The enabled rules that would apply to organisationId's nodes after `change`.
  *
- * change: { kind: 'create', rule } | { kind: 'update', rule } | { kind: 'delete', id } | null.
- * For create and update, `rule` is already normalised and carries organization_id.
+ * change: { kind: 'create', rule } | { kind: 'create-many', rules } | { kind: 'update', rule }
+ *         | { kind: 'delete', id } | null.
+ * For create and update, every rule is already normalised and carries organization_id.
  */
 async function candidateRules(organizationId, change) {
   let rules = await AclEngine.listRules(organizationId);
@@ -96,12 +97,12 @@ async function candidateRules(organizationId, change) {
   const removedId = change.kind === 'delete' ? change.id : change.rule && change.rule.id;
   rules = rules.filter((r) => r.id !== removedId);
 
-  if (change.kind === 'create' || change.kind === 'update') {
-    const r = change.rule;
+  const added = change.kind === 'create-many' ? change.rules : change.kind === 'delete' ? [] : [change.rule];
+  for (const r of added) {
     const applies = r.organization_id === null || r.organization_id === organizationId;
     if (r.enabled && applies) rules.push(r);
   }
-  return rules.sort(byEvaluationOrder);
+  return rules.sort(AclEngine.byEvaluationOrder);
 }
 
 async function defaultPolicyOf(organizationId) {
@@ -164,6 +165,7 @@ async function failingTests({ organizationId, rules, defaultPolicy, tests = null
  *
  * change:
  *   { kind: 'create', rule }          rule normalised, with organization_id
+ *   { kind: 'create-many', rules }    the same, all of one organisation
  *   { kind: 'update', rule }          the merged rule after the update
  *   { kind: 'delete', id, organizationId }
  *   { kind: 'default-policy', organizationId, defaultPolicy }
@@ -173,7 +175,7 @@ async function failuresFor(change) {
     const rules = await candidateRules(change.organizationId, null);
     return failingTests({ organizationId: change.organizationId, rules, defaultPolicy: change.defaultPolicy });
   }
-  const ruleOrg = change.kind === 'delete' ? change.organizationId : change.rule.organization_id;
+  const ruleOrg = change.kind === 'delete' ? change.organizationId : (change.rule || change.rules[0]).organization_id;
   const failures = [];
   for (const orgId of await organisationsReachedBy(ruleOrg)) {
     const rules = await candidateRules(orgId, change);
@@ -276,6 +278,8 @@ async function runTests(organizationId) {
 }
 
 module.exports = {
+  candidateRules,
+  defaultPolicyOf,
   withPolicyLock,
   normalizeRule,
   mergeUpdate,

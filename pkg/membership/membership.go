@@ -1,0 +1,309 @@
+// Package membership is the owner's signed list of the devices that belong to a network.
+//
+// The control plane says which peers a node has. A node that trusts the owner's key checks that answer against this
+// list, so a control plane that was taken over cannot add a device, exchange a key or hand out an address that the
+// owner did not sign (ADR 0047). What it can still do is leave devices out and change rules between listed ones.
+package membership
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/sigbundle"
+)
+
+// Context is the purpose a list is signed for.
+const Context = "neronet/membership/v1"
+
+// Device is one member. Its name is for the person who signs; nodes do not check names.
+type Device struct {
+	NodeID       string `json:"node_id"`
+	Name         string `json:"name,omitempty"`
+	PublicKeyHex string `json:"public_key_hex"`
+	// Addresses are its own overlay addresses, each a /32 or a /128.
+	Addresses []string `json:"addresses"`
+	// Routes are the subnets it may carry for others.
+	Routes []string `json:"routes,omitempty"`
+	// Exit lets others send it their internet traffic.
+	Exit bool `json:"exit,omitempty"`
+	// Profile is a plain WireGuard device behind a gateway; Gateway may carry the addresses of such devices.
+	Profile bool `json:"profile,omitempty"`
+	Gateway bool `json:"gateway,omitempty"`
+	// VLESSSHA256 is the hash of the id a VLESS device proves itself with, in place of its key.
+	VLESSSHA256 string `json:"vless_sha256,omitempty"`
+}
+
+// List is what the owner signs. A list with a higher serial replaces the one before it.
+type List struct {
+	Organization string   `json:"organization"`
+	Serial       uint64   `json:"serial"`
+	Devices      []Device `json:"devices"`
+}
+
+var (
+	hex64     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	defaults  = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
+	maxSerial = uint64(1) << 53 // the console keeps it as a JSON number
+	// overlay are the ranges devices get their own addresses from. A route into them would be a way round Addresses.
+	overlay = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+)
+
+// widest is the shortest prefix a route may have: no private network is larger, and two halves are the internet.
+func widest(p netip.Prefix) int {
+	if p.Addr().Is4() {
+		return 8
+	}
+	return 16
+}
+
+func parsePrefixes(in []string) ([]netip.Prefix, error) {
+	out := make([]netip.Prefix, 0, len(in))
+	for _, raw := range in {
+		p, err := netip.ParsePrefix(strings.TrimSpace(raw))
+		if err != nil {
+			return nil, err
+		}
+		if p != p.Masked() {
+			return nil, fmt.Errorf("%s has bits outside its prefix", raw)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// Check refuses a list that could be read in two ways: a node id, a key or an address that is there twice.
+func (l *List) Check() error {
+	if l.Organization == "" || l.Serial == 0 || l.Serial > maxSerial {
+		return errors.New("the list needs an organization and a serial")
+	}
+	seen := map[string]string{}
+	once := func(kind, value, device string) error {
+		if other, taken := seen[kind+value]; taken {
+			return fmt.Errorf("%s %s belongs to both %s and %s", kind, value, other, device)
+		}
+		seen[kind+value] = device
+		return nil
+	}
+	for _, d := range l.Devices {
+		if d.NodeID == "" || !hex64.MatchString(d.PublicKeyHex) || (d.VLESSSHA256 != "" && !hex64.MatchString(d.VLESSSHA256)) {
+			return fmt.Errorf("device %q has no id or no usable key", d.NodeID)
+		}
+		if err := errors.Join(once("device", d.NodeID, d.NodeID), once("key", d.PublicKeyHex, d.NodeID)); err != nil {
+			return err
+		}
+		addresses, err := parsePrefixes(d.Addresses)
+		if err != nil {
+			return fmt.Errorf("device %s: %w", d.NodeID, err)
+		}
+		for _, a := range addresses {
+			if !a.IsSingleIP() {
+				return fmt.Errorf("device %s: %s is not one address", d.NodeID, a)
+			}
+			if err := once("address", a.String(), d.NodeID); err != nil {
+				return err
+			}
+		}
+		routes, err := parsePrefixes(d.Routes)
+		if err != nil {
+			return fmt.Errorf("device %s: %w", d.NodeID, err)
+		}
+		for _, r := range routes {
+			if r.Bits() < widest(r) {
+				return fmt.Errorf("device %q: %s is too much of the internet for a route, mark the device as an exit", d.NodeID, r)
+			}
+			if slices.ContainsFunc(overlay, r.Overlaps) {
+				return fmt.Errorf("device %q: the route %s covers addresses of the devices themselves", d.NodeID, r)
+			}
+		}
+	}
+	return nil
+}
+
+// Sign makes the signed list.
+func Sign(key *sigbundle.PrivateKey, l *List) ([]byte, error) {
+	if err := l.Check(); err != nil {
+		return nil, err
+	}
+	payload, err := json.Marshal(l)
+	if err != nil {
+		return nil, err
+	}
+	bundle, err := key.Sign(Context, payload)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(bundle)
+}
+
+// Open reads a signed list, if one of the trusted owners signed it.
+func Open(data []byte, trusted []sigbundle.Signer) (*List, error) {
+	bundle, err := sigbundle.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	payload, _, err := bundle.Verify(Context, trusted)
+	if err != nil {
+		return nil, err
+	}
+	var l List
+	dec := json.NewDecoder(bytes.NewReader(payload))
+	// A field this version does not know may be a restriction it would not enforce.
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&l); err != nil {
+		return nil, fmt.Errorf("the signed list is not readable: %w", err)
+	}
+	return &l, l.Check()
+}
+
+// LoadTrusted reads the owners' public keys: one signer as neronet-sign prints it, or an array of them.
+func LoadTrusted(path string) ([]sigbundle.Signer, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var trusted []sigbundle.Signer
+	if json.Unmarshal(data, &trusted) != nil {
+		var one sigbundle.Signer
+		if err := json.Unmarshal(data, &one); err != nil {
+			return nil, fmt.Errorf("%s holds no public key: %w", path, err)
+		}
+		trusted = []sigbundle.Signer{one}
+	}
+	if len(trusted) == 0 {
+		return nil, fmt.Errorf("%s holds no public key", path)
+	}
+	for _, s := range trusted {
+		if err := s.Check(); err != nil {
+			return nil, fmt.Errorf("%s: key %q: %w", path, s.Name, err)
+		}
+	}
+	return trusted, nil
+}
+
+// VLESSHash is how a list names the id of a VLESS device, which is a secret.
+func VLESSHash(uuid string) string {
+	sum := sha256.Sum256([]byte("neronet-vless\x00" + strings.ToLower(strings.TrimSpace(uuid))))
+	return hex.EncodeToString(sum[:])
+}
+
+// Filter returns the document with everything taken out that the list does not vouch for, and says what that was.
+// A nil list vouches for nothing. The document given is not changed.
+func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []string) {
+	var refused []string
+	say := func(format string, args ...any) { refused = append(refused, fmt.Sprintf(format, args...)) }
+
+	devices := map[string]*Device{}
+	profiles := map[netip.Prefix]bool{}
+	if l != nil {
+		for i := range l.Devices {
+			d := &l.Devices[i]
+			devices[d.NodeID] = d
+			if d.Profile {
+				own, _ := parsePrefixes(d.Addresses) // Check has parsed them
+				for _, a := range own {
+					profiles[a] = true
+				}
+			}
+		}
+	}
+
+	out := *doc
+	out.Peers = nil
+	for _, p := range doc.Peers {
+		d := devices[p.NodeID]
+		switch {
+		case d == nil:
+			say("%q is not on the list", p.NodeID)
+			continue
+		case !strings.EqualFold(strings.TrimSpace(p.PublicKeyHex), d.PublicKeyHex):
+			say("%q has another key than the one on the list", p.NodeID)
+			continue
+		case p.Profile != d.Profile:
+			say("%q is not the kind of device on the list", p.NodeID)
+			continue
+		case p.VlessUUID != "" && VLESSHash(p.VlessUUID) != d.VLESSSHA256:
+			say("%q has another VLESS id than the one on the list", p.NodeID)
+			continue
+		}
+		p.AllowedIPs = keep(p.AllowedIPs, func(a netip.Prefix) bool { return d.carries(a, profiles) },
+			func(raw string) { say("%q may not carry %q", p.NodeID, raw) })
+		if len(p.AllowedIPs) == 0 {
+			continue
+		}
+		if p.Exit != nil && p.Exit.Via != "self" && (devices[p.Exit.NodeID] == nil || !devices[p.Exit.NodeID].Exit) {
+			say("%q may not leave through %q", p.NodeID, p.Exit.NodeID)
+			p.Exit = nil
+		}
+		out.Peers = append(out.Peers, p)
+	}
+
+	out.ExitClients = nil
+	for _, c := range doc.ExitClients {
+		d := devices[c.NodeID]
+		if d == nil {
+			say("%q, a client of this exit, is not on the list", c.NodeID)
+			continue
+		}
+		own, _ := parsePrefixes(d.Addresses)
+		c.AllowedIPs = keep(c.AllowedIPs, func(a netip.Prefix) bool { return slices.Contains(own, a) },
+			func(raw string) { say("%q may not use %q through this exit", c.NodeID, raw) })
+		if len(c.AllowedIPs) > 0 {
+			out.ExitClients = append(out.ExitClients, c)
+		}
+	}
+
+	// Services on this node ask whose an address is. The person is the control plane's word; the device is not.
+	out.Identities = nil
+	for _, id := range doc.Identities {
+		d := devices[id.NodeID]
+		if d == nil || !strings.EqualFold(strings.TrimSpace(id.PublicKeyHex), d.PublicKeyHex) ||
+			(id.Via != "" && (devices[id.Via] == nil || !devices[id.Via].Gateway || !d.Profile)) {
+			say("%q is not a device others may be told about", id.NodeID)
+			continue
+		}
+		own, _ := parsePrefixes(d.Addresses)
+		if slices.ContainsFunc(id.Addresses, func(raw string) bool {
+			a, err := netip.ParseAddr(raw)
+			return err != nil || !slices.Contains(own, netip.PrefixFrom(a, a.BitLen()))
+		}) {
+			say("%q is said to have an address that is not its own", id.NodeID)
+			continue
+		}
+		out.Identities = append(out.Identities, id)
+	}
+	return &out, refused
+}
+
+// carries is whether traffic for a may go to d: its own addresses, a subnet on the list (or a part of one), the
+// internet if it is an exit, and the addresses of profile devices if it is a gateway.
+func (d *Device) carries(a netip.Prefix, profiles map[netip.Prefix]bool) bool {
+	own, _ := parsePrefixes(d.Addresses)
+	if slices.Contains(own, a) || (d.Gateway && profiles[a]) || (d.Exit && slices.Contains(defaults, a)) {
+		return true
+	}
+	routes, _ := parsePrefixes(d.Routes)
+	return slices.ContainsFunc(routes, func(r netip.Prefix) bool { return r.Bits() <= a.Bits() && r.Contains(a.Addr()) })
+}
+
+// keep never writes to the list it was given: it belongs to the document that arrived.
+func keep(in []string, ok func(netip.Prefix) bool, refused func(string)) []string {
+	var out []string
+	for _, raw := range in {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(raw)); err == nil && ok(p.Masked()) {
+			out = append(out, raw)
+		} else {
+			refused(raw)
+		}
+	}
+	return out
+}

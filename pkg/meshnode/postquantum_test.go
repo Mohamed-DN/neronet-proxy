@@ -226,8 +226,9 @@ func TestRequiredHoldsOnEveryPathToTheDevice(t *testing.T) {
 	}
 }
 
-// Two nodes on their netmaps: traffic passes when both documents say hybrid, and a node that
-// requires it does not talk to one that was told nothing.
+// Two nodes on their netmaps: traffic passes when both documents say hybrid. A node that requires it
+// never ends up in a classical session: one that was told nothing answers it in kind, and is refused
+// when it calls first.
 func TestTwoNodesUseHybridFromTheirNetmaps(t *testing.T) {
 	run := func(t *testing.T, flag bool, aMode, bMode PostQuantumMode) (error, int, int) {
 		a, b := newOverlayNode(t, "100.64.0.1/10"), newOverlayNode(t, "100.64.0.2/10")
@@ -261,11 +262,11 @@ func TestTwoNodesUseHybridFromTheirNetmaps(t *testing.T) {
 		up                bool
 		hybrid, classical int
 	}{
-		"both announced":              {true, PostQuantumPreferred, PostQuantumPreferred, true, 1, 0},
-		"neither announced":           {false, PostQuantumPreferred, PostQuantumPreferred, true, 0, 1},
-		"both require, old console":   {false, PostQuantumRequired, PostQuantumRequired, true, 1, 0},
-		"one requires, one cannot":    {false, PostQuantumRequired, PostQuantumPreferred, false, 0, 0},
-		"one cannot, the other wants": {false, PostQuantumPreferred, PostQuantumRequired, false, 0, 0},
+		"both announced":             {true, PostQuantumPreferred, PostQuantumPreferred, true, 1, 0},
+		"neither announced":          {false, PostQuantumPreferred, PostQuantumPreferred, true, 0, 1},
+		"both require, old console":  {false, PostQuantumRequired, PostQuantumRequired, true, 1, 0},
+		"one requires and calls":     {false, PostQuantumRequired, PostQuantumPreferred, true, 1, 0},
+		"one requires and is called": {false, PostQuantumPreferred, PostQuantumRequired, false, 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

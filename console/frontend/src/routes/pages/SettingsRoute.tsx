@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
+import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { GatewaysCard } from './GatewaysCard';
@@ -191,6 +192,8 @@ export default function SettingsRoute() {
       )}
 
       {/* The table needs the full width: name, address, default, devices, last seen, actions. */}
+      {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
+
       <GatewaysCard user={user} />
 
       <AccessMethodsCard orgId={orgId} user={user} />

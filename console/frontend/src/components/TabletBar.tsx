@@ -31,6 +31,7 @@ export default function TabletBar({
   nodeCount = 0,
   reachableCount = 0,
   quarantinedCount = 0,
+  waitingCount = 0,
   highRiskCount = 0,
   nukeArmed = false,
   nukeScheduledAt = null,
@@ -109,6 +110,7 @@ export default function TabletBar({
         nodeCount={nodeCount}
         reachableCount={reachableCount}
         quarantinedCount={quarantinedCount}
+        waitingCount={waitingCount}
         highRiskCount={highRiskCount}
         canSeeRisk={canSeeRisk}
         nukeArmed={nukeArmed}

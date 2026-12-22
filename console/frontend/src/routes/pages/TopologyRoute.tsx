@@ -31,7 +31,9 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { EmptyState, ErrorState, NotMeasured, Skeleton } from '../../ui/States';
 import { ResponseValue } from './liveValues';
 import { StationStatus } from '../../ui/StationSymbol';
+import { StationRow, StationRowList } from '../../ui/StationRow';
 import { Table, type TableColumn } from '../../ui/Table';
+import { useLayoutSize } from '../../ui/useLayoutSize';
 
 import {
   useAclRules,
@@ -692,6 +694,7 @@ export function TopologyRoute() {
   const listRows = query
     ? shownNodes.filter((node) => matchIds.has(node.id) || (node.id ?? '').toLowerCase().includes(query.toLowerCase()))
     : shownNodes;
+  const size = useLayoutSize();
   const listColumns: TableColumn<TopologyNode>[] = [
     {
       id: 'node',
@@ -840,7 +843,7 @@ export function TopologyRoute() {
           title={t('title')}
           description={t('description')}
           actions={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!(topologyQuery.isSuccess && noNodesAtAll) && !editor.active && <MapEditorBar api={editor} />}
               {!(topologyQuery.isSuccess && noNodesAtAll) && (
                 <>
@@ -943,15 +946,35 @@ export function TopologyRoute() {
         ) : viewMode === 'LIST' ? (
           <>
             <div className="mesh-toolbar mesh-toolbar--list">{searchBox}</div>
-            <Card flush>
-              <Table<TopologyNode>
-                caption={t('title')}
-                columns={listColumns}
-                rows={listRows}
-                rowKey={(row) => row.id}
-                empty={<EmptyState title={t('empty.filteredTitle')} body={t('empty.desc')} />}
-              />
-            </Card>
+            {size === 'phone' && listRows.length > 0 ? (
+              // Seven columns do not fit a phone: a row per device, as on the devices page.
+              <StationRowList label={t('title')}>
+                {listRows.map((row) => {
+                  const state = stateOf.get(row.id) ?? 'unmeasured';
+                  return (
+                    <StationRow
+                      key={row.id}
+                      kind={STATE_STATION[state]}
+                      title={row.name || row.id}
+                      meta={[t(stateLabelKey(state)), row.overlay_ipv4, row.compartment_name]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      onSelect={() => navigate(nodePath(row.id))}
+                    />
+                  );
+                })}
+              </StationRowList>
+            ) : (
+              <Card flush>
+                <Table<TopologyNode>
+                  caption={t('title')}
+                  columns={listColumns}
+                  rows={listRows}
+                  rowKey={(row) => row.id}
+                  empty={<EmptyState title={t('empty.filteredTitle')} body={t('empty.desc')} />}
+                />
+              </Card>
+            )}
           </>
         ) : (
           <Card flush className="mesh-surface">
