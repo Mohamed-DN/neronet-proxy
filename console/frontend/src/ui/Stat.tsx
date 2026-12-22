@@ -62,14 +62,14 @@ export function Stat({ label, value, unit, delta, hint, info, className }: StatP
         <span
           data-state="not-measured"
           title={t('notMeasured.explain')}
-          className="inline-flex items-center gap-1.5 text-title font-medium text-info"
+          className="inline-flex items-center gap-1.5 text-lead font-semibold text-muted"
         >
           <CircleOff aria-hidden="true" className="h-4 w-4 shrink-0" />
           {t('state.notMeasured')}
         </span>
       ) : (
         <span className="flex items-baseline gap-1.5">
-          <span className="text-metric font-semibold tabular-nums text-content">{value}</span>
+          <span className="text-metric font-extrabold tabular-nums text-content">{value}</span>
           {unit && <span className="text-body text-muted">{unit}</span>}
         </span>
       )}

@@ -36,7 +36,7 @@ const TONES: Record<Status, string> = {
   warning: 'bg-warning-subtle text-warning border-warning/30',
   critical: 'bg-danger-subtle text-danger border-danger/30',
   unknown: 'bg-surface-sunken text-muted border-border',
-  'not-measured': 'bg-info-subtle text-info border-info/30'
+  'not-measured': 'bg-surface-sunken text-muted'
 };
 
 const LABEL_KEYS: Record<Status, string> = {

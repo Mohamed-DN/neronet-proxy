@@ -75,7 +75,9 @@ const PAIRS = [
   { fg: 'accent', bg: 'surface-sunken', target: TEXT, use: 'Link text in a well' },
   { fg: 'accent-contrast', bg: 'accent', target: TEXT, use: 'Label on a primary button (ink plate)' },
   { fg: 'accent-contrast', bg: 'accent-strong', target: TEXT, use: 'Label on a hovered primary button' },
-  { fg: 'on-signal', bg: 'signal', target: TEXT, use: 'Selected text, label on a signal fill' },
+  { fg: 'on-signal', bg: 'signal', target: TEXT, use: 'The band, selected text, label on a signal fill' },
+  { fg: 'paper', bg: 'enamel', target: TEXT, use: 'Text on the sign bar' },
+  { fg: 'signal', bg: 'enamel', target: UI, use: 'The current group on the sign bar' },
 
   ...STATUSES.flatMap((s) => [
     { fg: s, bg: 'sheet', target: TEXT, use: `${s} text on the page` },
@@ -282,7 +284,7 @@ function markdown(themes) {
   lines.push('# Console colour tokens');
   lines.push('');
   lines.push(
-    'The values live in `console/frontend/src/styles/tokens.css` and are the single source of truth. Tailwind maps every colour utility onto them, so a token change reaches the whole console. The palette is the transit-map direction in [`DIRECTION-2026-11.md`](DIRECTION-2026-11.md): the new roles are `sheet`, `plate`, `ink`, `ink-muted`, `rule` and `signal`, plus six line colours; the older names (`surface`, `content`, `accent`, `border`, `focus`) are aliases that resolve onto them, and a pair listed under an alias is measured on the value it resolves to. Re-generate this file with `node scripts/design/contrast.mjs --write`.'
+    'The values live in `console/frontend/src/styles/tokens.css` and are the single source of truth. Tailwind maps every colour utility onto them, so a token change reaches the whole console. The palette is the station-signage direction in [`DIRECTION-2026-12.md`](DIRECTION-2026-12.md): the new roles are `sheet`, `plate`, `ink`, `ink-muted`, `rule` and `signal`, plus six line colours; the older names (`surface`, `content`, `accent`, `border`, `focus`) are aliases that resolve onto them, and a pair listed under an alias is measured on the value it resolves to. Re-generate this file with `node scripts/design/contrast.mjs --write`.'
   );
   lines.push('');
   lines.push(
@@ -327,7 +329,7 @@ function markdown(themes) {
   lines.push('| Role | Meaning |');
   lines.push('|---|---|');
   const roles = [
-    ['`sheet` (`surface`)', 'The page behind everything else. Cool, never cream.'],
+    ['`sheet` (`surface`)', 'The page behind everything else. A neutral grey.'],
     ['`plate` (`surface-raised`)', 'Raised surfaces: panels, table bodies, menus, dialogs.'],
     ['`surface-sunken`', 'Inputs, wells, code blocks, table headers.'],
     ['`surface-hover`', 'Hover tint for rows and menu items.'],
@@ -340,6 +342,7 @@ function markdown(themes) {
     ['`signal` (`focus`)', 'The one accent: the focus ring, "you are here", the selected station. Never text.'],
     ['`on-signal`', 'Text on a signal fill, such as selected text.'],
     ['`line-red` … `line-sky`', 'Six line colours for sub-networks and groups. Never status. Labels stay ink.'],
+    ['`enamel`', 'The sign bar at the top and the tab bar of a phone. Near-black in both themes.'],
     ['`paper`', 'A printed surface: the ground of a QR code, white in both themes.'],
     ['`success`', 'Status only: in service.'],
     ['`warning`', 'Status only: degraded or needs attention.'],

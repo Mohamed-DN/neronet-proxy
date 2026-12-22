@@ -46,13 +46,15 @@ export interface TableProps<Row> {
   error?: string | null;
   onRetry?: () => void;
   empty?: React.ReactNode;
+  /** One last row under the others: what holds for everything the rows do not cover. */
+  foot?: React.ReactNode;
   className?: string;
 }
 
 const DENSITY_PADDING: Record<TableDensity, string> = {
-  comfortable: 'px-3 py-2.5',
-  signage: 'px-3 py-3',
-  compact: 'px-3 py-1'
+  comfortable: 'px-3 py-3 first:pl-5 last:pr-5',
+  signage: 'px-3 py-3.5 first:pl-5 last:pr-5',
+  compact: 'px-3 py-1.5 first:pl-5 last:pr-5'
 };
 
 /**
@@ -79,6 +81,7 @@ export function Table<Row>({
   error = null,
   onRetry,
   empty,
+  foot,
   className
 }: TableProps<Row>) {
   const { t } = useTranslation('ui');
@@ -120,7 +123,7 @@ export function Table<Row>({
   if (error) return <ErrorState detail={error} onRetry={onRetry} className={className} />;
 
   return (
-    <div className={cn('w-full overflow-auto rounded-card border border-border', className)}>
+    <div className={cn('w-full overflow-auto rounded-card bg-surface-raised', className)}>
       {loading && (
         <span role="status" className="sr-only">
           {t('loading.label')}
@@ -137,7 +140,7 @@ export function Table<Row>({
           )}
         </caption>
 
-        <thead className="sticky top-0 z-base bg-surface-sunken">
+        <thead className="sticky top-0 z-base bg-surface-raised">
           <tr>
             {selectable && (
               <th scope="col" className={cn('w-10', DENSITY_PADDING[density])}>
@@ -165,7 +168,7 @@ export function Table<Row>({
                   aria-sort={ariaSort}
                   style={column.width ? { width: column.width } : undefined}
                   className={cn(
-                    'border-b border-border text-caption font-medium text-muted',
+                    'border-b-2 border-ink text-caption font-semibold text-muted',
                     column.numeric ? 'text-right' : 'text-left',
                     DENSITY_PADDING[density]
                   )}
@@ -175,7 +178,7 @@ export function Table<Row>({
                       type="button"
                       onClick={() => requestSort(column.id)}
                       className={cn(
-                        'inline-flex items-center gap-1 rounded-control font-medium',
+                        'inline-flex items-center gap-1 rounded-control font-semibold',
                         'hover:text-content focus-visible:outline-focus',
                         column.numeric && 'flex-row-reverse'
                       )}
@@ -226,7 +229,7 @@ export function Table<Row>({
                   data-selected={isSelected || undefined}
                   className={cn(
                     'border-b border-border-subtle last:border-b-0 hover:bg-surface-hover',
-                    density === 'signage' && 'h-[52px]',
+                    density === 'signage' && 'h-[60px]',
                     isSelected && 'bg-accent-subtle'
                   )}
                 >
@@ -255,9 +258,12 @@ export function Table<Row>({
               );
             })}
         </tbody>
+        {foot && <tfoot>{foot}</tfoot>}
       </table>
 
-      {!loading && rows.length === 0 && <div className="p-4">{empty ?? <EmptyState className="border-0" />}</div>}
+      {!loading && rows.length === 0 && (
+        <div className="[&>*]:bg-transparent">{empty ?? <EmptyState className="border-0" />}</div>
+      )}
     </div>
   );
 }

@@ -12,7 +12,7 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
  */
 export function Card({ flush = false, className, children, ...props }: CardProps) {
   return (
-    <div className={cn('rounded-card border border-border bg-surface-raised', !flush && 'p-4', className)} {...props}>
+    <div className={cn('rounded-card bg-surface-raised', !flush && 'p-5 md:p-6', className)} {...props}>
       {children}
     </div>
   );
@@ -29,10 +29,10 @@ export interface CardHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElemen
 
 export function CardHeader({ title, description, actions, as: Heading = 'h3', className, ...props }: CardHeaderProps) {
   return (
-    <div className={cn('flex items-start justify-between gap-4 pb-3', className)} {...props}>
+    <div className={cn('flex items-start justify-between gap-4 pb-4', className)} {...props}>
       <div className="min-w-0">
-        <Heading className="truncate text-heading font-semibold text-content">{title}</Heading>
-        {description && <p className="mt-0.5 text-caption text-subtle">{description}</p>}
+        <Heading className="text-title font-bold text-content">{title}</Heading>
+        {description && <p className="mt-1 max-w-[70ch] text-body text-muted">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>

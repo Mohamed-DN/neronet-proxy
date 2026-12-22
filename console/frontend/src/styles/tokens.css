@@ -5,8 +5,8 @@
  * product resolves to one of the custom properties below, either through a
  * Tailwind utility (see tailwind.config.js) or through var() in CSS.
  *
- * The direction is the transit map (docs/design/DIRECTION-2026-11.md): a cool
- * sheet, white or dark-teal plates, ink for text and primary buttons, one
+ * The direction is station signage (docs/design/DIRECTION-2026-12.md): neutral
+ * grounds, ink for text and primary buttons, a near-black enamel bar, one solid
  * yellow signal, and six line colours that tell sub-networks apart. The names
  * of the new roles are sheet, plate, ink, ink-muted, rule and signal. The older
  * names (surface, content, accent, border, focus) stay and point at them, so a
@@ -28,78 +28,80 @@
   color-scheme: light;
 
   /* The new roles. */
-  --color-sheet: 242 244 243; /* #F2F4F3 page background, cool, never cream */
-  --color-plate: 255 255 255; /* #FFFFFF raised surfaces: panels, dialogs */
-  --color-ink: 21 35 45; /* #15232D text, primary buttons */
-  --color-ink-muted: 78 93 102; /* #4E5D66 secondary text */
-  --color-rule: 201 210 214; /* #C9D2D6 borders, dividers, map grid */
-  --color-signal: 245 194 17; /* #F5C211 the one accent: focus, you are here */
+  --color-sheet: 239 240 240;
+  --color-plate: 255 255 255;
+  --color-ink: 22 22 23;
+  --color-ink-muted: 82 84 87;
+  --color-rule: 206 208 210;
+  --color-signal: 255 204 0;
   /* Text on a signal fill: the dark ink in both themes. */
-  --color-on-signal: 21 35 45;
+  --color-on-signal: 22 22 23;
+  /* The enamel of the top bar: near-black in both themes. */
+  --color-enamel: 22 22 23;
   /* A printed surface. A QR code needs a light ground in both themes. */
   --color-paper: 255 255 255;
 
   /* Line colours: categorical, for sub-networks and groups, never for status.
      Each holds 3:1 against sheet, plate and sunken. Labels stay ink. */
-  --color-line-red: 209 73 91;
-  --color-line-green: 30 127 109;
-  --color-line-blue: 43 89 195;
-  --color-line-orange: 186 118 9;
+  --color-line-red: 214 40 57;
+  --color-line-green: 0 128 96;
+  --color-line-blue: 20 92 200;
+  --color-line-orange: 178 112 6;
   --color-line-violet: 123 75 183;
-  --color-line-sky: 60 142 182;
+  --color-line-sky: 52 134 174;
 
   /* The live-flow pulse that travels along a line, drawn at 0.85 opacity over it. Signal yellow
      over a blue, green or violet line reads olive, so the pulse is a light or a dark tint chosen
      per line by contrast (charts/pulseTone.ts). The same in both themes: it sits on the line. */
   --color-pulse-light: 255 255 255;
-  --color-pulse-dark: 21 35 45;
+  --color-pulse-dark: 22 22 23;
 
   /* Surfaces. Page, plates, wells; no gradients, no glow. */
   --color-surface: var(--color-sheet);
   --color-surface-raised: var(--color-plate);
-  --color-surface-sunken: 232 236 235;
-  --color-surface-hover: 230 234 233;
+  --color-surface-sunken: 230 231 232;
+  --color-surface-hover: 232 233 234;
   --color-surface-inverse: var(--color-ink);
-  --color-scrim: 21 35 45;
+  --color-scrim: 10 10 10;
 
   /* Lines. `border` and `border-subtle` are decorative separators;
      `border-strong` bounds interactive controls and holds 3:1. */
   --color-border: var(--color-rule);
-  --color-border-subtle: 222 228 231;
-  --color-border-strong: 117 133 142;
+  --color-border-subtle: 222 224 225;
+  --color-border-strong: 124 127 131;
 
   /* Text. */
   --color-content: var(--color-ink);
   --color-content-muted: var(--color-ink-muted);
-  --color-content-subtle: 92 107 116;
+  --color-content-subtle: 94 96 99;
   --color-content-inverse: var(--color-sheet);
 
   /* Accent: primary actions are ink plates with sheet text. The one coloured
      accent is the signal, and it is used for focus only. */
   --color-accent: var(--color-ink);
-  --color-accent-subtle: 224 230 232;
-  --color-accent-strong: 47 66 79;
+  --color-accent-subtle: 222 224 225;
+  --color-accent-strong: 62 63 66;
   --color-accent-contrast: var(--color-sheet);
 
   /* Status. Never decoration: always a colour, a shape and a word. */
-  --color-success: 18 110 52;
-  --color-success-subtle: 227 238 231;
-  --color-success-strong: 14 90 42;
+  --color-success: 0 107 58;
+  --color-success-subtle: 221 239 229;
+  --color-success-strong: 0 82 44;
   --color-success-contrast: 255 255 255;
 
-  --color-warning: 155 71 8;
-  --color-warning-subtle: 243 233 225;
-  --color-warning-strong: 124 56 6;
+  --color-warning: 158 62 0;
+  --color-warning-subtle: 250 232 218;
+  --color-warning-strong: 122 48 0;
   --color-warning-contrast: 255 255 255;
 
-  --color-danger: 183 28 28;
-  --color-danger-subtle: 246 228 228;
-  --color-danger-strong: 153 27 27;
+  --color-danger: 178 14 28;
+  --color-danger-subtle: 250 226 226;
+  --color-danger-strong: 146 12 24;
   --color-danger-contrast: 255 255 255;
 
-  --color-info: 109 40 217;
-  --color-info-subtle: 237 229 250;
-  --color-info-strong: 91 33 182;
+  --color-info: 22 82 168;
+  --color-info-subtle: 224 234 248;
+  --color-info-strong: 16 62 130;
   --color-info-contrast: 255 255 255;
 
   /* Focus. The signal is the ring; it cannot reach 3:1 on a light sheet on
@@ -127,68 +129,71 @@
   --color-ramp-6: 23 37 84;
 }
 
+/* The enamel bar is a dark sign in both themes, so what sits on it reads the dark tokens. */
+.ground-enamel,
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --color-sheet: 14 26 34; /* #0E1A22 */
-  --color-plate: 22 37 47; /* #16252F */
-  --color-ink: 232 238 240; /* #E8EEF0 */
-  --color-ink-muted: 163 179 186; /* #A3B3BA */
-  --color-rule: 46 66 80; /* #2E4250 */
-  --color-signal: 245 194 17; /* #F5C211 */
-  --color-on-signal: 21 35 45;
+  --color-sheet: 20 20 21;
+  --color-plate: 31 32 33;
+  --color-ink: 242 242 241;
+  --color-ink-muted: 176 178 180;
+  --color-rule: 64 66 69;
+  --color-signal: 255 204 0;
+  --color-on-signal: 22 22 23;
+  --color-enamel: 9 9 10;
   --color-paper: 255 255 255;
 
-  --color-line-red: 209 73 91;
-  --color-line-green: 30 127 109;
-  --color-line-blue: 64 106 201;
+  --color-line-red: 226 72 86;
+  --color-line-green: 22 142 110;
+  --color-line-blue: 74 128 226;
   --color-line-orange: 224 142 11;
   --color-line-violet: 132 88 188;
   --color-line-sky: 61 143 184;
 
   --color-pulse-light: 255 255 255;
-  --color-pulse-dark: 21 35 45;
+  --color-pulse-dark: 22 22 23;
 
   --color-surface: var(--color-sheet);
   --color-surface-raised: var(--color-plate);
-  --color-surface-sunken: 10 20 27;
-  --color-surface-hover: 31 50 63;
+  --color-surface-sunken: 13 13 14;
+  --color-surface-hover: 45 46 48;
   --color-surface-inverse: var(--color-ink);
-  --color-scrim: 4 9 13;
+  --color-scrim: 0 0 0;
 
   --color-border: var(--color-rule);
-  --color-border-subtle: 36 54 66;
-  --color-border-strong: 108 130 144;
+  --color-border-subtle: 50 52 54;
+  --color-border-strong: 126 129 133;
 
   --color-content: var(--color-ink);
   --color-content-muted: var(--color-ink-muted);
-  --color-content-subtle: 140 158 167;
+  --color-content-subtle: 156 158 161;
   --color-content-inverse: var(--color-sheet);
 
   --color-accent: var(--color-ink);
-  --color-accent-subtle: 31 50 63;
-  --color-accent-strong: 207 217 221;
+  --color-accent-subtle: 45 46 48;
+  --color-accent-strong: 212 212 210;
   --color-accent-contrast: var(--color-sheet);
 
   --color-success: 74 222 128;
-  --color-success-subtle: 28 59 57;
+  --color-success-subtle: 28 56 42;
   --color-success-strong: 134 239 172;
-  --color-success-contrast: 14 26 34;
+  --color-success-contrast: 20 20 21;
 
-  --color-warning: 251 191 36;
-  --color-warning-subtle: 49 55 46;
-  --color-warning-strong: 253 224 71;
-  --color-warning-contrast: 14 26 34;
+  --color-warning: 255 160 84;
+  --color-warning-subtle: 66 46 32;
+  --color-warning-strong: 255 188 132;
+  --color-warning-contrast: 20 20 21;
 
-  --color-danger: 248 113 113;
-  --color-danger-subtle: 49 46 55;
-  --color-danger-strong: 252 165 165;
-  --color-danger-contrast: 14 26 34;
+  --color-danger: 255 128 128;
+  --color-danger-subtle: 70 38 40;
+  --color-danger-strong: 255 164 164;
+  --color-danger-contrast: 20 20 21;
 
-  --color-info: 170 142 250;
-  --color-info-subtle: 40 50 71;
-  --color-info-strong: 200 185 253;
-  --color-info-contrast: 14 26 34;
+  --color-info: 138 182 255;
+  --color-info-subtle: 34 48 72;
+  --color-info-strong: 172 204 255;
+  --color-info-contrast: 20 20 21;
 
   --color-focus: var(--color-signal);
 
@@ -207,6 +212,21 @@
   --color-ramp-4: 96 165 250;
   --color-ramp-5: 147 197 253;
   --color-ramp-6: 219 234 254;
+}
+
+/* The signal band: ink on solid yellow in both themes. Everything on it is ink; status is told by
+   shape and word there, because no status colour holds its contrast on yellow. */
+.ground-signal {
+  --color-sheet: 255 204 0;
+  --color-plate: 255 204 0;
+  --color-ink: 22 22 23;
+  --color-ink-muted: 56 50 24;
+  --color-content: var(--color-ink);
+  --color-content-muted: var(--color-ink-muted);
+  --color-surface-hover: 235 186 0;
+  --color-warning: var(--color-ink);
+  --color-danger: 122 0 16;
+  --color-success: var(--color-ink);
 }
 
 /*
@@ -245,19 +265,19 @@
   /* Type scale (rem, 16 px root): caption, body, lead, title, page title and
      the single figure on the overview. `micro` and `label` are the old names
      and now resolve onto the scale: nothing is set below the caption. */
-  --font-size-caption: 0.75rem;
-  --font-size-body: 0.875rem;
-  --font-size-lead: 1rem;
-  --font-size-title: 1.25rem;
-  --font-size-page: 1.75rem;
-  --font-size-figure: 2.5rem;
+  --font-size-caption: 0.8125rem;
+  --font-size-body: 0.9375rem;
+  --font-size-lead: 1.0625rem;
+  --font-size-title: 1.375rem;
+  --font-size-page: 2.25rem;
+  --font-size-figure: 3rem;
   --font-size-micro: var(--font-size-caption);
   --font-size-label: var(--font-size-body);
   --font-size-heading: var(--font-size-lead);
   --font-size-display: var(--font-size-page);
-  --font-size-metric: var(--font-size-page);
+  --font-size-metric: 2rem;
 
-  --line-height-tight: 1.25;
+  --line-height-tight: 1.2;
   --line-height-normal: 1.5;
 
   --font-sans: 'Overpass Variable', 'Overpass', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
@@ -281,4 +301,11 @@
   --duration-fast: 100ms;
   --duration-normal: 160ms;
   --easing-standard: cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+/* A page title in Italian runs long: on a phone it steps down one size. */
+@media (max-width: 767px) {
+  :root {
+    --font-size-page: 1.75rem;
+  }
 }
