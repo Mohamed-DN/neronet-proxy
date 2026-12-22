@@ -16,10 +16,11 @@ import (
 	"golang.org/x/net/proxy"
 
 	"github.com/sovereign/proxy/v4/pkg/clientcore"
+	"github.com/sovereign/proxy/v4/pkg/release"
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|status|signin|connect|disconnect|signout [force]|exit NAME|exits|lan allow|deny|killswitch auto|on|lockdown|off|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]")
+	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|status|signin|connect|disconnect|signout [force]|exit NAME|exits|lan allow|deny|killswitch auto|on|lockdown|off|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]|verify [-installed vX.Y.Z] MANIFEST FILE...")
 	os.Exit(2)
 }
 
@@ -37,8 +38,20 @@ func main() {
 	if len(args) == 0 {
 		usage()
 	}
-	if args[0] == "echo" {
+	switch args[0] {
+	case "echo":
 		echo(args[1:])
+		return
+	case "verify":
+		trusted, err := release.TrustedSigners()
+		if err != nil {
+			fail("verify: %v", err)
+		}
+		said, err := verifyDownload(args[1:], trusted)
+		if err != nil {
+			fail("verify: %v. Do not install it.", err)
+		}
+		fmt.Println(said)
 		return
 	}
 	conn, err := dialService(*socket, *serviceUID, *serviceSID)

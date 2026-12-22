@@ -18,5 +18,7 @@ fi
 for bin in $(sed -n '/BINARIES=(/,/)/p' "$f" | grep -o '"[a-z-]*"' | tr -d '"'); do
   [ -d "cmd/$bin" ] || { echo "FAIL  $f lists cmd/$bin, which does not exist"; fail=1; }
 done
+# The tag must not publish by itself: the owner signs the draft first (docs/en/releasing.md).
+grep -q -- '--draft --verify-tag' "$f" || { echo "FAIL  $f publishes without the owner's signature"; fail=1; }
 [ "$fail" = 0 ] && echo "PASS  $f reports every failed build and signature"
 exit "$fail"
