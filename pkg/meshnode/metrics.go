@@ -20,6 +20,9 @@ type NodeMetricsCollector struct {
 	policyEpoch     uint64
 	routeEpoch      uint64
 	isQuarantined   uint32
+
+	// sessions counts the live tunnels by the handshake their keys came from; nil: no data plane.
+	sessions atomic.Pointer[func() (hybrid, classical int, ok bool)]
 }
 
 // newNodeMetrics is a collector of its own. A program that runs more than one node (the app starts and
@@ -88,6 +91,15 @@ func (m *NodeMetricsCollector) RenderPrometheus() string {
 	sb.WriteString("# HELP sovereign_node_route_epoch Current synced subnet route epoch\n")
 	sb.WriteString("# TYPE sovereign_node_route_epoch gauge\n")
 	sb.WriteString(fmt.Sprintf("sovereign_node_route_epoch %d\n", atomic.LoadUint64(&m.routeEpoch)))
+
+	if f := m.sessions.Load(); f != nil {
+		if hybrid, classical, ok := (*f)(); ok {
+			sb.WriteString("# HELP sovereign_node_tunnel_sessions Live WireGuard sessions by key exchange: hybrid is X25519 with ML-KEM-768, classical is X25519 alone\n")
+			sb.WriteString("# TYPE sovereign_node_tunnel_sessions gauge\n")
+			sb.WriteString(fmt.Sprintf("sovereign_node_tunnel_sessions{key_exchange=\"hybrid\"} %d\n", hybrid))
+			sb.WriteString(fmt.Sprintf("sovereign_node_tunnel_sessions{key_exchange=\"classical\"} %d\n", classical))
+		}
+	}
 
 	sb.WriteString("# HELP sovereign_node_memory_bytes Memory allocated by the node runtime\n")
 	sb.WriteString("# TYPE sovereign_node_memory_bytes gauge\n")

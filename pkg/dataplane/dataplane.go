@@ -180,6 +180,11 @@ type Peer struct {
 	// AWG puts a profile device on the gateway's AmneziaWG device instead of the plain
 	// WireGuard one (ADR 0036). A key is on one of the two, never both.
 	AWG bool `json:"awg,omitempty"`
+
+	// Hybrid makes the handshakes with this peer hybrid: X25519 and ML-KEM-768 together
+	// (ADR 0045). Both ends must have the same value. A peer whose handshake is of the other
+	// kind is refused, in both directions, so a mismatch never ends in a weaker session.
+	Hybrid bool `json:"hybrid,omitempty"`
 }
 
 func (p Peer) validate() error {
@@ -190,6 +195,9 @@ func (p Peer) validate() error {
 		if _, err := decodeKey(p.PresharedKey); err != nil {
 			return fmt.Errorf("peer %.8s preshared key: %w", p.PublicKey, err)
 		}
+	}
+	if p.Hybrid && (p.Profile || p.AWG) {
+		return fmt.Errorf("peer %.8s is a profile device: a stock WireGuard client has no hybrid handshake", p.PublicKey)
 	}
 	if len(p.AllowedIPs) == 0 {
 		return fmt.Errorf("peer %.8s has no allowed IPs: it would never be selected for any packet", p.PublicKey)
@@ -269,6 +277,10 @@ type Device struct {
 	// Advanced even when a peer is removed and re-added between observations.
 	// WireGuard counters belong to a peer incarnation, not just its public key.
 	counterEpoch uint64
+
+	// sessions holds, for each peer with a live session, whether its keys came from a hybrid
+	// handshake. The engine reports it; nothing here infers it from the configuration.
+	sessions *sessionKinds
 
 	// ipcSet applies a UAPI request to the device. A field so a test can make the
 	// device refuse a request; nil means wg.IpcSet.
@@ -354,6 +366,9 @@ func New(cfg Config) (*Device, error) {
 
 	wgDev := device.NewDevice(newEngineTUN(filtered), newEngineBind(bind), logger)
 
+	sessions := &sessionKinds{logf: cfg.Logf}
+	wgDev.SetSessionStateFunc(sessions.note)
+
 	uapi := fmt.Sprintf("private_key=%s\nlisten_port=%d\n",
 		hex.EncodeToString(cfg.PrivateKey[:]), listenPort)
 	// The transport sockets carry the service's packet mark, when it has one (see pkg/sockmark): the kill
@@ -387,6 +402,7 @@ func New(cfg Config) (*Device, error) {
 		logf:          cfg.Logf,
 		verbose:       cfg.Verbose,
 		counterEpoch:  1,
+		sessions:      sessions,
 	}, nil
 }
 
@@ -542,6 +558,9 @@ func (d *Device) SetPeers(peers []Peer) error {
 		if p.PresharedKey != "" {
 			fmt.Fprintf(&b, "preshared_key=%s\n", strings.ToLower(strings.TrimSpace(p.PresharedKey)))
 		}
+		// Written every time: a peer whose flag was withdrawn must go back to classical, or
+		// neither side would accept the other's handshake.
+		fmt.Fprintf(&b, "hybrid=%t\n", p.Hybrid)
 		fmt.Fprintf(&b, "persistent_keepalive_interval=%d\n", p.PersistentKeepalive)
 	}
 
@@ -562,6 +581,11 @@ func (d *Device) SetPeers(peers []Peer) error {
 	if err := d.applyUAPI(b.String()); err != nil {
 		return fmt.Errorf("dataplane: applying %d peer(s): %w", len(peers), err)
 	}
+	for key := range d.peerKeys {
+		if _, stays := seen[key]; !stays {
+			d.sessions.forget(key)
+		}
+	}
 	d.peerKeys = seen
 	applied = true
 
@@ -571,7 +595,8 @@ func (d *Device) SetPeers(peers []Peer) error {
 // UpdatePeerPSK installs or rotates the WireGuard pre-shared key for a specific peer.
 // It refuses a peer the device does not have (ErrUnknownPeer).
 // This is called by the pre-shared key rotation (pkg/crypto/pskepoch) every rotation
-// interval (2 minutes). It is classical; a post-quantum source (Rosenpass) is planned.
+// interval (2 minutes). It is classical; the post-quantum part of the key is in the
+// handshake itself (Peer.Hybrid, ADR 0045).
 func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 	d.mu.Lock()
 	closed := d.closed
@@ -681,6 +706,10 @@ type PeerStatus struct {
 	RxBytes         uint64
 	TxBytes         uint64
 	AllowedIPsCount int
+
+	// HybridSession is true while the peer's session keys came from a hybrid handshake. It is
+	// what the engine did, not what the peer is configured for.
+	HybridSession bool
 }
 
 // Peers reports what wireguard-go currently holds, which is the only honest source
@@ -716,7 +745,11 @@ func (d *Device) peersLocked() ([]PeerStatus, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dataplane: reading device state: %w", err)
 	}
-	return append(parsePeerStatus(raw), parsePeerStatus(d.awgIpcGet())...), nil
+	peers := parsePeerStatus(raw)
+	for i := range peers {
+		peers[i].HybridSession = d.sessions.hybrid(peers[i].PublicKey)
+	}
+	return append(peers, parsePeerStatus(d.awgIpcGet())...), nil
 }
 
 func parsePeerStatus(raw string) []PeerStatus {

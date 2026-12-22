@@ -59,6 +59,9 @@ type netmapManager struct {
 	// setPeers is dev.SetPeers. A field so a test can make the data plane refuse a
 	// change and check the manager neither believes it happened nor stops trying.
 	setPeers func([]dataplane.Peer) error
+	// postQuantum settles which kind of handshake each peer gets (postquantum.go). Set once,
+	// before the first document; the zero value follows the document.
+	postQuantum PostQuantumMode
 	// setForwarding is dev.SetForwarding, a field for the same reason as setPeers.
 	setForwarding func(*dataplane.ForwardTable)
 	// setEgress is dev.SetEgress (ADR 0032), a field for the same reason.
@@ -407,6 +410,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 		}
 	}
 
+	peers = m.postQuantum.apply(peers)
 	if err := m.setPeers(peers); err != nil {
 		return err
 	}
@@ -432,8 +436,8 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	fallback := m.fallback
 	m.mu.Unlock()
 
-	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, policy %s, routes %d, staleness bound %ds",
-		netmap.Version, len(peers), droppedNote(dropped), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
+	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, %s, policy %s, routes %d, staleness bound %ds",
+		netmap.Version, len(peers), droppedNote(dropped), handshakeNote(peers), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
 
 	// Propagate fresh relay URLs to the DERP fallback manager so peers that
 	// lose their UDP direct path get the latest relay selection.
@@ -506,7 +510,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.enforceable(peers, dropped, doc)
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
-	if err := m.setPeers(peers); err != nil {
+	if err := m.setPeers(m.postQuantum.apply(peers)); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
 		return
@@ -877,6 +881,7 @@ func netmapPeers(in []control.NetmapPeer, revoked map[string]uint64, documents .
 			PresharedKey:        presharedKey,
 			Profile:             p.Profile,
 			AWG:                 accessMethodAWG(p),
+			Hybrid:              p.HybridHandshake && !p.Profile,
 		})
 	}
 

@@ -360,7 +360,7 @@ func (m *Mux) identify(init []byte) *peerState {
 	m.peers.mu.RLock()
 	defer m.peers.mu.RUnlock()
 	for _, ps := range m.peers.byKey {
-		if initiationIsFor(init, ps.mac1) {
+		if handshakeIsFor(init, ps.mac1) {
 			return ps
 		}
 	}

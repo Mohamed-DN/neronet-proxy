@@ -849,6 +849,10 @@ async function buildNetmap(nodeId) {
     if (pair.relay_homes) {
       peerEntry.relay_homes = pair.relay_homes;
     }
+    // ADR 0045. Left out rather than false: an older node's document stays what it was.
+    if (TransportPolicyService.pairIsHybrid(self, row)) {
+      peerEntry.hybrid_handshake = true;
+    }
 
     emittedKeys.add(keyHex);
     peers.push(peerEntry);
