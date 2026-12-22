@@ -213,7 +213,7 @@ actual process scenario in `scripts/dev/scenarios/overlay.sh`.
 | Retained extensions | P9 | Personal cloud, remote desktop, E2EE storage, application catalog, knowledge graph and AI access governance retain separate requirements. Frozen/removed products are not silently reactivated. |
 
 Keep backup offsite, public ACME operation, client signing/upgrades, Android
-VpnService, Apple packet-tunnel providers, IPv6, external review, regulated builds
+VpnService, Apple packet-tunnel providers, IPv6, external review, builds without the optional modules
 and plugin isolation as separate gates. No feature in this survey removes them.
 
 The T0 integration gates are ordered: (0) wire/build contract and compatible

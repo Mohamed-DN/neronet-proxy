@@ -1,8 +1,8 @@
 /*
  * Self-hosted faces. The console is served under default-src 'self', and an
  * operator's browser must not resolve a third-party host to draw the interface:
- * a Google Fonts <link> puts every operator's address in a foreign log, which a
- * public body cannot accept.
+ * a Google Fonts <link> puts every operator's address in a foreign log, which
+ * people who run their own server came here to avoid.
  *
  * Overpass (the open typeface derived from highway signage) carries every word;
  * Overpass Mono carries keys, addresses and codes only. The files are the woff2

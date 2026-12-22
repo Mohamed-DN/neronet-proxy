@@ -354,17 +354,17 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // Fill form
     const orgInput = screen.getByPlaceholderText('For example org-123');
-    await user.type(orgInput, 'org-preservation-bank');
+    await user.type(orgInput, 'org-preservation');
 
     const reasonInput = screen.getByPlaceholderText(/court order no. 2026-CV-9824/i);
-    await user.type(reasonInput, 'Bank of Italy Preservation Directive #882');
+    await user.type(reasonInput, 'Court preservation order 882');
 
     const submitBtn = screen.getByRole('button', { name: /Apply the legal hold/i });
     await user.click(submitBtn);
 
     // Verify new hold added
     await waitFor(() => {
-      expect(screen.getByText('org-preservation-bank')).toBeInTheDocument();
+      expect(screen.getByText('org-preservation')).toBeInTheDocument();
     });
 
     // Release existing hold hold-201

@@ -8,10 +8,10 @@ NeroNet is an overlay mesh VPN with a web management console. It has two halves:
 nodes (`cmd/sovereign-node`, `pkg/*`) and a Node.js control plane with a React console
 (`console/backend`, `console/frontend`), backed by PostgreSQL and Valkey. The
 development stack currently uses PostgreSQL 18 and Valkey 9.1; backend CI also runs
-against PostgreSQL 16. The
-target users are banks and public administration
-([ADR 0006](docs/adr/0006-target-market-banks-and-public-administration.md)). The
-licence is AGPL-3.0.
+against PostgreSQL 16. It is for
+people who value their privacy and want a private network on a server of their own
+([ADR 0049](docs/adr/0049-for-people-who-value-their-privacy.md)). The licence is
+AGPL-3.0.
 
 ## Choose a reading path
 
@@ -393,6 +393,9 @@ Known gaps:
 
 ## Roadmap
 
+The order of the next features, and why, is at the top of the
+[engineering roadmap](docs/ROADMAP.md#order-of-work). The tracks below are the longer ones.
+
 Deliver gradually, with an installable single-node product before the optional HA
 profile. Future work remains planned; the order below does not remove earlier ideas.
 
@@ -412,7 +415,7 @@ profile. Future work remains planned; the order below does not remove earlier id
    HTTPS edge, Valkey, jobs, certificates, relay and gateway failure scenarios.
 
 Keep the longer-term tracks: subnet and exit-gateway resilience, federation,
-competitor parity, plugins, regulated builds, KMS/HSM, hybrid post-quantum keys,
+competitor parity, plugins, builds without the erasure and onion modules, KMS/HSM, hybrid post-quantum keys,
 reviewed onion circuits, large-fleet performance, cloud/workspace features and
 additional deployment targets. OpenVPN, VLESS/REALITY and ShadowTLS remain separate
 proposals, not currently usable VPN choices. Cryptographic and advanced network

@@ -8,5 +8,5 @@ What exists: the console's design system sets out contrast and focus rules
 (`docs/design/`), and the frontend unit tests check some roles and labels. Neither is
 an assessment.
 
-An organisation that deploys the console for a public body has to make its own
+A public body that deploys the console has to make its own
 assessment and publish its own statement through AgID's procedure.

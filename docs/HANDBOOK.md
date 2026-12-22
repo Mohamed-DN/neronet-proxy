@@ -26,20 +26,26 @@ An overlay mesh network with a management console. Two halves:
 The mesh VPN market is crowded: Tailscale, NetBird, Netmaker, ZeroTier, Nebula. On the
 features they have in common NeroNet is behind, with fewer resources.
 
-The target buyers are banks and public administration
-([ADR 0006](adr/0006-target-market-banks-and-public-administration.md)). What they need
-from the product, in order of priority:
+NeroNet is for people who value their privacy: someone who wants their devices, and those
+of family, friends or a small group, on one network that belongs to them
+([ADR 0049](adr/0049-for-people-who-value-their-privacy.md)). What they need from the product, in order
+of priority:
 
-- single sign-on, a role model with an auditor role, and an audit trail that survives an
-  attacker with database access;
-- high availability and backup with restore that is proven by a test;
-- an Italian and English console that meets WCAG 2.1 AA
+- a server of their own that is easy to install and keep up to date, and that reports to
+  nobody: no usage statistics leave it;
+- few records about who did what, each with a purpose, and a clear choice about how long
+  they are kept;
+- a connection that also works from networks that block VPNs;
+- words and screens a person without a technical background understands, in Italian and
+  English, meeting WCAG 2.1 AA
   ([ADR 0013](adr/0013-frontend-typescript-i18n-accessibility.md));
-- destruction of an organisation's data by destroying its encryption key, with two people
-  approving and with a legal hold (NeroNuke, reworked; see section 6.1);
 - a transport that can be reviewed: WireGuard for the tunnel
   ([ADR 0008](adr/0008-wireguard-data-plane-transport.md)) and an onion layer above it,
   which is the part that needs external review.
+
+Single sign-on, roles, the tamper-evident audit trail, backup with a proven restore and
+the erasure of an organisation's data by destroying its key stay: they protect a family as
+well as a company.
 
 Features that other products in this market do not offer, and that the code contains:
 
@@ -51,8 +57,8 @@ Features that other products in this market do not offer, and that the code cont
   owner global cascade.
 
 NeroNuke, the plausible-deniability passwords, the personal dead man's switch and onion
-routing are active by default. An organisation that cannot hold them, such as a bank with
-retention duties, switches them off with the `regulated` profile (ADR 0015). The
+routing are active by default. An organisation that does not want them switches them off with
+the strict profile (`regulated` in the API, ADR 0015). The
 per-organisation profile does not exist yet: on `main` the features are active for
 everyone.
 
@@ -446,11 +452,9 @@ custom domain, unconditionally.
 
 ---
 
-## 6. Readiness for regulated buyers
+## 6. Erasure, audit and what is still missing
 
-The target is banks and public administration
-([ADR 0006](adr/0006-target-market-banks-and-public-administration.md)). This section is
-the distance to that.
+What the code really does where a mistake would cost most, and the distance still to go.
 
 ### 6.1 NeroNuke does not destroy data
 
@@ -739,7 +743,7 @@ OIDC; high availability ([`ROADMAP.md`](ROADMAP.md) section 1).
 ## 11. Reading order for a new engineer
 
 1. This document.
-2. [`docs/adr/`](adr/): the decisions, starting with 0006 (market), 0008 and 0020 (data
+2. [`docs/adr/`](adr/): the decisions, starting with 0049 (who it is for), 0008 and 0020 (data
    plane) and 0007 (control plane).
 3. [`docs/ROADMAP.md`](ROADMAP.md): high availability, measured load ceilings,
    federation, competitor parity, code rules.
