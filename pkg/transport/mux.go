@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 	"sync"
@@ -99,6 +100,8 @@ type Mux struct {
 
 	stats [5]counters // indexed by Rank
 
+	received chan struct{} // Received
+
 	dropNotedAt atomic.Int64 // UnixNano of the last note about dropped packets (noteDropped)
 	dropCount   atomic.Int64 // packets dropped since that note
 }
@@ -127,6 +130,8 @@ func NewMux(cfg Config, allowed []string, opts ...Option) *Mux {
 		now:     time.Now,
 		open:    map[string]Transport{},
 		peers:   newPeerTable(),
+
+		received: make(chan struct{}, 1),
 	}
 	set := newNameSet(Canonical(allowed))
 	m.allowed.Store(&set)
@@ -514,6 +519,7 @@ func (m *Mux) sendOne(tr string, inner conn.Endpoint, bufs [][]byte) error {
 // wrapReceive tags encrypted packets; only WireGuard may authenticate a path.
 func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 	c := &m.stats[Rank(name)]
+	var known sources // wireguard-go calls each receive function from one goroutine
 
 	return func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		n, err := fn(packets, sizes, eps)
@@ -536,7 +542,16 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 			return n, nil
 		}
 
+		if n > 0 && len(m.received) == 0 {
+			select {
+			case m.received <- struct{}{}:
+			default:
+			}
+		}
 		arrived := m.clockNow()
+		// The packets of a read mostly come from one place. Whose place that is, is asked once per read.
+		var from netip.AddrPort
+		var last *endpoint
 		for i := 0; i < n; i++ {
 			if sizes[i] == 0 {
 				continue
@@ -546,7 +561,14 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 				sizes[i] = 0
 				continue
 			}
-			ps := m.incomingPeer(name, eps[i].DstToString())
+			at := addrPortOf(eps[i])
+			if last != nil && at.IsValid() && at == from {
+				c.rxPackets.Add(1)
+				c.rxBytes.Add(uint64(sizes[i]))
+				eps[i] = last
+				continue
+			}
+			ps := known.peer(m, name, at, eps[i])
 			if ps == nil {
 				// On a gateway, a handshake initiation from an address no peer declared may
 				// be a profile device that has just joined or changed network (ADR 0029).
@@ -578,6 +600,7 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 			ep.arrived = arrived
 			ep.peer.Store(ps)
 			eps[i] = ep
+			from, last = at, ep
 		}
 		return n, nil
 	}
@@ -620,6 +643,9 @@ func (m *Mux) declaredUDP() string {
 	sort.Strings(out)
 	return strings.Join(out, " ")
 }
+
+// Received holds a value when something arrived since the last read of it. It is for one reader.
+func (m *Mux) Received() <-chan struct{} { return m.received }
 
 func (m *Mux) RelayHomes() []string {
 	m.openMu.RLock()
