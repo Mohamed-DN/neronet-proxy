@@ -29,7 +29,6 @@ import os
 from pathlib import Path
 import random
 import secrets
-import shutil
 import signal
 import socket
 import struct
@@ -47,6 +46,7 @@ CONTROL = '10.77.0.1'
 API = f'http://{CONTROL}:8081/api'
 NFS_PORT, LAN_PORT, OTHER_PORT = 2049, 12049, 9090
 FILE_BYTES = 64 * 1024 * 1024
+USER = 1000  # owns the export: NeroFS maps root to nobody, so the files are written and read as this user
 CUT_LIMIT = 20.0  # measured 6 to 13 s; NeroFS wants 5 s, see docs/NERONET_INTEGRATION.md in its repository
 
 failures = []
@@ -69,6 +69,10 @@ def netns(host):
 def inside(host, *args):
     # nsenter, not `ip netns exec`: that one also makes a private mount namespace, and a mount would vanish with it.
     return ['nsenter', f'--net=/run/netns/{netns(host)}', *map(str, args)]
+
+
+def as_user(*args):
+    return sh('setpriv', '--reuid', USER, '--regid', USER, '--clear-groups', *args, capture_output=True, text=True).stdout
 
 
 def until(condition, limit):
@@ -209,8 +213,8 @@ name = "main"
 journal_dir = "{store}/journal"
 metadata_dir = "{store}/metadata"
 data_dir = "{store}/data"
-root_uid = 0
-root_gid = 0
+root_uid = {USER}
+root_gid = {USER}
 root_mode = "0755"
 [[export]]
 name = "files"
@@ -307,17 +311,17 @@ def test_files(lab):
 
     with lab.captured('mesh') as mesh:
         with lab.mounted(lab.address['server'], NFS_PORT) as target:
-            shutil.copyfile(source, target / 'copy.bin')
+            as_user('cp', source, target / 'copy.bin')
         # Mounted again, so the read comes from the server and not from the page cache.
         with lab.mounted(lab.address['server'], NFS_PORT) as target:
-            read = hashlib.sha256((target / 'copy.bin').read_bytes()).hexdigest()
+            read = as_user('sha256sum', target / 'copy.bin').split()[0]
     check('a file written through the mesh reads back identical', read == digest, f'{FILE_BYTES >> 20} MiB')
     check('the capture holds the whole transfer', mesh.stat().st_size > 2 * FILE_BYTES,
           f'{mesh.stat().st_size >> 20} MiB')
     check('the data does not cross the wire in the clear', not contains(mesh, marker))
 
     with lab.captured('lan') as lan, lab.mounted(HOSTS['server'], LAN_PORT) as target:
-        (target / 'copy.bin').read_bytes()
+        as_user('sha256sum', target / 'copy.bin')
     check('the same capture shows the data on the plain listener', contains(lan, marker))
     for path in (mesh, lan):
         path.unlink()
@@ -373,6 +377,7 @@ def main():
         sys.exit('interfaces of an earlier run are still there; remove them first')
 
     with tempfile.TemporaryDirectory(prefix='nerofs-joint-') as directory:
+        os.chmod(directory, 0o711)  # the user above has to pass through to the mount
         lab = Lab(options, Path(directory))
         done = False
         try:
