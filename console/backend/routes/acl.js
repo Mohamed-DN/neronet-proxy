@@ -29,13 +29,28 @@ const orgOf = (req) => req.user.organization_id || 'org-default';
  * super-admin may name one, and one who names none gets their own: a rule for the whole
  * platform is written on purpose (organization_id: null), not by leaving a field out.
  */
-function ruleOrganization(req, rule) {
+async function ruleOrganization(req, rule) {
   if (!isSuperAdmin(req) || !rule || rule.organization_id === undefined) return orgOf(req);
   const named = rule.organization_id;
-  if (named === null || (typeof named === 'string' && named.trim())) return named;
+  if (named === null) return null;
+  if (typeof named === 'string') {
+    const known = await getPgPool().query('SELECT id FROM organizations WHERE id = $1', [named]);
+    if (known.rows.length > 0) return named;
+  }
   throw Object.assign(new Error('organization_id must be the id of an organisation, or null for every one'), {
     status: 400
   });
+}
+
+/** The one organisation of several rules that are saved together. */
+async function rulesOrganization(req, rules) {
+  const named = new Set(rules.map((rule) => rule?.organization_id));
+  const owners = new Set();
+  for (const organization_id of named) owners.add(await ruleOrganization(req, { organization_id }));
+  if (owners.size > 1) {
+    throw Object.assign(new Error('all the rules must belong to one organisation'), { status: 400 });
+  }
+  return [...owners][0];
 }
 
 // Open means every peer is permitted: no rule applies and the default policy is open.
@@ -157,6 +172,10 @@ function invalidRule(rule) {
  */
 function invalidUpdate(existing, updates) {
   if (updates.priority === null) return { error: 'priority cannot be empty', code: 'invalid_priority' };
+  const empty = ['action', 'protocol', 'source_cidr', 'destination_cidr'].find(
+    (key) => updates[key] === null || updates[key] === ''
+  );
+  if (empty) return { error: `${empty} cannot be empty` };
   const states = ['protocol', 'port_start', 'port_end', 'action'].some((key) => updates[key] !== undefined);
   if (states || updates.enabled) return invalidRule({ ...existing, ...updates });
   const cidr = invalidCidr(updates);
@@ -236,7 +255,7 @@ router.post('/rules', requireAclAdmin, async (req, res, next) => {
     const bad = invalidRule(req.body || {});
     if (bad) return res.status(400).json(bad);
     const body = { ...req.body };
-    const organizationId = ruleOrganization(req, body);
+    const organizationId = await ruleOrganization(req, body);
     delete body.created_at;
     body.id = body.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
 
@@ -282,10 +301,7 @@ router.post('/rules/batch', requireAclAdmin, async (req, res, next) => {
     if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) {
       return res.status(400).json({ error: `rules must be a list of 1 to ${MAX_BATCH} rules` });
     }
-    const organizationId = ruleOrganization(req, list[0]);
-    if (list.some((item) => ruleOrganization(req, item) !== organizationId)) {
-      return res.status(400).json({ error: 'all the rules must belong to one organisation' });
-    }
+    const organizationId = await rulesOrganization(req, list);
     // Written at one instant, so among equal priorities the ids keep the order they were given in.
     const group = crypto.randomBytes(6).toString('hex');
     const rules = [];
@@ -358,7 +374,7 @@ router.post('/impact', requireAclAdmin, async (req, res, next) => {
     const ruleOrg = existing
       ? existing.organization_id
       : create !== undefined
-        ? ruleOrganization(req, create[0])
+        ? await rulesOrganization(req, create)
         : orgOf(req);
     const org = ruleOrg || orgOf(req);
     const defaultPolicy = await AclPolicyGuard.defaultPolicyOf(org);

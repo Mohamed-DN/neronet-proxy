@@ -390,9 +390,11 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
 
   let rules = await listRules(self.organization_id);
   if (candidateRule) {
-    const replaced = rules.find((r) => r.id === candidateRule.id);
-    rules = rules.filter((r) => r !== replaced);
-    if (candidateRule.enabled) rules.push({ ...candidateRule, created_at: replaced && replaced.created_at });
+    // Read by id, because a rule that is switched off keeps its age too.
+    const stored = await listRuleById(candidateRule.id);
+    const replaced = stored && [null, self.organization_id].includes(stored.organization_id) ? stored : null;
+    rules = rules.filter((r) => r.id !== candidateRule.id);
+    if (candidateRule.enabled) rules.push({ ...candidateRule, created_at: replaced ? replaced.created_at : undefined });
     rules.sort(byEvaluationOrder);
   }
   const epoch = await getEpoch('acl');

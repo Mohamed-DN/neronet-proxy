@@ -100,6 +100,12 @@ describe('names of devices', () => {
     assert.strictEqual((await enrol('studio')).name, 'studio 3');
   });
 
+  it('never cuts an emoji in half', async () => {
+    const long = `${'y'.repeat(60)}\u{1f5a8}zz`;
+    await enrol(long);
+    assert.strictEqual((await enrol(long)).name, `${'y'.repeat(60)} 2`);
+  });
+
   it('numbers the longest names too', async () => {
     const long = 'x'.repeat(64);
     const names = [];

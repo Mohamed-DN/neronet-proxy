@@ -11,12 +11,12 @@ const INVALID_NAME = {
   code: 'invalid_name'
 };
 
-/** The name as it is stored, or null when it cannot be one. */
-function parseDeviceName(value) {
+/** The name as it is stored, or null when it cannot be one. `symbolsOnly` allows one with no letter or digit. */
+function parseDeviceName(value, { symbolsOnly = false } = {}) {
   if (typeof value !== 'string') return null;
   // Characters nobody sees would let one name look like another. U+FE0F only colours an emoji.
   if (/[\p{Cc}\p{Cf}\u2800]|(?!\ufe0f)\p{Default_Ignorable_Code_Point}/u.test(value.trim())) return null;
-  if (!/[\p{L}\p{N}]/u.test(value)) return null;
+  if (!symbolsOnly && !/[\p{L}\p{N}]/u.test(value)) return null;
   const name = value.trim().replace(/\s+/g, ' ');
   return name && name.length <= DEVICE_NAME_MAX ? name : null;
 }
@@ -52,13 +52,16 @@ async function isNameTaken(client, { organizationId, name, exceptId }) {
   return (await otherNames(client, organizationId, exceptId)).has(keyOf(name));
 }
 
+/** The first `length` units of a text, without half an emoji at the end. */
+const cut = (text, length) => text.slice(0, length).replace(/[\ud800-\udbff]$/, '');
+
 /** `name`, or "name 2", "name 3"... when another device of the organisation already has it. */
 async function firstFreeName(client, { organizationId, name, exceptId }) {
   await lockNames(client, organizationId);
   const taken = await otherNames(client, organizationId, exceptId);
   for (let n = 1; n <= taken.size + 1; n++) {
     const suffix = n === 1 ? '' : ` ${n}`;
-    const candidate = suffix ? `${name.slice(0, MESH_LABEL_MAX - suffix.length)}${suffix}` : name;
+    const candidate = suffix ? `${cut(name, MESH_LABEL_MAX - suffix.length)}${suffix}` : name;
     if (!taken.has(keyOf(candidate))) return candidate;
   }
   return name;

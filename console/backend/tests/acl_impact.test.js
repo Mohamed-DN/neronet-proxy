@@ -276,7 +276,7 @@ describe('the effect of an access rule before it is saved', () => {
     });
 
     it('says when a rule reaches further than the devices shown', async () => {
-      for (const organization_id of ['', ' ', 0, false]) {
+      for (const organization_id of ['', ' ', 0, false, ` ${OTHER} `, 'org-nobody']) {
         const bad = { ...rule(LAPTOP, NAS, 'DROP', 10), organization_id };
         assert.strictEqual((await post('rules', bad)).status, 400, JSON.stringify(organization_id));
         assert.strictEqual((await post('rules/batch', { rules: [bad] })).status, 400);
@@ -344,6 +344,50 @@ describe('the effect of an access rule before it is saved', () => {
     }
     assert.strictEqual((await impact({ create: [rule(PHONE, NAS, 'DROP', 0)] })).status, 400);
     assert.strictEqual((await put({ priority: 1 })).body.rule.priority, 1);
+  });
+
+  it('judges an older rule by the zero it holds, not as if it had no number', async () => {
+    await AclEngine.createRule(rule(PHONE, NAS, 'ACCEPT', 50), { organizationId: ORG });
+    const id = await AclEngine.createRule(rule(LAPTOP, NAS, 'DROP', 200), { organizationId: ORG });
+    await pool.query('UPDATE acl_rules SET priority = 0 WHERE id = $1', [id]);
+    const phone = PHONE.split('/')[0];
+    const wanted = { source_ip: phone, destination_ip: NAS.split('/')[0], protocol: 'TCP', port: 22, expect: 'ACCEPT' };
+    const test = await request(app).post('/api/acl/tests').set(admin).send(wanted);
+    assert.strictEqual(test.status, 201, JSON.stringify(test.body));
+    try {
+      const put = await request(app).put(`/api/acl/rules/${id}`).set(admin).send({ source_cidr: PHONE });
+      assert.strictEqual(put.status, 409, JSON.stringify(put.body));
+    } finally {
+      await pool.query('DELETE FROM acl_policy_tests');
+    }
+  });
+
+  it('refuses to empty a field of a rule', async () => {
+    const id = await AclEngine.createRule(rule(PHONE, NAS, 'DROP', 10), { organizationId: ORG });
+    for (const key of ['action', 'protocol', 'source_cidr', 'destination_cidr']) {
+      for (const value of [null, '']) {
+        const put = await request(app)
+          .put(`/api/acl/rules/${id}`)
+          .set(admin)
+          .send({ [key]: value });
+        assert.strictEqual(put.status, 400, key);
+      }
+    }
+  });
+
+  it('previews a rule that is switched on again with the age it has', async () => {
+    const old = await AclEngine.createRule(
+      { ...rule(PHONE, NAS, 'DROP', 100), enabled: false },
+      { organizationId: ORG }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await AclEngine.createRule(rule(PHONE, NAS, 'ACCEPT', 100), { organizationId: ORG });
+    const again = { ...rule(PHONE, NAS, 'DROP', 100), id: old, enabled: true };
+    const preview = await AclEngine.compilePreview('node-impact-2', again);
+    await AclEngine.updateRule(old, { enabled: true });
+    const saved = await AclEngine.compilePolicyFor('node-impact-2');
+    const verdicts = (policy) => [...policy.inbound_rules, ...policy.outbound_rules].map((entry) => entry.action);
+    assert.deepStrictEqual(verdicts(preview), verdicts(saved));
   });
 
   it('lets an older rule that matches nothing be switched off, and not back on', async () => {

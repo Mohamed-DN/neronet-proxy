@@ -15,7 +15,7 @@ const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { AUTO_QUARANTINE_REASON, isAdministrator } = require('../utils/quarantine');
 const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
-const { firstFreeName } = require('../utils/deviceName');
+const { parseDeviceName, firstFreeName } = require('../utils/deviceName');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
 const ExitService = require('../services/ExitService');
@@ -481,8 +481,8 @@ router.get('/profile/methods', async (req, res, next) => {
 router.post('/profile', async (req, res, next) => {
   try {
     const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method } = req.body || {};
-    let label = typeof name === 'string' ? name.trim() : '';
-    if (!label || label.length > 64) return res.status(400).json({ error: 'name must be 1 to 64 characters' });
+    let label = parseDeviceName(name, { symbolsOnly: true });
+    if (!label) return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
     if (!isKey(public_key)) return res.status(400).json({ error: 'public_key must be a 32-byte base64 key' });
     if (!isKey(preshared_key)) return res.status(400).json({ error: 'preshared_key must be a 32-byte base64 key' });
 

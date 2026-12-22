@@ -47,7 +47,8 @@ function normalizeRule(rule, organizationId) {
   const ports = AclEngine.portRangeOf(rule);
   return {
     id: rule.id,
-    priority: Number(rule.priority) || 100,
+    // Zero is refused today, but an older rule can hold it and is judged by it.
+    priority: Number(rule.priority ?? 100),
     source_cidr: rule.source_cidr || '0.0.0.0/0',
     destination_cidr: rule.destination_cidr || '0.0.0.0/0',
     protocol: String(rule.protocol || 'ALL').toUpperCase(),
