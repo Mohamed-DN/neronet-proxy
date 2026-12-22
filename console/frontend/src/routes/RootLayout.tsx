@@ -1,25 +1,14 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useLocation, useMatches } from 'react-router';
+import { Outlet, useMatches } from 'react-router';
 
 import ConnectionStatus from '../components/ConnectionStatus';
-import { BottomTabBar, PhoneTopBar } from '../components/PhoneBars';
-import TabletBar from '../components/TabletBar';
-import TopBar from '../components/TopBar';
+import { BottomTabBar } from '../components/BottomTabBar';
+import SignBar from '../components/SignBar';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { fleetCounts, useFeatures, useLiveUpdates, useNodes } from '../services/queries';
-import {
-  BreadcrumbContext,
-  ConfirmDialog,
-  Skeleton,
-  SkipLink,
-  cn,
-  useLayoutSize,
-  useToast,
-  type Breadcrumb
-} from '../ui';
-import { locate } from './navModel';
+import { ConfirmDialog, Skeleton, SkipLink, cn, useLayoutSize, useToast } from '../ui';
 import { useShell } from './shell';
 
 /*
@@ -46,16 +35,6 @@ function usePageTitle(): void {
   }, [matches, t]);
 }
 
-/** "Network > Map": the group and the page the address belongs to, for PageHeader. */
-function useBreadcrumb(): Breadcrumb | null {
-  const { t } = useTranslation('chrome');
-  const { pathname } = useLocation();
-  const here = locate(pathname);
-  if (!here) return null;
-  const trail = here.group ? [t(`nav.groups.${here.group}`), t(`nav.items.${here.id}`)] : [t(`nav.items.${here.id}`)];
-  return { label: t('nav.breadcrumb'), trail };
-}
-
 /**
  * The shell every page is drawn inside.
  *
@@ -74,8 +53,7 @@ export function RootLayout() {
   const size = useLayoutSize();
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // The bar at the top is sticky and its height depends on the size and on how its
-  // status line wraps. Whatever sticks under it (the phone's detail header, the
+  // The enamel bar at the top is sticky and its height depends on the size. Whatever sticks under it (the phone's detail header, the
   // tablet's detail column) reads the height from here rather than guessing it.
   useEffect(() => {
     const root = rootRef.current;
@@ -94,7 +72,6 @@ export function RootLayout() {
   const [wipeFailed, setWipeFailed] = useState(false);
 
   usePageTitle();
-  const breadcrumb = useBreadcrumb();
   // One socket for the whole console, held for as long as there is a session.
   useLiveUpdates(true);
 
@@ -135,7 +112,6 @@ export function RootLayout() {
     onExecuteWipe: () => setWipeOpen(true),
     onOpenEnrollModal: shell.openEnroll
   };
-  const Bar = size === 'phone' ? PhoneTopBar : size === 'tablet' ? TabletBar : TopBar;
 
   return (
     <div
@@ -153,7 +129,7 @@ export function RootLayout() {
       {/* First stop in the tab order: past the whole top bar, to the page. */}
       <SkipLink />
 
-      <Bar {...bar} />
+      <SignBar {...bar} />
 
       {/* tabIndex -1 so the skip link moves focus here and not only the
           viewport. Left-aligned on the grid, 1360 px at most. */}
@@ -162,29 +138,25 @@ export function RootLayout() {
         tabIndex={-1}
         className={cn(
           'mx-auto w-full max-w-[1360px] focus-visible:outline-focus',
-          size === 'desktop' && 'p-6',
-          size === 'tablet' && 'p-5',
+          size === 'desktop' && 'px-6 pb-16 pt-9',
+          size === 'tablet' && 'px-5 pb-12 pt-7',
           // Room under the page for the tab bar and for the action bar above it.
-          size === 'phone' && 'overflow-x-clip px-4 pb-[calc(var(--bottom-nav-height)+5rem)] pt-4'
+          size === 'phone' && 'overflow-x-clip px-4 pb-[calc(var(--bottom-nav-height)+5rem)] pt-5'
         )}
       >
-        <div className="mb-4">
-          <ConnectionStatus />
-        </div>
-        <BreadcrumbContext.Provider value={breadcrumb}>
-          <Suspense
-            fallback={
-              <div>
-                <p className="sr-only" role="status">
-                  {t('page.loading')}
-                </p>
-                <Skeleton lines={8} />
-              </div>
-            }
-          >
-            <Outlet />
-          </Suspense>
-        </BreadcrumbContext.Provider>
+        <ConnectionStatus className="mb-6" />
+        <Suspense
+          fallback={
+            <div>
+              <p className="sr-only" role="status">
+                {t('page.loading')}
+              </p>
+              <Skeleton lines={8} />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
 
       <ConfirmDialog
@@ -201,10 +173,7 @@ export function RootLayout() {
         onConfirm={() => void handleWipe()}
       >
         {wipeFailed && (
-          <p
-            role="alert"
-            className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-caption text-danger"
-          >
+          <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
             {t('wipe.failed')}
           </p>
         )}

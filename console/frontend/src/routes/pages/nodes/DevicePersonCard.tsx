@@ -41,7 +41,7 @@ export function DevicePersonCard({ id }: { id: string }) {
     ...person.members.map((m) => ({ value: m.id, label: m.username }))
   ];
   return (
-    <Card className="p-4">
+    <Card>
       <CardHeader as="h2" title={t('person.title')} />
       <div className="mt-3 space-y-3">
         <p className="text-body text-ink">

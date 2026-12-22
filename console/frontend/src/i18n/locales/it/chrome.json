@@ -10,7 +10,7 @@
       "access": "Accesso",
       "security": "Sicurezza"
     },
-    "breadcrumb": "Sei qui",
+    "stops": "Pagine di questa sezione",
     "home": "NeroNet, panoramica",
     "items": {
       "overview": "Panoramica",
@@ -34,6 +34,10 @@
     "alertCount_other": "{{count}} richiedono attenzione"
   },
   "status": {
+    "waitingShort_one": "{{count}} da approvare",
+    "waitingShort_other": "{{count}} da approvare",
+    "blockedShort_one": "{{count}} bloccato",
+    "blockedShort_other": "{{count}} bloccati",
     "label": "Stato della rete",
     "inService": "{{reachable}} di {{total}} dispositivi in servizio",
     "noDevices": "Nessun dispositivo",
@@ -54,13 +58,9 @@
     "rx": "Ricevuto",
     "tx": "Inviato",
     "nodesUp": "Dispositivi online",
-    "notifications": "Notifiche",
-    "notificationsUnread": "Notifiche, non lette",
-    "alerts": "Avvisi di sicurezza",
     "markAllRead": "Segna tutte come lette",
     "account": "Account",
     "signOut": "Esci dalla console",
-    "noAlerts": "Nessun avviso. Le notifiche non sono ancora collegate a questa console.",
     "accountMenu": "Menu dell’account",
     "signedInAs": "Accesso come {{name}}",
     "glossary": "Cosa significano queste parole?"
@@ -103,13 +103,12 @@
   "login": {
     "title": "NeroNet",
     "brandLabel": "NeroNet",
-    "subtitle": "La tua rete, linea per linea.",
+    "subtitle": "Accedi",
     "username": "Nome utente o email",
     "password": "Password",
-    "submit": "Accedi alla console",
+    "submit": "Entra",
     "working": "Accesso in corso",
     "failed": "Accesso non riuscito. Controlla nome utente e password e riprova. Se il problema continua, avvisa un amministratore.",
-    "method": "Accesso con password e sessione protetta",
     "mfa": {
       "prompt": "Inserisci il codice di 6 cifre che mostra l'app di verifica sul telefono.",
       "codeLabel": "Codice dall'app di verifica",

@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Search, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
+import { ChevronRight, Search, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
 
 import AuthContext from '../../context/AuthContext';
 
@@ -9,6 +9,7 @@ import { formatRelativeTime } from '../../i18n/format';
 import { PageFrame } from '../PageFrame';
 import { DeviceConnectionOrderCard } from './DeviceConnectionOrderCard';
 import { DeviceConnectionCard } from './nodes/DeviceConnectionCard';
+import { DeviceSign } from './nodes/DeviceSign';
 import { DeviceKeyCard } from './nodes/DeviceKeyCard';
 import { WaitingDevices } from './nodes/WaitingDevices';
 import { holdOf } from '../../services/admission';
@@ -42,7 +43,6 @@ import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
 import { PageHeader } from '../../ui/PageHeader';
 import { EmptyState, ErrorState, FilteredEmptyState, Skeleton } from '../../ui/States';
-import { Stat } from '../../ui/Stat';
 import { Segmented } from '../../ui/Segmented';
 import { STATION_TONE, StationSymbol, type StationKind } from '../../ui/StationSymbol';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -80,13 +80,13 @@ function ProbeOutcome({ view, now }: { view: ProbeView | null; now: number }) {
   switch (view.state) {
     case 'measuring':
       return (
-        <span role="status" className="text-sm text-muted">
+        <span role="status" className="text-body text-muted">
           {t('detail.test.measuring')}
         </span>
       );
     case 'replied':
       return (
-        <span role="status" className="text-sm font-medium text-success">
+        <span role="status" className="text-body font-medium text-success">
           {t('detail.test.replied', {
             rtt: view.rttMs < 10 ? view.rttMs.toFixed(2) : view.rttMs.toFixed(1),
             when: ago(view.answeredAt) ?? t('detail.test.justNow')
@@ -95,39 +95,39 @@ function ProbeOutcome({ view, now }: { view: ProbeView | null; now: number }) {
       );
     case 'no_reply':
       return (
-        <span role="status" className="text-sm">
+        <span role="status" className="text-body">
           {t('detail.test.noReply', { ago: ago(view.lastContactAt) ?? '—' })}
         </span>
       );
     case 'not_connected': {
       const when = ago(view.lastContactAt);
       return (
-        <span role="status" className="text-sm">
+        <span role="status" className="text-body">
           {when ? t('detail.test.notConnected', { ago: when }) : t('detail.test.neverConnected')}
         </span>
       );
     }
     case 'gateway_unreachable':
       return (
-        <span role="alert" className="text-sm font-medium text-danger">
+        <span role="alert" className="text-body font-medium text-danger">
           {t('detail.test.gatewayUnreachable')}
         </span>
       );
     case 'unsupported':
       return (
-        <span role="status" className="text-sm text-muted">
+        <span role="status" className="text-body text-muted">
           {t('detail.test.unsupported')}
         </span>
       );
     case 'rate_limited':
       return (
-        <span role="status" className="text-sm text-muted">
+        <span role="status" className="text-body text-muted">
           {t('detail.test.rateLimited')}
         </span>
       );
     default:
       return (
-        <span role="alert" className="text-sm font-medium text-danger">
+        <span role="alert" className="text-body font-medium text-danger">
           {t('detail.testFailed')}
         </span>
       );
@@ -280,6 +280,18 @@ export default function NodesRoute() {
 
   const riskBand = (score: number) => (score > 75 ? 'high' : score > 30 ? 'medium' : 'low');
 
+  // A column of dashes says nothing. The same facts are on each device's page and on the risk page.
+  const hasResponse = nodes.some((n) => n.device_kind === 'profile' && typeof n.rtt_ms === 'number');
+  const hasRisk = nodes.some((n) => (n.risk_score ?? 0) > 0);
+  const shown = (columnId: string) =>
+    columnId === 'response'
+      ? hasResponse
+      : columnId === 'risk'
+        ? hasRisk
+        : columnId === 'checks'
+          ? !allUnverified
+          : true;
+
   const columns: TableColumn<MeshNode>[] = [
     {
       id: 'device',
@@ -288,9 +300,14 @@ export default function NodesRoute() {
         const { kind, word } = stationOf(n);
         return (
           <div className="flex items-center gap-3">
-            <StationSymbol kind={kind} size={18} className={STATION_TONE[kind]} />
+            <StationSymbol kind={kind} size={24} className={STATION_TONE[kind]} />
             <div className="flex min-w-0 flex-col">
-              <span className="font-semibold text-ink">{n.name || n.hostname || n.id}</span>
+              <Link
+                to={nodePath(n.id)}
+                className="rounded-control text-lead font-bold text-ink hover:underline focus-visible:outline-focus"
+              >
+                {n.name || n.hostname || n.id}
+              </Link>
               <span
                 data-state={kind === 'unmeasured' ? 'not-measured' : undefined}
                 className="text-caption text-ink-muted"
@@ -362,16 +379,6 @@ export default function NodesRoute() {
         if (n.posture_status === 'non_compliant') {
           return <span className="font-semibold text-ink">{t('posture.failed')}</span>;
         }
-        // When no device has reported, the page says so once above the table and
-        // the rows stay quiet; the word is still there for a screen reader.
-        if (allUnverified) {
-          return (
-            <span data-state="not-measured" className="text-ink-muted">
-              <span aria-hidden="true">—</span>
-              <span className="sr-only">{t('posture.unverified')}</span>
-            </span>
-          );
-        }
         return (
           <span data-state="not-measured" className="text-ink-muted">
             {t('posture.unverified')}
@@ -405,15 +412,9 @@ export default function NodesRoute() {
       header: t('columns.actions'),
       numeric: true,
       cell: (n) => (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleOpenDetail(n.id);
-          }}
-        >
+        <Button variant="ghost" size="sm" onClick={() => handleOpenDetail(n.id)}>
           {t('row.openDetails')}
+          <ChevronRight aria-hidden="true" className="h-4 w-4" />
         </Button>
       )
     }
@@ -432,11 +433,18 @@ export default function NodesRoute() {
     HIGH_RISK: t('filter.highRisk')
   };
 
+  const filterCounts: Record<FilterKey, number> = {
+    ALL: counts.total,
+    ACTIVE: counts.reachable,
+    QUARANTINED: counts.quarantined,
+    UNVERIFIED: unverifiedCount,
+    HIGH_RISK: nodes.filter((n) => typeof n.risk_score === 'number' && n.risk_score > 75).length
+  };
+
   const lead = (
     <>
       <PageHeader
         title={t('title')}
-        description={t('description')}
         primaryAction={
           <Button variant="primary" onClick={shell.openEnroll}>
             {t('addDevice')}
@@ -446,46 +454,45 @@ export default function NodesRoute() {
 
       <WaitingDevices nodes={nodes} mayDecide={mayDeclare} />
 
-      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        <Stat label={t('counts.total')} value={counts.total} />
-        <Stat label={t('counts.reachable')} value={counts.reachable} />
-        <Stat label={t('counts.blocked')} value={counts.quarantined} info={<GlossaryHint term="quarantine" />} />
-        <Stat label={t('counts.unverified')} value={unverifiedCount} info={<GlossaryHint term="posture" />} />
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <Segmented
+          label={t('filter.label')}
+          value={filter}
+          onChange={setFilter}
+          options={FILTER_KEYS.map((key) => ({
+            value: key,
+            label: (
+              <>
+                {filterLabels[key]} <span className="ml-1 tabular-nums opacity-75">{filterCounts[key]}</span>
+              </>
+            )
+          }))}
+        />
+        <div className="relative w-full max-w-xs max-md:max-w-none">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchPlaceholder')}
+            className="pl-9"
+          />
+        </div>
       </div>
 
       {allUnverified && (
-        <p data-testid="all-unverified-note" className="text-caption text-muted">
+        <p data-testid="all-unverified-note" className="flex items-center gap-1 text-caption text-muted">
           {t('posture.allUnverified')}
+          <GlossaryHint term="posture" />
         </p>
       )}
-
-      <Card className="p-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('searchPlaceholder')}
-              className="pl-9"
-            />
-          </div>
-
-          <Segmented
-            label={t('filter.label')}
-            value={filter}
-            onChange={setFilter}
-            options={FILTER_KEYS.map((key) => ({ value: key, label: filterLabels[key] }))}
-          />
-        </div>
-      </Card>
     </>
   );
 
   const list = (
     <>
       {nodesQuery.isLoading ? (
-        <Card className="p-6">
+        <Card>
           <Skeleton lines={6} />
         </Card>
       ) : nodesQuery.isError ? (
@@ -496,7 +503,7 @@ export default function NodesRoute() {
           onRetry={() => void nodesQuery.refetch()}
         />
       ) : nodes.length === 0 ? (
-        <Card className="p-8">
+        <Card>
           <EmptyState
             title={t('empty.title')}
             body={t('empty.body')}
@@ -515,8 +522,14 @@ export default function NodesRoute() {
           onReset={resetFilters}
         />
       ) : size === 'desktop' ? (
-        <Card className="p-0 overflow-hidden">
-          <Table columns={columns} rows={filteredNodes} rowKey={(n) => n.id} caption={t('title')} density="signage" />
+        <Card flush className="overflow-hidden">
+          <Table
+            columns={columns.filter((column) => shown(column.id))}
+            rows={filteredNodes}
+            rowKey={(n) => n.id}
+            caption={t('title')}
+            density="signage"
+          />
         </Card>
       ) : (
         // Tablet and phone: a station row per device, the whole row opens it.
@@ -550,18 +563,15 @@ export default function NodesRoute() {
           onRetry={() => void selectedNodeQuery.refetch()}
         />
       ) : selectedNode ? (
-        <div className="flex flex-col gap-6 py-2">
+        <div className="gap-6 xl:columns-2 [&>*]:mb-6 [&>*]:break-inside-avoid">
           {selectedNode.is_quarantined && !holdOf(selectedNode) ? (
-            <div
-              role="status"
-              className="p-4 rounded-plate bg-danger-subtle border border-danger/30 text-danger flex flex-col gap-1.5"
-            >
+            <div role="status" className="p-4 rounded-plate bg-danger-subtle text-danger flex flex-col gap-1.5">
               <div className="flex items-center gap-2 font-semibold">
                 <ShieldAlert className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
                 <span>{t('detail.alert')}</span>
               </div>
               {selectedNode.quarantine_reason && (
-                <p className="text-sm opacity-90 pl-7">
+                <p className="text-body opacity-90 pl-7">
                   <span className="font-medium">{t('detail.reason')}:</span> {selectedNode.quarantine_reason}
                 </p>
               )}
@@ -573,7 +583,7 @@ export default function NodesRoute() {
           {mayNamePerson && <DevicePersonCard key={`person-${selectedNode.id}`} id={selectedNode.id} />}
           <DeviceKeyCard key={`key-${selectedNode.id}`} device={selectedNode} mayChange={mayDeclare} />
 
-          <Card className="p-4">
+          <Card>
             <CardHeader
               as="h2"
               title={t('detail.securityChecks')}
@@ -589,9 +599,9 @@ export default function NodesRoute() {
                 )
               }
             />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3 text-body">
               <div>
-                <span className="text-muted block text-xs">{t('detail.diskEncrypted')}</span>
+                <span className="text-muted block text-caption">{t('detail.diskEncrypted')}</span>
                 <span className="font-medium">
                   {formatCheck(
                     selectedNode.posture_checks?.disk_encrypted,
@@ -603,7 +613,7 @@ export default function NodesRoute() {
               </div>
 
               <div>
-                <span className="text-muted block text-xs">{t('detail.firewall')}</span>
+                <span className="text-muted block text-caption">{t('detail.firewall')}</span>
                 <span className="font-medium">
                   {formatCheck(
                     selectedNode.posture_checks?.firewall_active,
@@ -615,7 +625,7 @@ export default function NodesRoute() {
               </div>
 
               <div>
-                <span className="text-muted block text-xs">{t('detail.os')}</span>
+                <span className="text-muted block text-caption">{t('detail.os')}</span>
                 {selectedNode.posture_checks?.os_name ? (
                   <span className="font-medium">
                     {selectedNode.posture_checks.os_name} {selectedNode.posture_checks.os_version || ''}
@@ -626,7 +636,7 @@ export default function NodesRoute() {
               </div>
 
               <div>
-                <span className="text-muted block text-xs">{t('detail.rootless')}</span>
+                <span className="text-muted block text-caption">{t('detail.rootless')}</span>
                 <span className="font-medium">
                   {selectedNode.posture_checks?.is_rootless === true
                     ? t('detail.yes')
@@ -638,9 +648,9 @@ export default function NodesRoute() {
             </div>
           </Card>
 
-          <Card className="p-4">
+          <Card>
             <CardHeader as="h2" title={t('detail.kind')} />
-            <div className="flex flex-col gap-3 mt-3 text-sm">
+            <div className="flex flex-col gap-3 mt-3 text-body">
               <p className="font-medium">
                 {isProfileGateway(selectedNode)
                   ? t('kind.gateway')
@@ -651,7 +661,7 @@ export default function NodesRoute() {
                       : t('detail.notReported')}
               </p>
               <div>
-                <span className="text-muted block text-xs">{t('detail.publicKey')}</span>
+                <span className="text-muted block text-caption">{t('detail.publicKey')}</span>
                 {selectedNode.public_key ? (
                   <CodeText copyable>{selectedNode.public_key}</CodeText>
                 ) : (
@@ -661,7 +671,7 @@ export default function NodesRoute() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <span className="text-muted block text-xs">{t('detail.address')}</span>
+                  <span className="text-muted block text-caption">{t('detail.address')}</span>
                   {selectedNode.overlay_ipv4 ? (
                     <CodeText copyable>{selectedNode.overlay_ipv4}</CodeText>
                   ) : (
@@ -669,7 +679,7 @@ export default function NodesRoute() {
                   )}
                 </div>
                 <div>
-                  <span className="text-muted block text-xs">{t('detail.subnet')}</span>
+                  <span className="text-muted block text-caption">{t('detail.subnet')}</span>
                   <span className="font-medium">{selectedNode.compartment_id || t('detail.defaultSubnet')}</span>
                 </div>
               </div>
@@ -679,9 +689,9 @@ export default function NodesRoute() {
           {selectedNode.device_kind === 'profile' && <DeviceGatewayCard device={selectedNode} />}
           {selectedNode.device_kind === 'profile' && <DeviceConnectionOrderCard device={selectedNode} />}
 
-          <Card className="p-4">
+          <Card>
             <CardHeader as="h2" title={t('detail.location.title')} />
-            <div className="flex flex-col gap-3 mt-3 text-sm">
+            <div className="flex flex-col gap-3 mt-3 text-body">
               <p className="font-medium">
                 <LocationValue
                   countryCode={selectedNode.country_code}
@@ -736,12 +746,12 @@ export default function NodesRoute() {
             </div>
           </Card>
 
-          <Card className="p-4">
+          <Card>
             <CardHeader as="h2" title={t('detail.response.title')} />
-            <div className="flex flex-col gap-3 mt-3 text-sm">
+            <div className="flex flex-col gap-3 mt-3 text-body">
               {selectedNode.device_kind === 'profile' ? (
                 <div>
-                  <span className="text-muted block text-xs">{t('detail.response.deviceAnswer')}</span>
+                  <span className="text-muted block text-caption">{t('detail.response.deviceAnswer')}</span>
                   <span className="font-medium">
                     <ResponseValue rttMs={selectedNode.rtt_ms} measuredAt={selectedNode.rtt_measured_at} now={now} />
                   </span>
@@ -749,7 +759,7 @@ export default function NodesRoute() {
                 </div>
               ) : (
                 <div>
-                  <span className="text-muted block text-xs">{t('detail.response.deviceAnswer')}</span>
+                  <span className="text-muted block text-caption">{t('detail.response.deviceAnswer')}</span>
                   <span data-state="not-measured" className="text-muted">
                     {t('detail.response.meshNotMeasured')}
                   </span>
@@ -757,7 +767,7 @@ export default function NodesRoute() {
               )}
               {selectedNode.device_kind !== 'profile' && (
                 <div>
-                  <span className="text-muted block text-xs">{t('detail.response.consoleLink')}</span>
+                  <span className="text-muted block text-caption">{t('detail.response.consoleLink')}</span>
                   <span className="font-medium">
                     {typeof selectedNode.console_link_ms === 'number' ? (
                       t('detail.response.consoleLinkValue', {
@@ -775,18 +785,18 @@ export default function NodesRoute() {
           </Card>
 
           {selectedNode.client_transport && (
-            <Card className="p-4" data-testid="app-connection">
+            <Card data-testid="app-connection">
               <CardHeader as="h2" title={t('detail.appConnection.title')} />
-              <div className="flex flex-col gap-3 mt-3 text-sm">
+              <div className="flex flex-col gap-3 mt-3 text-body">
                 <div>
-                  <span className="text-muted block text-xs">{t('detail.appConnection.method')}</span>
+                  <span className="text-muted block text-caption">{t('detail.appConnection.method')}</span>
                   <span className="font-medium">
                     <ConnectionMethodValue transport={selectedNode.client_transport} now={now} />
                   </span>
                 </div>
                 {selectedNode.client_transport.exit_state && (
                   <div>
-                    <span className="text-muted block text-xs">{t('detail.appConnection.exit')}</span>
+                    <span className="text-muted block text-caption">{t('detail.appConnection.exit')}</span>
                     <span className="font-medium">
                       <ExitStateValue state={selectedNode.client_transport.exit_state} />
                     </span>
@@ -802,18 +812,7 @@ export default function NodesRoute() {
             </Card>
           )}
 
-          <Card className="p-4">
-            <CardHeader as="h2" title={t('detail.connectionTest')} />
-            <div className="flex flex-wrap items-center justify-between gap-4 mt-3">
-              <Button variant="secondary" size="sm" onClick={() => void probe.start()} loading={probe.running}>
-                <Zap className="w-4 h-4 mr-2 text-warning" aria-hidden="true" />
-                {probe.running ? t('detail.testing') : t('detail.testButton')}
-              </Button>
-              <ProbeOutcome view={probe.view} now={now} />
-            </div>
-          </Card>
-
-          <Card className="p-4 border-danger/30">
+          <Card>
             <CardHeader as="h2" title={t('detail.actions')} />
             <div className="flex flex-wrap items-center gap-3 mt-3">
               {holdOf(selectedNode) ? null : selectedNode.is_quarantined ? (
@@ -838,12 +837,12 @@ export default function NodesRoute() {
               </Button>
             </div>
             {isProfileGateway(selectedNode) && (
-              <p id="gateway-revoke-locked" className="mt-3 text-sm text-muted">
+              <p id="gateway-revoke-locked" className="mt-3 text-body text-muted">
                 {t('detail.gatewayLocked')}
               </p>
             )}
             {actionFailed && (
-              <p role="alert" className="mt-3 text-sm font-medium text-danger">
+              <p role="alert" className="mt-3 text-body font-medium text-danger">
                 {t('actionFailed')}
               </p>
             )}
@@ -861,6 +860,27 @@ export default function NodesRoute() {
           onClose={handleCloseDetail}
           title={selectedNode?.name || selectedNode?.hostname || id || t('detail.title')}
           description={t('detail.description')}
+          desktop="page"
+          testId="device-page"
+          backLabel={t('title')}
+          sign={
+            selectedNode && (
+              <DeviceSign
+                device={selectedNode}
+                kind={stationOf(selectedNode).kind}
+                status={stationOf(selectedNode).word}
+                type={typeLabel(selectedNode)}
+                actions={
+                  <>
+                    <ProbeOutcome view={probe.view} now={now} />
+                    <Button variant="secondary" icon={Zap} onClick={() => void probe.start()} loading={probe.running}>
+                      {probe.running ? t('detail.testing') : t('detail.testButton')}
+                    </Button>
+                  </>
+                }
+              />
+            )
+          }
           lead={lead}
           list={list}
           placeholder={t('detail.pick')}

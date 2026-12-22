@@ -39,7 +39,7 @@ export default function GlossaryRoute() {
 
   return (
     <PageFrame>
-      <PageHeader title={t('page.title')} description={t('page.description')} />
+      <PageHeader title={t('page.title')} description={t('page.description')} className="mb-7" />
 
       <div className="mt-4 max-w-md">
         <Input
@@ -59,10 +59,10 @@ export default function GlossaryRoute() {
         <dl className="mt-6 divide-y divide-border border-y border-border">
           {entries.map((e) => (
             <div key={e.id} className="py-3">
-              <dt id={`term-${e.id}`} className="text-sm font-semibold text-content">
+              <dt id={`term-${e.id}`} className="text-body font-semibold text-content">
                 {e.term}
               </dt>
-              <dd className="mt-1 text-sm text-muted">{e.body}</dd>
+              <dd className="mt-1 text-body text-muted">{e.body}</dd>
             </div>
           ))}
         </dl>

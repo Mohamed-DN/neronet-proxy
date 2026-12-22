@@ -10,7 +10,7 @@ import { LoginBrandMap } from './LoginBrandMap';
 import { NEXT_PARAM, safeNextPath } from './paths';
 
 const INPUT_CLASS =
-  'w-full rounded-control border border-border bg-surface px-3.5 py-2.5 text-caption text-content placeholder:text-subtle focus-visible:outline-focus';
+  'w-full min-h-12 rounded-control border border-border-strong bg-plate px-3.5 py-2.5 text-lead text-content placeholder:text-subtle focus-visible:outline-focus';
 
 interface PlainError {
   message: string;
@@ -31,7 +31,7 @@ function plainError(err: unknown, fallback: string, t: (key: string) => string):
 
 function PlainErrorAlert({ error }: { error: PlainError }) {
   return (
-    <p role="alert" className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-caption text-danger">
+    <p role="alert" className="rounded-control bg-danger-subtle p-3.5 text-body text-danger">
       {error.message}
       {error.detail && <span className="mt-1 block text-micro text-muted">{error.detail}</span>}
     </p>
@@ -51,19 +51,11 @@ interface MfaStep {
  * than replacing the whole console with a form and then dropping them on the
  * overview.
  */
-// The mark switches on once per page load, however often the route is shown.
-let markPlayed = false;
-
 export default function LoginRoute() {
   const { t } = useTranslation('chrome');
   const { login, completeMfaSignIn, isAuthenticated } = useAuth();
   const [params] = useSearchParams();
   const location = useLocation();
-  // Read purely, and recorded in an effect, so a development double render still plays it.
-  const [animateMark] = useState(() => !markPlayed);
-  useEffect(() => {
-    markPlayed = true;
-  }, []);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<PlainError | null>(null);
@@ -164,45 +156,41 @@ export default function LoginRoute() {
   };
 
   return (
-    <div className="min-h-dvh bg-sheet font-sans text-ink lg:grid lg:grid-cols-2">
+    <div className="min-h-dvh bg-plate font-sans text-ink lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <section
         aria-label={t('login.brandLabel')}
-        className="login-brand flex flex-col gap-6 px-6 pb-2 pt-8 lg:relative lg:min-h-dvh lg:justify-between lg:gap-10 lg:overflow-hidden lg:bg-sheet lg:px-14 lg:py-12"
+        className="ground-signal relative h-44 overflow-hidden bg-signal lg:h-auto lg:min-h-dvh"
       >
-        <div className="space-y-5 lg:space-y-8">
-          <h1 className="text-ink">
-            <Logo wordmark size={48} animate={animateMark ? 'allaccio' : undefined} speed={0.75} />
-          </h1>
-          <p className="max-w-[22ch] text-title font-bold text-ink lg:text-[2.5rem] lg:leading-[1.1]">
-            {t('login.subtitle')}
-          </p>
-        </div>
-        <LoginBrandMap className="hidden h-auto w-full max-w-[640px] lg:block" />
+        <LoginBrandMap className="absolute inset-0 h-full w-full max-lg:left-auto max-lg:w-1/2" />
+        <h1 className="relative px-6 pt-7 text-ink lg:px-10 lg:pt-10">
+          <Logo wordmark size={40} ground="signal" />
+        </h1>
       </section>
 
-      <main className="flex items-center justify-center px-6 py-8 lg:px-14">
-        <div className="w-full max-w-sm space-y-6">
-          <div className="flex justify-end gap-2">
-            <LanguageSwitcher variant="buttons" />
-            <ThemeToggle />
-          </div>
+      <main className="flex flex-col px-6 pb-10 lg:px-14">
+        <div className="flex justify-end gap-3 pt-4 lg:pt-8">
+          <LanguageSwitcher variant="buttons" />
+          <ThemeToggle />
+        </div>
+        <div className="my-auto w-full max-w-md space-y-7 self-center py-8">
+          <h2 className="text-display font-extrabold text-ink">{t('login.subtitle')}</h2>
 
           {mfa ? (
             <form onSubmit={handleMfaSubmit} className="space-y-4">
               {mfa.enrolment ? (
                 <div className="space-y-3">
-                  <p className="text-caption text-content">{t('login.mfa.enrolIntro')}</p>
+                  <p className="text-body text-content">{t('login.mfa.enrolIntro')}</p>
                   <img
                     src={mfa.enrolment.qrDataUrl}
                     alt={t('login.mfa.qrAlt')}
-                    className="mx-auto h-44 w-44 rounded-control bg-white p-2"
+                    className="h-44 w-44 rounded-control bg-paper p-2"
                   />
                   <p className="text-micro text-muted">
                     {t('login.mfa.secretLabel')} <code className="break-all text-content">{mfa.enrolment.secret}</code>
                   </p>
                   <div className="rounded-control border border-border p-3">
                     <p className="text-micro text-muted">{t('login.mfa.recoveryIntro')}</p>
-                    <ul className="mt-2 grid grid-cols-2 gap-1 text-caption text-content">
+                    <ul className="mt-2 grid grid-cols-2 gap-1 text-body text-content">
                       {mfa.enrolment.recoveryCodes.map((c) => (
                         <li key={c}>{c}</li>
                       ))}
@@ -227,13 +215,13 @@ export default function LoginRoute() {
                   </div>
                 </div>
               ) : (
-                <p className="text-caption text-content">
+                <p className="text-body text-content">
                   {useRecovery ? t('login.mfa.recoveryPrompt') : t('login.mfa.prompt')}
                 </p>
               )}
 
-              <div className="space-y-1">
-                <label htmlFor="login-mfa-code" className="block text-caption text-muted">
+              <div className="space-y-1.5">
+                <label htmlFor="login-mfa-code" className="block text-body font-semibold text-content">
                   {useRecovery ? t('login.mfa.recoveryLabel') : t('login.mfa.codeLabel')}
                 </label>
                 <input
@@ -277,7 +265,7 @@ export default function LoginRoute() {
                   </button>
                 )}
                 {confirmDiscard ? (
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <p role="status" className="text-danger">
                       {t('login.mfa.discardWarning')}
                     </p>
@@ -293,9 +281,9 @@ export default function LoginRoute() {
               </div>
             </form>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-1">
-                <label htmlFor="login-username" className="block text-caption text-muted">
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="space-y-1.5">
+                <label htmlFor="login-username" className="block text-body font-semibold text-content">
                   {t('login.username')}
                 </label>
                 <input
@@ -310,8 +298,8 @@ export default function LoginRoute() {
                 />
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="login-password" className="block text-caption text-muted">
+              <div className="space-y-1.5">
+                <label htmlFor="login-password" className="block text-body font-semibold text-content">
                   {t('login.password')}
                 </label>
                 <input
@@ -339,14 +327,6 @@ export default function LoginRoute() {
               </Button>
             </form>
           )}
-
-          <p className="border-t border-border-subtle pt-3 text-center text-micro text-subtle">
-            {/* This read "Zero-Knowledge Cryptographic Authentication - Ed25519".
-              Console sign-in is a password verified with bcrypt against a hash,
-              and the session is a signed JWT. Ed25519 is used for node identity
-              and federation, not for signing in here. */}
-            {t('login.method')}
-          </p>
         </div>
       </main>
     </div>

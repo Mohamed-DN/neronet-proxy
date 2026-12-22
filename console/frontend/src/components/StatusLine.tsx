@@ -5,7 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, Skull } from 'lucide-react';
 
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
-import { NotMeasured, StationSymbol, cn } from '../ui';
+import { StationSymbol, cn } from '../ui';
 
 function useCountdown(armed: boolean, scheduledAt: string | null): string {
   const { t } = useTranslation('chrome');
@@ -62,24 +62,25 @@ export interface StatusLineProps {
 
 function Throughput() {
   const { t } = useTranslation('chrome');
-  // The rate is null until the collector has two samples to derive it from, and
-  // the line says "not measured" then rather than a zero.
+  // The rate is null until the collector has two samples to derive it from. The line then leaves the
+  // readings out: the overview says what is not measured, and a warning on every page would be noise.
   const overview = useStatsOverview();
   const stats = overview.status === 'success' ? overview.data : null;
-  const rate = (value: number | null | undefined) =>
-    typeof value === 'number' ? <span className="font-medium tabular-nums">{value} MiB/s</span> : <NotMeasured />;
+  const rx = stats?.total_bandwidth_rx_mb_s;
+  const tx = stats?.total_bandwidth_tx_mb_s;
+  if (typeof rx !== 'number' || typeof tx !== 'number') return null;
 
   return (
-    <span aria-label={t('header.throughput')} className="ml-auto hidden items-center gap-4 text-content lg:flex">
-      <span className="flex items-center gap-1.5">
-        <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
-        <span className="text-muted">{t('header.rx')}:</span>
-        {rate(stats?.total_bandwidth_rx_mb_s)}
+    <span aria-label={t('header.throughput')} role="group" className="hidden items-center gap-3 tabular-nums xl:flex">
+      <span className="flex items-center gap-1">
+        <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
+        <span className="sr-only">{t('header.rx')}: </span>
+        {rx} MiB/s
       </span>
-      <span className="flex items-center gap-1.5">
-        <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
-        <span className="text-muted">{t('header.tx')}:</span>
-        {rate(stats?.total_bandwidth_tx_mb_s)}
+      <span className="flex items-center gap-1">
+        <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+        <span className="sr-only">{t('header.tx')}: </span>
+        {tx} MiB/s
       </span>
     </span>
   );
@@ -107,68 +108,68 @@ export function StatusLine({
   const armed = nukeArmed || Boolean(nukeScheduledAt);
 
   return (
-    <div role="group" aria-label={t('status.label')} className="border-t border-border-subtle bg-sheet">
-      <div
-        className={cn(
-          'mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-5 gap-y-1 py-1 text-caption text-muted',
-          condensed ? 'min-h-8 px-4' : 'min-h-9 px-6'
-        )}
-      >
-        {armed && (
-          <span className="flex items-center gap-2 rounded-control border border-danger bg-danger/10 py-0.5 pl-2 pr-0.5 text-danger">
-            <Skull aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span className="font-semibold">{t('status.erasureArmed')}</span>
-            <span className="tabular-nums">{remaining}</span>
-            <button
-              type="button"
-              onClick={onExecuteWipe}
-              className="rounded-control bg-danger px-2 py-0.5 font-semibold text-danger-contrast transition-colors hover:bg-danger-strong focus-visible:outline-focus max-xl:min-h-11"
-            >
-              {t('status.eraseNow')}
-            </button>
-          </span>
-        )}
-
-        <span className="flex items-center gap-1.5 text-content">
-          <StationSymbol kind="service" size={14} className="text-success" />
-          {nodeCount === 0
-            ? t('status.noDevices')
-            : t('status.inService', { reachable: reachableCount, total: nodeCount })}
+    <div
+      role="group"
+      aria-label={t('status.label')}
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-medium text-ink',
+        condensed ? 'min-h-9 py-1' : 'shrink-0 justify-end'
+      )}
+    >
+      {armed && (
+        <span className="flex items-center gap-2 rounded-control border border-danger bg-danger/10 py-0.5 pl-2 pr-0.5 text-danger">
+          <Skull aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          <span className="font-semibold">{t('status.erasureArmed')}</span>
+          <span className="tabular-nums">{remaining}</span>
+          <button
+            type="button"
+            onClick={onExecuteWipe}
+            className="rounded-control bg-danger px-2 py-0.5 font-semibold text-danger-contrast transition-colors hover:bg-danger-strong focus-visible:outline-focus max-xl:min-h-11"
+          >
+            {t('status.eraseNow')}
+          </button>
         </span>
+      )}
 
-        {waitingCount > 0 && (
-          <Link
-            to={ROUTES.nodes}
-            className="flex items-center gap-1.5 rounded-control font-medium text-warning underline focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
-          >
-            <StationSymbol kind="interrupted" size={14} />
-            {t('status.waiting', { count: waitingCount })}
-          </Link>
-        )}
+      <span className="flex items-center gap-1.5 ">
+        <StationSymbol kind="service" size={14} />
+        {nodeCount === 0
+          ? t('status.noDevices')
+          : t('status.inService', { reachable: reachableCount, total: nodeCount })}
+      </span>
 
-        {quarantinedCount > 0 ? (
-          <Link
-            to={ROUTES.nodes}
-            className="flex items-center gap-1.5 rounded-control font-medium text-danger underline focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
-          >
-            <StationSymbol kind="blocked" size={14} />
-            {t('status.blocked', { count: quarantinedCount })}
-          </Link>
-        ) : (
-          !condensed && <span>{t('status.noneBlocked')}</span>
-        )}
+      {waitingCount > 0 && (
+        <Link
+          to={ROUTES.nodes}
+          className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+        >
+          <StationSymbol kind="interrupted" size={14} />
+          {t(condensed ? 'status.waitingShort' : 'status.waiting', { count: waitingCount })}
+        </Link>
+      )}
 
-        {highRiskCount > 0 && canSeeRisk && !(condensed && quarantinedCount + waitingCount > 0) && (
-          <Link
-            to={ROUTES.risk}
-            className="rounded-control font-medium text-warning underline focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
-          >
-            {t('status.highRisk', { count: highRiskCount })}
-          </Link>
-        )}
+      {quarantinedCount > 0 ? (
+        <Link
+          to={ROUTES.nodes}
+          className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+        >
+          <StationSymbol kind="blocked" size={14} />
+          {t(condensed ? 'status.blockedShort' : 'status.blocked', { count: quarantinedCount })}
+        </Link>
+      ) : (
+        !condensed && <span>{t('status.noneBlocked')}</span>
+      )}
 
-        {!condensed && <Throughput />}
-      </div>
+      {highRiskCount > 0 && canSeeRisk && !(condensed && quarantinedCount + waitingCount > 0) && (
+        <Link
+          to={ROUTES.risk}
+          className="rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+        >
+          {t('status.highRisk', { count: highRiskCount })}
+        </Link>
+      )}
+
+      {!condensed && <Throughput />}
     </div>
   );
 }

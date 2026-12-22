@@ -62,7 +62,7 @@
     }
   },
   "empty": {
-    "leaderboard": "No device has a score yet.",
+    "leaderboard": "No unusual behaviour has been recorded so far.",
     "feed": "No alerts yet."
   },
   "error": {

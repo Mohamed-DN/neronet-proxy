@@ -15,7 +15,7 @@
   "forbidden": "Only the organisation's owner or an administrator can change these settings.",
   "sectionProfile": "Security level",
   "profileStandard": "Standard",
-  "profileRegulated": "Strict (for regulated sectors)",
+  "profileRegulated": "Strict",
   "profileRegulatedDesc": "Emergency erasure, hidden groups and three-stop routes are off and cannot be turned on. Only the platform administrator can change this level.",
   "profileStandardDesc": "Each feature is switched on or off separately, below.",
   "moduleNames": {
@@ -120,5 +120,6 @@
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
     "never": "Never"
-  }
+  },
+  "sections": "Settings sections"
 }

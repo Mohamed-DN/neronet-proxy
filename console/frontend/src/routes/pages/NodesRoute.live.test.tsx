@@ -133,55 +133,55 @@ describe('device page: location, response time and the connection test', () => {
   });
 
   const clickTest = async () => {
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.setup().click(await within(dialog).findByRole('button', { name: 'Test connection' }));
-    return dialog;
+    const page = await screen.findByTestId('device-page');
+    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test connection' }));
+    return page;
   };
 
   it('says Location unknown for a device nobody placed, and never a country', async () => {
     mount('member', plane());
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('Maria phone');
-    expect(within(dialog).getAllByText('Location unknown').length).toBeGreaterThan(0);
-    expect(within(dialog).queryByText(/United States/)).not.toBeInTheDocument();
+    const page = await screen.findByTestId('device-page');
+    await within(page).findByRole('heading', { level: 1, name: 'Maria phone' });
+    expect(within(page).getAllByText('Location unknown').length).toBeGreaterThan(0);
+    expect(within(page).queryByText(/United States/)).not.toBeInTheDocument();
   });
 
   it('shows a stated country with who stated it', async () => {
     mount('member', plane({ node: phone({ country_code: 'IT', location_source: 'declared' }) }));
-    const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Italy · stated by an administrator')).toBeInTheDocument();
+    const page = await screen.findByTestId('device-page');
+    expect(await within(page).findByText('Italy · stated by an administrator')).toBeInTheDocument();
   });
 
   it('lets an administrator state a country; a plain member sees no control for it', async () => {
     const member = mount('member', plane());
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('Maria phone');
-    expect(within(dialog).queryByText('Save country')).not.toBeInTheDocument();
+    const page = await screen.findByTestId('device-page');
+    await within(page).findByRole('heading', { level: 1, name: 'Maria phone' });
+    expect(within(page).queryByText('Save country')).not.toBeInTheDocument();
     member.unmount();
 
     const p = plane();
     mount('admin', p);
-    const adminDialog = await screen.findByRole('dialog');
-    const save = await within(adminDialog).findByRole('button', { name: 'Save country' });
+    const adminPage = await screen.findByTestId('device-page');
+    const save = await within(adminPage).findByRole('button', { name: 'Save country' });
     expect(save).toBeDisabled();
     const user = userEvent.setup();
-    await user.click(within(adminDialog).getByRole('combobox'));
+    await user.click(within(adminPage).getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Italy' }));
     await user.click(save);
     await waitFor(() => expect(p.calls.find((c) => c.method === 'PUT')?.body).toEqual({ country_code: 'IT' }));
-    expect(await within(adminDialog).findByText('Location saved.')).toBeInTheDocument();
+    expect(await within(adminPage).findByText('Location saved.')).toBeInTheDocument();
   });
 
   it('shows the gateway ping with its age, and a no-reply as no reply, not as a number', async () => {
     const first = mount('member', plane());
-    let dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText(/12\.5 ms · 30 seconds ago/)).toBeInTheDocument();
+    let page = await screen.findByTestId('device-page');
+    expect(await within(page).findByText(/12\.5 ms · 30 seconds ago/)).toBeInTheDocument();
     first.unmount();
 
     mount('member', plane({ node: phone({ rtt_ms: null }) }));
-    dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText(/No reply · 30 seconds ago/)).toBeInTheDocument();
-    expect(within(dialog).queryByText(/12\.5/)).not.toBeInTheDocument();
+    page = await screen.findByTestId('device-page');
+    expect(await within(page).findByText(/No reply · 30 seconds ago/)).toBeInTheDocument();
+    expect(within(page).queryByText(/12\.5/)).not.toBeInTheDocument();
   });
 
   it('measuring, then replied in X ms with ICMP and the time', async () => {
@@ -195,9 +195,9 @@ describe('device page: location, response time and the connection test', () => {
       }
     });
     mount('member', p);
-    const dialog = await clickTest();
-    expect(await within(dialog).findByText('Measuring…')).toBeInTheDocument();
-    expect(await within(dialog).findByText(/Replied in 4\.25 ms \(ICMP\)/)).toBeInTheDocument();
+    const page = await clickTest();
+    expect(await within(page).findByText('Measuring…')).toBeInTheDocument();
+    expect(await within(page).findByText(/Replied in 4\.25 ms \(ICMP\)/)).toBeInTheDocument();
     expect(p.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/probe'))).toHaveLength(1);
   });
 
@@ -213,8 +213,8 @@ describe('device page: location, response time and the connection test', () => {
         }
       })
     );
-    const dialog = await clickTest();
-    const text = await within(dialog).findByText(/No reply within 3 seconds, but the device is connected/);
+    const page = await clickTest();
+    const text = await within(page).findByText(/No reply within 3 seconds, but the device is connected/);
     expect(text).toHaveTextContent('last contact 15 seconds ago');
     expect(text).toHaveTextContent('Windows blocks ping by default');
   });
@@ -229,21 +229,21 @@ describe('device page: location, response time and the connection test', () => {
         }
       })
     );
-    let dialog = await clickTest();
-    expect(await within(dialog).findByText(/Not connected\. Last contact 10 minutes ago\./)).toBeInTheDocument();
+    let page = await clickTest();
+    expect(await within(page).findByText(/Not connected\. Last contact 10 minutes ago\./)).toBeInTheDocument();
     vi.unstubAllGlobals();
 
     mount('member', plane({ probe: { first: { state: 'not_connected', last_contact_at: null }, reads: [] } }));
-    const dialogs = await screen.findAllByRole('dialog');
-    dialog = dialogs[dialogs.length - 1]!;
-    await userEvent.setup().click(await within(dialog).findByRole('button', { name: 'Test connection' }));
-    expect(await within(dialog).findByText(/never been in contact/)).toBeInTheDocument();
+    const pages = await screen.findAllByTestId('device-page');
+    page = pages[pages.length - 1]!;
+    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test connection' }));
+    expect(await within(page).findByText(/never been in contact/)).toBeInTheDocument();
   });
 
   it('gateway not reachable and an unsupported device are said plainly', async () => {
     mount('member', plane({ probe: { first: { state: 'gateway_unreachable' }, reads: [] } }));
-    const dialog = await clickTest();
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    const page = await clickTest();
+    expect(await within(page).findByRole('alert')).toHaveTextContent(
       'The gateway that serves this device did not answer. Try again shortly.'
     );
   });
@@ -251,10 +251,10 @@ describe('device page: location, response time and the connection test', () => {
   it('is worded in Italian', async () => {
     await setLanguage('it');
     mount('member', plane({ probe: { first: { state: 'gateway_unreachable' }, reads: [] } }));
-    const dialog = await screen.findByRole('dialog');
-    expect((await within(dialog).findAllByText('Posizione sconosciuta')).length).toBeGreaterThan(0);
-    await userEvent.setup().click(await within(dialog).findByRole('button', { name: /Prova|Verifica|Test/ }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    const page = await screen.findByTestId('device-page');
+    expect((await within(page).findAllByText('Posizione sconosciuta')).length).toBeGreaterThan(0);
+    await userEvent.setup().click(await within(page).findByRole('button', { name: /Prova|Verifica|Test/ }));
+    expect(await within(page).findByRole('alert')).toHaveTextContent(
       'Il gateway che serve questo dispositivo non ha risposto'
     );
   });
@@ -275,8 +275,8 @@ describe('device page: location, response time and the connection test', () => {
         })
       })
     );
-    const dialog = await screen.findByRole('dialog');
-    const card = await within(dialog).findByTestId('app-connection');
+    const page = await screen.findByTestId('device-page');
+    const card = await within(page).findByTestId('app-connection');
     expect(within(card).getByText(/Through the relay · UDP got no answer · since 5 minutes ago/)).toBeInTheDocument();
     expect(within(card).getByText('Not answering')).toBeInTheDocument();
     expect(within(card).getByText(/Reported by the app itself, 20 seconds ago/)).toBeInTheDocument();
@@ -298,7 +298,7 @@ describe('device page: location, response time and the connection test', () => {
         })
       })
     );
-    let card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    let card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
     expect(within(card).getByText(/Direct \(UDP\)/)).toBeInTheDocument();
     expect(within(card).getByText('Answering')).toBeInTheDocument();
     first.unmount();
@@ -311,16 +311,16 @@ describe('device page: location, response time and the connection test', () => {
         })
       })
     );
-    card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
     expect(within(card).queryByText('Exit')).not.toBeInTheDocument();
   });
 
   it('shows nothing about the connection when the console did not give it (a reader who may not see it, or no report)', async () => {
     mount('admin', plane({ node: phone({ client_transport: null }) }));
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('Maria phone');
-    expect(within(dialog).queryByTestId('app-connection')).not.toBeInTheDocument();
-    expect(within(dialog).queryByText(/Through the relay|Direct \(UDP\)/)).not.toBeInTheDocument();
+    const page = await screen.findByTestId('device-page');
+    await within(page).findByRole('heading', { level: 1, name: 'Maria phone' });
+    expect(within(page).queryByTestId('app-connection')).not.toBeInTheDocument();
+    expect(within(page).queryByText(/Through the relay|Direct \(UDP\)/)).not.toBeInTheDocument();
   });
 
   it('is worded in Italian: Diretta (UDP), Tramite relay, Uscita risponde / non risponde', async () => {
@@ -340,7 +340,7 @@ describe('device page: location, response time and the connection test', () => {
         })
       })
     );
-    let card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    let card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
     expect(within(card).getByText(/Tramite relay · UDP ha smesso di rispondere/)).toBeInTheDocument();
     expect(within(card).getByText('Uscita')).toBeInTheDocument();
     expect(within(card).getByText('Non risponde')).toBeInTheDocument();
@@ -360,7 +360,7 @@ describe('device page: location, response time and the connection test', () => {
         })
       })
     );
-    card = await within(await screen.findByRole('dialog')).findByTestId('app-connection');
+    card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
     expect(within(card).getByText(/Diretta \(UDP\)/)).toBeInTheDocument();
     expect(within(card).getByText('Risponde')).toBeInTheDocument();
   });

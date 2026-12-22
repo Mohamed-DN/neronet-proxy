@@ -471,7 +471,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
     await user.click(screen.getByRole('tab', { name: /single sign-on/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Company single sign-on (SSO)' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Single sign-on (SSO)' })).toBeInTheDocument();
     expect(screen.queryByText(/neronet-ops/i)).not.toBeInTheDocument();
     expect(screen.queryByText('operator')).not.toBeInTheDocument();
     expect(screen.getAllByText(/not measured/i).length).toBeGreaterThan(0);

@@ -363,10 +363,14 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     });
 
     // Check stats and badges
-    expect(screen.getByText('#50')).toBeInTheDocument();
-    expect(screen.getByText('#90')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '50' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '90' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: /Access rules between devices/i })).toBeInTheDocument();
     expect(screen.getAllByText(/Access rules between devices/i).length).toBeGreaterThan(0);
+
+    // What no rule covers is the last row, because it is decided last.
+    const rows = screen.getAllByRole('row');
+    expect(rows[rows.length - 1]).toHaveTextContent('Everything else');
 
     // Verify zero axe violations
     await expectNoAxeViolations(container);
@@ -620,8 +624,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
       renderAcls();
 
       await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
-      expect(screen.getAllByText('Attiva').length).toBeGreaterThan(0);
-      expect(screen.queryByText('Active')).not.toBeInTheDocument();
+      expect(screen.getAllByText('Permetti').length).toBeGreaterThan(0);
+      expect(screen.queryByText('Allow')).not.toBeInTheDocument();
       expect(screen.getByRole('table', { name: 'Regole di accesso' })).toBeInTheDocument();
     } finally {
       await i18n.changeLanguage('en');

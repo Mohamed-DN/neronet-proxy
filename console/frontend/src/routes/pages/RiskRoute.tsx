@@ -200,7 +200,7 @@ export default function RiskRoute() {
           </p>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
           <Stat label={t('band.low')} value={summary?.distribution?.low ?? null} />
           <Stat label={t('band.medium')} value={summary?.distribution?.medium ?? null} hint={t('band.mediumHint')} />
           <Stat label={t('band.critical')} value={summary?.distribution?.high ?? null} hint={t('band.criticalHint')} />
