@@ -51,7 +51,7 @@ type Source struct {
 }
 
 // Newer returns the newest release for everybody if it is newer than installed. An update is offered on its word
-// alone, so ErrNotNewer covers the same version and any older one. It cannot tell that someone hides a newer release.
+// alone, so ErrNotNewer covers the same version, any older one, and one for trying out when the installed one is not. It cannot tell that someone hides a newer release.
 func (s Source) Newer(ctx context.Context, installed string) (*Manifest, error) {
 	if !semver.IsValid(installed) {
 		return nil, fmt.Errorf("the version %q is not of the form v1.2.3", installed)
@@ -82,7 +82,7 @@ func (s Source) Newer(ctx context.Context, installed string) (*Manifest, error) 
 	if err != nil {
 		return nil, err
 	}
-	if semver.Compare(m.Version, installed) <= 0 {
+	if m.CanReplace(installed) != nil || semver.Compare(m.Version, installed) == 0 {
 		return nil, fmt.Errorf("%w: %s is installed, the newest release is %s", ErrNotNewer, installed, m.Version)
 	}
 	return m, nil
@@ -220,7 +220,7 @@ func (s Source) get(ctx context.Context, path ...string) (io.Reader, func(), err
 		return nil, nil, ErrNoRelease
 	}
 	end()
-	return nil, nil, fmt.Errorf("%w: it answered %s", ErrNoConnection, resp.Status)
+	return nil, nil, fmt.Errorf("%w: it answered %d", ErrNoConnection, resp.StatusCode)
 }
 
 // noConnection keeps a cancellation by the caller apart from a line that failed.

@@ -126,6 +126,9 @@ func TestKeyFile(t *testing.T) {
 	if _, _, err := Decrypt(data, []byte("wrong horse battery")); err == nil {
 		t.Fatal("a wrong passphrase opened the file")
 	}
+	if _, _, err := Decrypt(bytes.Replace(data, []byte(`"owner"`), []byte(`"other"`), 1), pass); err == nil {
+		t.Fatal("a key file with another name opened")
+	}
 	if _, err := k.Encrypt("owner", []byte("short")); err == nil {
 		t.Fatal("a short passphrase was accepted")
 	}

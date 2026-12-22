@@ -19,7 +19,8 @@ go build -o neronet-sign.exe .\cmd\neronet-sign
 .\neronet-sign.exe setup
 ```
 
-Oppure doppio clic su `neronet-sign.exe` e scelta 1. La chiave è in `%AppData%\NeroNet\signing`.
+Oppure doppio clic su `neronet-sign.exe` e scelta 1. La chiave è in `%AppData%\NeroNet\signing`. Con un
+account di lavoro Windows può copiare quella cartella sul server dell'azienda; la chiave dentro resta cifrata.
 
 ### macOS (Terminale)
 
@@ -63,14 +64,14 @@ La chiave è doppia, Ed25519 e ML-DSA-87: un client accetta una versione solo se
    ```
 
 Serve [`gh`](https://cli.github.com) con l'accesso già fatto. Il programma controlla che ogni file della bozza venga da
-quel tag e che i programmi conoscano la tua chiave, firma l'elenco, mostra che cosa sta per pubblicare e aspetta
+quel tag, che il tag sia su `main` e che i programmi conoscano la tua chiave, firma l'elenco, mostra che cosa sta per pubblicare e aspetta
 un `yes`. Una versione con un suffisso, come `v4.1.0-rc.1`, esce come versione di prova.
 
 ## Una chiave per le prove
 
 `neronet-sign setup -test` crea `test.key` e `test-public.json`. Non può passare per quella vera:
 
-- il nome comincia con `test-` e fa parte di ciò che viene firmato;
+- il nome comincia con `test-`, e il file della chiave non si apre con un nome diverso;
 - firma solo versioni con un suffisso, come `v4.1.0-test.1`, e su ogni altra i client la rifiutano anche se la
   conoscono;
 - GitHub ferma una versione pubblica i cui programmi si fidano ancora di una chiave di prova.

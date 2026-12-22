@@ -77,11 +77,17 @@ func TestAnOlderReleaseIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	for installed, want := range map[string]error{"v4.0.9": nil, "v4.1.0": nil, "v4.1.0-rc1": nil, "v4.1.1": ErrOlder, "v4.10.0": ErrOlder} {
-		if err := m.NotOlderThan(installed); !errors.Is(err, want) {
+		if err := m.CanReplace(installed); !errors.Is(err, want) {
 			t.Errorf("installed %s: want %v, got %v", installed, want, err)
 		}
 	}
-	if m.NotOlderThan("dev") == nil {
+	m.Version = "v4.2.0-rc.1"
+	for installed, want := range map[string]error{"v4.1.0": ErrPrerelease, "v4.2.0-test.1": ErrOlder, "v4.2.0-rc.0": nil, "v4.1.0-test.1": nil} {
+		if err := m.CanReplace(installed); !errors.Is(err, want) {
+			t.Errorf("%s over %s: want %v, got %v", m.Version, installed, want, err)
+		}
+	}
+	if m.CanReplace("dev") == nil {
 		t.Error("an installed version that cannot be compared was accepted")
 	}
 }

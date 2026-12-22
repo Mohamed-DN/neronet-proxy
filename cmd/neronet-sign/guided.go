@@ -75,6 +75,9 @@ func setup(out io.Writer, o setupOptions) error {
 	if exists(keyPath) {
 		return fmt.Errorf("there is a key already, and it is not replaced: %s", keyPath)
 	}
+	if exists(publicPath) {
+		return fmt.Errorf("the public half of an earlier key is here, without the key: look for its second copy, or move this file away first: %s", publicPath)
+	}
 	name := "owner-" + o.now.Format("2006")
 	if o.test {
 		name = release.TestPrefix + o.now.Format("2006-01-02")

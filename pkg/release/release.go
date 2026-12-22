@@ -37,6 +37,8 @@ var (
 	ErrFile = errors.New("the file is not the one that was released")
 	// ErrOlder means that the release is genuine and older than the version asked for.
 	ErrOlder = errors.New("the release is older than the version it would replace")
+	// ErrPrerelease means that the release is a version for trying out, and the installed one is not.
+	ErrPrerelease = errors.New("the release is a version for trying out")
 )
 
 // TestPrefix begins the name of a key made for trying things out.
@@ -211,14 +213,17 @@ func (m *Manifest) CheckFile(path string) error {
 	return fmt.Errorf("%w: release %s has no file named %s", ErrFile, m.Version, name)
 }
 
-// NotOlderThan refuses a genuine release that would take an installation back to an earlier
-// version, with the defects fixed since.
-func (m *Manifest) NotOlderThan(installed string) error {
+// CanReplace refuses a genuine release that would take an installation back to an earlier version, with the defects
+// fixed since, or from a version for everybody to one for trying out. Those may be signed with a test key.
+func (m *Manifest) CanReplace(installed string) error {
 	if !semver.IsValid(installed) {
 		return fmt.Errorf("the version %q is not of the form v1.2.3", installed)
 	}
 	if semver.Compare(m.Version, installed) < 0 {
 		return fmt.Errorf("%w: %s is before %s", ErrOlder, m.Version, installed)
+	}
+	if semver.Prerelease(m.Version) != "" && semver.Prerelease(installed) == "" {
+		return fmt.Errorf("%w: %s, and %s is installed", ErrPrerelease, m.Version, installed)
 	}
 	return nil
 }

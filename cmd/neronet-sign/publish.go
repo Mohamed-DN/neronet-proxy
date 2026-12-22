@@ -70,6 +70,14 @@ func publish(out io.Writer, key *sigbundle.PrivateKey, signer sigbundle.Signer, 
 	}
 	commit := strings.TrimSpace(string(sha))
 
+	place, err := o.gh("api", "repos/"+o.repo+"/compare/main..."+commit, "--jq", ".status")
+	if err != nil {
+		return err
+	}
+	if s := strings.TrimSpace(string(place)); s != "identical" && s != "behind" {
+		return fmt.Errorf("the commit of %s is not on main", o.version)
+	}
+
 	// Programs built from this commit check with the keys in it. Without this key they would refuse their own release.
 	roots, err := o.gh("api", "-H", "Accept: application/vnd.github.raw+json", "repos/"+o.repo+"/contents/pkg/release/roots.json?ref="+commit)
 	if err != nil {
