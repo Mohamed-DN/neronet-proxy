@@ -31,8 +31,14 @@ are valid.
 
    ```sh
    gh release download v4.1.0 --dir release && cd release
-   for f in *; do gh attestation verify "$f" --repo OWNER/REPOSITORY || break; done
+   for f in *; do
+     gh attestation verify "$f" --repo OWNER/REPOSITORY \
+       --signer-workflow OWNER/REPOSITORY/.github/workflows/release.yml \
+       --source-ref refs/tags/v4.1.0 --source-digest "$(git rev-parse 'v4.1.0^{commit}')" || break
+   done
    ```
+
+   Without the last three options a file built by any workflow of the repository, from any branch, would pass.
 
 3. Sign the list. The packages built elsewhere (Windows, macOS, Android, deb) go in the same folder first, so that
    the list names them too.
@@ -42,10 +48,12 @@ are valid.
      -out neronet-release.json *
    ```
 
-4. Add the list and publish:
+4. Add the list and the packages built elsewhere, then publish. The list names those packages, so a release without
+   them would name files nobody can find:
 
    ```sh
-   gh release upload v4.1.0 neronet-release.json && gh release edit v4.1.0 --draft=false
+   gh release upload v4.1.0 neronet-release.json NeroNet-Setup.exe NeroNet.dmg neronet-app_4.1.0_amd64.deb
+   gh release edit v4.1.0 --draft=false
    ```
 
 ## Checking a download
@@ -57,7 +65,8 @@ neronet-appctl verify -installed v4.0.0 neronet-release.json neronet-app_4.1.0_a
 ```
 
 It fails for a file that was changed, renamed or left out of the list, for a list signed by another key, and for a
-release older than the one installed. The first installation has no trusted program to check with: compare the key
+release older than the one installed. Leave `-installed` out and an older genuine release passes too, so a script
+that updates should always give it. The first installation has no trusted program to check with: compare the key
 id that `neronet-sign public` prints with one the owner gave you by another way.
 
 ## Changing the key

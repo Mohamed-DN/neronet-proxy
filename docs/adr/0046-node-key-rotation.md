@@ -23,7 +23,8 @@ The id is the name a node was given when it enrolled. The key can change under i
    to drop it and revokes the node's credentials.
 5. The node puts the new key in place and starts again inside the same process.
 
-A retired key is refused for ever, also after its node is removed, with the code `key_rotated`. That answer is
+A retired key is refused for ever, also after its node is removed, with the code `key_rotated`. A trigger refuses it
+on every other path that writes a node, such as adding a device in the console. That answer is
 what makes a lost reply harmless: a node that finds its old key retired puts the stored new key in place. A
 stored new key is always offered again and never overwritten, because the control plane may already have it.
 
@@ -33,12 +34,16 @@ second key with the same first eight bytes would have been given the first node'
 ## Not rotated
 
 - Gateways of WireGuard profiles: their key is written in every profile they serve.
+- Devices added in the console (ADR 0045), and nodes whose key file is mounted by itself into a container: such a file
+  can be written but not replaced in one step, and a power cut in the middle would lose the key.
 - Apps: their key lives in the system's key store and is tied to the sign-in; signing in again replaces it.
 
 ## Consequences
 
 - The node is unreachable from the change until its peers fetch the new netmap, which is at most one heartbeat (15 s)
-  plus the handshake. With an age set, each node rotates in its own ten minutes of the day, not all at once.
+  plus the handshake. If the control plane goes down in between, the node waits for it: its peers would not know the key.
+  With an age set, each node rotates in its own ten minutes of the day, not all at once; one that is always off then is
+  asked at any time once it is a day late.
 - A control plane restored from a backup older than a rotation does not know the new key. That node has to be
   enrolled again. Keeping the old private key for this case would undo what the rotation is for.
 - Rotation answers a copied key, not a thief who still has the machine or acts first: whoever holds the key and the

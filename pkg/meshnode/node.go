@@ -182,34 +182,38 @@ func Run(p Params) {
 	if p.Metrics == nil {
 		p.Metrics = globalNodeMetrics
 	}
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-	if err := runUntil(sigChan, p); err != nil {
+	// Asked for once the node is up: until then a signal ends the process at once, as it would any program.
+	stop := sync.OnceValue(func() <-chan os.Signal {
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+		return signals
+	})
+	if err := runUntil(stop, p); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println("Sovereign node stopped cleanly.")
 }
 
 // runUntil keeps the node running until stop, starting it again whenever its key was replaced.
-func runUntil(stop <-chan os.Signal, p Params) error {
+func runUntil(stop func() <-chan os.Signal, p Params) error {
 	replaced := make(chan struct{}, 1)
-	if p.Keypair == nil && p.IdentityPath != "" {
-		p.rotator = &identityRotator{path: p.IdentityPath, replaced: func() {
+	if p.Keypair == nil {
+		p.rotator = newIdentityRotator(p.IdentityPath, func() {
 			select {
 			case replaced <- struct{}{}:
 			default:
 			}
-		}}
+		})
 	}
+	h, err := Start(context.Background(), p)
 	for {
-		h, err := Start(context.Background(), p)
 		if errors.Is(err, errIdentityReplaced) {
 			<-replaced
 		} else if err != nil {
 			return err
 		} else {
 			select {
-			case <-stop:
+			case <-stop():
 				log.Println("[SOVEREIGN-NODE] Shutting down mesh node...")
 				h.Stop()
 				return nil
@@ -219,6 +223,52 @@ func runUntil(stop <-chan os.Signal, p Params) error {
 		}
 		// The control plane knows this node: the pre-auth key that enrolled it is spent, or would count again.
 		p.EnrolmentKey, p.OnEnrolled = "", nil
+		// Its peers know the new key only from the control plane, so there is no running without an answer.
+		p.RequireRegistration = true
+		if h, err = startAgain(stop(), p); h == nil && err == nil {
+			return nil
+		}
+	}
+}
+
+// startAgain starts a node that was already running, for as long as it takes: whatever is in the way (a control
+// plane that is down, a port not yet free) was not there before, and ending the process would leave the machine
+// without its network. It returns neither a node nor an error when it was asked to stop.
+func startAgain(stop <-chan os.Signal, p Params) (*Handle, error) {
+	type result struct {
+		h   *Handle
+		err error
+	}
+	for delay := time.Second; ; delay = min(2*delay, time.Minute) {
+		ctx, cancel := context.WithCancel(context.Background())
+		started := make(chan result, 1)
+		go func() {
+			h, err := Start(ctx, p)
+			started <- result{h, err}
+		}()
+		select {
+		case <-stop:
+			cancel()
+			if r := <-started; r.h != nil {
+				r.h.Stop()
+			}
+			return nil, nil
+		case r := <-started:
+			if r.err == nil {
+				r.h.closers = append([]func(){cancel}, r.h.closers...)
+				return r.h, nil
+			}
+			cancel()
+			if errors.Is(r.err, errIdentityReplaced) {
+				return nil, r.err
+			}
+			log.Printf("[SOVEREIGN-NODE] The node could not start again with its new key: %v (trying again in %s)", r.err, delay)
+		}
+		select {
+		case <-stop:
+			return nil, nil
+		case <-time.After(delay):
+		}
 	}
 }
 
@@ -252,6 +302,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	keypair := p.Keypair
 	var err error
 	if keypair == nil {
+		finishReplacement(p.IdentityPath)
 		keypair, err = loadOrCreateIdentity(p.IdentityPath)
 		if err != nil {
 			return fail(fmt.Errorf("Failed to establish node identity: %v", err))
@@ -767,13 +818,13 @@ func readIdentity(path string) (*crypto.Keypair, error) {
 		return nil, fmt.Errorf("cannot read identity at %s: %w", path, err)
 	}
 	if len(raw) != crypto.KeySize {
-		return nil, fmt.Errorf("identity at %s is %d bytes, expected %d", path, len(raw), crypto.KeySize)
+		return nil, fmt.Errorf("%w: %s is %d bytes, expected %d", errIdentityUnusable, path, len(raw), crypto.KeySize)
 	}
 	var priv [crypto.KeySize]byte
 	copy(priv[:], raw)
 	pub, err := crypto.DH(priv, curve25519Basepoint)
 	if err != nil {
-		return nil, fmt.Errorf("identity at %s is not a usable key: %w", path, err)
+		return nil, fmt.Errorf("%w: %s: %w", errIdentityUnusable, path, err)
 	}
 	return &crypto.Keypair{PrivateKey: priv, PublicKey: pub}, nil
 }
@@ -938,7 +989,15 @@ func reregister(
 	// The endpoints the data plane already knows go with it. Without them the control
 	// plane had no address for this node until its next heartbeat, and every peer that
 	// fetched its netmap in between could not start a handshake with it.
-	resp, err := enrolment.register(regCtx, client, role, cap, endpoints)
+	// First by its key alone, which is all the control plane needs of a node it knows. The pre-auth key is spent by
+	// now, or is a reusable one that would count one use more; only a control plane that lost the node needs it.
+	known := enrolment
+	known.preauthKey = ""
+	resp, err := known.register(regCtx, client, role, cap, endpoints)
+	if err != nil && enrolment.preauthKey != "" && !errors.Is(err, control.ErrKeyRotated) &&
+		(&RegistrationError{Err: err}).Refused() {
+		resp, err = enrolment.register(regCtx, client, role, cap, endpoints)
+	}
 	if err != nil {
 		return "", err
 	}

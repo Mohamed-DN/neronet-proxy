@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ type rotationServer struct {
 	ask        bool     // ask for a new key at the next heartbeat
 	loseAnswer bool     // accept the rotation and drop the connection instead of answering
 	refuse     bool     // answer 500 to rotations, before doing anything
+	down       int      // answer 503 to this many registrations after a rotation
 	registered []string // every key that registered, in order
 	preauth    []string // the pre-auth key each registration carried
 	offered    []string // every new key a rotation offered
@@ -81,6 +83,11 @@ func (s *rotationServer) serve(w http.ResponseWriter, r *http.Request) {
 	case "/v4/control/register":
 		var req control.RegisterRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		if len(s.retired) > 0 && s.down > 0 {
+			s.down--
+			refuse(503, "unavailable")
+			return
+		}
 		if !s.proves(req.PublicKeyHex, req.Nonce, req.Proof, req.Role) {
 			refuse(401, "invalid_proof")
 			return
@@ -143,9 +150,9 @@ func runNode(t *testing.T, s *rotationServer, path string) {
 	t.Helper()
 	stop, done := make(chan os.Signal), make(chan error, 1)
 	go func() {
-		done <- runUntil(stop, Params{ControlURL: s.URL, IdentityPath: path, DataplaneMode: "off", EnrolmentKey: "spent-once", beatEvery: 20 * time.Millisecond})
+		done <- runUntil(func() <-chan os.Signal { return stop }, Params{ControlURL: s.URL, IdentityPath: path, DataplaneMode: "off", EnrolmentKey: "spent-once", beatEvery: 20 * time.Millisecond})
 	}()
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for {
 		var ready bool
 		s.state(func() {
@@ -264,5 +271,87 @@ func TestANodeThatDoesNotOwnItsKeyFileDoesNotAnnounceRotation(t *testing.T) {
 	}
 	if err := (*identityRotator)(nil).rotate(t.Context(), nil, "", nil); err == nil {
 		t.Fatal("rotated without a file")
+	}
+}
+
+// The control plane goes down right after it accepted the new key: the node must come back when it does.
+func TestARotatedNodeWaitsForTheControlPlane(t *testing.T) {
+	path, old := newIdentity(t)
+	s := newRotationServer(t, old)
+	s.ask, s.down = true, 7 // more than any single start tries
+	runNode(t, s, path)
+	if s.down != 0 || len(s.registered) != 2 || s.registered[1] != s.key {
+		t.Fatalf("%d refusals left, %d registrations: the node did not come back", s.down, len(s.registered))
+	}
+}
+
+func TestAStopEndsANodeThatIsStartingAgain(t *testing.T) {
+	path, old := newIdentity(t)
+	s := newRotationServer(t, old)
+	s.ask, s.down = true, 1<<30
+	stop, done := make(chan os.Signal), make(chan error, 1)
+	go func() {
+		done <- runUntil(func() <-chan os.Signal { return stop }, Params{ControlURL: s.URL, IdentityPath: path, DataplaneMode: "off", beatEvery: 20 * time.Millisecond})
+	}()
+	for refused := false; !refused; time.Sleep(10 * time.Millisecond) {
+		s.state(func() { refused = s.down < 1<<30 })
+	}
+	close(stop)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the node did not stop")
+	}
+}
+
+// Until the node is up nobody listens for signals, so that one ends the process at once.
+func TestSignalsAreTakenOverOnlyOnceTheNodeIsUp(t *testing.T) {
+	asked := false
+	err := runUntil(func() <-chan os.Signal { asked = true; return nil }, Params{ControlURL: "http://192.0.2.1", IdentityPath: filepath.Join(t.TempDir(), "k"), DataplaneMode: "off"})
+	if err == nil || asked {
+		t.Fatalf("error %v, signals taken over: %v", err, asked)
+	}
+}
+
+func TestADamagedIdentityGivesWayToTheWaitingKey(t *testing.T) {
+	for name, damage := range map[string]func(string) error{
+		"gone":  os.Remove,
+		"short": func(p string) error { return os.WriteFile(p, []byte("half"), 0o600) },
+	} {
+		path, _ := newIdentity(t)
+		next, err := loadOrCreateIdentity(path + nextIdentitySuffix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := damage(path); err != nil {
+			t.Fatal(err)
+		}
+		finishReplacement(path)
+		if got := storedKey(t, path); got != hex.EncodeToString(next.PublicKey[:]) {
+			t.Errorf("%s: the waiting key was not used", name)
+		}
+	}
+	path, old := newIdentity(t)
+	if _, err := loadOrCreateIdentity(path + nextIdentitySuffix); err != nil {
+		t.Fatal(err)
+	}
+	finishReplacement(path)
+	if storedKey(t, path) != old {
+		t.Error("a good identity was replaced")
+	}
+}
+
+func TestAKeyFileMountedByItselfIsNotReplaced(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "my key")
+	line := "36 35 98:0 /a " + strings.ReplaceAll(path, " ", `\040`) + " rw - ext4 /dev/sda rw\n"
+	if !isMountPoint(line, path) || isMountPoint(line, dir) {
+		t.Fatal("mount points are not recognised")
+	}
+	if newIdentityRotator(path, nil) == nil || newIdentityRotator("", nil) != nil {
+		t.Fatal("an ordinary file can be replaced, no file cannot")
 	}
 }

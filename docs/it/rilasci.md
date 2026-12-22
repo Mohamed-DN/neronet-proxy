@@ -25,7 +25,9 @@ La chiave è doppia, Ed25519 e ML-DSA-87: un client accetta una versione solo se
 ## A ogni versione, controllo di un file scaricato e cambio della chiave
 
 I comandi sono in [Releasing NeroNet](../en/releasing.md). In breve: inviare il tag, scaricare la bozza e controllarne
-la provenienza, firmare l'elenco con `neronet-sign release`, aggiungerlo alla bozza e pubblicare.
+la provenienza (flusso di lavoro, tag e commit, non solo il repository), firmare l'elenco con `neronet-sign release`,
+aggiungere alla bozza l'elenco e i pacchetti costruiti altrove, e pubblicare. Chi controlla un aggiornamento dia sempre
+`-installed` con la versione che ha: senza, passa anche una versione autentica ma più vecchia.
 
 ## Cosa non fa
 
