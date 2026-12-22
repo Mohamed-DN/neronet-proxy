@@ -394,8 +394,8 @@ func TestForwardTablePolicyChangeStillCutsADevicesEstablishedFlow(t *testing.T) 
 	}
 }
 
-// An explicit DROP in the answering device's own outbound rules wins over the answer.
-func TestForwardTableExplicitDropWinsOverAnAnswer(t *testing.T) {
+// A DROP in the answering device's own outbound rules stops what it opens, not what it answers.
+func TestForwardTableOutboundDropStopsConnectionsNotAnswers(t *testing.T) {
 	phone := acl.NewNetstackFilter()
 	phone.UpdatePolicy(devicePolicy(deviceAddr, []acl.CompiledFilterRule{rule(otherAddr, acl.ProtocolTCP, 9999, acl.ActionAccept)}, nil))
 	laptop := acl.NewNetstackFilter()
@@ -411,8 +411,12 @@ func TestForwardTableExplicitDropWinsOverAnAnswer(t *testing.T) {
 		t.Fatalf("phone -> laptop:9999: %v", err)
 	}
 	answer := Packet{Version: 4, Protocol: ProtoTCP, Src: open.Dst, Dst: open.Src, SrcPort: 9999, DstPort: 40000}
+	if err := table.Decide(answer); err != nil {
+		t.Fatalf("the laptop's answer: %v", err)
+	}
+	answer.TCPFlags = acl.TCPSyn
 	if err := table.Decide(answer); err == nil {
-		t.Fatal("the laptop answered through a DROP in its own outbound rules")
+		t.Fatal("the laptop opened a connection through a DROP in its own outbound rules")
 	}
 }
 

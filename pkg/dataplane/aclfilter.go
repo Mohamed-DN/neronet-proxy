@@ -60,16 +60,25 @@ func NewACLFilter(nf *acl.NetstackFilter) *ACLFilter {
 // The node may answer a flow its inbound rules let in although no outbound rule names
 // the other end: a one-way allow-list rule (the phone may open this node's port)
 // compiles to an inbound entry here and nothing in the outbound rules, and without
-// this the node's answers would meet default deny. Only default deny gives way; an
-// explicit DROP still drops the answer. This is the rule the profile gateway applies
-// to a device's answers (forward.go).
+// this the node's answers would meet default deny. A DROP rule gives way too: it says
+// that the node may not open connections, not that it must leave the ones it was
+// allowed to accept without an answer; to end those, drop them where they arrive. This
+// is the rule the profile gateway applies to a device's answers (forward.go).
 func (f *ACLFilter) Outbound(p Packet) error {
 	if f.nf.ExitRoute() && exitDestination(p) {
 		return f.noteExitFlow(p)
 	}
 	src, dst, proto := toNetIP(p.Src), toNetIP(p.Dst), toACLProtocol(p.Protocol)
-	err := f.nf.EvaluateOutbound4Tuple(src, p.SrcPort, dst, p.DstPort, proto)
-	if errors.Is(err, acl.ErrOutboundDefaultDeny) && f.nf.IsAnswer(src, p.SrcPort, dst, p.DstPort, proto) {
+	return outboundOrAnswer(f.nf, p, src, dst, proto)
+}
+
+// outboundOrAnswer applies the outbound rules of nf, or lets p out as the answer to a flow its inbound rules accepted.
+// The first packet of a connection is no answer.
+func outboundOrAnswer(nf *acl.NetstackFilter, p Packet, src, dst net.IP, proto acl.Protocol) error {
+	err := nf.EvaluateOutboundPacket(src, p.SrcPort, dst, p.DstPort, proto, p.TCPFlags)
+	refused := errors.Is(err, acl.ErrOutboundDefaultDeny) || errors.Is(err, acl.ErrOutboundBlockedDrop)
+	opens := p.TCPFlags&(acl.TCPSyn|acl.TCPAck) == acl.TCPSyn
+	if refused && !opens && nf.IsAnswer(src, p.SrcPort, dst, p.DstPort, proto) {
 		return nil
 	}
 	return err
@@ -83,10 +92,10 @@ func (f *ACLFilter) Inbound(p Packet) error {
 	if f.nf.ExitRoute() && f.exitAnswer(p) {
 		return nil
 	}
-	return f.nf.EvaluateInboundAnswerable(
+	return f.nf.EvaluateInboundPacket(
 		toNetIP(p.Src), p.SrcPort,
 		toNetIP(p.Dst), p.DstPort,
-		toACLProtocol(p.Protocol),
+		toACLProtocol(p.Protocol), p.TCPFlags,
 	)
 }
 

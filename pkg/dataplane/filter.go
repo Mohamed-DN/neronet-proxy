@@ -13,6 +13,7 @@ import (
 
 	"golang.zx2c4.com/wireguard/tun"
 
+	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/dataplane/daita"
 )
 
@@ -36,6 +37,8 @@ type Packet struct {
 	// Fragment is true for a non-first IP fragment, where the transport header is
 	// absent and the ports are therefore unknown.
 	Fragment bool
+	// TCPFlags are the flags of a TCP packet, never zero for one whose header is there.
+	TCPFlags acl.TCPFlags
 }
 
 func (p Packet) String() string {
@@ -777,6 +780,7 @@ func parseIPv4(b []byte) (Packet, bool) {
 	}
 	if !pkt.Fragment {
 		pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ihl:totalLen])
+		pkt.TCPFlags = tcpFlags(pkt.Protocol, b[ihl:totalLen])
 	}
 	return pkt, true
 }
@@ -806,7 +810,22 @@ func parseIPv6(b []byte) (Packet, bool) {
 	// ports, which a default-deny filter rejects: silently guessing zero ports for
 	// a header chain nobody parsed would be an invented value.
 	pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
+	pkt.TCPFlags = tcpFlags(pkt.Protocol, b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
 	return pkt, true
+}
+
+// tcpFlags reads the flags that matter to a filter. A packet with none of them, or too short to have any, is in the
+// middle of a connection as far as anybody can tell: it opens none and ends none.
+func tcpFlags(proto uint8, payload []byte) acl.TCPFlags {
+	if proto != ProtoTCP {
+		return 0
+	}
+	if len(payload) > 13 {
+		if f := acl.TCPFlags(payload[13]) & (acl.TCPFin | acl.TCPSyn | acl.TCPRst | acl.TCPAck); f != 0 {
+			return f
+		}
+	}
+	return acl.TCPAck
 }
 
 func transportPorts(proto uint8, payload []byte) (src, dst uint16) {
