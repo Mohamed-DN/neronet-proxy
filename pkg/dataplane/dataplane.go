@@ -279,10 +279,6 @@ type Device struct {
 	// WireGuard counters belong to a peer incarnation, not just its public key.
 	counterEpoch uint64
 
-	// sessions holds, for each peer with a live session, whether its keys came from a hybrid
-	// handshake. The engine reports it; nothing here infers it from the configuration.
-	sessions *sessionKinds
-
 	// ipcSet applies a UAPI request to the device. A field so a test can make the
 	// device refuse a request; nil means wg.IpcSet.
 	ipcSet func(string) error
@@ -367,9 +363,6 @@ func New(cfg Config) (*Device, error) {
 
 	wgDev := device.NewDevice(newEngineTUN(filtered), newEngineBind(bind), logger)
 
-	sessions := &sessionKinds{logf: cfg.Logf}
-	wgDev.SetSessionStateFunc(sessions.note)
-
 	uapi := fmt.Sprintf("private_key=%s\nlisten_port=%d\n",
 		hex.EncodeToString(cfg.PrivateKey[:]), listenPort)
 	// The transport sockets carry the service's packet mark, when it has one (see pkg/sockmark): the kill
@@ -403,7 +396,6 @@ func New(cfg Config) (*Device, error) {
 		logf:          cfg.Logf,
 		verbose:       cfg.Verbose,
 		counterEpoch:  1,
-		sessions:      sessions,
 	}, nil
 }
 
@@ -554,6 +546,10 @@ func (d *Device) SetPeers(peers []Peer) error {
 			}
 		}
 		fmt.Fprintf(&b, "public_key=%s\n", strings.ToLower(strings.TrimSpace(p.PublicKey)))
+		// First, so that a request that fails further down leaves no new peer without it. Written
+		// every time: a peer whose flag was withdrawn must go back to classical, or neither side
+		// would accept the other's handshake.
+		fmt.Fprintf(&b, "hybrid=%t\n", p.Hybrid)
 		fmt.Fprintf(&b, "replace_allowed_ips=true\n")
 		for _, aip := range p.AllowedIPs {
 			fmt.Fprintf(&b, "allowed_ip=%s\n", aip.String())
@@ -564,9 +560,6 @@ func (d *Device) SetPeers(peers []Peer) error {
 		if p.PresharedKey != "" {
 			fmt.Fprintf(&b, "preshared_key=%s\n", strings.ToLower(strings.TrimSpace(p.PresharedKey)))
 		}
-		// Written every time: a peer whose flag was withdrawn must go back to classical, or
-		// neither side would accept the other's handshake.
-		fmt.Fprintf(&b, "hybrid=%t\n", p.Hybrid)
 		fmt.Fprintf(&b, "persistent_keepalive_interval=%d\n", p.PersistentKeepalive)
 	}
 
@@ -585,12 +578,15 @@ func (d *Device) SetPeers(peers []Peer) error {
 		d.counterEpoch++
 	}
 	if err := d.applyUAPI(b.String()); err != nil {
-		return fmt.Errorf("dataplane: applying %d peer(s): %w", len(peers), err)
-	}
-	for key := range d.peerKeys {
-		if _, stays := seen[key]; !stays {
-			d.sessions.forget(key)
+		// Part of the request may have been applied. Remember the peers the device has now: the
+		// next set removes the ones it does not name, and no key is installed on one that is gone.
+		if raw, getErr := d.wg.IpcGet(); getErr == nil {
+			d.peerKeys = make(map[string]struct{})
+			for _, p := range parsePeerStatus(raw) {
+				d.peerKeys[p.PublicKey] = struct{}{}
+			}
 		}
+		return fmt.Errorf("dataplane: applying %d peer(s): %w", len(peers), err)
 	}
 	d.peerKeys = seen
 	applied = true
@@ -635,7 +631,7 @@ func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 		return fmt.Errorf("%w: %.8s", ErrUnknownPeer, pubKey)
 	}
 
-	uapi := fmt.Sprintf("public_key=%s\npreshared_key=%s\n", pubKey, psk)
+	uapi := fmt.Sprintf("public_key=%s\nupdate_only=true\npreshared_key=%s\n", pubKey, psk)
 	if err := d.applyUAPI(uapi); err != nil {
 		return fmt.Errorf("dataplane: updating peer %.8s PSK: %w", pubKey, err)
 	}
@@ -716,8 +712,11 @@ type PeerStatus struct {
 	TxBytes         uint64
 	AllowedIPsCount int
 
-	// HybridSession is true while the peer's session keys came from a hybrid handshake. It is
-	// what the engine did, not what the peer is configured for.
+	// Hybrid is the kind of handshake the peer is configured for (Peer.Hybrid).
+	Hybrid bool
+	// HybridSession is whether the handshake at LastHandshake was hybrid. It is what the engine
+	// did, not what the peer is configured for, and like LastHandshake it is set only once the
+	// other end has proved that it holds the same keys.
 	HybridSession bool
 }
 
@@ -754,11 +753,7 @@ func (d *Device) peersLocked() ([]PeerStatus, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dataplane: reading device state: %w", err)
 	}
-	peers := parsePeerStatus(raw)
-	for i := range peers {
-		peers[i].HybridSession = d.sessions.hybrid(peers[i].PublicKey)
-	}
-	return append(peers, parsePeerStatus(d.awgIpcGet())...), nil
+	return append(parsePeerStatus(raw), parsePeerStatus(d.awgIpcGet())...), nil
 }
 
 func parsePeerStatus(raw string) []PeerStatus {
@@ -792,6 +787,14 @@ func parsePeerStatus(raw string) []PeerStatus {
 				if sec > 0 {
 					current.LastHandshake = time.Unix(sec, 0)
 				}
+			}
+		case "hybrid":
+			if current != nil {
+				current.Hybrid = value == "true"
+			}
+		case "last_handshake_hybrid":
+			if current != nil {
+				current.HybridSession = value == "true"
 			}
 		case "rx_bytes":
 			if current != nil {

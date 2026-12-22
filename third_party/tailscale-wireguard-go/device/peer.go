@@ -42,6 +42,7 @@ type Peer struct {
 	txBytes             atomic.Uint64 // bytes send to peer (endpoint)
 	rxBytes             atomic.Uint64 // bytes received from peer
 	lastHandshakeNano   atomic.Int64  // nanoseconds since epoch
+	lastHandshakeHybrid atomic.Bool   // whether the handshake at lastHandshakeNano was hybrid
 	handshakeOnUserSend atomic.Bool   // attempt handshake following next outbound transport
 
 	sessionState struct {
@@ -270,7 +271,7 @@ func (peer *Peer) SendBuffers(buffers [][]byte) error {
 	if err == nil {
 		var totalLen uint64
 		for _, b := range buffers {
-			totalLen += uint64(len(b))
+			totalLen += uint64(len(b) - MessageEncapsulatingTransportSize)
 		}
 		peer.txBytes.Add(totalLen)
 	}

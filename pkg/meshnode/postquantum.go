@@ -16,7 +16,8 @@ import (
 // decision here is which kind each peer gets. By default the control plane makes it: a node
 // says it can (HybridCapability), and the netmap marks a peer only when both ends said so. An
 // operator who prefers no connection to a classical one sets "required", and from then on the
-// document has no say.
+// document cannot weaken a node's handshake. It still says which entries are profile devices:
+// those are stock WireGuard clients, on their static pre-shared key.
 
 // HybridCapability is what a node tells the console when it can do hybrid handshakes.
 const HybridCapability = "hybrid-kex-v1"
@@ -49,9 +50,15 @@ func ParsePostQuantumMode(s string) (PostQuantumMode, error) {
 // checkMethods refuses a combination that cannot keep the promise of "required": VLESS +
 // REALITY protects its devices with a classical key exchange only and has no pre-shared key to
 // add to it. WireGuard and AmneziaWG profile devices always have one, so they may stay.
-func (m PostQuantumMode) checkMethods(vlessPort int) error {
-	if m == PostQuantumRequired && vlessPort != 0 {
-		return fmt.Errorf("post-quantum mode %q cannot be kept with VLESS + REALITY on (port %d): its key exchange is classical", m, vlessPort)
+//
+// The method is on when its port is announced and also when only the terminator's settings are
+// there: the node then serves its devices without telling the console.
+func (m PostQuantumMode) checkMethods(p Params) error {
+	if m != PostQuantumRequired {
+		return nil
+	}
+	if p.VLESSPort != 0 || (p.VLESSSocksListen != "" && p.VLESSSocksAddr != "" && p.XrayConfig != "") {
+		return fmt.Errorf("post-quantum mode %q cannot be kept with VLESS + REALITY on: its key exchange is classical", m)
 	}
 	return nil
 }
@@ -103,9 +110,10 @@ func (h *netmapHolder) tunnelSessions() (hybrid, classical int, ok bool) {
 func countSessions(peers []dataplane.PeerStatus, now time.Time) (hybrid, classical int) {
 	for _, p := range peers {
 		switch {
+		case p.LastHandshake.IsZero() || now.Sub(p.LastHandshake) >= sessionLifetime:
 		case p.HybridSession:
 			hybrid++
-		case !p.LastHandshake.IsZero() && now.Sub(p.LastHandshake) < sessionLifetime:
+		default:
 			classical++
 		}
 	}

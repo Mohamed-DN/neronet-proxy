@@ -121,9 +121,9 @@ func (t *engineTUN) Read(slab []byte, packets []pqtun.ReadPacket) (int, error) {
 
 // Write hands a batch to the interface. On Linux upstream joins consecutive segments of a TCP
 // flow into one write, in place: it appends to the first packet's buffer, up to the buffer's
-// capacity. The engine's packets lie one behind the other with no capacity to spare, so nothing
-// would ever be joined and every packet would cost a system call. A batch that could be
-// joined is therefore moved into buffers with room. It may be called from several goroutines.
+// capacity. The engine's packets lie close behind one another in one slab, so there is no room
+// to join them and nothing may be written behind one. A batch that could be joined is
+// therefore moved into buffers with room. It may be called from several goroutines.
 func (t *engineTUN) Write(bufs [][]byte, offset int) (int, error) {
 	if len(bufs) < 2 || t.dev.BatchSize() < 2 {
 		return t.dev.Write(bufs, offset)
@@ -163,12 +163,18 @@ func (t *engineTUN) Close() error               { return t.dev.Close() }
 
 // engineBind is the engine's view of an upstream conn.Bind.
 type engineBind struct {
-	bind  conn.Bind
-	heads sync.Pool // *[][]byte, the packet slices of one Send
+	bind conn.Bind
+	runs sync.Pool // *sendRun
+}
+
+// sendRun is the packets of one Send, moved into memory of their own.
+type sendRun struct {
+	store []byte
+	bufs  [][]byte
 }
 
 func newEngineBind(bind conn.Bind) *engineBind {
-	return &engineBind{bind: bind, heads: sync.Pool{New: func() any { return new([][]byte) }}}
+	return &engineBind{bind: bind, runs: sync.Pool{New: func() any { return new(sendRun) }}}
 }
 
 func (e *engineBind) Open(port uint16) ([]pqconn.ReceiveFunc, uint16, error) {
@@ -228,15 +234,46 @@ func engineReceive(fn conn.ReceiveFunc, count int) pqconn.ReceiveFunc {
 	}
 }
 
+// Send hands the packets of one peer to upstream's socket, without the reserved bytes in front.
+//
+// On Linux upstream joins packets of a batch into one datagram for the kernel to split, in place:
+// it appends each to the one before, up to that one's capacity. In the engine's slab the bytes
+// behind a packet belong to the next one, which may be another peer's, so a batch is moved into
+// memory of its own. There the packets lie end to end, each with capacity to the end of the
+// run: appending a packet to the one before writes the bytes that are already there. That
+// needs no room per packet, and a second try with the same buffers, which upstream makes when
+// the interface refuses joined packets, finds them unchanged. A lone packet is sent from where it
+// is, with its capacity cut off.
 func (e *engineBind) Send(bufs [][]byte, ep pqconn.Endpoint, offset int) error {
-	heads := e.heads.Get().(*[][]byte)
-	*heads = (*heads)[:0]
-	for _, b := range bufs {
-		*heads = append(*heads, b[offset:])
+	run := e.runs.Get().(*sendRun)
+	run.bufs = run.bufs[:0]
+	if len(bufs) == 1 {
+		b := bufs[0]
+		run.bufs = append(run.bufs, b[offset:len(b):len(b)])
+	} else {
+		total := 0
+		for _, b := range bufs {
+			total += len(b) - offset
+		}
+		if cap(run.store) < total {
+			run.store = make([]byte, total)
+		}
+		store, at := run.store[:total], 0
+		for _, b := range bufs {
+			end := at + copy(store[at:], b[offset:])
+			run.bufs = append(run.bufs, store[at:end])
+			at = end
+		}
 	}
-	err := e.bind.Send(*heads, ep)
-	clear(*heads)
-	e.heads.Put(heads)
+	err := e.bind.Send(run.bufs, ep)
+	clear(run.bufs)
+	e.runs.Put(run)
+	var off conn.ErrUDPGSODisabled
+	if errors.As(err, &off) {
+		// Upstream says that it stopped joining and sent the packets again. The engine knows only
+		// its own type of this error; what matters to it is how the second try went.
+		return off.RetryErr
+	}
 	return err
 }
 

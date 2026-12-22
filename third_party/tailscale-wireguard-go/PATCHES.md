@@ -9,7 +9,7 @@ says why it was chosen.
 Only what the mesh device imports is here, without tests: conn, device, ipc, ratelimiter,
 replay, rwcancel, tai64n, tsasm, tun. Left out: the command, `conn/bindtest`, `tun/netstack`,
 `tun/tuntest`, the generators of the assembly (`tun/generate_amd64.go`, `tsasm/arm/regen`).
-The root go.mod `replace` points here so the patch below applies. NeroNet uses only the `device`
+The root go.mod `replace` points here so the patches below apply. NeroNet uses only the `device`
 package's behaviour; interfaces, sockets and the network stack stay on the original module
 (`pkg/dataplane/engine.go` translates between the two).
 
@@ -23,8 +23,17 @@ package's behaviour; interfaces, sockets and the network stack stay on the origi
    network is lost. The function and its four calls are the original's, in the original's
    places; only the name of the field that holds the endpoint differs. Measured: without the patch
    `TestAStockWireGuardClientConnectsAndRoams` and the mesh DNS tests in `pkg/dataplane` time out.
+   Left out: the original's per-peer switch that pins a configured address
+   (`DisableSomeRoamingForBrokenMobileSemantics`), which nothing in NeroNet calls.
+2. `device/timers.go`, `device/receive.go`, `device/peer.go`, `device/uapi.go`: the kind of the last
+   completed handshake. `last_handshake_hybrid=true` follows `last_handshake_time_nsec` in the UAPI
+   output when that handshake was hybrid. `Device.SetSessionStateFunc` reports a session when its
+   keys are derived, which on the answering end is before the other end has proved that it has the
+   same ones, so it would call a session hybrid that never carries a packet.
+3. `device/peer.go`: `tx_bytes` leaves out the bytes reserved in front of each packet, which are not
+   sent. The original counts what is sent.
 
 To update: copy the same directories from the new commit, delete the tests and the directories
-named above, re-apply the patch, compare `device/` with the previous copy, and run
+named above, re-apply the patches, compare `device/` with the previous copy, and run
 `go test -race ./pkg/dataplane ./pkg/transport ./pkg/meshnode`. If the original wireguard-go gains
 a post-quantum handshake of its own, prefer it and delete this directory.

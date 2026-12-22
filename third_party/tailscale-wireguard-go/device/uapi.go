@@ -119,6 +119,9 @@ func (device *Device) IpcGetOperation(w io.Writer) error {
 
 			sendf("last_handshake_time_sec=%d", secs)
 			sendf("last_handshake_time_nsec=%d", nano)
+			if peer.lastHandshakeHybrid.Load() {
+				sendf("last_handshake_hybrid=true")
+			}
 			sendf("tx_bytes=%d", peer.txBytes.Load())
 			sendf("rx_bytes=%d", peer.rxBytes.Load())
 			sendf("persistent_keepalive_interval=%d", peer.persistentKeepaliveInterval.Load())
