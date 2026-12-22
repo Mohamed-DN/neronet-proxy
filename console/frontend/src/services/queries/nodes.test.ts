@@ -29,8 +29,8 @@ describe('isReachable', () => {
 
 describe('fleetCounts', () => {
   it('is all zeros for no nodes, and for a fetch that has not answered', () => {
-    expect(fleetCounts([], NOW)).toEqual({ total: 0, reachable: 0, quarantined: 0, highRisk: 0 });
-    expect(fleetCounts(undefined, NOW)).toEqual({ total: 0, reachable: 0, quarantined: 0, highRisk: 0 });
+    expect(fleetCounts([], NOW)).toEqual({ total: 0, reachable: 0, quarantined: 0, waiting: 0, highRisk: 0 });
+    expect(fleetCounts(undefined, NOW)).toEqual({ total: 0, reachable: 0, quarantined: 0, waiting: 0, highRisk: 0 });
   });
 
   it('counts reachability, quarantine and high risk separately', () => {
@@ -46,7 +46,7 @@ describe('fleetCounts', () => {
       NOW
     );
 
-    expect(counts).toEqual({ total: 4, reachable: 3, quarantined: 1, highRisk: 2 });
+    expect(counts).toEqual({ total: 4, reachable: 3, quarantined: 1, waiting: 0, highRisk: 2 });
   });
 
   it('does not count a node that was never scored as low risk', () => {

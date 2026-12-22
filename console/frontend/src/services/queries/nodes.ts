@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { apiDelete, apiPost, apiPut, apiRequest } from '../apiClient';
+import { holdOf, waitingDevices } from '../admission';
 import type { MeshNode } from '../types';
 import { queryKeys } from './keys';
 import { visibleInterval } from './polling';
@@ -72,7 +73,9 @@ export function useNode(id: string | undefined): UseQueryResult<MeshNode, Error>
 export interface FleetCounts {
   total: number;
   reachable: number;
+  /** Blocked by somebody, or by a failed check: a device waiting to be let in is not. */
   quarantined: number;
+  waiting: number;
   highRisk: number;
 }
 
@@ -87,7 +90,8 @@ export function fleetCounts(nodes: MeshNode[] | undefined, now = Date.now()): Fl
   return {
     total: list.length,
     reachable: list.filter((n) => isReachable(n, now)).length,
-    quarantined: list.filter((n) => Boolean(n.is_quarantined)).length,
+    quarantined: list.filter((n) => Boolean(n.is_quarantined) && !holdOf(n)).length,
+    waiting: waitingDevices(list).length,
     highRisk: list.filter((n) => typeof n.risk_score === 'number' && n.risk_score > 75).length
   };
 }
@@ -153,6 +157,38 @@ export function useDeleteOwnDevice() {
   return useMutation({
     mutationFn: async (id: string) => apiDelete<unknown>(`/nodes/${encodeURIComponent(id)}`),
     onSuccess: (_, id) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.node(id) });
+    }
+  });
+}
+
+/** Lets a waiting device in, or refuses it. */
+export function useDecideAdmission() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, decision }: { id: string; decision: 'approve' | 'reject' }) =>
+      apiPost<{ node: MeshNode }>(`/nodes/${encodeURIComponent(id)}/${decision}`, {}),
+    // Also after a refusal: somebody else may have decided, and the list is then out of date.
+    onSettled: (_data, _error, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.node(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
+    }
+  });
+}
+
+/** How long a device's key lasts without the device being heard from; null for no expiry. */
+export function useSetKeyExpiry() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, lifetimeDays }: { id: string; lifetimeDays: number | null }) =>
+      apiPut<{ node: MeshNode }>(
+        `/nodes/${encodeURIComponent(id)}/key-expiry`,
+        lifetimeDays === null ? { expires_at: null } : { lifetime_days: lifetimeDays }
+      ),
+    onSuccess: (_, { id }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
       void queryClient.invalidateQueries({ queryKey: queryKeys.node(id) });
     }

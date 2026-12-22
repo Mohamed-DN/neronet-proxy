@@ -193,7 +193,10 @@
       "appNever": "The profile was created, but the WireGuard app has never connected with it.",
       "appStopped": "The WireGuard app stopped connecting. Often the phone is off, or the tunnel was switched off in the app.",
       "agentNever": "The device is registered, but it has never reported to the console.",
-      "agentStopped": "The device stopped reporting to the console. It may be off, without internet, or NeroNet may have stopped on it."
+      "agentStopped": "The device stopped reporting to the console. It may be off, without internet, or NeroNet may have stopped on it.",
+      "pending_approval": "The device asked to join and is waiting for an administrator to approve it.",
+      "key_expired": "The device was silent for longer than its key lasts, so it needs a new approval.",
+      "rejected": "An administrator refused this device. It can still be approved."
     },
     "try": {
       "blocked": {
@@ -227,5 +230,35 @@
         "3": "Read what it says: sudo docker logs --tail 50 neronet-node"
       }
     }
+  },
+  "admission": {
+    "waitingTitle_one": "{{count}} device is waiting for your approval",
+    "waitingTitle_other": "{{count}} devices are waiting for your approval",
+    "waitingBody": "Until you approve it, a device reaches nothing on the network. Let in only the ones you recognise.",
+    "hold": {
+      "pending_approval": "Waiting for approval",
+      "key_expired": "Key expired",
+      "rejected": "Refused"
+    },
+    "state": "Not let in",
+    "fingerprint": "Key fingerprint: it must match the one the device prints when it starts",
+    "approve": "Approve",
+    "reject": "Refuse",
+    "askAdmin": "An administrator has to decide.",
+    "alreadyDecided": "Somebody has already decided about this device. The page now shows the outcome."
+  },
+  "key": {
+    "title": "Device key",
+    "never": "The key does not expire.",
+    "renews": "Good until {{date}}. The date moves forward every time the device is heard from.",
+    "fixed": "Good until {{date}}. After that the device needs a new approval.",
+    "lifetime": "Expires after a silence of",
+    "choose": "Choose",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "neverOption": "Never",
+    "save": "Save",
+    "saved": "Saved.",
+    "gatewayInUse": "Other devices connect through this one, so its key cannot expire. Move them first."
   }
 }

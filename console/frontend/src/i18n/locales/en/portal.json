@@ -37,7 +37,8 @@
       "profile": "Not connected yet",
       "connected": "Connected",
       "lastSeen": "Not connected, seen {{when}}",
-      "never": "Never connected"
+      "never": "Never connected",
+      "waiting": "Waiting for an administrator to approve it"
     },
     "remove": {
       "title": "Remove {{name}}?",

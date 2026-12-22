@@ -3,10 +3,14 @@ import { CircleCheck, Loader } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { useAuth } from '../context/AuthContext';
 import { nodePath } from '../routes/paths';
 import { useCreateRegistrationKey } from '../services/queries/devices';
 import { useNodes } from '../services/queries/nodes';
-import { Button, FormField, Input } from '../ui';
+import { AdmissionActions } from '../routes/pages/nodes/AdmissionActions';
+import { holdOf, knowsAdmission } from '../services/admission';
+import { canDeclareLocation } from '../services/roles';
+import { Button, Checkbox, FormField, Input } from '../ui';
 import { CommandBlock } from './CommandBlock';
 
 const BUILD =
@@ -35,7 +39,9 @@ const OWN_CA = '-v /path/ca.crt:/ca.crt:ro -e SOVEREIGN_CONTROL_PLANE_CA=/ca.crt
 export function AgentSetup() {
   const { t } = useTranslation('devices');
   const createKey = useCreateRegistrationKey();
+  const { user } = useAuth();
   const [name, setName] = useState('');
+  const [preApproved, setPreApproved] = useState(false);
   const [asked, setAsked] = useState<{ name: string; known: ReadonlySet<string> } | null>(null);
   const key = createKey.data?.enrolment_string;
   const fleet = useNodes({ refetchIntervalMs: key ? 3000 : undefined });
@@ -56,7 +62,7 @@ export function AgentSetup() {
           const wanted = name.trim();
           if (!wanted) return;
           setAsked({ name: wanted, known: new Set((fleet.data ?? []).map((n) => n.id)) });
-          createKey.mutate(wanted);
+          createKey.mutate({ name: wanted, preApproved });
         }}
       >
         <FormField
@@ -67,6 +73,13 @@ export function AgentSetup() {
         >
           <Input value={name} maxLength={64} autoComplete="off" onChange={(event) => setName(event.target.value)} />
         </FormField>
+        {knowsAdmission(fleet.data ?? []) && (
+          <Checkbox
+            label={t('devices.agent.preApproved')}
+            checked={preApproved}
+            onChange={(event) => setPreApproved(event.target.checked)}
+          />
+        )}
         <Button
           type="submit"
           variant="primary"
@@ -79,25 +92,37 @@ export function AgentSetup() {
     );
   }
 
+  const held = joined ? holdOf(joined) : null;
+
   return (
     <div className="space-y-4">
-      <p className="text-body text-content">{t('devices.agent.howTo')}</p>
-      <ol className="space-y-4">
-        <li className="space-y-2">
-          <p className="text-body font-medium text-content">{t('devices.agent.step1')}</p>
-          <CommandBlock label={t('devices.agent.step1')}>{BUILD}</CommandBlock>
-        </li>
-        <li className="space-y-2">
-          <p className="text-body font-medium text-content">{t('devices.agent.step2')}</p>
-          <CommandBlock label={t('devices.agent.step2')} data-testid="agent-run-command">
-            {runCommand(window.location.origin, key)}
-          </CommandBlock>
-          <p className="text-caption text-muted">{t('devices.agent.expiry')}</p>
-        </li>
-      </ol>
+      {/* Once the server is in, the commands are spent and only the outcome matters. */}
+      {!joined && (
+        <>
+          <p className="text-body text-content">{t('devices.agent.howTo')}</p>
+          <ol className="space-y-4">
+            <li className="space-y-2">
+              <p className="text-body font-medium text-content">{t('devices.agent.step1')}</p>
+              <CommandBlock label={t('devices.agent.step1')}>{BUILD}</CommandBlock>
+            </li>
+            <li className="space-y-2">
+              <p className="text-body font-medium text-content">{t('devices.agent.step2')}</p>
+              <CommandBlock label={t('devices.agent.step2')} data-testid="agent-run-command">
+                {runCommand(window.location.origin, key)}
+              </CommandBlock>
+              <p className="text-caption text-muted">{t('devices.agent.expiry')}</p>
+            </li>
+          </ol>
+        </>
+      )}
 
       <div role="status" className="flex items-start gap-3 rounded-control border border-border p-3 text-body">
-        {joined ? (
+        {joined && held ? (
+          <div className="space-y-3">
+            <p className="font-medium">{t('devices.agent.held', { name: joined.name })}</p>
+            <AdmissionActions device={joined} mayDecide={canDeclareLocation(user)} />
+          </div>
+        ) : joined ? (
           <>
             <CircleCheck aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-success" />
             <span>

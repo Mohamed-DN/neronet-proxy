@@ -9,6 +9,9 @@ import { formatRelativeTime } from '../../i18n/format';
 import { PageFrame } from '../PageFrame';
 import { DeviceConnectionOrderCard } from './DeviceConnectionOrderCard';
 import { DeviceConnectionCard } from './nodes/DeviceConnectionCard';
+import { DeviceKeyCard } from './nodes/DeviceKeyCard';
+import { WaitingDevices } from './nodes/WaitingDevices';
+import { holdOf } from '../../services/admission';
 import { DeviceNameCard } from './nodes/DeviceNameCard';
 import { DeviceGatewayCard } from './DeviceGatewayCard';
 import { GlossaryHint } from '../GlossaryHint';
@@ -178,7 +181,7 @@ export default function NodesRoute() {
     const q = search.trim().toLowerCase();
     return nodes.filter((n) => {
       if (filter === 'ACTIVE' && (!isReachable(n) || n.is_quarantined)) return false;
-      if (filter === 'QUARANTINED' && !n.is_quarantined) return false;
+      if (filter === 'QUARANTINED' && (!n.is_quarantined || holdOf(n))) return false;
       if (filter === 'UNVERIFIED' && n.posture_status && n.posture_status !== 'unverified') return false;
       if (filter === 'HIGH_RISK' && (typeof n.risk_score !== 'number' || n.risk_score <= 75)) return false;
 
@@ -260,6 +263,7 @@ export default function NodesRoute() {
 
   /** The station a row stands for, and the word that goes with it. */
   const stationOf = (n: MeshNode): { kind: StationKind; word: string } => {
+    if (holdOf(n)) return { kind: 'interrupted', word: t(`admission.hold.${holdOf(n)}`) };
     if (n.is_quarantined) return { kind: 'blocked', word: t('reachability.blocked') };
     if (isReachable(n)) return { kind: 'service', word: t('reachability.online') };
     // A WireGuard-app device never heartbeats; only its gateway-reported handshake
@@ -438,6 +442,8 @@ export default function NodesRoute() {
         }
       />
 
+      <WaitingDevices nodes={nodes} mayDecide={mayDeclare} />
+
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <Stat label={t('counts.total')} value={counts.total} />
         <Stat label={t('counts.reachable')} value={counts.reachable} />
@@ -543,7 +549,7 @@ export default function NodesRoute() {
         />
       ) : selectedNode ? (
         <div className="flex flex-col gap-6 py-2">
-          {selectedNode.is_quarantined ? (
+          {selectedNode.is_quarantined && !holdOf(selectedNode) ? (
             <div
               role="status"
               className="p-4 rounded-plate bg-danger-subtle border border-danger/30 text-danger flex flex-col gap-1.5"
@@ -560,8 +566,9 @@ export default function NodesRoute() {
             </div>
           ) : null}
 
-          <DeviceConnectionCard device={selectedNode} nodes={nodes} now={now} />
+          <DeviceConnectionCard device={selectedNode} nodes={nodes} now={now} mayDecide={mayDeclare} />
           <DeviceNameCard key={selectedNode.id} device={selectedNode} mayRename={mayDeclare} />
+          <DeviceKeyCard key={`key-${selectedNode.id}`} device={selectedNode} mayChange={mayDeclare} />
 
           <Card className="p-4">
             <CardHeader
@@ -806,7 +813,7 @@ export default function NodesRoute() {
           <Card className="p-4 border-danger/30">
             <CardHeader as="h2" title={t('detail.actions')} />
             <div className="flex flex-wrap items-center gap-3 mt-3">
-              {selectedNode.is_quarantined ? (
+              {holdOf(selectedNode) ? null : selectedNode.is_quarantined ? (
                 <Button variant="secondary" onClick={handleLift} loading={liftQuarantineMutation.isPending}>
                   <ShieldCheck className="w-4 h-4 mr-2 text-success" aria-hidden="true" />
                   {t('detail.unblock')}

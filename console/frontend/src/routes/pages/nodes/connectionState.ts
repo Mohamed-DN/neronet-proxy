@@ -1,5 +1,6 @@
 import { isProfileGateway, isReachable } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
+import { holdOf } from '../../../services/admission';
 
 /**
  * Why a device is or is not connected, from what the control plane knows. Each answer has
@@ -8,6 +9,10 @@ import type { MeshNode } from '../../../services/types';
 export type ConnectionReason =
   | 'connected'
   | 'blocked'
+  /** Not let in: nobody approved it yet, its key expired, or it was refused (ADR 0045). */
+  | 'pending_approval'
+  | 'key_expired'
+  | 'rejected'
   /** A WireGuard-app device whose gateway is itself unreachable: nothing to do on the device. */
   | 'gatewayDown'
   /** A WireGuard-app device with no gateway to connect through. */
@@ -21,6 +26,9 @@ export type ConnectionReason =
 export const STEPS: Record<ConnectionReason, number> = {
   connected: 0,
   blocked: 1,
+  pending_approval: 0,
+  key_expired: 0,
+  rejected: 0,
   gatewayDown: 2,
   noGateway: 1,
   appNever: 3,
@@ -30,6 +38,8 @@ export const STEPS: Record<ConnectionReason, number> = {
 };
 
 export function connectionReason(node: MeshNode, nodes: readonly MeshNode[], now = Date.now()): ConnectionReason {
+  const hold = holdOf(node);
+  if (hold) return hold;
   if (node.is_quarantined) return 'blocked';
   if (isReachable(node, now)) return 'connected';
   if (node.device_kind === 'profile') {

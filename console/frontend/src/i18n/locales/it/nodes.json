@@ -193,7 +193,10 @@
       "appNever": "Il profilo è stato creato, ma l'app WireGuard non si è mai collegata con questo profilo.",
       "appStopped": "L'app WireGuard ha smesso di collegarsi. Spesso il telefono è spento, o il tunnel è stato spento nell'app.",
       "agentNever": "Il dispositivo è registrato, ma non ha mai parlato con la console.",
-      "agentStopped": "Il dispositivo ha smesso di parlare con la console. Può essere spento, senza internet, oppure NeroNet si è fermato."
+      "agentStopped": "Il dispositivo ha smesso di parlare con la console. Può essere spento, senza internet, oppure NeroNet si è fermato.",
+      "pending_approval": "Il dispositivo ha chiesto di entrare e aspetta che un amministratore lo approvi.",
+      "key_expired": "Il dispositivo è rimasto in silenzio più a lungo della durata della sua chiave, quindi serve una nuova approvazione.",
+      "rejected": "Un amministratore ha rifiutato questo dispositivo. Si può ancora approvare."
     },
     "try": {
       "blocked": {
@@ -227,5 +230,35 @@
         "3": "Leggi che cosa dice: sudo docker logs --tail 50 neronet-node"
       }
     }
+  },
+  "admission": {
+    "waitingTitle_one": "{{count}} dispositivo aspetta la tua approvazione",
+    "waitingTitle_other": "{{count}} dispositivi aspettano la tua approvazione",
+    "waitingBody": "Finché non lo approvi, un dispositivo non raggiunge niente nella rete. Fai entrare solo quelli che riconosci.",
+    "hold": {
+      "pending_approval": "In attesa di approvazione",
+      "key_expired": "Chiave scaduta",
+      "rejected": "Rifiutato"
+    },
+    "state": "Non ammesso",
+    "fingerprint": "Impronta della chiave: deve essere uguale a quella che il dispositivo scrive all'avvio",
+    "approve": "Approva",
+    "reject": "Rifiuta",
+    "askAdmin": "Deve decidere un amministratore.",
+    "alreadyDecided": "Qualcuno ha già deciso per questo dispositivo. Ora la pagina mostra l'esito."
+  },
+  "key": {
+    "title": "Chiave del dispositivo",
+    "never": "La chiave non scade.",
+    "renews": "Vale fino al {{date}}. La data si sposta in avanti ogni volta che il dispositivo si fa sentire.",
+    "fixed": "Vale fino al {{date}}. Dopo servirà una nuova approvazione.",
+    "lifetime": "Scade dopo un silenzio di",
+    "choose": "Scegli",
+    "days_one": "{{count}} giorno",
+    "days_other": "{{count}} giorni",
+    "neverOption": "Mai",
+    "save": "Salva",
+    "saved": "Salvato.",
+    "gatewayInUse": "Altri dispositivi passano da questo, quindi la sua chiave non può scadere. Prima spostali."
   }
 }

@@ -13,6 +13,9 @@ export interface PostureChecks {
   measured_at?: string | null;
 }
 
+/** Why a device that joined is not let in yet, or no longer (ADR 0045). */
+export type AdmissionHold = 'pending_approval' | 'key_expired' | 'rejected';
+
 export interface MeshNode {
   id: string;
   name?: string;
@@ -32,6 +35,14 @@ export interface MeshNode {
   is_quarantined?: boolean | number;
   is_healthy?: boolean | number;
   quarantine_reason?: string | null;
+  /** Null once admitted; absent from a control plane that has no admission. */
+  admission_hold?: AdmissionHold | null;
+  key_expires_at?: string | null;
+  /** True when being heard from moves the expiry forward. */
+  key_auto_renew?: boolean;
+  key_lifetime_days?: number | null;
+  /** Eight groups of four hex digits; the device prints the same text when it starts. */
+  key_fingerprint?: string | null;
   /** null when the node has never been scored. */
   risk_score?: number | null;
   /** null when the node has never been heard from. */
@@ -573,6 +584,9 @@ export interface Organization {
   default_policy?: 'open' | 'deny';
   max_netmap_staleness_seconds?: number;
   profile?: 'standard' | 'regulated';
+  /** ADR 0045; absent from an older control plane. */
+  require_device_approval?: boolean;
+  device_key_lifetime_days?: number | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -585,6 +599,8 @@ export interface OrganizationModule {
 export interface OrganizationSettingsUpdate {
   default_policy?: 'open' | 'deny';
   max_netmap_staleness_seconds?: number;
+  require_device_approval?: boolean;
+  device_key_lifetime_days?: number | null;
 }
 
 export interface QrOnboardingData {

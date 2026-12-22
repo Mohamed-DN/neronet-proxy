@@ -63,7 +63,7 @@ describe('device hooks', () => {
     const { wrapper } = wrapperWith();
     const { result } = renderHook(() => useCreateRegistrationKey(), { wrapper });
 
-    result.current.mutate('Office NAS');
+    result.current.mutate({ name: 'Office NAS' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/preauth-keys$/);
