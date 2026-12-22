@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -131,6 +132,7 @@ type Handle struct {
 	nodeID  *currentNodeID
 	regResp *control.RegisterResponse
 	netmaps *netmapHolder
+	control *control.Client
 	pin     *transportPin
 	proxies []interface{ Close() error }
 	closers []func()
@@ -158,6 +160,16 @@ func (h *Handle) NetmapVersion() uint64 {
 		return m.Version()
 	}
 	return 0
+}
+
+// NetmapRefused is whether the control plane, asked for the netmap, last answered that this node may not have it.
+// A failure of its own, or silence, is not a refusal.
+func (h *Handle) NetmapRefused() bool {
+	if h.control == nil {
+		return false
+	}
+	status := h.control.NetmapStatus()
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
 }
 
 // Stop ends everything Start began: the local proxies first, then the rest in the reverse order.
@@ -582,7 +594,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		closers = append(closers, stopDrop)
 	}
 
-	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, pin: pin, proxies: proxies, closers: closers}, nil
+	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, control: ctrlClient, pin: pin, proxies: proxies, closers: closers}, nil
 }
 
 // osReleasePath is the file the OS version is read from on Linux. It is a variable

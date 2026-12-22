@@ -597,6 +597,12 @@ func (c *Core) Connect(ctx context.Context) error {
 		if uerr == nil {
 			res.Used, err = first, nil
 			note = "Connected, but no other device has answered yet."
+		} else {
+			// What went wrong now says more than the silence before it.
+			res.Failed[first], res.Errs[first] = uerr.Error(), uerr
+			if errors.Is(uerr, ErrRevoked) || errors.Is(uerr, ErrSuspended) {
+				err = uerr
+			}
 		}
 	}
 	if errors.Is(err, ErrRevoked) {
@@ -654,6 +660,9 @@ func (c *Core) Disconnect(ctx context.Context) error {
 		s.ExitStatus = c.tunnelExitStatus()
 		c.applyTransport(s)
 		if s.NodeID != "" && (s.Phase == PhaseConnected || s.Phase == PhaseConnecting || s.Phase == PhaseFailed) {
+			if s.Phase == PhaseFailed {
+				s.Failure, s.Message = "", ""
+			}
 			s.Phase = PhaseDisconnected
 		}
 	})
@@ -738,6 +747,7 @@ func (c *Core) forget(msg string) error {
 	}
 	c.hub.Update(func(s *State) {
 		s.Phase = PhaseSignedOut
+		s.Failure = ""
 		s.Message = msg
 		s.NodeID, s.Overlay, s.Method, s.UserCode, s.VerifyPath, s.Account = "", "", "", "", "", ""
 		s.Exit, s.ExitNodeID, s.AllowLAN = "", "", false

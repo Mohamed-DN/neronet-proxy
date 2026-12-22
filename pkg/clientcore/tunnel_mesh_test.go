@@ -246,3 +246,23 @@ func TestCoreReportsWhatTheTunnelSaysAboutNames(t *testing.T) {
 		t.Errorf("%+v", st.Names)
 	}
 }
+
+// refusedNode registered and never gets a netmap; refused is whether the console said no to it.
+type refusedNode struct {
+	fakeNode
+	refused bool
+}
+
+func (n *refusedNode) NetmapRefused() bool { return n.refused }
+
+func TestMeshTunnelTellsARefusedNetmapFromOneThatNeverCame(t *testing.T) {
+	for refused, want := range map[bool]error{true: ErrNotAdmitted, false: ErrNoNetmap} {
+		tun := tunnelWith(t, func(context.Context, meshnode.Options) (nodeHandle, error) { return &refusedNode{refused: refused}, nil })
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		err := tun.Up(ctx, UpRequest{Method: MethodWireGuard, Key: testKey(), NodeID: "pk_0123456789abcdef"})
+		cancel()
+		if !errors.Is(err, want) {
+			t.Errorf("refused %v: got %v", refused, err)
+		}
+	}
+}

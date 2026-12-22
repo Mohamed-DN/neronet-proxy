@@ -100,6 +100,13 @@ describe('names of devices', () => {
     assert.strictEqual((await enrol('studio')).name, 'studio 3');
   });
 
+  it('accepts a name of symbols only where asked, and never one nobody sees', () => {
+    assert.strictEqual(parseDeviceName('***', { symbolsOnly: true }), '***');
+    for (const name of ['\ufe0f', ' \ufe0f ', '\u3164', '\u2800']) {
+      assert.strictEqual(parseDeviceName(name, { symbolsOnly: true }), null);
+    }
+  });
+
   it('never cuts an emoji in half', async () => {
     const long = `${'y'.repeat(60)}\u{1f5a8}zz`;
     await enrol(long);

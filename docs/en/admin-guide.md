@@ -97,9 +97,9 @@ break one is refused.
 ### When a device is not connected
 
 Its page says why in words and what to try: it never reported to the console, it stopped
-reporting, it is blocked, or its gateway does not answer. The Android app says whether the console did not answer, refused the
-phone, or gave it no network, or whether no other device answered; on a computer
-`neronet-appctl status` says the same.
+reporting, it is blocked, or its gateway does not answer. The Android app says whether the
+console did not answer, refused the phone or does not let it into the network, or whether
+no other device answered; on a computer `neronet-appctl status` says the same.
 
 ## Transports
 

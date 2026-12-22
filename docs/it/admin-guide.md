@@ -99,7 +99,7 @@ funzionare; una modifica che la romperebbe viene rifiutata.
 
 La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,
 ha smesso di farlo, è bloccato, o il suo gateway non risponde. L'app Android dice se la console non ha risposto, ha
-rifiutato il telefono o non gli ha dato una rete, oppure se nessun altro dispositivo ha
+rifiutato il telefono o non lo lascia entrare nella rete, oppure se nessun altro dispositivo ha
 risposto; su un computer lo dice `neronet-appctl status`, in inglese.
 
 ## Trasporti

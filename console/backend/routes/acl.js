@@ -33,7 +33,7 @@ async function ruleOrganization(req, rule) {
   if (!isSuperAdmin(req) || !rule || rule.organization_id === undefined) return orgOf(req);
   const named = rule.organization_id;
   if (named === null) return null;
-  if (typeof named === 'string') {
+  if (typeof named === 'string' && !named.includes('\0')) {
     const known = await getPgPool().query('SELECT id FROM organizations WHERE id = $1', [named]);
     if (known.rows.length > 0) return named;
   }
@@ -139,10 +139,23 @@ function invalidPriority({ priority }) {
   return { error: `priority must be a whole number from 1 to ${LAST_ORDER}`, code: 'invalid_priority' };
 }
 
+const TEXT_FIELDS = ['id', 'source_cidr', 'destination_cidr', 'protocol', 'action', 'description'];
+
+/** A text field that holds something else, or a NUL, which the database cannot store. */
+function invalidText(rule) {
+  const wrong = TEXT_FIELDS.find(
+    (key) =>
+      rule[key] !== undefined && rule[key] !== null && (typeof rule[key] !== 'string' || rule[key].includes('\0'))
+  );
+  return wrong ? { error: `${wrong} must be text` } : null;
+}
+
 /** Why a rule in a request cannot be stored, as the body of a 400, or null when it can. */
 function invalidRule(rule) {
   // Every field has a default, so anything that is not a rule would become one that allows everything.
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return { error: 'a rule must be an object' };
+  const text = invalidText(rule);
+  if (text) return text;
   const cidr = invalidCidr({
     source_cidr: rule.source_cidr || '0.0.0.0/0',
     destination_cidr: rule.destination_cidr || '0.0.0.0/0'
@@ -172,8 +185,10 @@ function invalidRule(rule) {
  */
 function invalidUpdate(existing, updates) {
   if (updates.priority === null) return { error: 'priority cannot be empty', code: 'invalid_priority' };
-  const empty = ['action', 'protocol', 'source_cidr', 'destination_cidr'].find(
-    (key) => updates[key] === null || updates[key] === ''
+  const text = invalidText(updates);
+  if (text) return text;
+  const empty = ['action', 'protocol', 'source_cidr', 'destination_cidr', 'description'].find(
+    (key) => updates[key] === null || (updates[key] === '' && key !== 'description')
   );
   if (empty) return { error: `${empty} cannot be empty` };
   const states = ['protocol', 'port_start', 'port_end', 'action'].some((key) => updates[key] !== undefined);
@@ -363,7 +378,7 @@ router.post('/impact', requireAclAdmin, async (req, res, next) => {
     const id = update !== undefined ? update && update.id : remove;
     let existing = null;
     if (update !== undefined || remove !== undefined) {
-      existing = typeof id === 'string' ? await AclEngine.listRuleById(id) : null;
+      existing = typeof id === 'string' && !id.includes('\0') ? await AclEngine.listRuleById(id) : null;
       if (!existing || !canManage(req, existing)) return res.status(404).json({ error: `no ACL rule ${id}` });
     }
     if (create !== undefined && (!Array.isArray(create) || create.length === 0 || create.length > MAX_BATCH)) {
