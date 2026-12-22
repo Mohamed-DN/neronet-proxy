@@ -52,7 +52,13 @@ jobs:
           # The backend image loads a copy of the schemas; it must match the generated ones.
           diff -r --exclude=fixtures api/contract/v4 console/backend/api/contract/v4
 
+      # A software TPM for the tests of the sealed key store; without it they would skip.
+      - name: install swtpm
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq swtpm
+
       - name: go test -race
+        env:
+          NERONET_REQUIRE_SWTPM: "1"
         run: |
           mapfile -t pkgs < <(go list ./... | grep -v /third_party/)
           go test "${pkgs[@]}" -race -count=1

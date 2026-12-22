@@ -13,6 +13,10 @@ var (
 
 	// ErrPermissionDenied indicates file permissions are too open or inaccessible.
 	ErrPermissionDenied = errors.New("keystore: insecure permissions (must be 0600)")
+
+	// ErrTPMUnavailable indicates that the store needs this machine's TPM and cannot use it:
+	// there is none, it may not be opened, or it is not the one that sealed the store.
+	ErrTPMUnavailable = errors.New("keystore: the TPM cannot be used")
 )
 
 // KeyStore provides an abstraction for hardware-backed or secure file-backed key storage.
@@ -27,6 +31,7 @@ type KeyStore interface {
 	DeleteKey(alias string) error
 
 	// BackendType returns a human-readable identifier of the keystore provider
-	// (e.g. "windows_dpapi", "linux_tpm2", "apple_secure_enclave", "secure_file_0600").
+	// ("windows_dpapi", "linux_tpm2", "apple_secure_enclave", "secure_file_0600"). A store reports
+	// what protects its keys: linux_tpm2 only when a TPM sealed them.
 	BackendType() string
 }

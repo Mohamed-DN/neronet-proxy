@@ -29,6 +29,8 @@ require (
 
 require github.com/amnezia-vpn/amneziawg-go v0.2.19
 
+require github.com/google/go-tpm v0.9.8
+
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/akutz/memconn v0.1.0 // indirect

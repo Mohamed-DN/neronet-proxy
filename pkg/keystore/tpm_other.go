@@ -10,6 +10,8 @@ func NewTPMKeyStore(dir string) (*TPMKeyStore, error) {
 	return nil, errors.New("TPM 2.0 is only supported on Linux")
 }
 
+func newDefaultLinuxStore(dir string) (KeyStore, error) { return NewFileKeyStore(dir) }
+
 func (t *TPMKeyStore) BackendType() string {
 	return "linux_tpm2"
 }
