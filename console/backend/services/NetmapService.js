@@ -517,8 +517,10 @@ async function compileNetmap(nodeId) {
   const self = selfRows[0];
   const searchDomain = effectiveSearchDomain(self.search_domain, self.org_slug);
 
-  const [version, policy, revokedKeys] = await Promise.all([
-    getVersion(),
+  // First, and alone: a change that comes in between must give a new document an old number, which is fetched again, and
+  // never an old document the new number.
+  const version = await getVersion();
+  const [policy, revokedKeys] = await Promise.all([
     AclEngine.compilePolicyFor(nodeId),
     RevocationEngine.activeRevocations()
   ]);

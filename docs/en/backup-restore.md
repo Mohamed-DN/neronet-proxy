@@ -32,7 +32,7 @@ podman compose start backend
 podman compose restart frontend
 ```
 
-A live restore also moves the version counters in `mesh_epochs` a million ahead, so that no node mistakes the restored
+A live restore also moves the version counters in `mesh_epochs` ahead, so that no node mistakes the restored
 rules for a version it already holds.
 
 On failure, leave writers stopped, check the error, repository, set and deployment

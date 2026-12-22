@@ -44,8 +44,13 @@ fields you do not know.
    came through the tunnel, not for one that reached the host on another interface with the same source address.
 
 `scripts/ops/restore.sh` does this by itself. After restoring the control plane's database in another way, raise the
-versions above any that a node may hold, before the backend starts: `UPDATE mesh_epochs SET epoch = epoch + 1000000`. Nodes fetch the document again when the
+versions above any that a node may hold, before the backend starts: `UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint)`. Nodes fetch the document again when the
 version differs from theirs, and a restored counter could reach the same number with other people behind it.
+
+A standby that takes over without the last changes of the primary needs the same.
+
+Tested with up to 2000 nodes on one control plane process: one change then takes up to a minute to reach the last node,
+and tables can be stale for part of it. With 300 nodes it takes about 2 s.
 
 ## Who the person is
 

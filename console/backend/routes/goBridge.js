@@ -751,7 +751,7 @@ router.post('/discover', validateRequest('DiscoverRequest'), async (req, res) =>
       // Use the same peer set its WireGuard device receives: organisation,
       // compartment peering, compiled policy and key revocation all apply before
       // ranking or LIMIT, including requests for an explicit foreign relay.
-      const netmap = await NetmapService.buildNetmap(auth.node.id);
+      const netmap = await NetmapService.buildNetmap(auth.node.id, (end) => res.on('close', end));
       if (!netmap) return res.status(401).json({ error: 'invalid node credential' });
       callerOrganization = await organizationOfNode(auth.node.id);
       add(
@@ -833,6 +833,7 @@ router.post('/discover', validateRequest('DiscoverRequest'), async (req, res) =>
 
     return res.json({ bridges });
   } catch (err) {
+    if (err.status === 503) return res.destroyed ? undefined : res.status(503).json({ error: err.message });
     logger.error(`[GO-BRIDGE] Discovery failed: ${err.message}`);
     return res.status(500).json({ error: 'Internal Server Error' });
   }

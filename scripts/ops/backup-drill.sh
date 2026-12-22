@@ -84,6 +84,13 @@ if [ "$secondary" = true ]; then
   $COMPOSE -f docker-compose.yml -f docker/backup/docker-compose.test.yml up -d backup-test-rest
   echo "secondary test: controlled REST backend on this host; not offsite"
 fi
+database() {
+  # shellcheck disable=SC2086
+  $COMPOSE exec -T postgres psql -X -q -A -t -U neronet -d neronet_db -v ON_ERROR_STOP=1 -c "$1"
+}
+# The counters as the statements that set them.
+epochs_query="SELECT string_agg(format('UPDATE mesh_epochs SET epoch = %s WHERE name = %L;', epoch, name), ' ' ORDER BY name) FROM mesh_epochs"
+source_epochs=$(database "$epochs_query")
 before_manifest=$(mktemp)
 before=$(digest_hash "$before_manifest")
 before_constraints=$(mktemp)
@@ -106,13 +113,11 @@ tool --entrypoint sh backup-restore -c 'find /source/backend_data -mindepth 1 -d
 repo=primary
 [ "$secondary" = false ] || repo=secondary
 sh scripts/ops/restore.sh --replace --repo "$repo" --set "$set_id"
-# restore.sh puts the version counters a million ahead. Taken back for the comparison, which also proves it did.
-move_epochs() {
-  # shellcheck disable=SC2086
-  $COMPOSE exec -T postgres psql -X -q -U neronet -d neronet_db -v ON_ERROR_STOP=1 \
-    -c "UPDATE mesh_epochs SET epoch = epoch $1 1000000"
-}
-move_epochs -
+# restore.sh puts the version counters ahead. The comparison is made with the ones of the source.
+raised=$(database "$epochs_query")
+[ "$raised" != "$source_epochs" ] || die "restore.sh left the version counters as they were in the backup"
+trap 'database "$raised"' EXIT
+database "$source_epochs"
 after_manifest=$(mktemp)
 after=$(digest_hash "$after_manifest")
 after_constraints=$(mktemp)
@@ -155,7 +160,8 @@ if [ "$before" != "$after" ]; then
 fi
 rm -f "$before_manifest" "$after_manifest" "$before_constraints" "$after_constraints"
 echo "source/restored canonical SHA-256 identical: $after"
-move_epochs +
+database "$raised"
+trap - EXIT
 # shellcheck disable=SC2086
 $COMPOSE start backend
 # nginx resolves backend IP at start. Restart after the stopped backend is started.

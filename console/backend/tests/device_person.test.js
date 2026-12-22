@@ -184,6 +184,7 @@ describe('The person behind a device', () => {
     await put('adminA', 'node-laptop', { user_id: fx.ids.member2A }).expect(400);
     const rejoin = "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-x', $1, $2, 'member')";
     assert.ok(await moves(() => pool.query(rejoin, [fx.ids.member2A, org])));
+    assert.strictEqual(await personOf('node-laptop'), null, 'the old assignment does not come back with the member');
   });
 
   it('counts an account that was never put in an organisation in the default one only', async () => {
