@@ -24,7 +24,8 @@ technical.
 3. **Easy to run.** One host is the normal installation. High availability is optional.
 4. **Reachable from restrictive networks.** The access methods that pass blocks stay, are
    chosen automatically, and never claim to be invisible.
-5. **Plain words.** A screen a member sees does not ask for networking knowledge.
+5. **Plain words, no terminal.** A screen a member sees does not ask for networking
+   knowledge, and nobody has to run a command to join or use the network.
 
 ## Consequences
 

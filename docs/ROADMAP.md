@@ -8,6 +8,9 @@ for people who value their privacy ([ADR 0049](adr/0049-for-people-who-value-the
 so what they use every day and what is recorded about them come before more protocols. This
 order replaces the one in section 10. Nothing listed further down is dropped.
 
+One rule holds for all of it: joining and using the network takes no terminal, on any
+system. Commands stay for the people who want them, one click away.
+
 A feature is not delivered because it is listed here. Effort: S is days, M is one to three
 weeks, L is more.
 
@@ -19,6 +22,7 @@ weeks, L is more.
 | Reliable reconnection | Moving from Wi-Fi to mobile, the network comes back by itself | M | Data plane | - |
 | Privacy page and retention | What the server keeps about people and devices, for how long, and a button to shorten it. The audit trail has no end today | M | The chained trail has to stay verifiable | - |
 | Decoys inside the network | A service nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
+| A server without a terminal | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
 | Alerts outside the console | Knowing that a device is down or a decoy was touched, through a channel the owner chooses | S | What the message reveals to the channel | - |
 | Working while the server is off | A restarted node reconnects with the last map it held | M | A withdrawn access must not come back | Signed device list |
 | Home network page | Printer and cameras from outside; the engine exists, the page does not | M | Overlapping addresses | - |
@@ -27,7 +31,7 @@ weeks, L is more.
 
 | Feature | What a person gets | Effort | Risk | Needs |
 |---|---|---|---|---|
-| Guided installation and update | A server at home in a few steps, and safe updates | M | Data during an update | Signed releases |
+| iPhone and other devices with existing apps | WireGuard and similar store apps by QR code, with renewal, limits and removal on the site, and what such a device does not get said plainly | S | Third-party apps | - |
 | HTTPS and short names for services | No browser warnings | L | Certificate names are public in the transparency logs unless the CA is private | Services |
 | Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
 | Device groups ([ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One rule for "home computers" | M | Access rules | - |
@@ -37,8 +41,9 @@ weeks, L is more.
 
 ### Later
 
-iPhone, iPad and TV apps (Apple's programme is paid: nothing starts before the owner says
-so), desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
+New work on NeroNet's own apps and installers comes after everything above (owner,
+2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
+the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
 over HTTP/3 only where measurements show networks the present methods do not pass, OpenVPN
 and IPsec for old appliances, a NeroFS folder as a ready-made service.
 
