@@ -32,6 +32,7 @@ async function createPreAuthKey({
   maxUses = null,
   expiresInHours = 24,
   boundPublicKey = null,
+  deviceName = null,
   client = null
 }) {
   if (!ownerId) {
@@ -52,8 +53,8 @@ async function createPreAuthKey({
   const bound = boundPublicKey ? String(boundPublicKey).toLowerCase() : null;
   const inserted = await (client || getPgPool()).query(
     `INSERT INTO preauth_keys
-       (id, key_hash, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, bound_public_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, NOW(), $10) RETURNING organization_id`,
+       (id, key_hash, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, bound_public_key, device_name)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, NOW(), $10, $11) RETURNING organization_id`,
     [
       keyId,
       keyHash,
@@ -64,7 +65,8 @@ async function createPreAuthKey({
       Boolean(isReusable),
       effectiveMaxUses,
       expiresAt,
-      bound
+      bound,
+      deviceName
     ]
   );
 
@@ -77,6 +79,7 @@ async function createPreAuthKey({
     allowed_role: allowedRole || null,
     is_reusable: Boolean(isReusable),
     max_uses: effectiveMaxUses,
+    device_name: deviceName,
     expires_at: expiresAt ? expiresAt.toISOString() : null
   };
 }
@@ -175,7 +178,7 @@ async function validateAndConsumePreAuthKey(
 async function listPreAuthKeys(userId, isSuperAdmin = false, orgId = null) {
   const pool = getPgPool();
   let queryText = `
-    SELECT id, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, revoked_at, created_at
+    SELECT id, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, revoked_at, created_at, device_name
     FROM preauth_keys
   `;
   const params = [];

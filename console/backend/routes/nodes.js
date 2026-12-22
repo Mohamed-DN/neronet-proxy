@@ -20,6 +20,7 @@ const ClientTransport = require('../services/ClientTransport');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
+const { DEVICE_NAME_MAX, parseDeviceName, isNameTaken } = require('../utils/deviceName');
 const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 
@@ -530,13 +531,30 @@ router.put('/:id', async (req, res, next) => {
       return refusePrivileged(res);
     }
 
+    let name = null;
+    if (req.body.name !== undefined) {
+      name = parseDeviceName(req.body.name);
+      if (!name) {
+        return res
+          .status(400)
+          .json({ error: `name must be 1 to ${DEVICE_NAME_MAX} printable characters`, code: 'invalid_name' });
+      }
+      // Two devices with one name cannot be told apart in a rule, and a mesh node's name in
+      // the network (its DNS label) is made from it.
+      const organizationId = existing.organization_id;
+      if (name !== existing.name && (await isNameTaken(pool, { organizationId, name, exceptId: existing.id }))) {
+        return res.status(409).json({ error: 'another device already has this name', code: 'name_in_use' });
+      }
+    }
+    const renamed = name !== null && name !== existing.name;
+
     const updates = [];
     const params = [];
     let pIdx = 1;
 
-    if (req.body.name) {
+    if (renamed) {
       updates.push(`name = $${pIdx++}`);
-      params.push(req.body.name);
+      params.push(name);
     }
     if (req.body.latency_ms !== undefined) {
       updates.push(`latency_ms = $${pIdx++}`);
@@ -601,8 +619,23 @@ router.put('/:id', async (req, res, next) => {
     const resUp = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
     const updatedNode = await formatNode(resUp.rows[0], undefined, req.user);
 
-    if (req.body.status !== undefined || req.body.is_healthy !== undefined) {
+    // A new name is a new DNS name for the peers, which they hold until the version moves.
+    if (req.body.status !== undefined || req.body.is_healthy !== undefined || renamed) {
       await bumpNetmap();
+    }
+    if (renamed) {
+      await logAuditEvent({
+        eventType: 'NODE_RENAMED',
+        organizationId: existing.organization_id || 'org-default',
+        severity: 'info',
+        actorUserId: req.user.id,
+        actorUsername: req.user.username,
+        targetId: existing.id,
+        targetType: 'node',
+        message: `Device ${existing.name} renamed to ${name}`,
+        ipAddress: req.ip,
+        metadata: { before: { name: existing.name }, after: { name } }
+      });
     }
 
     await broadcastNodeEvent('NODE_UPDATE', updatedNode, req.user);

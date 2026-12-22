@@ -29,6 +29,7 @@ const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const AclEngine = require('../services/AclEngine');
+const { firstFreeName } = require('../utils/deviceName');
 const RouteEngine = require('../services/RouteEngine');
 const RevocationEngine = require('../services/RevocationEngine');
 const NetmapService = require('../services/NetmapService');
@@ -188,6 +189,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
     const result = await EnrollmentService.transaction(async (client, afterCommit) => {
       let ownerId = null;
       let organizationId = null;
+      let givenName = null;
       // Re-read only after the lifecycle barrier. A shred must see this entire
       // enrollment, or finish before any authorization or credential is consumed.
       const { rows: existing } = await client.query(
@@ -237,6 +239,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
 
         ownerId = preauthResult.key.owner_id;
         organizationId = preauthResult.key.organization_id || null;
+        givenName = preauthResult.key.device_name || null;
 
         // Invariance: if node already exists, owner must match
         if (existing.length > 0 && existing[0].user_id && existing[0].user_id !== ownerId) {
@@ -289,8 +292,6 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         );
       }
 
-      const name = `Go-Node-${publicKeyHex.slice(0, 8)}`;
-
       // Re-registration must return the addresses the node already holds rather than
       // allocating new ones, otherwise every restart burns an address and orphans the
       // previous lease.
@@ -340,6 +341,12 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       }
       organizationId = organizationId || 'org-default';
       await EnrollmentService.authorizeOwner(client, ownerId, organizationId);
+
+      // The name the administrator gave the key, kept apart from the names already in use.
+      // Like the role it is set at first enrolment only: the console renames after that.
+      const name = givenName
+        ? await firstFreeName(client, { organizationId, name: givenName, exceptId: nodeId })
+        : `Go-Node-${publicKeyHex.slice(0, 8)}`;
 
       // organization_id, like role and country, is set at first enrolment only.
       await client.query(
