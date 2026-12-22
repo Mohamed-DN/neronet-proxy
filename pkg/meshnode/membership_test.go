@@ -126,3 +126,65 @@ func TestANodeWithoutUsableOwnerKeysDoesNotStart(t *testing.T) {
 		t.Fatal("it would have run unchecked")
 	}
 }
+
+// Strangers who reach a VLESS gateway are passed on to a server the netmap names. It must not be the control plane
+// that chooses it, or it could be a machine on the gateway's own network.
+func TestAGuardedGatewayServesVLESSOnlyWithTheOperatorsServer(t *testing.T) {
+	dir := t.TempDir()
+	owner, _ := sigbundle.GenerateKey()
+	keys := filepath.Join(dir, "owner.json")
+	public, _ := json.Marshal(owner.Signer("owner"))
+	_ = os.WriteFile(keys, public, 0o600)
+	for _, c := range []struct {
+		allowed, sent string
+		served        bool
+	}{
+		{"", "www.example.com:443", false},
+		{"www.example.com:443", "192.168.1.10:445", false},
+		{"www.example.com:443", "www.example.com:443", true},
+	} {
+		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, VLESSDest: c.allowed}, filepath.Join(dir, "id.key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		vless := reality()
+		vless.Dest = c.sent
+		doc := vlessDoc(vless)
+		if got := g.admit(doc).Self.Vless != nil; got != c.served {
+			t.Errorf("allowed %q, sent %q: served %v", c.allowed, c.sent, got)
+		}
+		if doc.Self.Vless == nil {
+			t.Error("the document that arrived was changed")
+		}
+	}
+}
+
+func TestTheOperatorCanNameTheOrganization(t *testing.T) {
+	dir := t.TempDir()
+	owner, _ := sigbundle.GenerateKey()
+	keys := filepath.Join(dir, "owner.json")
+	public, _ := json.Marshal(owner.Signer("owner"))
+	_ = os.WriteFile(keys, public, 0o600)
+	list := func(org string) *control.NetmapResponse {
+		data, _ := membership.Sign(owner, &membership.List{Organization: org, Serial: 1})
+		return &control.NetmapResponse{MembershipList: string(data)}
+	}
+	guard := func(org string) *membershipGuard {
+		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, Organization: org}, filepath.Join(dir, "id.key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	g := guard("new")
+	if g.admit(list("old")); g.list != nil {
+		t.Fatal("a list for another organization was taken as the first one")
+	}
+	g = guard("")
+	g.admit(list("old"))
+	// The node moves: without the setting the stored list would refuse the new organization for good.
+	g = guard("new")
+	if g.admit(list("new")); g.list == nil || g.list.Organization != "new" {
+		t.Fatalf("list in force: %+v", g.list)
+	}
+}

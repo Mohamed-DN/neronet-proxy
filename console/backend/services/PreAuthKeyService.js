@@ -118,7 +118,7 @@ async function validateAndConsumePreAuthKey(
 
     if (key.revoked_at) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has been revoked' };
+      return { ok: false, status: 401, error: 'pre-auth key has been revoked', spent: true };
     }
 
     if (key.expires_at && new Date(key.expires_at) < new Date()) {

@@ -61,8 +61,6 @@ function obstacle(node) {
 function due(node, now = Date.now()) {
   if (obstacle(node)) return false;
   if (node.key_rotation_requested_at) return true;
-  // A new key is on no signed list (ADR 0047): the node would drop out until the owner signs again.
-  if (node.has_signed_list) return false;
   const days = node.device_key_rotation_days;
   if (!days) return false;
   const since = new Date(node.key_rotated_at || node.created_at).getTime();
@@ -72,6 +70,14 @@ function due(node, now = Date.now()) {
   const slot = crypto.createHash('sha256').update(node.id).digest().readUInt32BE(0) % MINUTES_PER_DAY;
   const minute = Math.floor(now / 60_000) % MINUTES_PER_DAY;
   return (minute - slot + MINUTES_PER_DAY) % MINUTES_PER_DAY < WINDOW_MINUTES;
+}
+
+/** Whether to ask now. A key on a signed list (ADR 0047) is not replaced by age: the node would drop out until the owner signs again. */
+async function wanted(node) {
+  if (!due(node)) return false;
+  return (
+    Boolean(node.key_rotation_requested_at) || !(await SignedDeviceList.inUse(node.organization_id || 'org-default'))
+  );
 }
 
 /** The node that gave this key up, or null. */
@@ -163,7 +169,7 @@ async function rotate(node, body, ip) {
 async function request(node, actor, ip, { signAgain = false } = {}) {
   const why = obstacle(node);
   if (why) throw why;
-  if (!signAgain && (await SignedDeviceList.stored(node.organization_id || 'org-default'))) {
+  if (!signAgain && (await SignedDeviceList.inUse(node.organization_id || 'org-default'))) {
     throw new RotationError(
       409,
       'signed_list_in_use',
@@ -189,4 +195,4 @@ async function request(node, actor, ip, { signAgain = false } = {}) {
   return rows[0];
 }
 
-module.exports = { CAPABILITY, RotationError, supports, obstacle, due, retiredFrom, rotate, request };
+module.exports = { CAPABILITY, RotationError, supports, obstacle, due, wanted, retiredFrom, rotate, request };

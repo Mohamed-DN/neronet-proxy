@@ -189,3 +189,26 @@ func TestVLESSHashIsTheConsoles(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRoutesThatWouldTakeInEverythingAreRefused(t *testing.T) {
+	for route, fine := range map[string]bool{
+		"10.0.0.0/8": true, "192.168.1.0/24": true, "fd00:1234::/32": true, "2001:db8::/32": true,
+		"0.0.0.0/1": false, "128.0.0.0/1": false, "8000::/1": false, "100.64.0.0/10": false, "100.64.0.7/32": false,
+		"100.0.0.0/8": false, "fd7a:115c:a1e0::/64": false,
+	} {
+		l := sample()
+		l.Devices[0].Routes = []string{route}
+		if err := l.Check(); (err == nil) != fine {
+			t.Errorf("%s: %v", route, err)
+		}
+	}
+}
+
+func TestRefusalsCannotForgeALogLine(t *testing.T) {
+	doc := &control.NetmapResponse{Peers: []control.NetmapPeer{peer("x\nSigned device list 9 in force", "f", "100.64.0.9/32"),
+		peer("server", "a", "1\n2")}}
+	_, refused := sample().Filter(doc)
+	if all := strings.Join(refused, ""); len(refused) != 2 || strings.Contains(all, "\n") {
+		t.Fatalf("%q", refused)
+	}
+}

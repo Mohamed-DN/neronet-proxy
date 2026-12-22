@@ -78,7 +78,8 @@ ora vale solo per `sovereign-node`.
 1. Sul tuo computer crea la chiave una volta sola, e tieni `owner.key` e la sua frase segreta lontani dal server:
    `neronet-sign keygen -name owner -out owner.key > owner.json`
 2. Salva la risposta di `GET /api/organizations/{id}/device-list` in `devices.json`, poi
-   `neronet-sign members -key owner.key -devices devices.json -out members.json`. Mostra ogni cambiamento e chiede.
+   `neronet-sign members -key owner.key -devices devices.json -out members.json`. Mostra ogni cambiamento dall'ultimo elenco che hai firmato e
+   chiede. Conserva una copia di ogni elenco accanto alla chiave; su un altro computer indica l'ultimo con `-previous`.
 3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di members.json>"}`
 4. Copia `owner.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner.json`, prima insieme a
    `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il registro non segnala rifiuti, togli la seconda impostazione.
@@ -86,6 +87,11 @@ ora vale solo per `sovereign-node`.
 Ripeti i passi 2 e 3 dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una
 chiave. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto, togli l'impostazione sul nodo e
 riavvialo.
+
+- Una sola chiave per più organizzazioni, o un nodo che passa a un'altra: imposta `SOVEREIGN_MEMBERSHIP_ORG` con il suo id.
+- Un gateway con dispositivi VLESS richiede anche `SOVEREIGN_VLESS_DEST`, il server di ripiego dell'organizzazione come
+  `host:porta`. L'identificativo VLESS è conservato sul server: con un database rubato si entra come quei
+  dispositivi. Lo stesso vale per una chiave WireGuard generata dalla console: meglio le chiavi create sul dispositivo.
 
 ### Quarantena e revoca
 

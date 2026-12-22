@@ -63,7 +63,7 @@ describe('Removing a member', () => {
       org,
       role
     ]);
-    return { id, credential: res.body.credential };
+    return { id, key, credential: res.body.credential };
   }
   const beat = async (node) =>
     (await as(node.credential, 'post', '/v4/control/heartbeat', { node_id: node.id })).status;
@@ -157,6 +157,78 @@ describe('Removing a member', () => {
     await remove('rm-bad');
     await add('rm-bad');
     assert.strictEqual((await user('rm-bad')).status, 'suspended');
+  });
+
+  /** What a restart does: the same key again, with the pre-auth key that is still in the configuration. */
+  const restart = (node, more = {}) =>
+    register(app, { public_key_hex: node.key, role: 'CLIENT_ORIGIN', endpoints: [], ...more });
+
+  it('a machine that was kept starts again with the pre-auth key of the person who left', async () => {
+    const token = await person('rm-keyed', 'admin');
+    const { secret } = (await as(token, 'post', '/api/preauth-keys', { pre_approved: true, is_reusable: true })).body;
+    const node = { key: nodeKey() };
+    const first = await restart(node, { preauth_key: secret });
+    assert.strictEqual(first.status, 200, JSON.stringify(first.body));
+    node.id = first.body.assigned_node_id;
+    await pool.query("UPDATE nodes SET role = 'RELAY' WHERE id = $1", [node.id]);
+    assert.deepStrictEqual((await remove('rm-keyed')).body.kept, [node.id]);
+    const again = await restart(node, { preauth_key: secret });
+    assert.strictEqual(again.status, 200, JSON.stringify(again.body));
+    const stranger = await restart({ key: nodeKey() }, { preauth_key: secret });
+    assert.strictEqual(stranger.status, 401, 'the key itself is worth nothing any more');
+  });
+
+  it('a device approved after its owner left passes to who approved it, and can start again', async () => {
+    await person('rm-left', 'member');
+    const laptop = await device('rm-left');
+    await remove('rm-left');
+    assert.strictEqual((await as(owner, 'post', `/api/nodes/${laptop.id}/approve`)).status, 200);
+    const again = await restart(laptop);
+    assert.strictEqual(again.status, 200, JSON.stringify(again.body));
+    const { user_id: now } = (await pool.query('SELECT user_id FROM nodes WHERE id = $1', [laptop.id])).rows[0];
+    assert.strictEqual(now, 'rm-owner');
+  });
+
+  it('machines go to someone active, or the person is not removed', async () => {
+    await organisation('org-rm-ownerless');
+    await person('rm-solo', 'admin', 'org-rm-ownerless');
+    const boss = await issueConsoleTestToken(
+      { id: 'usr-admin', username: 'admin', role: 'super-admin' },
+      { expiresIn: '15m' }
+    );
+    const exit = await device('rm-solo', 'org-rm-ownerless', 'EXIT_BRIDGE');
+    const self = await issueConsoleTestToken(
+      { id: 'rm-solo', username: 'rm-solo', role: 'user', organization_id: 'org-rm-ownerless', org_role: 'admin' },
+      { expiresIn: '15m' }
+    );
+    const path = '/api/organizations/org-rm-ownerless/members/rm-solo';
+    const refused = await as(self, 'delete', path);
+    assert.deepStrictEqual([refused.status, refused.body.code], [409, 'no_active_owner']);
+    assert.strictEqual(await beat(exit), 200);
+    assert.strictEqual((await as(boss, 'delete', path)).status, 200);
+    assert.strictEqual((await restart(exit)).status, 200);
+  });
+
+  it('nobody can take in, and so sign out, a person who is in use elsewhere', async () => {
+    const token = await person('rm-foreign', 'owner', 'org-rm-other');
+    await pool.query(
+      `INSERT INTO users (id, username, email, password_hash, role)
+       VALUES ('rm-fresh', 'rm-fresh', 'fresh@example.test', 'x', 'user'),
+              ('rm-used', 'rm-used', 'used@example.test', 'x', 'user')`
+    );
+    await issueConsoleTestToken({ id: 'rm-used', username: 'rm-used', role: 'user' }, { expiresIn: '15m' });
+    await device('rm-used', 'org-default');
+    const add = (id) => as(owner, 'post', '/api/organizations/org-rm/members', { user_id: id, role: 'member' });
+    for (const id of ['rm-foreign', 'rm-used', 'usr-admin']) {
+      const res = await add(id);
+      assert.deepStrictEqual([res.status, res.body.code], [409, 'belongs_elsewhere'], id);
+    }
+    assert.strictEqual((await add('rm-fresh')).status, 201);
+
+    // A platform administrator can put someone in two organisations; leaving one does not touch the other.
+    await join('rm-foreign', 'member', 'org-rm');
+    assert.strictEqual((await remove('rm-foreign')).status, 200);
+    assert.strictEqual((await as(token, 'get', '/api/nodes')).status, 200, 'still signed in at the other organisation');
   });
 
   it('does not remove the last owner, nor half of anything', async () => {

@@ -844,12 +844,16 @@ async function suspendById(sessionId, reason, ip = null) {
   return Boolean(suspended);
 }
 
-/** Inside the caller's transaction: every live app of a person is suspended, as "revoke all sessions" ends their sessions. */
-async function suspendUserApps(client, userId, reason = 'sessions_revoked') {
+/**
+ * Inside the caller's transaction: every live app of a person is suspended, as "revoke all sessions" ends their
+ * sessions. With `orgId`, only the ones in that organisation.
+ */
+async function suspendUserApps(client, userId, reason = 'sessions_revoked', orgId = null) {
   const rows = (
     await client.query(
-      'SELECT s.*, u.username FROM app_sessions s JOIN users u ON u.id = s.user_id WHERE s.user_id = $1 AND s.revoked_at IS NULL FOR UPDATE OF s',
-      [userId]
+      `SELECT s.*, u.username FROM app_sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.user_id = $1 AND s.revoked_at IS NULL AND ($2::text IS NULL OR s.organization_id = $2) FOR UPDATE OF s`,
+      [userId, orgId]
     )
   ).rows;
   for (const s of rows) {

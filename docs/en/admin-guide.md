@@ -77,13 +77,19 @@ a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per no
 1. On your own computer make the key once, and keep `owner.key` and its passphrase away from the server:
    `neronet-sign keygen -name owner -out owner.key > owner.json`
 2. Save the console's answer to `GET /api/organizations/{id}/device-list` as `devices.json`, then
-   `neronet-sign members -key owner.key -devices devices.json -out members.json`. It shows every change and asks.
+   `neronet-sign members -key owner.key -devices devices.json -out members.json`. It shows every change since the last list you signed and asks.
+   It keeps a copy of each list next to the key; on another computer, name the last one with `-previous`.
 3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of members.json>"}`
 4. Copy `owner.json` to each node and set `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner.json`, first with
    `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no refusal, remove the second setting.
 
 Repeat steps 2 and 3 after adding a device, removing one, changing a route or an exit, or replacing a key. Until then a
 new device is refused. If something goes wrong, remove the setting on the node and restart it.
+
+- One key for several organisations, or a node that moves to another one: set `SOVEREIGN_MEMBERSHIP_ORG` to its id.
+- A gateway with VLESS devices also needs `SOVEREIGN_VLESS_DEST`, the organisation's fallback server as `host:port`. A VLESS
+  id is stored on the server, so a stolen database can enter as those devices. The same is true for a WireGuard key
+  the console generated: prefer keys made on the device.
 
 ### Quarantine and revocation
 

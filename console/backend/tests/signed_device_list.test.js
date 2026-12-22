@@ -140,8 +140,12 @@ describe('Signed device list', () => {
 
     const five = bundle({ serial: 5 });
     assert.strictEqual((await put({ bundle: five })).status, 200);
+    assert.strictEqual((await put({ bundle: five })).status, 200, 'the same list once more');
     for (const serial of [4, 5])
-      assert.strictEqual((await put({ bundle: bundle({ serial }) })).body.code, 'older_list');
+      assert.strictEqual(
+        (await put({ bundle: bundle({ serial, devices: [{ node_id: 'x' }] }) })).body.code,
+        'older_list'
+      );
     assert.strictEqual((await as(admin, 'get', PATH)).body.bundle, five, 'byte for byte');
   });
 
@@ -174,6 +178,9 @@ describe('Signed device list', () => {
 
     assert.strictEqual((await as(admin, 'delete', PATH)).status, 204);
     assert.strictEqual((await as(admin, 'delete', PATH)).status, 404);
-    assert.strictEqual(await asked(), true, 'without a list the age counts again');
+    assert.strictEqual(await asked(), undefined, 'nodes that check a list keep the one they have');
+    assert.strictEqual((await rotate({})).body.code, 'signed_list_in_use');
+    await pool.query("UPDATE nodes SET node_capabilities = array_remove(node_capabilities, 'signed-membership-v1')");
+    assert.strictEqual(await asked(), true, 'with no list anywhere the age counts again');
   });
 });

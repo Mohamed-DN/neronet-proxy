@@ -8,9 +8,32 @@
  */
 
 const AclEngine = require('./AclEngine');
+const AppAuthService = require('./AppAuthService');
 const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { INFRASTRUCTURE_ROLES } = require('./DeviceAdmission');
+
+const NO_HEIR =
+  'This person installed machines the network depends on, and no active owner is left to take them: add an owner first';
+
+class RemovalError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.status = 409;
+    this.code = code;
+  }
+}
+
+/** Who takes over the machines: the administrator who removes, if an owner, then another owner, then that administrator. */
+async function heirOf(client, owners, actor, leaving) {
+  const candidates = [...(owners.includes(actor?.id) ? [actor.id] : []), ...owners, actor?.id].filter(
+    (id) => id && id !== leaving
+  );
+  const { rows } = await client.query("SELECT id FROM users WHERE id = ANY($1::text[]) AND status = 'active'", [
+    candidates
+  ]);
+  return candidates.find((id) => rows.some((r) => r.id === id)) ?? null;
+}
 
 /** Returns null when the person is not a member, otherwise what happened to their devices and account. */
 async function removeMember(orgId, userId, actor) {
@@ -19,8 +42,8 @@ async function removeMember(orgId, userId, actor) {
       "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id FOR UPDATE",
       [orgId]
     );
-    const heirs = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
-    if (owners.rows.length > heirs.length && heirs.length === 0) {
+    const others = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
+    if (owners.rows.length > others.length && others.length === 0) {
       throw new Error('Cannot remove the last owner of the organization');
     }
     const removed = await client.query(
@@ -36,17 +59,24 @@ async function removeMember(orgId, userId, actor) {
     // An administrator of the platform has every organisation with or without a membership.
     if (!user || user.role === 'super-admin') return result;
 
-    const kept = await client.query(
-      `UPDATE nodes SET user_id = COALESCE($3, user_id), updated_at = NOW()
-        WHERE user_id = $1 AND organization_id = $2
-          AND (role = ANY($4::text[]) OR profile_gateway_endpoint IS NOT NULL) RETURNING id`,
-      [userId, orgId, heirs.includes(actor?.id) ? actor.id : (heirs[0] ?? null), INFRASTRUCTURE_ROLES]
+    const machines = await client.query(
+      `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
+          AND (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL) FOR UPDATE`,
+      [userId, orgId, INFRASTRUCTURE_ROLES]
     );
-    result.kept = kept.rows.map((r) => r.id);
+    result.kept = machines.rows.map((r) => r.id);
+    if (result.kept.length > 0) {
+      const heir = await heirOf(client, others, actor, userId);
+      if (!heir) throw new RemovalError('no_active_owner', NO_HEIR);
+      await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = ANY($1::text[])', [
+        result.kept,
+        heir
+      ]);
+    }
     const held = await client.query(
       `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
               admission_changed_at = NOW(), updated_at = NOW()
-        WHERE user_id = $1 AND organization_id = $2 AND NOT (id = ANY($4::text[])) RETURNING id`,
+        WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND NOT (id = ANY($4::text[])) RETURNING id`,
       [userId, orgId, actor?.id || null, result.kept]
     );
     result.held = held.rows.map((r) => r.id);
@@ -77,11 +107,16 @@ async function removeMember(orgId, userId, actor) {
         result.account_suspended = true;
       }
     }
-    await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
+    // Sessions belong to the organisation the person works in. If that is another one, they are not this one's to end.
+    if ((user.organization_id || 'org-default') === orgId) {
+      await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
+    } else {
+      await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
+    }
     await AclEngine.bumpEpoch('acl', client);
     for (const id of result.held) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
     return result;
   });
 }
 
-module.exports = { removeMember };
+module.exports = { RemovalError, removeMember };

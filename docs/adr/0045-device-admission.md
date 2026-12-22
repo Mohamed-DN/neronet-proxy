@@ -58,7 +58,9 @@ An expiry that locks the owner out is worse than none, so:
 - The devices of a person removed from the organisation wait for approval like new ones, and what the person could
   still use (sessions, apps, keys and invitations they made) ends with them. Exits, relays and gateways keep
   running and pass to an owner. Someone who is left without any organisation has their account suspended until
-  they are added to one.
+  they are added to one. A held device whose owner is gone passes to the administrator who approves it.
+- Because leaving ends a person's sessions, an organisation can add by itself only an account that is not in use
+  elsewhere. A platform administrator can add anyone, and leaving one of two organisations does not touch the other.
 - A held device takes an overlay address. Keys are single-use unless an administrator says otherwise, which bounds it.
 - After a rollback to an earlier version, held devices stay out: that version cannot lift the hold, and the script is
   gone. `UPDATE nodes SET admission_hold = NULL WHERE id = '...'` admits one by hand.

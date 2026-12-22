@@ -149,6 +149,28 @@ async function admit(client, node, by) {
   await AclEngine.bumpEpoch('acl', client);
 }
 
+/**
+ * A device registers only while its owner is active and in the organisation. One whose owner is gone passes to the
+ * administrator who approves it, or it would work until its credential ends and then stay out. An app keeps its
+ * person: it comes back by signing in.
+ */
+async function ensureOwner(client, node, actor) {
+  if (!actor.id || !node.user_id) return;
+  const orgId = node.organization_id || 'org-default';
+  const { rows } = await client.query(
+    `SELECT 1 FROM users u WHERE u.id = $1 AND u.status = 'active'
+        AND (u.role = 'super-admin' OR COALESCE(u.organization_id, 'org-default') = $2
+          OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $2))
+     UNION ALL SELECT 1 FROM app_sessions WHERE node_id = $3 LIMIT 1`,
+    [node.user_id, orgId, node.id]
+  );
+  if (rows.length > 0) return;
+  await client.query(
+    "UPDATE nodes SET user_id = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM users WHERE id = $2 AND status = 'active')",
+    [node.id, actor.id]
+  );
+}
+
 /** An administrator's answer about a held device: 'approve' or 'reject'. The caller has checked their rights. */
 async function decide(nodeId, decision, actor, ip) {
   return EnrollmentService.transaction(async (client, afterCommit) => {
@@ -160,6 +182,7 @@ async function decide(nodeId, decision, actor, ip) {
     const from = node.admission_hold;
     if (decision === 'approve') {
       await admit(client, node, actor.id || actor.username);
+      await ensureOwner(client, node, actor);
     } else {
       if (from === 'rejected') throw new AdmissionError(409, 'already_rejected', 'This device was already refused');
       await client.query(

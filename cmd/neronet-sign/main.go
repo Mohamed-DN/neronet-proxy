@@ -31,8 +31,9 @@ const usage = `neronet-sign: the owner's signatures
   neronet-sign members -key FILE -devices devices.json -out members.json
                        [-previous FILE] [-except ID,ID] [-yes]
         Sign the list of devices that belong to a network, after showing what
-        changes. devices.json is the console's answer; -previous is your own copy
-        of the last list, in place of the one the console returns.
+        changes since the last list you signed. devices.json is the console's
+        answer. A copy of each signed list stays next to the key for the next
+        time; -previous names another one.
   neronet-sign verify  -trust FILE -manifest neronet-release.json FILE...
         Check files against a signed release, trusting the public keys in FILE
         (default: the release keys built into this program).
@@ -124,7 +125,7 @@ func run(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		o := membersOptions{devices: *devices, previous: *previous, out: *outPath, yes: *yes, answer: os.Stdin, now: time.Now()}
+		o := membersOptions{devices: *devices, previous: *previous, kept: *keyPath, out: *outPath, yes: *yes, answer: os.Stdin, now: time.Now()}
 		if *except != "" {
 			o.except = strings.Split(*except, ",")
 		}

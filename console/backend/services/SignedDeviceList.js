@@ -8,6 +8,7 @@ const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const AclEngine = require('./AclEngine');
+const EnrollmentService = require('./EnrollmentService');
 const { EXIT_ROLES } = require('./ExitService');
 
 // What a node announces when it checks its peers against the list (pkg/control/types.go).
@@ -77,6 +78,17 @@ async function devicesOf(orgId) {
 const stored = async (orgId, client = getPgPool()) =>
   (await client.query('SELECT * FROM organization_device_lists WHERE organization_id = $1', [orgId])).rows[0] || null;
 
+/** Whether the devices are held to a list: one is here, or a node checks one. Nodes keep theirs when it is removed here. */
+async function inUse(orgId) {
+  const { rows } = await getPgPool().query(
+    `SELECT EXISTS (SELECT 1 FROM organization_device_lists WHERE organization_id = $1)
+         OR EXISTS (SELECT 1 FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1
+                     AND $2 = ANY(node_capabilities)) AS used`,
+    [orgId, CAPABILITY]
+  );
+  return rows[0].used;
+}
+
 /** Everything the owner needs to sign the next list. */
 async function exportFor(orgId) {
   const list = await stored(orgId);
@@ -111,19 +123,30 @@ async function put(orgId, bundle, actor, ip) {
   if (!Number.isSafeInteger(list.serial) || list.serial < 1) {
     throw new DeviceListError(400, 'invalid_list', 'The list has no usable serial');
   }
-  const saved = await getPgPool().query(
-    `INSERT INTO organization_device_lists AS l (organization_id, serial, bundle, uploaded_by) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (organization_id) DO UPDATE SET serial = EXCLUDED.serial, bundle = EXCLUDED.bundle,
-       uploaded_by = EXCLUDED.uploaded_by, uploaded_at = NOW() WHERE l.serial < EXCLUDED.serial
-     RETURNING uploaded_at`,
-    [orgId, list.serial, bundle, actor.id]
-  );
-  if (!saved.rows[0]) {
+  const { saved, row } = await EnrollmentService.transaction(async (client) => {
+    const res = await client.query(
+      `INSERT INTO organization_device_lists AS l (organization_id, serial, bundle, uploaded_by) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (organization_id) DO UPDATE SET serial = EXCLUDED.serial, bundle = EXCLUDED.bundle,
+         uploaded_by = EXCLUDED.uploaded_by, uploaded_at = NOW() WHERE l.serial < EXCLUDED.serial`,
+      [orgId, list.serial, bundle, actor.id]
+    );
+    if (res.rowCount > 0) await AclEngine.bumpEpoch('acl', client);
+    return { saved: res.rowCount > 0, row: await stored(orgId, client) };
+  });
+  // The same list once more is not a mistake: the first answer may have been lost.
+  if (row.bundle !== bundle) {
     throw new DeviceListError(409, 'older_list', 'A list at least as new is already here; nodes would refuse this one');
   }
-  await AclEngine.bumpEpoch('acl');
-  audit('DEVICE_LIST_UPLOADED', orgId, actor, ip, `Signed device list ${list.serial}: ${list.devices.length} devices`);
-  return { serial: list.serial, uploaded_at: saved.rows[0].uploaded_at.toISOString(), devices: list.devices.length };
+  if (saved) {
+    audit(
+      'DEVICE_LIST_UPLOADED',
+      orgId,
+      actor,
+      ip,
+      `Signed device list ${list.serial}: ${list.devices.length} devices`
+    );
+  }
+  return { serial: list.serial, uploaded_at: row.uploaded_at.toISOString(), devices: list.devices.length };
 }
 
 /** Nodes keep the list they have. This only stops the control plane from sending it to new ones. */
@@ -154,4 +177,4 @@ async function forNode(orgId, capabilities) {
   return (await stored(orgId))?.bundle ?? null;
 }
 
-module.exports = { CAPABILITY, DeviceListError, stored, exportFor, put, remove, forNode };
+module.exports = { CAPABILITY, DeviceListError, inUse, exportFor, put, remove, forNode };

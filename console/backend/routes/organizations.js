@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
+const { RemovalError } = require('../services/MemberRemoval');
 const SignedDeviceList = require('../services/SignedDeviceList');
 const OrgService = require('../services/OrgService');
 const TransportPolicyService = require('../services/TransportPolicyService');
@@ -297,6 +298,7 @@ router.post('/:id/members', requireOrgRole('owner', 'admin'), async (req, res, n
     }
     return res.status(201).json({ membership });
   } catch (err) {
+    if (err.code === 'belongs_elsewhere') return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });
@@ -341,6 +343,7 @@ router.delete('/:id/members/:userId', requireOrgRole('owner', 'admin'), async (r
 
     return res.status(200).json({ success: true, message: 'Member removed', ...removed });
   } catch (err) {
+    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err.message && err.message.includes('last owner')) {
       return res.status(400).json({ error: err.message });
     }

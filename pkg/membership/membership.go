@@ -54,7 +54,17 @@ var (
 	hex64     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	defaults  = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
 	maxSerial = uint64(1) << 53 // the console keeps it as a JSON number
+	// overlay are the ranges devices get their own addresses from. A route into them would be a way round Addresses.
+	overlay = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
 )
+
+// widest is the shortest prefix a route may have: no private network is larger, and two halves are the internet.
+func widest(p netip.Prefix) int {
+	if p.Addr().Is4() {
+		return 8
+	}
+	return 16
+}
 
 func parsePrefixes(in []string) ([]netip.Prefix, error) {
 	out := make([]netip.Prefix, 0, len(in))
@@ -108,8 +118,11 @@ func (l *List) Check() error {
 			return fmt.Errorf("device %s: %w", d.NodeID, err)
 		}
 		for _, r := range routes {
-			if slices.Contains(defaults, r) {
-				return fmt.Errorf("device %s: the internet is not a route, mark the device as an exit", d.NodeID)
+			if r.Bits() < widest(r) {
+				return fmt.Errorf("device %q: %s is too much of the internet for a route, mark the device as an exit", d.NodeID, r)
+			}
+			if slices.ContainsFunc(overlay, r.Overlaps) {
+				return fmt.Errorf("device %q: the route %s covers addresses of the devices themselves", d.NodeID, r)
 			}
 		}
 	}
@@ -210,25 +223,25 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		d := devices[p.NodeID]
 		switch {
 		case d == nil:
-			say("%s is not on the list", p.NodeID)
+			say("%q is not on the list", p.NodeID)
 			continue
 		case !strings.EqualFold(strings.TrimSpace(p.PublicKeyHex), d.PublicKeyHex):
-			say("%s has another key than the one on the list", p.NodeID)
+			say("%q has another key than the one on the list", p.NodeID)
 			continue
 		case p.Profile != d.Profile:
-			say("%s is not the kind of device on the list", p.NodeID)
+			say("%q is not the kind of device on the list", p.NodeID)
 			continue
 		case p.VlessUUID != "" && VLESSHash(p.VlessUUID) != d.VLESSSHA256:
-			say("%s has another VLESS id than the one on the list", p.NodeID)
+			say("%q has another VLESS id than the one on the list", p.NodeID)
 			continue
 		}
 		p.AllowedIPs = keep(p.AllowedIPs, func(a netip.Prefix) bool { return d.carries(a, profiles) },
-			func(raw string) { say("%s may not carry %s", p.NodeID, raw) })
+			func(raw string) { say("%q may not carry %q", p.NodeID, raw) })
 		if len(p.AllowedIPs) == 0 {
 			continue
 		}
 		if p.Exit != nil && p.Exit.Via != "self" && (devices[p.Exit.NodeID] == nil || !devices[p.Exit.NodeID].Exit) {
-			say("%s may not leave through %s", p.NodeID, p.Exit.NodeID)
+			say("%q may not leave through %q", p.NodeID, p.Exit.NodeID)
 			p.Exit = nil
 		}
 		out.Peers = append(out.Peers, p)
@@ -238,12 +251,12 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 	for _, c := range doc.ExitClients {
 		d := devices[c.NodeID]
 		if d == nil {
-			say("%s, a client of this exit, is not on the list", c.NodeID)
+			say("%q, a client of this exit, is not on the list", c.NodeID)
 			continue
 		}
 		own, _ := parsePrefixes(d.Addresses)
 		c.AllowedIPs = keep(c.AllowedIPs, func(a netip.Prefix) bool { return slices.Contains(own, a) },
-			func(raw string) { say("%s may not use %s through this exit", c.NodeID, raw) })
+			func(raw string) { say("%q may not use %q through this exit", c.NodeID, raw) })
 		if len(c.AllowedIPs) > 0 {
 			out.ExitClients = append(out.ExitClients, c)
 		}

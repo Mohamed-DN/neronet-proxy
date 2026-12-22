@@ -290,6 +290,13 @@ class OrgService {
 
     const pool = getPgPool();
     const memId = `mem-${uuidv4().substring(0, 8)}`;
+    // Whoever removes a member also ends their sessions, so nobody may take in a person who did not agree to it.
+    if (actor?.role !== 'super-admin' && (await OrgService.belongsElsewhere(orgId, userId))) {
+      throw Object.assign(new Error('This account is in use elsewhere: only a platform administrator can add it'), {
+        status: 409,
+        code: 'belongs_elsewhere'
+      });
+    }
 
     // Adding never changes an existing member's role; updateMemberRole does, under
     // its own permission. An upsert here let an admin re-add themselves as owner.
@@ -325,6 +332,25 @@ class OrgService {
     });
 
     return res.rows[0];
+  }
+
+  /**
+   * Whether an account is somebody's outside this organisation: a member or at work in another one, or without an
+   * organisation and already used, which counts as being in the default one.
+   */
+  static async belongsElsewhere(orgId, userId) {
+    const { rows } = await getPgPool().query(
+      `SELECT 1 FROM users u WHERE u.id = $2
+          AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)
+          AND (u.role = 'super-admin'
+            OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
+            OR (u.removed_from_organization_id IS NULL AND COALESCE(u.organization_id, 'org-default') <> $1
+              AND (u.organization_id IS NOT NULL
+                OR EXISTS (SELECT 1 FROM console_sessions s WHERE s.user_id = u.id)
+                OR EXISTS (SELECT 1 FROM nodes n WHERE n.user_id = u.id))))`,
+      [orgId, userId]
+    );
+    return rows.length > 0;
   }
 
   /**

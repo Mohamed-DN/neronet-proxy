@@ -3,9 +3,14 @@ package meshnode
 import (
 	"context"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sovereign/proxy/v4/pkg/acl"
+	"github.com/sovereign/proxy/v4/pkg/bridge"
+	"github.com/sovereign/proxy/v4/pkg/crypto"
 )
 
 func freeAddr(t *testing.T) string {
@@ -75,4 +80,36 @@ func TestHandleStopIsIdempotent(t *testing.T) {
 	if h.NodeID() != "" || h.NetmapVersion() != 0 {
 		t.Error("a handle with nothing registered reports a node")
 	}
+}
+
+// After a key change a failed start is tried again in the same process, so it may leave no port behind.
+func TestADataPlaneThatFailedToStartCanStartAgain(t *testing.T) {
+	dir := t.TempDir()
+	kp, err := crypto.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	socks := freeAddr(t)
+	// Read without complaint, and refused only by the device: the same key twice.
+	peer := `{"public_key":"` + strings.Repeat("ab", 32) + `","allowed_ips":["100.64.0.10/32"]}`
+	bad := filepath.Join(dir, "bad.json")
+	good := filepath.Join(dir, "good.json")
+	_ = os.WriteFile(bad, []byte(`{"addresses":["100.64.0.9/32"],"peers":[`+peer+`,`+peer+`]}`), 0o600)
+	_ = os.WriteFile(good, []byte(`{"addresses":["100.64.0.9/32"]}`), 0o600)
+	start := func(spike string) (func(), error) {
+		return startDataplane(context.Background(), dataplaneOptions{
+			Mode: "netstack", SpikeConfig: spike, Keypair: kp, IdentityPath: filepath.Join(dir, "id.key"),
+			Netfilter:        acl.NewNetstackFilter(),
+			Bridge:           bridge.NewNetstackBridge(bridge.NewSandboxPolicyEngine(bridge.SandboxPolicyConfig{}), nil, nil),
+			VLESSSocksListen: socks, VLESSSocksAddr: socks, XrayConfig: filepath.Join(dir, "xray.json"),
+		})
+	}
+	if _, err := start(bad); err == nil {
+		t.Fatal("the first start was meant to fail")
+	}
+	stop, err := start(good)
+	if err != nil {
+		t.Fatalf("the second start: %v", err)
+	}
+	stop()
 }
