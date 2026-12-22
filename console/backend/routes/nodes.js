@@ -355,6 +355,9 @@ router.post('/', async (req, res, next) => {
       if (existingKey.rows.length > 0) {
         throw EnrollmentService.denied(409, 'Public key already registered');
       }
+      if (await KeyRotation.retiredFrom(normalisePublicKeyHex(finalPubKey), client)) {
+        throw EnrollmentService.denied(409, 'Public key was replaced and cannot be used again');
+      }
 
       const { overlayIpv4, overlayIpv6 } = await allocateNextVip(client);
 
@@ -711,6 +714,33 @@ function liftedResult(node) {
     : { is_quarantined: false, status: 'active' };
 }
 
+/**
+ * A member cannot remove a blocked device: removing it, then adding a new one, would undo the administrator's block.
+ * An administrator still can. One that only waits for approval, or whose key ran out, was not blocked by anyone.
+ */
+function refuseRemovalOfBlocked(node, req, res) {
+  if (!node.is_quarantined || ADMISSION_WAIT_REASONS.includes(node.quarantine_reason) || isAdministrator(req.user)) {
+    return false;
+  }
+  logAuditEvent({
+    eventType: 'NODE_REMOVE_REFUSED',
+    organizationId: node.organization_id || 'org-default',
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: node.id,
+    targetType: 'node',
+    message: `Removal of blocked device ${node.name} (${node.id}) refused for a non-administrator`,
+    ipAddress: req.ip
+  });
+  res.status(409).json({
+    error: 'device_blocked',
+    code: 'device_blocked',
+    message: 'This device was blocked by an administrator; ask them to unblock or remove it.'
+  });
+  return true;
+}
+
 /** A member who blocks a device that is already blocked would replace the administrator's reason with theirs. */
 function refuseOverBlock(node, req, res) {
   if (!node.is_quarantined || ADMISSION_WAIT_REASONS.includes(node.quarantine_reason) || isAdministrator(req.user)) {
@@ -743,27 +773,7 @@ router.delete('/:id', async (req, res, next) => {
     }
     if (refuseProfileGateway(node, res)) return;
 
-    // A member cannot remove a blocked device: removing it, then adding a new one, would
-    // undo the administrator's block. An administrator still can.
-    // One that only waits for approval, or whose key ran out, was not blocked by anyone.
-    if (node.is_quarantined && !ADMISSION_WAIT_REASONS.includes(node.quarantine_reason) && !isAdministrator(req.user)) {
-      logAuditEvent({
-        eventType: 'NODE_REMOVE_REFUSED',
-        organizationId: node.organization_id || 'org-default',
-        severity: 'warn',
-        actorUserId: req.user.id,
-        actorUsername: req.user.username,
-        targetId: node.id,
-        targetType: 'node',
-        message: `Removal of blocked device ${node.name} (${node.id}) refused for a non-administrator`,
-        ipAddress: req.ip
-      });
-      return res.status(409).json({
-        error: 'device_blocked',
-        code: 'device_blocked',
-        message: 'This device was blocked by an administrator; ask them to unblock or remove it.'
-      });
-    }
+    if (refuseRemovalOfBlocked(node, req, res)) return;
 
     // 1. Write public key to revoked_keys table and bump the policy epoch.
     //    Every peer receives the revocation on its next heartbeat (≤20 s) and
@@ -811,6 +821,7 @@ router.post('/:id/revoke', async (req, res, next) => {
       return res.status(access.error).json({ error: access.message });
     }
     if (refuseProfileGateway(node, res)) return;
+    if (refuseRemovalOfBlocked(node, req, res)) return;
 
     await RevocationEngine.revokeNodeKeys([req.params.id], {
       reason: req.body?.reason || 'node_revoked',

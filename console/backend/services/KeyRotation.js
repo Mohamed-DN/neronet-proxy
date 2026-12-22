@@ -35,6 +35,9 @@ const supports = (node) => Array.isArray(node.node_capabilities) && node.node_ca
 
 /** Why this node's key cannot be replaced, or null. */
 function obstacle(node) {
+  if ((node.device_kind || 'mesh') !== 'mesh' || !node.id.startsWith('pk_')) {
+    return new RotationError(409, 'rotation_unsupported', 'This device was added in the console: add it again instead');
+  }
   if (node.profile_gateway_endpoint) {
     return new RotationError(
       409,
@@ -51,7 +54,8 @@ function obstacle(node) {
 /**
  * Whether to ask the node, on this heartbeat, for a new key. An administrator's request is asked at once. A key
  * that reached the organisation's age is asked for in the node's own ten minutes of the day, so that a fleet
- * enrolled on one day does not drop all its tunnels together.
+ * enrolled on one day does not drop all its tunnels together. After a day it is asked for at any time: the device
+ * is one that is off at that hour.
  */
 function due(node, now = Date.now()) {
   if (obstacle(node)) return false;
@@ -59,7 +63,9 @@ function due(node, now = Date.now()) {
   const days = node.device_key_rotation_days;
   if (!days) return false;
   const since = new Date(node.key_rotated_at || node.created_at).getTime();
-  if (!(now - since >= days * DAY_MS)) return false;
+  const from = Math.max(since + days * DAY_MS, new Date(node.device_key_rotation_since || 0).getTime());
+  if (!(now >= from)) return false;
+  if (now - from >= DAY_MS) return true;
   const slot = crypto.createHash('sha256').update(node.id).digest().readUInt32BE(0) % MINUTES_PER_DAY;
   const minute = Math.floor(now / 60_000) % MINUTES_PER_DAY;
   return (minute - slot + MINUTES_PER_DAY) % MINUTES_PER_DAY < WINDOW_MINUTES;

@@ -144,29 +144,28 @@ async function revokeNodeCredentials(nodeId, client = null) {
  * Checks if credential lifetime has less than threshold remaining and rotates it.
  */
 async function checkAndRotateCredential(credentialId, nodeId, remainingHoursThreshold = 12) {
-  const pool = getPgPool();
+  const client = await getPgPool().connect();
   try {
-    const res = await pool.query('SELECT expires_at FROM node_credentials WHERE id = $1', [credentialId]);
-    if (res.rows.length === 0) {
-      return { rotated: false };
-    }
-
-    const expiresAt = new Date(res.rows[0].expires_at);
-    const msRemaining = expiresAt.getTime() - Date.now();
-    const thresholdMs = remainingHoursThreshold * 3600 * 1000;
-
-    if (msRemaining < thresholdMs) {
-      const minted = await mintCredential(nodeId, 24);
-      // Mark previous credential revoked
-      await pool.query('UPDATE node_credentials SET revoked_at = NOW() WHERE id = $1', [credentialId]);
-      return {
-        rotated: true,
-        new_credential: minted.credential,
-        credential_expires_at: minted.expiresAt
-      };
+    await client.query('BEGIN');
+    // The node's row first, as every writer that revokes its credentials takes it. The credential was good when the
+    // request came in; if it has been revoked since, by a block or a new key, it must not buy another one.
+    await client.query('SELECT 1 FROM nodes WHERE id = $1 FOR UPDATE', [nodeId]);
+    const spent = await client.query(
+      `UPDATE node_credentials SET revoked_at = NOW()
+        WHERE id = $1 AND node_id = $2 AND revoked_at IS NULL AND expires_at < NOW() + make_interval(hours => $3)
+        RETURNING id`,
+      [credentialId, nodeId, remainingHoursThreshold]
+    );
+    const minted = spent.rowCount > 0 ? await mintCredential(nodeId, 24, client) : null;
+    await client.query('COMMIT');
+    if (minted) {
+      return { rotated: true, new_credential: minted.credential, credential_expires_at: minted.expiresAt };
     }
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     logger.warn(`Error checking credential rotation for node ${nodeId}: ${err.message}`);
+  } finally {
+    client.release();
   }
 
   return { rotated: false };

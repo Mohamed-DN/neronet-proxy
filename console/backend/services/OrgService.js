@@ -200,6 +200,7 @@ class OrgService {
       }
       updates.push(`${column} = $${idx++}`);
       params.push(days);
+      if (column === 'device_key_rotation_days') updates.push('device_key_rotation_since = NOW()');
     }
 
     if (updates.length === 0) {

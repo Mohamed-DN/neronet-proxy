@@ -101,6 +101,10 @@ async function onReturn(client, node, key) {
     return true;
   }
   if (pastFixedExpiry(node)) {
+    if (key?.pre_approved) {
+      await admit(client, node, `preauth_key:${key.id}`);
+      return true;
+    }
     await client.query(
       "UPDATE nodes SET admission_hold = 'key_expired', admission_changed_by = 'system', admission_changed_at = NOW() WHERE id = $1",
       [node.id]
@@ -112,11 +116,12 @@ async function onReturn(client, node, key) {
   return false;
 }
 
-/** Move a renewing key's expiry forward. Writes at most once a day per device. */
+/** Move a renewing key's expiry forward. Writes at most once a day per device, or four times in a short lifetime. */
 async function renew(node, client = null) {
   if (!node.key_auto_renew || !node.key_expires_at || !node.key_lifetime_days || node.admission_hold) return;
   const next = Date.now() + node.key_lifetime_days * DAY_MS;
-  if (next - new Date(node.key_expires_at).getTime() < DAY_MS) return;
+  const gain = next - new Date(node.key_expires_at).getTime();
+  if (gain < Math.min(DAY_MS, (node.key_lifetime_days * DAY_MS) / 4)) return;
   await (client || getPgPool()).query(
     'UPDATE nodes SET key_expires_at = $2 WHERE id = $1 AND key_auto_renew AND admission_hold IS NULL',
     [node.id, new Date(next)]

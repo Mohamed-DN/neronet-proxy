@@ -279,6 +279,82 @@ describe('Device admission', () => {
       assert.strictEqual((await beat(held)).status, 200);
     });
 
+    it('gives nothing to the key of a device that was added in the console', async () => {
+      const added = nodeKey();
+      const mesh = await api('post', '/nodes', 'admin', {
+        name: 'added by hand',
+        role: 'CLIENT_ORIGIN',
+        public_key: added
+      });
+      assert.strictEqual(mesh.status, 201, JSON.stringify(mesh.body));
+      const profileKey = nodeKey();
+      const profile = await join({ preApproved: true });
+      await set(profile.id, "public_key = $2, device_kind = 'profile'", [profileKey]);
+      for (const key of [added, profileKey]) {
+        for (const extra of [{}, { preauth_key: (await mint({ pre_approved: true })).secret }]) {
+          const res = await register(app, body(key, extra));
+          assert.strictEqual(res.status, 403, JSON.stringify(res.body));
+          assert.strictEqual(res.body.credential, undefined);
+        }
+      }
+    });
+
+    it('lets a device approved days after it joined come back with the key it spent', async () => {
+      const minted = await mint();
+      const key = nodeKey();
+      const joined = await register(app, body(key, { preauth_key: minted.secret }));
+      const id = joined.body.assigned_node_id;
+      await pool.query("UPDATE node_credentials SET expires_at = NOW() - INTERVAL '1 day' WHERE node_id = $1", [id]);
+      await pool.query("UPDATE preauth_keys SET expires_at = NOW() - INTERVAL '1 day' WHERE id = $1", [minted.id]);
+      const waiting = await register(app, body(key, { preauth_key: minted.secret }));
+      assert.strictEqual(waiting.status, 200, JSON.stringify(waiting.body));
+      assert.strictEqual((await row(id)).admission_hold, 'pending_approval', 'a spent key admits nobody');
+
+      assert.strictEqual((await api('post', `/nodes/${id}/approve`, 'admin')).status, 200);
+      const back = await register(app, body(key, { preauth_key: minted.secret }));
+      assert.strictEqual(back.status, 200, JSON.stringify(back.body));
+      assert.strictEqual((await beat({ id, credential: back.body.credential })).status, 200);
+    });
+
+    it('does not readmit an expired device with a pre-approved key that is spent', async () => {
+      const minted = await mint({ pre_approved: true });
+      const key = nodeKey();
+      const id = (await register(app, body(key, { preauth_key: minted.secret }))).body.assigned_node_id;
+      await set(
+        id,
+        "admission_hold = 'key_expired', is_quarantined = TRUE, quarantine_reason = 'admission:key_expired'"
+      );
+      await register(app, body(key, { preauth_key: minted.secret }));
+      assert.strictEqual((await row(id)).admission_hold, 'key_expired');
+    });
+
+    it('does not let a member remove a blocked device by the revoke route either', async () => {
+      const held = await join();
+      await set(held.id, "user_id = 'usr-adm-member'");
+      await api('post', `/nodes/${held.id}/reject`, 'admin');
+      const res = await api('post', `/nodes/${held.id}/revoke`, 'member', {});
+      assert.strictEqual(res.status, 409, JSON.stringify(res.body));
+      assert.strictEqual(res.body.code, 'device_blocked');
+      assert.ok(await row(held.id));
+      assert.strictEqual((await api('post', `/nodes/${held.id}/revoke`, 'admin', {})).status, 200);
+    });
+
+    it('does not renew a credential that was revoked after the request came in', async () => {
+      const node = await join({ preApproved: true });
+      const { checkAndRotateCredential } = require('../services/NodeCredentialService');
+      const live = (
+        await pool.query(
+          "UPDATE node_credentials SET expires_at = NOW() + INTERVAL '1 hour' WHERE node_id = $1 RETURNING id",
+          [node.id]
+        )
+      ).rows[0].id;
+      await pool.query('UPDATE node_credentials SET revoked_at = NOW() WHERE id = $1', [live]);
+      assert.deepStrictEqual(await checkAndRotateCredential(live, node.id), { rotated: false });
+      await pool.query('UPDATE node_credentials SET revoked_at = NULL WHERE id = $1', [live]);
+      const results = await Promise.all([1, 2, 3].map(() => checkAndRotateCredential(live, node.id)));
+      assert.strictEqual(results.filter((r) => r.rotated).length, 1, 'one credential buys one other');
+    });
+
     it('refuses to refuse a device that is already admitted', async () => {
       const node = await join({ preApproved: true });
       const res = await api('post', `/nodes/${node.id}/reject`, 'admin');
@@ -499,6 +575,40 @@ describe('Device admission', () => {
       assert.strictEqual((await row((await join({ preApproved: true })).id)).key_expires_at, null);
       assert.strictEqual((await put(30)).status, 200);
       assert.ok((await row((await join({ preApproved: true })).id)).key_expires_at < new Date(Date.now() + 31 * DAY));
+    });
+
+    it('renews a lifetime of one day before it runs out', async () => {
+      const node = await join({ preApproved: true });
+      const left = (hours) =>
+        set(
+          node.id,
+          'key_lifetime_days = 1, key_auto_renew = TRUE, key_expires_at = NOW() + make_interval(hours => $2)',
+          [hours]
+        );
+      const hours = async () => ((await row(node.id)).key_expires_at.getTime() - Date.now()) / 3_600_000;
+      await left(17);
+      assert.strictEqual((await beat(node)).status, 200);
+      assert.ok((await hours()) > 23, `${await hours()} h left`);
+      await left(20);
+      await beat(node);
+      assert.ok((await hours()) < 21, 'not at every beat');
+    });
+
+    it('readmits a device past its fixed date with a new pre-approved key', async () => {
+      const node = await join({ preApproved: true });
+      await set(node.id, "key_auto_renew = FALSE, key_expires_at = NOW() - INTERVAL '1 hour'");
+      const good = await mint({ pre_approved: true });
+      const back = await comeBack(node, { preauth_key: good.secret });
+      assert.strictEqual(back.status, 200, JSON.stringify(back.body));
+      assert.strictEqual((await beat({ ...node, credential: back.body.credential })).status, 200);
+    });
+
+    it('tells the map why a device is out', async () => {
+      const held = await join();
+      const topo = await api('get', '/stats/topology', 'admin');
+      const shown = topo.body.nodes.find((n) => n.id === held.id);
+      assert.strictEqual(shown.admission_hold, 'pending_approval');
+      assert.strictEqual(shown.quarantine_reason, 'admission:pending_approval');
     });
   });
 });

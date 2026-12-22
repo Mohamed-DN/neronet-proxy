@@ -210,10 +210,63 @@ describe('Node key rotation', () => {
       return minutes;
     };
     assert.strictEqual(asked(node).length, 0);
-    const old = { ...node, device_key_rotation_days: 90 };
+    const old = { ...node, created_at: new Date(now - 90 * DAY), device_key_rotation_days: 90 };
     assert.strictEqual(asked(old).length, 10);
     assert.notDeepStrictEqual(asked(old), asked({ ...old, id: 'pk_b' }));
     assert.strictEqual(asked({ ...old, key_rotated_at: new Date(now - 10 * DAY) }).length, 0);
     assert.strictEqual(asked({ ...old, node_capabilities: [] }).length, 0);
+    // A day late, it is a device that is off at its hour; but not when the setting is what is new.
+    const late = { ...old, created_at: new Date(now - 100 * DAY) };
+    assert.strictEqual(asked(late).length, 1440);
+    assert.strictEqual(asked({ ...late, device_key_rotation_since: new Date(now) }).length, 10);
+  });
+
+  it('remembers when the organisation chose an age', async () => {
+    const org = async () =>
+      (await pool.query("SELECT device_key_rotation_since AS since FROM organizations WHERE id = 'org-default'"))
+        .rows[0].since;
+    assert.strictEqual(await org(), null);
+    const res = await request(app)
+      .put('/api/organizations/org-default')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ device_key_rotation_days: 90 });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.ok(Date.now() - (await org()).getTime() < 60_000);
+  });
+
+  it('takes a key a node gave up from nobody, in either spelling', async () => {
+    const node = await join();
+    assert.strictEqual((await control('/rotate-key', node, await rotation(node, nodeKey()))).status, 200);
+    await pool.query('DELETE FROM revoked_keys');
+    for (const spelling of [node.key, node.key.toUpperCase(), Buffer.from(node.key, 'hex').toString('base64')]) {
+      const res = await request(app)
+        .post('/api/nodes')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'again', role: 'CLIENT_ORIGIN', public_key: spelling });
+      assert.strictEqual(res.status, 409, JSON.stringify(res.body));
+      const writes = pool.query('UPDATE nodes SET public_key = $2 WHERE id = $1', [node.id, spelling]);
+      await assert.rejects(writes, { code: '23505' });
+    }
+    const profile = await request(app)
+      .post('/api/devices/profile')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({
+        name: 'phone',
+        public_key: Buffer.from(node.key, 'hex').toString('base64'),
+        preshared_key: crypto.randomBytes(32).toString('base64')
+      });
+    assert.ok(profile.status >= 400 && profile.status < 500, JSON.stringify(profile.body));
+  });
+
+  it('does not rotate the key of a device that was added in the console', async () => {
+    const node = await join();
+    const added = await request(app)
+      .post('/api/nodes')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'by hand', role: 'CLIENT_ORIGIN', public_key: nodeKey() });
+    assert.strictEqual((await ask({ id: added.body.node.id }, adminToken)).body.code, 'rotation_unsupported');
+    await pool.query("UPDATE nodes SET device_kind = 'profile' WHERE id = $1", [node.id]);
+    const res = await control('/rotate-key', node, await rotation(node, nodeKey()));
+    assert.strictEqual(res.body.code, 'rotation_unsupported');
   });
 });

@@ -83,6 +83,9 @@ function deriveNodeId(publicKeyHex) {
   return `pk_${publicKeyHex.slice(0, 16).toLowerCase()}`;
 }
 
+/** Whether the row was made by /register: only that path gives an id derived from the key. */
+const enrolledItself = (row) => row.id.startsWith('pk_') && (row.device_kind || 'mesh') === 'mesh';
+
 /** A refused node's answer; a held device also gets the code of its hold. */
 const authRefusal = (auth) => ({ error: auth.error, ...(auth.code ? { code: auth.code } : {}) });
 
@@ -202,17 +205,22 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       // Re-read only after the lifecycle barrier. A shred must see this entire
       // enrollment, or finish before any authorization or credential is consumed.
       const { rows: existing } = await client.query(
-        'SELECT overlay_ipv4, overlay_ipv6, role, ip_class, country_code, latitude, longitude, user_id, organization_id, is_healthy, is_quarantined, id, admission_hold, key_expires_at, key_auto_renew, key_lifetime_days, profile_gateway_endpoint FROM nodes WHERE public_key = ANY($1::text[]) FOR UPDATE',
+        'SELECT overlay_ipv4, overlay_ipv6, role, ip_class, country_code, latitude, longitude, user_id, organization_id, is_healthy, is_quarantined, id, admission_hold, key_expires_at, key_auto_renew, key_lifetime_days, profile_gateway_endpoint, device_kind FROM nodes WHERE public_key = ANY($1::text[]) FOR UPDATE',
         [publicKeyForms(publicKeyHex)]
       );
+      if (await KeyRotation.retiredFrom(publicKeyHex, client)) {
+        throw Object.assign(EnrollmentService.denied(403, 'this key was replaced by a newer one'), {
+          code: 'key_rotated'
+        });
+      }
       if (existing.length > 0) {
+        // Only a node that enrolled itself comes back with its key alone. The key of a device added in the console
+        // is in a file somebody carries around, and was never admitted here.
+        if (!enrolledItself(existing[0])) {
+          throw EnrollmentService.denied(403, 'this key belongs to a device added in the console');
+        }
         nodeId = existing[0].id;
       } else {
-        if (await KeyRotation.retiredFrom(publicKeyHex, client)) {
-          throw Object.assign(EnrollmentService.denied(403, 'this key was replaced by a newer one'), {
-            code: 'key_rotated'
-          });
-        }
         // The id is 64 bits of the key: another key can be made to have it, and must not be taken for the node.
         const sameId = await client.query('SELECT 1 FROM nodes WHERE id = $1', [nodeId]);
         if (sameId.rowCount > 0) throw EnrollmentService.denied(409, 'this node id belongs to another key');
@@ -623,7 +631,8 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     const known = await runQuery(
       `SELECT n.id, n.is_quarantined, n.quarantine_reason, n.last_heartbeat, n.admission_hold, n.key_expires_at,
               n.key_auto_renew, n.key_lifetime_days, n.created_at, n.key_rotated_at, n.key_rotation_requested_at,
-              n.node_capabilities, n.profile_gateway_endpoint, o.device_key_rotation_days
+              n.node_capabilities, n.profile_gateway_endpoint, o.device_key_rotation_days,
+              o.device_key_rotation_since
          FROM nodes n LEFT JOIN organizations o ON o.id = n.organization_id WHERE n.id = $1`,
       [nodeId],
       'SELECT is_quarantined, quarantine_reason, last_heartbeat FROM nodes WHERE id = ?',
