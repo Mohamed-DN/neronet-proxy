@@ -102,7 +102,16 @@ predict nothing about a real link.
 - iperf3, one stream, two rounds: 3923 and 3568 Mbit/s with the previous engine, 4091 and 3969 with this one.
   Two peers at once, sum: 3696 and 3706, against 4545 and 4392.
 - First TCP echo on a new session, median: 1.5 ms classical, 2.1 ms hybrid.
-- Not measured: memory and battery on an Android phone, and paths that drop IP fragments.
+- Not measured: memory and battery on an Android phone.
+
+## Known limit: narrow paths that drop fragments
+
+A hybrid initiation is one datagram of 1376 bytes on IPv4. A narrower path has to fragment it, and one that also
+drops fragments loses it, where the 176 bytes of a classical one passed. This follows from the sizes and was
+not measured. The peers then meet over a relay when they have one, and not at all when they do not:
+`preferred` does not fall back to a classical handshake, because an attacker who drops large packets
+could then force one. `SOVEREIGN_POST_QUANTUM=off` on the node behind such a path brings the direct tunnel back, without the
+protection.
 
 ## What stays classical
 
