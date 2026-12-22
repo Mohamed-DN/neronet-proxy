@@ -10,8 +10,8 @@
 //
 // This package used to be called rosenpass and described itself as post-quantum.
 // Rosenpass is a separate protocol with a post-quantum key exchange (Classic
-// McEliece and Kyber); running it to supply the pre-shared key is still planned
-// (ADR 0020, section 7), and this package is not it.
+// McEliece and Kyber), and this package is not it. The post-quantum part of a
+// tunnel's keys is in the handshake itself (ADR 0045).
 package pskepoch
 
 import (

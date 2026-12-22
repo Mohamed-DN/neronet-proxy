@@ -57,7 +57,10 @@ un heartbeat, 15 secondi di default.
 ## Trasporti
 
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
-ogni coppia ruota ogni due minuti; è crittografia classica, non post-quantum. I nodi
+ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
+due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano. Quando
+tutti i nodi sono aggiornati, imposta `SOVEREIGN_POST_QUANTUM=required` su ciascuno per
+rifiutare i tunnel senza questa protezione. I nodi
 usano i relay DERP solo in ingresso: non c'è ancora il ripiego via relay per una coppia
 che non si raggiunge direttamente. L'offuscamento stile AmneziaWG esiste nel codice e il
 nodo non lo attiva. Non esistono trasporti OpenVPN o VLESS.
