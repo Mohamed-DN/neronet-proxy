@@ -33,6 +33,7 @@ const AclEngine = require('./AclEngine');
 const RouteEngine = require('./RouteEngine');
 const RevocationEngine = require('./RevocationEngine');
 const ExitService = require('./ExitService');
+const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const AccessMethodService = require('./AccessMethodService');
 const ConnectionOrderService = require('./ConnectionOrderService');
@@ -498,7 +499,7 @@ function computeDNSName(name, explicitDnsName, domain) {
  * serialise to identical bytes and the determinism can be asserted on the bytes
  * rather than on a field-by-field comparison that could miss one.
  */
-async function buildNetmap(nodeId) {
+async function compileNetmap(nodeId) {
   const selfRows = await query(
     `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
        FROM nodes n
@@ -516,8 +517,10 @@ async function buildNetmap(nodeId) {
   const self = selfRows[0];
   const searchDomain = effectiveSearchDomain(self.search_domain, self.org_slug);
 
-  const [version, policy, revokedKeys] = await Promise.all([
-    getVersion(),
+  // First, and alone: a change that comes in between must give a new document an old number, which is fetched again, and
+  // never an old document the new number.
+  const version = await getVersion();
+  const [policy, revokedKeys] = await Promise.all([
     AclEngine.compilePolicyFor(nodeId),
     RevocationEngine.activeRevocations()
   ]);
@@ -861,6 +864,10 @@ async function buildNetmap(nodeId) {
     }
   }
 
+  const identities = await DevicePersonService.identitiesOf(self.organization_id, sorted, peers, revoked, (row) =>
+    row.id === self.id ? null : gatewayOf(row)
+  );
+
   const selfObj = {
     overlay_ipv4: self.overlay_ipv4,
     overlay_ipv6: self.overlay_ipv6,
@@ -903,9 +910,61 @@ async function buildNetmap(nodeId) {
     },
     ...(exitClients.length > 0 ? { exit_clients: exitClients } : {}),
     ...(appExitId ? { use_exit: appExitId } : {}),
+    ...(identities.length > 0 ? { identities } : {}),
     max_staleness_seconds: MAX_STALENESS_SECONDS,
     ...transports.document
   };
+}
+
+// One change makes every node ask at about the same time. Each build takes several connections from the pool that also
+// serves everything else, so only BUILDS run together and the rest wait in line. A node waits ten seconds for its
+// answer: a build that would come later than that is refused at once, and one whose caller has gone is not made, or a
+// large mesh would keep the server busy with answers nobody reads and never get a useful one.
+const BUILDS = 4;
+const LONGEST_WAIT_MS = Number(process.env.SOVEREIGN_NETMAP_WAIT_MS) || 7000; // overridable for the tests
+let building = 0;
+let buildMs = 20; // a moving average
+const line = [];
+
+function busy() {
+  const err = new Error('too many netmaps are being built');
+  err.status = 503;
+  return err;
+}
+
+/** How many builds wait for their turn. */
+const buildsWaiting = () => line.length;
+
+/**
+ * The netmap of a node, or null for an unknown one. Rejects with status 503 when the line is too long. `onHangUp`, for
+ * a caller that can go away, is given a function to call when it does; the promise then rejects the same way.
+ */
+async function buildNetmap(nodeId, onHangUp = null) {
+  if (building < BUILDS) {
+    building++;
+  } else {
+    if ((line.length * buildMs) / BUILDS > LONGEST_WAIT_MS) throw busy();
+    await new Promise((resolve, reject) => {
+      const turn = { resolve };
+      line.push(turn);
+      onHangUp?.(() => {
+        const at = line.indexOf(turn);
+        if (at >= 0) {
+          line.splice(at, 1);
+          reject(busy());
+        }
+      });
+    });
+  }
+  const begin = Date.now();
+  try {
+    return await compileNetmap(nodeId);
+  } finally {
+    buildMs += (Date.now() - begin - buildMs) / 16;
+    // The place goes straight to the next in line.
+    if (line.length > 0) line.shift().resolve();
+    else building--;
+  }
 }
 
 module.exports = {
@@ -917,6 +976,7 @@ module.exports = {
   MAX_ENDPOINTS,
   MAX_ENDPOINT_LENGTH,
   getVersion,
+  buildsWaiting,
   bumpVersion,
   validateEndpoints,
   recordEndpoints,

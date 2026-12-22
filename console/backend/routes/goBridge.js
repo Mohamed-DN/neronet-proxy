@@ -40,6 +40,7 @@ const NodeCredentialService = require('../services/NodeCredentialService');
 const EnrollmentService = require('../services/EnrollmentService');
 const NativeTelemetry = require('../services/NativeTelemetry');
 const ProfileHandshake = require('../services/ProfileHandshake');
+const ChangeWatch = require('../services/ChangeWatch');
 const ProbeService = require('../services/ProbeService');
 const NodeLive = require('../services/NodeLive');
 const NodeLocation = require('../services/NodeLocation');
@@ -763,7 +764,7 @@ router.post('/discover', validateRequest('DiscoverRequest'), async (req, res) =>
       // Use the same peer set its WireGuard device receives: organisation,
       // compartment peering, compiled policy and key revocation all apply before
       // ranking or LIMIT, including requests for an explicit foreign relay.
-      const netmap = await NetmapService.buildNetmap(auth.node.id);
+      const netmap = await NetmapService.buildNetmap(auth.node.id, (end) => res.on('close', end));
       if (!netmap) return res.status(401).json({ error: 'invalid node credential' });
       callerOrganization = await organizationOfNode(auth.node.id);
       add(
@@ -845,7 +846,34 @@ router.post('/discover', validateRequest('DiscoverRequest'), async (req, res) =>
 
     return res.json({ bridges });
   } catch (err) {
+    if (err.status === 503) return res.destroyed ? undefined : res.status(503).json({ error: err.message });
     logger.error(`[GO-BRIDGE] Discovery failed: ${err.message}`);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+// POST /v4/control/changes
+//
+// Held open until the netmap version differs from the one the node has seen (ChangeWatch). Only a node credential
+// is accepted, and the node is the credential's: the body names none.
+router.post('/changes', async (req, res) => {
+  try {
+    const auth = await checkNodeAuth(req);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    if (!auth.node) return res.status(401).json({ error: 'node credential required' });
+    const seen = req.body?.netmap_version;
+    if (!Number.isSafeInteger(seen) || seen < 0) {
+      return res.status(400).json({ error: 'netmap_version must be a whole number' });
+    }
+    const version = await ChangeWatch.next(auth.node.id, seen, (end) => res.on('close', end));
+    if (version === null) {
+      if (res.destroyed) return undefined;
+      // Not an answer about the version: the node waits a little before it asks again.
+      return res.status(503).set('Connection', 'close').json({ error: 'the wait was ended' });
+    }
+    return res.json({ netmap_version: version });
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] Change wait failed: ${err.message}`);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 });
@@ -1011,7 +1039,7 @@ router.post('/netmap', validateRequest('NetmapRequest'), async (req, res) => {
       return res.json({ version, unchanged: true });
     }
 
-    const netmap = await NetmapService.buildNetmap(nodeId);
+    const netmap = await NetmapService.buildNetmap(nodeId, (end) => res.on('close', end));
     if (!netmap) {
       return res.status(404).json({ error: `unknown node_id ${nodeId}` });
     }
@@ -1022,6 +1050,8 @@ router.post('/netmap', validateRequest('NetmapRequest'), async (req, res) => {
 
     return res.json(netmap);
   } catch (err) {
+    // The node keeps the netmap it has and asks again.
+    if (err.status === 503) return res.destroyed ? undefined : res.status(503).json({ error: err.message });
     logger.error(`[GO-BRIDGE] Netmap build failed: ${err.message}`);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
