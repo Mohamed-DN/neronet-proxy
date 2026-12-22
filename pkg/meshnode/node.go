@@ -401,7 +401,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			// through a relay without waiting for the next tick (heartbeat.go).
 			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval, clientReportKey(p.ClientReport))
 			// And as soon as the control plane has something new (changes.go).
-			beat = either(ctx, beat, watchChanges(ctx, ctrlClient, 0, defaultChangeTiming))
+			beat = either(ctx, beat, watchChanges(ctx, ctrlClient, netmaps.heldVersion, defaultChangeTiming))
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch

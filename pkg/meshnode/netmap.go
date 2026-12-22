@@ -168,6 +168,15 @@ func (h *netmapHolder) set(m *netmapManager) {
 	h.mu.Unlock()
 }
 
+// heldVersion is the version of the document the node has applied, and whether it applies any.
+func (h *netmapHolder) heldVersion() (uint64, bool) {
+	m := h.get()
+	if m == nil {
+		return 0, false
+	}
+	return m.Version(), true
+}
+
 func (h *netmapHolder) get() *netmapManager {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -206,9 +215,16 @@ func (h *netmapHolder) onHeartbeat(ctx context.Context, nodeID string, resp *con
 	// peers back.
 	recovering := m.FailedClosed()
 
-	if recovering || resp.NetmapVersion > m.Version() {
-		held := m.Version()
-		if recovering {
+	held := m.Version()
+	if !recovering && resp.NetmapVersion == held {
+		m.whois.confirm()
+		return
+	}
+
+	// Any other version, not only a higher one: a control plane restored from a backup counts from a lower number, and
+	// its document is still the one that says who is in the mesh. Older ones that announce no version send 0.
+	if recovering || resp.NetmapVersion != 0 {
+		if recovering || resp.NetmapVersion < held {
 			held = 0
 		}
 
@@ -305,7 +321,6 @@ func relayURLsFromNetmap(netmap *control.NetmapResponse) []string {
 
 // Confirm records that the control plane answered.
 func (m *netmapManager) Confirm(now time.Time) {
-	m.whois.heard()
 	m.mu.Lock()
 	if now.After(m.confirmedAt) {
 		m.confirmedAt = now
@@ -355,11 +370,13 @@ func (m *netmapManager) fetchAt(ctx context.Context, nodeID string, held uint64)
 	if err != nil {
 		return err
 	}
-	m.whois.heard()
-	if netmap.Unchanged {
-		return nil
+	if !netmap.Unchanged {
+		if err := m.Apply(netmap, time.Now()); err != nil {
+			return err
+		}
 	}
-	return m.Apply(netmap, time.Now())
+	m.whois.confirm()
+	return nil
 }
 
 // Apply installs a document. The conversion happens before the device is touched.

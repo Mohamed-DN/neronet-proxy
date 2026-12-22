@@ -74,7 +74,9 @@ describe('Changes are announced to waiting nodes', () => {
     await held(1);
     const begin = Date.now();
     const second = wait(nodes[0].credential, seen);
-    assert.ok((await first).at - begin < 1000, 'the first wait ended when the second came');
+    const ended = await first;
+    assert.ok(ended.at - begin < 1000, 'the first wait ended when the second came');
+    assert.strictEqual(ended.status, 503, 'and does not read as "nothing changed"');
     assert.strictEqual(ChangeWatch.waitingCount(), 1);
     await second;
   });
@@ -85,5 +87,37 @@ describe('Changes are announced to waiting nodes', () => {
     for (const bad of [undefined, null, '5', -1, 1.5]) {
       assert.strictEqual((await wait(nodes[0].credential, bad)).status, 400, String(bad));
     }
+  });
+
+  it('tells a large mesh in turns', async () => {
+    const seen = await NetmapService.getVersion();
+    const count = ChangeWatch.PER_STEP * 2 + 5;
+    const begin = Date.now();
+    const answers = Array.from({ length: count }, (_, i) =>
+      ChangeWatch.next(`many-${i}`, seen).then((version) => ({ version, at: Date.now() - begin }))
+    );
+    await NetmapService.bumpVersion();
+    const told = (await Promise.all(answers)).sort((a, b) => a.at - b.at);
+    assert.ok(told.every(({ version }) => version > seen));
+    assert.ok(told[ChangeWatch.PER_STEP].at - told[ChangeWatch.PER_STEP - 1].at >= ChangeWatch.STEP_MS / 2);
+    assert.ok(told[count - 1].at < 5 * ChangeWatch.STEP_MS, `${told[count - 1].at} ms`);
+  });
+
+  it('builds many netmaps at once without running out of connections', async () => {
+    const built = await Promise.all(Array.from({ length: 200 }, () => NetmapService.buildNetmap(nodes[0].id)));
+    assert.ok(built.every((netmap) => netmap.version === built[0].version));
+    await assert.rejects(NetmapService.buildNetmap({ not: 'an id' }).then((netmap) => assert.ok(netmap)));
+    assert.ok(await NetmapService.buildNetmap(nodes[0].id), 'a failed build gives its place back');
+  });
+
+  it('ends the waits when the server stops, and takes no new one', async () => {
+    const seen = await NetmapService.getVersion();
+    const held1 = wait(nodes[0].credential, seen);
+    await held(1);
+    ChangeWatch.stop();
+    assert.strictEqual((await held1).status, 503);
+    const begin = Date.now();
+    assert.strictEqual((await wait(nodes[0].credential, seen)).status, 503);
+    assert.ok(Date.now() - begin < 1000);
   });
 });

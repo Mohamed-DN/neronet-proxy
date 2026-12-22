@@ -12,6 +12,7 @@ const { createOrgFixture } = require('./helpers/orgFixture');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
 const { createApp } = require('../server');
 const { settleAuditWrites } = require('../utils/audit');
+const DevicePersonService = require('../services/DevicePersonService');
 const NetmapService = require('../services/NetmapService');
 
 const hex = () => crypto.randomBytes(32).toString('hex');
@@ -167,6 +168,85 @@ describe('The person behind a device', () => {
     assert.strictEqual(await personOf('node-laptop'), null);
     assert.strictEqual(await personOf('node-router'), null);
     assert.ok(!(await moves(suspend)), 'nothing changed the second time');
+  });
+
+  it('forgets a member who is removed from the organisation, and does not take them back', async () => {
+    await put('adminA', 'node-laptop', { user_id: fx.ids.member2A }).expect(200);
+    await signIn('s1', 'node-router', fx.ids.member2A);
+    assert.ok(await personOf('node-router'));
+    const remove = () =>
+      request(app)
+        .delete(`/api/organizations/${org}/members/${fx.ids.member2A}`)
+        .set({ Authorization: `Bearer ${fx.tokens.ownerA}` });
+    assert.ok(await moves(() => remove().expect(200)));
+    assert.strictEqual(await personOf('node-laptop'), null);
+    assert.strictEqual(await personOf('node-router'), null);
+    await put('adminA', 'node-laptop', { user_id: fx.ids.member2A }).expect(400);
+    const rejoin = "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-x', $1, $2, 'member')";
+    assert.ok(await moves(() => pool.query(rejoin, [fx.ids.member2A, org])));
+  });
+
+  it('says at once that a device has become an exit', async () => {
+    const setExit = () =>
+      request(app)
+        .post('/api/nodes/node-laptop/action')
+        .set({ Authorization: `Bearer ${fx.tokens.adminA}` })
+        .send({ action: 'set_exit' })
+        .expect(200);
+    assert.ok(await moves(setExit));
+    assert.strictEqual((await identities()).get('node-laptop').forwards, true);
+    await pool.query("UPDATE nodes SET role = 'CLIENT_ORIGIN' WHERE id = 'node-laptop'");
+  });
+
+  it('moves the version when a session changes hands or goes', async () => {
+    await signIn('s1', 'node-laptop', fx.ids.memberA);
+    assert.ok(await moves(() => pool.query('UPDATE app_sessions SET user_id = $1', [fx.ids.adminA])));
+    assert.ok(await moves(() => pool.query("UPDATE app_sessions SET node_id = 'node-router'")));
+    assert.ok(!(await moves(() => pool.query('UPDATE app_sessions SET last_used_at = NOW()'))));
+    assert.ok(await moves(() => pool.query('DELETE FROM app_sessions')));
+  });
+
+  it('does not take a route over the address of a device for the device', async () => {
+    const person = { person_user_id: fx.ids.memberA };
+    const rows = (await pool.query("SELECT * FROM nodes WHERE id IN ('node-laptop', 'node-phone')")).rows;
+    const of = async (peers) =>
+      (
+        await DevicePersonService.identitiesOf(
+          org,
+          rows.map((r) => ({ ...r, ...person })),
+          peers,
+          new Set(),
+          () => 'node-gateway'
+        )
+      ).map((i) => i.node_id);
+    const [laptop, phone] = ['100.64.71.2/32', '100.64.71.6/32'];
+    assert.deepStrictEqual(await of([{ node_id: 'node-router', allowed_ips: [laptop, phone] }]), []);
+    assert.deepStrictEqual(await of([{ node_id: 'node-gateway', allowed_ips: [laptop, phone] }]), ['node-phone']);
+    const both = [
+      { node_id: 'node-laptop', allowed_ips: [laptop] },
+      { node_id: 'node-router', allowed_ips: [laptop] }
+    ];
+    assert.deepStrictEqual(await of(both), []);
+  });
+
+  it('survives a deadlock with somebody who is cutting access', async () => {
+    const cut = await pool.connect();
+    try {
+      await cut.query('BEGIN');
+      await cut.query("UPDATE mesh_epochs SET epoch = epoch + 1 WHERE name = 'netmap'");
+      const assigning = put('adminA', 'node-laptop', { user_id: fx.ids.memberA }).then((res) => res);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      // The assignment holds the node and waits for the epoch; this one the other way round. Either may be the victim.
+      const mine = cut.query("SELECT 1 FROM nodes WHERE id = 'node-laptop' FOR UPDATE").then(
+        () => cut.query('COMMIT'),
+        () => cut.query('ROLLBACK')
+      );
+      assert.strictEqual((await assigning).status, 200);
+      await mine;
+    } finally {
+      cut.release();
+    }
+    assert.deepStrictEqual(await personOf('node-laptop'), [fx.ids.memberA, 'assigned']);
   });
 
   it('drops a quarantined device', async () => {

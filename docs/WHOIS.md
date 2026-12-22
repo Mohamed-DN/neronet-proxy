@@ -19,13 +19,14 @@ connection closes:
 {"v":1,"type":"alive","boot":"k3x","seq":4,"age_ms":2120,"stale":false}
 ```
 
-`table` is always the whole table and replaces the one before; it comes at the start and after each change. `alive`
+`table` is always the whole table and replaces the one before; it comes at the start and after each change. If an
+`alive` line names a `seq` or `boot` you have no table for, connect again. `alive`
 comes every 2 s. `seq` grows by one with each table, within one `boot`. A list that is missing is empty. Ignore
 fields you do not know.
 
 | Field | Meaning |
 |---|---|
-| `age_ms`, `stale` | Time since the control plane last answered, by this computer's clock; −1 for never. Stale after 45 s |
+| `age_ms`, `stale` | Time since the control plane last confirmed that this table is the current one, by this computer's clock; −1 for never. Stale after 45 s, also when the control plane answers but its new table cannot be fetched |
 | `kind` | `person` when `person_id` is set, otherwise `none`: a server, a shared device, or one not assigned yet |
 | `person_source` | `signed-in`: the person signed in on the device's app. `assigned`: an administrator named them |
 | `via` | The gateway a profile device comes through. It checks the device's key; this node sees only the gateway's |
@@ -46,5 +47,5 @@ fields you do not know.
 
 The account a device was enrolled under is not used: for a pre-auth key or a profile it is whoever prepared it. An
 owner or administrator names the person with `PUT /api/nodes/{id}/person` and `{"user_id": "usr-7"}`, or `null` for
-nobody. A device assigned to one person on which another has signed in belongs to neither. A suspended account is
-nobody.
+nobody. The person must be a member of the device's organisation. A device assigned to one person on which another has signed in belongs to neither. A suspended account, or
+one removed from the organisation, is nobody.

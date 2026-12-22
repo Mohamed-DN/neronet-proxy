@@ -6,11 +6,14 @@
  */
 const { isPostgres, getPgPool } = require('../db/index');
 const { normalisePublicKeyHex } = require('../utils/crypto');
+const EnrollmentService = require('./EnrollmentService');
+const { retryDeadlock } = require('../utils/retryDeadlock');
 const { EXIT_ROLES } = require('./ExitService');
 
-// An account of the organisation that may be used now. $1 is the organisation.
-const ACTIVE_MEMBER = `u.status = 'active' AND (COALESCE(u.organization_id, 'org-default') = $1
-  OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1))`;
+// An account that may be used now and belongs to the organisation, $1. Only the membership says that: removing a
+// member takes it away and leaves users.organization_id as it was.
+const ACTIVE_MEMBER = `u.status = 'active'
+  AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)`;
 
 /**
  * The devices of an organisation that stand for one person, as Map(node id -> { person_id, person_source }).
@@ -45,17 +48,21 @@ async function peopleOf(organizationId) {
 }
 
 /**
- * Name the person of a device, or nobody with null. The person must be an active account of the device's
+ * Name the person of a device, or nobody with null. The person must be an active member of the device's
  * organisation. Returns false when they are not.
  */
 async function assign(nodeId, organizationId, userId) {
-  const { rowCount } = await getPgPool().query(
-    `UPDATE nodes SET person_user_id = $3, updated_at = NOW()
-      WHERE id = $2 AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER}))
-        AND COALESCE(organization_id, 'org-default') = $1`,
-    [organizationId || 'org-default', nodeId, userId]
+  return retryDeadlock(() =>
+    EnrollmentService.transaction(async (client) => {
+      const { rowCount } = await client.query(
+        `UPDATE nodes SET person_user_id = $3, updated_at = NOW()
+          WHERE id = $2 AND COALESCE(organization_id, 'org-default') = $1
+            AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER}))`,
+        [organizationId || 'org-default', nodeId, userId]
+      );
+      return rowCount === 1;
+    })
   );
-  return rowCount === 1;
 }
 
 /**
@@ -68,7 +75,7 @@ async function assign(nodeId, organizationId, userId) {
  * `forwards` marks a device that carries other machines' traffic. It is stated, not left out, so that a service
  * can tell an administrator why it refuses the device.
  */
-async function identitiesOf(organizationId, rows, peers, revoked) {
+async function identitiesOf(organizationId, rows, peers, revoked, gatewayOf) {
   if (!isPostgres() || peers.length === 0) return [];
   const people = await peopleOf(organizationId);
   const routers = new Set(
@@ -77,13 +84,18 @@ async function identitiesOf(organizationId, rows, peers, revoked) {
     ).rows.map((r) => r.id)
   );
   const holder = new Map();
-  for (const peer of peers) for (const prefix of peer.allowed_ips) holder.set(prefix, peer.node_id);
+  for (const peer of peers) {
+    // A prefix two peers hold says nothing about who sends from it.
+    for (const prefix of peer.allowed_ips) holder.set(prefix, holder.has(prefix) ? null : peer.node_id);
+  }
 
   const identities = [];
   for (const row of rows) {
     const via = row.overlay_ipv4 && holder.get(`${row.overlay_ipv4}/32`);
     const key = normalisePublicKeyHex(row.public_key);
     if (!via || !key || revoked.has(key.toLowerCase())) continue;
+    // Another node holding the address is the device's gateway, or a route that covers the address, which proves nothing.
+    if (via !== row.id && (row.device_kind !== 'profile' || via !== gatewayOf(row))) continue;
     const identity = {
       node_id: row.id,
       public_key_hex: key.toLowerCase(),

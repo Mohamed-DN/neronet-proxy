@@ -43,7 +43,7 @@ import (
 // cannot name the wrong device.
 const (
 	whoisAlive = 2 * time.Second
-	// whoisStale is how long the control plane may be silent before the table is called stale: three heartbeats. The
+	// whoisStale is how old the table's last confirmation may be before it is called stale: three heartbeats. The
 	// node goes on carrying traffic for longer than that (max_staleness_seconds); whether files may still be served
 	// to a person who may have been removed meanwhile is for the service to decide, and this is how it knows.
 	whoisStale      = 45 * time.Second
@@ -82,18 +82,24 @@ type whoisState struct {
 	seq     uint64
 	raw     string
 	devices []whoisDevice
-	contact time.Time
+	current time.Time
 	changed chan struct{}
 }
 
 func newWhoisState() *whoisState { return &whoisState{changed: make(chan struct{})} }
 
-// heard records that the control plane answered now. Only the local clock is used, never the document's: a control
-// plane whose clock runs ahead would make an old table look fresh.
-func (w *whoisState) heard() {
+// confirm records that the control plane said, just now, that the document applied here is the one it holds. An answer
+// alone is not that: a node that hears of a new document and cannot fetch or apply it knows its table is old. Only the
+// local clock is used, never the document's: a control plane whose clock runs ahead would make an old table look fresh.
+func (w *whoisState) confirm() {
 	w.mu.Lock()
-	w.contact = time.Now()
-	w.mu.Unlock()
+	defer w.mu.Unlock()
+	now := time.Now()
+	if w.current.IsZero() || now.Sub(w.current) > whoisStale {
+		// Worth saying at once: until now every caller was refused.
+		w.wake()
+	}
+	w.current = now
 }
 
 // publish installs a table and wakes every watcher when it differs from the one before.
@@ -109,6 +115,11 @@ func (w *whoisState) publish(devices []whoisDevice) {
 	}
 	w.seq++
 	w.raw, w.devices = string(raw), devices
+	w.wake()
+}
+
+// wake makes every watcher look again. Callers hold mu.
+func (w *whoisState) wake() {
 	close(w.changed)
 	w.changed = make(chan struct{})
 }
@@ -118,8 +129,8 @@ func (w *whoisState) line(boot string, now time.Time) (whoisLine, <-chan struct{
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	out := whoisLine{V: 1, Type: "table", Boot: boot, Seq: w.seq, AgeMS: -1, Stale: true, Devices: w.devices}
-	if !w.contact.IsZero() {
-		age := max(now.Sub(w.contact), 0)
+	if !w.current.IsZero() {
+		age := max(now.Sub(w.current), 0)
 		out.AgeMS, out.Stale = age.Milliseconds(), age > whoisStale
 	}
 	return out, w.changed
@@ -266,22 +277,24 @@ func serveWhoisConn(ctx context.Context, state *whoisState, boot string, conn ne
 
 	alive := time.NewTicker(whoisAlive)
 	defer alive.Stop()
-	sent := false
+	// Which table this service has, not what woke the loop: a tick and a change can come together, and a slow reader
+	// makes that likely.
+	var has uint64
+	first := true
 	for {
 		line, changed := state.line(boot, time.Now())
-		if sent {
+		if !first && line.Seq == has {
 			line.Type, line.Devices = "alive", nil
 		}
 		if send(line) != nil {
 			return
 		}
+		first, has = false, line.Seq
 		select {
 		case <-ctx.Done():
 			return
 		case <-changed:
-			sent = false
 		case <-alive.C:
-			sent = true
 		}
 	}
 }

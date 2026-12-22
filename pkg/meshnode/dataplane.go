@@ -274,11 +274,11 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	switch {
 	case fetched != nil:
-		manager.whois.heard()
 		if applyErr := manager.Apply(fetched, time.Now()); applyErr != nil {
 			dev.Close()
 			return nil, fmt.Errorf("applying the initial netmap: %w", applyErr)
 		}
+		manager.whois.confirm()
 	default:
 		loaded, loadErr := manager.LoadPersisted(time.Now())
 		if loadErr != nil {

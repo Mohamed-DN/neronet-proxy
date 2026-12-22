@@ -493,7 +493,7 @@ router.put('/:id/person', async (req, res, next) => {
       return res.status(400).json({ error: 'user_id is required (null means nobody)' });
     }
     if (!(await DevicePersonService.assign(existing.id, existing.organization_id, userId))) {
-      return res.status(400).json({ error: "the person must be an active account of the device's organisation" });
+      return res.status(400).json({ error: "the person must be an active member of the device's organisation" });
     }
     await logAuditEvent({
       eventType: 'NODE_PERSON_SET',

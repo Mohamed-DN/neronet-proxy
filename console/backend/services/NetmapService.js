@@ -499,7 +499,7 @@ function computeDNSName(name, explicitDnsName, domain) {
  * serialise to identical bytes and the determinism can be asserted on the bytes
  * rather than on a field-by-field comparison that could miss one.
  */
-async function buildNetmap(nodeId) {
+async function compileNetmap(nodeId) {
   const selfRows = await query(
     `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
        FROM nodes n
@@ -862,7 +862,9 @@ async function buildNetmap(nodeId) {
     }
   }
 
-  const identities = await DevicePersonService.identitiesOf(self.organization_id, sorted, peers, revoked);
+  const identities = await DevicePersonService.identitiesOf(self.organization_id, sorted, peers, revoked, (row) =>
+    row.id === self.id ? null : gatewayOf(row)
+  );
 
   const selfObj = {
     overlay_ipv4: self.overlay_ipv4,
@@ -910,6 +912,24 @@ async function buildNetmap(nodeId) {
     max_staleness_seconds: MAX_STALENESS_SECONDS,
     ...transports.document
   };
+}
+
+// One change makes every node ask at about the same time. Each build takes several connections from the pool that also
+// serves everything else, so only a few run together and the rest wait their turn.
+const BUILDS = 4;
+let building = 0;
+const queue = [];
+
+async function buildNetmap(nodeId) {
+  if (building >= BUILDS) await new Promise((resolve) => queue.push(resolve));
+  else building++;
+  try {
+    return await compileNetmap(nodeId);
+  } finally {
+    // The place goes straight to the next in line.
+    if (queue.length > 0) queue.shift()();
+    else building--;
+  }
 }
 
 module.exports = {

@@ -851,14 +851,12 @@ router.post('/changes', async (req, res) => {
     if (!Number.isSafeInteger(seen) || seen < 0) {
       return res.status(400).json({ error: 'netmap_version must be a whole number' });
     }
-    let hangedUp = false;
-    const version = await ChangeWatch.next(auth.node.id, seen, (end) =>
-      res.on('close', () => {
-        hangedUp = true;
-        end();
-      })
-    );
-    if (hangedUp) return undefined;
+    const version = await ChangeWatch.next(auth.node.id, seen, (end) => res.on('close', end));
+    if (version === null) {
+      if (res.destroyed) return undefined;
+      // Not an answer about the version: the node waits a little before it asks again.
+      return res.status(503).set('Connection', 'close').json({ error: 'the wait was ended' });
+    }
     return res.json({ netmap_version: version });
   } catch (err) {
     logger.error(`[GO-BRIDGE] Change wait failed: ${err.message}`);

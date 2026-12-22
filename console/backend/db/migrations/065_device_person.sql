@@ -13,8 +13,9 @@ CREATE INDEX IF NOT EXISTS idx_nodes_person_user_id ON nodes(person_user_id) WHE
 
 -- Whatever changes the answer moves the netmap version, so that every node hears of it at once. In the
 -- database because accounts, sessions and nodes are written from many places, and one that forgot would leave
--- a removed person's device recognised. Deferred to the commit: mesh_epochs is one row that every writer
--- locks last, and a trigger that took it in mid-transaction would reverse that order.
+-- a removed person's device recognised. Deferred to the commit, so that a writer takes the one row of
+-- mesh_epochs after its own rows. Some writers bump it earlier than that and can still meet one here in a
+-- deadlock: transactions that cut access are run again (utils/retryDeadlock.js).
 CREATE OR REPLACE FUNCTION bump_netmap_for_person() RETURNS trigger AS $$
 BEGIN
     UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'netmap';
@@ -24,16 +25,19 @@ $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_node_person_netmap ON nodes;
 CREATE CONSTRAINT TRIGGER trg_node_person_netmap
-    AFTER UPDATE OF person_user_id ON nodes
+    AFTER UPDATE OF person_user_id, role, profile_gateway_endpoint ON nodes
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW WHEN (OLD.person_user_id IS DISTINCT FROM NEW.person_user_id)
+    FOR EACH ROW WHEN (OLD.person_user_id IS DISTINCT FROM NEW.person_user_id
+                       -- What makes a device carry other machines' traffic.
+                       OR OLD.role IS DISTINCT FROM NEW.role
+                       OR OLD.profile_gateway_endpoint IS DISTINCT FROM NEW.profile_gateway_endpoint)
     EXECUTE FUNCTION bump_netmap_for_person();
 
 DROP TRIGGER IF EXISTS trg_user_person_netmap ON users;
 CREATE CONSTRAINT TRIGGER trg_user_person_netmap
-    AFTER UPDATE OF status, organization_id ON users
+    AFTER UPDATE OF status ON users
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.organization_id IS DISTINCT FROM NEW.organization_id)
+    FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status)
     EXECUTE FUNCTION bump_netmap_for_person();
 
 DROP TRIGGER IF EXISTS trg_app_session_new_netmap ON app_sessions;

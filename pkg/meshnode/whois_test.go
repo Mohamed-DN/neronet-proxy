@@ -5,10 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -134,11 +138,14 @@ func TestWhoisWatchTellsOfEveryChange(t *testing.T) {
 		t.Fatalf("before the control plane has answered: %+v", first)
 	}
 
-	m.Confirm(time.Now())
 	if err := m.Apply(whoisDocument(1), time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	m.whois.confirm()
 	table := next("table")
+	if table.Stale {
+		table.Stale = next("alive").Stale
+	}
 	if table.Stale || len(table.Devices) != 3 || table.Seq <= first.Seq || table.Boot != first.Boot {
 		t.Fatalf("after a document: %+v", table)
 	}
@@ -186,21 +193,122 @@ func TestWhoisForgetsARevokedDeviceEvenIfTheDataPlaneRefuses(t *testing.T) {
 
 func TestWhoisAgesByTheLocalClock(t *testing.T) {
 	m := whoisManager(t)
-	// A stored document, or one from a control plane whose clock runs an hour ahead, is not contact.
+	// A stored document, or one from a control plane whose clock runs an hour ahead, confirms nothing.
 	doc := whoisDocument(1)
 	doc.GeneratedAtUnix = time.Now().Add(time.Hour).Unix()
 	if err := m.Apply(doc, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if line, _ := m.whois.line("", time.Now()); !line.Stale {
-		t.Fatalf("no contact yet: %+v", line)
+		t.Fatalf("not confirmed yet: %+v", line)
 	}
+	// The control plane answered, which says nothing about this table.
 	m.Confirm(time.Now())
+	if line, _ := m.whois.line("", time.Now()); !line.Stale {
+		t.Fatalf("an answer is not a confirmation: %+v", line)
+	}
+	m.whois.confirm()
 	if line, _ := m.whois.line("", time.Now().Add(whoisStale/2)); line.Stale || line.AgeMS < 1 {
-		t.Fatalf("recent contact: %+v", line)
+		t.Fatalf("just confirmed: %+v", line)
 	}
 	if line, _ := m.whois.line("", time.Now().Add(whoisStale+time.Second)); !line.Stale {
-		t.Fatalf("old contact: %+v", line)
+		t.Fatalf("confirmed long ago: %+v", line)
+	}
+}
+
+// A table that arrives while the service is not reading, together with a tick, must still arrive as a table.
+func TestWhoisTellsASlowReaderOfTheChange(t *testing.T) {
+	m := whoisManager(t)
+	if err := m.Apply(whoisDocument(1), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m.whois.confirm()
+	const readers = 16
+	var ready, done sync.WaitGroup
+	changed := make(chan struct{})
+	for range readers {
+		// A pipe has no buffer: the node is stuck in its write until somebody reads.
+		service, node := net.Pipe()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go serveWhoisConn(ctx, m.whois, "b", node)
+		ready.Add(1)
+		done.Go(func() {
+			_, _ = service.Write([]byte("{\"v\":1,\"cmd\":\"watch\"}\n"))
+			in := bufio.NewReader(service)
+			if _, err := in.ReadBytes('\n'); err != nil {
+				t.Error(err)
+			}
+			ready.Done()
+			<-changed
+			_ = service.SetReadDeadline(time.Now().Add(5 * time.Second))
+			for {
+				raw, err := in.ReadBytes('\n')
+				var line whoisLine
+				if err != nil || json.Unmarshal(raw, &line) != nil {
+					t.Errorf("%q: %v", raw, err)
+					return
+				}
+				if line.Seq == 1 {
+					continue
+				}
+				if line.Type != "table" {
+					t.Errorf("number %d came first in a line of type %s", line.Seq, line.Type)
+				}
+				return
+			}
+		})
+	}
+	ready.Wait()
+	time.Sleep(whoisAlive + 200*time.Millisecond)
+	m.ApplyRevocations([]string{strings.Repeat(whoisLaptop, 32)}, 2)
+	time.Sleep(whoisAlive + 200*time.Millisecond)
+	close(changed)
+	done.Wait()
+}
+
+// The table is current only when the control plane holds the document applied here.
+func TestWhoisIsConfirmedOnlyByTheVersionHeld(t *testing.T) {
+	var serve atomic.Pointer[control.NetmapResponse]
+	var asked atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		doc := serve.Load()
+		if doc == nil {
+			http.Error(w, "{}", http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(doc)
+	}))
+	defer server.Close()
+	m := whoisManager(t)
+	m.client = control.NewClient(server.URL)
+	holder := &netmapHolder{}
+	holder.set(m)
+	beat := func(version uint64) whoisLine {
+		m.whois.current = time.Time{}
+		holder.onHeartbeat(t.Context(), "n", &control.HeartbeatResponse{NetmapVersion: version})
+		line, _ := m.whois.line("", time.Now())
+		return line
+	}
+
+	serve.Store(whoisDocument(500))
+	if line := beat(500); line.Stale || len(line.Devices) != 3 {
+		t.Fatalf("fetched: %+v", line)
+	}
+	if line := beat(500); line.Stale || asked.Load() != 1 {
+		t.Fatalf("the same version: %+v, %d fetches", line, asked.Load())
+	}
+	serve.Store(nil)
+	if line := beat(501); !line.Stale {
+		t.Fatalf("a newer document could not be fetched: %+v", line)
+	}
+	// Restored from a backup: the number is lower and the laptop has no person any more.
+	restored := whoisDocument(40)
+	restored.Identities[0].PersonID, restored.Identities[0].PersonSource = "", ""
+	serve.Store(restored)
+	if line := beat(40); line.Stale || line.Devices[0].Kind != "none" || m.Version() != 40 {
+		t.Fatalf("the version went back: %+v, held %d", line, m.Version())
 	}
 }
 
