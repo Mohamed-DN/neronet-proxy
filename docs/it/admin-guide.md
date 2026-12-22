@@ -78,6 +78,9 @@ Non restano in attesa: i dispositivi già iscritti prima di questa versione, un'
 proprietario ha fatto l'accesso approvandola, il fleet token e `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Le pre-auth key
 emesse prima dell'aggiornamento e non ancora usate richiedono l'approvazione.
 
+Un telefono con l'app WireGuard conta come usato quando il suo gateway lo vede collegarsi. Alla scadenza il gateway lo
+esclude.
+
 Un dispositivo scaduto conserva la sua riga e il suo indirizzo: approvandolo, torna. Se la console non è
 raggiungibile, si approva dal server:
 
@@ -94,13 +97,14 @@ Un nodo può controllare gli altri dispositivi su un elenco firmato da te: così
 server potrebbe aggiungerne uno ([ADR 0047](../adr/0047-signed-device-list.md)). È facoltativo, nodo per nodo, e per
 ora vale solo per `sovereign-node`.
 
-1. Sul tuo computer crea la chiave una volta sola, e tieni `owner.key` e la sua frase segreta lontani dal server:
-   `neronet-sign keygen -name owner -out owner.key > owner.json`
-2. Salva la risposta di `GET /api/organizations/{id}/device-list` in `devices.json`, poi
-   `neronet-sign members -key owner.key -devices devices.json -out members.json`. Mostra ogni cambiamento dall'ultimo elenco che hai firmato e
-   chiede. Conserva una copia di ogni elenco accanto alla chiave; su un altro computer indica l'ultimo con `-previous`.
-3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di members.json>"}`
-4. Copia `owner.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner.json`, prima insieme a
+1. Sul tuo computer apri `neronet-sign` e scegli 1 per creare la chiave, se non l'hai già
+   ([passi per Windows, macOS e Linux](rilasci.md)). La chiave e la sua frase segreta non vanno mai sul server.
+2. Salva la risposta di `GET /api/organizations/{id}/device-list` in `devices.json` e trascina quel file su
+   `neronet-sign`, oppure lancia `neronet-sign devices.json`. Mostra ogni cambiamento dall'ultimo elenco che hai firmato,
+   chiede conferma e scrive accanto `devices-signed.json`. Conserva una copia di ogni elenco vicino alla chiave; su un altro
+   computer indica l'ultimo con `neronet-sign members -devices devices.json -previous FILE`.
+3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di devices-signed.json>"}`
+4. Copia `owner-public.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner-public.json`, prima insieme a
    `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il registro non segnala rifiuti, togli la seconda impostazione.
 
 Ripeti i passi 2 e 3 dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una
