@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/signal"
 	"strconv"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|status|signin|connect|disconnect|signout [force]|exit NAME|exits|lan allow|deny|killswitch auto|on|lockdown|off|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]|verify [-installed vX.Y.Z] MANIFEST FILE...")
+	fmt.Fprintln(os.Stderr, "usage: neronet-appctl [-socket PATH] [-service-uid N] state|status|signin|connect|disconnect|signout [force]|exit NAME|exits|lan allow|deny|killswitch auto|on|lockdown|off|order forced METHOD...|echo SOCKS HOST:PORT [TEXT]|verify [-installed vX.Y.Z] MANIFEST FILE...|update -installed vX.Y.Z [-file NAME -dir DIR]")
 	os.Exit(2)
 }
 
@@ -50,6 +51,15 @@ func main() {
 		said, err := verifyDownload(args[1:], trusted)
 		if err != nil {
 			fail("verify: %v. Do not install it.", err)
+		}
+		fmt.Println(said)
+		return
+	case "update":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		said, err := update(ctx, release.Source{}, args[1:])
+		stop()
+		if err != nil {
+			fail("update: %v", err)
 		}
 		fmt.Println(said)
 		return
