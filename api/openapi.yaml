@@ -158,6 +158,28 @@ paths:
                 $ref: "#/components/schemas/Node"
         "404":
           description: Node not found
+    put:
+      summary: Change a node, its name for example
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: The changed node
+        "400":
+          description: The name is empty, too long or holds control characters (code invalid_name)
+        "409":
+          description: Another device of the organisation has this name (code name_in_use)
 
   /nodes/{id}/quarantine:
     post:
@@ -280,6 +302,52 @@ paths:
       responses:
         "201":
           description: ACL rule created
+
+  /acl/rules/batch:
+    post:
+      summary: Create several ACL rules as one change, all or none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    $ref: "#/components/schemas/AclRule"
+      responses:
+        "201":
+          description: ACL rules created
+        "409":
+          description: The rules together would break a stored policy test; nothing was written
+
+  /acl/impact:
+    post:
+      summary: Which devices a change to the rules would cut off or connect; writes nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Exactly one of the four.
+              properties:
+                create:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/AclRule"
+                update:
+                  $ref: "#/components/schemas/AclRule"
+                remove: { type: string, description: The id of a rule }
+                default_policy: { type: string, enum: [open, deny] }
+      responses:
+        "200":
+          description: The pairs of devices that lose or gain ports, and how many stay as they are
 
   # ----------------------------------------------------------------------------
   # Tamper-Evident Audit & DR Proof (WP-301, WP-306, WP-408)

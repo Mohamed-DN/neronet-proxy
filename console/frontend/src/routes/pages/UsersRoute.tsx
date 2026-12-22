@@ -262,6 +262,7 @@ export default function UsersRoute() {
   };
 
   // The role's name, from the shared glossary. An unknown role shows as it was sent.
+  const statusLabel = (status: string) => t(`accountStatus.${status}`, { defaultValue: status });
   const roleLabel = (role: string) => t(`roles.${role}.term`, { ns: 'glossary', defaultValue: role });
 
   const selectedPerson = size === 'desktop' ? null : (users.find((u) => u.id === personId) ?? null);
@@ -287,7 +288,10 @@ export default function UsersRoute() {
         </dd>
         <dt className="text-muted">{t('colStatus')}</dt>
         <dd>
-          <StatusBadge status={selectedPerson.status === 'active' ? 'ok' : 'warning'} label={selectedPerson.status} />
+          <StatusBadge
+            status={selectedPerson.status === 'active' ? 'ok' : 'warning'}
+            label={statusLabel(selectedPerson.status)}
+          />
         </dd>
         <dt className="text-muted">{t('colBypass')}</dt>
         <dd className="text-ink">
@@ -352,7 +356,7 @@ export default function UsersRoute() {
       {
         id: 'status',
         header: t('colStatus'),
-        cell: (u) => <StatusBadge status={u.status === 'active' ? 'ok' : 'warning'} label={u.status} />
+        cell: (u) => <StatusBadge status={u.status === 'active' ? 'ok' : 'warning'} label={statusLabel(u.status)} />
       },
       {
         id: 'bypass',
@@ -461,7 +465,7 @@ export default function UsersRoute() {
               key={u.id}
               kind={u.status === 'active' ? 'service' : 'interrupted'}
               title={u.username}
-              meta={`${roleLabel(u.role)} · ${u.email || u.status}`}
+              meta={`${roleLabel(u.role)} · ${u.email || statusLabel(u.status)}`}
               selected={u.id === selectedPerson?.id}
               onSelect={() => openPerson(u.id)}
             />
@@ -646,7 +650,7 @@ export default function UsersRoute() {
           )}
 
           {/* Top Stats Cards */}
-          <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
             <Stat
               label={t('statTotalUsers')}
               value={isLoadingUsers ? '...' : String(users.length)}
@@ -662,7 +666,6 @@ export default function UsersRoute() {
               value={isLoadingOrgs ? '...' : String(Math.max(orgs.length, 1))}
               hint={t('statOrgsHint')}
             />
-            <Stat label={t('statSecurity')} value="RFC 6238" hint={t('statSecurityHint')} />
           </div>
 
           {/* Tabs */}

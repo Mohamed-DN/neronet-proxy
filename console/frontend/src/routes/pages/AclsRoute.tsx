@@ -1,11 +1,27 @@
 import { useContext, useMemo, useState } from 'react';
 import { Play, Plus, Search, ShieldAlert, ShieldCheck, Sliders, Trash2, Edit2 } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { GlossaryHint } from '../GlossaryHint';
 import AuthContext from '../../context/AuthContext';
 import { effectiveRole } from '../../services/roles';
 import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
+import { EndField } from './acl/EndField';
+import { ImpactPanel, lostCount, useImpact } from './acl/ImpactPanel';
+import { ProtectDialog } from './acl/ProtectDialog';
+import { RuleForm, draftOf, newRule, problemOf } from './acl/RuleForm';
+import {
+  KEEP_OPEN_PRIORITY,
+  destinationOf,
+  deviceAt,
+  deviceName,
+  pickableDevices,
+  sourceOf,
+  trafficOf,
+  type RuleDraft
+} from './acl/ruleModel';
+import { endWords, trafficWords } from './acl/words';
 
 import {
   useAclDefaultPolicy,
@@ -20,7 +36,7 @@ import {
   useUpdateAclDefaultPolicy,
   useUpdateAclRule
 } from '../../services/queries';
-import type { AclPolicyTestFailure, AclRule, AclSimulationResult } from '../../services/types';
+import type { AclPolicyTestFailure, AclRule, AclSimulationResult, MeshNode } from '../../services/types';
 import {
   Badge,
   Button,
@@ -41,47 +57,45 @@ import {
   Select,
   type SelectOption,
   Stat,
-  Switch,
   Table,
   type TableColumn,
   Tooltip,
   useLayoutSize
 } from '../../ui';
 
-interface RuleFormState {
-  id?: string;
-  priority: number;
-  source_cidr: string;
-  destination_cidr: string;
-  protocol: 'ALL' | 'TCP' | 'UDP' | 'ICMP';
-  port_start: number;
-  port_end: number;
-  action: 'ACCEPT' | 'DROP';
-  description: string;
-  enabled: boolean;
-}
-
-const DEFAULT_FORM: RuleFormState = {
-  priority: 100,
-  source_cidr: '100.64.0.0/10',
-  destination_cidr: '100.64.0.0/10',
-  protocol: 'ALL',
-  port_start: 0,
-  port_end: 65535,
-  action: 'ACCEPT',
-  description: '',
-  enabled: true
-};
-
-/** 0.0.0.0/0 reads as "Any address"; the CIDR stays one hover away. */
-function AddressCell({ cidr }: { cidr: string }) {
-  const { t } = useTranslation(['acl', 'ui']);
-  if (cidr !== '0.0.0.0/0') return <CodeText>{cidr}</CodeText>;
+/** One end of a rule: a device's name over its address, or the range in words or numbers. */
+function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) {
+  const { t } = useTranslation('acl');
+  const device = deviceAt(cidr, nodes);
+  if (device) {
+    return (
+      <span className="block">
+        <span className="block text-body font-medium text-ink">{deviceName(device)}</span>
+        <CodeText>{device.overlay_ipv4 ?? ''}</CodeText>
+      </span>
+    );
+  }
+  const words = endWords(t, cidr, nodes);
+  if (words === cidr) return <CodeText>{cidr}</CodeText>;
   return (
     <Tooltip content={<CodeText>{cidr}</CodeText>}>
-      <span className="text-xs underline decoration-dotted underline-offset-2">{t('anyAddress')}</span>
+      <span className="text-body underline decoration-dotted underline-offset-2">{words}</span>
     </Tooltip>
   );
+}
+
+/** A rule in words, for its row on a phone, its buttons and its deletion. */
+function wordsOf(t: TFunction, rule: Partial<AclRule>, nodes: readonly MeshNode[]) {
+  return {
+    from: endWords(t, sourceOf(rule), nodes),
+    to: endWords(t, destinationOf(rule), nodes),
+    what: trafficWords(t, trafficOf(rule))
+  };
+}
+
+function nameOf(t: TFunction, rule: AclRule, nodes: readonly MeshNode[]): string {
+  const { from, to } = wordsOf(t, rule, nodes);
+  return rule.description || `${from} → ${to}`;
 }
 
 export default function AclsRoute() {
@@ -98,6 +112,7 @@ export default function AclsRoute() {
   const [simError, setSimError] = useState<string | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteFailures, setDeleteFailures] = useState<AclPolicyTestFailure[] | null>(null);
 
   // Queries
   const { data: aclData, isLoading, error, refetch } = useAclRules();
@@ -120,10 +135,12 @@ export default function AclsRoute() {
   // Modals state
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
-  const [formData, setFormData] = useState<RuleFormState>(DEFAULT_FORM);
+  const [formData, setFormData] = useState<RuleDraft>(() => newRule(100));
   const [formError, setFormError] = useState<string | null>(null);
   // A save refused by the policy guard (ADR 0028): the assertions it would break.
   const [policyFailures, setPolicyFailures] = useState<AclPolicyTestFailure[] | null>(null);
+
+  const [protectOpen, setProtectOpen] = useState(false);
 
   // Delete modal
   const [deleteTarget, setDeleteTarget] = useState<AclRule | null>(null);
@@ -138,17 +155,40 @@ export default function AclsRoute() {
   const { data: compiledPolicy, isLoading: isCompiledLoading } = useCompiledPolicy(selectedNodeId || null);
 
   // Simulator form state
-  const [simSource, setSimSource] = useState('100.64.10.1');
-  const [simDest, setSimDest] = useState('100.64.10.2');
+  const [simSource, setSimSource] = useState('');
+  const [simDest, setSimDest] = useState('');
   const [simProto, setSimProto] = useState('TCP');
   const [simPort, setSimPort] = useState(443);
   const [simResult, setSimResult] = useState<AclSimulationResult | null>(null);
+  // Starts from two devices that exist, until the person picks others.
+  const simDevices = pickableDevices(nodes);
+  const simFrom = simSource || simDevices[0]?.overlay_ipv4 || '';
+  const simTo = simDest || simDevices[1]?.overlay_ipv4 || '';
 
   // Rules list
-  const rules = aclData?.rules || [];
+  const rules = useMemo(() => aclData?.rules ?? [], [aclData]);
   const epoch = aclData?.epoch ?? 1;
-  const policyIsOpen = aclData?.policy_is_open ?? rules.length === 0;
+  const activeRules = rules.filter((r) => r.enabled !== false);
   const defaultPolicy = defaultPolicyData?.default_policy || 'deny';
+  // As the server decides it: a rule that blocks leaves an open network open, one that allows closes it.
+  const hasAllowRule = activeRules.some((r) => String(r.action).toUpperCase() === 'ACCEPT');
+  const policyIsOpen = defaultPolicy === 'open' && !hasAllowRule;
+
+  // What the open form, deletion or switch would change. Asked only while it is on screen.
+  const formProblem = problemOf(formData);
+  const formChange = useMemo(() => {
+    if (!ruleModalOpen || !canManageAcls || formProblem) return null;
+    return editingRuleId ? { update: { id: editingRuleId, ...formData } } : { create: [formData] };
+  }, [ruleModalOpen, canManageAcls, formProblem, editingRuleId, formData]);
+  const formImpact = useImpact(formChange);
+  const formLosing = lostCount(formImpact) ?? 0;
+  const closesNetwork =
+    !editingRuleId && policyIsOpen && formData.enabled && formData.action === 'ACCEPT' && formLosing > 0;
+  const deleteImpact = useImpact(useMemo(() => (deleteTarget ? { remove: deleteTarget.id } : null), [deleteTarget]));
+  const nextPolicy = defaultPolicy === 'deny' ? 'open' : 'deny';
+  const policyImpact = useImpact(
+    useMemo(() => (policyConfirmOpen ? { default_policy: nextPolicy } : null), [policyConfirmOpen, nextPolicy])
+  );
 
   // Filtered rows
   const filteredRules = useMemo(() => {
@@ -164,8 +204,10 @@ export default function AclsRoute() {
       if (protoFilter !== 'ALL' && proto !== protoFilter) return false;
 
       if (searchTerm.trim()) {
+        const names = [src, dst].map((cidr) => endWords(t, cidr, nodes)).join(' ');
         const q = searchTerm.toLowerCase();
         return (
+          names.toLowerCase().includes(q) ||
           src.toLowerCase().includes(q) ||
           dst.toLowerCase().includes(q) ||
           desc.toLowerCase().includes(q) ||
@@ -174,104 +216,25 @@ export default function AclsRoute() {
       }
       return true;
     });
-  }, [rules, searchTerm, actionFilter, protoFilter]);
+  }, [rules, searchTerm, actionFilter, protoFilter, nodes, t]);
 
   // Form Handlers
   const handleOpenCreate = () => {
     setEditingRuleId(null);
-    setFormData({
-      ...DEFAULT_FORM,
-      priority: rules.length > 0 ? Math.max(...rules.map((r) => r.priority || 100)) + 10 : 100
-    });
+    // After every rule written by hand, and before the one that keeps the rest open.
+    const used = rules.map((r) => r.priority || 100).filter((p) => p < KEEP_OPEN_PRIORITY - 10);
+    setFormData(newRule(used.length > 0 ? Math.max(...used) + 10 : 100));
     setFormError(null);
+    setPolicyFailures(null);
     setRuleModalOpen(true);
   };
 
   const handleOpenEdit = (rule: AclRule) => {
     setEditingRuleId(rule.id);
-    setFormData({
-      id: rule.id,
-      priority: rule.priority ?? 100,
-      source_cidr: rule.source_cidr || rule.src_cidr || '0.0.0.0/0',
-      destination_cidr: rule.destination_cidr || rule.dst_cidr || '0.0.0.0/0',
-      protocol: (rule.protocol || rule.proto || 'ALL').toUpperCase() as RuleFormState['protocol'],
-      port_start: rule.port_start ?? 0,
-      port_end: rule.port_end ?? 65535,
-      action: (rule.action || 'ACCEPT').toUpperCase() as RuleFormState['action'],
-      description: rule.description || '',
-      enabled: rule.enabled ?? true
-    });
+    setFormData(draftOf(rule));
     setFormError(null);
+    setPolicyFailures(null);
     setRuleModalOpen(true);
-  };
-
-  const handlePresetSelect = (preset: string) => {
-    switch (preset) {
-      case 'all-mesh':
-        setFormData((prev) => ({
-          ...prev,
-          source_cidr: '100.64.0.0/10',
-          destination_cidr: '100.64.0.0/10',
-          protocol: 'ALL',
-          port_start: 0,
-          port_end: 65535,
-          action: 'ACCEPT',
-          description: t('form.presetAllMesh')
-        }));
-        break;
-      case 'egress':
-        setFormData((prev) => ({
-          ...prev,
-          source_cidr: '100.64.0.0/10',
-          destination_cidr: '0.0.0.0/0',
-          protocol: 'ALL',
-          port_start: 0,
-          port_end: 65535,
-          action: 'ACCEPT',
-          description: t('form.presetEgress')
-        }));
-        break;
-      case 'https':
-        setFormData((prev) => ({
-          ...prev,
-          protocol: 'TCP',
-          port_start: 443,
-          port_end: 443,
-          action: 'ACCEPT',
-          description: t('form.presetHttps')
-        }));
-        break;
-      case 'dns':
-        setFormData((prev) => ({
-          ...prev,
-          protocol: 'UDP',
-          port_start: 53,
-          port_end: 53,
-          action: 'ACCEPT',
-          description: t('form.presetDns')
-        }));
-        break;
-      case 'ssh':
-        setFormData((prev) => ({
-          ...prev,
-          protocol: 'TCP',
-          port_start: 22,
-          port_end: 22,
-          action: 'ACCEPT',
-          description: t('form.presetSsh')
-        }));
-        break;
-      case 'wireguard':
-        setFormData((prev) => ({
-          ...prev,
-          protocol: 'UDP',
-          port_start: 51820,
-          port_end: 51820,
-          action: 'ACCEPT',
-          description: t('form.presetWireguard')
-        }));
-        break;
-    }
   };
 
   const handleSubmitRule = async (e: React.FormEvent) => {
@@ -279,43 +242,23 @@ export default function AclsRoute() {
     setFormError(null);
     setPolicyFailures(null);
 
-    const lastPort = Number(formData.port_end);
-    if (lastPort === 0 || Number(formData.port_start) > lastPort) {
-      setFormError(t('errors.portRange'));
+    if (formProblem) {
+      setFormError(t(`errors.${formProblem}`));
       return;
     }
+    const { from, to, what } = wordsOf(t, formData, nodes);
+    const draft = {
+      ...formData,
+      source_cidr: formData.source_cidr.trim(),
+      destination_cidr: formData.destination_cidr.trim(),
+      description:
+        formData.description.trim() ||
+        t(formData.action === 'ACCEPT' ? 'form.autoAllow' : 'form.autoBlock', { from, to, what })
+    };
 
     try {
-      if (editingRuleId) {
-        await updateRule.mutateAsync({
-          id: editingRuleId,
-          updates: {
-            priority: Number(formData.priority),
-            source_cidr: formData.source_cidr.trim(),
-            destination_cidr: formData.destination_cidr.trim(),
-            protocol: formData.protocol,
-            port_start: Number(formData.port_start),
-            port_end: Number(formData.port_end),
-            action: formData.action,
-            description: formData.description.trim(),
-            enabled: formData.enabled
-          }
-        });
-      } else {
-        await createRule.mutateAsync({
-          priority: Number(formData.priority),
-          source_cidr: formData.source_cidr.trim(),
-          destination_cidr: formData.destination_cidr.trim(),
-          protocol: formData.protocol,
-          port_start: Number(formData.port_start),
-          port_end: Number(formData.port_end),
-          action: formData.action,
-          description:
-            formData.description.trim() ||
-            `${formData.action} ${formData.protocol} ${formData.source_cidr} -> ${formData.destination_cidr}`,
-          enabled: formData.enabled
-        });
-      }
+      if (editingRuleId) await updateRule.mutateAsync({ id: editingRuleId, updates: draft });
+      else await createRule.mutateAsync(draft);
       setRuleModalOpen(false);
     } catch (err: any) {
       const failures = policyTestFailuresOf(err);
@@ -326,18 +269,20 @@ export default function AclsRoute() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    setDeleteError(null);
+    setDeleteFailures(null);
     try {
       await deleteRule.mutateAsync(deleteTarget.id);
-      setDeleteTarget(null);
-      setDeleteError(null);
-    } catch {
-      setDeleteTarget(null);
-      setDeleteError(t('errors.deleteRule'));
+      setRuleModalOpen(false);
+    } catch (err) {
+      const failures = policyTestFailuresOf(err);
+      if (failures) setDeleteFailures(failures);
+      else setDeleteError(t('errors.deleteRule'));
     }
+    setDeleteTarget(null);
   };
 
   const handleToggleDefaultPolicy = async () => {
-    const nextPolicy = defaultPolicy === 'deny' ? 'open' : 'deny';
     setPolicyError(null);
     try {
       await updateDefaultPolicy.mutateAsync(nextPolicy);
@@ -352,8 +297,8 @@ export default function AclsRoute() {
     setSimError(null);
     try {
       const res = await simulateAcl.mutateAsync({
-        source_ip: simSource.trim(),
-        destination_ip: simDest.trim(),
+        source_ip: simFrom.trim(),
+        destination_ip: simTo.trim(),
         protocol: simProto,
         port: Number(simPort)
       });
@@ -392,27 +337,17 @@ export default function AclsRoute() {
       {
         id: 'source',
         header: t('columns.sourceCidr'),
-        cell: (r) => <AddressCell cidr={r.source_cidr || r.src_cidr || '0.0.0.0/0'} />
+        cell: (r) => <EndCell cidr={sourceOf(r)} nodes={nodes} />
       },
       {
         id: 'destination',
         header: t('columns.destCidr'),
-        cell: (r) => <AddressCell cidr={r.destination_cidr || r.dst_cidr || '0.0.0.0/0'} />
+        cell: (r) => <EndCell cidr={destinationOf(r)} nodes={nodes} />
       },
       {
         id: 'protocol_ports',
         header: t('columns.protoPorts'),
-        cell: (r) => {
-          const proto = (r.protocol || r.proto || 'ALL').toUpperCase();
-          const pStart = r.port_start ?? 0;
-          const pEnd = r.port_end ?? 65535;
-          const portsDesc = pStart === 0 && pEnd === 65535 ? t('columns.allPorts') : `${pStart} - ${pEnd}`;
-          return (
-            <span className="font-mono text-xs">
-              <span className="font-bold">{proto}</span> • {portsDesc}
-            </span>
-          );
-        }
+        cell: (r) => <span className="text-body">{trafficWords(t, trafficOf(r))}</span>
       },
       {
         id: 'action',
@@ -451,7 +386,7 @@ export default function AclsRoute() {
               size="sm"
               variant="secondary"
               onClick={() => handleOpenEdit(r)}
-              aria-label={t('rowEdit', { id: r.id })}
+              aria-label={t('rowEdit', { name: nameOf(t, r, nodes) })}
             >
               <Edit2 className="w-3.5 h-3.5" />
             </Button>
@@ -459,7 +394,7 @@ export default function AclsRoute() {
               size="sm"
               variant="danger"
               onClick={() => setDeleteTarget(r)}
-              aria-label={t('rowDelete', { id: r.id })}
+              aria-label={t('rowDelete', { name: nameOf(t, r, nodes) })}
             >
               <Trash2 className="w-3.5 h-3.5" />
             </Button>
@@ -470,7 +405,7 @@ export default function AclsRoute() {
       }
     ];
     return all.filter((c) => canManageAcls || c.id !== 'actions');
-  }, [t, canManageAcls]);
+  }, [t, canManageAcls, nodes]);
 
   if (isLoading && !aclData) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -493,15 +428,9 @@ export default function AclsRoute() {
     { value: 'ICMP', label: 'ICMP' }
   ];
 
-  const presetOptions: SelectOption[] = [
-    { value: 'custom', label: t('form.presetCustom') },
-    { value: 'all-mesh', label: t('form.presetAllMesh') },
-    { value: 'egress', label: t('form.presetEgress') },
-    { value: 'https', label: t('form.presetHttps') },
-    { value: 'dns', label: t('form.presetDns') },
-    { value: 'ssh', label: t('form.presetSsh') },
-    { value: 'wireguard', label: t('form.presetWireguard') }
-  ];
+  // The plan depends on whether the network is open, so it waits until that is known.
+  const canProtect = canManageAcls && defaultPolicyData !== undefined && simDevices.length > 1;
+  const switchedOff = rules.length - activeRules.length;
 
   const lead = (
     <>
@@ -516,10 +445,18 @@ export default function AclsRoute() {
           />
         }
         actions={
-          <Button variant="secondary" onClick={() => setPreviewOpen(true)} data-testid="preview-simulator-button">
-            <Play className="w-4 h-4 mr-2" />
-            <span>{t('previewSimulate')}</span>
-          </Button>
+          <>
+            {canProtect && (
+              <Button variant="secondary" onClick={() => setProtectOpen(true)} data-testid="protect-device-button">
+                <ShieldCheck className="w-4 h-4 mr-2" />
+                <span>{t('protect.open')}</span>
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setPreviewOpen(true)} data-testid="preview-simulator-button">
+              <Play className="w-4 h-4 mr-2" />
+              <span>{t('previewSimulate')}</span>
+            </Button>
+          </>
         }
         primaryAction={
           canManageAcls ? (
@@ -535,13 +472,25 @@ export default function AclsRoute() {
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <Stat
           label={t('stats.activeRules')}
-          value={rules.length}
-          hint={rules.length === 0 ? t('stats.hintPermissive') : t('stats.hintZeroTrust')}
+          value={activeRules.length}
+          hint={
+            switchedOff > 0
+              ? t('stats.switchedOff', { count: switchedOff })
+              : activeRules.length === 0
+                ? t('stats.hintPermissive')
+                : t('stats.hintZeroTrust')
+          }
         />
         <Stat
           label={t('stats.defaultPolicy')}
-          value={defaultPolicy === 'deny' ? t('stats.valueDeny') : t('stats.valueOpen')}
-          hint={defaultPolicy === 'deny' ? t('stats.hintStrict') : t('stats.hintPermissiveAllow')}
+          value={policyIsOpen ? t('stats.valueOpen') : t('stats.valueDeny')}
+          hint={
+            defaultPolicy === 'deny'
+              ? t('stats.hintStrict')
+              : policyIsOpen
+                ? t('stats.hintPermissiveAllow')
+                : t('stats.hintAllowList')
+          }
         />
         <Stat label={t('stats.policyEpoch')} value={`#${epoch}`} hint={t('stats.epochHint')} />
         <Stat label={t('stats.enforcingNodes')} value={nodes.length} hint={t('stats.hintEnforcing')} />
@@ -576,7 +525,11 @@ export default function AclsRoute() {
                 {defaultPolicy === 'deny' ? t('defaultPolicyCard.denyLabel') : t('defaultPolicyCard.openLabel')}
               </Badge>
               <span className="text-xs text-muted">
-                {defaultPolicy === 'deny' ? t('defaultPolicyCard.denyExpl') : t('defaultPolicyCard.openExpl')}
+                {defaultPolicy === 'deny'
+                  ? t('defaultPolicyCard.denyExpl')
+                  : hasAllowRule
+                    ? t('defaultPolicyCard.noEffect')
+                    : t('defaultPolicyCard.openExpl')}
               </span>
             </div>
           </div>
@@ -614,7 +567,7 @@ export default function AclsRoute() {
           />
         </div>
         <div className="flex items-center space-x-3">
-          <div className="w-36">
+          <div className="w-52 max-md:w-auto max-md:flex-1">
             <Select
               value={actionFilter}
               onValueChange={(val) => setActionFilter(val as any)}
@@ -623,7 +576,7 @@ export default function AclsRoute() {
               aria-label={t('ariaFilterAction')}
             />
           </div>
-          <div className="w-36">
+          <div className="w-52 max-md:w-auto max-md:flex-1">
             <Select
               value={protoFilter}
               onValueChange={setProtoFilter}
@@ -640,6 +593,7 @@ export default function AclsRoute() {
           {deleteError}
         </p>
       )}
+      {deleteFailures && <PolicyTestFailures failures={deleteFailures} title={t('policyTests.refusedTitle')} />}
     </>
   );
 
@@ -713,21 +667,16 @@ export default function AclsRoute() {
           {filteredRules.map((r) => {
             const accept = (r.action || 'ACCEPT').toUpperCase() === 'ACCEPT';
             const off = r.enabled === false;
-            const proto = (r.protocol || r.proto || 'ALL').toUpperCase();
-            const pStart = r.port_start ?? 0;
-            const pEnd = r.port_end ?? 65535;
-            const ports = pStart === 0 && pEnd === 65535 ? t('columns.allPorts') : `${pStart} - ${pEnd}`;
-            const source = r.source_cidr || r.src_cidr || '0.0.0.0/0';
-            const destination = r.destination_cidr || r.dst_cidr || '0.0.0.0/0';
+            const { from, to, what } = wordsOf(t, r, nodes);
             return (
               <StationRow
                 key={r.id}
                 kind={off ? 'unmeasured' : accept ? 'service' : 'blocked'}
-                title={r.description || `${source} → ${destination}`}
+                title={`${from} → ${to}`}
                 meta={[
-                  `#${r.priority ?? 100}`,
                   accept ? t('form.actionAccept') : t('form.actionDrop'),
-                  `${proto} ${ports}`,
+                  what,
+                  `#${r.priority ?? 100}`,
                   ...(off ? [t('off')] : [])
                 ].join(' · ')}
                 selected={ruleModalOpen && editingRuleId === r.id}
@@ -752,190 +701,124 @@ export default function AclsRoute() {
         placeholder={t('pickRule')}
         footer={
           <div className="flex items-center justify-end space-x-3">
+            {/* A row on a phone or a tablet has no buttons of its own: the open rule carries them. */}
+            {editingRuleId && canManageAcls && size !== 'desktop' && (
+              <Button
+                variant="danger"
+                className="mr-auto"
+                onClick={() => setDeleteTarget(rules.find((r) => r.id === editingRuleId) ?? null)}
+              >
+                {t('form.deleteAction')}
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => setRuleModalOpen(false)}>
-              {t('form.cancelAction')}
+              {canManageAcls ? t('form.cancelAction') : t('preview.close')}
             </Button>
-            <Button
-              variant="primary"
-              onClick={handleSubmitRule}
-              loading={createRule.isPending || updateRule.isPending}
-              data-testid="save-rule-button"
-            >
-              {editingRuleId ? t('form.saveAction') : t('form.createAction')}
-            </Button>
+            {canManageAcls && (
+              <Button
+                variant={formLosing > 0 ? 'danger' : 'primary'}
+                onClick={handleSubmitRule}
+                loading={createRule.isPending || updateRule.isPending}
+                data-testid="save-rule-button"
+              >
+                {formLosing > 0
+                  ? t('form.cutAction', { count: formLosing })
+                  : editingRuleId
+                    ? t('form.saveAction')
+                    : t('form.createAction')}
+              </Button>
+            )}
           </div>
         }
       >
-        <form onSubmit={handleSubmitRule} className="space-y-4 py-2">
+        <RuleForm
+          key={editingRuleId ?? 'new'}
+          draft={formData}
+          onChange={(draft) => {
+            setFormData(draft);
+            setFormError(null);
+          }}
+          onSubmit={handleSubmitRule}
+          nodes={nodes}
+          readOnly={!canManageAcls}
+        >
+          {canManageAcls && <ImpactPanel state={formImpact} />}
+          {closesNetwork && canProtect && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-caption text-ink-muted">{t('impact.useProtectWhy')}</p>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setRuleModalOpen(false);
+                  setProtectOpen(true);
+                }}
+              >
+                {t('impact.useProtect')}
+              </Button>
+            </div>
+          )}
           {formError && (
             <div role="alert" className="p-3 rounded-plate bg-danger/10 border border-danger/30 text-xs text-danger">
               {formError}
             </div>
           )}
           {policyFailures && <PolicyTestFailures failures={policyFailures} title={t('policyTests.refusedTitle')} />}
-
-          {!editingRuleId && (
-            <FormField label={t('form.presetLabel')}>
-              <Select
-                value="custom"
-                onValueChange={handlePresetSelect}
-                options={presetOptions}
-                aria-label={t('form.presetLabel')}
-              />
-            </FormField>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label={t('form.priorityLabel')} hint={t('form.priorityHint')} required>
-              <Input
-                type="number"
-                min={1}
-                max={65535}
-                value={formData.priority}
-                onChange={(e) =>
-                  setFormData((p) => ({
-                    ...p,
-                    priority: Number(e.target.value)
-                  }))
-                }
-                required
-              />
-            </FormField>
-
-            <FormField label={t('form.actionLabel')} required>
-              <Select
-                value={formData.action}
-                onValueChange={(val) => setFormData((p) => ({ ...p, action: val as any }))}
-                options={[
-                  { value: 'ACCEPT', label: t('form.actionAccept') },
-                  { value: 'DROP', label: t('form.actionDrop') }
-                ]}
-              />
-            </FormField>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label={t('form.sourceLabel')} hint={t('form.sourceHint')} required>
-              <Input
-                value={formData.source_cidr}
-                onChange={(e) => setFormData((p) => ({ ...p, source_cidr: e.target.value }))}
-                placeholder="100.64.0.0/10"
-                required
-              />
-            </FormField>
-
-            <FormField label={t('form.destLabel')} hint={t('form.destHint')} required>
-              <Input
-                value={formData.destination_cidr}
-                onChange={(e) =>
-                  setFormData((p) => ({
-                    ...p,
-                    destination_cidr: e.target.value
-                  }))
-                }
-                placeholder="100.64.0.0/10"
-                required
-              />
-            </FormField>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <FormField label={t('form.protoLabel')} required>
-              <Select
-                value={formData.protocol}
-                onValueChange={(val) => setFormData((p) => ({ ...p, protocol: val as any }))}
-                options={[
-                  { value: 'ALL', label: 'ALL' },
-                  { value: 'TCP', label: 'TCP' },
-                  { value: 'UDP', label: 'UDP' },
-                  { value: 'ICMP', label: 'ICMP' }
-                ]}
-              />
-            </FormField>
-
-            <FormField label={t('form.portStartLabel')} required>
-              <Input
-                type="number"
-                min={0}
-                max={65535}
-                value={formData.port_start}
-                onChange={(e) =>
-                  setFormData((p) => ({
-                    ...p,
-                    port_start: Number(e.target.value)
-                  }))
-                }
-                required
-              />
-            </FormField>
-
-            <FormField label={t('form.portEndLabel')} required>
-              <Input
-                type="number"
-                min={0}
-                max={65535}
-                value={formData.port_end}
-                onChange={(e) =>
-                  setFormData((p) => ({
-                    ...p,
-                    port_end: Number(e.target.value)
-                  }))
-                }
-                required
-              />
-            </FormField>
-          </div>
-
-          <FormField label={t('form.descLabel')}>
-            <Input
-              value={formData.description}
-              onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
-              placeholder={t('form.descPlaceholder')}
-            />
-          </FormField>
-
-          <FormField label={t('form.enabledLabel')}>
-            <Switch
-              checked={formData.enabled}
-              onCheckedChange={(checked) => setFormData((p) => ({ ...p, enabled: checked }))}
-              description={formData.enabled ? t('form.enabledOn') : t('form.enabledOff')}
-            />
-          </FormField>
-        </form>
+        </RuleForm>
       </ResponsiveDetail>
 
       {/* Policy tests (ADR 0028): the promises every rule save above must keep. Out of the way while a rule is open on a phone. */}
       {!(size === 'phone' && ruleModalOpen) && <PolicyTestsCard canManage={canManageAcls} />}
 
+      {protectOpen && (
+        <ProtectDialog
+          onClose={() => setProtectOpen(false)}
+          nodes={nodes}
+          rules={rules}
+          defaultPolicy={defaultPolicy}
+        />
+      )}
+
       {/* Delete Rule Confirmation Dialog */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={t('delete.title', {
-          priority: deleteTarget?.priority || 100
-        })}
-        description={t('delete.description', {
-          id: deleteTarget?.id || '',
-          source: deleteTarget?.source_cidr || deleteTarget?.src_cidr || '',
-          destination: deleteTarget?.destination_cidr || deleteTarget?.dst_cidr || ''
-        })}
+        title={t('delete.title')}
+        description={
+          deleteTarget
+            ? t('delete.description', {
+                action: t(
+                  String(deleteTarget.action).toUpperCase() === 'DROP' ? 'form.actionDrop' : 'form.actionAccept'
+                ),
+                source: wordsOf(t, deleteTarget, nodes).from,
+                destination: wordsOf(t, deleteTarget, nodes).to,
+                what: wordsOf(t, deleteTarget, nodes).what
+              })
+            : ''
+        }
         confirmLabel={t('delete.confirmAction')}
         tone="danger"
         busy={deleteRule.isPending}
         onConfirm={handleConfirmDelete}
-      />
+      >
+        <ImpactPanel state={deleteImpact} />
+      </ConfirmDialog>
 
       {/* Default Policy Toggle Confirmation Dialog */}
       <ConfirmDialog
         open={policyConfirmOpen}
         onOpenChange={setPolicyConfirmOpen}
         title={t('defaultPolicyCard.confirmTitle')}
-        description={t('defaultPolicyCard.confirmDesc')}
+        description={t(
+          defaultPolicy === 'deny' ? 'defaultPolicyCard.confirmDescAllow' : 'defaultPolicyCard.confirmDescDeny'
+        )}
         confirmLabel={t(defaultPolicy === 'deny' ? 'defaultPolicyCard.confirmAllow' : 'defaultPolicyCard.confirmDeny')}
         tone={defaultPolicy === 'deny' ? 'primary' : 'danger'}
         busy={updateDefaultPolicy.isPending}
         onConfirm={handleToggleDefaultPolicy}
-      />
+      >
+        <ImpactPanel state={policyImpact} />
+      </ConfirmDialog>
 
       {/* Preview & Simulator Modal */}
       <Dialog
@@ -1055,12 +938,14 @@ export default function AclsRoute() {
           ) : (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField label={t('preview.simSourceIp')} required>
-                  <Input value={simSource} onChange={(e) => setSimSource(e.target.value)} placeholder="100.64.10.1" />
-                </FormField>
-                <FormField label={t('preview.simDestIp')} required>
-                  <Input value={simDest} onChange={(e) => setSimDest(e.target.value)} placeholder="100.64.10.2" />
-                </FormField>
+                <EndField
+                  label={t('preview.simSourceIp')}
+                  value={simFrom}
+                  onChange={setSimSource}
+                  nodes={nodes}
+                  single
+                />
+                <EndField label={t('preview.simDestIp')} value={simTo} onChange={setSimDest} nodes={nodes} single />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

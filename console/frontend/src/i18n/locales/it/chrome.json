@@ -45,7 +45,9 @@
     "erasureArmed": "Cancellazione dei dati armata",
     "erasureArmedInstant": "Armata, immediata",
     "triggered": "Attivata",
-    "eraseNow": "Cancella ora"
+    "eraseNow": "Cancella ora",
+    "waiting_one": "{{count}} dispositivo da approvare",
+    "waiting_other": "{{count}} dispositivi da approvare"
   },
   "header": {
     "throughput": "Traffico totale della rete",

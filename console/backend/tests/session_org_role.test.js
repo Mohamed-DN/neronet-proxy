@@ -68,6 +68,8 @@ describe('Organisation role in the sign-in response', () => {
       assert.strictEqual(res.body.user.org_role, expected);
       const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${res.body.token}`);
       assert.strictEqual(me.body.user.org_role, expected);
+      // The settings page reads its organisation from here and showed nothing without it.
+      assert.strictEqual(me.body.user.organization_id, ORG);
     });
   }
 

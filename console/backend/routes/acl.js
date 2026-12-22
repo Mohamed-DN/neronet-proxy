@@ -3,6 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const AclEngine = require('../services/AclEngine');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
+const AclImpact = require('../services/AclImpact');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
@@ -103,6 +104,24 @@ function invalidCidr(rule) {
   return null;
 }
 
+/** Why a rule in a request cannot be stored, as the body of a 400, or null when it can. */
+function invalidRule(rule) {
+  const cidr = invalidCidr({
+    source_cidr: rule.source_cidr || '0.0.0.0/0',
+    destination_cidr: rule.destination_cidr || '0.0.0.0/0'
+  });
+  if (cidr) return { error: cidr };
+  const ports = AclEngine.invalidPortRange(rule);
+  if (ports) return { error: ports, code: 'invalid_port_range' };
+  if (!['TCP', 'UDP', 'ICMP', 'ALL'].includes(String(rule.protocol || 'ALL').toUpperCase())) {
+    return { error: 'protocol must be TCP, UDP, ICMP or ALL' };
+  }
+  if (!['ACCEPT', 'DROP'].includes(String(rule.action || 'ACCEPT').toUpperCase())) {
+    return { error: 'action must be ACCEPT or DROP' };
+  }
+  return null;
+}
+
 // The rule as the audit row keeps it: enough to rebuild the change, nothing else.
 function ruleState(rule) {
   if (!rule) return null;
@@ -149,14 +168,18 @@ function canManage(req, rule) {
 // 1. List ACL rules & mesh status
 router.get('/rules', requirePolicyReader, async (req, res, next) => {
   try {
-    const rules = await rulesVisibleTo(req);
+    // Disabled rules are listed too: a rule switched off used to vanish from the console,
+    // with no way left to switch it back on or to delete it.
+    const rules = await AclEngine.listRulesForEditing(isSuperAdmin(req) ? undefined : orgOf(req));
+    const active = rules.filter((r) => r.enabled);
     const epoch = await AclEngine.getEpoch('acl');
 
     return res.status(200).json({
       rules,
       epoch,
-      policy_is_open: await policyIsOpen(req, rules),
-      count: rules.length
+      policy_is_open: await policyIsOpen(req, active),
+      count: rules.length,
+      active_count: active.length
     });
   } catch (err) {
     if (refusedByPolicyTests(res, err)) return;
@@ -186,8 +209,7 @@ router.post('/rules', requireAclAdmin, async (req, res, next) => {
       return AclEngine.createRule(body, { organizationId, returnAuditContext: true });
     });
     const id = creation.id;
-    const rules = await AclEngine.listRules();
-    const created = rules.find((r) => r.id === id) || { id };
+    const created = (await AclEngine.listRuleById(id)) || { id };
 
     await logAuditEvent({
       eventType: 'ACL_RULE_CREATED',
@@ -208,6 +230,116 @@ router.post('/rules', requireAclAdmin, async (req, res, next) => {
     });
   } catch (err) {
     if (refusedByPolicyTests(res, err)) return;
+    next(err);
+  }
+});
+
+// 2b. Create several rules as one change: checked together, written together or not at all.
+const MAX_BATCH = 50;
+
+router.post('/rules/batch', requireAclAdmin, async (req, res, next) => {
+  try {
+    const list = req.body && req.body.rules;
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) {
+      return res.status(400).json({ error: `rules must be a list of 1 to ${MAX_BATCH} rules` });
+    }
+    const organizationId = isSuperAdmin(req) ? null : orgOf(req);
+    const rules = [];
+    for (const item of list) {
+      const rule = { ...(item || {}), id: `acl-${crypto.randomBytes(6).toString('hex')}` };
+      const bad = invalidRule(rule);
+      if (bad) return res.status(400).json(bad);
+      rules.push(AclPolicyGuard.normalizeRule(rule, organizationId));
+    }
+
+    await AclPolicyGuard.withPolicyLock(async () => {
+      await AclPolicyGuard.assertChangeAllowed({ kind: 'create-many', rules });
+      const client = await getPgPool().connect();
+      try {
+        await client.query('BEGIN');
+        for (const rule of rules) await AclEngine.createRule(rule, { organizationId, client, bump: false });
+        await AclEngine.bumpEpoch('acl', client);
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    });
+
+    const created = [];
+    for (const rule of rules) {
+      const stored = (await AclEngine.listRuleById(rule.id)) || rule;
+      created.push(stored);
+      await logAuditEvent({
+        eventType: 'ACL_RULE_CREATED',
+        organizationId: stored.organization_id,
+        severity: 'warn',
+        actorUserId: req.user.id,
+        actorUsername: req.user.username,
+        targetId: rule.id,
+        targetType: 'acl_rule',
+        message: `ACL rule ${rule.id} created: ${stored.source_cidr} -> ${stored.destination_cidr} ${stored.action}`,
+        ipAddress: req.ip,
+        metadata: { before: null, after: ruleState(stored) }
+      });
+    }
+    return res.status(201).json({ rules: created, epoch: await AclEngine.getEpoch('acl') });
+  } catch (err) {
+    if (refusedByPolicyTests(res, err)) return;
+    next(err);
+  }
+});
+
+// 2c. What a change would cut off or open, by device. Writes nothing.
+router.post('/impact', requireAclAdmin, async (req, res, next) => {
+  try {
+    const { create, update, remove, default_policy } = req.body || {};
+    const given = [create, update, remove, default_policy].filter((v) => v !== undefined);
+    if (given.length !== 1) {
+      return res.status(400).json({ error: 'give exactly one of create, update, remove or default_policy' });
+    }
+    const org = orgOf(req);
+    const defaultPolicy = await AclPolicyGuard.defaultPolicyOf(org);
+    const before = { rules: await AclEngine.listRules(org), defaultPolicy };
+    let change = null;
+    let after;
+
+    if (default_policy !== undefined) {
+      if (!['open', 'deny'].includes(default_policy)) {
+        return res.status(400).json({ error: 'default_policy must be either "open" or "deny"' });
+      }
+      after = { rules: before.rules, defaultPolicy: default_policy };
+      change = { kind: 'default-policy', organizationId: org, defaultPolicy: default_policy };
+    } else if (create !== undefined) {
+      if (!Array.isArray(create) || create.length === 0 || create.length > MAX_BATCH) {
+        return res.status(400).json({ error: `create must be a list of 1 to ${MAX_BATCH} rules` });
+      }
+      const rules = [];
+      for (const [i, item] of create.entries()) {
+        const bad = invalidRule(item || {});
+        if (bad) return res.status(400).json(bad);
+        rules.push(AclPolicyGuard.normalizeRule({ ...item, id: `candidate-${String(i).padStart(3, '0')}` }, org));
+      }
+      change = { kind: 'create-many', rules };
+    } else {
+      const id = update !== undefined ? update && update.id : remove;
+      const existing = typeof id === 'string' ? await AclEngine.listRuleById(id) : null;
+      if (!existing || !canManage(req, existing)) return res.status(404).json({ error: `no ACL rule ${id}` });
+      if (update !== undefined) {
+        const bad = invalidRule({ ...existing, ...update });
+        if (bad) return res.status(400).json(bad);
+        change = { kind: 'update', rule: AclPolicyGuard.mergeUpdate(existing, update) };
+      } else {
+        change = { kind: 'delete', id: existing.id, organizationId: existing.organization_id };
+      }
+    }
+    after = after || { rules: await AclPolicyGuard.candidateRules(org, change), defaultPolicy };
+
+    const impact = await AclImpact.compare({ organizationId: org, accessTier: accessTierOf(req), before, after });
+    return res.status(200).json(impact);
+  } catch (err) {
     next(err);
   }
 });

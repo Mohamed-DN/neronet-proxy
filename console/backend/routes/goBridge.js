@@ -29,6 +29,7 @@ const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const AclEngine = require('../services/AclEngine');
+const { firstFreeName } = require('../utils/deviceName');
 const RouteEngine = require('../services/RouteEngine');
 const RevocationEngine = require('../services/RevocationEngine');
 const NetmapService = require('../services/NetmapService');
@@ -197,6 +198,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       let organizationId = null;
       // The pre-auth key this registration consumed, if any.
       let consumedKey = null;
+      let givenName = null;
       // Re-read only after the lifecycle barrier. A shred must see this entire
       // enrollment, or finish before any authorization or credential is consumed.
       const { rows: existing } = await client.query(
@@ -252,13 +254,18 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
           client,
           publicKeyHex
         );
-        if (!preauthResult.ok) {
+        // The key stays in the node's environment after the first enrolment, so a restart
+        // presents it again. A spent key authorises nothing, and an enrolled node that has
+        // proved its own key needs nothing: it comes back as if it had sent none.
+        const comesBack = existing.length > 0 && preauthResult.spent === true;
+        if (!preauthResult.ok && !comesBack) {
           throw EnrollmentService.denied(preauthResult.status || 401, preauthResult.error);
         }
 
-        consumedKey = preauthResult.key;
-        ownerId = preauthResult.key.owner_id;
-        organizationId = preauthResult.key.organization_id || null;
+        consumedKey = comesBack ? null : preauthResult.key;
+        ownerId = comesBack ? existing[0].user_id || (await resolveOwnerId(client)) : preauthResult.key.owner_id;
+        organizationId = comesBack ? null : preauthResult.key.organization_id || null;
+        givenName = comesBack ? null : preauthResult.key.device_name || null;
 
         // Invariance: if node already exists, owner must match
         if (existing.length > 0 && existing[0].user_id && existing[0].user_id !== ownerId) {
@@ -311,8 +318,6 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         );
       }
 
-      const name = `Go-Node-${publicKeyHex.slice(0, 8)}`;
-
       // Re-registration must return the addresses the node already holds rather than
       // allocating new ones, otherwise every restart burns an address and orphans the
       // previous lease.
@@ -362,6 +367,12 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       }
       organizationId = organizationId || 'org-default';
       await EnrollmentService.authorizeOwner(client, ownerId, organizationId);
+
+      // The name the administrator gave the key, kept apart from the names already in use.
+      // Like the role it is set at first enrolment only: the console renames after that.
+      const name = givenName
+        ? await firstFreeName(client, { organizationId, name: givenName, exceptId: nodeId })
+        : `Go-Node-${publicKeyHex.slice(0, 8)}`;
 
       // Who admits the device (ADR 0045). A held one is enrolled like any other and stays out of every netmap
       // until an administrator approves it.

@@ -14,6 +14,7 @@ const { createPreAuthKey, listPreAuthKeys, revokePreAuthKey } = require('../serv
 const { getControlPlaneFingerprint } = require('../services/ControlPlaneKeyService');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
+const { DEVICE_NAME_MAX, parseDeviceName } = require('../utils/deviceName');
 
 const router = express.Router();
 
@@ -27,7 +28,14 @@ router.use(requireOrgRole('owner', 'admin', 'network_admin'));
 // 1. Create Pre-Auth Key
 router.post('/', async (req, res) => {
   try {
-    const { allowed_role, is_reusable, max_uses, expires_in_hours, pre_approved } = req.body || {};
+    const { allowed_role, is_reusable, max_uses, expires_in_hours, device_name, pre_approved } = req.body || {};
+    const named = device_name !== undefined && device_name !== null;
+    const deviceName = named ? parseDeviceName(device_name) : null;
+    if (named && !deviceName) {
+      return res
+        .status(400)
+        .json({ error: `device_name must be 1 to ${DEVICE_NAME_MAX} printable characters`, code: 'invalid_name' });
+    }
     if (pre_approved !== undefined && typeof pre_approved !== 'boolean') {
       return res.status(400).json({ error: 'pre_approved must be true or false' });
     }
@@ -39,6 +47,7 @@ router.post('/', async (req, res) => {
       isReusable: Boolean(is_reusable),
       maxUses: max_uses ? Number(max_uses) : null,
       expiresInHours: expires_in_hours ? Number(expires_in_hours) : 24,
+      deviceName,
       preApproved: pre_approved === true
     });
 

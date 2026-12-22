@@ -33,6 +33,7 @@ async function createPreAuthKey({
   expiresInHours = 24,
   boundPublicKey = null,
   preApproved = false,
+  deviceName = null,
   client = null
 }) {
   if (!ownerId) {
@@ -53,8 +54,8 @@ async function createPreAuthKey({
   const bound = boundPublicKey ? String(boundPublicKey).toLowerCase() : null;
   const inserted = await (client || getPgPool()).query(
     `INSERT INTO preauth_keys
-       (id, key_hash, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, bound_public_key, pre_approved)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, NOW(), $10, $11) RETURNING organization_id`,
+       (id, key_hash, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, bound_public_key, device_name, pre_approved)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, NOW(), $10, $11, $12) RETURNING organization_id`,
     [
       keyId,
       keyHash,
@@ -66,6 +67,7 @@ async function createPreAuthKey({
       effectiveMaxUses,
       expiresAt,
       bound,
+      deviceName,
       preApproved === true
     ]
   );
@@ -80,6 +82,7 @@ async function createPreAuthKey({
     is_reusable: Boolean(isReusable),
     max_uses: effectiveMaxUses,
     pre_approved: preApproved === true,
+    device_name: deviceName,
     expires_at: expiresAt ? expiresAt.toISOString() : null
   };
 }
@@ -120,17 +123,17 @@ async function validateAndConsumePreAuthKey(
 
     if (key.expires_at && new Date(key.expires_at) < new Date()) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has expired' };
+      return { ok: false, status: 401, error: 'pre-auth key has expired', spent: true };
     }
 
     if (!key.is_reusable && key.used_count >= (key.max_uses || 1)) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'single-use pre-auth key has already been consumed' };
+      return { ok: false, status: 401, error: 'single-use pre-auth key has already been consumed', spent: true };
     }
 
     if (key.is_reusable && key.max_uses != null && key.used_count >= key.max_uses) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has reached its maximum number of uses' };
+      return { ok: false, status: 401, error: 'pre-auth key has reached its maximum number of uses', spent: true };
     }
 
     if (key.allowed_role && requestedRole && key.allowed_role !== requestedRole) {
@@ -178,7 +181,7 @@ async function validateAndConsumePreAuthKey(
 async function listPreAuthKeys(userId, isSuperAdmin = false, orgId = null) {
   const pool = getPgPool();
   let queryText = `
-    SELECT id, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, pre_approved, expires_at, revoked_at, created_at
+    SELECT id, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, device_name, pre_approved, expires_at, revoked_at, created_at
     FROM preauth_keys
   `;
   const params = [];

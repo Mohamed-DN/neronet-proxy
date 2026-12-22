@@ -6,13 +6,11 @@
   "tabsLabel": "User Management Views",
   "statTotalUsersHint": "Users registered on the network",
   "statPrivilegedHint": "Those who can change the network",
-  "statOrgsHint": "Multi-tenant governance units",
-  "statSecurityHint": "Authenticator apps and recovery codes",
+  "statOrgsHint": "Groups of users and devices kept apart from each other",
   "title": "Users and permissions",
   "statTotalUsers": "Users",
   "statPrivileged": "Administrators",
   "statOrgs": "Organizations",
-  "statSecurity": "Accounts with a second login code",
   "tabDirectory": "Users and roles",
   "tabOrganizations": "Organizations",
   "tabSso": "Single sign-on",
@@ -134,5 +132,10 @@
   "error": {
     "body": "Could not load users."
   },
-  "creating": "Creating..."
+  "creating": "Creating...",
+  "accountStatus": {
+    "active": "Active",
+    "suspended": "Suspended",
+    "revoked": "Revoked"
+  }
 }

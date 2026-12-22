@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 
 import { apiRequest } from '../apiClient';
 import type {
+  AclChange,
   AclDefaultPolicyResponse,
+  AclImpact,
   AclPolicyTest,
   AclPolicyTestFailure,
   AclRule,
@@ -68,6 +70,35 @@ export function useCreateAclRule() {
       queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
       queryClient.invalidateQueries({ queryKey: queryKeys.acl });
     }
+  });
+}
+
+/** Create several rules as one change: the server writes all of them or none. */
+export function useCreateAclRules() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (rules: Partial<AclRule>[]) =>
+      apiRequest<{ rules: AclRule[]; epoch: number }>('/acl/rules/batch', { method: 'POST', body: { rules } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.acl });
+      queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
+    }
+  });
+}
+
+/**
+ * What a change would cut off or open, by device (POST /acl/impact). Null asks nothing.
+ * The answer describes the rules as they are now, so it is never served from an old cache.
+ */
+export function useAclImpact(change: AclChange | null): UseQueryResult<AclImpact, Error> {
+  return useQuery({
+    queryKey: [...queryKeys.acl, 'impact', change] as const,
+    queryFn: ({ signal }) => apiRequest<AclImpact>('/acl/impact', { method: 'POST', body: change, signal }),
+    enabled: change !== null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false
   });
 }
 
