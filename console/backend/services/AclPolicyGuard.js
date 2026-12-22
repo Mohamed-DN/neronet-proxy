@@ -56,7 +56,8 @@ function normalizeRule(rule, organizationId) {
     action: String(rule.action || 'ACCEPT').toUpperCase(),
     description: rule.description || '',
     enabled: rule.enabled === undefined ? true : Boolean(rule.enabled),
-    organization_id: organizationId
+    organization_id: organizationId,
+    created_at: rule.created_at
   };
 }
 
@@ -74,14 +75,20 @@ function mergeUpdate(existing, updates) {
       port_end: pick('port_end'),
       action: pick('action'),
       description: pick('description'),
-      enabled: pick('enabled')
+      enabled: pick('enabled'),
+      created_at: existing.created_at
     },
     existing.organization_id
   );
 }
 
-const byEvaluationOrder = (a, b) =>
-  Number(a.priority) - Number(b.priority) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
+/** As AclEngine reads them. A rule that is not stored yet will be the newest. */
+const ageOf = (rule) => (rule.created_at ? new Date(rule.created_at).getTime() : Infinity);
+const byEvaluationOrder = (a, b) => {
+  if (Number(a.priority) !== Number(b.priority)) return Number(a.priority) - Number(b.priority);
+  if (ageOf(a) !== ageOf(b)) return ageOf(a) < ageOf(b) ? -1 : 1;
+  return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+};
 
 /**
  * The enabled rules that would apply to organisationId's nodes after `change`.

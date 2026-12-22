@@ -17,12 +17,28 @@ function parseDeviceName(value) {
 /** What makes two names the same: the mesh name both would get, else the text itself. */
 const keyOf = (name) => slugLabel(name) || String(name).toLowerCase();
 
+/**
+ * Hold the names of one organisation until the caller's transaction ends, so that two changes
+ * at once cannot both find a name free. Take it before locking a node's row.
+ */
+async function lockNames(client, organizationId) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('device-names'), hashtext($1))", [
+    organizationId || 'org-default'
+  ]);
+}
+
 async function otherNames(client, organizationId, exceptId) {
   const res = await client.query(
-    `SELECT name FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND id <> $2 AND name IS NOT NULL`,
+    `SELECT name, dns_name FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND id <> $2`,
     [organizationId || 'org-default', exceptId]
   );
-  return new Set(res.rows.map((r) => keyOf(r.name)));
+  // A device of the WireGuard app keeps the mesh name it was created with when it is renamed.
+  return new Set(
+    res.rows.flatMap((r) => [
+      ...(r.name ? [keyOf(r.name)] : []),
+      ...(r.dns_name ? [String(r.dns_name).split('.')[0].toLowerCase()] : [])
+    ])
+  );
 }
 
 async function isNameTaken(client, { organizationId, name, exceptId }) {
@@ -31,6 +47,7 @@ async function isNameTaken(client, { organizationId, name, exceptId }) {
 
 /** `name`, or "name 2", "name 3"... when another device of the organisation already has it. */
 async function firstFreeName(client, { organizationId, name, exceptId }) {
+  await lockNames(client, organizationId);
   const taken = await otherNames(client, organizationId, exceptId);
   for (let n = 1; n <= taken.size + 1; n++) {
     const suffix = n === 1 ? '' : ` ${n}`;
@@ -40,4 +57,4 @@ async function firstFreeName(client, { organizationId, name, exceptId }) {
   return name;
 }
 
-module.exports = { DEVICE_NAME_MAX, parseDeviceName, isNameTaken, firstFreeName };
+module.exports = { DEVICE_NAME_MAX, parseDeviceName, lockNames, isNameTaken, firstFreeName };

@@ -234,7 +234,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
           publicKeyHex
         );
         // The key stays in the node's environment after the first enrolment, so a restart
-        // presents it again. A spent key authorises nothing, and an enrolled node that has
+        // presents it again. A spent or revoked key authorises nothing, and an enrolled node that has
         // proved its own key needs nothing: it comes back as if it had sent none.
         const comesBack = existing.length > 0 && preauthResult.spent === true;
         if (!preauthResult.ok && !comesBack) {
@@ -348,9 +348,11 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
 
       // The name the administrator gave the key, kept apart from the names already in use.
       // Like the role it is set at first enrolment only: the console renames after that.
-      const name = givenName
-        ? await firstFreeName(client, { organizationId, name: givenName, exceptId: nodeId })
-        : `Go-Node-${publicKeyHex.slice(0, 8)}`;
+      // A node that is already enrolled keeps its name, and its row is locked here.
+      const name =
+        givenName && existing.length === 0
+          ? await firstFreeName(client, { organizationId, name: givenName, exceptId: nodeId })
+          : `Go-Node-${publicKeyHex.slice(0, 8)}`;
 
       // organization_id, like role and country, is set at first enrolment only.
       await client.query(

@@ -20,7 +20,7 @@ const ClientTransport = require('../services/ClientTransport');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
-const { DEVICE_NAME_MAX, parseDeviceName, isNameTaken } = require('../utils/deviceName');
+const { DEVICE_NAME_MAX, parseDeviceName, lockNames, isNameTaken } = require('../utils/deviceName');
 const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 
@@ -505,6 +505,29 @@ router.get('/:id/probe/:requestId', async (req, res, next) => {
   }
 });
 
+/**
+ * Two devices with one name cannot be told apart in a rule, and a mesh node's name in the
+ * network (its DNS label) is made from it. Checked and written under one lock; false, and
+ * nothing written, when another device has the name.
+ */
+async function updateUnlessNamed(pool, node, name, statement, params) {
+  const organizationId = node.organization_id;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await lockNames(client, organizationId);
+    const taken = await isNameTaken(client, { organizationId, name, exceptId: node.id });
+    if (!taken) await client.query(statement, params);
+    await client.query(taken ? 'ROLLBACK' : 'COMMIT');
+    return !taken;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // 4. Update Node
 router.put('/:id', async (req, res, next) => {
   try {
@@ -538,12 +561,6 @@ router.put('/:id', async (req, res, next) => {
         return res
           .status(400)
           .json({ error: `name must be 1 to ${DEVICE_NAME_MAX} printable characters`, code: 'invalid_name' });
-      }
-      // Two devices with one name cannot be told apart in a rule, and a mesh node's name in
-      // the network (its DNS label) is made from it.
-      const organizationId = existing.organization_id;
-      if (name !== existing.name && (await isNameTaken(pool, { organizationId, name, exceptId: existing.id }))) {
-        return res.status(409).json({ error: 'another device already has this name', code: 'name_in_use' });
       }
     }
     const renamed = name !== null && name !== existing.name;
@@ -596,7 +613,12 @@ router.put('/:id', async (req, res, next) => {
     if (updates.length > 0) {
       updates.push('updated_at = NOW()');
       params.push(req.params.id);
-      await pool.query(`UPDATE nodes SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
+      const statement = `UPDATE nodes SET ${updates.join(', ')} WHERE id = $${pIdx}`;
+      if (!renamed) {
+        await pool.query(statement, params);
+      } else if (!(await updateUnlessNamed(pool, existing, name, statement, params))) {
+        return res.status(409).json({ error: 'another device already has this name', code: 'name_in_use' });
+      }
     }
     // Lifting a quarantine by any route lets the node register again.
     if (req.body.status === 'active') {

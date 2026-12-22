@@ -18,8 +18,20 @@ const LAST_PORT = 65535;
 const MAX_DEVICES = 200;
 const MAX_PAIRS = 300;
 
+/** Rules with everything about them worked out once, for the addresses given. */
+function prepare(rules, addresses) {
+  const matching = (cidr) => new Set(addresses.filter((address) => AclEngine.cidrContains(cidr, address)));
+  return rules.map((rule) => ({
+    protocol: String(rule.protocol || 'ALL').toUpperCase(),
+    ...AclEngine.portRangeOf(rule),
+    accepts: String(rule.action).toUpperCase() === 'ACCEPT',
+    sources: matching(rule.source_cidr),
+    destinations: matching(rule.destination_cidr)
+  }));
+}
+
 /**
- * How `rules` (in evaluation order) judge what `src` sends to `dst` for one protocol: the
+ * How prepared `rules` (in evaluation order) judge what `src` sends to `dst` for one protocol: the
  * port ranges a rule accepts, or the default does, and those a DROP rule blocks by name.
  * ICMP has no ports; the filter judges it as port 0, so it is the single range 0 to 0.
  */
@@ -29,11 +41,9 @@ function judge(rules, openByDefault, src, dst, protocol) {
   const dropped = [];
   for (const rule of rules) {
     if (undecided.length === 0) break;
-    const ruleProtocol = String(rule.protocol || 'ALL').toUpperCase();
-    if (ruleProtocol !== 'ALL' && ruleProtocol !== protocol) continue;
-    if (!AclEngine.cidrContains(rule.source_cidr, src) || !AclEngine.cidrContains(rule.destination_cidr, dst)) continue;
-    const { start, end } = AclEngine.portRangeOf(rule);
-    const accepts = String(rule.action).toUpperCase() === 'ACCEPT';
+    if (rule.protocol !== 'ALL' && rule.protocol !== protocol) continue;
+    if (!rule.sources.has(src) || !rule.destinations.has(dst)) continue;
+    const { start, end, accepts } = rule;
     const left = [];
     for (const range of undecided) {
       const from = Math.max(range.start, start);
@@ -63,12 +73,16 @@ const CLIENT_PORTS = { start: 49152, end: 60999 };
  * blocks every port from `dst` to `src` also ends what `src` opens, and one that blocks a
  * single service does not.
  */
-function openRanges(rules, openByDefault, src, dst, protocol) {
+function reachable(rules, openByDefault, src, dst, protocol) {
   const answers = judge(rules, openByDefault, dst, src, protocol).dropped;
   const port = protocol === 'ICMP' ? { start: 0, end: 0 } : CLIENT_PORTS;
   if (answers.some((range) => range.start <= port.start && range.end >= port.end)) return [];
   return judge(rules, openByDefault, src, dst, protocol).open;
 }
+
+/** The same for rules as they are stored. */
+const openRanges = (rules, openByDefault, src, dst, protocol) =>
+  reachable(prepare(rules, [src, dst]), openByDefault, src, dst, protocol);
 
 function merge(ranges) {
   const out = [];
@@ -127,36 +141,69 @@ async function connectedCompartments() {
   return (a, b) => a === b || joined.has(`${a}|${b}`);
 }
 
+/** What changes from `src` to `dst` between the two sides. */
+function outcome(sides, src, dst) {
+  const [was, will] = sides.map((side) =>
+    Object.fromEntries(PROTOCOLS.map((p) => [p, reachable(side.rules, side.open, src, dst, p)]))
+  );
+  const lost = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(was[p], will[p])]));
+  const gained = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(will[p], was[p])]));
+  return {
+    will,
+    lost,
+    gained,
+    levelBefore: levelOf(was),
+    levelAfter: levelOf(will),
+    loses: levelOf(lost) !== 'none',
+    gains: levelOf(gained) !== 'none'
+  };
+}
+
 /**
  * before and after: { rules, defaultPolicy }, rules enabled only and in evaluation order.
  *
- * Answers { computed: false, reason: 'too_many_devices' } rather than a partial figure.
+ * Answers { computed: false, reason: 'too_many_devices' } rather than a partial figure,
+ * and null when `cancelled` says that nobody is waiting for the answer any more.
  */
-async function compare({ organizationId, accessTier = 'standard', before, after }) {
+async function compare({ organizationId, accessTier = 'standard', before, after, cancelled = () => false }) {
   const devices = await devicesOf(organizationId, accessTier);
   if (devices.length > MAX_DEVICES) return { computed: false, reason: 'too_many_devices', devices: devices.length };
   const connected = await connectedCompartments();
 
+  const addresses = devices.map((d) => d.overlay_ipv4);
   const sides = [before, after].map(({ rules, defaultPolicy }) => ({
-    rules,
+    rules: prepare(rules, addresses),
     open: AclEngine.opensByDefault(rules, defaultPolicy)
   }));
-  const reachOf = (side, src, dst) =>
-    Object.fromEntries(
-      PROTOCOLS.map((p) => [p, openRanges(side.rules, side.open, src.overlay_ipv4, dst.overlay_ipv4, p)])
-    );
+  const everyRule = sides.flatMap((side) => side.rules);
+  // Devices no rule tells apart have the same answers, and in most networks that is nearly
+  // all of them: each pair of kinds is worked out once.
+  const kinds = new Map(
+    addresses.map((address) => [
+      address,
+      everyRule.map((r) => (r.sources.has(address) ? 1 : 0) + (r.destinations.has(address) ? 2 : 0)).join('')
+    ])
+  );
+  const known = new Map();
+  const outcomeOf = (src, dst) => {
+    const key = `${kinds.get(src)}|${kinds.get(dst)}`;
+    if (!known.has(key)) known.set(key, outcome(sides, src, dst));
+    return known.get(key);
+  };
   const view = (d) => ({ id: d.id, name: d.name, overlay_ipv4: d.overlay_ipv4 });
 
   const summary = { pairs: 0, losing: 0, gaining: 0, unchanged: 0, reachable_before: 0, reachable_after: 0 };
   const changes = [];
   for (const src of devices) {
+    // This process also answers every node's heartbeat: let the others in between two rows.
+    await new Promise((resolve) => setImmediate(resolve));
+    if (cancelled()) return null;
     for (const dst of devices) {
       if (src.id === dst.id || !connected(src.compartment, dst.compartment)) continue;
-      const [was, will] = sides.map((side) => reachOf(side, src, dst));
-      const lost = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(was[p], will[p])]));
-      const gained = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(will[p], was[p])]));
-      const [levelBefore, levelAfter] = [levelOf(was), levelOf(will)];
-      const [loses, gains] = [levelOf(lost) !== 'none', levelOf(gained) !== 'none'];
+      const { will, lost, gained, levelBefore, levelAfter, loses, gains } = outcomeOf(
+        src.overlay_ipv4,
+        dst.overlay_ipv4
+      );
       summary.pairs += 1;
       if (levelBefore !== 'none') summary.reachable_before += 1;
       if (levelAfter !== 'none') summary.reachable_after += 1;

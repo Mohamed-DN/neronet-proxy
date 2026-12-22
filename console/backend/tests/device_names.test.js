@@ -85,6 +85,22 @@ describe('names of devices', () => {
     assert.strictEqual((await rename(node.id, 'Scanner')).status, 200, 'its own name is not taken');
   });
 
+  it('refuses the mesh name a renamed device of the WireGuard app keeps', async () => {
+    const tablet = await enrol('Old tablet');
+    await pool.query("UPDATE nodes SET name = 'Tablet', dns_name = 'camera.a.neronet' WHERE id = $1", [tablet.id]);
+    const node = await enrol('Front door');
+    assert.strictEqual((await rename(node.id, 'Camera')).status, 409);
+    assert.strictEqual((await enrol('camera')).name, 'camera 2');
+  });
+
+  it('gives a name to one of two devices that ask for it at once', async () => {
+    const [a, b] = [await enrol('Twin A'), await enrol('Twin B')];
+    for (let i = 0; i < 12; i++) {
+      const both = await Promise.all([rename(a.id, `Same ${i}`), rename(b.id, `Same ${i}`)]);
+      assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 409]);
+    }
+  });
+
   it('does not let a plain member rename a device that is not theirs', async () => {
     const node = await enrol('Safe');
     assert.strictEqual((await rename(node.id, 'Mine', 'memberA')).status, 404);

@@ -28,6 +28,16 @@ function rulesVisibleTo(req) {
   return isSuperAdmin(req) ? AclEngine.listRules() : AclEngine.listRules(orgOf(req));
 }
 
+/**
+ * The organisation a new rule belongs to; null is every organisation. Only the platform
+ * super-admin may name one, and one who names none gets their own: a rule for the whole
+ * platform is written on purpose (organization_id: null), not by leaving a field out.
+ */
+function ruleOrganization(req, rule) {
+  if (!isSuperAdmin(req) || !rule || rule.organization_id === undefined) return orgOf(req);
+  return rule.organization_id || null;
+}
+
 // Open means every peer is permitted: no rule applies and the default policy is open.
 async function policyIsOpen(req, rules) {
   if (rules.length > 0) return false;
@@ -113,8 +123,13 @@ function invalidRule(rule) {
   if (cidr) return { error: cidr };
   const ports = AclEngine.invalidPortRange(rule);
   if (ports) return { error: ports, code: 'invalid_port_range' };
-  if (!['TCP', 'UDP', 'ICMP', 'ALL'].includes(String(rule.protocol || 'ALL').toUpperCase())) {
+  const protocol = String(rule.protocol || 'ALL').toUpperCase();
+  if (!['TCP', 'UDP', 'ICMP', 'ALL'].includes(protocol)) {
     return { error: 'protocol must be TCP, UDP, ICMP or ALL' };
+  }
+  // A node judges ICMP as port 0, so a rule for ICMP on port 8080 would match nothing at all.
+  if (protocol === 'ICMP' && AclEngine.portRangeOf(rule).start > 0) {
+    return { error: 'ICMP has no ports: leave port_start and port_end out', code: 'invalid_port_range' };
   }
   if (!['ACCEPT', 'DROP'].includes(String(rule.action || 'ACCEPT').toUpperCase())) {
     return { error: 'action must be ACCEPT or DROP' };
@@ -172,12 +187,14 @@ router.get('/rules', requirePolicyReader, async (req, res, next) => {
     // with no way left to switch it back on or to delete it.
     const rules = await AclEngine.listRulesForEditing(isSuperAdmin(req) ? undefined : orgOf(req));
     const active = rules.filter((r) => r.enabled);
+    // A super-admin's list holds other organisations' rules, which say nothing about this network.
+    const own = active.filter((r) => !r.organization_id || r.organization_id === orgOf(req));
     const epoch = await AclEngine.getEpoch('acl');
 
     return res.status(200).json({
       rules,
       epoch,
-      policy_is_open: await policyIsOpen(req, active),
+      policy_is_open: await policyIsOpen(req, own),
       count: rules.length,
       active_count: active.length
     });
@@ -191,14 +208,10 @@ router.get('/rules', requirePolicyReader, async (req, res, next) => {
 router.post('/rules', requireAclAdmin, async (req, res, next) => {
   try {
     const body = { ...(req.body || {}) };
-    const organizationId = isSuperAdmin(req) ? body.organization_id || null : orgOf(req);
-    const bad = invalidCidr({
-      source_cidr: body.source_cidr || '0.0.0.0/0',
-      destination_cidr: body.destination_cidr || '0.0.0.0/0'
-    });
-    if (bad) return res.status(400).json({ error: bad });
-    const badPorts = AclEngine.invalidPortRange(body);
-    if (badPorts) return res.status(400).json({ error: badPorts, code: 'invalid_port_range' });
+    const organizationId = ruleOrganization(req, body);
+    const bad = invalidRule(body);
+    if (bad) return res.status(400).json(bad);
+    delete body.created_at;
     body.id = body.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
 
     const creation = await AclPolicyGuard.withPolicyLock(async () => {
@@ -235,7 +248,7 @@ router.post('/rules', requireAclAdmin, async (req, res, next) => {
 });
 
 // 2b. Create several rules as one change: checked together, written together or not at all.
-const MAX_BATCH = 50;
+const MAX_BATCH = 200;
 
 router.post('/rules/batch', requireAclAdmin, async (req, res, next) => {
   try {
@@ -243,10 +256,15 @@ router.post('/rules/batch', requireAclAdmin, async (req, res, next) => {
     if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) {
       return res.status(400).json({ error: `rules must be a list of 1 to ${MAX_BATCH} rules` });
     }
-    const organizationId = isSuperAdmin(req) ? null : orgOf(req);
+    const organizationId = ruleOrganization(req, list[0]);
+    if (list.some((item) => ruleOrganization(req, item) !== organizationId)) {
+      return res.status(400).json({ error: 'all the rules must belong to one organisation' });
+    }
+    // Written at one instant, so among equal priorities the ids keep the order they were given in.
+    const group = crypto.randomBytes(6).toString('hex');
     const rules = [];
-    for (const item of list) {
-      const rule = { ...(item || {}), id: `acl-${crypto.randomBytes(6).toString('hex')}` };
+    for (const [i, item] of list.entries()) {
+      const rule = { ...(item || {}), id: `acl-${group}-${String(i).padStart(3, '0')}`, created_at: undefined };
       const bad = invalidRule(rule);
       if (bad) return res.status(400).json(bad);
       rules.push(AclPolicyGuard.normalizeRule(rule, organizationId));
@@ -300,7 +318,23 @@ router.post('/impact', requireAclAdmin, async (req, res, next) => {
     if (given.length !== 1) {
       return res.status(400).json({ error: 'give exactly one of create, update, remove or default_policy' });
     }
-    const org = orgOf(req);
+    const id = update !== undefined ? update && update.id : remove;
+    let existing = null;
+    if (update !== undefined || remove !== undefined) {
+      existing = typeof id === 'string' ? await AclEngine.listRuleById(id) : null;
+      if (!existing || !canManage(req, existing)) return res.status(404).json({ error: `no ACL rule ${id}` });
+    }
+    if (create !== undefined && (!Array.isArray(create) || create.length === 0 || create.length > MAX_BATCH)) {
+      return res.status(400).json({ error: `create must be a list of 1 to ${MAX_BATCH} rules` });
+    }
+    // The rule's own organisation, as the save has it. For a rule of the whole platform the
+    // answer covers the caller's organisation and says so.
+    const ruleOrg = existing
+      ? existing.organization_id
+      : create !== undefined
+        ? ruleOrganization(req, create[0])
+        : orgOf(req);
+    const org = ruleOrg || orgOf(req);
     const defaultPolicy = await AclPolicyGuard.defaultPolicyOf(org);
     const before = { rules: await AclEngine.listRules(org), defaultPolicy };
     let change = null;
@@ -313,20 +347,15 @@ router.post('/impact', requireAclAdmin, async (req, res, next) => {
       after = { rules: before.rules, defaultPolicy: default_policy };
       change = { kind: 'default-policy', organizationId: org, defaultPolicy: default_policy };
     } else if (create !== undefined) {
-      if (!Array.isArray(create) || create.length === 0 || create.length > MAX_BATCH) {
-        return res.status(400).json({ error: `create must be a list of 1 to ${MAX_BATCH} rules` });
-      }
       const rules = [];
       for (const [i, item] of create.entries()) {
         const bad = invalidRule(item || {});
         if (bad) return res.status(400).json(bad);
-        rules.push(AclPolicyGuard.normalizeRule({ ...item, id: `candidate-${String(i).padStart(3, '0')}` }, org));
+        const id = `candidate-${String(i).padStart(3, '0')}`;
+        rules.push(AclPolicyGuard.normalizeRule({ ...item, id, created_at: undefined }, org));
       }
       change = { kind: 'create-many', rules };
     } else {
-      const id = update !== undefined ? update && update.id : remove;
-      const existing = typeof id === 'string' ? await AclEngine.listRuleById(id) : null;
-      if (!existing || !canManage(req, existing)) return res.status(404).json({ error: `no ACL rule ${id}` });
       if (update !== undefined) {
         const bad = invalidRule({ ...existing, ...update });
         if (bad) return res.status(400).json(bad);
@@ -337,8 +366,15 @@ router.post('/impact', requireAclAdmin, async (req, res, next) => {
     }
     after = after || { rules: await AclPolicyGuard.candidateRules(org, change), defaultPolicy };
 
-    const impact = await AclImpact.compare({ organizationId: org, accessTier: accessTierOf(req), before, after });
-    return res.status(200).json(impact);
+    const impact = await AclImpact.compare({
+      organizationId: org,
+      accessTier: accessTierOf(req),
+      before,
+      after,
+      cancelled: () => res.destroyed
+    });
+    if (!impact) return;
+    return res.status(200).json({ ...impact, every_organization: ruleOrg === null });
   } catch (err) {
     next(err);
   }
@@ -362,6 +398,11 @@ router.put('/rules/:id', requireAclAdmin, async (req, res, next) => {
           port_start: updates.port_start !== undefined ? updates.port_start : existing.port_start,
           port_end: updates.port_end !== undefined ? updates.port_end : existing.port_end
         });
+        if (badPorts) return null;
+      }
+      if (updates.protocol !== undefined || updates.port_start !== undefined) {
+        const bad = invalidRule({ ...existing, ...updates });
+        badPorts = bad && bad.error;
         if (badPorts) return null;
       }
       before = existing;
