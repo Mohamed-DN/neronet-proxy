@@ -113,6 +113,25 @@ describe('Removing a member', () => {
     assert.strictEqual(left.rowCount, 0);
   });
 
+  it('does not cross an administrator who is changing one of their devices', async () => {
+    await person('usr-crossed', 'member');
+    const node = await device('usr-crossed');
+    const admin = await pool.connect();
+    try {
+      await admin.query('BEGIN');
+      await admin.query('SELECT 1 FROM nodes WHERE id = $1 FOR UPDATE', [node.id]);
+      const removal = remove('usr-crossed').then((res) => res.status);
+      // Past the second after which PostgreSQL looks for a deadlock, so that this side would be the one it ends.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await admin.query("UPDATE mesh_epochs SET epoch = epoch + 1 WHERE name = 'acl'");
+      await admin.query('COMMIT');
+      assert.strictEqual(await removal, 200);
+    } finally {
+      await admin.query('ROLLBACK');
+      admin.release();
+    }
+  });
+
   it('keeps the machines others depend on and gives them to an owner', async () => {
     await person('rm-installer', 'admin');
     const exit = await device('rm-installer', 'org-rm', 'EXIT_BRIDGE');

@@ -103,7 +103,8 @@ ora vale solo per `sovereign-node`.
    `neronet-sign`, oppure lancia `neronet-sign devices.json`. Mostra ogni cambiamento dall'ultimo elenco che hai firmato,
    chiede conferma e scrive accanto `devices-signed.json`. Conserva una copia di ogni elenco vicino alla chiave; su un altro
    computer indica l'ultimo con `neronet-sign members -devices devices.json -previous FILE`.
-3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di devices-signed.json>"}`
+3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di devices-signed.json>"}`. Se risponde `older_list` e l'elenco
+   presente non è tuo, prima eliminalo con `DELETE` allo stesso indirizzo.
 4. Copia `owner-public.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner-public.json`, prima insieme a
    `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il registro non segnala rifiuti, togli la seconda impostazione.
 

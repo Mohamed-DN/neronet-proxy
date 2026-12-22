@@ -61,14 +61,16 @@ async function removeMember(orgId, userId, actor) {
         WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
         [orgId, userId]
       );
-      await AclEngine.bumpEpoch('acl', client);
 
       const result = { held: [], kept: [], account_suspended: false };
       const user = (
         await client.query('SELECT role, status, organization_id FROM users WHERE id = $1 FOR UPDATE', [userId])
       ).rows[0];
       // An administrator of the platform has every organisation with or without a membership.
-      if (!user || user.role === 'super-admin') return result;
+      if (!user || user.role === 'super-admin') {
+        await AclEngine.bumpEpoch('acl', client);
+        return result;
+      }
 
       const machines = await client.query(
         `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
@@ -124,6 +126,8 @@ async function removeMember(orgId, userId, actor) {
       } else {
         await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
       }
+      // Last, after every node: the lock order in AppAuthService.
+      await AclEngine.bumpEpoch('acl', client);
       for (const id of result.held) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
       return result;
     })

@@ -101,7 +101,8 @@ a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per no
    `neronet-sign`, or run `neronet-sign devices.json`. It shows every change since the last list you signed, asks, and
    writes `devices-signed.json` beside it. It keeps a copy of each list next to the key; on another computer, name the last
    one with `neronet-sign members -devices devices.json -previous FILE`.
-3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of devices-signed.json>"}`
+3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of devices-signed.json>"}`. If it answers `older_list` and the list
+   there is not yours, delete it first with `DELETE` on the same address.
 4. Copy `owner-public.json` to each node and set `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with
    `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no refusal, remove the second setting.
 

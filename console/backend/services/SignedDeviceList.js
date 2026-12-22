@@ -135,7 +135,11 @@ async function put(orgId, bundle, actor, ip) {
   });
   // The same list once more is not a mistake: the first answer may have been lost.
   if (row.bundle !== bundle) {
-    throw new DeviceListError(409, 'older_list', 'A list at least as new is already here; nodes would refuse this one');
+    throw new DeviceListError(
+      409,
+      'older_list',
+      'A list at least as new is already here; nodes would refuse this one. If that list is not yours, delete it first'
+    );
   }
   if (saved) {
     audit(

@@ -46,5 +46,8 @@ second key with the same first eight bytes would have been given the first node'
   asked at any time once it is a day late.
 - A control plane restored from a backup older than a rotation does not know the new key. That node has to be
   enrolled again. Keeping the old private key for this case would undo what the rotation is for.
+- After a rollback to a version without rotation, a node that replaced its key cannot register when it restarts: that
+  version answers 500. Do not replace keys until the update has settled;
+  after going back, enrol such nodes again.
 - Rotation answers a copied key, not a thief who still has the machine or acts first: whoever holds the key and the
   credential can rotate as well. The real node is then refused with `key_rotated` and says so in its log.

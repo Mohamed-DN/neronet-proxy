@@ -162,7 +162,8 @@ func lastList(out io.Writer, owner []sigbundle.Signer, o membersOptions, keptAt 
 		if consoles, err = open([]byte(export.Bundle), "the console's list"); err != nil {
 			// It must not stop the owner: after a lost key this is what the console has, and anyone who can upload
 			// could put nonsense there.
-			fmt.Fprintf(out, "WARNING: %v. It is ignored. That is normal only if you replaced your key.\n", err)
+			fmt.Fprintf(out, "WARNING: %v. It is ignored. That is normal only if you replaced your key.\n"+
+				"If the console refuses your new list as older, delete the one it has first.\n", err)
 			consoles = nil
 		}
 	}
