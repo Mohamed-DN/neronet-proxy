@@ -15,3 +15,7 @@ d60b90aab857378c1643e2a2d70d05362b830efb:console/backend/services/NukeEngine.js:
 # credential. It exists only in the frontend's mock mode and is not checked by the
 # backend.
 d60b90aab857378c1643e2a2d70d05362b830efb:console/frontend/src/services/api.js:generic-api-key:1161
+
+# pkg/transport/reflexive_test.go: a made-up public key of a peer in a test, the same one as in
+# mux_fallback_test.go. A WireGuard public key is not a secret.
+1e329ce6ee54d62213d4bc4e4f87f84da71d9162:pkg/transport/reflexive_test.go:generic-api-key:148
