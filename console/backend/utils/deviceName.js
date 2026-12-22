@@ -16,7 +16,7 @@ function parseDeviceName(value, { symbolsOnly = false } = {}) {
   if (typeof value !== 'string') return null;
   // Characters nobody sees would let one name look like another. U+FE0F only colours an emoji.
   if (/[\p{Cc}\p{Cf}\u2800]|(?!\ufe0f)\p{Default_Ignorable_Code_Point}/u.test(value.trim())) return null;
-  if (!symbolsOnly && !/[\p{L}\p{N}]/u.test(value)) return null;
+  if (!(symbolsOnly ? /[^\s\ufe0f]/u : /[\p{L}\p{N}]/u).test(value)) return null;
   const name = value.trim().replace(/\s+/g, ' ');
   return name && name.length <= DEVICE_NAME_MAX ? name : null;
 }

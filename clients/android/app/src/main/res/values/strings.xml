@@ -227,9 +227,9 @@
     <string name="node_connected_unverified">Connected, but no other device has answered yet.</string>
     <string name="node_failed_title">Connection failed</string>
     <string name="node_failed_line">Try again in a moment. If it keeps failing, check your internet connection.</string>
-    <string name="node_failed_console">The console does not answer. Check that the phone is on the internet, then try again.</string>
+    <string name="node_failed_console">The console does not answer as it should. Check that the phone is on the internet, then try again.</string>
     <string name="node_failed_refused">The console did not accept this phone. Ask who runs the network.</string>
-    <string name="node_failed_not_admitted">The console gave this phone no network. An administrator may have blocked it, or still has to approve it.</string>
+    <string name="node_failed_not_admitted">The console does not let this phone into the network. Ask who runs it.</string>
     <string name="node_failed_no_path">No other device answered. Check that at least one of them is on and connected, then try again.</string>
     <string name="node_unavailable_title">Not available</string>
     <string name="node_error_unavailable">This is not available on this phone. WireGuard profiles work as before.</string>

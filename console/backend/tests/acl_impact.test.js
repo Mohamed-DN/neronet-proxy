@@ -276,7 +276,7 @@ describe('the effect of an access rule before it is saved', () => {
     });
 
     it('says when a rule reaches further than the devices shown', async () => {
-      for (const organization_id of ['', ' ', 0, false, ` ${OTHER} `, 'org-nobody']) {
+      for (const organization_id of ['', ' ', 0, false, ` ${OTHER} `, 'org-nobody', 'a\0b']) {
         const bad = { ...rule(LAPTOP, NAS, 'DROP', 10), organization_id };
         assert.strictEqual((await post('rules', bad)).status, 400, JSON.stringify(organization_id));
         assert.strictEqual((await post('rules/batch', { rules: [bad] })).status, 400);
@@ -362,10 +362,29 @@ describe('the effect of an access rule before it is saved', () => {
     }
   });
 
+  it('refuses a field that is not text, which would be checked as one rule and stored as another', async () => {
+    const id = await AclEngine.createRule(rule(PHONE, NAS, 'DROP', 10), { organizationId: ORG });
+    for (const key of ['source_cidr', 'destination_cidr', 'protocol', 'action', 'description']) {
+      for (const value of [[PHONE], false, 0, 7, {}, 'a\0b']) {
+        const put = await request(app)
+          .put(`/api/acl/rules/${id}`)
+          .set(admin)
+          .send({ [key]: value });
+        assert.strictEqual(put.status, 400, `PUT ${key} ${JSON.stringify(value)}`);
+        const post = await request(app)
+          .post('/api/acl/rules')
+          .set(admin)
+          .send({ ...rule(PHONE, NAS, 'DROP', 10), [key]: value });
+        assert.strictEqual(post.status, 400, `POST ${key} ${JSON.stringify(value)}`);
+      }
+    }
+    assert.strictEqual((await AclEngine.listRules(ORG)).length, 1);
+  });
+
   it('refuses to empty a field of a rule', async () => {
     const id = await AclEngine.createRule(rule(PHONE, NAS, 'DROP', 10), { organizationId: ORG });
-    for (const key of ['action', 'protocol', 'source_cidr', 'destination_cidr']) {
-      for (const value of [null, '']) {
+    for (const key of ['action', 'protocol', 'source_cidr', 'destination_cidr', 'description']) {
+      for (const value of key === 'description' ? [null] : [null, '']) {
         const put = await request(app)
           .put(`/api/acl/rules/${id}`)
           .set(admin)

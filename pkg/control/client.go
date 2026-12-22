@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/curve25519"
@@ -62,6 +63,9 @@ type Client struct {
 	// which is exactly the kind of assumption that stops being true quietly.
 	rttMu   sync.RWMutex
 	lastRTT time.Duration
+
+	// netmapStatus is what the control plane last answered a netmap request with, 0 for no answer.
+	netmapStatus atomic.Int32
 
 	telemetryMu      sync.Mutex
 	telemetrySession string
