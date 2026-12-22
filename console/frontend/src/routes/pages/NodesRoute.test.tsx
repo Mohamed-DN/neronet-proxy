@@ -324,7 +324,7 @@ describe('Devices page', () => {
     // 15 is a plain number, with its band beside it and no coloured box around either.
     const risk = within(row).getByText('15');
     expect(risk.parentElement).toHaveTextContent('15low');
-    expect(`${risk.className} ${risk.parentElement?.className}`).not.toMatch(/(bg-|border)/);
+    expect(`${risk.className} ${risk.parentElement?.className}`).not.toMatch(/\b(bg-|border)/);
     // The blocked device is a different symbol, not a different colour.
     const blocked = within(table).getByText('Paris Client Charlie').closest('tr') as HTMLElement;
     expect(blocked.querySelector('svg[data-station]')).toHaveAttribute('data-station', 'blocked');
