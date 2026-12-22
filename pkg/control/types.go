@@ -247,6 +247,17 @@ type PeerPathObservation struct {
 	RTTObservedAtUnix *int64   `json:"rtt_observed_at_unix,omitempty"`
 }
 
+// ChangesRequest is the body of POST /v4/control/changes, which the control plane holds open until its netmap
+// version differs from the one the node has seen or its hold time ends. ChangesResponse is the answer.
+type ChangesRequest struct {
+	NetmapVersion uint64 `json:"netmap_version"`
+}
+
+// ChangesResponse carries the version alone. What changed reaches the node by its heartbeat and netmap.
+type ChangesResponse struct {
+	NetmapVersion uint64 `json:"netmap_version"`
+}
+
 // ProbeRequest is one connection test the console asked for (ADR 0042): ping this
 // device now. PeerID is a node id from the gateway's own netmap; the console cannot name
 // an address.

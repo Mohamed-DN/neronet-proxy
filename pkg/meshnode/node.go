@@ -395,6 +395,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			// A beat is also sent as soon as the node's relay homes change, so that its peers can reach it
 			// through a relay without waiting for the next tick (heartbeat.go).
 			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval, clientReportKey(p.ClientReport))
+			// And as soon as the control plane has something new (changes.go).
+			beat = either(ctx, beat, watchChanges(ctx, ctrlClient, 0, defaultChangeTiming))
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch

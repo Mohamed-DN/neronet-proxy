@@ -39,6 +39,7 @@ const NodeCredentialService = require('../services/NodeCredentialService');
 const EnrollmentService = require('../services/EnrollmentService');
 const NativeTelemetry = require('../services/NativeTelemetry');
 const ProfileHandshake = require('../services/ProfileHandshake');
+const ChangeWatch = require('../services/ChangeWatch');
 const ProbeService = require('../services/ProbeService');
 const NodeLive = require('../services/NodeLive');
 const NodeLocation = require('../services/NodeLocation');
@@ -833,6 +834,34 @@ router.post('/discover', validateRequest('DiscoverRequest'), async (req, res) =>
     return res.json({ bridges });
   } catch (err) {
     logger.error(`[GO-BRIDGE] Discovery failed: ${err.message}`);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+// POST /v4/control/changes
+//
+// Held open until the netmap version differs from the one the node has seen (ChangeWatch). Only a node credential
+// is accepted, and the node is the credential's: the body names none.
+router.post('/changes', async (req, res) => {
+  try {
+    const auth = await checkNodeAuth(req);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    if (!auth.node) return res.status(401).json({ error: 'node credential required' });
+    const seen = req.body?.netmap_version;
+    if (!Number.isSafeInteger(seen) || seen < 0) {
+      return res.status(400).json({ error: 'netmap_version must be a whole number' });
+    }
+    let hangedUp = false;
+    const version = await ChangeWatch.next(auth.node.id, seen, (end) =>
+      res.on('close', () => {
+        hangedUp = true;
+        end();
+      })
+    );
+    if (hangedUp) return undefined;
+    return res.json({ netmap_version: version });
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] Change wait failed: ${err.message}`);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 });

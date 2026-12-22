@@ -47,7 +47,7 @@ API = f'http://{CONTROL}:8081/api'
 NFS_PORT, LAN_PORT, OTHER_PORT = 2049, 12049, 9090
 FILE_BYTES = 64 * 1024 * 1024
 USER = 1000  # owns the export: NeroFS maps root to nobody, so the files are written and read as this user
-CUT_LIMIT = 20.0  # measured 6 to 13 s; NeroFS wants 5 s, see docs/NERONET_INTEGRATION.md in its repository
+CUT_LIMIT = 5.0  # what NeroFS asks of the network, see docs/NERONET_INTEGRATION.md in its repository
 
 failures = []
 
