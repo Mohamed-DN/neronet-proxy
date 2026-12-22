@@ -35,7 +35,7 @@ func fallsBackAndRecovers(t *testing.T, hybrid bool) {
 	var relays []transport.Relay
 	var servers []*derpwire.RelayServer
 	for _, id := range []string{"primary", "secondary"} {
-		r, err := derpwire.NewRelay(serverKeys.PrivateKey, admit, nil)
+		r, err := derpwire.NewRelay(serverKeys.PrivateKey, admit, derpwire.Limits{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

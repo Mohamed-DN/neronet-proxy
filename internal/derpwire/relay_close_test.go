@@ -12,7 +12,7 @@ import (
 // Shutdown waits up to five seconds for such a new connection before treating it as
 // idle, so a graceful drain of the admission listener held a closing relay for 5s.
 func TestRelayCloseDoesNotWaitForAnIdleAdmissionConnection(t *testing.T) {
-	r, err := NewRelay([32]byte{1}, func([32]byte) bool { return true }, nil)
+	r, err := NewRelay([32]byte{1}, func([32]byte) bool { return true }, Limits{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

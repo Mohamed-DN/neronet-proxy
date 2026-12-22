@@ -25,9 +25,11 @@ type RelayServer struct {
 	admission *http.Server
 	listener  net.Listener
 	closed    bool
+	rate      uint64
 }
 
-func NewRelay(private [32]byte, admit func([32]byte) bool, logf func(string, ...any)) (*RelayServer, error) {
+func NewRelay(private [32]byte, admit func([32]byte) bool, limits Limits, logf func(string, ...any)) (*RelayServer, error) {
+	setSendQueue()
 	if private == ([32]byte{}) || admit == nil {
 		return nil, errors.New("DERP: private key and admission cache are required")
 	}
@@ -38,7 +40,7 @@ func NewRelay(private [32]byte, admit func([32]byte) bool, logf func(string, ...
 	if err != nil {
 		return nil, err
 	}
-	r := &RelayServer{private: key.NodePrivateFromRaw32(mem.B(private[:])), admit: admit, logf: logf, listener: ln}
+	r := &RelayServer{private: key.NodePrivateFromRaw32(mem.B(private[:])), admit: admit, logf: logf, listener: ln, rate: limits.BytesPerSecond}
 	r.admission = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method != "POST" {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -61,6 +63,10 @@ func (r *RelayServer) newServer() *derpserver.Server {
 	s := derpserver.New(r.private, r.logf)
 	s.SetVerifyClientURL("http://" + r.listener.Addr().String() + "/")
 	s.SetVerifyClientURLFailOpen(false)
+	if r.rate > 0 {
+		// Half a second's worth at once, so that a page or a small file is not slowed down at all.
+		s.UpdateRateLimits(derpserver.RateConfig{PerClientRateLimitBytesPerSec: r.rate, PerClientRateBurstBytes: r.rate / 2})
+	}
 	return s
 }
 

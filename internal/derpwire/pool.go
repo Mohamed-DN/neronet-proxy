@@ -32,12 +32,31 @@ type Relay struct {
 }
 type Handler func(relay string, source [32]byte, packet []byte)
 
+// unsentToRelay is how much waits in the kernel towards a relay before a sender has to wait: 5 ms at 200 Mbit/s.
+const unsentToRelay = 128 << 10
+
 type session struct {
 	relay  Relay
 	client *derphttp.Client
 	cancel context.CancelFunc
 	ready  bool
+	out    chan outgoing
 }
+
+// outgoing is one packet on its way to a relay.
+type outgoing struct {
+	dest   key.NodePublic
+	packet []byte
+	at     time.Time
+}
+
+// A sender does not wait for the relay connection: WireGuard would keep reading from the interface into its own queues,
+// which hold far more than a relay carries in a second, and every new packet would wait behind all of it. Packets wait
+// here instead, and one that waited longer than outgoingAge is dropped, which is how TCP learns that the line is full.
+const (
+	outgoingQueue = 2048
+	outgoingAge   = 50 * time.Millisecond
+)
 
 // Pool owns one connection per local identity and relay. All peers share it; opening
 // a per-peer connection would register the same identity repeatedly at the relay.
@@ -139,15 +158,37 @@ func (p *Pool) ensureLocked(id string) (*session, error) {
 	// The relay connection carries the service's packet mark when it has one (pkg/sockmark), as every other
 	// socket of the app does, so that the kill switch lets it through. Without a mark this is a plain dial.
 	c.SetURLDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return sockmark.Dialer().DialContext(ctx, network, addr)
+		c, err := sockmark.Dialer().DialContext(ctx, network, addr)
+		if err == nil {
+			limitUnsent(c, unsentToRelay)
+		}
+		return c, err
 	})
 	ctx, cancel := context.WithCancel(p.ctx)
 	c.BaseContext = func() context.Context { return ctx }
-	s := &session{relay: relay, client: c, cancel: cancel}
+	s := &session{relay: relay, client: c, cancel: cancel, out: make(chan outgoing, outgoingQueue)}
 	p.sessions[id] = s
-	p.wg.Add(1)
+	p.wg.Add(2)
 	go p.read(ctx, s)
+	go p.write(ctx, s)
 	return s, nil
+}
+
+func (p *Pool) write(ctx context.Context, s *session) {
+	defer p.wg.Done()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case o := <-s.out:
+			// Only data is dropped for its age. A handshake or an answer to one is rare, and losing it costs seconds.
+			if len(o.packet) > 0 && o.packet[0] == wireGuardData && time.Since(o.at) > outgoingAge {
+				continue
+			}
+			// A failed write closes the connection; the reader then notices, and Send reports the relay as unavailable.
+			_ = s.client.Send(o.dest, o.packet)
+		}
+	}
 }
 
 func (p *Pool) read(ctx context.Context, s *session) {
@@ -180,6 +221,11 @@ func (p *Pool) read(ctx context.Context, s *session) {
 	}
 }
 
+// wireGuardData is the first byte of a WireGuard data message.
+const wireGuardData = 4
+
+// Send queues a packet for a peer at a relay. ErrUnavailable says that this relay cannot be used now. A packet dropped
+// because the connection is full is not an error.
 func (p *Pool) Send(id string, dest [32]byte, packet []byte) error {
 	p.mu.Lock()
 	s, err := p.ensureLocked(id)
@@ -188,7 +234,12 @@ func (p *Pool) Send(id string, dest [32]byte, packet []byte) error {
 	if !ready {
 		return ErrUnavailable
 	}
-	return s.client.Send(key.NodePublicFromRaw32(mem.B(dest[:])), packet)
+	o := outgoing{key.NodePublicFromRaw32(mem.B(dest[:])), append([]byte(nil), packet...), time.Now()}
+	select {
+	case s.out <- o:
+	default:
+	}
+	return nil
 }
 
 // Reconnect replaces every connection with a new one. After a change of network the old ones are dead, and nothing would

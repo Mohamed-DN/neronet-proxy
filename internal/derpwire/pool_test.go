@@ -33,7 +33,7 @@ func TestAuthenticatedPoolTwoHomesAndSharedSessions(t *testing.T) {
 	roots := x509.NewCertPool()
 	var servers []*RelayServer
 	for _, id := range []string{"primary", "secondary"} {
-		r, err := NewRelay(key.NewNode().Raw32(), admit, t.Logf)
+		r, err := NewRelay(key.NewNode().Raw32(), admit, Limits{}, t.Logf)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestAuthenticatedPoolTwoHomesAndSharedSessions(t *testing.T) {
 func TestUntrustedCAAndUnadmittedPrivateIdentityNeverBecomeHomes(t *testing.T) {
 	good := key.NewNode()
 	var admitted atomic.Uint32
-	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { admitted.Add(1); return k == good.Public().Raw32() }, nil)
+	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { admitted.Add(1); return k == good.Public().Raw32() }, Limits{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestUntrustedCAAndUnadmittedPrivateIdentityNeverBecomeHomes(t *testing.T) {
 
 func TestReplacementConnectionSurvivesOldClientClose(t *testing.T) {
 	a, b := key.NewNode(), key.NewNode()
-	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { return k == a.Public().Raw32() || k == b.Public().Raw32() }, nil)
+	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { return k == a.Public().Raw32() || k == b.Public().Raw32() }, Limits{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
