@@ -60,5 +60,37 @@
   "inbound": "Received",
   "outbound": "Sent",
   "trafficUnit": "MiB/s",
-  "lifetimeTransfer": "Total transferred since measuring began:"
+  "lifetimeTransfer": "Total transferred since measuring began:",
+  "firstSteps": {
+    "title": "Set up your network",
+    "progress": "{{done}} of {{total}} steps done",
+    "hide": "Hide",
+    "done": "done",
+    "toDo": "to do",
+    "server": {
+      "title": "Add the first server or always-on computer",
+      "body": "For example a NAS. You get two commands to paste.",
+      "action": "Add"
+    },
+    "gateway": {
+      "title": "Choose the gateway for phones",
+      "body": "Phones and computers with the WireGuard app enter the network through one of your servers.",
+      "action": "Choose in Settings"
+    },
+    "phone": {
+      "title": "Connect your phone or computer",
+      "body": "With the WireGuard app: scan a code and you are in.",
+      "action": "Connect"
+    },
+    "names": {
+      "title": "Name your devices",
+      "body": "Some still have the name NeroNet gave them. A clear name helps everywhere, above all in the rules.",
+      "action": "Open the devices"
+    },
+    "rules": {
+      "title": "Decide who may reach what",
+      "body": "Right now every device reaches every other. Start with \"Protect a device\".",
+      "action": "Open the rules"
+    }
+  }
 }

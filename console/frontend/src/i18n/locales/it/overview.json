@@ -60,5 +60,37 @@
   "inbound": "Ricevuto",
   "outbound": "Inviato",
   "trafficUnit": "MiB/s",
-  "lifetimeTransfer": "Totale trasferito da quando si misura:"
+  "lifetimeTransfer": "Totale trasferito da quando si misura:",
+  "firstSteps": {
+    "title": "Prepara la tua rete",
+    "progress": "{{done}} passi su {{total}} fatti",
+    "hide": "Nascondi",
+    "done": "fatto",
+    "toDo": "da fare",
+    "server": {
+      "title": "Aggiungi il primo server o computer sempre acceso",
+      "body": "Per esempio un NAS. Ricevi due comandi da incollare.",
+      "action": "Aggiungi"
+    },
+    "gateway": {
+      "title": "Scegli il gateway per i telefoni",
+      "body": "Telefoni e computer con l'app WireGuard entrano nella rete passando da uno dei tuoi server.",
+      "action": "Scegli nelle Impostazioni"
+    },
+    "phone": {
+      "title": "Collega il telefono o il computer",
+      "body": "Con l'app WireGuard: inquadri un codice e sei in rete.",
+      "action": "Collega"
+    },
+    "names": {
+      "title": "Dai un nome ai dispositivi",
+      "body": "Alcuni hanno ancora il nome dato da NeroNet. Un nome chiaro aiuta ovunque, soprattutto nelle regole.",
+      "action": "Apri i dispositivi"
+    },
+    "rules": {
+      "title": "Decidi chi può raggiungere che cosa",
+      "body": "Adesso ogni dispositivo raggiunge tutti gli altri. Comincia da \"Proteggi un dispositivo\".",
+      "action": "Apri le regole"
+    }
+  }
 }
