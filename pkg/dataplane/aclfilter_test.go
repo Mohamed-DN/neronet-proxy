@@ -163,9 +163,11 @@ func TestACLFilterOutboundDropStopsConnectionsNotAnswers(t *testing.T) {
 		t.Fatalf("the answer was dropped: %v", err)
 	}
 	opening := nodeSYNACK
-	opening.TCPFlags = acl.TCPSyn
-	if err := f.Outbound(opening); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
-		t.Fatalf("the node opened a connection through a DROP: %v", err)
+	for _, flags := range []acl.TCPFlags{acl.TCPSyn, acl.TCPSyn | acl.TCPFin, acl.TCPSyn | acl.TCPRst} {
+		opening.TCPFlags = flags
+		if err := f.Outbound(opening); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
+			t.Fatalf("the node opened a connection through a DROP (%#x): %v", flags, err)
+		}
 	}
 	hidden := nodeSYNACK
 	hidden.TCPFlags = 0
@@ -326,6 +328,28 @@ func TestACLFilterExitFlowTableIsBounded(t *testing.T) {
 	}
 	if n := len(f.xflow); n != 1 {
 		t.Fatalf("expired flows were not swept: %d in the table", n)
+	}
+}
+
+func TestParsePacketRefusesATCPHeaderCutBeforeItsFlags(t *testing.T) {
+	packet := func(proto, fragment0, fragment1 byte, payload int) []byte {
+		head := []byte{0x45, 0, 0, byte(20 + payload), 0, 0, fragment0, fragment1, 64, proto, 0, 0, 100, 64, 0, 1, 100, 64, 0, 2}
+		return append(head, make([]byte, payload)...)
+	}
+	for name, c := range map[string]struct {
+		raw  []byte
+		want bool
+	}{
+		"first part, 8 bytes":       {packet(ProtoTCP, 0x20, 0, 8), false},
+		"second part, from byte 8":  {packet(ProtoTCP, 0, 1, 12), false},
+		"first part, whole header":  {packet(ProtoTCP, 0x20, 0, 24), true},
+		"later part, from byte 24":  {packet(ProtoTCP, 0, 3, 16), true},
+		"first part of a datagram":  {packet(ProtoUDP, 0x20, 0, 8), true},
+		"second part of a datagram": {packet(ProtoUDP, 0, 1, 8), true},
+	} {
+		if _, ok := ParsePacket(c.raw); ok != c.want {
+			t.Errorf("%s: taken = %v, want %v", name, ok, c.want)
+		}
 	}
 }
 

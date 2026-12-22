@@ -778,6 +778,10 @@ func parseIPv4(b []byte) (Packet, bool) {
 		Dst:      dst,
 		Fragment: fragOffset != 0,
 	}
+	if pkt.Protocol == ProtoTCP && (fragOffset == 1 || !pkt.Fragment && b[6]&0x20 != 0 && totalLen-ihl < 14) {
+		// A fragment cut so that its flags are elsewhere (RFC 3128). No system makes one, only somebody who hides them.
+		return Packet{}, false
+	}
 	if !pkt.Fragment {
 		pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ihl:totalLen])
 		pkt.TCPFlags = tcpFlags(pkt.Protocol, b[ihl:totalLen])

@@ -105,6 +105,24 @@ func TestASilentTCPConnectionIsStillAnswered(t *testing.T) {
 			}
 		}
 	})
+	t.Run("the peer cannot keep the way back open", func(t *testing.T) {
+		nf := NewNetstackFilter()
+		nf.conntrackTTL = 60 * time.Millisecond
+		nf.UpdatePolicy(tcpPolicy(onePort(22), nil))
+		if err := nf.EvaluateOutboundPacket(tcpSelf, 6000, tcpPeer, 22, ProtocolTCP, TCPSyn); err != nil {
+			t.Fatal(err)
+		}
+		if err := nf.EvaluateInboundPacket(tcpPeer, 22, tcpSelf, 6000, ProtocolTCP, TCPRst); err != nil {
+			t.Fatal(err)
+		}
+		for range 10 {
+			time.Sleep(20 * time.Millisecond)
+			if nf.EvaluateInboundPacket(tcpPeer, 22, tcpSelf, 6000, ProtocolTCP, TCPRst) != nil {
+				return
+			}
+		}
+		t.Error("it stays open as long as the peer sends")
+	})
 	t.Run("not one this node answered and ended", func(t *testing.T) {
 		nf := NewNetstackFilter()
 		nf.strangers = time.Now()
@@ -197,8 +215,10 @@ func TestTheEndThatOpensATCPConnectionOwnsIt(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if in(nf, TCPSyn) == nil {
-			t.Error("the peer opened a connection to a port this node used")
+		for _, flags := range []TCPFlags{TCPSyn, TCPSyn | TCPFin, TCPSyn | TCPRst} {
+			if in(nf, flags) == nil {
+				t.Errorf("%#x: the peer opened a connection to a port this node used", flags)
+			}
 		}
 		if err := in(nf, TCPAck); err != nil {
 			t.Errorf("the node's own connection: %v", err)

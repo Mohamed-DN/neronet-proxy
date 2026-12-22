@@ -47,8 +47,9 @@ const (
 	TCPAck TCPFlags = 0x10
 )
 
-// opens is the first packet of a connection: only it says which end opened it.
-func (f TCPFlags) opens() bool { return f&(TCPSyn|TCPAck|TCPRst|TCPFin) == TCPSyn }
+// opens is the first packet of a connection: only it says which end opened it. Some systems also take one with a FIN
+// for that.
+func (f TCPFlags) opens() bool { return f&(TCPSyn|TCPAck) == TCPSyn }
 
 // ends is a packet after which the connection is over, or one half of it.
 func (f TCPFlags) ends() bool { return f&(TCPFin|TCPRst) != 0 }
@@ -252,7 +253,8 @@ func (nf *NetstackFilter) EvaluateInboundPacket(srcVIP net.IP, srcPort uint16, d
 		nf.conntrack.forget(arrived)
 	case known && nf.conntrack.live(arrived, now):
 		// Only while the node may still send: else the peer could shorten the memory that keeps this from being its own.
-		if byConntrack {
+		// And only once: the peer must not keep the way back open alone.
+		if byConntrack && nf.conntrack.brief.Mark(arrived, now) != markEnded {
 			nf.putLocked(nf.conntrack, arrived, now, flags)
 		}
 		return nil
@@ -266,7 +268,7 @@ func (nf *NetstackFilter) EvaluateInboundPacket(srcVIP net.IP, srcPort uint16, d
 // putLocked remembers a flow, or that it is still used.
 func (nf *NetstackFilter) putLocked(t flows, f flow, now time.Time, flags TCPFlags) {
 	mark := uint8(0)
-	if f.isConnection() && flags != 0 && !flags.opens() {
+	if f.isConnection() && flags != 0 && flags&TCPSyn == 0 {
 		if !flags.ends() && t.brief.Mark(f, now) != markEnded {
 			t.brief.Delete(f)
 			t.lasting.Put(f, f.src, now, now.Add(nf.tcpTTL), 0)
