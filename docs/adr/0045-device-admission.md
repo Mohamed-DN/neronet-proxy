@@ -35,7 +35,8 @@ key itself, too short to identify a device against someone who looks for a secon
 ### Expiry
 
 A key has a lifetime (180 days unless the organisation chooses otherwise) that starts again whenever the device
-is heard from. Only a device silent for its whole lifetime expires. An administrator can also set a fixed date,
+is heard from. Only a device silent for its whole lifetime expires. A device with a WireGuard
+profile runs nothing of ours: the handshakes its gateway reports count as being heard from. An administrator can also set a fixed date,
 which use does not move. An expired device is held like a new one: its key is not revoked, and its row
 and address stay.
 

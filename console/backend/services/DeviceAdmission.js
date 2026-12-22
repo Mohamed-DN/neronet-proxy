@@ -272,6 +272,14 @@ async function sweepExpired({ upSince = startedAt } = {}) {
   if (expiryDisabled()) return [];
   const silenceCounts = Date.now() - upSince >= START_GRACE_MS;
   const expired = await EnrollmentService.transaction(async (client) => {
+    // A device with a WireGuard profile runs no program that could report. The handshakes its gateway sees say that
+    // it is in use, and move its expiry as a heartbeat does for the others.
+    await client.query(
+      `UPDATE nodes SET key_expires_at = last_handshake_at + make_interval(days => key_lifetime_days)
+        WHERE device_kind = 'profile' AND key_auto_renew AND admission_hold IS NULL
+          AND last_handshake_at + make_interval(days => key_lifetime_days) >
+              key_expires_at + LEAST(INTERVAL '1 day', make_interval(days => key_lifetime_days) / 4)`
+    );
     const { rows } = await client.query(
       `UPDATE nodes SET admission_hold = 'key_expired', admission_changed_by = 'system', admission_changed_at = NOW()
         WHERE key_expires_at <= NOW() AND admission_hold IS NULL
