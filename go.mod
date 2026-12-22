@@ -29,6 +29,8 @@ require (
 
 require github.com/amnezia-vpn/amneziawg-go v0.2.19
 
+require github.com/tailscale/wireguard-go v0.0.0-20261216212208-037db92a21ff
+
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/akutz/memconn v0.1.0 // indirect
@@ -56,3 +58,6 @@ require (
 
 // The AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).
 replace github.com/amnezia-vpn/amneziawg-go => ./third_party/amneziawg-go
+
+// Tailscale's wireguard-go with upstream's roaming restored (third_party/tailscale-wireguard-go/PATCHES.md).
+replace github.com/tailscale/wireguard-go => ./third_party/tailscale-wireguard-go

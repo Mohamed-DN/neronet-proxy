@@ -32,7 +32,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.zx2c4.com/wireguard/device"
+	"github.com/tailscale/wireguard-go/device"
 	"golang.zx2c4.com/wireguard/tun"
 
 	"github.com/sovereign/proxy/v4/pkg/dataplane/daita"
@@ -352,7 +352,7 @@ func New(cfg Config) (*Device, error) {
 		bind = cfg.TransportMux
 	}
 
-	wgDev := device.NewDevice(filtered, bind, logger)
+	wgDev := device.NewDevice(newEngineTUN(filtered), newEngineBind(bind), logger)
 
 	uapi := fmt.Sprintf("private_key=%s\nlisten_port=%d\n",
 		hex.EncodeToString(cfg.PrivateKey[:]), listenPort)
