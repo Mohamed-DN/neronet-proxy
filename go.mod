@@ -1,6 +1,6 @@
 module github.com/sovereign/proxy/v4
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/axiomhq/hyperloglog v0.2.6
@@ -16,10 +16,10 @@ require (
 	github.com/mdlayher/netlink v1.11.2
 	go4.org/mem v0.0.0-20240501181205-ae6ca9944745
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb
-	golang.org/x/crypto v0.57.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba
-	golang.org/x/net v0.60.0
-	golang.org/x/sys v0.48.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sys v0.50.0
 	golang.org/x/time v0.16.0
 	golang.zx2c4.com/wireguard v0.0.0-20260522210424-ecfc5a8d5446
 	golang.zx2c4.com/wireguard/windows v1.0.1

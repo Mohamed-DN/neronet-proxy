@@ -19,7 +19,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$ROOT/dist/gateway
 ARCHES="amd64 arm64"
 BUILD=/tmp/neronet-gateway-build
-GOIMG=docker.io/library/golang:1.26.11
+GOIMG=docker.io/library/golang:1.26.12
 DEBIMG=docker.io/library/debian:13-slim
 
 XRAY_VERSION=v26.11.9

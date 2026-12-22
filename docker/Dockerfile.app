@@ -2,7 +2,7 @@
 #
 # neronet-appd is the core (pkg/clientcore) with its local API on a private unix socket and the node
 # agent's own tunnel (pkg/meshnode); neronet-appctl drives it. Built like docker/Dockerfile.node.
-FROM golang:1.26.11 AS builder
+FROM golang:1.26.12 AS builder
 
 WORKDIR /build
 COPY go.mod go.sum ./

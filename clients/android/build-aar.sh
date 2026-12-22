@@ -14,8 +14,8 @@
 set -euo pipefail
 
 IMAGE="docker.io/mobiledevops/android-sdk-image:34.0.1"
-GO_VERSION="1.26.11"
-GO_SHA256="9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec"
+GO_VERSION="1.26.12"
+GO_SHA256="625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f"
 NDK_VERSION="27.2.12479018" # r27c
 # Android 8.0 is the app's minSdk. Only the ABIs that matter: 64-bit Arm (nearly every phone) and x86_64 (the CI
 # emulator). A 32-bit Arm phone gets no library and says "not available" on the NeroNet screen; its profile mode is
