@@ -106,22 +106,22 @@ func TestASilentTCPConnectionIsStillAnswered(t *testing.T) {
 		}
 	})
 	t.Run("the peer cannot keep the way back open", func(t *testing.T) {
-		nf := NewNetstackFilter()
-		nf.conntrackTTL = 60 * time.Millisecond
-		nf.UpdatePolicy(tcpPolicy(onePort(22), nil))
-		if err := nf.EvaluateOutboundPacket(tcpSelf, 6000, tcpPeer, 22, ProtocolTCP, TCPSyn); err != nil {
-			t.Fatal(err)
-		}
-		if err := nf.EvaluateInboundPacket(tcpPeer, 22, tcpSelf, 6000, ProtocolTCP, TCPRst); err != nil {
-			t.Fatal(err)
-		}
-		for range 10 {
-			time.Sleep(20 * time.Millisecond)
-			if nf.EvaluateInboundPacket(tcpPeer, 22, tcpSelf, 6000, ProtocolTCP, TCPRst) != nil {
-				return
+		for _, flags := range []TCPFlags{TCPRst, TCPFin | TCPAck, TCPSyn | TCPAck, TCPSyn | TCPAck | TCPFin, TCPSyn | TCPAck | TCPRst} {
+			nf := NewNetstackFilter()
+			nf.conntrackTTL = 60 * time.Millisecond
+			nf.UpdatePolicy(tcpPolicy(onePort(22), nil))
+			if err := nf.EvaluateOutboundPacket(tcpSelf, 6000, tcpPeer, 22, ProtocolTCP, TCPSyn); err != nil {
+				t.Fatal(err)
+			}
+			open := true
+			for range 10 {
+				time.Sleep(20 * time.Millisecond)
+				open = open && nf.EvaluateInboundPacket(tcpPeer, 22, tcpSelf, 6000, ProtocolTCP, flags) == nil
+			}
+			if open {
+				t.Errorf("%#x: it stays open as long as the peer sends", flags)
 			}
 		}
-		t.Error("it stays open as long as the peer sends")
 	})
 	t.Run("not one this node answered and ended", func(t *testing.T) {
 		nf := NewNetstackFilter()

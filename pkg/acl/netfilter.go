@@ -268,7 +268,7 @@ func (nf *NetstackFilter) EvaluateInboundPacket(srcVIP net.IP, srcPort uint16, d
 // putLocked remembers a flow, or that it is still used.
 func (nf *NetstackFilter) putLocked(t flows, f flow, now time.Time, flags TCPFlags) {
 	mark := uint8(0)
-	if f.isConnection() && flags != 0 && flags&TCPSyn == 0 {
+	if f.isConnection() && flags != 0 && (flags&TCPSyn == 0 || flags.ends() && !flags.opens()) {
 		if !flags.ends() && t.brief.Mark(f, now) != markEnded {
 			t.brief.Delete(f)
 			t.lasting.Put(f, f.src, now, now.Add(nf.tcpTTL), 0)
