@@ -214,6 +214,8 @@ function Diag([string]$why) {
   Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.InterfaceAlias) $($_.IPAddress)/$($_.PrefixLength) $($_.AddressState) $($_.SkipAsSource)" }
   Write-Host '-- udp sockets of the two WireGuard ports'
   Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 51820, 51899 } | ForEach-Object { Write-Host "  $($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }
+  Write-Host '-- UDP ports Windows has set aside (Hyper-V, WSL, Docker): no program can open one'
+  netsh int ipv4 show excludedportrange protocol=udp | ForEach-Object { Write-Host "  $_" }
   Write-Host '-- the console, for both nodes'
   try { Write-Host (Driver 'endpoints' $nodeId) } catch { Write-Host "  endpoints: $_" }
   Write-Host '-- the app'

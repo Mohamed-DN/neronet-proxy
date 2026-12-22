@@ -101,6 +101,7 @@ type Mux struct {
 	stats [5]counters // indexed by Rank
 
 	received chan struct{} // Received
+	udpPort  atomic.Uint32 // UDPPort
 
 	dropNotedAt atomic.Int64 // UnixNano of the last note about dropped packets (noteDropped)
 	dropCount   atomic.Int64 // packets dropped since that note
@@ -258,6 +259,7 @@ func (m *Mux) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 		}
 		if name == UDP {
 			actual = p
+			m.udpPort.Store(uint32(p))
 		}
 		opened[name] = t
 	}
@@ -643,6 +645,9 @@ func (m *Mux) declaredUDP() string {
 	sort.Strings(out)
 	return strings.Join(out, " ")
 }
+
+// UDPPort is the port UDP was last opened on, which with Config.AnyPort may not be the one asked for; 0 before that.
+func (m *Mux) UDPPort() uint16 { return uint16(m.udpPort.Load()) }
 
 // Received holds a value when something arrived since the last read of it. It is for one reader.
 func (m *Mux) Received() <-chan struct{} { return m.received }

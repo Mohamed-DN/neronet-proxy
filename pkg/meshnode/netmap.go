@@ -731,15 +731,25 @@ func (m *netmapManager) persist(netmap *control.NetmapResponse, fetchedAt time.T
 	return nil
 }
 
+// port is the UDP port peers reach this node at: the one that was opened, which may not be the one asked for.
+func (m *netmapManager) port() uint16 {
+	if m.mux != nil {
+		if p := m.mux.UDPPort(); p != 0 {
+			return p
+		}
+	}
+	return m.listenPort
+}
+
 // Endpoints reports this node's candidate addresses for the heartbeat.
 func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	if m.noEndpoints {
 		return nil
 	}
 	if m.mux == nil {
-		return discoverEndpoints(m.listenPort, m.stunServer)
+		return discoverEndpoints(m.port(), m.stunServer)
 	}
-	local := discoverEndpoints(m.listenPort, "")
+	local := discoverEndpoints(m.port(), "")
 	return append(local, m.outsideAddresses(local)...)
 }
 
@@ -752,10 +762,10 @@ func HasDeclarableAddress() bool { return len(discoverEndpoints(1, "")) > 0 }
 // port, and either a STUN server may give it one or an interface has one. A node that cannot is dialled by nobody;
 // UDP can only work if it speaks first (ADR 0044). The list is read locally, without asking the STUN server.
 func (m *netmapManager) canDeclare() bool {
-	if m.noEndpoints || m.listenPort == 0 {
+	if m.noEndpoints || m.port() == 0 {
 		return false
 	}
-	return m.stunServer != "" || len(discoverEndpoints(m.listenPort, "")) > 0
+	return m.stunServer != "" || len(discoverEndpoints(m.port(), "")) > 0
 }
 
 // profileFlows is how many live flows a gateway remembers for a profile device, in each direction.

@@ -33,6 +33,7 @@ type dataplaneOptions struct {
 	// WGListenPort, when non-zero, is the WireGuard UDP port this node binds instead of the one the console
 	// names for every node. Two nodes on one computer (the Windows end-to-end test) cannot share a port.
 	WGListenPort uint16
+	AnyWGPort    bool // Params.AnyWGPort
 
 	// StunServer, when set, is asked for this node's reflexive address so peers
 	// behind other networks have a candidate to try.
@@ -217,7 +218,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	if err != nil {
 		return nil, err
 	}
-	trCfg := transport.Config{PrivateKey: opts.Keypair.PrivateKey, SelfKey: opts.Keypair.PublicKey, Relays: relays, Logf: log.Printf}
+	trCfg := transport.Config{PrivateKey: opts.Keypair.PrivateKey, SelfKey: opts.Keypair.PublicKey, Relays: relays, AnyPort: opts.AnyWGPort && opts.WGListenPort == 0, Logf: log.Printf}
 	if opts.Control != nil {
 		trCfg.TLSConfig = opts.Control.TransportTLSConfig()
 	}
