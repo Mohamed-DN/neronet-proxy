@@ -144,6 +144,28 @@ func TestSignMembersTrustsItsOwnCopyOfTheLastList(t *testing.T) {
 	expect(shown, "differs  vless_sha256", "hash aaaaaaaaaaaa", "hash bbbbbbbbbbbb")
 }
 
+// After a lost key the console still has the old key's list; and anyone who may upload can leave nonsense there.
+func TestSignMembersIsNotStoppedByTheConsolesList(t *testing.T) {
+	dir := t.TempDir()
+	lost, _ := sigbundle.GenerateKey()
+	key, _ := sigbundle.GenerateKey()
+	old, _ := membership.Sign(lost, &membership.List{Organization: "org", Serial: 1})
+	for i, bundle := range []string{string(old), "nonsense"} {
+		in := filepath.Join(dir, "devices.json")
+		doc, _ := json.Marshal(map[string]any{"organization_id": "org", "bundle": bundle, "devices": []membership.Device{
+			{NodeID: "laptop", PublicKeyHex: strings.Repeat("1", 64), Addresses: []string{"100.64.0.1/32"}}}})
+		_ = os.WriteFile(in, doc, 0o600)
+		var shown bytes.Buffer
+		o := membersOptions{devices: in, kept: filepath.Join(dir, fmt.Sprintf("key%d", i)), out: filepath.Join(dir, fmt.Sprintf("out%d", i)), yes: true, now: time.Now()}
+		if err := signMembers(&shown, key, key.Signer("owner"), o); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(shown.String(), "WARNING") || !strings.Contains(shown.String(), "NEW       ") {
+			t.Errorf("shown: %q", shown.String())
+		}
+	}
+}
+
 func TestSignMembersAfterAListFromAFastClock(t *testing.T) {
 	dir := t.TempDir()
 	key, _ := sigbundle.GenerateKey()

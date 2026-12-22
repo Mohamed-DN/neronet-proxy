@@ -156,11 +156,14 @@ func lastList(out io.Writer, owner []sigbundle.Signer, o membersOptions, keptAt 
 		err = nil
 	}
 	if err != nil {
-		return nil, 0, false, err
+		return nil, 0, false, fmt.Errorf("the copy of your last list cannot be used: %w. If you replaced your key since, move %s away", err, path)
 	}
 	if export.Bundle != "" {
 		if consoles, err = open([]byte(export.Bundle), "the console's list"); err != nil {
-			return nil, 0, false, err
+			// It must not stop the owner: after a lost key this is what the console has, and anyone who can upload
+			// could put nonsense there.
+			fmt.Fprintf(out, "WARNING: %v. It is ignored. That is normal only if you replaced your key.\n", err)
+			consoles = nil
 		}
 	}
 	switch {
@@ -173,7 +176,7 @@ func lastList(out io.Writer, owner []sigbundle.Signer, o membersOptions, keptAt 
 			consoles.Serial, date(consoles.Serial))
 		return consoles, consoles.Serial, false, nil
 	case consoles == nil || consoles.Serial < own.Serial:
-		fmt.Fprintf(out, "WARNING: the console does not have your last list, number %d signed %s. If you did upload it, someone put an older one back.\n",
+		fmt.Fprintf(out, "WARNING: the console did not return your last list, number %d signed %s. If you did upload it, someone replaced it.\n",
 			own.Serial, date(own.Serial))
 	case consoles.Serial > own.Serial:
 		fmt.Fprintf(out, "The console has a later list than this computer, number %d signed %s. If you did not sign it elsewhere, stop here: someone has your key.\n",

@@ -10,6 +10,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { createApp } = require('../server');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
+const DeviceAdmission = require('../services/DeviceAdmission');
 
 /** A person removed from an organisation keeps nothing there that works, and the network does not stop with them. */
 describe('Removing a member', () => {
@@ -186,6 +187,20 @@ describe('Removing a member', () => {
     const again = await restart(laptop);
     assert.strictEqual(again.status, 200, JSON.stringify(again.body));
     const { user_id: now } = (await pool.query('SELECT user_id FROM nodes WHERE id = $1', [laptop.id])).rows[0];
+    assert.strictEqual(now, 'rm-owner');
+  });
+
+  it("the same when it is approved on the command line, and with the old owner's key still in its configuration", async () => {
+    const token = await person('rm-paused', 'admin');
+    const { secret } = (await as(token, 'post', '/api/preauth-keys', { pre_approved: true, is_reusable: true })).body;
+    const node = { key: nodeKey() };
+    node.id = (await restart(node, { preauth_key: secret })).body.assigned_node_id;
+    await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'rm-paused'");
+    await pool.query("UPDATE nodes SET admission_hold = 'pending_approval' WHERE id = $1", [node.id]);
+    await DeviceAdmission.decide(node.id, 'approve', { id: null, username: 'command line' }, null);
+    const again = await restart(node, { preauth_key: secret });
+    assert.strictEqual(again.status, 200, JSON.stringify(again.body));
+    const { user_id: now } = (await pool.query('SELECT user_id FROM nodes WHERE id = $1', [node.id])).rows[0];
     assert.strictEqual(now, 'rm-owner');
   });
 

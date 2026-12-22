@@ -10,6 +10,7 @@ import (
 )
 
 func main() {
+	log.SetOutput(meshnode.OneLineEach(os.Stderr))
 	_ = config.LoadDotEnv()
 
 	socksAddr := config.BindStringFlag(flag.CommandLine, "socks-addr", "SOVEREIGN_SOCKS5_LISTEN_ADDR", "127.0.0.1:1080", "Local SOCKS5 proxy inbound listen address")

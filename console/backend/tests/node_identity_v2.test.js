@@ -221,7 +221,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
       assert.ok(revUse.regRes.body.error.includes('revoked'));
     });
 
-    it('Test 5: Use owner X pre-auth key to re-register node owned by Y -> 403 Forbidden', async () => {
+    it("Test 5: Owner X's pre-auth key does not move a node of owner Y, and is not used up", async () => {
       // Alice (regularUser) registers a node
       const pakAlice = await PreAuthKeyService.createPreAuthKey({ ownerId: regularUser.id, preApproved: true });
       const kpAliceNode = generateCurve25519Keypair();
@@ -252,8 +252,13 @@ describe('WP-103: Node Identity and Authentication v2', () => {
         proof: proofBob
       });
 
-      assert.strictEqual(hijackAttempt.status, 403);
-      assert.ok(hijackAttempt.body.error.includes('does not match existing node owner'));
+      // Whoever holds the node's key may bring it back, and Bob's key changes nothing about it: the node
+      // stays Alice's and his key is not used up.
+      assert.strictEqual(hijackAttempt.status, 200);
+      const after = await dbHelper.pool.query('SELECT user_id FROM nodes WHERE id = $1', [aliceNodeId]);
+      assert.strictEqual(after.rows[0].user_id, regularUser.id);
+      const bobs = await dbHelper.pool.query('SELECT used_count FROM preauth_keys WHERE id = $1', [pakBob.id]);
+      assert.strictEqual(bobs.rows[0].used_count, 0);
     });
 
     it('Test 6: Revoked node credential -> 401 Unauthorized on next call', async () => {

@@ -151,11 +151,12 @@ async function admit(client, node, by) {
 
 /**
  * A device registers only while its owner is active and in the organisation. One whose owner is gone passes to the
- * administrator who approves it, or it would work until its credential ends and then stay out. An app keeps its
+ * administrator who approves it, or it would work until its credential ends and then stay out. An approval on the
+ * server's command line names nobody: the device then passes to an owner, or to a platform administrator. An app keeps its
  * person: it comes back by signing in.
  */
 async function ensureOwner(client, node, actor) {
-  if (!actor.id || !node.user_id) return;
+  if (!node.user_id) return;
   const orgId = node.organization_id || 'org-default';
   const { rows } = await client.query(
     `SELECT 1 FROM users u WHERE u.id = $1 AND u.status = 'active'
@@ -166,8 +167,12 @@ async function ensureOwner(client, node, actor) {
   );
   if (rows.length > 0) return;
   await client.query(
-    "UPDATE nodes SET user_id = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM users WHERE id = $2 AND status = 'active')",
-    [node.id, actor.id]
+    `UPDATE nodes SET user_id = heir.id FROM (
+       SELECT u.id FROM users u LEFT JOIN memberships m ON m.user_id = u.id AND m.organization_id = $3 AND m.role = 'owner'
+        WHERE u.status = 'active' AND (u.id = $2 OR m.role IS NOT NULL OR u.role = 'super-admin')
+        ORDER BY (u.id = $2) DESC NULLS LAST, m.created_at NULLS LAST, u.id LIMIT 1) heir
+      WHERE nodes.id = $1`,
+    [node.id, actor.id || null, orgId]
   );
 }
 

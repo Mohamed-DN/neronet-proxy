@@ -155,7 +155,9 @@ async function validateAndConsumePreAuthKey(
       return {
         ok: false,
         status: 403,
-        error: 'pre-auth key owner does not match existing node owner'
+        error: 'pre-auth key owner does not match existing node owner',
+        // The device passed to someone else since: like a spent key, this one gives it nothing.
+        spent: true
       };
     }
 
