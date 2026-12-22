@@ -24,6 +24,7 @@ iperf3, openssl, util-linux, and console/backend with its dependencies installed
 """
 import argparse
 import contextlib
+from concurrent import futures
 import json
 import os
 from pathlib import Path
@@ -50,8 +51,8 @@ TCP, UDP = 6, 17
 NAT = {
     'public': None,
     'home': 'masquerade',                                # keeps the port when it is free
-    'port-changing': 'masquerade to :40000-60000',       # one other port for each socket
-    'carrier': 'masquerade random,fully-random',         # a new random port for each destination
+    'port-changing': 'udp sport 51820 masquerade to :41641',  # one other port for the node's socket
+    'carrier': 'meta l4proto { tcp, udp } masquerade random,fully-random',         # a new random port for each destination
 }
 
 
@@ -207,12 +208,17 @@ class Lab:
 table ip nat {{
   chain outgoing {{
     type nat hook postrouting priority 100
-    oifname "uplink" meta l4proto {{ tcp, udp }} {NAT[kind]}
+    oifname "uplink" {NAT[kind]}
+    oifname "uplink" masquerade
   }}
 }}
 table ip filter {{
   chain incoming {{
     type filter hook forward priority 0
+    iifname "uplink" ct state new drop
+  }}
+  chain own {{
+    type filter hook input priority 0
     iifname "uplink" ct state new drop
   }}
 }}
@@ -310,7 +316,8 @@ table ip filter {{
         relayed = sum(b for (s, t, p), (_, b) in seen.items() if p == TCP and 'svc' in (s, t))
         if max(direct, relayed) < bytes_wanted:
             return 'none'
-        return 'direct' if direct > relayed / 4 else 'relay'
+        # Packets sent straight to a router that does not let them in count as direct here, so the relay's share decides.
+        return 'relay' if relayed > bytes_wanted else 'direct'
 
     def on_path(self, load):
         """Run a load and add the share of its bytes that went through the relay."""
@@ -515,6 +522,13 @@ def relay(lab):
     print('alone', json.dumps(rounded(out['alone'])), flush=True)
     run = lab.iperf(target, '-P', 8, nodes=('relay-1', 'relay-2'))
     out['tcp_8_relay_cpu_s_per_GB'] = run.get('cpu_s_per_GB')
+    # A small call while a transfer fills the relay: how long the queues on the way are.
+    with futures.ThreadPoolExecutor(1) as pool:
+        transfer = pool.submit(lab.iperf, target, '-P', 4, '-C', 'cubic', seconds=8)
+        time.sleep(3)
+        out['small_calls_during_transfer'] = lab.rpc(target, 'meta', 4)
+        transfer.result()
+    print('during a transfer', json.dumps(rounded(out['small_calls_during_transfer'])), flush=True)
     for site in ('a', 'b'):
         lab.line(site)
     return out
