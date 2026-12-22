@@ -120,17 +120,17 @@ async function validateAndConsumePreAuthKey(
 
     if (key.expires_at && new Date(key.expires_at) < new Date()) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has expired' };
+      return { ok: false, status: 401, error: 'pre-auth key has expired', spent: true };
     }
 
     if (!key.is_reusable && key.used_count >= (key.max_uses || 1)) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'single-use pre-auth key has already been consumed' };
+      return { ok: false, status: 401, error: 'single-use pre-auth key has already been consumed', spent: true };
     }
 
     if (key.is_reusable && key.max_uses != null && key.used_count >= key.max_uses) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has reached its maximum number of uses' };
+      return { ok: false, status: 401, error: 'pre-auth key has reached its maximum number of uses', spent: true };
     }
 
     if (key.allowed_role && requestedRole && key.allowed_role !== requestedRole) {

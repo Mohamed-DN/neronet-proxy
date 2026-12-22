@@ -233,13 +233,17 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
           client,
           publicKeyHex
         );
-        if (!preauthResult.ok) {
+        // The key stays in the node's environment after the first enrolment, so a restart
+        // presents it again. A spent key authorises nothing, and an enrolled node that has
+        // proved its own key needs nothing: it comes back as if it had sent none.
+        const comesBack = existing.length > 0 && preauthResult.spent === true;
+        if (!preauthResult.ok && !comesBack) {
           throw EnrollmentService.denied(preauthResult.status || 401, preauthResult.error);
         }
 
-        ownerId = preauthResult.key.owner_id;
-        organizationId = preauthResult.key.organization_id || null;
-        givenName = preauthResult.key.device_name || null;
+        ownerId = comesBack ? existing[0].user_id || (await resolveOwnerId(client)) : preauthResult.key.owner_id;
+        organizationId = comesBack ? null : preauthResult.key.organization_id || null;
+        givenName = comesBack ? null : preauthResult.key.device_name || null;
 
         // Invariance: if node already exists, owner must match
         if (existing.length > 0 && existing[0].user_id && existing[0].user_id !== ownerId) {
