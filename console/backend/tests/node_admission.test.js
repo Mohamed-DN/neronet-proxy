@@ -603,6 +603,27 @@ describe('Device admission', () => {
       assert.strictEqual((await beat({ ...node, credential: back.body.credential })).status, 200);
     });
 
+    // Nodes that wait for a change instead of asking every few seconds hear of one only when this number moves.
+    it('moves the version of the network with every decision that changes who is in it', async () => {
+      const version = async () =>
+        Number((await pool.query("SELECT epoch FROM mesh_epochs WHERE name = 'netmap'")).rows[0].epoch);
+      const moves = async (what, act) => {
+        const was = await version();
+        await act();
+        assert.ok((await version()) > was, what);
+      };
+      const node = await join();
+      await moves('approval', () => api('post', `/nodes/${node.id}/approve`, 'admin'));
+      await set(node.id, "key_expires_at = NOW() - INTERVAL '1 minute', key_auto_renew = FALSE");
+      await moves('expiry', () => DeviceAdmission.sweepExpired(longUp));
+      await moves('approval after expiry', () => api('post', `/nodes/${node.id}/approve`, 'admin'));
+      await set(node.id, "key_expires_at = NOW() - INTERVAL '1 minute', key_auto_renew = FALSE");
+      await moves('expiry found when the device registers', () => comeBack(node));
+      const { secret } = await mint({ pre_approved: true });
+      await moves('a new pre-approved key', () => comeBack(node, { preauth_key: secret }));
+      assert.strictEqual((await row(node.id)).admission_hold, null);
+    });
+
     it('tells the map why a device is out', async () => {
       const held = await join();
       const topo = await api('get', '/stats/topology', 'admin');
