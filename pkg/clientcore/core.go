@@ -467,6 +467,7 @@ func (c *Core) loadToken() (*storedToken, error) {
 func (c *Core) fail(msg string) {
 	c.hub.Update(func(s *State) {
 		s.Phase = PhaseFailed
+		s.Failure = ""
 		s.Message = msg
 		s.UserCode = ""
 		s.VerifyPath = ""
@@ -561,7 +562,13 @@ func (c *Core) Connect(ctx context.Context) error {
 	key, _ := c.keys()
 	c.syncExit(ctx)
 	st = c.hub.Get()
-	c.hub.Update(func(s *State) { s.Phase = PhaseConnecting; s.Message = ""; s.Skipped = nil; s.Failed = nil })
+	c.hub.Update(func(s *State) {
+		s.Phase = PhaseConnecting
+		s.Message = ""
+		s.Failure = ""
+		s.Skipped = nil
+		s.Failed = nil
+	})
 	order := st.Order
 	if r, ok := c.cfg.Tunnel.(MethodRememberer); ok {
 		// What worked the last time on this network goes first, unless the order is forced.
@@ -605,7 +612,8 @@ func (c *Core) Connect(ctx context.Context) error {
 	if err != nil {
 		c.hub.Update(func(s *State) {
 			s.Phase = PhaseFailed
-			s.Message = "no connection method worked"
+			s.Failure = failureOf(res)
+			s.Message = s.Failure.message()
 			s.Skipped, s.Failed = res.Skipped, res.Failed
 			s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 			s.Names = c.tunnelNames()

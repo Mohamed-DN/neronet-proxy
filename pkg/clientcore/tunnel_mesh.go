@@ -546,7 +546,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		select {
 		case <-ctx.Done():
 			h.Stop()
-			return fmt.Errorf("the node did not get a netmap in time: %w", ctx.Err())
+			return fmt.Errorf("%w: %w", ErrNoNetmap, ctx.Err())
 		case <-tick.C:
 		}
 	}

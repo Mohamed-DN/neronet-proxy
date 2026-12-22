@@ -30,6 +30,7 @@ class GoNodeEngine(
         return NodeStatus(
             phase = NodePhase.parse(s.phase),
             message = s.message,
+            failure = s.failure,
             userCode = s.userCode,
             verifyUrl = s.verifyURL,
             unverified = s.unverified,
