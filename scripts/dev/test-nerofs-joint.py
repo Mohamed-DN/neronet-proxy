@@ -6,6 +6,7 @@ Builds a small network on this machine: the control plane, and three hosts in ne
 The second host mounts the export with the kernel's NFS client; the third is a member with no rule for it.
 
   files      what is written through the mesh reads back identical, and never crosses the wire in the clear
+  speed      reported for the mesh and for the plain listener; fails only when it is several times too slow
   rules      only the allowed device reaches the file port, and only that port
   sender     a device cannot use the overlay address of another
   cut-off    a rule change and a quarantine stop new and open connections within CUT_LIMIT seconds
@@ -406,6 +407,28 @@ def test_files(lab):
         path.unlink()
 
 
+def test_speed(lab):
+    """Report how fast files cross the mesh. Fails only when it is several times slower than it ever was (154 MiB/s)."""
+    source, size = lab.work / 'speed.bin', FILE_BYTES >> 20
+    source.write_bytes(os.urandom(FILE_BYTES))
+    rates = {}
+    for name, address, port in (('mesh', lab.address['server'], NFS_PORT), ('plain', HOSTS['server'], LAN_PORT)):
+        with lab.mounted(address, port) as target:
+            begun = time.monotonic()
+            as_user('dd', f'if={source}', f'of={target}/speed.bin', 'bs=1M', 'conv=fsync')
+            write = size / (time.monotonic() - begun)
+        # Mounted again, so the read comes from the server and not from the page cache.
+        with lab.mounted(address, port) as target:
+            begun = time.monotonic()
+            as_user('dd', f'if={target}/speed.bin', 'of=/dev/null', 'bs=1M')
+            read = size / (time.monotonic() - begun)
+            as_user('rm', target / 'speed.bin')
+        rates[name] = write, read
+    source.unlink()
+    detail = ', '.join(f'{name} write {w:.0f} read {r:.0f} MiB/s' for name, (w, r) in rates.items())
+    check('files cross the mesh at a usable speed', min(rates['mesh']) > 25, detail)
+
+
 def test_policy(lab):
     server, allowed, other = (lab.address[h] for h in ('server', 'allowed', 'other'))
     everything = until(lambda: all(
@@ -528,6 +551,7 @@ def main():
             lab.nerofs_up()
             if options.kernel_client:
                 test_files(lab)
+                test_speed(lab)
             test_policy(lab)
             test_person(lab)
             test_files_of_a_person(lab)

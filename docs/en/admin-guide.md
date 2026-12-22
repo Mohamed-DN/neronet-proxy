@@ -60,8 +60,11 @@ The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared ke
 each pair rotates every two minutes; that rotation is classical cryptography. The handshake
 between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. Once every node
 is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels without it.
-Nodes use DERP relays for inbound traffic only: there is no relayed fallback for a
-pair that cannot reach each other directly yet. AmneziaWG-style obfuscation exists in
+Two nodes connect directly over UDP when they can, also behind home routers, and through a
+DERP relay otherwise; a pair on the relay moves to a direct path as soon as one works. For
+this a relay answers STUN on UDP at the same port number as its HTTPS address, so open that
+port for UDP as well as TCP. See [ADR 0048](../adr/0048-direct-paths-and-relay-limits.md)
+for the relay's limits and how to change them. AmneziaWG-style obfuscation exists in
 the code and is not switched on by the node. There is no OpenVPN or VLESS transport.
 
 ## Availability and backups
