@@ -38,6 +38,10 @@ type dataplaneOptions struct {
 	// behind other networks have a candidate to try.
 	StunServer string
 
+	// WhoisSocket and WhoisGroup are Params.WhoisSocket and Params.WhoisGroup.
+	WhoisSocket string
+	WhoisGroup  string
+
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
 
@@ -278,6 +282,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			dev.Close()
 			return nil, fmt.Errorf("applying the initial netmap: %w", applyErr)
 		}
+		manager.whois.confirm()
 	default:
 		loaded, loadErr := manager.LoadPersisted(time.Now())
 		if loadErr != nil {
@@ -327,6 +332,14 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 
 	loopCtx, stopLoops := context.WithCancel(ctx)
+	if opts.WhoisSocket != "" {
+		if err := serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup); err != nil {
+			// A service that cannot ask refuses everybody. The mesh itself goes on.
+			log.Printf("[SOVEREIGN-NODE] %v", err)
+		} else {
+			log.Printf("[SOVEREIGN-NODE] Telling local services who is calling on %s", opts.WhoisSocket)
+		}
+	}
 	go manager.WatchStaleness(loopCtx, stalenessCheckInterval)
 	go dev.WatchAuthenticatedPaths(loopCtx, 200*time.Millisecond)
 	go reportDrops(loopCtx, dev, dropReportInterval)

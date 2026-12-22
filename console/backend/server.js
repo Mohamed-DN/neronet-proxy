@@ -11,6 +11,7 @@ const { getPgPool, closeDatabase } = require('./db/index');
 const { runMigrations } = require('./db/migrator');
 const { seedDatabase, bootstrapPostgresAdmin } = require('./db/seed');
 const goBridgeRoutes = require('./routes/goBridge');
+const ChangeWatch = require('./services/ChangeWatch');
 const HeartbeatBuffer = require('./services/HeartbeatBuffer');
 const { initValkey, reportValkeyState, closeValkey } = require('./db/valkey');
 const { initTopologySync } = require('./services/TopologySync');
@@ -224,6 +225,9 @@ if (require.main === module) {
       .catch(() => {});
     logger.info('Gracefully stopping NeroNet Console Control Plane...');
     if (server) {
+      // Nodes hold requests open and ask again on the same connection, which close() would wait for.
+      ChangeWatch.stop();
+      setTimeout(() => server.closeAllConnections(), 5000).unref();
       server.close(async () => {
         await closeDatabase();
         closeValkey();

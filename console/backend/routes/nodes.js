@@ -20,6 +20,7 @@ const ClientTransport = require('../services/ClientTransport');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
+const DevicePersonService = require('../services/DevicePersonService');
 const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 
@@ -470,6 +471,45 @@ router.put('/:id/location', async (req, res, next) => {
     NodeLive.notifyNodeUpdated(existing.id, { immediate: true });
     const fresh = (await pool.query('SELECT * FROM nodes WHERE id = $1', [existing.id])).rows[0];
     return res.status(200).json({ node: await formatNode(fresh, undefined, req.user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 3b-2. The person behind a device (migration 065), for services on the mesh that map callers to people. An
+// administrator's decision: whoever makes it can give a device somebody's files. So not a network administrator's,
+// who runs the mesh and not the accounts.
+router.put('/:id/person', async (req, res, next) => {
+  try {
+    const existing = (await getPgPool().query('SELECT * FROM nodes WHERE id = $1', [req.params.id])).rows[0] || null;
+    const access = verifyNodeAccess(existing, req.user, true);
+    if (!access.ok) return res.status(access.error).json({ error: access.message });
+    if (req.user.role !== 'super-admin' && !['owner', 'admin'].includes(req.user.org_role || req.user.role)) {
+      return refusePrivileged(res);
+    }
+
+    const userId = (req.body || {}).user_id;
+    if (userId !== null && (typeof userId !== 'string' || !userId)) {
+      return res.status(400).json({ error: 'user_id is required (null means nobody)' });
+    }
+    if (!(await DevicePersonService.assign(existing.id, existing.organization_id, userId))) {
+      return res.status(400).json({ error: "the person must be an active member of the device's organisation" });
+    }
+    await logAuditEvent({
+      eventType: 'NODE_PERSON_SET',
+      organizationId: existing.organization_id || 'org-default',
+      severity: 'warn',
+      actorUserId: req.user.id,
+      actorUsername: req.user.username,
+      targetId: existing.id,
+      targetType: 'node',
+      message: userId
+        ? `${req.user.username} named ${userId} as the person of ${existing.id}`
+        : `${req.user.username} removed the person of ${existing.id}`,
+      ipAddress: req.ip,
+      metadata: { previous: existing.person_user_id, current: userId }
+    });
+    return res.status(200).json({ node_id: existing.id, person_user_id: userId });
   } catch (err) {
     next(err);
   }
