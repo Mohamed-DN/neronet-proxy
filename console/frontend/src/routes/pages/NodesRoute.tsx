@@ -463,7 +463,7 @@ export default function NodesRoute() {
             value: key,
             label: (
               <>
-                {filterLabels[key]} <span className="ml-1 tabular-nums opacity-75">{filterCounts[key]}</span>
+                {filterLabels[key]} <span className="ml-1 tabular-nums">{filterCounts[key]}</span>
               </>
             )
           }))}
@@ -541,7 +541,7 @@ export default function NodesRoute() {
                 key={n.id}
                 kind={kind}
                 title={n.name || n.hostname || n.id}
-                meta={n.overlay_ipv4 ? `${word} · ${n.overlay_ipv4}` : word}
+                meta={n.overlay_ipv4 ? `${word}, ${n.overlay_ipv4}` : word}
                 selected={n.id === id}
                 onSelect={() => handleOpenDetail(n.id)}
               />

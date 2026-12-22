@@ -650,7 +650,7 @@ export default function AclsRoute() {
                   what,
                   `#${r.priority ?? 100}`,
                   ...(off ? [t('off')] : [])
-                ].join(' · ')}
+                ].join(', ')}
                 selected={ruleModalOpen && editingRuleId === r.id}
                 onSelect={() => handleOpenEdit(r)}
               />

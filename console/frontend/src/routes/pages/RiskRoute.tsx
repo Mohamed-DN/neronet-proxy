@@ -259,7 +259,7 @@ export default function RiskRoute() {
                   <Row
                     key={String(event.id)}
                     title={t(`event.types.${known}`)}
-                    meta={[device, when].filter(Boolean).join(' · ') || undefined}
+                    meta={[device, when].filter(Boolean).join(', ') || undefined}
                     status={
                       typeof event.risk_delta === 'number' ? (
                         <span className="tabular-nums">{t('event.delta', { n: event.risk_delta })}</span>

@@ -26,10 +26,10 @@ describe('location', () => {
 
   it('shows a stated country with who stated it, never a default', () => {
     const { unmount } = renderUI(<LocationValue countryCode="IT" source="declared" withSource />);
-    expect(screen.getByText('Italy · stated by an administrator')).toBeInTheDocument();
+    expect(screen.getByText('Italy, stated by an administrator')).toBeInTheDocument();
     unmount();
     renderUI(<LocationValue countryCode="DE" source="agent" withSource />);
-    expect(screen.getByText("Germany · set by the device's operator")).toBeInTheDocument();
+    expect(screen.getByText("Germany, set by the device's operator")).toBeInTheDocument();
   });
 
   it('offers real countries for the select, by name', () => {
@@ -43,10 +43,10 @@ describe('location', () => {
 describe('response time', () => {
   it('shows the figure with its age, no reply with its age, or not measured', async () => {
     const { unmount } = renderUI(<ResponseValue rttMs={12.5} measuredAt={ago(20)} now={NOW} />);
-    expect(screen.getByText(/12\.5 ms · 20 seconds ago/)).toBeInTheDocument();
+    expect(screen.getByText(/12\.5 ms, 20 seconds ago/)).toBeInTheDocument();
     unmount();
     const second = renderUI(<ResponseValue rttMs={null} measuredAt={ago(45)} now={NOW} />);
-    expect(screen.getByText(/No reply · 45 seconds ago/)).toBeInTheDocument();
+    expect(screen.getByText(/No reply, 45 seconds ago/)).toBeInTheDocument();
     second.unmount();
     renderUI(<ResponseValue rttMs={null} measuredAt={null} now={NOW} />);
     expect(screen.getByText('Not measured')).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('response time', () => {
   it('is worded in Italian', async () => {
     await setLanguage('it');
     renderUI(<ResponseValue rttMs={null} measuredAt={ago(30)} now={NOW} />);
-    expect(screen.getByText(/Nessuna risposta · 30 secondi fa/)).toBeInTheDocument();
+    expect(screen.getByText(/Nessuna risposta, 30 secondi fa/)).toBeInTheDocument();
   });
 
   it('ages as the clock moves', () => {
@@ -105,7 +105,7 @@ describe('app connection method and exit state', () => {
 
   it('names a direct UDP connection and how long it has been so', () => {
     renderUI(<ConnectionMethodValue transport={report()} now={NOW} />);
-    expect(screen.getByText('Direct (UDP) · since 2 minutes ago')).toBeInTheDocument();
+    expect(screen.getByText('Direct (UDP), since 2 minutes ago')).toBeInTheDocument();
   });
 
   it('names the relay and says why UDP was left, for each reason', () => {
@@ -122,7 +122,7 @@ describe('app connection method and exit state', () => {
           now={NOW}
         />
       );
-      expect(screen.getByText(`Through the relay · ${text} · since 2 minutes ago`)).toBeInTheDocument();
+      expect(screen.getByText(`Through the relay, ${text}, since 2 minutes ago`)).toBeInTheDocument();
       unmount();
     }
   });
@@ -150,6 +150,6 @@ describe('app connection method and exit state', () => {
     renderUI(
       <ConnectionMethodValue transport={report({ method: 'relay', udp_failed_reason: 'no_handshake' })} now={NOW} />
     );
-    expect(screen.getByText(/Tramite relay · UDP non ha avuto risposta · da 2 minuti fa/)).toBeInTheDocument();
+    expect(screen.getByText(/Tramite relay, UDP non ha avuto risposta, da 2 minuti fa/)).toBeInTheDocument();
   });
 });

@@ -965,7 +965,7 @@ export function TopologyRoute() {
                       title={row.name || row.id}
                       meta={[t(stateLabelKey(state)), row.overlay_ipv4, row.compartment_name]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(', ')}
                       onSelect={() => navigate(nodePath(row.id))}
                     />
                   );

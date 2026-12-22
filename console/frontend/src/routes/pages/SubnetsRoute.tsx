@@ -109,7 +109,7 @@ function DevicePicker({
             <li key={node.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <Checkbox
                 id={`pick-${node.id}`}
-                label={`${node.name || node.id}${node.country ? ` · ${node.country}` : ''}`}
+                label={`${node.name || node.id}${node.country ? `, ${node.country}` : ''}`}
                 checked={selected.has(node.id)}
                 onChange={() => toggle(node.id)}
               />

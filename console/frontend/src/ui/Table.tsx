@@ -123,7 +123,14 @@ export function Table<Row>({
   if (error) return <ErrorState detail={error} onRetry={onRetry} className={className} />;
 
   return (
-    <div className={cn('w-full overflow-auto rounded-card bg-surface-raised', className)}>
+    // With no rows there is nothing to scroll to, and a scrolling box nobody can focus fails the keyboard.
+    <div
+      className={cn(
+        'w-full rounded-card bg-surface-raised',
+        !loading && rows.length === 0 ? 'overflow-hidden' : 'overflow-auto',
+        className
+      )}
+    >
       {loading && (
         <span role="status" className="sr-only">
           {t('loading.label')}

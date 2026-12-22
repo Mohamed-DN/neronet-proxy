@@ -149,7 +149,7 @@ describe('device page: location, response time and the connection test', () => {
   it('shows a stated country with who stated it', async () => {
     mount('member', plane({ node: phone({ country_code: 'IT', location_source: 'declared' }) }));
     const page = await screen.findByTestId('device-page');
-    expect(await within(page).findByText('Italy · stated by an administrator')).toBeInTheDocument();
+    expect(await within(page).findByText('Italy, stated by an administrator')).toBeInTheDocument();
   });
 
   it('lets an administrator state a country; a plain member sees no control for it', async () => {
@@ -175,12 +175,12 @@ describe('device page: location, response time and the connection test', () => {
   it('shows the gateway ping with its age, and a no-reply as no reply, not as a number', async () => {
     const first = mount('member', plane());
     let page = await screen.findByTestId('device-page');
-    expect(await within(page).findByText(/12\.5 ms · 30 seconds ago/)).toBeInTheDocument();
+    expect(await within(page).findByText(/12\.5 ms, 30 seconds ago/)).toBeInTheDocument();
     first.unmount();
 
     mount('member', plane({ node: phone({ rtt_ms: null }) }));
     page = await screen.findByTestId('device-page');
-    expect(await within(page).findByText(/No reply · 30 seconds ago/)).toBeInTheDocument();
+    expect(await within(page).findByText(/No reply, 30 seconds ago/)).toBeInTheDocument();
     expect(within(page).queryByText(/12\.5/)).not.toBeInTheDocument();
   });
 
@@ -277,7 +277,7 @@ describe('device page: location, response time and the connection test', () => {
     );
     const page = await screen.findByTestId('device-page');
     const card = await within(page).findByTestId('app-connection');
-    expect(within(card).getByText(/Through the relay · UDP got no answer · since 5 minutes ago/)).toBeInTheDocument();
+    expect(within(card).getByText(/Through the relay, UDP got no answer, since 5 minutes ago/)).toBeInTheDocument();
     expect(within(card).getByText('Not answering')).toBeInTheDocument();
     expect(within(card).getByText(/Reported by the app itself, 20 seconds ago/)).toBeInTheDocument();
   });
@@ -341,7 +341,7 @@ describe('device page: location, response time and the connection test', () => {
       })
     );
     let card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
-    expect(within(card).getByText(/Tramite relay · UDP ha smesso di rispondere/)).toBeInTheDocument();
+    expect(within(card).getByText(/Tramite relay, UDP ha smesso di rispondere/)).toBeInTheDocument();
     expect(within(card).getByText('Uscita')).toBeInTheDocument();
     expect(within(card).getByText('Non risponde')).toBeInTheDocument();
     first.unmount();

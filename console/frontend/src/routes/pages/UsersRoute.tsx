@@ -456,7 +456,7 @@ export default function UsersRoute() {
               key={u.id}
               kind={u.status === 'active' ? 'service' : 'interrupted'}
               title={u.username}
-              meta={`${roleLabel(u.role)} · ${u.email || statusLabel(u.status)}`}
+              meta={`${roleLabel(u.role)}, ${u.email || statusLabel(u.status)}`}
               selected={u.id === selectedPerson?.id}
               onSelect={() => openPerson(u.id)}
             />
