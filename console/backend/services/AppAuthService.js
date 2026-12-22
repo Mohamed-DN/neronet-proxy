@@ -28,7 +28,7 @@ const AclEngine = require('./AclEngine');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { isAdministrator } = require('../utils/quarantine');
-const { AUTO_QUARANTINE_REASON } = require('../utils/quarantine');
+const { NOT_A_JUDGEMENT, ADMISSION_WAIT_REASONS } = require('../utils/quarantine');
 const logger = require('../utils/logger');
 
 const PLATFORMS = ['windows', 'macos', 'linux', 'android', 'ios'];
@@ -274,8 +274,8 @@ async function standing(client, userId, organizationId, authEpoch) {
   if (!isAdministrator({ role: actor.role, org_role: actor.org_role })) {
     const blocked = await client.query(
       `SELECT 1 FROM nodes WHERE user_id = $1 AND organization_id = $2
-         AND is_quarantined AND COALESCE(quarantine_reason, '') <> $3 LIMIT 1`,
-      [u.id, organizationId, AUTO_QUARANTINE_REASON]
+         AND is_quarantined AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
+      [u.id, organizationId, NOT_A_JUDGEMENT]
     );
     if (blocked.rows.length > 0)
       return {
@@ -497,6 +497,8 @@ async function pollSignIn(body, { ip }) {
         isReusable: false,
         expiresInHours: GRANT_TTL_HOURS,
         boundPublicKey: row.installation_public_key,
+        // The person has just approved this very installation, with their second factor.
+        preApproved: true,
         client
       });
       const tokens = mintTokens();
@@ -1240,7 +1242,7 @@ async function cutSessionNode(client, session, { reason, actorId }) {
   if (newer.rows.length > 0 || session.revoked_reason === 'superseded') return { cut: false, why: 'superseded' };
   if (node.profile_gateway_endpoint) return { cut: false, why: 'serves profile devices' };
   await RevocationEngine.revokeNodeKeys([node.id], { reason, actorId, client });
-  if (node.is_quarantined) {
+  if (node.is_quarantined && !ADMISSION_WAIT_REASONS.includes(node.quarantine_reason)) {
     await client.query("UPDATE revoked_keys SET expires_at = 'infinity' WHERE node_id = $1", [node.id]);
     return { cut: true, kept: true };
   }
@@ -1357,7 +1359,7 @@ async function revokeSession(actor, sessionId, { reason = 'revoked', ip = null, 
 
 async function ownDevices(session) {
   const res = await getPgPool().query(
-    `SELECT id, name, role, device_kind, overlay_ipv4, overlay_ipv6, is_healthy, is_quarantined
+    `SELECT id, name, role, device_kind, overlay_ipv4, overlay_ipv6, is_healthy, is_quarantined, admission_hold
        FROM nodes WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at DESC LIMIT 200`,
     [session.userId, session.organizationId]
   );
@@ -1371,6 +1373,7 @@ async function ownDevices(session) {
       overlay_ipv6: d.overlay_ipv6,
       online: Boolean(d.is_healthy) && !d.is_quarantined,
       blocked: Boolean(d.is_quarantined),
+      admission_hold: d.admission_hold || null,
       this_device: d.id === session.nodeId
     }))
   };

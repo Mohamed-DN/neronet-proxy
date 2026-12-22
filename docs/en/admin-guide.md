@@ -36,6 +36,37 @@ authorises a new key is one of:
 An enrolled node re-registers with its key alone. Each node gets an overlay address
 from `100.64.0.0/10` and its own credential for everything after registration.
 
+### Approving devices, and keys that expire
+
+A device that joins with a pre-auth key waits until an administrator approves it
+([ADR 0045](../adr/0045-device-admission.md)). Until then it reaches nobody and nobody reaches
+it. Compare the fingerprint the device prints at start with the one the console returns
+(`key_fingerprint`) before approving.
+
+| Action | Request |
+|---|---|
+| Approve, also one that expired or was refused | `POST /api/nodes/{id}/approve` |
+| Refuse | `POST /api/nodes/{id}/reject` |
+| Key valid while the device is used, and `n` days after | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
+| Key valid until a fixed date | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
+| Key never expires | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| A pre-auth key whose devices need no approval | `POST /api/preauth-keys` `{"pre_approved":true}` |
+| The organisation's choice | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
+
+Not held: devices enrolled before this existed, an app whose owner signed in and approved it, the
+fleet token and `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Pre-auth keys issued before the update and not used yet
+do need approval.
+
+An expired device keeps its row and address; approving it brings it back. If the console is out of
+reach, approve from the server:
+
+```
+docker compose exec backend node scripts/device-admission.js list
+docker compose exec backend node scripts/device-admission.js approve <node id>
+```
+
+`SOVEREIGN_DEVICE_KEY_EXPIRY=off` on the backend stops expiry for the whole server.
+
 ### Quarantine and revocation
 
 | Action | Request | Effect |

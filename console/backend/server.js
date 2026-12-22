@@ -153,6 +153,8 @@ async function initDatabase() {
     TransportPolicyService.startSweeper();
     // Apps whose account no longer stands lose their nodes even when they ask for nothing (ADR 0040).
     require('./services/AppAuthService').startSweeper();
+    // Devices whose key ran out are held until somebody approves them again (ADR 0045).
+    require('./services/DeviceAdmission').startSweeper();
 
     // Organisation secrets stored before they were sealed with the organisation's
     // data key are sealed now, and data keys wrapped with a retiring KEK re-wrapped.

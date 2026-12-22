@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
+const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
 
 class OrgService {
   /**
@@ -113,7 +114,9 @@ class OrgService {
       default_transport,
       default_stealth_config,
       default_daita_mode,
-      search_domain
+      search_domain,
+      require_device_approval,
+      device_key_lifetime_days
     },
     actor
   ) {
@@ -178,6 +181,25 @@ class OrgService {
     if (search_domain !== undefined) {
       updates.push(`search_domain = $${idx++}`);
       params.push(search_domain ? search_domain.toLowerCase().trim() : null);
+    }
+
+    if (require_device_approval !== undefined) {
+      if (typeof require_device_approval !== 'boolean') {
+        throw Object.assign(new Error('require_device_approval must be true or false'), { status: 400 });
+      }
+      updates.push(`require_device_approval = $${idx++}`);
+      params.push(require_device_approval);
+    }
+    if (device_key_lifetime_days !== undefined) {
+      const days = device_key_lifetime_days;
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > MAX_LIFETIME_DAYS)) {
+        throw Object.assign(
+          new Error(`device_key_lifetime_days must be null or a whole number from 1 to ${MAX_LIFETIME_DAYS}`),
+          { status: 400 }
+        );
+      }
+      updates.push(`device_key_lifetime_days = $${idx++}`);
+      params.push(days);
     }
 
     if (updates.length === 0) {

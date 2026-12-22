@@ -93,7 +93,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
     });
 
     it('revokes a pre-auth key via DELETE /api/preauth-keys/:id', async () => {
-      const created = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const created = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
       const res = await request(app)
         .delete(`/api/preauth-keys/${created.id}`)
         .set('Authorization', `Bearer ${adminToken}`);
@@ -109,7 +109,12 @@ describe('WP-103: Node Identity and Authentication v2', () => {
 
   describe('8 Mandatory Attack Tests', () => {
     it('Test 1: Heartbeat for node B using node A credential -> 403 Forbidden (Invariance spoofing)', async () => {
-      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, isReusable: true, maxUses: 10 });
+      const pak = await PreAuthKeyService.createPreAuthKey({
+        ownerId: adminUser.id,
+        preApproved: true,
+        isReusable: true,
+        maxUses: 10
+      });
       const kpA = generateCurve25519Keypair();
       const kpB = generateCurve25519Keypair();
 
@@ -133,7 +138,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
     });
 
     it('Test 2: Register with public key without private key possession -> 401 Unauthorized', async () => {
-      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
       const kpVictim = generateCurve25519Keypair();
 
       const chRes = await request(app).post('/v4/control/challenge').send({});
@@ -156,7 +161,12 @@ describe('WP-103: Node Identity and Authentication v2', () => {
     });
 
     it('Test 3: Replay captured {nonce, proof} -> 401 Unauthorized (Anti-replay single use nonce)', async () => {
-      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, isReusable: true, maxUses: 5 });
+      const pak = await PreAuthKeyService.createPreAuthKey({
+        ownerId: adminUser.id,
+        preApproved: true,
+        isReusable: true,
+        maxUses: 5
+      });
       const kp = generateCurve25519Keypair();
 
       const enrolled = await enrollNode(kp, pak.secret);
@@ -177,7 +187,11 @@ describe('WP-103: Node Identity and Authentication v2', () => {
 
     it('Test 4: Expired, revoked, or exhausted single-use pre-auth key -> 401 Unauthorized', async () => {
       // 4a: Single-use exhausted
-      const singleUse = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, isReusable: false });
+      const singleUse = await PreAuthKeyService.createPreAuthKey({
+        ownerId: adminUser.id,
+        preApproved: true,
+        isReusable: false
+      });
       const kp1 = generateCurve25519Keypair();
       const kp2 = generateCurve25519Keypair();
 
@@ -189,7 +203,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
       assert.ok(secondUse.regRes.body.error.includes('already been consumed'));
 
       // 4b: Expired pre-auth key
-      const expKey = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const expKey = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
       await dbHelper.pool.query("UPDATE preauth_keys SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [
         expKey.id
       ]);
@@ -199,7 +213,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
       assert.ok(expUse.regRes.body.error.includes('expired'));
 
       // 4c: Revoked pre-auth key
-      const revKey = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const revKey = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
       await dbHelper.pool.query('UPDATE preauth_keys SET revoked_at = NOW() WHERE id = $1', [revKey.id]);
       const kpRev = generateCurve25519Keypair();
       const revUse = await enrollNode(kpRev, revKey.secret);
@@ -209,7 +223,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
 
     it('Test 5: Use owner X pre-auth key to re-register node owned by Y -> 403 Forbidden', async () => {
       // Alice (regularUser) registers a node
-      const pakAlice = await PreAuthKeyService.createPreAuthKey({ ownerId: regularUser.id });
+      const pakAlice = await PreAuthKeyService.createPreAuthKey({ ownerId: regularUser.id, preApproved: true });
       const kpAliceNode = generateCurve25519Keypair();
 
       const aliceNode = await enrollNode(kpAliceNode, pakAlice.secret);
@@ -221,7 +235,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
       assert.strictEqual(nodeCheck.rows[0].user_id, regularUser.id);
 
       // Bob (adminUser) tries to re-register Alice's node key using Bob's pre-auth key
-      const pakBob = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const pakBob = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
 
       const chBob = await request(app).post('/v4/control/challenge').send({});
       const proofBob = ControlPlaneKeyService.computeClientProof(
@@ -243,7 +257,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
     });
 
     it('Test 6: Revoked node credential -> 401 Unauthorized on next call', async () => {
-      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
       const kp = generateCurve25519Keypair();
 
       const enrolled = await enrollNode(kp, pak.secret);
@@ -272,7 +286,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
     });
 
     it('Test 7: Enrolment string with wrong fingerprint -> client verification error', async () => {
-      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
       const fakeFingerprint = 'deadbeef'.repeat(8);
       const corruptedEnrolmentString = `nnk1:${pak.secret}:${fakeFingerprint}`;
 
@@ -291,7 +305,12 @@ describe('WP-103: Node Identity and Authentication v2', () => {
     });
 
     it('Test 8: Re-registration asking for EXIT_BRIDGE on CLIENT_ORIGIN node -> role unchanged', async () => {
-      const pak1 = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, isReusable: true, maxUses: 5 });
+      const pak1 = await PreAuthKeyService.createPreAuthKey({
+        ownerId: adminUser.id,
+        preApproved: true,
+        isReusable: true,
+        maxUses: 5
+      });
       const kp = generateCurve25519Keypair();
 
       // Initial registration as CLIENT_ORIGIN
@@ -322,7 +341,7 @@ describe('WP-103: Node Identity and Authentication v2', () => {
 
   describe('Credential Lifecycle & Automatic Rotation', () => {
     it('rotates credential on heartbeat when remaining lifetime is under 12 hours', async () => {
-      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id });
+      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
       const kp = generateCurve25519Keypair();
 
       const enrolled = await enrollNode(kp, pak.secret);

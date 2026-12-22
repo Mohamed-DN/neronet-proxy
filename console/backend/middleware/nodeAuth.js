@@ -101,7 +101,12 @@ async function checkNodeAuth(req, { allowFleetToken = false } = {}) {
   if (bearer && bearer.startsWith('nnt1_')) {
     const credResult = await validateCredential(bearer);
     if (!credResult.ok) {
-      return { ok: false, status: credResult.status || 401, error: credResult.error || 'invalid node credential' };
+      return {
+        ok: false,
+        status: credResult.status || 401,
+        error: credResult.error || 'invalid node credential',
+        code: credResult.code
+      };
     }
 
     const node = credResult.node;

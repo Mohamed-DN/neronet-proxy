@@ -13,7 +13,7 @@ const { authenticateToken, requireRole } = require('../middleware/auth');
 const { resolveUserOrg } = require('../middleware/rbac');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
-const { AUTO_QUARANTINE_REASON, isAdministrator } = require('../utils/quarantine');
+const { NOT_A_JUDGEMENT, isAdministrator } = require('../utils/quarantine');
 const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
@@ -490,8 +490,8 @@ router.post('/profile', async (req, res, next) => {
     if (!isAdministrator(req.user)) {
       const blocked = await getPgPool().query(
         `SELECT 1 FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
-            AND is_quarantined AND COALESCE(quarantine_reason, '') <> $3 LIMIT 1`,
-        [req.user.id, orgOf(req), AUTO_QUARANTINE_REASON]
+            AND is_quarantined AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
+        [req.user.id, orgOf(req), NOT_A_JUDGEMENT]
       );
       if (blocked.rows.length > 0) {
         return res.status(409).json({

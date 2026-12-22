@@ -1,10 +1,13 @@
 package control
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/crypto"
@@ -15,6 +18,18 @@ import (
 // GenerateNodeID formats static public key into hex Node ID
 func GenerateNodeID(pubKey [crypto.KeySize]byte) string {
 	return fmt.Sprintf("pk_%x", pubKey[:8])
+}
+
+// KeyFingerprint is what a person compares before approving a device: the first 128 bits of the SHA-256 of its
+// public key, in groups of four hex digits. The console shows the same text (keyFingerprint in routes/nodes.js).
+// The node id will not do: it is 64 bits of the key itself, short enough to look for another key that has it.
+func KeyFingerprint(pubKey [crypto.KeySize]byte) string {
+	sum := sha256.Sum256(pubKey[:])
+	groups := make([]string, 8)
+	for i := range groups {
+		groups[i] = hex.EncodeToString(sum[2*i : 2*i+2])
+	}
+	return strings.Join(groups, "-")
 }
 
 // EndpointDesc describes an address endpoint

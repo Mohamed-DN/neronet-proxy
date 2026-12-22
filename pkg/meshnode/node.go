@@ -227,6 +227,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 	nodeID := control.GenerateNodeID(keypair.PublicKey)
 	log.Printf("[SOVEREIGN-NODE] Node ID: %s", nodeID)
+	log.Printf("[SOVEREIGN-NODE] Key fingerprint, to compare with the console before approving this device: %s", control.KeyFingerprint(keypair.PublicKey))
 
 	// Initialize Netstack ACL Filter
 	netfilter := acl.NewNetstackFilter()

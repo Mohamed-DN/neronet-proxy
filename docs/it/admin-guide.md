@@ -36,6 +36,37 @@ Una chiave nuova è autorizzata da:
 Un nodo già iscritto si registra di nuovo con la sola chiave. Ogni nodo riceve un
 indirizzo overlay da `100.64.0.0/10` e una propria credenziale per tutto il resto.
 
+### Approvare i dispositivi, e chiavi che scadono
+
+Un dispositivo che entra con una pre-auth key aspetta che un amministratore lo approvi
+([ADR 0045](../adr/0045-device-admission.md)). Fino ad allora non raggiunge nessuno e nessuno lo
+raggiunge. Prima di approvare, confronta l'impronta che il dispositivo stampa all'avvio con quella
+restituita dalla console (`key_fingerprint`).
+
+| Azione | Richiesta |
+|---|---|
+| Approvare, anche dopo una scadenza o un rifiuto | `POST /api/nodes/{id}/approve` |
+| Rifiutare | `POST /api/nodes/{id}/reject` |
+| Chiave valida finché il dispositivo è usato, e per `n` giorni dopo | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
+| Chiave valida fino a una data fissa | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
+| Chiave senza scadenza | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| Pre-auth key i cui dispositivi non vanno approvati | `POST /api/preauth-keys` `{"pre_approved":true}` |
+| La scelta dell'organizzazione | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
+
+Non restano in attesa: i dispositivi già iscritti prima di questa versione, un'app a cui il
+proprietario ha fatto l'accesso approvandola, il fleet token e `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Le pre-auth key
+emesse prima dell'aggiornamento e non ancora usate richiedono l'approvazione.
+
+Un dispositivo scaduto conserva la sua riga e il suo indirizzo: approvandolo, torna. Se la console non è
+raggiungibile, si approva dal server:
+
+```
+docker compose exec backend node scripts/device-admission.js list
+docker compose exec backend node scripts/device-admission.js approve <id del nodo>
+```
+
+`SOVEREIGN_DEVICE_KEY_EXPIRY=off` sul backend sospende le scadenze per tutto il server.
+
 ### Quarantena e revoca
 
 | Azione | Richiesta | Effetto |

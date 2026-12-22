@@ -11,6 +11,7 @@
 const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 const logger = require('../utils/logger');
+const DeviceAdmission = require('./DeviceAdmission');
 
 const TOKEN_PREFIX = 'nnt1_';
 
@@ -65,7 +66,8 @@ async function validateCredential(rawToken) {
   try {
     const res = await pool.query(
       `SELECT nc.id AS credential_id, nc.node_id, nc.expires_at, nc.revoked_at,
-              n.role, n.user_id, n.is_quarantined
+              n.role, n.user_id, n.is_quarantined, n.quarantine_reason, n.admission_hold, n.key_expires_at,
+              n.key_auto_renew, n.profile_gateway_endpoint
        FROM node_credentials nc
        JOIN nodes n ON nc.node_id = n.id
        WHERE nc.token_hash = $1`,
@@ -85,6 +87,15 @@ async function validateCredential(rawToken) {
     if (new Date(row.expires_at) < new Date()) {
       return { ok: false, status: 401, error: 'node credential has expired' };
     }
+
+    // A held device is told which hold it is, so that a person reading its log knows what to ask for. A fixed
+    // expiry counts from its own minute, not from the next sweep.
+    const hold = DeviceAdmission.heldOnly(row)
+      ? row.admission_hold
+      : !row.is_quarantined && DeviceAdmission.pastFixedExpiry(row)
+        ? 'key_expired'
+        : null;
+    if (hold) return { ok: false, status: 403, ...DeviceAdmission.refusal(hold), quarantined: true };
 
     if (row.is_quarantined) {
       return { ok: false, status: 403, error: 'node is quarantined', quarantined: true };
