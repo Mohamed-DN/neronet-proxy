@@ -103,8 +103,8 @@ func inboundOnly(local, peer string, port uint16, extraOut ...acl.CompiledFilter
 }
 
 var (
-	phoneSYN   = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.2"), Dst: mustAddr("100.64.0.1"), SrcPort: 40000, DstPort: 9999}
-	nodeSYNACK = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("100.64.0.2"), SrcPort: 9999, DstPort: 40000}
+	phoneSYN   = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.2"), Dst: mustAddr("100.64.0.1"), SrcPort: 40000, DstPort: 9999, TCPFlags: acl.TCPSyn}
+	nodeSYNACK = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("100.64.0.2"), SrcPort: 9999, DstPort: 40000, TCPFlags: acl.TCPSyn | acl.TCPAck}
 )
 
 func TestACLFilterAnswersAFlowItsInboundRuleLetIn(t *testing.T) {
@@ -166,6 +166,11 @@ func TestACLFilterOutboundDropStopsConnectionsNotAnswers(t *testing.T) {
 	opening.TCPFlags = acl.TCPSyn
 	if err := f.Outbound(opening); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
 		t.Fatalf("the node opened a connection through a DROP: %v", err)
+	}
+	hidden := nodeSYNACK
+	hidden.TCPFlags = 0
+	if err := f.Outbound(hidden); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
+		t.Fatalf("a packet that hides its flags passed a DROP: %v", err)
 	}
 	nf.UpdatePolicy(inboundOnly("100.64.0.1", "100.64.0.3", 9999, drop))
 	if err := f.Outbound(nodeSYNACK); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
@@ -340,6 +345,16 @@ func TestParsePacketReadsTheTCPFlags(t *testing.T) {
 			if p, ok := ParsePacket(raw); !ok || p.TCPFlags != want {
 				t.Errorf("version %d, flags %#x: read as %#x, %v", raw[0]>>4, in, p.TCPFlags, ok)
 			}
+		}
+		// Without the flags nobody can say what the packet is.
+		short := append([]byte(nil), raw[:len(raw)-7]...)
+		if short[0]>>4 == 4 {
+			short[3] -= 7
+		} else {
+			short[5] -= 7
+		}
+		if p, ok := ParsePacket(short); !ok || p.TCPFlags != 0 {
+			t.Errorf("version %d, no flags: read as %#x, %v", short[0]>>4, p.TCPFlags, ok)
 		}
 	}
 }

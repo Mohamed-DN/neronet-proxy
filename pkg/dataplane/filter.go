@@ -37,7 +37,7 @@ type Packet struct {
 	// Fragment is true for a non-first IP fragment, where the transport header is
 	// absent and the ports are therefore unknown.
 	Fragment bool
-	// TCPFlags are the flags of a TCP packet, never zero for one whose header is there.
+	// TCPFlags are the flags of a TCP packet, zero if its header is not all there.
 	TCPFlags acl.TCPFlags
 }
 
@@ -814,16 +814,14 @@ func parseIPv6(b []byte) (Packet, bool) {
 	return pkt, true
 }
 
-// tcpFlags reads the flags that matter to a filter. A packet with none of them, or too short to have any, is in the
-// middle of a connection as far as anybody can tell: it opens none and ends none.
+// tcpFlags reads the flags that matter to a filter, 0 if they are not there. A packet with none of them opens no
+// connection and ends none, like any in the middle of one.
 func tcpFlags(proto uint8, payload []byte) acl.TCPFlags {
-	if proto != ProtoTCP {
+	if proto != ProtoTCP || len(payload) < 14 {
 		return 0
 	}
-	if len(payload) > 13 {
-		if f := acl.TCPFlags(payload[13]) & (acl.TCPFin | acl.TCPSyn | acl.TCPRst | acl.TCPAck); f != 0 {
-			return f
-		}
+	if f := acl.TCPFlags(payload[13]) & (acl.TCPFin | acl.TCPSyn | acl.TCPRst | acl.TCPAck); f != 0 {
+		return f
 	}
 	return acl.TCPAck
 }
