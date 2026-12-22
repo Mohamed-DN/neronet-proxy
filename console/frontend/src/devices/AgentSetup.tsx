@@ -35,6 +35,16 @@ const runCommand = (origin: string, key: string) =>
 /** For a console whose certificate no public authority signed. */
 const OWN_CA = '-v /path/ca.crt:/ca.crt:ro -e SOVEREIGN_CONTROL_PLANE_CA=/ca.crt';
 
+const NAME_MAX = 64;
+
+/** Whether the server may have named a device `name` when asked for `wanted`: a taken name gets a number, within 63 characters. */
+function isNamedAfter(name: string, wanted: string): boolean {
+  const suffix = / \d+$/.exec(name)?.[0] ?? '';
+  return [wanted, wanted.slice(0, NAME_MAX - 1 - suffix.length) + suffix].some(
+    (possible) => possible.toLowerCase() === name.toLowerCase()
+  );
+}
+
 /** Adds a Linux server: a name, two commands to paste, and the moment it shows up. */
 export function AgentSetup() {
   const { t } = useTranslation('devices');
@@ -46,11 +56,8 @@ export function AgentSetup() {
   const key = createKey.data?.enrolment_string;
   const fleet = useNodes({ refetchIntervalMs: key ? 3000 : undefined });
 
-  // The server keeps names apart by adding a number, so the name may come back longer.
   const joined = asked
-    ? fleet.data?.find(
-        (n) => !asked.known.has(n.id) && (n.name ?? '').toLowerCase().startsWith(asked.name.toLowerCase())
-      )
+    ? fleet.data?.find((n) => !asked.known.has(n.id) && isNamedAfter(n.name ?? '', asked.name))
     : undefined;
 
   if (!key || !asked) {
@@ -59,7 +66,7 @@ export function AgentSetup() {
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          const wanted = name.trim();
+          const wanted = name.trim().replace(/\s+/g, ' ');
           if (!wanted) return;
           setAsked({ name: wanted, known: new Set((fleet.data ?? []).map((n) => n.id)) });
           createKey.mutate({ name: wanted, preApproved });
@@ -71,7 +78,12 @@ export function AgentSetup() {
           error={createKey.isError ? t('devices.agent.failed') : null}
           required
         >
-          <Input value={name} maxLength={64} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+          <Input
+            value={name}
+            maxLength={NAME_MAX}
+            autoComplete="off"
+            onChange={(event) => setName(event.target.value)}
+          />
         </FormField>
         {knowsAdmission(fleet.data ?? []) && (
           <Checkbox
@@ -151,6 +163,7 @@ export function AgentSetup() {
           <ul className="mt-2 list-disc space-y-1 pl-5 text-content">
             <li>{t('devices.agent.troubleLogs')}</li>
             <li>{t('devices.agent.troubleNetwork', { origin: window.location.origin })}</li>
+            <li>{t('devices.agent.troubleKnown')}</li>
             <li>{t('devices.agent.troubleCertificate', { option: OWN_CA })}</li>
           </ul>
         </details>

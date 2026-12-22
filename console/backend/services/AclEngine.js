@@ -168,10 +168,25 @@ const DEFAULT_ORG = 'org-default';
  * With an organisation, the rules that apply to its nodes: its own and the platform's
  * (organization_id NULL). Without one, every rule, for the platform super-admin.
  */
+/**
+ * The order rules are judged in. Among rules with one priority the older comes first: the id is
+ * random, so ordering by it alone made the outcome of a tie a coin toss nobody could preview.
+ * Milliseconds, because that is what a JavaScript Date keeps (byEvaluationOrder is the same order).
+ */
+const RULE_ORDER = "priority ASC, date_trunc('milliseconds', created_at) ASC, id ASC";
+
+/** RULE_ORDER for rules in memory. One that is not stored yet will be the newest. */
+const ageOf = (rule) => (rule.created_at ? new Date(rule.created_at).getTime() : Infinity);
+function byEvaluationOrder(a, b) {
+  if (Number(a.priority) !== Number(b.priority)) return Number(a.priority) - Number(b.priority);
+  if (ageOf(a) !== ageOf(b)) return ageOf(a) < ageOf(b) ? -1 : 1;
+  return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+}
+
 async function listRules(organizationId) {
   if (organizationId === undefined) {
     return query(
-      'SELECT * FROM acl_rules WHERE enabled = TRUE ORDER BY priority ASC, id ASC',
+      `SELECT * FROM acl_rules WHERE enabled = TRUE ORDER BY ${RULE_ORDER}`,
       [],
       'SELECT * FROM acl_rules WHERE enabled = 1 ORDER BY priority ASC, id ASC',
       []
@@ -179,7 +194,7 @@ async function listRules(organizationId) {
   }
   return query(
     `SELECT * FROM acl_rules WHERE enabled = TRUE AND (organization_id = $1 OR organization_id IS NULL)
-      ORDER BY priority ASC, id ASC`,
+      ORDER BY ${RULE_ORDER}`,
     [organizationId],
     `SELECT * FROM acl_rules WHERE enabled = 1 AND (organization_id = ? OR organization_id IS NULL)
       ORDER BY priority ASC, id ASC`,
@@ -195,7 +210,7 @@ async function listRulesForEditing(organizationId) {
   const scope = organizationId === undefined ? '' : 'WHERE organization_id = $1 OR organization_id IS NULL';
   const params = organizationId === undefined ? [] : [organizationId];
   return query(
-    `SELECT * FROM acl_rules ${scope} ORDER BY priority ASC, id ASC`,
+    `SELECT * FROM acl_rules ${scope} ORDER BY ${RULE_ORDER}`,
     params,
     `SELECT * FROM acl_rules ${scope.replace('$1', '?')} ORDER BY priority ASC, id ASC`,
     params
@@ -375,9 +390,10 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
 
   let rules = await listRules(self.organization_id);
   if (candidateRule) {
-    rules = rules.filter((r) => r.id !== candidateRule.id);
-    if (candidateRule.enabled) rules.push(candidateRule);
-    rules.sort((a, b) => (Number(a.priority) || 100) - (Number(b.priority) || 100));
+    const replaced = rules.find((r) => r.id === candidateRule.id);
+    rules = rules.filter((r) => r !== replaced);
+    if (candidateRule.enabled) rules.push({ ...candidateRule, created_at: replaced && replaced.created_at });
+    rules.sort(byEvaluationOrder);
   }
   const epoch = await getEpoch('acl');
 
@@ -692,6 +708,7 @@ module.exports = {
   deleteRule,
   compilePolicyFor,
   compilePreview,
+  byEvaluationOrder,
   nodeOrganization,
   simulatePacket
 };

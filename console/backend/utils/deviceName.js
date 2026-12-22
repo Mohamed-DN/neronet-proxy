@@ -4,12 +4,19 @@
 const { slugLabel } = require('./meshNames');
 
 const DEVICE_NAME_MAX = 64;
+/** A longer name is cut for the mesh, and a number at its end with it. */
+const MESH_LABEL_MAX = 63;
+const INVALID_NAME = {
+  error: `name must be 1 to ${DEVICE_NAME_MAX} visible characters, with a letter or a digit`,
+  code: 'invalid_name'
+};
 
 /** The name as it is stored, or null when it cannot be one. */
 function parseDeviceName(value) {
   if (typeof value !== 'string') return null;
-  // Control and formatting characters would let one name look like another.
-  if (/[\p{Cc}\p{Cf}]/u.test(value.trim())) return null;
+  // Characters nobody sees would let one name look like another. U+FE0F only colours an emoji.
+  if (/[\p{Cc}\p{Cf}\u2800]|(?!\ufe0f)\p{Default_Ignorable_Code_Point}/u.test(value.trim())) return null;
+  if (!/[\p{L}\p{N}]/u.test(value)) return null;
   const name = value.trim().replace(/\s+/g, ' ');
   return name && name.length <= DEVICE_NAME_MAX ? name : null;
 }
@@ -17,12 +24,28 @@ function parseDeviceName(value) {
 /** What makes two names the same: the mesh name both would get, else the text itself. */
 const keyOf = (name) => slugLabel(name) || String(name).toLowerCase();
 
+/**
+ * Hold the names of one organisation until the caller's transaction ends, so that two changes
+ * at once cannot both find a name free. Take it before locking a node's row.
+ */
+async function lockNames(client, organizationId) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('device-names'), hashtext($1))", [
+    organizationId || 'org-default'
+  ]);
+}
+
 async function otherNames(client, organizationId, exceptId) {
   const res = await client.query(
-    `SELECT name FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND id <> $2 AND name IS NOT NULL`,
+    `SELECT name, dns_name FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND id <> $2`,
     [organizationId || 'org-default', exceptId]
   );
-  return new Set(res.rows.map((r) => keyOf(r.name)));
+  // A device of the WireGuard app keeps the mesh name it was created with when it is renamed.
+  return new Set(
+    res.rows.flatMap((r) => [
+      ...(r.name ? [keyOf(r.name)] : []),
+      ...(r.dns_name ? [String(r.dns_name).split('.')[0].toLowerCase()] : [])
+    ])
+  );
 }
 
 async function isNameTaken(client, { organizationId, name, exceptId }) {
@@ -31,13 +54,14 @@ async function isNameTaken(client, { organizationId, name, exceptId }) {
 
 /** `name`, or "name 2", "name 3"... when another device of the organisation already has it. */
 async function firstFreeName(client, { organizationId, name, exceptId }) {
+  await lockNames(client, organizationId);
   const taken = await otherNames(client, organizationId, exceptId);
   for (let n = 1; n <= taken.size + 1; n++) {
     const suffix = n === 1 ? '' : ` ${n}`;
-    const candidate = `${name.slice(0, DEVICE_NAME_MAX - suffix.length)}${suffix}`;
+    const candidate = suffix ? `${name.slice(0, MESH_LABEL_MAX - suffix.length)}${suffix}` : name;
     if (!taken.has(keyOf(candidate))) return candidate;
   }
   return name;
 }
 
-module.exports = { DEVICE_NAME_MAX, parseDeviceName, isNameTaken, firstFreeName };
+module.exports = { INVALID_NAME, parseDeviceName, lockNames, isNameTaken, firstFreeName };

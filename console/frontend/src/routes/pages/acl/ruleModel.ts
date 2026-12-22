@@ -35,9 +35,24 @@ export const SERVICES: ReadonlyArray<{ id: ServiceId } & Traffic> = [
   { id: 'ping', protocol: 'ICMP', port_start: 0, port_end: LAST_PORT }
 ];
 
+/** The rules that decide in one organisation: its own, and those of the whole platform. */
+export const rulesOf = (organizationId: string | null | undefined, rules: readonly AclRule[]) =>
+  rules.filter((r) => !r.organization_id || r.organization_id === organizationId);
+
+/** Whether a rule for `cidr` also speaks about addresses outside the network. */
+export function leavesTheMesh(cidr: string): boolean {
+  if (!isAddressRange(cidr)) return false;
+  const [address = '', bits = '32'] = cidr.trim().split('/');
+  const [a, b] = address.split('.').map(Number);
+  return Number(bits) < 10 || a !== 100 || (b! & 0b11000000) !== 64;
+}
+
+/** ICMP has no ports. A stored rule that names some matches nothing, and is mended when it is saved. */
 export function trafficOf(rule: Partial<AclRule>): Traffic {
+  const protocol = (rule.protocol || rule.proto || 'ALL').toUpperCase() as Protocol;
+  if (protocol === 'ICMP') return { protocol, port_start: 0, port_end: LAST_PORT };
   return {
-    protocol: (rule.protocol || rule.proto || 'ALL').toUpperCase() as Protocol,
+    protocol,
     port_start: rule.port_start ?? 0,
     port_end: rule.port_end ?? LAST_PORT
   };
@@ -88,6 +103,8 @@ export type RuleDraft = Required<
 /** Where "everything else stays as it is" goes: after any rule written by hand. */
 export const KEEP_OPEN_PRIORITY = 60_000;
 const FIRST_PRIORITY = 10_000;
+/** What the server takes in one save. */
+export const MAX_PLAN = 200;
 
 export interface ProtectionInput {
   target: MeshNode;
@@ -107,7 +124,7 @@ export interface ProtectionInput {
  * An open network turns into an allow-list with its first ACCEPT rule, so on a network that
  * is still open the plan ends with a rule that keeps the other devices as they were. The new
  * rules go before every rule there is: an older "everyone may reach everything" would
- * otherwise be read first. Null when there is no order number left in front of the others.
+ * otherwise be read first. Null when there is no order number left before or after the others.
  */
 export function planProtection(input: ProtectionInput): RuleDraft[] | null {
   const { target, allowed, services, rules, defaultPolicy, describe } = input;
@@ -115,8 +132,11 @@ export function planProtection(input: ProtectionInput): RuleDraft[] | null {
   const accepts = active.some((r) => String(r.action).toUpperCase() === 'ACCEPT');
   const stillOpen = defaultPolicy === 'open' && !accepts;
 
-  const first = Math.min(FIRST_PRIORITY + 20, ...rules.map((r) => r.priority ?? 100)) - 20;
-  if (first < 1) return null;
+  const orders = rules.map((r) => r.priority ?? 100);
+  const first = Math.min(FIRST_PRIORITY + 2, ...orders) - 2;
+  // After the last rule too: what somebody blocked by hand stays blocked.
+  const last = Math.max(KEEP_OPEN_PRIORITY, ...orders.map((order) => order + 1));
+  if (first < 1 || (stillOpen && last > LAST_PORT)) return null;
 
   const destination_cidr = `${target.overlay_ipv4}/32`;
   const plan: RuleDraft[] = allowed.flatMap((from) =>
@@ -132,7 +152,7 @@ export function planProtection(input: ProtectionInput): RuleDraft[] | null {
   );
   const everything = pickTraffic(SERVICES[0]!);
   plan.push({
-    priority: first + 10,
+    priority: first + 1,
     source_cidr: MESH_CIDR,
     destination_cidr,
     ...everything,
@@ -142,7 +162,7 @@ export function planProtection(input: ProtectionInput): RuleDraft[] | null {
   });
   if (stillOpen) {
     plan.push({
-      priority: KEEP_OPEN_PRIORITY,
+      priority: last,
       // Overlay addresses only: a rule that reaches outside them is also a rule for what a
       // device opens through an internet exit, which this plan must not touch.
       source_cidr: MESH_CIDR,

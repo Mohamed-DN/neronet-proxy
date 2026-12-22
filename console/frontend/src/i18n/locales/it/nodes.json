@@ -173,7 +173,7 @@
     "saved": "Nome salvato.",
     "dns": "Nome da usare dagli altri dispositivi",
     "inUse": "Un altro dispositivo ha già questo nome. Scegline uno diverso.",
-    "invalid": "Scrivi un nome da 1 a 64 caratteri.",
+    "invalid": "Scrivi un nome da 1 a 64 caratteri, con almeno una lettera o una cifra.",
     "failed": "Il nome non è stato salvato. Riprova."
   },
   "connection": {

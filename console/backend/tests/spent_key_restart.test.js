@@ -63,6 +63,15 @@ describe('a node that restarts with its spent registration key', () => {
     assert.strictEqual((await join(identity, key.secret)).status, 200);
   });
 
+  it('comes back after the key has been revoked, which lets nobody new in', async () => {
+    const key = await newKey();
+    const identity = nodeKey();
+    assert.strictEqual((await join(identity, key.secret)).status, 200);
+    await pool.query('UPDATE preauth_keys SET revoked_at = NOW() WHERE id = $1', [key.id]);
+    assert.strictEqual((await join(identity, key.secret)).status, 200);
+    assert.strictEqual((await join(nodeKey(), key.secret)).status, 401);
+  });
+
   it('a spent key still lets no new device in', async () => {
     const key = await newKey();
     assert.strictEqual((await join(nodeKey(), key.secret)).status, 200);

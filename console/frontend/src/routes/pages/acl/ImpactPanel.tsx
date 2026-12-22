@@ -68,11 +68,17 @@ function PairLine({ pair }: { pair: AclImpactPair }) {
   );
 }
 
+export interface ImpactPanelProps {
+  state: ImpactState;
+  /** The rule also decides what goes out to the internet, which the list of devices cannot show. */
+  internet?: boolean;
+}
+
 /**
  * Under a rule form: who would stop reaching whom. The first rule on an open network cuts
  * everything it does not name, which no form field shows.
  */
-export function ImpactPanel({ state }: { state: ImpactState }) {
+export function ImpactPanel({ state, internet = false }: ImpactPanelProps) {
   const { t } = useTranslation('acl');
   const [all, setAll] = useState(false);
   const { impact, checking, failed } = state;
@@ -87,18 +93,24 @@ export function ImpactPanel({ state }: { state: ImpactState }) {
   } else if (!impact) {
     body = <p className="text-body text-ink-muted">{checking ? t('impact.checking') : t('impact.incomplete')}</p>;
   } else if (!impact.computed) {
-    body = <p className="text-body text-ink-muted">{t('impact.tooMany', { count: impact.devices })}</p>;
+    body = (
+      <p className="text-body text-ink-muted">
+        {impact.reason === 'too_complex' ? t('impact.tooComplex') : t('impact.tooMany', { count: impact.devices })}
+      </p>
+    );
   } else {
     const { losing, gaining, unchanged, pairs } = impact.summary;
     const shown = all ? impact.changes : impact.changes.slice(0, FIRST_SHOWN);
     body = (
       <>
         <p className="text-body font-medium text-ink">
-          {losing > 0
-            ? t('impact.losing', { count: losing })
-            : gaining > 0
-              ? t('impact.gaining', { count: gaining })
-              : t('impact.nothing')}
+          {[
+            losing > 0 && t('impact.losing', { count: losing }),
+            gaining > 0 && t('impact.gaining', { count: gaining }),
+            losing + gaining === 0 && t('impact.nothing')
+          ]
+            .filter(Boolean)
+            .join(' ')}
           {(losing > 0 || gaining > 0) && unchanged > 0 && (
             <span className="font-normal text-ink-muted"> {t('impact.unchanged', { count: unchanged, pairs })}</span>
           )}
@@ -130,6 +142,8 @@ export function ImpactPanel({ state }: { state: ImpactState }) {
     >
       <h3 className="text-caption text-ink-muted">{t('impact.title')}</h3>
       {body}
+      {impact?.every_organization && <p className="text-body text-warning">{t('impact.everyOrganization')}</p>}
+      {impact && internet && <p className="text-caption text-ink-muted">{t('impact.internet')}</p>}
     </section>
   );
 }

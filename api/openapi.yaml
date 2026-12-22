@@ -317,7 +317,7 @@ paths:
                 rules:
                   type: array
                   minItems: 1
-                  maxItems: 50
+                  maxItems: 200
                   items:
                     $ref: "#/components/schemas/AclRule"
       responses:
@@ -658,11 +658,21 @@ components:
       type: object
       properties:
         id: { type: string }
-        src_cidr: { type: string }
-        dst_cidr: { type: string }
-        proto: { type: string }
-        port: { type: integer }
-        action: { type: string, enum: [accept, drop] }
+        organization_id:
+          type: string
+          nullable: true
+          description: >-
+            The organisation the rule belongs to; null for a rule of every organisation. Only a
+            platform super-admin may set it. Left out, it is the caller's own organisation.
+        priority: { type: integer, description: "Lower is judged first; among equals the older rule is." }
+        source_cidr: { type: string }
+        destination_cidr: { type: string }
+        protocol: { type: string, enum: [ALL, TCP, UDP, ICMP] }
+        port_start: { type: integer, minimum: 0, maximum: 65535, description: "ICMP has no ports." }
+        port_end: { type: integer, minimum: 1, maximum: 65535 }
+        action: { type: string, enum: [ACCEPT, DROP] }
+        description: { type: string }
+        enabled: { type: boolean }
 
     AuditEvent:
       type: object

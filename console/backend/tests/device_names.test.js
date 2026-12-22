@@ -54,7 +54,7 @@ describe('names of devices', () => {
   });
 
   it('refuses a key with a name that is not one', async () => {
-    for (const device_name of ['', '   ', 'x'.repeat(65), 'a\u202eb', 7]) {
+    for (const device_name of ['', '   ', 'x'.repeat(65), 'a\u202eb', '\u3164', 'NAS\u3164', '\u2800', '--', 7]) {
       const res = await request(app).post('/api/preauth-keys').set(auth('adminA')).send({ device_name });
       assert.strictEqual(res.status, 400, JSON.stringify(device_name));
       assert.strictEqual(res.body.code, 'invalid_name');
@@ -83,6 +83,36 @@ describe('names of devices', () => {
     assert.strictEqual(taken.body.code, 'name_in_use');
     assert.strictEqual((await rename(node.id, '  ')).body.code, 'invalid_name');
     assert.strictEqual((await rename(node.id, 'Scanner')).status, 200, 'its own name is not taken');
+  });
+
+  it('refuses the mesh name a renamed device of the WireGuard app keeps', async () => {
+    const tablet = await enrol('Old tablet');
+    await pool.query("UPDATE nodes SET name = 'Tablet', dns_name = 'camera.a.neronet' WHERE id = $1", [tablet.id]);
+    const node = await enrol('Front door');
+    assert.strictEqual((await rename(node.id, 'Camera')).status, 409);
+    assert.strictEqual((await enrol('camera')).name, 'camera 2');
+  });
+
+  it('tells apart the devices created in the console too', async () => {
+    const create = (path) => request(app).post(path).set(auth('adminA')).send({ name: 'Studio' });
+    assert.strictEqual((await create('/api/nodes')).body.node.name, 'Studio');
+    assert.strictEqual((await create('/api/nodes')).body.node.name, 'Studio 2');
+    assert.strictEqual((await enrol('studio')).name, 'studio 3');
+  });
+
+  it('numbers the longest names too', async () => {
+    const long = 'x'.repeat(64);
+    const names = [];
+    for (let i = 0; i < 3; i++) names.push((await enrol(long)).name);
+    assert.deepStrictEqual(names, [long, `${'x'.repeat(61)} 2`, `${'x'.repeat(61)} 3`]);
+  });
+
+  it('gives a name to one of two devices that ask for it at once', async () => {
+    const [a, b] = [await enrol('Twin A'), await enrol('Twin B')];
+    for (let i = 0; i < 12; i++) {
+      const both = await Promise.all([rename(a.id, `Same ${i}`), rename(b.id, `Same ${i}`)]);
+      assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 409]);
+    }
   });
 
   it('does not let a plain member rename a device that is not theirs', async () => {

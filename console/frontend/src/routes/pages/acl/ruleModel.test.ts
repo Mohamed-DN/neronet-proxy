@@ -3,12 +3,16 @@ import { describe, expect, it } from 'vitest';
 import type { AclRule, MeshNode } from '../../../services/types';
 import {
   KEEP_OPEN_PRIORITY,
+  LAST_PORT,
   MESH_CIDR,
   SERVICES,
   deviceAt,
   isAddressRange,
+  leavesTheMesh,
   planProtection,
+  rulesOf,
   serviceOf,
+  trafficOf,
   type ProtectionInput
 } from './ruleModel';
 
@@ -66,8 +70,8 @@ describe('planProtection', () => {
   });
 
   it('gives up when no order number is left before the first rule', () => {
-    expect(plan({ rules: [rule({ priority: 20 })] })).toBeNull();
-    expect(plan({ rules: [rule({ priority: 21 })] })).not.toBeNull();
+    expect(plan({ rules: [rule({ priority: 2 })] })).toBeNull();
+    expect(plan({ rules: [rule({ priority: 3 })] })).not.toBeNull();
   });
 
   it('with nobody allowed, only blocks', () => {
@@ -97,4 +101,36 @@ describe('reading a rule', () => {
     ['nas', false],
     ['', false]
   ])('%s is an address: %s', (text, expected) => expect(isAddressRange(text)).toBe(expected));
+});
+
+describe('rules around a plan', () => {
+  it('keeps what was blocked by hand after the plan too', () => {
+    const last = plan({ rules: [rule({ action: 'DROP', priority: 61_000 })] })!.at(-1)!;
+    expect(last).toMatchObject({ action: 'ACCEPT', priority: 61_001 });
+    expect(plan({ rules: [rule({ action: 'DROP', priority: LAST_PORT })] })).toBeNull();
+  });
+
+  it('leaves room for many protected devices before one rule', () => {
+    let rules = [rule({ priority: 100 })];
+    for (let i = 0; i < 40; i++) rules = [...rules, ...(plan({ rules })! as unknown as AclRule[])];
+    expect(Math.min(...rules.map((r) => r.priority!))).toBe(20);
+  });
+
+  it('counts only the rules that decide in the organisation', () => {
+    const [mine, theirs, platform] = [
+      rule({ organization_id: 'a' }),
+      rule({ organization_id: 'b' }),
+      rule({ organization_id: null })
+    ];
+    expect(rulesOf('a', [mine!, theirs!, platform!])).toEqual([mine, platform]);
+  });
+
+  it('knows an address outside the network, and mends an ICMP rule with ports', () => {
+    expect(['0.0.0.0/0', '100.0.0.0/8', '8.8.8.8', '100.128.0.1'].every(leavesTheMesh)).toBe(true);
+    expect(['100.64.0.0/10', '100.127.1.5/32', '100.64.1.5', ''].some(leavesTheMesh)).toBe(false);
+    expect(trafficOf(rule({ protocol: 'ICMP', port_start: 8080, port_end: 8080 }))).toMatchObject({
+      port_start: 0,
+      port_end: LAST_PORT
+    });
+  });
 });

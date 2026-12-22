@@ -172,6 +172,12 @@ function renderAcls(initialEntries = ['/acls'], orgRole = 'admin') {
   );
 }
 
+/** A save waits until the page has said what it would do. */
+async function pressWhenReady(user: ReturnType<typeof userEvent.setup>, button: () => HTMLElement) {
+  await waitFor(() => expect(button()).toBeEnabled());
+  await user.click(button());
+}
+
 /** Picks an option of the open form's list by its label, as a person does. */
 async function choose(user: ReturnType<typeof userEvent.setup>, field: string, option: string) {
   await user.click(screen.getByRole('combobox', { name: new RegExp(`^${field}`) }));
@@ -411,7 +417,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await choose(user, 'From', 'HQ Core Gateway');
     await choose(user, 'To', 'Branch Edge 2');
     await choose(user, 'What for', 'Remote terminal (SSH)');
-    await user.click(screen.getByTestId('save-rule-button'));
+    await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
 
     // Modal should close
     await waitFor(() => {
@@ -445,7 +451,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     });
 
     // Confirm change
-    await user.click(screen.getByRole('button', { name: /allow traffic with no rule/i }));
+    await pressWhenReady(user, () => screen.getByRole('button', { name: /allow traffic with no rule/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /allow traffic with no rule/i })).not.toBeInTheDocument();
@@ -505,7 +511,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
       expect(screen.getByRole('button', { name: 'Delete the rule' })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: 'Delete the rule' }));
+    await pressWhenReady(user, () => screen.getByRole('button', { name: 'Delete the rule' }));
 
     await waitFor(() => {
       expect(screen.queryByText('100.64.10.0/24')).not.toBeInTheDocument();
@@ -538,7 +544,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await screen.findByTestId('save-rule-button');
     await choose(user, 'From', 'All devices');
     await choose(user, 'To', 'Branch Edge 2');
-    await user.click(screen.getByTestId('save-rule-button'));
+    await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
 
     const list = await screen.findByTestId('policy-test-failures');
     expect(list).toHaveTextContent('100.64.10.1');
@@ -590,7 +596,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     renderAcls();
 
     await user.click(await screen.findByTestId('toggle-default-policy-button'));
-    await user.click(await screen.findByRole('button', { name: /allow traffic with no rule/i }));
+    await pressWhenReady(user, () => screen.getByRole('button', { name: /allow traffic with no rule/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not change the rule for traffic with no rule. Nothing was changed. Try again.'
@@ -723,5 +729,52 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await user.click(screen.getByTestId('save-rule-button'));
     expect(await screen.findByText(/An address is not valid/)).toBeInTheDocument();
     expect(rulesState[0]!.source_cidr).toBe('100.64.10.0/24');
+  });
+
+  it("18. A platform administrator does not take another organisation's rule for the network's own", async () => {
+    rulesState = [{ ...mockRules[0]!, action: 'ACCEPT', organization_id: 'org-elsewhere' }];
+    defaultPolicyState = 'open';
+    vi.stubGlobal('fetch', setupFetchMock());
+    renderAcls(['/acls'], 'super-admin');
+    expect(await screen.findByText(/The network is open/)).toBeInTheDocument();
+    expect(await screen.findByText('Another organisation')).toBeInTheDocument();
+  });
+
+  it('19. Holds the save back until the effect is known, and names what opens beside what is cut', async () => {
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const cut = impactOf([cutPair(mockNodes[1]!, mockNodes[0]!)]);
+    if (cut.computed) impactAnswer = { ...cut, every_organization: true, summary: { ...cut.summary, gaining: 2 } };
+    const server = setupFetchMock();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).includes('/acl/impact')) await held;
+        return server(url, init);
+      })
+    );
+    const user = userEvent.setup();
+    renderAcls();
+    await user.click(await screen.findByTestId('add-rule-button'));
+    await choose(user, 'From', 'HQ Core Gateway');
+    await choose(user, 'To', 'Branch Edge 2');
+    expect(screen.getByTestId('save-rule-button')).toBeDisabled();
+    answer();
+    await waitFor(() => expect(screen.getByTestId('save-rule-button')).toBeEnabled());
+    const panel = screen.getByTestId('acl-impact');
+    expect(panel).toHaveTextContent('1 connection between devices would be cut or narrowed. 2 connections');
+    expect(panel).toHaveTextContent('applies to every organisation');
+  });
+
+  it('20. Renews the words written for a rule that now does something else', async () => {
+    rulesState = [{ ...mockRules[0]!, protocol: 'TCP', port_start: 8080, port_end: 8080 }];
+    vi.stubGlobal('fetch', setupFetchMock());
+    const user = userEvent.setup();
+    renderAcls();
+    await user.click(await screen.findByRole('button', { name: /edit rule: Allow HTTPS/i }));
+    await choose(user, 'Traffic type', 'ICMP');
+    await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
+    await waitFor(() => expect(rulesState[0]).toMatchObject({ protocol: 'ICMP', port_start: 0, port_end: 65535 }));
+    expect(rulesState[0]!.description).toMatch(/ping/i);
   });
 });

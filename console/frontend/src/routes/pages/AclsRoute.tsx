@@ -19,7 +19,9 @@ import {
   pickableDevices,
   sourceOf,
   trafficOf,
-  type RuleDraft
+  type RuleDraft,
+  leavesTheMesh,
+  rulesOf
 } from './acl/ruleModel';
 import { endWords, trafficWords } from './acl/words';
 
@@ -91,6 +93,13 @@ function wordsOf(t: TFunction, rule: Partial<AclRule>, nodes: readonly MeshNode[
     to: endWords(t, destinationOf(rule), nodes),
     what: trafficWords(t, trafficOf(rule))
   };
+}
+
+/** Whether two rules decide the same traffic the same way. */
+function sameMeaning(a: Partial<AclRule>, b: Partial<AclRule>) {
+  const meaning = (r: Partial<AclRule>) =>
+    JSON.stringify([sourceOf(r), destinationOf(r), trafficOf(r), String(r.action).toUpperCase()]);
+  return meaning(a) === meaning(b);
 }
 
 function nameOf(t: TFunction, rule: AclRule, nodes: readonly MeshNode[]): string {
@@ -168,7 +177,10 @@ export default function AclsRoute() {
   // Rules list
   const rules = useMemo(() => aclData?.rules ?? [], [aclData]);
   const epoch = aclData?.epoch ?? 1;
-  const activeRules = rules.filter((r) => r.enabled !== false);
+  // A platform administrator's list holds other organisations' rules, which decide nothing here.
+  const organizationId = auth?.user?.organization_id as string | undefined;
+  const ownRules = useMemo(() => rulesOf(organizationId, rules), [organizationId, rules]);
+  const activeRules = ownRules.filter((r) => r.enabled !== false);
   const defaultPolicy = defaultPolicyData?.default_policy || 'deny';
   // As the server decides it: a rule that blocks leaves an open network open, one that allows closes it.
   const hasAllowRule = activeRules.some((r) => String(r.action).toUpperCase() === 'ACCEPT');
@@ -222,8 +234,8 @@ export default function AclsRoute() {
   const handleOpenCreate = () => {
     setEditingRuleId(null);
     // After every rule written by hand, and before the one that keeps the rest open.
-    const used = rules.map((r) => r.priority || 100).filter((p) => p < KEEP_OPEN_PRIORITY - 10);
-    setFormData(newRule(used.length > 0 ? Math.max(...used) + 10 : 100));
+    const used = ownRules.map((r) => r.priority || 100).filter((p) => p < KEEP_OPEN_PRIORITY - 10);
+    setFormData(newRule(used.length > 0 ? Math.max(...used) + 10 : 1000));
     setFormError(null);
     setPolicyFailures(null);
     setRuleModalOpen(true);
@@ -242,17 +254,21 @@ export default function AclsRoute() {
     setFormError(null);
     setPolicyFailures(null);
 
+    if (formImpact.checking) return;
     if (formProblem) {
       setFormError(t(`errors.${formProblem}`));
       return;
     }
     const { from, to, what } = wordsOf(t, formData, nodes);
+    // The words written for the rule as it was do not describe what it has become.
+    const old = rules.find((r) => r.id === editingRuleId);
+    const stale = old !== undefined && formData.description === (old.description || '') && !sameMeaning(old, formData);
     const draft = {
       ...formData,
       source_cidr: formData.source_cidr.trim(),
       destination_cidr: formData.destination_cidr.trim(),
       description:
-        formData.description.trim() ||
+        (stale ? '' : formData.description.trim()) ||
         t(formData.action === 'ACCEPT' ? 'form.autoAllow' : 'form.autoBlock', { from, to, what })
     };
 
@@ -375,7 +391,14 @@ export default function AclsRoute() {
       {
         id: 'description',
         header: t('columns.description'),
-        cell: (r) => <span className="text-muted text-xs line-clamp-1">{r.description || '—'}</span>
+        cell: (r) => (
+          <span className="text-muted text-xs line-clamp-2">
+            {r.organization_id && r.organization_id !== organizationId && (
+              <Badge tone="neutral">{t('otherOrganization')}</Badge>
+            )}{' '}
+            {r.description || '—'}
+          </span>
+        )
       },
       {
         id: 'actions',
@@ -405,7 +428,7 @@ export default function AclsRoute() {
       }
     ];
     return all.filter((c) => canManageAcls || c.id !== 'actions');
-  }, [t, canManageAcls, nodes]);
+  }, [t, canManageAcls, nodes, organizationId]);
 
   if (isLoading && !aclData) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -719,6 +742,7 @@ export default function AclsRoute() {
                 variant={formLosing > 0 ? 'danger' : 'primary'}
                 onClick={handleSubmitRule}
                 loading={createRule.isPending || updateRule.isPending}
+                disabled={formImpact.checking}
                 data-testid="save-rule-button"
               >
                 {formLosing > 0
@@ -742,7 +766,7 @@ export default function AclsRoute() {
           nodes={nodes}
           readOnly={!canManageAcls}
         >
-          {canManageAcls && <ImpactPanel state={formImpact} />}
+          {canManageAcls && <ImpactPanel state={formImpact} internet={leavesTheMesh(formData.destination_cidr)} />}
           {closesNetwork && canProtect && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-caption text-ink-muted">{t('impact.useProtectWhy')}</p>
@@ -774,7 +798,7 @@ export default function AclsRoute() {
         <ProtectDialog
           onClose={() => setProtectOpen(false)}
           nodes={nodes}
-          rules={rules}
+          rules={ownRules}
           defaultPolicy={defaultPolicy}
         />
       )}
@@ -799,9 +823,13 @@ export default function AclsRoute() {
         confirmLabel={t('delete.confirmAction')}
         tone="danger"
         busy={deleteRule.isPending}
+        disabled={deleteImpact.checking}
         onConfirm={handleConfirmDelete}
       >
-        <ImpactPanel state={deleteImpact} />
+        <ImpactPanel
+          state={deleteImpact}
+          internet={deleteTarget !== null && leavesTheMesh(destinationOf(deleteTarget))}
+        />
       </ConfirmDialog>
 
       {/* Default Policy Toggle Confirmation Dialog */}
@@ -815,6 +843,7 @@ export default function AclsRoute() {
         confirmLabel={t(defaultPolicy === 'deny' ? 'defaultPolicyCard.confirmAllow' : 'defaultPolicyCard.confirmDeny')}
         tone={defaultPolicy === 'deny' ? 'primary' : 'danger'}
         busy={updateDefaultPolicy.isPending}
+        disabled={policyImpact.checking}
         onConfirm={handleToggleDefaultPolicy}
       >
         <ImpactPanel state={policyImpact} />

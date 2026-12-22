@@ -13,6 +13,7 @@ const {
   generateQrCodeDataUrl,
   allocateNextVip
 } = require('../utils/crypto');
+const { INVALID_NAME, parseDeviceName, firstFreeName } = require('../utils/deviceName');
 const { broadcastNodeEvent } = require('../services/TopologySync');
 const EnrollmentService = require('../services/EnrollmentService');
 const { bumpNetmap } = require('../services/AclEngine');
@@ -41,9 +42,9 @@ router.post('/generate', async (req, res, next) => {
     // cannot, and the node joins the caller's organisation. It used to do neither.
     const { name, role, country_code, onion_routing_enabled, onion_hops, kill_switch_enabled } = req.body || {};
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ error: 'Missing node name for config generation' });
-    }
+    if (!name) return res.status(400).json({ error: 'Missing node name for config generation' });
+    let deviceName = parseDeviceName(name);
+    if (!deviceName) return res.status(400).json(INVALID_NAME);
 
     // Check user node quota
     if (req.user.role !== 'super-admin') {
@@ -83,6 +84,7 @@ router.post('/generate', async (req, res, next) => {
       if (nodeCountry && !NodeLocation.canDeclare(actor)) {
         throw EnrollmentService.denied(403, 'Forbidden: only an organisation administrator can state a location');
       }
+      deviceName = await firstFreeName(client, { organizationId, name: deviceName, exceptId: kp.nodeId });
       const vips = await allocateNextVip(client);
       overlayIpv4 = vips.overlayIpv4;
       overlayIpv6 = vips.overlayIpv6;
@@ -102,7 +104,7 @@ router.post('/generate', async (req, res, next) => {
         [
           kp.nodeId,
           actor.id,
-          name.trim(),
+          deviceName,
           kp.publicKeyBase64,
           kp.presharedKeyBase64,
           overlayIpv4,
@@ -119,7 +121,7 @@ router.post('/generate', async (req, res, next) => {
       // Built before commit: if the QR cannot be rendered the node is rolled back
       // rather than left enrolled with a private key nobody received.
       wgConf = buildWireGuardConfig({
-        deviceName: name ? name.trim() : 'Sovereign-Client',
+        deviceName,
         role: nodeRole,
         privateKeyBase64: kp.privateKeyBase64,
         overlayIpv4,
@@ -154,7 +156,7 @@ router.post('/generate', async (req, res, next) => {
           actorUsername: actor.username,
           targetId: kp.nodeId,
           targetType: 'node',
-          message: `Config generated for node ${name} (onion: ${onionEnabled})`,
+          message: `Config generated for node ${deviceName} (onion: ${onionEnabled})`,
           ipAddress: req.ip,
           metadata: { onion_routing_enabled: onionEnabled, onion_hops: hops }
         })
@@ -164,7 +166,7 @@ router.post('/generate', async (req, res, next) => {
           'NODE_REGISTER',
           {
             id: kp.nodeId,
-            name: name.trim(),
+            name: deviceName,
             user_id: actor.id,
             organization_id: organizationId,
             role: nodeRole,

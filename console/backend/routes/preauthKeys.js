@@ -14,7 +14,7 @@ const { createPreAuthKey, listPreAuthKeys, revokePreAuthKey } = require('../serv
 const { getControlPlaneFingerprint } = require('../services/ControlPlaneKeyService');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
-const { DEVICE_NAME_MAX, parseDeviceName } = require('../utils/deviceName');
+const { INVALID_NAME, parseDeviceName } = require('../utils/deviceName');
 
 const router = express.Router();
 
@@ -32,9 +32,7 @@ router.post('/', async (req, res) => {
     const named = device_name !== undefined && device_name !== null;
     const deviceName = named ? parseDeviceName(device_name) : null;
     if (named && !deviceName) {
-      return res
-        .status(400)
-        .json({ error: `device_name must be 1 to ${DEVICE_NAME_MAX} printable characters`, code: 'invalid_name' });
+      return res.status(400).json({ ...INVALID_NAME, error: `device_${INVALID_NAME.error}` });
     }
     if (pre_approved !== undefined && typeof pre_approved !== 'boolean') {
       return res.status(400).json({ error: 'pre_approved must be true or false' });

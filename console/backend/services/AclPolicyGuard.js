@@ -56,7 +56,8 @@ function normalizeRule(rule, organizationId) {
     action: String(rule.action || 'ACCEPT').toUpperCase(),
     description: rule.description || '',
     enabled: rule.enabled === undefined ? true : Boolean(rule.enabled),
-    organization_id: organizationId
+    organization_id: organizationId,
+    created_at: rule.created_at
   };
 }
 
@@ -74,14 +75,12 @@ function mergeUpdate(existing, updates) {
       port_end: pick('port_end'),
       action: pick('action'),
       description: pick('description'),
-      enabled: pick('enabled')
+      enabled: pick('enabled'),
+      created_at: existing.created_at
     },
     existing.organization_id
   );
 }
-
-const byEvaluationOrder = (a, b) =>
-  Number(a.priority) - Number(b.priority) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
 
 /**
  * The enabled rules that would apply to organisationId's nodes after `change`.
@@ -102,7 +101,7 @@ async function candidateRules(organizationId, change) {
     const applies = r.organization_id === null || r.organization_id === organizationId;
     if (r.enabled && applies) rules.push(r);
   }
-  return rules.sort(byEvaluationOrder);
+  return rules.sort(AclEngine.byEvaluationOrder);
 }
 
 async function defaultPolicyOf(organizationId) {

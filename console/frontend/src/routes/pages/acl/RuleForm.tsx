@@ -134,7 +134,14 @@ export function RuleForm({ draft, onChange, onSubmit, nodes, readOnly = false, c
             <FormField label={t('form.protoLabel')} required>
               <Select
                 value={draft.protocol}
-                onValueChange={(protocol) => protocol && set({ protocol: protocol as Protocol })}
+                onValueChange={(protocol) => {
+                  if (!protocol) return;
+                  // No ports for ICMP, and a rule that keeps the hidden ones would match nothing.
+                  const ports = [protocol, draft.protocol].includes('ICMP')
+                    ? { port_start: 0, port_end: LAST_PORT }
+                    : {};
+                  set({ protocol: protocol as Protocol, ...ports });
+                }}
                 options={[
                   { value: 'TCP', label: 'TCP' },
                   { value: 'UDP', label: 'UDP' },
