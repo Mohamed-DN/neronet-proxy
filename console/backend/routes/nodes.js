@@ -580,6 +580,23 @@ router.put('/:id', async (req, res, next) => {
       params.push(req.params.id);
       await pool.query(`UPDATE nodes SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
     }
+    // Lifting a quarantine by any route lets the node register again.
+    if (req.body.status === 'active') {
+      await RevocationEngine.liftQuarantineRevocation(req.params.id);
+      if (existing.is_quarantined) {
+        logAuditEvent({
+          eventType: 'NODE_LIFT_QUARANTINE',
+          organizationId: existing.organization_id || 'org-default',
+          severity: 'info',
+          actorUserId: req.user.id,
+          actorUsername: req.user.username,
+          targetId: existing.id,
+          targetType: 'node',
+          message: `Quarantine lifted for node ${existing.id}`,
+          ipAddress: req.ip
+        });
+      }
+    }
 
     const resUp = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
     const updatedNode = await formatNode(resUp.rows[0], undefined, req.user);
@@ -800,6 +817,9 @@ router.post('/:id/unquarantine', async (req, res, next) => {
       [node.id]
     );
 
+    // The same as the lift_quarantine action: the quarantine revoked the node's key, and a
+    // node whose key is revoked is refused when it registers again.
+    await RevocationEngine.liftQuarantineRevocation(node.id);
     await bumpNetmap();
 
     logAuditEvent({

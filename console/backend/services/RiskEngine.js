@@ -16,6 +16,7 @@ const { logAuditEvent } = require('../utils/audit');
 const { publishTopologyEvent } = require('../db/valkey');
 const { broadcastNodeEvent } = require('./TopologySync');
 const { bumpNetmap } = require('./AclEngine');
+const RevocationEngine = require('./RevocationEngine');
 const logger = require('../utils/logger');
 const { AUTO_QUARANTINE_REASON } = require('../utils/quarantine');
 
@@ -456,7 +457,8 @@ async function attestNode(nodeId, actor) {
     ).run(nowIso, nodeId);
   }
 
-  // The node rejoins every peer set it was removed from.
+  // Its key may register again, and the node rejoins every peer set it was removed from.
+  await RevocationEngine.liftQuarantineRevocation(nodeId);
   await bumpNetmap();
 
   logAuditEvent({

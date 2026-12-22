@@ -206,7 +206,14 @@ describe('Milestone 2: Advanced Engines & Policy Integration Suite', () => {
     });
 
     it('should remediate/attest risk score back to 0 and lift quarantine', async () => {
+      await dbHelper.pool.query(
+        `INSERT INTO revoked_keys (public_key_hex, node_id, reason, expires_at)
+         VALUES ($1, $2, 'quarantine:test', NOW() + INTERVAL '1 hour')`,
+        ['ab'.repeat(32), testNodeId]
+      );
       const attestRes = await RiskEngine.attestNode(testNodeId, { id: 'usr-test', username: 'tenant_alpha_m2' });
+      const listed = await dbHelper.pool.query('SELECT 1 FROM revoked_keys WHERE node_id = $1', [testNodeId]);
+      assert.strictEqual(listed.rowCount, 0, 'its key may register again');
       assert.strictEqual(attestRes.success, true);
       assert.strictEqual(attestRes.risk_score, 0);
       assert.strictEqual(attestRes.status, 'active');

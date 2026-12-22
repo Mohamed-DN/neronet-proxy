@@ -87,6 +87,27 @@ describe('WP-405: OpenAPI 3.1.0 Node Management Endpoints', () => {
     assert.strictEqual(check.rows[0].quarantine_reason, null);
   });
 
+  it('2b. a node readmitted by any route is no longer on the revoked list', async () => {
+    const listed = async () =>
+      (await dbHelper.pool.query('SELECT 1 FROM revoked_keys WHERE node_id = $1', [testNodeId])).rowCount;
+    const post = (path) =>
+      request(app).post(`/api/nodes/${testNodeId}/${path}`).set('Authorization', `Bearer ${adminToken}`).send({});
+
+    assert.strictEqual((await post('quarantine')).status, 200);
+    assert.strictEqual(await listed(), 1);
+    assert.strictEqual((await post('unquarantine')).status, 200);
+    assert.strictEqual(await listed(), 0);
+
+    assert.strictEqual((await post('quarantine')).status, 200);
+    assert.strictEqual(await listed(), 1);
+    const put = await request(app)
+      .put(`/api/nodes/${testNodeId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'active' });
+    assert.strictEqual(put.status, 200);
+    assert.strictEqual(await listed(), 0);
+  });
+
   it('3. POST /api/nodes/:id/revoke revokes node key permanently and removes node', async () => {
     const res = await request(app)
       .post(`/api/nodes/${testNodeId}/revoke`)
