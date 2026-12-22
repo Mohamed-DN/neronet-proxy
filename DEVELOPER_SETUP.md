@@ -57,7 +57,7 @@ A spike of one exists behind the node's `-dataplane` flag; see
   optional: the stack and the test suites run in containers.
 - **Windows 11**: Git for Windows (Git Bash). Run the scripts from Git Bash, not from
   PowerShell or cmd.
-- **Go 1.25 or later** (`go version`), only to build or run the binaries on the host.
+- **Go 1.27.5 or later** (`go version`), only to build or run the binaries on the host.
 - **Python 3**, only for `scripts/dev/check-links.py` and the legacy tool tests.
 - `curl`, `git`, `make`, `openssl`.
 - OpenTofu or Terraform, Helm and kubectl are needed only for the deployment manifests,

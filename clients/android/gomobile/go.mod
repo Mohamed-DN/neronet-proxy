@@ -3,7 +3,7 @@
 // from the checkout next to it. Built by clients/android/build-aar.sh in a pinned container.
 module neronet-android-gomobile
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/sovereign/proxy/v4 v4.0.0-00010101000000-000000000000
