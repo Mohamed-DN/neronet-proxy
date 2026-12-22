@@ -448,6 +448,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// The filter is what decides whether a packet passes; the peer set only decides
 	// whether it can be carried. A netmap that named a peer the policy denies would
 	// still move nothing, because this is the policy the filter enforces.
+	m.netfilter.SetIPv6(ipv6Owners(netmap))
 	m.netfilter.UpdatePolicy(netmap.ACL)
 
 	m.mu.Lock()

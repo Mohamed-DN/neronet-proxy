@@ -796,17 +796,64 @@ func parseIPv6(b []byte) (Packet, bool) {
 		return Packet{}, false
 	}
 
-	pkt := Packet{
-		Version:  6,
-		Protocol: b[6],
-		Src:      src,
-		Dst:      dst,
+	pkt := Packet{Version: 6, Src: src, Dst: dst}
+	next, payload, first, ok := skipIPv6Extensions(b[6], b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
+	if !ok {
+		return Packet{}, false
 	}
-	// Extension headers are not walked. A packet carrying them arrives with no
-	// ports, which a default-deny filter rejects: silently guessing zero ports for
-	// a header chain nobody parsed would be an invented value.
-	pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
+	pkt.Protocol, pkt.Fragment = next, !first
+	if pkt.Fragment {
+		return pkt, true
+	}
+	if (next == ProtoTCP || next == ProtoUDP) && len(payload) < 4 {
+		return Packet{}, false // the ports would follow in a later fragment, where nothing could check them
+	}
+	pkt.SrcPort, pkt.DstPort = transportPorts(next, payload)
 	return pkt, true
+}
+
+const (
+	ipv6HopByHop    = 0
+	ipv6Routing     = 43
+	ipv6Fragment    = 44
+	ipv6AuthHeader  = 51
+	ipv6Destination = 60
+
+	// maxIPv6Extensions is more than any sender has a reason for: each kind appears once, the destination options twice.
+	maxIPv6Extensions = 4
+)
+
+// skipIPv6Extensions goes through the headers between the IPv6 header and the transport header, and returns the
+// transport protocol and its bytes. first is false for a fragment that is not the first, which has no transport header.
+// It refuses what it cannot see through: a chain that is cut short or too long, options after the first place hop-by-hop
+// ones may stand in, a routing header (RFC 5095), and an authentication header.
+func skipIPv6Extensions(next uint8, b []byte) (proto uint8, payload []byte, first, ok bool) {
+	for n := 0; ; n++ {
+		switch next {
+		case ipv6HopByHop, ipv6Destination:
+			if n == maxIPv6Extensions || (next == ipv6HopByHop && n > 0) || len(b) < 8 {
+				return 0, nil, false, false
+			}
+			size := (int(b[1]) + 1) * 8
+			if size > len(b) {
+				return 0, nil, false, false
+			}
+			next, b = b[0], b[size:]
+		case ipv6Fragment:
+			if n == maxIPv6Extensions || len(b) < 8 {
+				return 0, nil, false, false
+			}
+			offset := binary.BigEndian.Uint16(b[2:4]) >> 3
+			next, b = b[0], b[8:]
+			if offset != 0 {
+				return next, b, false, true
+			}
+		case ipv6Routing, ipv6AuthHeader:
+			return 0, nil, false, false
+		default:
+			return next, b, true, true
+		}
+	}
 }
 
 func transportPorts(proto uint8, payload []byte) (src, dst uint16) {

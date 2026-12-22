@@ -95,9 +95,14 @@ with the organisation's `default_policy` deciding what a node does before its fi
 netmap arrives, belongs to the enforcement work package.
 
 A packet whose header cannot be parsed is dropped and counted, never forwarded. The
-parser does not walk IPv6 extension headers; a packet carrying them arrives with no
-ports, which default deny rejects. Guessing zero ports for a header chain nobody
-parsed would be an invented value.
+parser goes through hop-by-hop options, destination options and the fragment header of
+IPv6. It refuses a packet with any other extension header, with a chain that is cut
+short, or whose first fragment does not reach the ports.
+
+The rules name devices by their IPv4 overlay address. A device's IPv6 overlay address is
+judged by the same rules: the node pairs the two from the peer's allowed IPs, which
+WireGuard holds the peer to. A peer that carries more than one address of a kind (a
+gateway for other devices) is not paired, and its IPv6 packets stay denied.
 
 ### 4. How peers are delivered
 
