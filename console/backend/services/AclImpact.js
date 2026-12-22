@@ -1,0 +1,172 @@
+/**
+ * What a change to the access rules would do, before it is saved.
+ *
+ * A rule names addresses and ports; what an administrator needs to know is which device
+ * stops reaching which. The first ACCEPT rule on an open network blocks everything no rule
+ * names (AclEngine.opensByDefault), and nothing on the page said whom that would cut off.
+ *
+ * For every ordered pair of devices this compares what may be opened now with what could be
+ * opened after the change, per protocol and port, by the order pkg/acl applies: the first
+ * rule that matches decides. Nothing is written.
+ */
+const { getPgPool } = require('../db/index');
+const AclEngine = require('./AclEngine');
+
+const PROTOCOLS = ['TCP', 'UDP', 'ICMP'];
+const LAST_PORT = 65535;
+/** Above this the answer is a refusal to guess, not a page of forty thousand pairs. */
+const MAX_DEVICES = 200;
+const MAX_PAIRS = 300;
+
+/**
+ * The port ranges `rules` (in evaluation order) let `src` open on `dst` for one protocol.
+ * ICMP has no ports; the filter judges it as port 0, so it is the single range 0 to 0.
+ */
+function openRanges(rules, openByDefault, src, dst, protocol) {
+  let undecided = [{ start: 0, end: protocol === 'ICMP' ? 0 : LAST_PORT }];
+  const open = [];
+  for (const rule of rules) {
+    if (undecided.length === 0) break;
+    const ruleProtocol = String(rule.protocol || 'ALL').toUpperCase();
+    if (ruleProtocol !== 'ALL' && ruleProtocol !== protocol) continue;
+    if (!AclEngine.cidrContains(rule.source_cidr, src) || !AclEngine.cidrContains(rule.destination_cidr, dst)) continue;
+    const { start, end } = AclEngine.portRangeOf(rule);
+    const accepts = String(rule.action).toUpperCase() === 'ACCEPT';
+    const left = [];
+    for (const range of undecided) {
+      const from = Math.max(range.start, start);
+      const to = Math.min(range.end, end);
+      if (from > to) {
+        left.push(range);
+        continue;
+      }
+      if (accepts) open.push({ start: from, end: to });
+      if (range.start < from) left.push({ start: range.start, end: from - 1 });
+      if (to < range.end) left.push({ start: to + 1, end: range.end });
+    }
+    undecided = left;
+  }
+  if (openByDefault) open.push(...undecided);
+  return merge(open);
+}
+
+function merge(ranges) {
+  const out = [];
+  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
+    const last = out[out.length - 1];
+    if (last && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
+    else out.push({ ...range });
+  }
+  return out;
+}
+
+/** The parts of `a` that `b` does not cover. Both sorted and merged. */
+function subtract(a, b) {
+  let rest = a;
+  for (const cut of b) {
+    rest = rest.flatMap((range) => {
+      if (cut.end < range.start || cut.start > range.end) return [range];
+      const parts = [];
+      if (range.start < cut.start) parts.push({ start: range.start, end: cut.start - 1 });
+      if (cut.end < range.end) parts.push({ start: cut.end + 1, end: range.end });
+      return parts;
+    });
+  }
+  return rest;
+}
+
+const isWhole = (protocol, ranges) =>
+  ranges.length === 1 && ranges[0].start === 0 && ranges[0].end === (protocol === 'ICMP' ? 0 : LAST_PORT);
+
+function levelOf(reach) {
+  if (PROTOCOLS.every((p) => isWhole(p, reach[p]))) return 'all';
+  return PROTOCOLS.some((p) => reach[p].length > 0) ? 'some' : 'none';
+}
+
+const flatten = (reach) => PROTOCOLS.flatMap((protocol) => reach[protocol].map((r) => ({ protocol, ...r })));
+
+/** The devices rules can reach, with the sub-network each counts as being in. */
+async function devicesOf(organizationId, accessTier) {
+  const res = await getPgPool().query(
+    `SELECT n.id, n.name, n.overlay_ipv4, COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default')) AS compartment
+       FROM nodes n
+       LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
+      WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.is_quarantined = FALSE AND n.overlay_ipv4 IS NOT NULL
+        AND ($2 OR COALESCE(c.is_hidden, FALSE) = FALSE)
+      ORDER BY n.name ASC, n.id ASC`,
+    [organizationId, accessTier === 'root']
+  );
+  return res.rows.map((r) => ({ ...r, overlay_ipv4: String(r.overlay_ipv4).split('/')[0] }));
+}
+
+async function connectedCompartments() {
+  const res = await getPgPool().query(
+    `SELECT src_compartment_id AS a, dst_compartment_id AS b FROM compartment_peerings WHERE policy = 'allow'`
+  );
+  const joined = new Set(res.rows.flatMap((r) => [`${r.a}|${r.b}`, `${r.b}|${r.a}`]));
+  return (a, b) => a === b || joined.has(`${a}|${b}`);
+}
+
+/**
+ * before and after: { rules, defaultPolicy }, rules enabled only and in evaluation order.
+ *
+ * Answers { computed: false, reason: 'too_many_devices' } rather than a partial figure.
+ */
+async function compare({ organizationId, accessTier = 'standard', before, after }) {
+  const devices = await devicesOf(organizationId, accessTier);
+  if (devices.length > MAX_DEVICES) return { computed: false, reason: 'too_many_devices', devices: devices.length };
+  const connected = await connectedCompartments();
+
+  const sides = [before, after].map(({ rules, defaultPolicy }) => ({
+    rules,
+    open: AclEngine.opensByDefault(rules, defaultPolicy)
+  }));
+  const reachOf = (side, src, dst) =>
+    Object.fromEntries(
+      PROTOCOLS.map((p) => [p, openRanges(side.rules, side.open, src.overlay_ipv4, dst.overlay_ipv4, p)])
+    );
+  const view = (d) => ({ id: d.id, name: d.name, overlay_ipv4: d.overlay_ipv4 });
+
+  const summary = { pairs: 0, losing: 0, gaining: 0, unchanged: 0, reachable_before: 0, reachable_after: 0 };
+  const changes = [];
+  for (const src of devices) {
+    for (const dst of devices) {
+      if (src.id === dst.id || !connected(src.compartment, dst.compartment)) continue;
+      const [was, will] = sides.map((side) => reachOf(side, src, dst));
+      const lost = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(was[p], will[p])]));
+      const gained = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(will[p], was[p])]));
+      const [levelBefore, levelAfter] = [levelOf(was), levelOf(will)];
+      const [loses, gains] = [levelOf(lost) !== 'none', levelOf(gained) !== 'none'];
+      summary.pairs += 1;
+      if (levelBefore !== 'none') summary.reachable_before += 1;
+      if (levelAfter !== 'none') summary.reachable_after += 1;
+      if (loses) summary.losing += 1;
+      if (gains) summary.gaining += 1;
+      if (!loses && !gains) {
+        summary.unchanged += 1;
+        continue;
+      }
+      changes.push({
+        source: view(src),
+        destination: view(dst),
+        before: levelBefore,
+        after: levelAfter,
+        still_open: levelAfter === 'some' ? flatten(will) : [],
+        lost: flatten(lost),
+        gained: flatten(gained)
+      });
+    }
+  }
+  // What is cut matters most, and a complete cut more than a narrower opening.
+  const weight = (c) => (c.lost.length > 0 ? (c.after === 'none' ? 0 : 1) : 2);
+  changes.sort((a, b) => weight(a) - weight(b));
+  return {
+    computed: true,
+    devices: devices.length,
+    summary,
+    changes: changes.slice(0, MAX_PAIRS),
+    truncated: changes.length > MAX_PAIRS
+  };
+}
+
+module.exports = { compare, openRanges, subtract };

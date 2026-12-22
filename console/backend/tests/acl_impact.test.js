@@ -1,0 +1,230 @@
+// What a rule change would do to the devices, told before it is saved; rules saved together;
+// and rules that are switched off, which used to vanish from the console.
+const { describe, it, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const request = require('supertest');
+const { setupTestDatabase } = require('./helpers/db');
+const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { settleAuditWrites } = require('../utils/audit');
+const { createApp } = require('../server');
+const AclEngine = require('../services/AclEngine');
+const { openRanges, subtract } = require('../services/AclImpact');
+
+const ORG = 'org-impact';
+const LAPTOP = '100.64.30.1';
+const NAS = '100.64.30.2';
+const PHONE = '100.64.30.3';
+const MESH = '100.64.0.0/10';
+const rule = (source_cidr, destination_cidr, action, priority, extra = {}) => ({
+  source_cidr,
+  destination_cidr,
+  action,
+  priority,
+  protocol: 'ALL',
+  port_start: 0,
+  port_end: 65535,
+  ...extra
+});
+const SSH = { protocol: 'TCP', port_start: 22, port_end: 22 };
+
+describe('the effect of an access rule before it is saved', () => {
+  let dbHelper;
+  let pool;
+  let app;
+  let admin;
+  let reader;
+
+  before(async () => {
+    dbHelper = await setupTestDatabase();
+    pool = dbHelper.pool;
+    app = createApp();
+    await pool.query(`INSERT INTO organizations (id, name, slug, default_policy) VALUES ($1, 'I', 'impact', 'open')`, [
+      ORG
+    ]);
+    for (const [id, role] of [
+      ['usr-impact-admin', 'admin'],
+      ['usr-impact-auditor', 'auditor']
+    ]) {
+      await pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id) VALUES ($1, $2, $2, 'x', $3, $4)`,
+        [id, id, role === 'admin' ? 'admin' : 'user', ORG]
+      );
+      await pool.query(`INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)`, [
+        `mem-${id}`,
+        id,
+        ORG,
+        role
+      ]);
+    }
+    for (const [i, name, ip] of [
+      [1, 'laptop', LAPTOP],
+      [2, 'nas', NAS],
+      [3, 'phone', PHONE]
+    ]) {
+      await pool.query(
+        `INSERT INTO nodes (id, organization_id, user_id, name, overlay_ipv4, overlay_ipv6, public_key, role, is_healthy)
+         VALUES ($1, $2, 'usr-impact-admin', $3, $4, $5, $6, 'CLIENT_ORIGIN', TRUE)`,
+        [`node-impact-${i}`, ORG, name, ip, `fd00:30::${i}`, `ImpactKey${i}`]
+      );
+    }
+    const token = (id, role) => issueConsoleTestToken({ sub: id, id, username: id, role, organization_id: ORG });
+    admin = { Authorization: `Bearer ${await token('usr-impact-admin', 'admin')}` };
+    reader = { Authorization: `Bearer ${await token('usr-impact-auditor', 'user')}` };
+  });
+
+  beforeEach(async () => {
+    await pool.query('DELETE FROM acl_policy_tests');
+    await pool.query('DELETE FROM acl_rules');
+    await pool.query(`UPDATE organizations SET default_policy = 'open' WHERE id = $1`, [ORG]);
+  });
+
+  after(async () => {
+    await settleAuditWrites();
+    if (dbHelper) await dbHelper.cleanup();
+  });
+
+  const impact = (body, who = admin) => request(app).post('/api/acl/impact').set(who).send(body);
+  const pair = (res, from, to) =>
+    res.body.changes.find((c) => c.source.name === from && c.destination.name === to) || null;
+  const epoch = () => AclEngine.getEpoch('acl');
+
+  it('says that the first rule that allows something cuts every other connection', async () => {
+    const before = await epoch();
+    const res = await impact({ create: [rule(LAPTOP, NAS, 'ACCEPT', 100, SSH)] });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.strictEqual(res.body.computed, true);
+    assert.deepStrictEqual(res.body.summary, {
+      pairs: 6,
+      losing: 6,
+      gaining: 0,
+      unchanged: 0,
+      reachable_before: 6,
+      reachable_after: 1
+    });
+    assert.strictEqual(pair(res, 'phone', 'nas').after, 'none');
+    assert.deepStrictEqual(pair(res, 'laptop', 'nas').still_open, [{ protocol: 'TCP', start: 22, end: 22 }]);
+    assert.strictEqual(await epoch(), before, 'asking writes nothing');
+    assert.strictEqual((await AclEngine.listRules(ORG)).length, 0);
+  });
+
+  it('shows that protecting one device leaves the rest as it was', async () => {
+    const plan = [rule(LAPTOP, NAS, 'ACCEPT', 10, SSH), rule(MESH, NAS, 'DROP', 20), rule(MESH, MESH, 'ACCEPT', 60000)];
+    const res = await impact({ create: plan });
+    assert.strictEqual(res.body.summary.losing, 2, 'only the two devices that reached the NAS');
+    assert.strictEqual(res.body.summary.unchanged, 4);
+    assert.strictEqual(pair(res, 'phone', 'nas').after, 'none');
+    assert.strictEqual(pair(res, 'nas', 'phone'), null, 'the NAS still opens connections itself');
+  });
+
+  it('covers an update, a removal and the default policy', async () => {
+    await AclEngine.createRule({ ...rule(PHONE, NAS, 'DROP', 10), id: 'acl-impact-1' }, { organizationId: ORG });
+    const removed = await impact({ remove: 'acl-impact-1' });
+    assert.deepStrictEqual([removed.body.summary.gaining, removed.body.summary.losing], [1, 0]);
+    const disabled = await impact({ update: { id: 'acl-impact-1', enabled: false } });
+    assert.strictEqual(disabled.body.summary.gaining, 1);
+    const closed = await impact({ default_policy: 'deny' });
+    assert.strictEqual(closed.body.summary.reachable_after, 0);
+  });
+
+  it('refuses a request it cannot answer, and a role that cannot write rules', async () => {
+    for (const body of [
+      {},
+      { create: [] },
+      { create: [rule('nonsense', NAS, 'ACCEPT', 1)] },
+      { create: [rule(LAPTOP, NAS, 'ACCEPT', 1, { port_start: 9, port_end: 3 })] },
+      { create: [rule(LAPTOP, NAS, 'MAYBE', 1)] },
+      { create: [rule(LAPTOP, NAS, 'ACCEPT', 1)], remove: 'x' },
+      { default_policy: 'closed' }
+    ]) {
+      assert.strictEqual((await impact(body)).status, 400, JSON.stringify(body));
+    }
+    assert.strictEqual((await impact({ remove: 'acl-none' })).status, 404);
+    assert.strictEqual((await impact({ default_policy: 'deny' }, reader)).status, 403);
+  });
+
+  it('agrees with the simulator on every port boundary of random rule sets', async () => {
+    let seed = 7;
+    const next = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const pick = (list) => list[next(list.length)];
+    for (let round = 0; round < 60; round++) {
+      const rules = Array.from({ length: next(6) }, (_, i) => {
+        const start = pick([0, 0, 22, 80, 443]);
+        return {
+          id: `r${i}`,
+          enabled: true,
+          ...rule(pick([MESH, LAPTOP, PHONE]), pick([MESH, NAS]), pick(['ACCEPT', 'DROP']), i + 1, {
+            protocol: pick(['ALL', 'TCP', 'UDP', 'ICMP']),
+            port_start: start,
+            port_end: pick([start || 1, 443, 65535])
+          })
+        };
+      }).filter((r) => r.port_end >= r.port_start);
+      const defaultPolicy = pick(['open', 'deny']);
+      const open = AclEngine.opensByDefault(rules, defaultPolicy);
+      for (const protocol of ['TCP', 'UDP', 'ICMP']) {
+        const ranges = openRanges(rules, open, LAPTOP, NAS, protocol);
+        for (const port of protocol === 'ICMP' ? [0] : [0, 1, 21, 22, 23, 80, 81, 442, 443, 444, 65535]) {
+          const { verdict } = await AclEngine.simulatePacket({
+            source_ip: LAPTOP,
+            destination_ip: NAS,
+            protocol,
+            port,
+            defaultPolicy,
+            organizationId: ORG,
+            rules
+          });
+          const inside = ranges.some((r) => port >= r.start && port <= r.end);
+          assert.strictEqual(inside, verdict === 'ACCEPT', JSON.stringify({ rules, protocol, port, defaultPolicy }));
+        }
+      }
+    }
+  });
+
+  it('subtracts port ranges', () => {
+    assert.deepStrictEqual(subtract([{ start: 0, end: 10 }], [{ start: 3, end: 4 }]), [
+      { start: 0, end: 2 },
+      { start: 5, end: 10 }
+    ]);
+    assert.deepStrictEqual(subtract([{ start: 5, end: 6 }], [{ start: 0, end: 9 }]), []);
+  });
+
+  it('saves several rules as one change, or none of them', async () => {
+    const before = Number(await epoch());
+    const batch = (rules) => request(app).post('/api/acl/rules/batch').set(admin).send({ rules });
+    const saved = await batch([rule(LAPTOP, NAS, 'ACCEPT', 10, SSH), rule(MESH, NAS, 'DROP', 20)]);
+    assert.strictEqual(saved.status, 201, JSON.stringify(saved.body));
+    assert.strictEqual(saved.body.rules.length, 2);
+    assert.strictEqual(saved.body.rules[0].organization_id, ORG);
+    assert.strictEqual(Number(await epoch()), before + 1, 'the devices see one change');
+
+    const bad = await batch([rule(LAPTOP, NAS, 'ACCEPT', 30), rule(LAPTOP, 'nonsense', 'ACCEPT', 40)]);
+    assert.strictEqual(bad.status, 400);
+    assert.strictEqual((await AclEngine.listRules(ORG)).length, 2);
+
+    // The promise is judged against the whole set, not rule by rule.
+    await request(app)
+      .post('/api/acl/tests')
+      .set(admin)
+      .send({ source_ip: LAPTOP, destination_ip: NAS, protocol: 'TCP', port: 22, expect: 'ACCEPT' })
+      .expect(201);
+    const refused = await batch([rule(PHONE, NAS, 'ACCEPT', 3), rule(LAPTOP, NAS, 'DROP', 4)]);
+    assert.strictEqual(refused.status, 409);
+    assert.strictEqual(refused.body.error, 'policy_tests_failed');
+    assert.strictEqual((await AclEngine.listRules(ORG)).length, 2);
+  });
+
+  it('keeps a rule that is switched off in the list, and out of the network', async () => {
+    const created = await request(app)
+      .post('/api/acl/rules')
+      .set(admin)
+      .send({ ...rule(PHONE, NAS, 'DROP', 10), enabled: false });
+    assert.strictEqual(created.status, 201);
+    assert.strictEqual(created.body.rule.enabled, false, 'a rule created switched off used to be in force');
+    const listed = await request(app).get('/api/acl/rules').set(admin);
+    assert.strictEqual(listed.body.rules.length, 1);
+    assert.strictEqual(listed.body.active_count, 0);
+    assert.strictEqual(listed.body.policy_is_open, true);
+    const policy = await AclEngine.compilePolicyFor('node-impact-2');
+    assert.ok(policy.inbound_rules.every((r) => r.action === 'ACCEPT'));
+  });
+});

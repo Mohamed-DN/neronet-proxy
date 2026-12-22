@@ -187,6 +187,21 @@ async function listRules(organizationId) {
   );
 }
 
+/**
+ * Every rule an administrator can edit, the disabled ones included, for the console's list.
+ * Nothing that decides traffic may read this: listRules is the enabled set.
+ */
+async function listRulesForEditing(organizationId) {
+  const scope = organizationId === undefined ? '' : 'WHERE organization_id = $1 OR organization_id IS NULL';
+  const params = organizationId === undefined ? [] : [organizationId];
+  return query(
+    `SELECT * FROM acl_rules ${scope} ORDER BY priority ASC, id ASC`,
+    params,
+    `SELECT * FROM acl_rules ${scope.replace('$1', '?')} ORDER BY priority ASC, id ASC`,
+    params
+  );
+}
+
 /** One rule by id, enabled or not; null when there is none. */
 async function listRuleById(id) {
   const rows = await query('SELECT * FROM acl_rules WHERE id = $1', [id], 'SELECT * FROM acl_rules WHERE id = ?', [id]);
@@ -197,7 +212,10 @@ async function listRuleById(id) {
  * Create a rule. organizationId scopes it to one organisation's nodes; null makes it a
  * platform rule, which applies in every organisation.
  */
-async function createRule(rule, { organizationId = null, returnAuditContext = false } = {}) {
+async function createRule(
+  rule,
+  { organizationId = null, returnAuditContext = false, client = null, bump = true } = {}
+) {
   refusePortRange(rule);
   const id = rule.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
   const ports = portRangeOf(rule);
@@ -212,7 +230,8 @@ async function createRule(rule, { organizationId = null, returnAuditContext = fa
     ports.end,
     (rule.action || 'ACCEPT').toUpperCase(),
     rule.description || '',
-    organizationId
+    organizationId,
+    rule.enabled === undefined ? true : Boolean(rule.enabled)
   ];
 
   for (const cidr of [values[2], values[3]]) {
@@ -224,15 +243,16 @@ async function createRule(rule, { organizationId = null, returnAuditContext = fa
   }
 
   const inserted = await query(
-    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING organization_id`,
+    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id, enabled)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING organization_id`,
     values,
-    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    values
+    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id, enabled)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [...values.slice(0, 10), values[10] ? 1 : 0],
+    client
   );
 
-  await bumpEpoch('acl');
+  if (bump) await bumpEpoch('acl', client);
   return returnAuditContext ? { id, organizationId: inserted[0].organization_id } : id;
 }
 
@@ -664,7 +684,9 @@ module.exports = {
   bumpEpoch,
   bumpNetmap,
   listRules,
+  listRulesForEditing,
   listRuleById,
+  opensByDefault,
   createRule,
   updateRule,
   deleteRule,
