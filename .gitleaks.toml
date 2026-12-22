@@ -106,3 +106,10 @@ description = "Unit test of the single-use enrolment key file. In earlier commit
 targetRules = ["generic-api-key"]
 paths = ['''^(pkg/meshnode|cmd/sovereign-node)/enrolkey_test\.go$''']
 regexes = ['''nnk1:TESTKEYTESTKEYTESTKEY:0123456789ab''']
+
+[[allowlists]]
+description = "The Ed25519 half of the owner's TEST key for releases, the public one: programs carry it to check signatures. Named by value, so that anything else in that file, such as a private key put there by mistake, is still found."
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^pkg/release/roots\.json$''']
+regexes = ['''^T9ITXHE31gkgaYuf1BG0qzZTG4OelXGhlF9Ck\+ZR9F0=$''']

@@ -101,6 +101,18 @@ class NodeScreenModelTest {
     }
 
     @Test
+    fun aFailureTheNodeCanNameIsSaidInTheLanguageOfThePhone() {
+        val lines = listOf("console_unreachable", "refused", "not_admitted", "no_path").map { failure ->
+            val status = ready.copy(phase = NodePhase.FAILED, message = "in English", failure = failure)
+            val m = nodeScreenModel(NodeUiState(status = status, error = NodeError(NodeErrorKind.CONNECT, "in English")))
+            assertNull(m.errorDetail)
+            assertEquals(NodeAction.CONNECT, m.action)
+            m.line
+        }
+        assertEquals(4, (lines.toSet() - res(R.string.node_failed_line)).size)
+    }
+
+    @Test
     fun aFailedSignInStartsAgainFromTheAddress() {
         val m = nodeScreenModel(NodeUiState(status = NodeStatus(phase = NodePhase.FAILED, message = "the code expired, start again")))
         assertTrue(m.showConsoleField)

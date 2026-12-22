@@ -6,7 +6,7 @@
 # --- Stage 1: Build & Package Binaries ---
 # Built on the build host's own platform and cross-compiled, so a multi-arch build never
 # runs the Go toolchain under emulation (the console bundle hung that way, 16 Nov 2026).
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 ARG TARGETARCH
 
 WORKDIR /build

@@ -545,8 +545,13 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 	for !h.Ready() {
 		select {
 		case <-ctx.Done():
+			r, ok := h.(interface{ NetmapRefused() bool })
+			refused := ok && r.NetmapRefused()
 			h.Stop()
-			return fmt.Errorf("the node did not get a netmap in time: %w", ctx.Err())
+			if refused {
+				return fmt.Errorf("%w: %w", ErrNotAdmitted, ctx.Err())
+			}
+			return fmt.Errorf("%w: %w", ErrNoNetmap, ctx.Err())
 		case <-tick.C:
 		}
 	}

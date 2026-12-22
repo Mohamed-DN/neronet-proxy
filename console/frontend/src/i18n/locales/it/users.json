@@ -7,12 +7,10 @@
   "statTotalUsersHint": "Utenti registrati della rete",
   "statPrivilegedHint": "Chi può modificare la rete",
   "statOrgsHint": "Gruppi di utenti e dispositivi separati tra loro",
-  "statSecurityHint": "App di autenticazione e codici di recupero",
   "title": "Utenti e permessi",
   "statTotalUsers": "Utenti",
   "statPrivileged": "Amministratori",
   "statOrgs": "Organizzazioni",
-  "statSecurity": "Accessi con codice di verifica",
   "tabDirectory": "Utenti e ruoli",
   "tabOrganizations": "Organizzazioni",
   "tabSso": "Login unico aziendale",
@@ -134,5 +132,10 @@
   "error": {
     "body": "Impossibile caricare gli utenti."
   },
-  "creating": "Creazione in corso..."
+  "creating": "Creazione in corso...",
+  "accountStatus": {
+    "active": "Attivo",
+    "suspended": "Sospeso",
+    "revoked": "Revocato"
+  }
 }

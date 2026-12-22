@@ -33,11 +33,18 @@ function dialog(orgRole: string | null) {
 }
 
 describe('AddDeviceDialog', () => {
+  let fleet: unknown[] = [];
+  let sent: unknown[] = [];
+
   beforeEach(() => {
+    fleet = [{ id: 'old', name: 'Office PC', overlay_ipv4: '100.64.0.2' }];
+    sent = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string) => {
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/nodes') return json({ nodes: fleet });
         if (url === '/api/preauth-keys') {
+          sent.push(JSON.parse(String(init?.body)));
           return json({ id: 'k1', enrolment_string: 'abc-123', expires_at: '2026-11-11T00:00:00Z' });
         }
         return json({});
@@ -64,15 +71,49 @@ describe('AddDeviceDialog', () => {
     expect(screen.queryByRole('radio', { name: t('agent.title') })).toBeNull();
   });
 
-  it('shows the agent key as SOVEREIGN_ENROLMENT_KEY=<string>', async () => {
+  it('asks for a name, gives the commands with the key in them, and says when the server is in', async () => {
     const user = userEvent.setup();
     renderUI(dialog('network_admin'));
 
     await user.click(screen.getByRole('radio', { name: t('agent.title') }));
-    await user.click(screen.getByRole('button', { name: t('agent.create') }));
+    const create = screen.getByRole('button', { name: t('agent.create') });
+    expect(create).toBeDisabled();
+    await user.type(screen.getByLabelText(/Name of the server/), 'Office NAS');
+    await user.click(create);
 
-    expect(await screen.findByText('SOVEREIGN_ENROLMENT_KEY=abc-123')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText(t('agent.expiry'))).toBeInTheDocument());
+    const run = await screen.findByTestId('agent-run-command');
+    expect(run).toHaveTextContent('SOVEREIGN_ENROLMENT_KEY=abc-123');
+    expect(run).toHaveTextContent(`SOVEREIGN_CONTROL_PLANE_URL=${window.location.origin}`);
+    expect(sent).toEqual([expect.objectContaining({ device_name: 'Office NAS', is_reusable: false })]);
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for Office NAS');
+
+    // A device that was already there under another name is not the one that is awaited.
+    fleet = [
+      { id: 'old', name: 'Office PC', overlay_ipv4: '100.64.0.2' },
+      { id: 'new', name: 'Office NAS', overlay_ipv4: '100.64.0.9' }
+    ];
+    await waitFor(() => expect(screen.getByText(/Office NAS is on the network/)).toBeInTheDocument(), {
+      timeout: 5000
+    });
+    expect(screen.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/nodes/new');
+  });
+
+  it('recognises a server whose taken name ended in a number, and not its neighbour', async () => {
+    const user = userEvent.setup();
+    renderUI(dialog('network_admin'));
+    await user.click(screen.getByRole('radio', { name: t('agent.title') }));
+    await user.type(screen.getByLabelText(/Name of the server/), 'Server 2');
+    await user.click(screen.getByRole('button', { name: t('agent.create') }));
+    await screen.findByTestId('agent-run-command');
+
+    fleet = [
+      { id: 'other', name: 'Server 1', overlay_ipv4: '100.64.0.8' },
+      { id: 'new', name: 'Server 2 2', overlay_ipv4: '100.64.0.9' }
+    ];
+    await waitFor(() => expect(screen.getByText(/Server 2 2 is on the network/)).toBeInTheDocument(), {
+      timeout: 5000
+    });
+    expect(screen.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/nodes/new');
   });
 
   it('has no accessibility violations in light or dark', async () => {

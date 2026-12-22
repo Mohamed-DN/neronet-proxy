@@ -45,7 +45,9 @@
     "erasureArmed": "Data erasure armed",
     "erasureArmedInstant": "Armed, immediate",
     "triggered": "Triggered",
-    "eraseNow": "Erase now"
+    "eraseNow": "Erase now",
+    "waiting_one": "{{count}} device to approve",
+    "waiting_other": "{{count}} devices to approve"
   },
   "header": {
     "throughput": "Total network traffic",

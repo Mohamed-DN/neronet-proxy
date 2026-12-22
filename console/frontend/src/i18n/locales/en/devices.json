@@ -8,14 +8,26 @@
       "go": "Continue in My devices"
     },
     "agent": {
-      "title": "Server or computer with the NeroNet agent",
-      "body": "Creates a registration key for the agent.",
-      "create": "Create registration key",
-      "howTo": "Set this line in the server's environment, then start the NeroNet agent.",
-      "expiry": "The key works once and expires in 24 hours.",
-      "copy": "Copy",
-      "copied": "Copied.",
-      "failed": "The key was not created. Try again."
+      "title": "Linux server or computer that is always on",
+      "body": "For a NAS, a server or a mini PC with Docker. You get two commands to paste.",
+      "create": "Get the commands",
+      "howTo": "Open a terminal on the server and paste these two commands, one after the other.",
+      "expiry": "The second command holds a key for one server only. It works once, within 24 hours. Do not share it.",
+      "failed": "The key was not created. Try again.",
+      "name": "Name of the server",
+      "nameHint": "For example Office NAS. It is the name you will see everywhere.",
+      "step1": "1. Prepare NeroNet (only the first time)",
+      "step2": "2. Start it and join the network",
+      "waiting": "Waiting for {{name}} to join. You can leave this window open: it updates by itself.",
+      "joined": "{{name}} is on the network at {{address}}.",
+      "open": "Open its page",
+      "trouble": "It does not show up?",
+      "troubleLogs": "Read what it says: sudo docker logs neronet-node",
+      "troubleNetwork": "Check that the server can open {{origin}}",
+      "troubleCertificate": "If the console uses a certificate you made yourself, the server must know its authority. In the second command, before neronet-node, add: {{option}}",
+      "preApproved": "Let it in at once, without asking for approval",
+      "held": "{{name}} has arrived and is waiting for your approval.",
+      "troubleKnown": "A server that was already on the network keeps its old name: look for it in the list of devices."
     }
   }
 }

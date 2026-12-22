@@ -5,8 +5,13 @@ import (
 	"runtime"
 )
 
-// NewDefaultKeyStore initializes the strongest available hardware/OS keystore,
-// automatically falling back to FileKeyStore with strict 0600 permissions.
+// NewDefaultKeyStore opens the key store a device uses unless it asks for another: DPAPI on
+// Windows, an AES-256-GCM encrypted file store with 0600 permissions elsewhere.
+//
+// On Linux the TPM is used when the store was sealed to it earlier, never by itself: a store
+// sealed to a chip is lost when the chip is cleared, which is the operator's choice to make
+// (NewKeyStoreByBackend with "linux_tpm2"). macOS has no hardware-backed store here:
+// EnclaveKeyStore is a file store under another name, so a Mac reports the file store it uses.
 func NewDefaultKeyStore(dir string) (KeyStore, error) {
 	switch runtime.GOOS {
 	case "windows":
@@ -15,15 +20,8 @@ func NewDefaultKeyStore(dir string) (KeyStore, error) {
 			return ks, nil
 		}
 	case "linux":
-		ks, err := NewTPMKeyStore(dir)
-		if err == nil {
-			return ks, nil
-		}
-		// macOS has no hardware-backed store here: EnclaveKeyStore is a file store under another name, so it is
-		// not chosen by default and a Mac reports the encrypted file store it uses.
+		return newDefaultLinuxStore(dir)
 	}
-
-	// High-security fallback: AES-256-GCM encrypted file with 0600 permissions
 	return NewFileKeyStore(dir)
 }
 

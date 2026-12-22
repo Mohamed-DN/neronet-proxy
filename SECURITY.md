@@ -62,7 +62,8 @@ This section describes the code as it is. Where something is missing, it says so
   verified against the provider's published keys. There is no API or console page to
   configure it yet.
 - Nodes: enrolment with a shared registration token or a pre-auth key, and a
-  challenge that proves possession of the node's key.
+  challenge that proves possession of the node's key. A node refuses a control plane
+  on another machine whose address is not https.
 
 ### Audit
 
@@ -91,10 +92,16 @@ This section describes the code as it is. Where something is missing, it says so
 
 ### Supply chain
 
-- Releases publish SHA-256 checksums (`scripts/gitops/sign_release_artifacts.sh`).
-  They are not signed unless a GPG key is configured, and container images are not
-  signed.
-- There is no build provenance attestation.
+- A release is a list of files signed by the owner's key, which is on the owner's computer
+  and not in CI ([docs/en/releasing.md](docs/en/releasing.md)). The signature is Ed25519
+  and ML-DSA-87 together. `neronet-appctl verify` checks a download against the key built
+  into the program. No release key exists yet, so today the command refuses everything.
+  Clients do not update themselves.
+- The release workflow signs the node image by digest (cosign, with a certificate of the
+  workflow run) and records the provenance of the image and of every file. It has not run
+  since it was rewritten.
+- Actions are pinned by commit, and CI checks that each commit is the release it claims to
+  be of its own project (`scripts/ci/check-action-pins.py`).
 - `scripts/generate_sbom.sh` lists the direct dependencies named in `go.mod` and the
   two `package.json` files. It does not read lockfiles, so transitive dependencies
   and exact resolved versions are missing.

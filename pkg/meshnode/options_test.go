@@ -27,6 +27,8 @@ func TestEveryOperatorSettingReachesTheDataPlane(t *testing.T) {
 		switch {
 		case f.Type == reflect.TypeOf(netip.AddrPort{}):
 			v.Set(reflect.ValueOf(netip.MustParseAddrPort("192.0.2.1:53")))
+		case f.Type == reflect.TypeOf(MembershipParams{}):
+			v.Set(reflect.ValueOf(MembershipParams{KeysPath: "set"}))
 		case f.Type.Kind() == reflect.String:
 			v.SetString("set-" + f.Name)
 		case f.Type.Kind() == reflect.Bool:

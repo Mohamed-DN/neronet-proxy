@@ -467,6 +467,7 @@ func (c *Core) loadToken() (*storedToken, error) {
 func (c *Core) fail(msg string) {
 	c.hub.Update(func(s *State) {
 		s.Phase = PhaseFailed
+		s.Failure = ""
 		s.Message = msg
 		s.UserCode = ""
 		s.VerifyPath = ""
@@ -561,7 +562,13 @@ func (c *Core) Connect(ctx context.Context) error {
 	key, _ := c.keys()
 	c.syncExit(ctx)
 	st = c.hub.Get()
-	c.hub.Update(func(s *State) { s.Phase = PhaseConnecting; s.Message = ""; s.Skipped = nil; s.Failed = nil })
+	c.hub.Update(func(s *State) {
+		s.Phase = PhaseConnecting
+		s.Message = ""
+		s.Failure = ""
+		s.Skipped = nil
+		s.Failed = nil
+	})
 	order := st.Order
 	if r, ok := c.cfg.Tunnel.(MethodRememberer); ok {
 		// What worked the last time on this network goes first, unless the order is forced.
@@ -590,6 +597,12 @@ func (c *Core) Connect(ctx context.Context) error {
 		if uerr == nil {
 			res.Used, err = first, nil
 			note = "Connected, but no other device has answered yet."
+		} else {
+			// What went wrong now says more than the silence before it.
+			res.Failed[first], res.Errs[first] = uerr.Error(), uerr
+			if errors.Is(uerr, ErrRevoked) || errors.Is(uerr, ErrSuspended) {
+				err = uerr
+			}
 		}
 	}
 	if errors.Is(err, ErrRevoked) {
@@ -605,7 +618,8 @@ func (c *Core) Connect(ctx context.Context) error {
 	if err != nil {
 		c.hub.Update(func(s *State) {
 			s.Phase = PhaseFailed
-			s.Message = "no connection method worked"
+			s.Failure = failureOf(res)
+			s.Message = s.Failure.message()
 			s.Skipped, s.Failed = res.Skipped, res.Failed
 			s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 			s.Names = c.tunnelNames()
@@ -646,6 +660,9 @@ func (c *Core) Disconnect(ctx context.Context) error {
 		s.ExitStatus = c.tunnelExitStatus()
 		c.applyTransport(s)
 		if s.NodeID != "" && (s.Phase == PhaseConnected || s.Phase == PhaseConnecting || s.Phase == PhaseFailed) {
+			if s.Phase == PhaseFailed {
+				s.Failure, s.Message = "", ""
+			}
 			s.Phase = PhaseDisconnected
 		}
 	})
@@ -730,6 +747,7 @@ func (c *Core) forget(msg string) error {
 	}
 	c.hub.Update(func(s *State) {
 		s.Phase = PhaseSignedOut
+		s.Failure = ""
 		s.Message = msg
 		s.NodeID, s.Overlay, s.Method, s.UserCode, s.VerifyPath, s.Account = "", "", "", "", "", ""
 		s.Exit, s.ExitNodeID, s.AllowLAN = "", "", false

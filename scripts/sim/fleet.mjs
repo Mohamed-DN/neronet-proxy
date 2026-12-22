@@ -9,10 +9,10 @@
 //   fleet.plan.json            every entity, and the delay, jitter, loss and round trip of every pair
 //
 // Same arguments, same files: the plan holds no timestamp and no random value.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { link, modelFromCatalogue } from './latency.mjs';
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { link, modelFromCatalogue } from "./latency.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -21,9 +21,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // every node shares one source address and one budget of the 60-requests-a-minute
 // limiter on /v4/control: about 15 nodes heartbeating every 15 s saturate it. Direct,
 // each node is metered under its own container address, as separate devices would be.
-export const CONTROL_URL = 'http://backend:8081';
+export const CONTROL_URL = "http://backend:8081";
 
-export const DEFAULT_DERP_REGIONS = ['fra', 'iad', 'sin', 'gru', 'syd', 'jnb'];
+export const DEFAULT_DERP_REGIONS = ["fra", "iad", "sin", "gru", "syd", "jnb"];
 
 /** Small deterministic generator (mulberry32). */
 export function prng(seed) {
@@ -79,12 +79,14 @@ export function buildPlan({
   nodes,
   seed,
   exitRatio = 0.25,
-  home = 'fra',
-  derpRegions = DEFAULT_DERP_REGIONS
+  home = "fra",
+  derpRegions = DEFAULT_DERP_REGIONS,
 }) {
-  if (!Number.isInteger(nodes) || nodes < 1) throw new Error('--nodes must be a positive integer');
-  if (!Number.isInteger(seed)) throw new Error('--seed must be an integer');
-  if (!(exitRatio >= 0 && exitRatio <= 1)) throw new Error('--exit-ratio must be between 0 and 1');
+  if (!Number.isInteger(nodes) || nodes < 1)
+    throw new Error("--nodes must be a positive integer");
+  if (!Number.isInteger(seed)) throw new Error("--seed must be an integer");
+  if (!(exitRatio >= 0 && exitRatio <= 1))
+    throw new Error("--exit-ratio must be between 0 and 1");
 
   const byId = new Map(catalogue.locations.map((l) => [l.id, l]));
   for (const id of [home, ...derpRegions]) {
@@ -94,11 +96,19 @@ export function buildPlan({
   const model = modelFromCatalogue(catalogue);
   const random = prng(seed);
 
-  const exitCount = nodes === 1 ? 0 : Math.max(1, Math.round(nodes * exitRatio));
-  const datacentres = catalogue.locations.filter((l) => l.ip_class === 'DATACENTER');
+  const exitCount =
+    nodes === 1 ? 0 : Math.max(1, Math.round(nodes * exitRatio));
+  const datacentres = catalogue.locations.filter(
+    (l) => l.ip_class === "DATACENTER",
+  );
   const used = new Map();
   const exitLocations = pickSpread(datacentres, exitCount, used, random);
-  const clientLocations = pickSpread(catalogue.locations, nodes - exitCount, used, random);
+  const clientLocations = pickSpread(
+    catalogue.locations,
+    nodes - exitCount,
+    used,
+    random,
+  );
 
   const counters = new Map();
   const nextName = (prefix, loc) => {
@@ -120,24 +130,26 @@ export function buildPlan({
     lon: loc.lon,
     ip_class: loc.ip_class,
     profile: loc.profile,
-    access: { ...catalogue.profiles[loc.profile] }
+    access: { ...catalogue.profiles[loc.profile] },
   });
 
   const entities = [];
-  entities.push(entity('control', 'control', 'control', byId.get(home), 'backend'));
+  entities.push(
+    entity("control", "control", "control", byId.get(home), "backend"),
+  );
 
   for (const loc of derpRegions.map((id) => byId.get(id))) {
     const name = `derp-${loc.id}`;
-    entities.push(entity(name, 'derp', 'derp', loc, `fleet-${name}`));
+    entities.push(entity(name, "derp", "derp", loc, `fleet-${name}`));
   }
 
   const fleetNodes = [
-    ...exitLocations.map((loc) => ({ loc, role: 'exit' })),
-    ...clientLocations.map((loc) => ({ loc, role: 'client' }))
+    ...exitLocations.map((loc) => ({ loc, role: "exit" })),
+    ...clientLocations.map((loc) => ({ loc, role: "client" })),
   ];
   for (const { loc, role } of fleetNodes) {
     const name = nextName(role, loc);
-    entities.push(entity(name, 'node', role, loc, `fleet-${name}`));
+    entities.push(entity(name, "node", role, loc, `fleet-${name}`));
   }
 
   const pairs = [];
@@ -154,7 +166,7 @@ export function buildPlan({
         one_way_ms: oneWay,
         jitter_ms: round(l.jitter_ms, 1),
         loss_pct: round(l.loss_pct, 3),
-        rtt_ms: round(2 * oneWay, 1)
+        rtt_ms: round(2 * oneWay, 1),
       });
     }
   }
@@ -169,81 +181,97 @@ export function buildPlan({
     model: {
       fibre_speed_km_s: model.fibre_speed_km_s,
       route_factor: model.route_factor,
-      path_jitter_fraction: model.path_jitter_fraction
+      path_jitter_fraction: model.path_jitter_fraction,
     },
     entities,
-    pairs
+    pairs,
   };
 }
 
 const q = (value) => JSON.stringify(value);
 
 /** The compose override for a plan. Entities of kind control are not part of it. */
-export function renderCompose(plan, argv = '') {
+export function renderCompose(plan, argv = "") {
   const lines = [
     `# Generated by scripts/sim/fleet.mjs ${argv}`.trimEnd(),
     '# Adds the simulated fleet under the "fleet" profile. Do not edit; run the generator again.',
-    'services:'
+    "services:",
   ];
   const volumes = [];
 
   for (const e of plan.entities) {
-    if (e.kind === 'control') continue;
+    if (e.kind === "control") continue;
 
     const command =
-      e.kind === 'derp'
-        ? ['-listen-addr', '0.0.0.0:8444', '-stun-addr', '0.0.0.0:3478', '-region', e.location]
+      e.kind === "derp"
+        ? [
+            "-listen-addr",
+            "0.0.0.0:8444",
+            "-stun-addr",
+            "0.0.0.0:3478",
+            "-region",
+            e.location,
+          ]
         : [
-            '-control-url',
+            "-control-url",
             CONTROL_URL,
-            '-country',
+            "-country",
             e.country,
-            '-city',
+            "-city",
             e.city,
-            '-lat',
+            "-lat",
             String(e.lat),
-            '-lon',
+            "-lon",
             String(e.lon),
-            ...(e.role === 'exit' ? ['-enable-exit=true'] : [])
+            ...(e.role === "exit" ? ["-enable-exit=true"] : []),
           ];
 
     lines.push(`  ${e.service}:`);
-    lines.push('    image: ${NERONET_NODE_IMAGE:-neronet-node:dev}');
-    lines.push('    build:');
-    lines.push('      context: .');
-    lines.push('      dockerfile: docker/Dockerfile.node');
-    lines.push('    restart: unless-stopped');
+    lines.push("    image: ${NERONET_NODE_IMAGE:-neronet-node:dev}");
+    lines.push("    build:");
+    lines.push("      context: .");
+    lines.push("      dockerfile: docker/Dockerfile.node");
+    lines.push("    restart: unless-stopped");
     lines.push('    profiles: ["fleet"]');
-    lines.push('    networks:');
-    lines.push('      - neronet-isolated-mesh');
-    if (e.kind === 'derp') {
+    lines.push("    networks:");
+    lines.push("      - neronet-isolated-mesh");
+    if (e.kind === "derp") {
       lines.push('    entrypoint: ["/bin/sovereign-derp-relay"]');
     } else {
-      lines.push('    environment:');
+      lines.push("    environment:");
       lines.push(
-        '      - SOVEREIGN_REGISTRATION_TOKEN=${SOVEREIGN_REGISTRATION_TOKEN:?set SOVEREIGN_REGISTRATION_TOKEN in .env}'
+        "      - SOVEREIGN_REGISTRATION_TOKEN=${SOVEREIGN_REGISTRATION_TOKEN:?set SOVEREIGN_REGISTRATION_TOKEN in .env}",
       );
-      lines.push('    depends_on:');
-      lines.push('      backend:');
-      lines.push('        condition: service_healthy');
-      lines.push('    volumes:');
+      // Plain http inside the lab's own container network.
+      lines.push("      - SOVEREIGN_ALLOW_INSECURE_CONTROL=true");
+      lines.push("    depends_on:");
+      lines.push("      backend:");
+      lines.push("        condition: service_healthy");
+      lines.push("    volumes:");
       lines.push(`      - identity-${e.service}:/var/lib/neronet`);
       volumes.push(`identity-${e.service}`);
     }
-    lines.push(`    command: [${command.map(q).join(', ')}]`);
-    lines.push('    labels:');
+    lines.push(`    command: [${command.map(q).join(", ")}]`);
+    lines.push("    labels:");
     lines.push('      neronet.sim: "fleet"');
     lines.push(`      neronet.sim.entity: ${q(e.id)}`);
     lines.push(`      neronet.sim.location: ${q(e.location)}`);
   }
 
-  lines.push('', 'volumes:');
+  lines.push("", "volumes:");
   for (const v of volumes) lines.push(`  ${v}:`);
-  return `${lines.join('\n')}\n`;
+  return `${lines.join("\n")}\n`;
 }
 
 function parseArgs(argv) {
-  const opts = { nodes: 24, seed: 1, exitRatio: 0.25, home: 'fra', derp: DEFAULT_DERP_REGIONS.join(','), out: null };
+  const opts = {
+    nodes: 24,
+    seed: 1,
+    exitRatio: 0.25,
+    home: "fra",
+    derp: DEFAULT_DERP_REGIONS.join(","),
+    out: null,
+  };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = () => {
@@ -251,26 +279,26 @@ function parseArgs(argv) {
       return argv[++i];
     };
     switch (flag) {
-      case '--nodes':
+      case "--nodes":
         opts.nodes = Number(value());
         break;
-      case '--seed':
+      case "--seed":
         opts.seed = Number(value());
         break;
-      case '--exit-ratio':
+      case "--exit-ratio":
         opts.exitRatio = Number(value());
         break;
-      case '--home':
+      case "--home":
         opts.home = value();
         break;
-      case '--derp':
+      case "--derp":
         opts.derp = value();
         break;
-      case '--out':
+      case "--out":
         opts.out = value();
         break;
-      case '-h':
-      case '--help':
+      case "-h":
+      case "--help":
         opts.help = true;
         break;
       default:
@@ -290,35 +318,48 @@ function main() {
     return;
   }
 
-  const catalogue = JSON.parse(readFileSync(resolve(HERE, 'regions.json'), 'utf8'));
+  const catalogue = JSON.parse(
+    readFileSync(resolve(HERE, "regions.json"), "utf8"),
+  );
   const plan = buildPlan({
     catalogue,
     nodes: opts.nodes,
     seed: opts.seed,
     exitRatio: opts.exitRatio,
     home: opts.home,
-    derpRegions: opts.derp ? opts.derp.split(',').filter(Boolean) : []
+    derpRegions: opts.derp ? opts.derp.split(",").filter(Boolean) : [],
   });
 
-  const outDir = resolve(opts.out ?? resolve(HERE, 'out'));
+  const outDir = resolve(opts.out ?? resolve(HERE, "out"));
   mkdirSync(outDir, { recursive: true });
 
   const argv = `--nodes ${opts.nodes} --seed ${opts.seed} --exit-ratio ${opts.exitRatio} --home ${opts.home}`;
-  writeFileSync(resolve(outDir, 'docker-compose.fleet.yml'), renderCompose(plan, argv));
-  writeFileSync(resolve(outDir, 'fleet.plan.json'), `${JSON.stringify(plan, null, 2)}\n`);
-
-  const nodes = plan.entities.filter((e) => e.kind === 'node');
-  const cities = new Set(nodes.map((e) => e.location));
-  const exits = nodes.filter((e) => e.role === 'exit').length;
-  console.log(`${nodes.length} nodes (${exits} exit, ${nodes.length - exits} client) in ${cities.size} locations,`);
-  console.log(
-    `${plan.derp_regions.length} DERP relays, control plane at ${plan.home}, ${plan.pairs.length} modelled pairs`
+  writeFileSync(
+    resolve(outDir, "docker-compose.fleet.yml"),
+    renderCompose(plan, argv),
   );
-  console.log(`wrote ${resolve(outDir, 'docker-compose.fleet.yml')}`);
-  console.log(`wrote ${resolve(outDir, 'fleet.plan.json')}`);
+  writeFileSync(
+    resolve(outDir, "fleet.plan.json"),
+    `${JSON.stringify(plan, null, 2)}\n`,
+  );
+
+  const nodes = plan.entities.filter((e) => e.kind === "node");
+  const cities = new Set(nodes.map((e) => e.location));
+  const exits = nodes.filter((e) => e.role === "exit").length;
+  console.log(
+    `${nodes.length} nodes (${exits} exit, ${nodes.length - exits} client) in ${cities.size} locations,`,
+  );
+  console.log(
+    `${plan.derp_regions.length} DERP relays, control plane at ${plan.home}, ${plan.pairs.length} modelled pairs`,
+  );
+  console.log(`wrote ${resolve(outDir, "docker-compose.fleet.yml")}`);
+  console.log(`wrote ${resolve(outDir, "fleet.plan.json")}`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   try {
     main();
   } catch (err) {

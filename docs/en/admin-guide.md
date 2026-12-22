@@ -36,6 +36,84 @@ authorises a new key is one of:
 An enrolled node re-registers with its key alone. Each node gets an overlay address
 from `100.64.0.0/10` and its own credential for everything after registration.
 
+### Adding a Linux server from the console
+
+Devices, **Add device**, **Linux server or computer that is always on**. Give it a name
+and paste the two commands on the server: the first builds the node image, the second starts it with
+a key made for that server. The key works once, within 24 hours, and the window says when
+the server has joined. The server needs Docker and must be able to open the console's
+address. If the console's certificate is from your own authority, the window shows the
+option that hands it to the container.
+
+The container keeps its identity in the volume `neronet-node`: recreating it with the same
+volume brings the same device back, also after its key was spent or withdrawn.
+
+### Names
+
+A device takes the name written on its key, and is renamed on its page. Two devices of one
+organisation never share a name: a second `Office NAS` becomes `Office NAS 2`. A device
+that joined with a key without a name, or with the fleet token, is `Go-Node-` and eight
+characters of its key until it is renamed.
+
+### Approving devices, and keys that expire
+
+A device that joins with a pre-auth key waits until an administrator approves it
+([ADR 0045](../adr/0045-device-admission.md)). Until then it reaches nobody and nobody reaches
+it. Compare the fingerprint the device prints at start with the one the console returns
+(`key_fingerprint`) before approving.
+
+| Action | Request |
+|---|---|
+| Approve, also one that expired or was refused | `POST /api/nodes/{id}/approve` |
+| Refuse | `POST /api/nodes/{id}/reject` |
+| Key valid while the device is used, and `n` days after | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
+| Key valid until a fixed date | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
+| Key never expires | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| A pre-auth key whose devices need no approval | `POST /api/preauth-keys` `{"pre_approved":true}` |
+| Replace a device's key; id and address stay ([ADR 0046](../adr/0046-node-key-rotation.md)) | `POST /api/nodes/{id}/rotate-key` |
+| Replace keys older than `n` days (off by default) | `PUT /api/organizations/{id}` `{"device_key_rotation_days":n}` |
+| The organisation's choice | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
+
+Not held: devices enrolled before this existed, an app whose owner signed in and approved it, the
+fleet token and `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Pre-auth keys issued before the update and not used yet
+do need approval.
+
+A phone with the WireGuard app counts as used when its gateway sees it connect. When it expires, the gateway drops it.
+
+An expired device keeps its row and address; approving it brings it back. If the console is out of
+reach, approve from the server:
+
+```
+docker compose exec backend node scripts/device-admission.js list
+docker compose exec backend node scripts/device-admission.js approve <node id>
+```
+
+`SOVEREIGN_DEVICE_KEY_EXPIRY=off` on the backend stops expiry for the whole server.
+
+### A device list the server cannot change
+
+A node can check its peers against a list you sign yourself, so that not even someone who took over the server can add
+a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per node, and only for `sovereign-node`.
+
+1. On your own computer open `neronet-sign` and choose 1 to make your key, unless you have one
+   ([steps for Windows, macOS and Linux](releasing.md)). The key and its passphrase never go to the server.
+2. Save the console's answer to `GET /api/organizations/{id}/device-list` as `devices.json` and drop that file on
+   `neronet-sign`, or run `neronet-sign devices.json`. It shows every change since the last list you signed, asks, and
+   writes `devices-signed.json` beside it. It keeps a copy of each list next to the key; on another computer, name the last
+   one with `neronet-sign members -devices devices.json -previous FILE`.
+3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of devices-signed.json>"}`. If it answers `older_list` and the list
+   there is not yours, delete it first with `DELETE` on the same address.
+4. Copy `owner-public.json` to each node and set `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with
+   `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no refusal, remove the second setting.
+
+Repeat steps 2 and 3 after adding a device, removing one, changing a route or an exit, or replacing a key. Until then a
+new device is refused. If something goes wrong, remove the setting on the node and restart it.
+
+- One key for several organisations, or a node that moves to another one: set `SOVEREIGN_MEMBERSHIP_ORG` to its id.
+- A gateway with VLESS devices also needs `SOVEREIGN_VLESS_DEST`, the organisation's fallback server as `host:port`. A VLESS
+  id is stored on the server, so a stolen database can enter as those devices. The same is true for a WireGuard key
+  the console generated: prefer keys made on the device.
+
 ### Quarantine and revocation
 
 | Action | Request | Effect |
@@ -53,6 +131,34 @@ Nodes of one organisation only ever peer with each other. Within an organisation
 rules (`/api/acl/rules`) decide, first match wins; with no rule, the organisation's
 `default_policy` decides (`open` or `deny`). A change reaches the nodes within one
 heartbeat, 15 seconds by default.
+
+What to know before writing a rule:
+
+- **The first rule that allows something closes the rest.** On an open network everything
+  is allowed until there is an enabled `ACCEPT` rule; from then on only what a rule allows
+  passes. The form lists the connections a change would cut before you save it
+  (`POST /api/acl/impact` in the API). It counts what the rules allow, not what is in use.
+- **To close one device and leave the rest alone, use Protect a device.** It writes the
+  rules that let the chosen devices in, the one that blocks everybody else, and, where it
+  is needed, the one that keeps the others as they are, as one change
+  (`POST /api/acl/rules/batch`).
+- **A block works both ways.** Blocking every port from A to B also stops what B opens
+  towards A, because A's answers are blocked.
+- **Order.** The lowest number is judged first, from 1 to 65535; of two rules with one
+  number, the older. ICMP has no ports.
+- **Whose rule it is.** A rule belongs to the organisation of who writes it. Only the
+  platform super-admin may name another in `organization_id`, or `null` for a rule of
+  every organisation.
+
+A policy test (`/api/acl/tests`) records what must keep working; a change that would
+break one is refused.
+
+### When a device is not connected
+
+Its page says why in words and what to try: it never reported to the console, it stopped
+reporting, it is blocked, or its gateway does not answer. The Android app says whether the
+console did not answer, refused the phone or does not let it into the network, or whether
+no other device answered; on a computer `neronet-appctl status` says the same.
 
 ## Transports
 

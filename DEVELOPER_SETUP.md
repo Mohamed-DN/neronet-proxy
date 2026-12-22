@@ -57,7 +57,7 @@ A spike of one exists behind the node's `-dataplane` flag; see
   optional: the stack and the test suites run in containers.
 - **Windows 11**: Git for Windows (Git Bash). Run the scripts from Git Bash, not from
   PowerShell or cmd.
-- **Go 1.25 or later** (`go version`), only to build or run the binaries on the host.
+- **Go 1.27.5 or later** (`go version`), only to build or run the binaries on the host.
 - **Python 3**, only for `scripts/dev/check-links.py` and the legacy tool tests.
 - `curl`, `git`, `make`, `openssl`.
 - OpenTofu or Terraform, Helm and kubectl are needed only for the deployment manifests,
@@ -211,6 +211,11 @@ stack uses; only the variables below matter to the running stack.
 | Variable | Flag | Default | Meaning |
 |---|---|---|---|
 | `SOVEREIGN_CONTROL_PLANE_URL` | `-control-url` | `http://127.0.0.1:8443` | Where to enrol. In the stack: `https://frontend:8443` |
+| `SOVEREIGN_ALLOW_INSECURE_CONTROL` | none | `false` | A node refuses plain `http` to a control plane on another machine. `true` allows it, for a laboratory only: the node's credential then crosses the network in clear |
+| `SOVEREIGN_MEMBERSHIP_KEYS` | none | unset | File with the owner's public key. The node then accepts only peers on the owner's signed list ([ADR 0047](docs/adr/0047-signed-device-list.md)) |
+| `SOVEREIGN_MEMBERSHIP_MODE` | none | `enforce` | `warn` logs what the signed list would refuse and refuses nothing |
+| `SOVEREIGN_MEMBERSHIP_ORG` | none | the first verified list's | Id of the organisation whose signed lists count |
+| `SOVEREIGN_VLESS_DEST` | none | unset | Only with a signed list: the fallback server (`host:port`) a VLESS gateway may use. Unset, it serves no VLESS device |
 | `SOVEREIGN_CONTROL_PLANE_CA` | `-control-ca` | none | PEM file of the CA that signs the control plane's certificate. When set, only that CA is trusted, and the URL must be https. In the stack: the development CA, as a compose secret |
 | `SOVEREIGN_REGISTRATION_TOKEN` | none | none | Fleet enrolment token. Authorises enrolling a new key; the node still proves it holds the key, and uses its own credential afterwards |
 | `SOVEREIGN_ENROLMENT_KEY` | none | none | Pre-auth key from the console (`nnk1:<key>:<fingerprint>`), instead of the fleet token. The fingerprint pins the control plane key. Not needed once the node is enrolled |

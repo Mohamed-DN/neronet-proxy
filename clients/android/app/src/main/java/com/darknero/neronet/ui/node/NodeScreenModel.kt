@@ -111,7 +111,7 @@ fun nodeScreenModel(state: NodeUiState): NodeScreenModel {
                 base.copy(
                     title = UiText.Res(if (failed) R.string.node_failed_title else R.string.node_ready_title),
                     line = if (failed) {
-                        UiText.Res(R.string.node_failed_line)
+                        UiText.Res(failedLine(st.failure))
                     } else {
                         UiText.Res(R.string.node_ready_line, listOf(st.account.ifEmpty { "NeroNet" }))
                     },
@@ -119,7 +119,13 @@ fun nodeScreenModel(state: NodeUiState): NodeScreenModel {
                     actionLabel = UiText.Res(R.string.node_connect),
                     actionEnabled = !state.busy,
                     showConsoleField = false,
-                    errorDetail = base.errorDetail ?: st.message.takeIf { failed && it.isNotEmpty() },
+                    // A reason the screen says in its own words needs no English beside it.
+                    errorDetail = when {
+                        !failed -> base.errorDetail
+                        failedLine(st.failure) == R.string.node_failed_line -> base.errorDetail ?: st.message.takeIf { it.isNotEmpty() }
+                        error?.kind == NodeErrorKind.CONNECT -> null
+                        else -> base.errorDetail
+                    },
                     canSignOut = true,
                     details = details(state),
                     showExits = true,
@@ -130,6 +136,14 @@ fun nodeScreenModel(state: NodeUiState): NodeScreenModel {
             }
         NodePhase.SIGNED_OUT -> base
     }
+}
+
+private fun failedLine(failure: String): Int = when (failure) {
+    "console_unreachable" -> R.string.node_failed_console
+    "refused" -> R.string.node_failed_refused
+    "not_admitted" -> R.string.node_failed_not_admitted
+    "no_path" -> R.string.node_failed_no_path
+    else -> R.string.node_failed_line
 }
 
 private fun errorText(kind: NodeErrorKind): UiText = UiText.Res(
