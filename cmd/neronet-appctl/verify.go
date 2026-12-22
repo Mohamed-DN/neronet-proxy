@@ -32,7 +32,7 @@ func verifyDownload(args []string, trusted []sigbundle.Signer) (string, error) {
 		return "", err
 	}
 	if *installed != "" {
-		if err := m.NotOlderThan(*installed); err != nil {
+		if err := m.CanReplace(*installed); err != nil {
 			return "", err
 		}
 	}

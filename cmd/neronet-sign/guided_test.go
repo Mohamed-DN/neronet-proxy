@@ -33,6 +33,10 @@ func TestSetupMakesAKeyWithASecondCopyAndReplacesNothing(t *testing.T) {
 	if err := setup(&shown, o); err == nil {
 		t.Fatal("the key was replaced")
 	}
+	_ = os.Rename(filepath.Join(dir, "owner.key"), filepath.Join(dir, "away"))
+	if err := setup(&shown, o); err == nil || exists(filepath.Join(dir, "owner.key")) {
+		t.Fatalf("a new key was made beside the public half of an earlier one: %v", err)
+	}
 	o.test, o.in = true, nil
 	shown.Reset()
 	if err := setup(&shown, o); err != nil {
@@ -78,14 +82,16 @@ func TestPublishStopsAtAnythingUnexpected(t *testing.T) {
 		answer  string
 		version string
 		done    bool
+		place   string // of the commit, beside main
 	}{
-		"all is well":           {owner, owner, "true", false, "yes\n", "v4.1.0", true},
-		"no yes":                {owner, owner, "true", false, "\n", "v4.1.0", false},
-		"published already":     {owner, owner, "false", false, "yes\n", "v4.1.0", false},
-		"a file from elsewhere": {owner, owner, "true", true, "yes\n", "v4.1.0", false},
-		"key not in programs":   {owner, other.Signer("owner-2025"), "true", false, "yes\n", "v4.1.0", false},
-		"test key, for all":     {key.Signer("test-1"), key.Signer("test-1"), "true", false, "yes\n", "v4.1.0", false},
-		"test key, for a test":  {key.Signer("test-1"), key.Signer("test-1"), "true", false, "yes\n", "v4.1.0-test.1", true},
+		"all is well":           {owner, owner, "true", false, "yes\n", "v4.1.0", true, "behind"},
+		"not on main":           {owner, owner, "true", false, "yes\n", "v4.1.0", false, "ahead"},
+		"no yes":                {owner, owner, "true", false, "\n", "v4.1.0", false, "behind"},
+		"published already":     {owner, owner, "false", false, "yes\n", "v4.1.0", false, "behind"},
+		"a file from elsewhere": {owner, owner, "true", true, "yes\n", "v4.1.0", false, "behind"},
+		"key not in programs":   {owner, other.Signer("owner-2025"), "true", false, "yes\n", "v4.1.0", false, "behind"},
+		"test key, for all":     {key.Signer("test-1"), key.Signer("test-1"), "true", false, "yes\n", "v4.1.0", false, "behind"},
+		"test key, for a test":  {key.Signer("test-1"), key.Signer("test-1"), "true", false, "yes\n", "v4.1.0-test.1", true, "behind"},
 	} {
 		var calls []string
 		var uploaded []byte
@@ -96,6 +102,8 @@ func TestPublishStopsAtAnythingUnexpected(t *testing.T) {
 				return []byte(c.draft + "\n"), nil
 			case args[0] == "api" && args[1] == "-H":
 				return json.Marshal(map[string]any{"signers": []sigbundle.Signer{c.inRoots}})
+			case args[0] == "api" && strings.Contains(args[1], "/compare/main..."+commit):
+				return []byte(c.place + "\n"), nil
 			case args[0] == "api":
 				return []byte(commit + "\n"), nil
 			case args[1] == "download":

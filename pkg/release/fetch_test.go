@@ -27,13 +27,14 @@ func TestAnUpdateIsFetchedOnlyWhenEverythingIsRight(t *testing.T) {
 	if err := os.WriteFile(built, genuine, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	signedBy := func(k *sigbundle.PrivateKey) []byte {
-		data, err := Sign(k, "v4.1.0", strings.Repeat("a", 40), time.Now(), []string{built})
+	signVersion := func(k *sigbundle.PrivateKey, version string) []byte {
+		data, err := Sign(k, version, strings.Repeat("a", 40), time.Now(), []string{built})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return data
 	}
+	signedBy := func(k *sigbundle.PrivateKey) []byte { return signVersion(k, "v4.1.0") }
 	altered := bytes.Clone(genuine)
 	altered[len(altered)-1]++
 
@@ -49,6 +50,7 @@ func TestAnUpdateIsFetchedOnlyWhenEverythingIsRight(t *testing.T) {
 		"the same version":      {signedBy(key), genuine, "v4.1.0", name, 1 << 20, false, ErrNotNewer},
 		"an older release":      {signedBy(key), genuine, "v4.2.0", name, 1 << 20, false, ErrNotNewer},
 		"signed by another":     {signedBy(thief), genuine, "v4.0.9", name, 1 << 20, false, sigbundle.ErrUntrusted},
+		"for trying out":        {signVersion(key, "v9.0.0-test.1"), genuine, "v4.0.9", name, 1 << 20, false, ErrNotNewer},
 		"no release":            {nil, genuine, "v4.0.9", name, 1 << 20, false, ErrNoRelease},
 		"an altered file":       {signedBy(key), altered, "v4.0.9", name, 1 << 20, false, ErrFile},
 		"a longer file":         {signedBy(key), append(bytes.Clone(genuine), 1), "v4.0.9", name, 1 << 20, false, ErrFile},

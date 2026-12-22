@@ -14,7 +14,7 @@ import (
 const MinPassphrase = 12
 
 const (
-	keyFileFormat = "neronet-signing-key-v1"
+	keyFileFormat = "neronet-signing-key-v2"
 	scryptN       = 1 << 17
 )
 
@@ -40,6 +40,10 @@ func passphraseCipher(passphrase, salt []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
+// sealed is what the encryption vouches for beside the seeds. The name is in it: a key that signs test versions only
+// is known by its name, and nobody may give it another one without the passphrase.
+func sealed(name string) []byte { return []byte(keyFileFormat + "\n" + name) }
+
 // Encrypt is the content of a key file for this key.
 func (k *PrivateKey) Encrypt(name string, passphrase []byte) ([]byte, error) {
 	if len(passphrase) < MinPassphrase {
@@ -56,12 +60,12 @@ func (k *PrivateKey) Encrypt(name string, passphrase []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f.Seeds = aead.Seal(nil, f.Nonce, k.seeds(), []byte(keyFileFormat))
+	f.Seeds = aead.Seal(nil, f.Nonce, k.seeds(), sealed(name))
 	return json.MarshalIndent(f, "", "  ")
 }
 
-// Decrypt opens a key file. The signer returned is computed from the private key, not read
-// from the readable part of the file, which anyone could have changed.
+// Decrypt opens a key file. The public keys returned are computed from the private one, not read from the readable
+// part of the file, which anyone could have changed; a changed name does not open.
 func Decrypt(data, passphrase []byte) (*PrivateKey, Signer, error) {
 	var f keyFile
 	if err := json.Unmarshal(data, &f); err != nil || f.Format != keyFileFormat || len(f.Nonce) != 12 {
@@ -71,9 +75,9 @@ func Decrypt(data, passphrase []byte) (*PrivateKey, Signer, error) {
 	if err != nil {
 		return nil, Signer{}, err
 	}
-	seeds, err := aead.Open(nil, f.Nonce, f.Seeds, []byte(keyFileFormat))
+	seeds, err := aead.Open(nil, f.Nonce, f.Seeds, sealed(f.Signer.Name))
 	if err != nil {
-		return nil, Signer{}, errors.New("wrong passphrase, or the key file is damaged")
+		return nil, Signer{}, errors.New("wrong passphrase, or the key file was changed or damaged")
 	}
 	k, err := keyFromSeeds(seeds)
 	if err != nil {

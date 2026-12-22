@@ -18,7 +18,8 @@ go build -o neronet-sign.exe .\cmd\neronet-sign
 .\neronet-sign.exe setup
 ```
 
-Or double-click `neronet-sign.exe` and choose 1. The key is in `%AppData%\NeroNet\signing`.
+Or double-click `neronet-sign.exe` and choose 1. The key is in `%AppData%\NeroNet\signing`. On a work
+account Windows may copy that folder to the company's server; the key in it stays encrypted.
 
 ### macOS (Terminal)
 
@@ -64,7 +65,7 @@ valid.
    ```
 
 It needs [`gh`](https://cli.github.com), signed in. It checks that this repository's release workflow built each file
-of the draft from that tag, and that the programs in it know your key. It signs the list, shows what it is about to
+of the draft from that tag, that the tag is on `main`, and that the programs in it know your key. It signs the list, shows what it is about to
 publish and asks for a yes. A version with a suffix, such as `v4.1.0-rc.1`, is published as a pre-release.
 
 ## A key for trying things out
@@ -72,7 +73,7 @@ publish and asks for a yes. A version with a suffix, such as `v4.1.0-rc.1`, is p
 `neronet-sign setup -test` makes a test key, `test.key` and `test-public.json`, beside the place of the real one. It cannot
 pass for the real one:
 
-- its name starts with `test-` and is part of what is signed;
+- its name starts with `test-`, and the key file does not open under another name;
 - it signs only versions with a suffix, such as `v4.1.0-test.1`, and clients refuse it on any other, even when they
   trust it;
 - the release workflow stops a public version whose programs still trust a test key.
@@ -93,7 +94,8 @@ neronet-appctl update -installed v4.0.0 -file 'neronet-app_{version}_amd64.deb' 
 neronet-appctl verify -installed v4.0.0 neronet-release.json neronet-app_4.1.0_amd64.deb  # check one you have
 ```
 
-With `verify`, leave `-installed` out and an older genuine release passes too, so a script should always give it. The
+A version with a suffix is offered only to an installation that has one. With `verify`, leave `-installed` out and an
+older genuine release passes too, so a script should always give it. The
 first installation has no trusted program to check with: compare the key id that `neronet-sign public` prints with
 one the owner gave you by another way.
 
