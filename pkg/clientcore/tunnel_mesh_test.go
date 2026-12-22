@@ -257,7 +257,9 @@ func (n *refusedNode) NetmapRefused() bool { return n.refused }
 
 func TestMeshTunnelTellsARefusedNetmapFromOneThatNeverCame(t *testing.T) {
 	for refused, want := range map[bool]error{true: ErrNotAdmitted, false: ErrNoNetmap} {
-		tun := tunnelWith(t, func(context.Context, meshnode.Options) (nodeHandle, error) { return &refusedNode{refused: refused}, nil })
+		tun := tunnelWith(t, func(context.Context, meshnode.Options) (nodeHandle, error) {
+			return &refusedNode{refused: refused}, nil
+		})
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		err := tun.Up(ctx, UpRequest{Method: MethodWireGuard, Key: testKey(), NodeID: "pk_0123456789abcdef"})
 		cancel()
