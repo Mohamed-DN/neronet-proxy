@@ -341,6 +341,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		}
 	}
 	go manager.WatchStaleness(loopCtx, stalenessCheckInterval)
+	go manager.watchNetwork(loopCtx, opts.Control)
 	go dev.WatchAuthenticatedPaths(loopCtx, 200*time.Millisecond)
 	go reportDrops(loopCtx, dev, dropReportInterval)
 	// Round trips to the profile devices this gateway serves, and the console's connection

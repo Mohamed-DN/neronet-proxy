@@ -2,6 +2,7 @@ package transport
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -47,6 +48,8 @@ type attempt struct {
 	index    uint32
 	answered bool
 	timers   []timer
+	message  []byte // the initiation, to repeat over a path that could not take it or was not known yet
+	sentAt   time.Time
 }
 
 // peerState is what the Mux knows about one WireGuard peer: where it may be reached, and
@@ -177,11 +180,18 @@ func (m *Mux) SetPeerPaths(key string, specs []PathSpec) error {
 	ps.paths = paths
 	ps.winner = ""
 	ps.climb = climb{}
-	if ps.attempt != nil {
-		for _, t := range ps.attempt.timers {
+	// A handshake nobody answered yet goes over the new paths too. WireGuard itself would only try again 5 s after the last
+	// time, and a node that has just started usually learns its peers' addresses right after its first try.
+	again := ps.attempt
+	if again != nil {
+		for _, t := range again.timers {
 			t.Stop()
 		}
-		ps.attempt = nil
+		again.timers = nil
+		if again.answered || time.Since(again.sentAt) > initiationLife {
+			again = nil
+		}
+		ps.attempt = again
 	}
 	for _, t := range ps.dataTimers {
 		t.Stop()
@@ -189,6 +199,9 @@ func (m *Mux) SetPeerPaths(key string, specs []PathSpec) error {
 	ps.dataTimers = nil
 	ps.dataRacing = false
 	ps.mu.Unlock()
+	if again != nil {
+		_ = m.raceInitiation(ps, again, nil)
+	}
 	return nil
 }
 
@@ -810,7 +823,7 @@ func (m *Mux) sendInitiation(ep *endpoint, buf []byte) error {
 		}
 		prev.timers = nil
 	}
-	att := &attempt{index: index}
+	att := &attempt{index: index, message: append([]byte(nil), buf...), sentAt: time.Now()}
 	ps.attempt = att
 	ps.mu.Unlock()
 
@@ -821,12 +834,49 @@ func (m *Mux) sendInitiation(ep *endpoint, buf []byte) error {
 	m.peers.pending[index] = ps
 	m.peers.mu.Unlock()
 
+	return m.raceInitiation(ps, att, ep)
+}
+
+const (
+	// initiationLife is how long an unanswered initiation may be repeated. WireGuard makes a new one after 5 s.
+	initiationLife = 4500 * time.Millisecond
+	// initiationRetry is how soon it is offered again to a path that could not take it, as a relay still connecting.
+	initiationRetry = 300 * time.Millisecond
+)
+
+// offer sends an initiation over one path, and again a little later for as long as the path refuses it and nobody
+// has answered.
+func (m *Mux) offer(ps *peerState, att *attempt, c candidate) error {
+	err := m.sendCandidate(ps, c, [][]byte{att.message})
+	if err == nil || errors.Is(err, ErrNotAllowed) || time.Since(att.sentAt) > initiationLife {
+		return err
+	}
+	m.later(ps, att, initiationRetry, c)
+	return err
+}
+
+func (m *Mux) later(ps *peerState, att *attempt, after time.Duration, c candidate) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if att.answered || ps.attempt != att {
+		return
+	}
+	att.timers = append(att.timers, m.clock.AfterFunc(after, func() {
+		ps.mu.Lock()
+		skip := att.answered || ps.attempt != att
+		ps.mu.Unlock()
+		if !skip {
+			_ = m.offer(ps, att, c)
+		}
+	}))
+}
+
+// raceInitiation offers an initiation to every path of the peer, the first one now and each next one a stagger later.
+func (m *Mux) raceInitiation(ps *peerState, att *attempt, ep *endpoint) error {
 	cands := m.candidates(ps, ep)
 	if len(cands) == 0 {
 		return ErrNoPath
 	}
-
-	copyOf := append([]byte(nil), buf...)
 
 	var (
 		lastErr error
@@ -835,33 +885,15 @@ func (m *Mux) sendInitiation(ep *endpoint, buf []byte) error {
 	)
 	for _, c := range cands {
 		if !sent {
-			if err := m.sendCandidate(ps, c, [][]byte{buf}); err != nil {
+			if err := m.offer(ps, att, c); err != nil {
 				lastErr = err
 				continue
 			}
 			sent = true
 			continue
 		}
-
 		slot++
-		cand := c
-		t := m.clock.AfterFunc(time.Duration(slot)*m.stagger, func() {
-			ps.mu.Lock()
-			skip := att.answered || ps.attempt != att
-			ps.mu.Unlock()
-			if skip {
-				return
-			}
-			_ = m.sendCandidate(ps, cand, [][]byte{copyOf})
-		})
-
-		ps.mu.Lock()
-		if att.answered || ps.attempt != att {
-			t.Stop()
-		} else {
-			att.timers = append(att.timers, t)
-		}
-		ps.mu.Unlock()
+		m.later(ps, att, time.Duration(slot)*m.stagger, c)
 	}
 
 	if !sent {

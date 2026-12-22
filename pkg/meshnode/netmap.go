@@ -731,7 +731,11 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	if m.noEndpoints {
 		return nil
 	}
-	return discoverEndpoints(m.listenPort, m.stunServer)
+	if m.mux == nil {
+		return discoverEndpoints(m.listenPort, m.stunServer)
+	}
+	local := discoverEndpoints(m.listenPort, "")
+	return append(local, m.outsideAddresses(local)...)
 }
 
 // HasDeclarableAddress says whether an interface of this computer has an address a peer could dial (the list the node
@@ -1000,8 +1004,9 @@ func discoverEndpoints(listenPort uint16, stunServer string) []control.EndpointD
 				// probe socket, not the WireGuard socket, so its mapped port belongs
 				// to the probe. Pairing the measured address with the configured
 				// listen port is a candidate, which is what an endpoint is, and it is
-				// only correct through a NAT that preserves ports. Discovering the
-				// WireGuard socket's own mapping needs the bind that WP-204 adds.
+				// only correct through a NAT that preserves ports. This is the way of a
+				// node without a Mux; with one, watchNetwork asks from the WireGuard
+				// socket itself.
 				out = append(out, control.EndpointDesc{
 					IPAddress:        addr.Unmap().String(),
 					Port:             uint32(listenPort),

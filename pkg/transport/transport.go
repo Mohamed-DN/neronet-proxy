@@ -104,6 +104,9 @@ type Reconfigurer interface {
 	Reconfigure(cfg Config)
 }
 
+// Reconnecter is implemented by a transport that holds connections, which do not survive a change of network.
+type Reconnecter interface{ Reconnect() }
+
 type HomeReporter interface{ Homes() []string }
 
 // Spec describes one transport to the registry.

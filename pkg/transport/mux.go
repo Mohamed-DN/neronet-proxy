@@ -95,6 +95,8 @@ type Mux struct {
 
 	peers *peerTable
 
+	reflexive reflexive // reflexive.go
+
 	stats [5]counters // indexed by Rank
 
 	dropNotedAt atomic.Int64 // UnixNano of the last note about dropped packets (noteDropped)
@@ -537,6 +539,11 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 		arrived := m.clockNow()
 		for i := 0; i < n; i++ {
 			if sizes[i] == 0 {
+				continue
+			}
+			if name == UDP && isSTUNAnswer(packets[i][:sizes[i]]) {
+				m.takeSTUNAnswer(packets[i][:sizes[i]], eps[i])
+				sizes[i] = 0
 				continue
 			}
 			ps := m.incomingPeer(name, eps[i].DstToString())

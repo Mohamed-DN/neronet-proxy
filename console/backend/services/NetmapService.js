@@ -78,7 +78,7 @@ const MAX_STALENESS_SECONDS = positiveInt(process.env.SOVEREIGN_MAX_NETMAP_STALE
  * otherwise move the version on every beat and make the whole fleet re-fetch. The
  * endpoints themselves are always stored; only the bump is rate limited.
  */
-const ENDPOINT_DEBOUNCE_SECONDS = positiveInt(process.env.SOVEREIGN_ENDPOINT_DEBOUNCE_SECONDS, 30);
+const ENDPOINT_DEBOUNCE_SECONDS = positiveInt(process.env.SOVEREIGN_ENDPOINT_DEBOUNCE_SECONDS, 5);
 
 /** At most this many endpoints are kept for a node. */
 const MAX_ENDPOINTS = 8;
@@ -310,10 +310,22 @@ function parseJsonColumn(value, fallback) {
 /**
  * Store the endpoints a node reported and, when they changed, advance the version.
  *
- * The write happens whatever the debounce decides: a node that moves must be findable
- * at its new address as soon as anything else bumps the version. What the debounce
- * holds back is only the bump, which is what costs the fleet a re-fetch.
+ * The write happens whatever the debounce decides. What the debounce holds back is only
+ * the bump, which is what costs the fleet a re-fetch, and it holds it back until the
+ * interval is over: later reports of the same endpoints change nothing, so a bump left out
+ * would leave the peers with the old address until something else moved the version.
  */
+let heldBump = null;
+
+function bumpLater(delayMs) {
+  if (heldBump) return;
+  heldBump = setTimeout(() => {
+    heldBump = null;
+    bumpVersion().catch((err) => console.error("[NETMAP] Could not announce a node's new endpoints:", err.message));
+  }, delayMs);
+  heldBump.unref();
+}
+
 async function recordEndpoints(nodeId, reported, now = new Date(), client = null) {
   const { endpoints, rejected, truncated } = validateEndpoints(reported);
 
@@ -360,6 +372,7 @@ async function recordEndpoints(nodeId, reported, now = new Date(), client = null
       [json, nodeId],
       client
     );
+    bumpLater(ENDPOINT_DEBOUNCE_SECONDS * 1000 - sinceBumpMs);
   }
 
   return { stored: true, changed: true, bumped: bump, rejected, truncated };

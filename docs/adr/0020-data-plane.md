@@ -172,7 +172,7 @@ direction hands a node the key of a peer the operator forbade.
 **The version is global, not per node.** It is the `netmap` row of `mesh_epochs`. A
 global counter can only over-signal — a node re-fetches a document it finds identical —
 and never under-signal, and under-signalling is the failure that leaves a revoked peer
-reachable. Endpoint changes are debounced to one version bump per node per 30 s, so an
+reachable. Endpoint changes are debounced to one version bump per node per 5 s, so an
 endpoint that flaps cannot make the whole fleet re-fetch on every heartbeat; the
 endpoints themselves are stored on every beat.
 

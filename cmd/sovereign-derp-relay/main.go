@@ -42,6 +42,7 @@ type relayConfig struct {
 	CredentialFile string
 	CAFile         string
 	Refresh        time.Duration
+	STUNAddr       string
 	Logf           func(string, ...any)
 }
 
@@ -57,6 +58,7 @@ func main() {
 	flag.StringVar(&cfg.AdmissionURL, "admission-url", os.Getenv("SOVEREIGN_RELAY_ADMISSION_URL"), "control plane admission snapshot URL (https)")
 	flag.StringVar(&cfg.CredentialFile, "credential-file", os.Getenv("SOVEREIGN_RELAY_CREDENTIAL_FILE"), "file holding this relay's service credential (nrr1_...)")
 	flag.StringVar(&cfg.CAFile, "ca-file", os.Getenv("SOVEREIGN_RELAY_CA_FILE"), "CA bundle for the control plane; system roots when empty")
+	flag.StringVar(&cfg.STUNAddr, "stun-addr", envOr("SOVEREIGN_RELAY_STUN_ADDR", "same"), "UDP address where nodes ask which public address they have, so that two behind routers can connect directly; \"same\" is the HTTPS port over UDP, \"off\" disables it")
 	flag.DurationVar(&cfg.Refresh, "refresh", 15*time.Second, "admission snapshot refresh interval")
 	flag.Parse()
 
@@ -209,6 +211,20 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return err
+	}
+	if cfg.STUNAddr == "same" {
+		cfg.STUNAddr = ln.Addr().String()
+	}
+	if cfg.STUNAddr != "" && cfg.STUNAddr != "off" {
+		pc, err := net.ListenPacket("udp", cfg.STUNAddr)
+		if err != nil {
+			// The relay still does its job; the nodes just find fewer direct paths.
+			cfg.Logf("[SOVEREIGN-DERP-RELAY] address discovery is off, UDP %s: %v", cfg.STUNAddr, err)
+		} else {
+			defer pc.Close()
+			go func() { _ = derpwire.ServeSTUN(pc) }()
+			cfg.Logf("[SOVEREIGN-DERP-RELAY] address discovery on UDP %s", pc.LocalAddr())
+		}
 	}
 	server := &http.Server{
 		Handler: handler,

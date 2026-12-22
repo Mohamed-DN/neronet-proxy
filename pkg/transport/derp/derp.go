@@ -142,6 +142,16 @@ func (b *bind) Reconfigure(cfg transport.Config) {
 		_ = p.Configure(relays(cfg))
 	}
 }
+
+// Reconnect replaces the relay connections with new ones.
+func (b *bind) Reconnect() {
+	b.mu.Lock()
+	p := b.pool
+	b.mu.Unlock()
+	if p != nil {
+		p.Reconnect()
+	}
+}
 func (b *bind) Homes() []string {
 	b.mu.Lock()
 	p := b.pool

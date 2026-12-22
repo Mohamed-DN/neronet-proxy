@@ -191,6 +191,28 @@ func (p *Pool) Send(id string, dest [32]byte, packet []byte) error {
 	return s.client.Send(key.NodePublicFromRaw32(mem.B(dest[:])), packet)
 }
 
+// Reconnect replaces every connection with a new one. After a change of network the old ones are dead, and nothing would
+// say so until a write to them times out.
+func (p *Pool) Reconnect() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	ids := make([]string, 0, len(p.sessions))
+	for id, s := range p.sessions {
+		s.cancel()
+		go s.client.Close() // it may wait for a write to the dead connection
+		delete(p.sessions, id)
+		ids = append(ids, id)
+	}
+	for _, id := range ids {
+		if _, err := p.ensureLocked(id); err != nil {
+			p.logf("[DERP] relay %s: %v", id, err)
+		}
+	}
+}
+
 func (p *Pool) Homes() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()

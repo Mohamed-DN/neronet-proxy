@@ -27,6 +27,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -526,14 +527,19 @@ func (d *Device) SetPeers(peers []Peer) error {
 			fmt.Fprintf(&b, "public_key=%s\nremove=true\n", key)
 		}
 	}
+	var moved []string // peers with a new list of paths
 	for _, p := range peers {
 		if d.mux != nil {
+			before := d.mux.PeerPaths(p.PublicKey)
 			register := func() error { return d.mux.SetPeerPaths(p.PublicKey, p.Paths) }
 			if p.Profile {
 				register = func() error { return d.mux.SetProfilePeer(p.PublicKey) }
 			}
 			if err := register(); err != nil {
 				return err
+			}
+			if !p.Profile && !slices.Equal(before, d.mux.PeerPaths(p.PublicKey)) {
+				moved = append(moved, p.PublicKey)
 			}
 			if address := current[p.PublicKey]; d.mux.PeerAllows(p.PublicKey, address) {
 				p.Endpoint = address
@@ -588,6 +594,9 @@ func (d *Device) SetPeers(peers []Peer) error {
 	}
 	d.peerKeys = seen
 	applied = true
+	if len(moved) > 0 {
+		go d.contact(moved)
+	}
 
 	return nil
 }
