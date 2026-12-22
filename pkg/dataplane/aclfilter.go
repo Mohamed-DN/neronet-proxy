@@ -108,9 +108,6 @@ func exitDestination(p Packet) bool {
 // noteExitFlow records a flow to the internet so that its replies are let in. At the cap the expired flows are swept;
 // if the table is still full of live flows a new flow is refused (the packet is dropped) and nothing live is evicted.
 // A packet of a flow already in the table only refreshes it.
-// noteExitFlow records a flow to the internet so that its replies are let in. At the cap the expired flows are swept;
-// if the table is still full of live flows a new flow is refused (the packet is dropped) and nothing live is evicted.
-// A packet of a flow already in the table only refreshes it.
 func (f *ACLFilter) noteExitFlow(p Packet) error {
 	now := time.Now()
 	if f.now != nil {
