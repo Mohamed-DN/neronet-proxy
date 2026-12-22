@@ -69,10 +69,10 @@ type peerState struct {
 	winner            string // transport that answered the last initiation
 	attempt           *attempt
 	lastAuthenticated time.Time
-	lastProbe         time.Time
 	dataTimers        []timer
 	dataRacing        bool
 	dataGeneration    uint64
+	climb             climb // the way back to a better path (upgrade.go)
 
 	// profile marks a profile device on a gateway (ADR 0029): it has no declared path,
 	// and roamAddr is the one UDP address the Mux has bound to it, from a handshake
@@ -176,6 +176,7 @@ func (m *Mux) SetPeerPaths(key string, specs []PathSpec) error {
 	}
 	ps.paths = paths
 	ps.winner = ""
+	ps.climb = climb{}
 	if ps.attempt != nil {
 		for _, t := range ps.attempt.timers {
 			t.Stop()
@@ -478,7 +479,6 @@ func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
 		return m.sendCandidate(ps, candidate{tr: own.tr, ep: own.inner}, bufs)
 	}
 	ps.dataRacing = true
-	ps.lastProbe = time.Now()
 	ps.dataGeneration++
 	generation := ps.dataGeneration
 	// Copies left over from an earlier race (one a confirmation ended) are of an
@@ -500,6 +500,10 @@ func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
 	for i, b := range bufs {
 		copyOf[i] = append([]byte(nil), b...)
 	}
+	// Nothing answers a keepalive, so silence after one is no evidence against the path it took. Counting it
+	// would rotate the order, and the next keepalive of an idle tunnel would go to the relay first and move the
+	// peer there although UDP works.
+	unanswerable := onlyKeepalives(bufs)
 	var firstErr error
 	for i, c := range cands {
 		if i == 0 {
@@ -527,7 +531,9 @@ func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
 		if ps.dataGeneration == generation && ps.dataRacing {
 			ps.dataRacing = false
 			ps.dataTimers = nil
-			ps.fails++
+			if !unanswerable {
+				ps.fails++
+			}
 		}
 		ps.mu.Unlock()
 	})

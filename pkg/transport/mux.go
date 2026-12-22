@@ -410,7 +410,9 @@ func (m *Mux) sendConcrete(ep *endpoint, bufs [][]byte) error {
 			return ErrNoPath
 		}
 		ps.mu.Lock()
-		race := time.Since(ps.lastAuthenticated) > 2*time.Second || (ep.tr != UDP && time.Since(ps.lastProbe) > 10*time.Second)
+		now := m.clockNow()
+		race := time.Since(ps.lastAuthenticated) > freshPath
+		ps.climb.heard(ep)
 		ps.mu.Unlock()
 		var err error
 		if race {
@@ -418,6 +420,9 @@ func (m *Mux) sendConcrete(ep *endpoint, bufs [][]byte) error {
 			// or only on this endpoint's path while another race for the peer runs.
 			err = m.raceData(ps, ep, bufs)
 		} else {
+			for _, c := range m.betterPaths(ps, ep, bufs, now) {
+				_ = m.sendCandidate(ps, c, bufs)
+			}
 			err = m.sendCandidate(ps, candidate{tr: ep.tr, ep: ep.inner}, bufs)
 		}
 		if err == nil || errors.Is(err, ErrNotAllowed) {
@@ -529,6 +534,7 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 			return n, nil
 		}
 
+		arrived := m.clockNow()
 		for i := 0; i < n; i++ {
 			if sizes[i] == 0 {
 				continue
@@ -562,6 +568,7 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 			c.rxBytes.Add(uint64(len(pkt)))
 
 			ep := newConcrete(name, eps[i])
+			ep.arrived = arrived
 			ep.peer.Store(ps)
 			eps[i] = ep
 		}
