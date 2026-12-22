@@ -260,5 +260,20 @@
     "save": "Salva",
     "saved": "Salvato.",
     "gatewayInUse": "Altri dispositivi passano da questo, quindi la sua chiave non può scadere. Prima spostali."
+  },
+  "person": {
+    "title": "Di chi è il dispositivo",
+    "none": "Di nessuno: i servizi che lo chiedono, come NeroFS, non sanno di chi dargli i file.",
+    "assigned": "È di {{name}}, scelto da un amministratore.",
+    "signedIn": "È di {{name}}, che ha fatto l'accesso da qui.",
+    "shared": "Da qui hanno fatto l'accesso {{names}}: vale come condiviso e non è di nessuno.",
+    "conflict": "È stato scelto {{name}}, ma da qui ha fatto l'accesso {{other}}: finché non coincidono non è di nessuno.",
+    "inactive": "È stato scelto {{name}}, che non è più attivo in questa organizzazione: non è di nessuno.",
+    "label": "Persona",
+    "hint": "Questo dispositivo potrà aprire i file di quella persona. Scegli nessuno per un server o un dispositivo condiviso.",
+    "nobody": "Nessuno",
+    "save": "Salva la persona",
+    "saved": "Salvato. Gli altri dispositivi lo sanno entro pochi secondi.",
+    "failed": "La persona non è stata salvata. Controlla che sia ancora nell'organizzazione, poi riprova."
   }
 }

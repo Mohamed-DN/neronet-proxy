@@ -13,6 +13,7 @@ import { DeviceKeyCard } from './nodes/DeviceKeyCard';
 import { WaitingDevices } from './nodes/WaitingDevices';
 import { holdOf } from '../../services/admission';
 import { DeviceNameCard } from './nodes/DeviceNameCard';
+import { DevicePersonCard } from './nodes/DevicePersonCard';
 import { DeviceGatewayCard } from './DeviceGatewayCard';
 import { GlossaryHint } from '../GlossaryHint';
 import { ROUTES, nodePath } from '../paths';
@@ -29,7 +30,7 @@ import {
   useRevokeNode
 } from '../../services/queries/nodes';
 import { useConnectionTest, type ProbeView } from '../../services/queries/probe';
-import { canDeclareLocation } from '../../services/roles';
+import { canDeclareLocation, canNamePerson } from '../../services/roles';
 import type { MeshNode } from '../../services/types';
 import { Button } from '../../ui/Button';
 import { Card, CardHeader } from '../../ui/Card';
@@ -158,6 +159,7 @@ export default function NodesRoute() {
   const declareLocation = useDeclareLocation();
   const auth = useContext(AuthContext);
   const mayDeclare = canDeclareLocation(auth?.user ?? null);
+  const mayNamePerson = canNamePerson(auth?.user ?? null);
   const now = useNow();
   const [pickedCountry, setPickedCountry] = useState('');
   const [locationMessage, setLocationMessage] = useState<'saved' | 'failed' | null>(null);
@@ -568,6 +570,7 @@ export default function NodesRoute() {
 
           <DeviceConnectionCard device={selectedNode} nodes={nodes} now={now} mayDecide={mayDeclare} />
           <DeviceNameCard key={selectedNode.id} device={selectedNode} mayRename={mayDeclare} />
+          {mayNamePerson && <DevicePersonCard key={`person-${selectedNode.id}`} id={selectedNode.id} />}
           <DeviceKeyCard key={`key-${selectedNode.id}`} device={selectedNode} mayChange={mayDeclare} />
 
           <Card className="p-4">

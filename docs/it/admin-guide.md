@@ -55,6 +55,14 @@ dispositivi della stessa organizzazione non hanno mai lo stesso nome: un secondo
 `NAS ufficio` diventa `NAS ufficio 2`. Chi entra con una chiave senza nome, o con il token
 di flotta, si chiama `Go-Node-` più otto caratteri della chiave finché non lo rinomini.
 
+### Di chi è un dispositivo
+
+Un proprietario o un amministratore può dire, nella pagina del dispositivo, a quale persona
+appartiene. I servizi della rete che lo chiedono al proprio nodo, come NeroFS, danno al
+dispositivo i file di quella persona ([Whose device is calling](../WHOIS.md), in inglese).
+Un dispositivo da cui qualcuno ha fatto l'accesso con l'app è già suo; un server o un
+dispositivo condiviso non dovrebbe essere di nessuno.
+
 ### Quarantena e revoca
 
 | Azione | Richiesta | Effetto |
