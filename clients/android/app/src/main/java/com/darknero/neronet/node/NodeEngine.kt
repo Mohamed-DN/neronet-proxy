@@ -20,6 +20,8 @@ enum class NodeMethod { UDP, RELAY }
 data class NodeStatus(
     val phase: NodePhase = NodePhase.SIGNED_OUT,
     val message: String = "",
+    /** Why the last connection failed, in the node's words for it (clientcore.Failure); empty when unknown. */
+    val failure: String = "",
     val userCode: String = "",
     val verifyUrl: String = "",
     val unverified: Boolean = false,

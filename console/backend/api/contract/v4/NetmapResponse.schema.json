@@ -288,6 +288,41 @@
         "node_id"
       ]
     },
+    "NetmapIdentity": {
+      "properties": {
+        "node_id": {
+          "type": "string"
+        },
+        "public_key_hex": {
+          "type": "string"
+        },
+        "addresses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "via": {
+          "type": "string"
+        },
+        "forwards": {
+          "type": "boolean"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "person_source": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "node_id",
+        "public_key_hex",
+        "addresses"
+      ]
+    },
     "NetmapPeer": {
       "properties": {
         "node_id": {
@@ -693,6 +728,12 @@
     },
     "use_exit": {
       "type": "string"
+    },
+    "identities": {
+      "items": {
+        "$ref": "#/$defs/NetmapIdentity"
+      },
+      "type": "array"
     },
     "generated_at_unix": {
       "type": "integer"

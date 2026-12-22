@@ -12,6 +12,7 @@ const AppAuthService = require('./AppAuthService');
 const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { INFRASTRUCTURE_ROLES } = require('./DeviceAdmission');
+const { retryDeadlock } = require('../utils/retryDeadlock');
 
 const NO_HEIR =
   'This person installed machines the network depends on, and no active owner is left to take them: add an owner first';
@@ -37,86 +38,96 @@ async function heirOf(client, owners, actor, leaving) {
 
 /** Returns null when the person is not a member, otherwise what happened to their devices and account. */
 async function removeMember(orgId, userId, actor) {
-  return EnrollmentService.transaction(async (client, afterCommit) => {
-    const owners = await client.query(
-      "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id FOR UPDATE",
-      [orgId]
-    );
-    const others = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
-    if (owners.rows.length > others.length && others.length === 0) {
-      throw new Error('Cannot remove the last owner of the organization');
-    }
-    const removed = await client.query(
-      'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING organization_id',
-      [orgId, userId]
-    );
-    if (!removed.rowCount) return null;
+  // Cutting a person off must not fail because somebody was editing one of their devices.
+  return retryDeadlock(() =>
+    EnrollmentService.transaction(async (client, afterCommit) => {
+      const owners = await client.query(
+        "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id FOR UPDATE",
+        [orgId]
+      );
+      const others = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
+      if (owners.rows.length > others.length && others.length === 0) {
+        throw new Error('Cannot remove the last owner of the organization');
+      }
+      const removed = await client.query(
+        'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING organization_id',
+        [orgId, userId]
+      );
+      if (!removed.rowCount) return null;
+      // Their devices stop standing for them: an assignment left behind would count again if the account ever came
+      // back to the organisation. It is told to the nodes, whose services ask them who is calling.
+      await client.query(
+        `UPDATE nodes SET person_user_id = NULL
+        WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
+        [orgId, userId]
+      );
+      await AclEngine.bumpEpoch('acl', client);
 
-    const result = { held: [], kept: [], account_suspended: false };
-    const user = (
-      await client.query('SELECT role, status, organization_id FROM users WHERE id = $1 FOR UPDATE', [userId])
-    ).rows[0];
-    // An administrator of the platform has every organisation with or without a membership.
-    if (!user || user.role === 'super-admin') return result;
+      const result = { held: [], kept: [], account_suspended: false };
+      const user = (
+        await client.query('SELECT role, status, organization_id FROM users WHERE id = $1 FOR UPDATE', [userId])
+      ).rows[0];
+      // An administrator of the platform has every organisation with or without a membership.
+      if (!user || user.role === 'super-admin') return result;
 
-    const machines = await client.query(
-      `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
+      const machines = await client.query(
+        `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
           AND (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL) FOR UPDATE`,
-      [userId, orgId, INFRASTRUCTURE_ROLES]
-    );
-    result.kept = machines.rows.map((r) => r.id);
-    if (result.kept.length > 0) {
-      const heir = await heirOf(client, others, actor, userId);
-      if (!heir) throw new RemovalError('no_active_owner', NO_HEIR);
-      await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = ANY($1::text[])', [
-        result.kept,
-        heir
-      ]);
-    }
-    const held = await client.query(
-      `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
+        [userId, orgId, INFRASTRUCTURE_ROLES]
+      );
+      result.kept = machines.rows.map((r) => r.id);
+      if (result.kept.length > 0) {
+        const heir = await heirOf(client, others, actor, userId);
+        if (!heir) throw new RemovalError('no_active_owner', NO_HEIR);
+        await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = ANY($1::text[])', [
+          result.kept,
+          heir
+        ]);
+      }
+      const held = await client.query(
+        `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
               admission_changed_at = NOW(), updated_at = NOW()
         WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND NOT (id = ANY($4::text[])) RETURNING id`,
-      [userId, orgId, actor?.id || null, result.kept]
-    );
-    result.held = held.rows.map((r) => r.id);
-    await client.query(
-      'UPDATE preauth_keys SET revoked_at = NOW() WHERE owner_id = $1 AND organization_id = $2 AND revoked_at IS NULL',
-      [userId, orgId]
-    );
-    await client.query(
-      `UPDATE invitations SET revoked_at = NOW(), revoked_by = $3
+        [userId, orgId, actor?.id || null, result.kept]
+      );
+      result.held = held.rows.map((r) => r.id);
+      await client.query(
+        'UPDATE preauth_keys SET revoked_at = NOW() WHERE owner_id = $1 AND organization_id = $2 AND revoked_at IS NULL',
+        [userId, orgId]
+      );
+      await client.query(
+        `UPDATE invitations SET revoked_at = NOW(), revoked_by = $3
         WHERE created_by = $1 AND organization_id = $2 AND revoked_at IS NULL AND used_at IS NULL`,
-      [userId, orgId, actor?.id || null]
-    );
+        [userId, orgId, actor?.id || null]
+      );
 
-    if ((user.organization_id || 'org-default') === orgId) {
-      const other = (
-        await client.query(
-          'SELECT organization_id FROM memberships WHERE user_id = $1 ORDER BY created_at, id LIMIT 1',
-          [userId]
-        )
-      ).rows[0];
-      if (other) {
-        await client.query('UPDATE users SET organization_id = $2 WHERE id = $1', [userId, other.organization_id]);
-      } else if (user.status === 'active') {
-        await client.query("UPDATE users SET status = 'suspended', removed_from_organization_id = $2 WHERE id = $1", [
-          userId,
-          orgId
-        ]);
-        result.account_suspended = true;
+      if ((user.organization_id || 'org-default') === orgId) {
+        const other = (
+          await client.query(
+            'SELECT organization_id FROM memberships WHERE user_id = $1 ORDER BY created_at, id LIMIT 1',
+            [userId]
+          )
+        ).rows[0];
+        if (other) {
+          await client.query('UPDATE users SET organization_id = $2 WHERE id = $1', [userId, other.organization_id]);
+        } else if (user.status === 'active') {
+          await client.query("UPDATE users SET status = 'suspended', removed_from_organization_id = $2 WHERE id = $1", [
+            userId,
+            orgId
+          ]);
+          result.account_suspended = true;
+        }
       }
-    }
-    // Sessions belong to the organisation the person works in. If that is another one, they are not this one's to end.
-    if ((user.organization_id || 'org-default') === orgId) {
-      await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
-    } else {
-      await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
-    }
-    await AclEngine.bumpEpoch('acl', client);
-    for (const id of result.held) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
-    return result;
-  });
+      // Sessions belong to the organisation the person works in. If that is another one, they are not this one's to end.
+      if ((user.organization_id || 'org-default') === orgId) {
+        await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
+      } else {
+        await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
+      }
+      for (const id of result.held) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
+      return result;
+    })
+  );
 }
 
 module.exports = { RemovalError, removeMember };

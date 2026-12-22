@@ -19,6 +19,7 @@
 const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 const PreAuthKeyService = require('./PreAuthKeyService');
+const { retryDeadlock } = require('../utils/retryDeadlock');
 const EnrollmentService = require('./EnrollmentService');
 const RevocationEngine = require('./RevocationEngine');
 const MfaSessionService = require('./MfaSessionService');
@@ -686,18 +687,6 @@ function authenticateApp(scope) {
 //   4. users, revoked_keys, mesh_epochs
 // Writers that cannot take the lock first (a console action that updates a user) can still be chosen
 // as the victim of a deadlock; retryDeadlock runs such a transaction again.
-const DEADLOCK_RETRIES = 3;
-async function retryDeadlock(work) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await work();
-    } catch (err) {
-      const retryable = err && (err.code === '40P01' || err.code === '40001');
-      if (!retryable || attempt >= DEADLOCK_RETRIES) throw err;
-      await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1) + Math.floor(Math.random() * 25)));
-    }
-  }
-}
 
 /** Puts the installation key in the ban list, for good. */
 async function banKey(client, session, reason) {

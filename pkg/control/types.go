@@ -262,6 +262,17 @@ type PeerPathObservation struct {
 	RTTObservedAtUnix *int64   `json:"rtt_observed_at_unix,omitempty"`
 }
 
+// ChangesRequest is the body of POST /v4/control/changes, which the control plane holds open until its netmap
+// version differs from the one the node has seen or its hold time ends. ChangesResponse is the answer.
+type ChangesRequest struct {
+	NetmapVersion uint64 `json:"netmap_version"`
+}
+
+// ChangesResponse carries the version alone. What changed reaches the node by its heartbeat and netmap.
+type ChangesResponse struct {
+	NetmapVersion uint64 `json:"netmap_version"`
+}
+
 // ProbeRequest is one connection test the console asked for (ADR 0042): ping this
 // device now. PeerID is a node id from the gateway's own netmap; the console cannot name
 // an address.
@@ -543,6 +554,24 @@ type ConnectionOrigin struct {
 	Name  string `json:"name,omitempty"`
 }
 
+// NetmapIdentity is one device this node may hear from and the person it stands for.
+type NetmapIdentity struct {
+	NodeID       string   `json:"node_id"`
+	PublicKeyHex string   `json:"public_key_hex"`
+	Addresses    []string `json:"addresses"`
+
+	// Via is the gateway a profile device's packets arrive through; the gateway is then what vouches for the address.
+	Via string `json:"via,omitempty"`
+
+	// Forwards marks a device that also carries other machines' traffic: an exit, a gateway or a subnet router.
+	Forwards bool `json:"forwards,omitempty"`
+
+	// PersonID is the account the device stands for, and PersonSource how that is known: "signed-in" or "assigned".
+	// Both absent means nobody: a server, a shared device, or one that no administrator has assigned yet.
+	PersonID     string `json:"person_id,omitempty"`
+	PersonSource string `json:"person_source,omitempty"`
+}
+
 // NetmapPeer is one node this node may talk to.
 type NetmapPeer struct {
 	NodeID string `json:"node_id"`
@@ -677,6 +706,11 @@ type NetmapResponse struct {
 	// UseExit is the node id of the mesh exit this node sends all its internet traffic through, for an app
 	// device that chose one (ADR 0032 addendum). The exit is also in Peers, holding the default route.
 	UseExit string `json:"use_exit,omitempty"`
+
+	// Identities says whose device each overlay address is, for the services on this node that ask it
+	// (pkg/meshnode/whois.go). It covers the addresses the peers above may send from, their own and those of the
+	// profile devices behind a gateway. Absent from an older control plane.
+	Identities []NetmapIdentity `json:"identities,omitempty"`
 
 	// GeneratedAtUnix is the control plane's clock when the document was built. The
 	// node measures staleness against it.

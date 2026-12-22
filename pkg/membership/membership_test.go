@@ -190,6 +190,31 @@ func TestVLESSHashIsTheConsoles(t *testing.T) {
 	}
 }
 
+// A service that asks whose an address is must not be told of a device the owner did not sign.
+func TestFilterIdentities(t *testing.T) {
+	id := func(node, key, address, via string) control.NetmapIdentity {
+		return control.NetmapIdentity{NodeID: node, PublicKeyHex: hexKey(key), Addresses: []string{address}, Via: via, PersonID: "p"}
+	}
+	for name, c := range map[string]struct {
+		in   control.NetmapIdentity
+		kept bool
+	}{
+		"server":                       {id("server", "a", "100.64.0.1", ""), true},
+		"phone behind its gateway":     {id("phone", "d", "100.64.0.4", "gateway"), true},
+		"phone behind a server":        {id("phone", "d", "100.64.0.4", "server"), false},
+		"server behind a gateway":      {id("server", "a", "100.64.0.1", "gateway"), false},
+		"unknown device":               {id("intruder", "f", "100.64.0.9", ""), false},
+		"another key":                  {id("server", "f", "100.64.0.1", ""), false},
+		"another device's address":     {id("server", "a", "100.64.0.2", ""), false},
+		"something that is no address": {id("server", "a", "x", ""), false},
+	} {
+		got, refused := sample().Filter(&control.NetmapResponse{Identities: []control.NetmapIdentity{c.in}})
+		if kept := len(got.Identities) == 1; kept != c.kept || kept != (len(refused) == 0) {
+			t.Errorf("%s: kept %v, refused %q", name, kept, refused)
+		}
+	}
+}
+
 func TestRoutesThatWouldTakeInEverythingAreRefused(t *testing.T) {
 	for route, fine := range map[string]bool{
 		"10.0.0.0/8": true, "192.168.1.0/24": true, "fd00:1234::/32": true, "2001:db8::/32": true,

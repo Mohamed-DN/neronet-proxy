@@ -10,6 +10,7 @@ The second host mounts the export with the kernel's NFS client; the third is a m
   sender     a device cannot use the overlay address of another
   cut-off    a rule change and a quarantine stop new and open connections within CUT_LIMIT seconds
   return     the device gets its access back after the quarantine is lifted
+  person     the server's node says whose device is calling, and takes it back within CUT_LIMIT seconds
 
 Each check has its opposite: a closed port was open before the rule, and the capture that must not show the
 data does show it on the plain listener. Nothing is skipped: a missing tool or module fails the run.
@@ -47,7 +48,7 @@ API = f'http://{CONTROL}:8081/api'
 NFS_PORT, LAN_PORT, OTHER_PORT = 2049, 12049, 9090
 FILE_BYTES = 64 * 1024 * 1024
 USER = 1000  # owns the export: NeroFS maps root to nobody, so the files are written and read as this user
-CUT_LIMIT = 20.0  # measured 6 to 13 s; NeroFS wants 5 s, see docs/NERONET_INTEGRATION.md in its repository
+CUT_LIMIT = 5.0  # what NeroFS asks of the network, see docs/NERONET_INTEGRATION.md in its repository
 
 failures = []
 
@@ -173,7 +174,7 @@ class Lab:
         for host in HOSTS:
             self.start(f'node-{host}', inside(
                 host, self.options.node, '-control-url', f'http://{CONTROL}:8081', '-dataplane', 'tun',
-                '-identity', self.work / f'{host}.key'),
+                '-identity', self.work / f'{host}.key', '-whois-socket', self.work / f'{host}.sock'),
                 # The bridge between the namespaces is the whole network of this test, so plain http is accepted here.
                 env={**clean, 'SOVEREIGN_ALLOW_INSECURE_CONTROL': 'true', 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
         if until(lambda: all(self.overlay(h) for h in HOSTS), 60) is None:
@@ -228,6 +229,17 @@ zones = ["neronet", "lan"]
             'server', sys.executable, '-m', 'http.server', OTHER_PORT, '--directory', store / 'empty'))
         if until(lambda: self.opens('server', NFS_PORT) and self.opens('server', OTHER_PORT), 30) is None:
             raise RuntimeError('nerofs-server did not listen within 30 s')
+
+    def who(self, host):
+        """The device at `host`'s address, as a service beside the server's node is told; None if it is nobody."""
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(5)
+            connection.connect(str(self.work / 'server.sock'))
+            connection.sendall(b'{"v":1,"cmd":"watch"}\n')
+            table = json.loads(connection.makefile().readline())
+        if table['stale']:
+            raise RuntimeError('the node calls its table stale while the control plane is up')
+        return next((d for d in table.get('devices', []) if self.address[host] in d['addresses']), None)
 
     # --- probes --------------------------------------------------------------------------------------------
 
@@ -362,6 +374,27 @@ def test_policy(lab):
         check(f'access returns after {name} is undone', back is not None, f'{back and round(back, 1)} s')
 
 
+def test_person(lab):
+    device = lab.who('allowed')
+    check('the node knows the calling device', device is not None and device['node_id'] == lab.node_id['allowed'])
+    check('a device nobody was named for has no person', device is not None and device['kind'] == 'none')
+
+    person = lab.api('GET', '/auth/me')
+    person = person.get('user', person)['id']
+    path = f"/nodes/{lab.node_id['allowed']}/person"
+    lab.api('PUT', path, {'user_id': person})
+    named = until(lambda: lab.who('allowed').get('person_id') == person, CUT_LIMIT)
+    check('the node learns the person', named is not None, f'{named and round(named, 1)} s')
+    lab.api('PUT', path, {'user_id': None})
+    gone = until(lambda: lab.who('allowed')['kind'] == 'none', CUT_LIMIT)
+    check('and forgets them', gone is not None, f'{gone and round(gone, 1)} s')
+
+    lab.api('POST', f"/nodes/{lab.node_id['allowed']}/quarantine", {'reason': 'test'})
+    gone = until(lambda: lab.who('allowed') is None, CUT_LIMIT)
+    check('a quarantined device is nobody', gone is not None, f'{gone and round(gone, 1)} s')
+    lab.api('POST', f"/nodes/{lab.node_id['allowed']}/unquarantine", {})
+
+
 def main():
     parser = argparse.ArgumentParser(description='NeroNet and NeroFS joint test')
     parser.add_argument('--node', type=Path, required=True, help='sovereign-node binary')
@@ -388,6 +421,7 @@ def main():
             lab.nerofs_up()
             test_files(lab)
             test_policy(lab)
+            test_person(lab)
             done = True
         finally:
             if not done or failures:

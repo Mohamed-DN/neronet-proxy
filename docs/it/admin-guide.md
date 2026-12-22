@@ -36,6 +36,25 @@ Una chiave nuova è autorizzata da:
 Un nodo già iscritto si registra di nuovo con la sola chiave. Ogni nodo riceve un
 indirizzo overlay da `100.64.0.0/10` e una propria credenziale per tutto il resto.
 
+### Aggiungere un server Linux dalla console
+
+Dispositivi, **Aggiungi dispositivo**, **Server o computer Linux sempre acceso**. Scrivi il
+nome e incolla i due comandi sul server: il primo prepara l'immagine del nodo, il secondo la
+avvia con una chiave fatta per quel server. La chiave vale una volta, entro 24 ore, e la
+finestra avvisa quando il server è entrato. Il server deve avere Docker e poter aprire
+l'indirizzo della console. Se il certificato della console viene da un'autorità tua, la
+finestra mostra l'opzione che lo passa al contenitore.
+
+Il contenitore tiene la propria identità nel volume `neronet-node`: ricreandolo con lo
+stesso volume torna lo stesso dispositivo, anche se la chiave è già stata usata o ritirata.
+
+### Nomi
+
+Un dispositivo prende il nome scritto nella sua chiave, e si rinomina dalla sua pagina. Due
+dispositivi della stessa organizzazione non hanno mai lo stesso nome: un secondo
+`NAS ufficio` diventa `NAS ufficio 2`. Chi entra con una chiave senza nome, o con il token
+di flotta, si chiama `Go-Node-` più otto caratteri della chiave finché non lo rinomini.
+
 ### Approvare i dispositivi, e chiavi che scadono
 
 Un dispositivo che entra con una pre-auth key aspetta che un amministratore lo approvi
@@ -110,6 +129,35 @@ I nodi di un'organizzazione si collegano solo fra loro. Dentro l'organizzazione 
 le regole ACL (`/api/acl/rules`), vince la prima che corrisponde; senza regole decide la
 `default_policy` dell'organizzazione (`open` o `deny`). Una modifica arriva ai nodi entro
 un heartbeat, 15 secondi di default.
+
+Cosa sapere prima di scrivere una regola:
+
+- **La prima regola che permette qualcosa chiude tutto il resto.** Su una rete aperta è
+  tutto permesso finché non c'è una regola `ACCEPT` attiva; da quel momento passa solo ciò
+  che una regola permette. Il modulo elenca i collegamenti che una modifica chiuderebbe,
+  prima di salvarla (`POST /api/acl/impact` nell'API). Conta ciò che le regole permettono,
+  non ciò che è in uso.
+- **Per chiudere un solo dispositivo e lasciare stare gli altri, usa Proteggi un
+  dispositivo.** Scrive le regole che fanno entrare i dispositivi scelti, quella che blocca
+  tutti gli altri e, dove serve, quella che lascia il resto com'è, in un'unica modifica
+  (`POST /api/acl/rules/batch`).
+- **Un blocco vale nei due sensi.** Bloccare tutte le porte da A a B ferma anche ciò che B
+  apre verso A, perché le risposte di A sono bloccate.
+- **Ordine.** Si controlla prima il numero più basso, da 1 a 65535; fra due regole con lo
+  stesso numero, la più vecchia. ICMP non ha porte.
+- **Di chi è la regola.** Una regola appartiene all'organizzazione di chi la scrive. Solo il
+  super-admin della piattaforma può indicarne un'altra in `organization_id`, o `null` per
+  una regola di tutte le organizzazioni.
+
+Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
+funzionare; una modifica che la romperebbe viene rifiutata.
+
+### Quando un dispositivo non è collegato
+
+La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,
+ha smesso di farlo, è bloccato, o il suo gateway non risponde. L'app Android dice se la console non ha risposto, ha
+rifiutato il telefono o non lo lascia entrare nella rete, oppure se nessun altro dispositivo ha
+risposto; su un computer lo dice `neronet-appctl status`, in inglese.
 
 ## Trasporti
 

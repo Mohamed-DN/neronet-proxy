@@ -261,6 +261,26 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 			out.ExitClients = append(out.ExitClients, c)
 		}
 	}
+
+	// Services on this node ask whose an address is. The person is the control plane's word; the device is not.
+	out.Identities = nil
+	for _, id := range doc.Identities {
+		d := devices[id.NodeID]
+		if d == nil || !strings.EqualFold(strings.TrimSpace(id.PublicKeyHex), d.PublicKeyHex) ||
+			(id.Via != "" && (devices[id.Via] == nil || !devices[id.Via].Gateway || !d.Profile)) {
+			say("%q is not a device others may be told about", id.NodeID)
+			continue
+		}
+		own, _ := parsePrefixes(d.Addresses)
+		if slices.ContainsFunc(id.Addresses, func(raw string) bool {
+			a, err := netip.ParseAddr(raw)
+			return err != nil || !slices.Contains(own, netip.PrefixFrom(a, a.BitLen()))
+		}) {
+			say("%q is said to have an address that is not its own", id.NodeID)
+			continue
+		}
+		out.Identities = append(out.Identities, id)
+	}
 	return &out, refused
 }
 

@@ -22,15 +22,46 @@ const SLICE_MS = 15;
 const BUDGET_MS = 4000;
 
 /** Rules with everything about them worked out once, for the addresses given. */
-function prepare(rules, addresses) {
-  const matching = (cidr) => new Set(addresses.filter((address) => AclEngine.cidrContains(cidr, address)));
-  return rules.map((rule) => ({
+const prepare = (rules, matching) => rules.map((rule) => prepareRule(rule, matching));
+
+function prepareRule(rule, matching) {
+  return {
     protocol: String(rule.protocol || 'ALL').toUpperCase(),
     ...AclEngine.portRangeOf(rule),
     accepts: String(rule.action).toUpperCase() === 'ACCEPT',
     sources: matching(rule.source_cidr),
     destinations: matching(rule.destination_cidr)
-  }));
+  };
+}
+
+/** Which of the addresses a CIDR holds, each CIDR worked out once. */
+function matcher(addresses) {
+  const known = new Map();
+  return (cidr) => {
+    if (!known.has(cidr)) {
+      known.set(cidr, new Set(addresses.filter((address) => AclEngine.cidrContains(cidr, address))));
+    }
+    return known.get(cidr);
+  };
+}
+
+/**
+ * Work in slices: `rest()` lets the rest of the server in when a slice is over, and answers why
+ * to stop ('cancelled' or 'too_complex'), or null to go on.
+ */
+function pacer(budgetMs, cancelled) {
+  let worked = 0;
+  let since = performance.now();
+  return {
+    due: () => performance.now() - since >= SLICE_MS,
+    async rest() {
+      worked += performance.now() - since;
+      if (worked >= budgetMs) return 'too_complex';
+      await new Promise((resolve) => setImmediate(resolve));
+      since = performance.now();
+      return cancelled() ? 'cancelled' : null;
+    }
+  };
 }
 
 /**
@@ -85,7 +116,7 @@ function reachable(rules, openByDefault, src, dst, protocol) {
 
 /** The same for rules as they are stored. */
 const openRanges = (rules, openByDefault, src, dst, protocol) =>
-  reachable(prepare(rules, [src, dst]), openByDefault, src, dst, protocol);
+  reachable(prepare(rules, matcher([src, dst])), openByDefault, src, dst, protocol);
 
 function merge(ranges) {
   const out = [];
@@ -183,22 +214,31 @@ async function compare({
   const connected = await connectedCompartments();
 
   const addresses = devices.map((d) => d.overlay_ipv4);
-  const sides = [before, after].map(({ rules, defaultPolicy }) => ({
-    rules: prepare(rules, addresses),
-    open: AclEngine.opensByDefault(rules, defaultPolicy)
-  }));
+  const pace = pacer(budgetMs, cancelled);
+  const stopped = (why) => (why === 'cancelled' ? null : { computed: false, reason: why, devices: devices.length });
+  const matching = matcher(addresses);
+  const sides = [];
+  for (const { rules, defaultPolicy } of [before, after]) {
+    const prepared = [];
+    for (const rule of rules) {
+      const stop = pace.due() && (await pace.rest());
+      if (stop) return stopped(stop);
+      prepared.push(prepareRule(rule, matching));
+    }
+    sides.push({ rules: prepared, open: AclEngine.opensByDefault(rules, defaultPolicy) });
+  }
   const everyRule = sides.flatMap((side) => side.rules);
   // The answer for a pair depends only on which rules name it, each way, and most pairs are
   // named by the same few: each such set is worked out once. One bit for each rule.
-  const bitsOf = (end) =>
-    new Map(
-      addresses.map((address) => [
-        address,
-        BigInt(`0b0${everyRule.map((rule) => (rule[end].has(address) ? 1 : 0)).join('')}`)
-      ])
-    );
-  const sends = bitsOf('sources');
-  const receives = bitsOf('destinations');
+  const bitsOf = (end, address) => BigInt(`0b0${everyRule.map((rule) => (rule[end].has(address) ? 1 : 0)).join('')}`);
+  const sends = new Map();
+  const receives = new Map();
+  for (const address of addresses) {
+    const stop = pace.due() && (await pace.rest());
+    if (stop) return stopped(stop);
+    sends.set(address, bitsOf('sources', address));
+    receives.set(address, bitsOf('destinations', address));
+  }
   const naming = (src, dst) => (sends.get(src) & receives.get(dst)).toString(36);
   const known = new Map();
   const outcomeOf = (src, dst) => {
@@ -210,18 +250,10 @@ async function compare({
 
   const summary = { pairs: 0, losing: 0, gaining: 0, unchanged: 0, reachable_before: 0, reachable_after: 0 };
   const changes = [];
-  let worked = 0;
-  let since = performance.now();
   for (const src of devices) {
     for (const dst of devices) {
-      const slice = performance.now() - since;
-      if (slice >= SLICE_MS) {
-        worked += slice;
-        if (worked >= budgetMs) return { computed: false, reason: 'too_complex', devices: devices.length };
-        await new Promise((resolve) => setImmediate(resolve));
-        if (cancelled()) return null;
-        since = performance.now();
-      }
+      const stop = pace.due() && (await pace.rest());
+      if (stop) return stopped(stop);
       if (src.id === dst.id || !connected(src.compartment, dst.compartment)) continue;
       const { will, lost, gained, levelBefore, levelAfter, loses, gains } = outcomeOf(
         src.overlay_ipv4,

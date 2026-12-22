@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db');
 const { signToken, signRefreshToken, signRefreshTokenUntil } = require('./ConsoleTokens');
+const { retryDeadlock } = require('../utils/retryDeadlock');
 const { SessionAuthorityError } = require('./SessionAuthority');
 
 const validSessionId = (id) =>
@@ -234,11 +235,14 @@ async function changeRootGrantWithClient(
 }
 
 async function revokeUserSessions(userId, { returnAuditContext = false } = {}) {
-  const { revokedCount, organizationId } = await transaction(async (client) => {
-    // The lifecycle lock first, as every writer that touches nodes and app sessions takes it.
-    await client.query('SELECT pg_advisory_xact_lock($1)', [require('./EnrollmentService').LIFECYCLE_LOCK_ID]);
-    return revokeUserSessionsWithClient(client, userId);
-  });
+  // Cutting a person off must not fail because somebody was editing one of their devices.
+  const { revokedCount, organizationId } = await retryDeadlock(() =>
+    transaction(async (client) => {
+      // The lifecycle lock first, as every writer that touches nodes and app sessions takes it.
+      await client.query('SELECT pg_advisory_xact_lock($1)', [require('./EnrollmentService').LIFECYCLE_LOCK_ID]);
+      return revokeUserSessionsWithClient(client, userId);
+    })
+  );
   return returnAuditContext ? { revokedCount, organizationId } : revokedCount;
 }
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -57,6 +58,11 @@ type Params struct {
 	OverlayEchoPort      int
 	WGListenPort         uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
 	StunServer           string
+	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
+	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
+	// node's own account.
+	WhoisSocket string
+	WhoisGroup  string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
@@ -138,6 +144,7 @@ type Handle struct {
 	nodeID  *currentNodeID
 	regResp *control.RegisterResponse
 	netmaps *netmapHolder
+	control *control.Client
 	pin     *transportPin
 	proxies []interface{ Close() error }
 	closers []func()
@@ -165,6 +172,16 @@ func (h *Handle) NetmapVersion() uint64 {
 		return m.Version()
 	}
 	return 0
+}
+
+// NetmapRefused is whether the control plane, asked for the netmap, last answered that this node may not have it.
+// A failure of its own, or silence, is not a refusal.
+func (h *Handle) NetmapRefused() bool {
+	if h.control == nil {
+		return false
+	}
+	status := h.control.NetmapStatus()
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
 }
 
 // Stop ends everything Start began: the local proxies first, then the rest in the reverse order.
@@ -489,6 +506,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			// A beat is also sent as soon as the node's relay homes change, so that its peers can reach it
 			// through a relay without waiting for the next tick (heartbeat.go).
 			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval, clientReportKey(p.ClientReport))
+			// And as soon as the control plane has something new (changes.go).
+			beat = either(ctx, beat, watchChanges(ctx, ctrlClient, netmaps.heldVersion, defaultChangeTiming))
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch
@@ -682,7 +701,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		closers = append(closers, stopDrop)
 	}
 
-	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, pin: pin, proxies: proxies, closers: closers}, nil
+	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, control: ctrlClient, pin: pin, proxies: proxies, closers: closers}, nil
 }
 
 // heartbeatInterval is how often the node tells the control plane it is alive.
@@ -1039,6 +1058,8 @@ func (p Params) operatorOptions() dataplaneOptions {
 		EchoPort:     uint16(p.OverlayEchoPort),
 		WGListenPort: p.WGListenPort,
 		StunServer:   p.StunServer,
+		WhoisSocket:  p.WhoisSocket,
+		WhoisGroup:   p.WhoisGroup,
 		NoEndpoints:  p.NoEndpoints,
 		IdentityPath: p.IdentityPath,
 		Keypair:      p.Keypair,

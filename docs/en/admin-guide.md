@@ -36,6 +36,25 @@ authorises a new key is one of:
 An enrolled node re-registers with its key alone. Each node gets an overlay address
 from `100.64.0.0/10` and its own credential for everything after registration.
 
+### Adding a Linux server from the console
+
+Devices, **Add device**, **Linux server or computer that is always on**. Give it a name
+and paste the two commands on the server: the first builds the node image, the second starts it with
+a key made for that server. The key works once, within 24 hours, and the window says when
+the server has joined. The server needs Docker and must be able to open the console's
+address. If the console's certificate is from your own authority, the window shows the
+option that hands it to the container.
+
+The container keeps its identity in the volume `neronet-node`: recreating it with the same
+volume brings the same device back, also after its key was spent or withdrawn.
+
+### Names
+
+A device takes the name written on its key, and is renamed on its page. Two devices of one
+organisation never share a name: a second `Office NAS` becomes `Office NAS 2`. A device
+that joined with a key without a name, or with the fleet token, is `Go-Node-` and eight
+characters of its key until it is renamed.
+
 ### Approving devices, and keys that expire
 
 A device that joins with a pre-auth key waits until an administrator approves it
@@ -108,6 +127,34 @@ Nodes of one organisation only ever peer with each other. Within an organisation
 rules (`/api/acl/rules`) decide, first match wins; with no rule, the organisation's
 `default_policy` decides (`open` or `deny`). A change reaches the nodes within one
 heartbeat, 15 seconds by default.
+
+What to know before writing a rule:
+
+- **The first rule that allows something closes the rest.** On an open network everything
+  is allowed until there is an enabled `ACCEPT` rule; from then on only what a rule allows
+  passes. The form lists the connections a change would cut before you save it
+  (`POST /api/acl/impact` in the API). It counts what the rules allow, not what is in use.
+- **To close one device and leave the rest alone, use Protect a device.** It writes the
+  rules that let the chosen devices in, the one that blocks everybody else, and, where it
+  is needed, the one that keeps the others as they are, as one change
+  (`POST /api/acl/rules/batch`).
+- **A block works both ways.** Blocking every port from A to B also stops what B opens
+  towards A, because A's answers are blocked.
+- **Order.** The lowest number is judged first, from 1 to 65535; of two rules with one
+  number, the older. ICMP has no ports.
+- **Whose rule it is.** A rule belongs to the organisation of who writes it. Only the
+  platform super-admin may name another in `organization_id`, or `null` for a rule of
+  every organisation.
+
+A policy test (`/api/acl/tests`) records what must keep working; a change that would
+break one is refused.
+
+### When a device is not connected
+
+Its page says why in words and what to try: it never reported to the console, it stopped
+reporting, it is blocked, or its gateway does not answer. The Android app says whether the
+console did not answer, refused the phone or does not let it into the network, or whether
+no other device answered; on a computer `neronet-appctl status` says the same.
 
 ## Transports
 

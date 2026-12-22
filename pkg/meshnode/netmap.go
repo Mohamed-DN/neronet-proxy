@@ -114,6 +114,9 @@ type netmapManager struct {
 	// psk, when non-nil, rotates each peer's pre-shared key (classical; see pkg/crypto/pskepoch).
 	psk *pskepoch.Manager
 
+	// whois is what the services on this computer are told about the devices calling them (whois.go).
+	whois *whoisState
+
 	// applyMu serialises every change to the data plane's peer set (a document, a
 	// revocation, fail-closed), so a removal and a fresh document never interleave
 	// and each one's view of the state it acts on is the state it leaves.
@@ -168,6 +171,15 @@ func (h *netmapHolder) set(m *netmapManager) {
 	h.mu.Unlock()
 }
 
+// heldVersion is the version of the document the node has applied, and whether it applies any.
+func (h *netmapHolder) heldVersion() (uint64, bool) {
+	m := h.get()
+	if m == nil {
+		return 0, false
+	}
+	return m.Version(), true
+}
+
 func (h *netmapHolder) get() *netmapManager {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -206,9 +218,16 @@ func (h *netmapHolder) onHeartbeat(ctx context.Context, nodeID string, resp *con
 	// peers back.
 	recovering := m.FailedClosed()
 
-	if recovering || resp.NetmapVersion > m.Version() {
-		held := m.Version()
-		if recovering {
+	held := m.Version()
+	if !recovering && resp.NetmapVersion == held {
+		m.whois.confirm()
+		return
+	}
+
+	// Any other version, not only a higher one: a control plane restored from a backup counts from a lower number, and
+	// its document is still the one that says who is in the mesh. Older ones that announce no version send 0.
+	if recovering || resp.NetmapVersion != 0 {
+		if recovering || resp.NetmapVersion < held {
 			held = 0
 		}
 
@@ -270,6 +289,7 @@ func newNetmapManager(
 		stunServer:    stunServer,
 		mux:           mux,
 		revoked:       make(map[string]uint64),
+		whois:         newWhoisState(),
 	}
 }
 
@@ -353,10 +373,13 @@ func (m *netmapManager) fetchAt(ctx context.Context, nodeID string, held uint64)
 	if err != nil {
 		return err
 	}
-	if netmap.Unchanged {
-		return nil
+	if !netmap.Unchanged {
+		if err := m.Apply(netmap, time.Now()); err != nil {
+			return err
+		}
 	}
-	return m.Apply(netmap, time.Now())
+	m.whois.confirm()
+	return nil
 }
 
 // Apply installs a document. The conversion happens before the device is touched.
@@ -379,8 +402,11 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 
 	m.mu.Lock()
 	revoked := make(map[string]uint64, len(m.revoked)+len(listed))
+	// A version below the one held means a control plane restored from a backup: the numbers learned before say nothing
+	// any more, and its list of revoked keys is the whole list.
+	wentBack := netmap.Version < m.version
 	for k, learnedAt := range m.revoked {
-		if netmap.Version >= learnedAt && !listed[k] {
+		if (wentBack || netmap.Version >= learnedAt) && !listed[k] {
 			continue
 		}
 		revoked[k] = learnedAt
@@ -439,6 +465,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.revoked = revoked
 	fallback := m.fallback
 	m.mu.Unlock()
+	m.publishWhois()
 
 	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, policy %s, routes %d, staleness bound %ds",
 		netmap.Version, len(peers), droppedNote(dropped), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
@@ -501,6 +528,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	current := m.peers
 	doc := m.transportDocument
 	m.mu.Unlock()
+	m.publishWhois()
 
 	peers, dropped, err := netmapPeers(current, revoked, doc)
 	if err == nil {
@@ -585,6 +613,7 @@ func (m *netmapManager) EnforceStaleness(now time.Time) bool {
 	m.mu.Lock()
 	m.failClosed = true
 	m.mu.Unlock()
+	m.publishWhois()
 
 	log.Printf("[SOVEREIGN-NODE] The control plane has been unreachable for %s, past the %s staleness bound: every peer removed (fail-closed)",
 		age.Round(time.Second), netmapMaxAge)

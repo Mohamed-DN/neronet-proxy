@@ -28,7 +28,7 @@ func newGuarded(t *testing.T, dir string, p MembershipParams) *guarded {
 		t.Fatal(err)
 	}
 	g := &guarded{}
-	g.netmapManager = &netmapManager{membership: guard, netfilter: acl.NewNetstackFilter(), path: filepath.Join(dir, netmapFileName), revoked: map[string]uint64{}}
+	g.netmapManager = &netmapManager{membership: guard, whois: newWhoisState(), netfilter: acl.NewNetstackFilter(), path: filepath.Join(dir, netmapFileName), revoked: map[string]uint64{}}
 	g.setPeers = func(peers []dataplane.Peer) error { g.peers = peers; return nil }
 	return g
 }

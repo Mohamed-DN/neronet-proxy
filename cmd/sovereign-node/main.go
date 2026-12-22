@@ -34,6 +34,8 @@ func main() {
 	wgListenPort := config.BindIntFlag(flag.CommandLine, "wg-listen-port", "SOVEREIGN_NODE_WG_PORT", 0, "WireGuard UDP port this node binds; 0 takes the one the console names. Only for two nodes on one computer")
 	overlayEchoPort := config.BindIntFlag(flag.CommandLine, "overlay-echo-port", "SOVEREIGN_OVERLAY_ECHO_PORT", 0, "TCP port answering on this node's overlay address; 0 disables it")
 	stunServer := config.BindStringFlag(flag.CommandLine, "stun-server", "SOVEREIGN_STUN_SERVER", "", "STUN server (host:port) asked for this node's reflexive address; empty disables it")
+	whoisSocket := config.BindStringFlag(flag.CommandLine, "whois-socket", "SOVEREIGN_WHOIS_SOCKET", "", "Absolute path of a unix socket that tells services on this computer whose device an overlay address is; empty keeps it off")
+	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket, besides the node's own account")
 	metricsAddr := config.BindStringFlag(flag.CommandLine, "metrics-addr", "SOVEREIGN_METRICS_LISTEN_ADDR", "", "HTTP metrics listen address (e.g. 127.0.0.1:9090); empty disables metrics")
 	dropListen := config.BindStringFlag(flag.CommandLine, "drop-listen", "SOVEREIGN_DROP_LISTEN", "", "NeroDrop mailbox listen address for the console's reverse proxy (e.g. :8788); empty disables the mailbox")
 	dropDir := config.BindStringFlag(flag.CommandLine, "drop-dir", "SOVEREIGN_DROP_DIR", "/var/lib/neronet-drop", "Directory that holds NeroDrop ciphertext (a persistent volume)")
@@ -89,6 +91,8 @@ func main() {
 		OverlayEchoPort:  *overlayEchoPort,
 		WGListenPort:     uint16(*wgListenPort),
 		StunServer:       *stunServer,
+		WhoisSocket:      *whoisSocket,
+		WhoisGroup:       *whoisGroup,
 		MetricsAddr:      *metricsAddr,
 		DropListen:       *dropListen,
 		DropDir:          *dropDir,

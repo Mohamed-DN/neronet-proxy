@@ -39,6 +39,9 @@ type Status struct {
 	// Phase is signed_out, signing_in, enrolling, disconnected, connecting, connected or failed.
 	Phase   string
 	Message string
+	// Failure is why the last connection failed, while Phase is failed: console_unreachable, refused, not_admitted
+	// or no_path, empty when the reason is another.
+	Failure string
 	// UserCode and VerifyURL are what the person is shown while Phase is signing_in: the code, and the address on
 	// the console where it is approved (the code is already in it).
 	UserCode  string
@@ -221,7 +224,7 @@ func (n *Node) Status() *Status {
 
 func statusOf(st clientcore.State) *Status {
 	s := &Status{
-		Phase: string(st.Phase), Message: st.Message, UserCode: st.UserCode, VerifyURL: st.VerifyPath,
+		Phase: string(st.Phase), Message: st.Message, Failure: string(st.Failure), UserCode: st.UserCode, VerifyURL: st.VerifyPath,
 		Connected: st.Phase == clientcore.PhaseConnected, Unverified: st.TransportUnverified,
 		Overlay: st.Overlay, NodeID: st.NodeID, Account: st.Account,
 		Exit: st.Exit, ExitNodeID: st.ExitNodeID, ExitStatus: st.ExitStatus,

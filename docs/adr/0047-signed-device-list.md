@@ -43,7 +43,8 @@ gives it to the nodes; a file can hold the old and the new key during a change.
 
 ## What it does not do
 
-- The server still decides the rules between listed devices, their names, and which relays carry the traffic. It
+- The server still decides the rules between listed devices, their names, which person a device stands for
+  ([WHOIS.md](../WHOIS.md)), and which relays carry the traffic. It
   can leave devices out, and it can withhold a newer list: taking a device off is only certain once the nodes
   log the new serial. Revocation through the console works as before and is quicker.
 - Only `sovereign-node` checks the list. The apps on phones and computers do not yet, so a server taken over could still
