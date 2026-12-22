@@ -136,6 +136,7 @@
     "clearFilters": "Clear filters"
   },
   "errors": {
+    "portRange": "The last port must be at least 1 and not lower than the first port. For a single port, write the same number twice; for every port, 0 and 65535.",
     "saveRule": "The rule was not saved. Check the addresses and try again.",
     "deleteRule": "The rule was not deleted. Try again.",
     "policyChange": "Could not change the rule for traffic with no rule. Nothing was changed. Try again.",

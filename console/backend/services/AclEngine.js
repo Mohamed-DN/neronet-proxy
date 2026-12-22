@@ -58,6 +58,45 @@ function cidrContains(cidr, ip) {
   return value >= range.first && value <= range.last;
 }
 
+// --- Port ranges --------------------------------------------------------------
+
+const isUnset = (value) => value === null || value === undefined;
+
+/**
+ * The port range a rule covers, for every reader of a rule: the compiled policy, the
+ * simulator, the policy guard and the exit rules. An absent bound is the open end of the
+ * range; a bound that is present means what it says.
+ */
+function portRangeOf(rule) {
+  return {
+    start: isUnset(rule.port_start) ? 0 : Number(rule.port_start),
+    end: isUnset(rule.port_end) ? 65535 : Number(rule.port_end)
+  };
+}
+
+/** Why a rule's port range cannot be stored, or null when it can. */
+function invalidPortRange(rule) {
+  for (const key of ['port_start', 'port_end']) {
+    const value = rule[key];
+    if (isUnset(value)) continue;
+    const numeric = typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value));
+    if (!numeric || !Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > 65535) {
+      return `invalid ${key}: a port is a whole number from 0 to 65535`;
+    }
+  }
+  const { start, end } = portRangeOf(rule);
+  if (end === 0) return 'invalid port_end: the last port is at least 1; leave it out for no upper limit';
+  return start > end ? 'invalid port range: port_start is above port_end' : null;
+}
+
+function refusePortRange(rule) {
+  const reason = invalidPortRange(rule);
+  if (!reason) return;
+  const err = new Error(reason);
+  err.status = 400;
+  throw err;
+}
+
 // --- Storage -----------------------------------------------------------------
 
 async function query(pgSql, pgParams, sqliteSql, sqliteParams, client = null) {
@@ -159,7 +198,9 @@ async function listRuleById(id) {
  * platform rule, which applies in every organisation.
  */
 async function createRule(rule, { organizationId = null, returnAuditContext = false } = {}) {
+  refusePortRange(rule);
   const id = rule.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
+  const ports = portRangeOf(rule);
 
   const values = [
     id,
@@ -167,8 +208,8 @@ async function createRule(rule, { organizationId = null, returnAuditContext = fa
     rule.source_cidr || '0.0.0.0/0',
     rule.destination_cidr || '0.0.0.0/0',
     (rule.protocol || 'ALL').toUpperCase(),
-    Number(rule.port_start) || 0,
-    Number.isFinite(Number(rule.port_end)) ? Number(rule.port_end) : 65535,
+    ports.start,
+    ports.end,
     (rule.action || 'ACCEPT').toUpperCase(),
     rule.description || '',
     organizationId
@@ -335,7 +376,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
   const inbound = [];
 
   for (const rule of rules) {
-    const portRanges = [{ start: Number(rule.port_start) || 0, end: Number(rule.port_end) || 65535 }];
+    const portRanges = [portRangeOf(rule)];
     const tag = candidateRule ? { rule_id: rule.id } : {};
 
     for (const peer of peers) {
@@ -408,8 +449,13 @@ async function updateRule(id, updates = {}) {
   const destination_cidr =
     updates.destination_cidr !== undefined ? updates.destination_cidr : existing.destination_cidr;
   const protocol = (updates.protocol !== undefined ? updates.protocol : existing.protocol).toUpperCase();
-  const port_start = updates.port_start !== undefined ? Number(updates.port_start) : Number(existing.port_start);
-  const port_end = updates.port_end !== undefined ? Number(updates.port_end) : Number(existing.port_end);
+  const merged = {
+    port_start: updates.port_start !== undefined ? updates.port_start : existing.port_start,
+    port_end: updates.port_end !== undefined ? updates.port_end : existing.port_end
+  };
+  // Only a change of the ports is checked, so an older rule can still be disabled as it is.
+  if (updates.port_start !== undefined || updates.port_end !== undefined) refusePortRange(merged);
+  const { start: port_start, end: port_end } = portRangeOf(merged);
   const action = (updates.action !== undefined ? updates.action : existing.action).toUpperCase();
   const description = updates.description !== undefined ? updates.description : existing.description;
   const enabled = updates.enabled !== undefined ? Boolean(updates.enabled) : Boolean(existing.enabled);
@@ -521,9 +567,8 @@ async function simulatePacket({
     if (ruleProto !== 'ALL' && proto !== 'ALL' && ruleProto !== proto) continue;
 
     // Check port range
-    const pStart = Number(rule.port_start) || 0;
-    const pEnd = Number.isFinite(Number(rule.port_end)) ? Number(rule.port_end) : 65535;
-    if (portNum < pStart || portNum > pEnd) continue;
+    const ports = portRangeOf(rule);
+    if (portNum < ports.start || portNum > ports.end) continue;
 
     // Match!
     return {
@@ -584,14 +629,16 @@ async function simulatePacket({
 async function compilePreview(nodeId, candidateRule = null) {
   let normalized = null;
   if (candidateRule) {
+    refusePortRange(candidateRule);
+    const ports = portRangeOf(candidateRule);
     normalized = {
       id: candidateRule.id || 'candidate-preview',
       priority: Number(candidateRule.priority) || 100,
       source_cidr: candidateRule.source_cidr || '0.0.0.0/0',
       destination_cidr: candidateRule.destination_cidr || '0.0.0.0/0',
       protocol: (candidateRule.protocol || 'ALL').toUpperCase(),
-      port_start: Number(candidateRule.port_start) || 0,
-      port_end: Number.isFinite(Number(candidateRule.port_end)) ? Number(candidateRule.port_end) : 65535,
+      port_start: ports.start,
+      port_end: ports.end,
       action: (candidateRule.action || 'ACCEPT').toUpperCase(),
       enabled: candidateRule.enabled !== undefined ? Boolean(candidateRule.enabled) : true,
       description: candidateRule.description || 'Candidate preview rule'
@@ -611,6 +658,8 @@ async function nodeOrganization(nodeId) {
 module.exports = {
   parseCidr,
   cidrContains,
+  portRangeOf,
+  invalidPortRange,
   getEpoch,
   bumpEpoch,
   bumpNetmap,

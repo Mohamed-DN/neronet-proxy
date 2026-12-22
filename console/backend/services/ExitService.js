@@ -87,11 +87,12 @@ function internetRulesFrom(rules, deviceVip) {
     const range = AclEngine.parseCidr(rule.destination_cidr);
     if (!range) continue;
     if (range.first >= OVERLAY_FIRST && range.last <= OVERLAY_LAST) continue;
+    const ports = AclEngine.portRangeOf(rule);
     out.push({
       cidr: normaliseDestination(rule.destination_cidr),
       protocol: String(rule.protocol || 'ALL').toUpperCase(),
-      port_start: Number(rule.port_start) || 0,
-      port_end: rule.port_end === null || rule.port_end === undefined ? 65535 : Number(rule.port_end),
+      port_start: ports.start,
+      port_end: ports.end,
       action: String(rule.action || 'DROP').toUpperCase() === 'ACCEPT' ? 'ACCEPT' : 'DROP'
     });
   }

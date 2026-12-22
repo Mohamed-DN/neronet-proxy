@@ -44,14 +44,15 @@ async function withPolicyLock(fn) {
 
 /** A rule in the shape AclEngine stores and evaluates, from a request body. */
 function normalizeRule(rule, organizationId) {
+  const ports = AclEngine.portRangeOf(rule);
   return {
     id: rule.id,
     priority: Number(rule.priority) || 100,
     source_cidr: rule.source_cidr || '0.0.0.0/0',
     destination_cidr: rule.destination_cidr || '0.0.0.0/0',
     protocol: String(rule.protocol || 'ALL').toUpperCase(),
-    port_start: Number(rule.port_start) || 0,
-    port_end: Number.isFinite(Number(rule.port_end)) ? Number(rule.port_end) : 65535,
+    port_start: ports.start,
+    port_end: ports.end,
     action: String(rule.action || 'ACCEPT').toUpperCase(),
     description: rule.description || '',
     enabled: rule.enabled === undefined ? true : Boolean(rule.enabled),

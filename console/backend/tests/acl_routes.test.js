@@ -121,6 +121,34 @@ describe('WP-407: Visual ACL Rule Editor, Policy Routing & Organization Default 
     assert.ok(res.body.error);
   });
 
+  it('2b. port ranges are stored as sent, and one that covers no port is refused', async () => {
+    const send = (ports) =>
+      request(app)
+        .post('/api/acl/rules')
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({
+          source_cidr: '10.9.0.0/24',
+          destination_cidr: '10.8.0.0/24',
+          protocol: 'TCP',
+          action: 'ACCEPT',
+          ...ports
+        });
+    for (const [first, last] of [
+      [443, 443],
+      [0, 65535]
+    ]) {
+      const res = await send({ port_start: first, port_end: last });
+      assert.strictEqual(res.status, 201);
+      const { id } = res.body.rule;
+      const row = await pool.query('SELECT port_start, port_end FROM acl_rules WHERE id = $1', [id]);
+      assert.deepStrictEqual(row.rows, [{ port_start: first, port_end: last }]);
+      await pool.query('DELETE FROM acl_rules WHERE id = $1', [id]);
+    }
+    const refused = await send({ port_start: 443, port_end: 80 });
+    assert.strictEqual(refused.status, 400);
+    assert.match(refused.body.error, /port_start is above port_end/);
+  });
+
   it('3. POST /api/acl/rules successfully creates a zero-trust rule and advances epoch', async () => {
     const res = await request(app).post('/api/acl/rules').set('Authorization', `Bearer ${superAdminToken}`).send({
       priority: 50,

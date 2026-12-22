@@ -279,6 +279,12 @@ export default function AclsRoute() {
     setFormError(null);
     setPolicyFailures(null);
 
+    const lastPort = Number(formData.port_end);
+    if (lastPort === 0 || Number(formData.port_start) > lastPort) {
+      setFormError(t('errors.portRange'));
+      return;
+    }
+
     try {
       if (editingRuleId) {
         await updateRule.mutateAsync({

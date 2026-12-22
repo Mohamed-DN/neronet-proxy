@@ -136,6 +136,7 @@
     "clearFilters": "Azzera i filtri"
   },
   "errors": {
+    "portRange": "L'ultima porta deve essere almeno 1 e non più bassa della prima. Per una porta sola, scrivi due volte lo stesso numero; per tutte le porte, 0 e 65535.",
     "saveRule": "La regola non è stata salvata. Controlla gli indirizzi e riprova.",
     "deleteRule": "La regola non è stata eliminata. Riprova.",
     "policyChange": "Impossibile cambiare la regola per il traffico senza regola. Nessuna modifica è stata fatta. Riprova.",

@@ -174,6 +174,8 @@ router.post('/rules', requireAclAdmin, async (req, res, next) => {
       destination_cidr: body.destination_cidr || '0.0.0.0/0'
     });
     if (bad) return res.status(400).json({ error: bad });
+    const badPorts = AclEngine.invalidPortRange(body);
+    if (badPorts) return res.status(400).json({ error: badPorts, code: 'invalid_port_range' });
     body.id = body.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
 
     const creation = await AclPolicyGuard.withPolicyLock(async () => {
@@ -218,14 +220,23 @@ router.put('/rules/:id', requireAclAdmin, async (req, res, next) => {
     if (bad) return res.status(400).json({ error: bad });
 
     let before = null;
+    let badPorts = null;
     const updated = await AclPolicyGuard.withPolicyLock(async () => {
       // Read inside the lock: the state the guard judges is the state that is replaced.
       const existing = await AclEngine.listRuleById(req.params.id);
       if (!existing || !(await canManage(req, existing))) return null;
+      if (updates.port_start !== undefined || updates.port_end !== undefined) {
+        badPorts = AclEngine.invalidPortRange({
+          port_start: updates.port_start !== undefined ? updates.port_start : existing.port_start,
+          port_end: updates.port_end !== undefined ? updates.port_end : existing.port_end
+        });
+        if (badPorts) return null;
+      }
       before = existing;
       await AclPolicyGuard.assertChangeAllowed({ kind: 'update', rule: AclPolicyGuard.mergeUpdate(existing, updates) });
       return AclEngine.updateRule(req.params.id, updates);
     });
+    if (badPorts) return res.status(400).json({ error: badPorts, code: 'invalid_port_range' });
     if (!updated) {
       return res.status(404).json({ error: `no ACL rule ${req.params.id}` });
     }
@@ -436,6 +447,8 @@ router.post('/preview', requireAclAdmin, async (req, res, next) => {
     if (!(await readableNode(req, node_id, { adminView: true }))) {
       return res.status(404).json({ error: `no node ${node_id}` });
     }
+    const badPorts = candidate_rule ? AclEngine.invalidPortRange(candidate_rule) : null;
+    if (badPorts) return res.status(400).json({ error: badPorts, code: 'invalid_port_range' });
     const preview = await AclEngine.compilePreview(node_id, candidate_rule);
     if (!preview) {
       return res.status(404).json({ error: `no node ${node_id}` });
