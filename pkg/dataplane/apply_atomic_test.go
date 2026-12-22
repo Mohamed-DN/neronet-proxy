@@ -100,3 +100,34 @@ func TestSetPeersFailureLeavesTheMuxAsItWas(t *testing.T) {
 		t.Fatal("retry left the removed peer in the mux")
 	}
 }
+
+// A request that fails halfway has already removed the peers it no longer names. The mux must let go
+// of them too, then and not only when some later document names the key again.
+func TestAPeerRemovedByAFailedRequestLeavesTheMux(t *testing.T) {
+	dev, mux := muxNode(t)
+	gone := meshPeer(t, "100.64.0.2/32", "127.0.0.1:41001")
+	stays := meshPeer(t, "100.64.0.3/32", "127.0.0.1:41002")
+	fresh := meshPeer(t, "100.64.0.4/32", "127.0.0.1:41003")
+	if err := dev.SetPeers([]Peer{gone, stays}); err != nil {
+		t.Fatal(err)
+	}
+	dev.ipcSet = func(req string) error { // the removal comes first, the nonsense after it
+		return dev.wg.IpcSet(strings.Replace(req, "replace_allowed_ips=true", "allowed_ip=nonsense", 1))
+	}
+	if err := dev.SetPeers([]Peer{stays, fresh}); err == nil {
+		t.Fatal("the device accepted nonsense")
+	}
+	dev.ipcSet = nil
+	if got := mux.PeerPaths(gone.PublicKey); len(got) != 0 {
+		t.Fatalf("the device dropped the peer and the mux still admits %v", got)
+	}
+	if len(mux.PeerPaths(stays.PublicKey)) != 1 || len(mux.PeerPaths(fresh.PublicKey)) != 0 {
+		t.Fatal("the mux does not hold the peers it had, less the one that is gone")
+	}
+	if err := dev.SetPeers([]Peer{stays, fresh}); err != nil {
+		t.Fatal(err)
+	}
+	if len(mux.PeerPaths(fresh.PublicKey)) != 1 {
+		t.Fatal("the next good set did not bring the new peer")
+	}
+}

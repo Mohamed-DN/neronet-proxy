@@ -18,7 +18,8 @@ another, so both are used and both have to fall.
 |---|---|---|
 | Records traffic between two nodes, breaks X25519 later | reads it | does not, unless ML-KEM-768 falls too |
 | Records traffic, breaks ML-KEM-768 later | not relevant | does not read it, unless X25519 falls too |
-| Changes the netmap or strips the capability | not relevant | gets a classical session with `preferred`; no session with `required` |
+| Changes the netmap or strips the capability | not relevant | gets a classical session between nodes with `preferred`; none with `required` |
+| Runs the console | adds devices of its own | the same: it can still add a stock WireGuard device, which is classical with a pre-shared key |
 | Alters handshake messages on the way | no session | no session: both kinds authenticate the whole exchange |
 | Can break X25519 today, in real time | impersonates a node | still impersonates a node |
 
@@ -57,7 +58,8 @@ refuses the other kind in both directions. There is no negotiation on the wire t
 | `required` | hybrid | no tunnel |
 | `off` | classical | classical |
 
-With `required` the netmap cannot weaken a node's handshake, and the node does not start with
+With `required` the netmap cannot weaken the handshake with a node. It still says which entries are
+stock WireGuard devices; those are classical and are refused without a pre-shared key. The node does not start with
 VLESS + REALITY configured, whose key exchange is classical. An unknown value stops the node: a typo
 in `required` must not start a node that accepts less.
 
@@ -86,7 +88,7 @@ pre-shared key stays an independent third input with its own rotation.
 ## Seeing it
 
 `sovereign_node_tunnel_sessions{key_exchange="hybrid|classical"}` counts live sessions by what the
-engine did, and only once both ends have proved that they hold the same keys. The log has a line for each peer
+engine did, and only once both ends have proved that they hold the same keys. On a node that runs on a netmap the log has a line for each peer
 when its first session is up or the kind changes, and each applied netmap says with how many nodes hybrid is used.
 
 ## Measured
