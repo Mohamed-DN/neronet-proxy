@@ -53,6 +53,11 @@ type Params struct {
 	OverlayEchoPort  int
 	WGListenPort     uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
 	StunServer       string
+	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
+	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
+	// node's own account.
+	WhoisSocket string
+	WhoisGroup  string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
@@ -881,6 +886,8 @@ func (p Params) operatorOptions() dataplaneOptions {
 		EchoPort:     uint16(p.OverlayEchoPort),
 		WGListenPort: p.WGListenPort,
 		StunServer:   p.StunServer,
+		WhoisSocket:  p.WhoisSocket,
+		WhoisGroup:   p.WhoisGroup,
 		NoEndpoints:  p.NoEndpoints,
 		IdentityPath: p.IdentityPath,
 		Keypair:      p.Keypair,

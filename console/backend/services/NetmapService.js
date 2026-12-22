@@ -33,6 +33,7 @@ const AclEngine = require('./AclEngine');
 const RouteEngine = require('./RouteEngine');
 const RevocationEngine = require('./RevocationEngine');
 const ExitService = require('./ExitService');
+const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const AccessMethodService = require('./AccessMethodService');
 const ConnectionOrderService = require('./ConnectionOrderService');
@@ -861,6 +862,8 @@ async function buildNetmap(nodeId) {
     }
   }
 
+  const identities = await DevicePersonService.identitiesOf(self.organization_id, sorted, peers, revoked);
+
   const selfObj = {
     overlay_ipv4: self.overlay_ipv4,
     overlay_ipv6: self.overlay_ipv6,
@@ -903,6 +906,7 @@ async function buildNetmap(nodeId) {
     },
     ...(exitClients.length > 0 ? { exit_clients: exitClients } : {}),
     ...(appExitId ? { use_exit: appExitId } : {}),
+    ...(identities.length > 0 ? { identities } : {}),
     max_staleness_seconds: MAX_STALENESS_SECONDS,
     ...transports.document
   };

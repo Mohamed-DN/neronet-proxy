@@ -111,6 +111,9 @@ type netmapManager struct {
 	// psk, when non-nil, rotates each peer's pre-shared key (classical; see pkg/crypto/pskepoch).
 	psk *pskepoch.Manager
 
+	// whois is what the services on this computer are told about the devices calling them (whois.go).
+	whois *whoisState
+
 	// applyMu serialises every change to the data plane's peer set (a document, a
 	// revocation, fail-closed), so a removal and a fresh document never interleave
 	// and each one's view of the state it acts on is the state it leaves.
@@ -267,6 +270,7 @@ func newNetmapManager(
 		stunServer:    stunServer,
 		mux:           mux,
 		revoked:       make(map[string]uint64),
+		whois:         newWhoisState(),
 	}
 }
 
@@ -301,6 +305,7 @@ func relayURLsFromNetmap(netmap *control.NetmapResponse) []string {
 
 // Confirm records that the control plane answered.
 func (m *netmapManager) Confirm(now time.Time) {
+	m.whois.heard()
 	m.mu.Lock()
 	if now.After(m.confirmedAt) {
 		m.confirmedAt = now
@@ -350,6 +355,7 @@ func (m *netmapManager) fetchAt(ctx context.Context, nodeID string, held uint64)
 	if err != nil {
 		return err
 	}
+	m.whois.heard()
 	if netmap.Unchanged {
 		return nil
 	}
@@ -431,6 +437,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.revoked = revoked
 	fallback := m.fallback
 	m.mu.Unlock()
+	m.publishWhois()
 
 	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, policy %s, routes %d, staleness bound %ds",
 		netmap.Version, len(peers), droppedNote(dropped), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
@@ -493,6 +500,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	current := m.peers
 	doc := m.transportDocument
 	m.mu.Unlock()
+	m.publishWhois()
 
 	peers, dropped, err := netmapPeers(current, revoked, doc)
 	if err == nil {
@@ -577,6 +585,7 @@ func (m *netmapManager) EnforceStaleness(now time.Time) bool {
 	m.mu.Lock()
 	m.failClosed = true
 	m.mu.Unlock()
+	m.publishWhois()
 
 	log.Printf("[SOVEREIGN-NODE] The control plane has been unreachable for %s, past the %s staleness bound: every peer removed (fail-closed)",
 		age.Round(time.Second), netmapMaxAge)
