@@ -110,18 +110,33 @@ describe('the effect of an access rule before it is saved', () => {
   it('shows that protecting one device leaves the rest as it was', async () => {
     const plan = [rule(LAPTOP, NAS, 'ACCEPT', 10, SSH), rule(MESH, NAS, 'DROP', 20), rule(MESH, MESH, 'ACCEPT', 60000)];
     const res = await impact({ create: plan });
-    assert.strictEqual(res.body.summary.losing, 2, 'only the two devices that reached the NAS');
-    assert.strictEqual(res.body.summary.unchanged, 4);
+    assert.strictEqual(res.body.summary.unchanged, 2, 'laptop and phone still reach each other');
     assert.strictEqual(pair(res, 'phone', 'nas').after, 'none');
-    assert.strictEqual(pair(res, 'nas', 'phone'), null, 'the NAS still opens connections itself');
+    assert.strictEqual(pair(res, 'laptop', 'phone'), null);
+  });
+
+  it('says that a block on every port also ends what the blocked device answers', async () => {
+    // Measured with real nodes: the phone may not send the NAS its answers either.
+    const everything = await impact({ create: [rule(PHONE, NAS, 'DROP', 10)] });
+    assert.strictEqual(everything.body.summary.losing, 2);
+    assert.strictEqual(pair(everything, 'phone', 'nas').after, 'none');
+    assert.strictEqual(pair(everything, 'nas', 'phone').after, 'none');
+    // A block on one service leaves the ports answers go to alone.
+    const ssh = await impact({ create: [rule(PHONE, NAS, 'DROP', 10, SSH)] });
+    assert.strictEqual(ssh.body.summary.losing, 1);
+    assert.strictEqual(pair(ssh, 'nas', 'phone'), null);
+    // The default block is not a rule: an answer passes it.
+    const oneWay = await impact({ create: [rule(LAPTOP, NAS, 'ACCEPT', 10)] });
+    assert.strictEqual(pair(oneWay, 'laptop', 'nas'), null);
+    assert.strictEqual(pair(oneWay, 'nas', 'laptop').after, 'none');
   });
 
   it('covers an update, a removal and the default policy', async () => {
     await AclEngine.createRule({ ...rule(PHONE, NAS, 'DROP', 10), id: 'acl-impact-1' }, { organizationId: ORG });
     const removed = await impact({ remove: 'acl-impact-1' });
-    assert.deepStrictEqual([removed.body.summary.gaining, removed.body.summary.losing], [1, 0]);
+    assert.deepStrictEqual([removed.body.summary.gaining, removed.body.summary.losing], [2, 0]);
     const disabled = await impact({ update: { id: 'acl-impact-1', enabled: false } });
-    assert.strictEqual(disabled.body.summary.gaining, 1);
+    assert.strictEqual(disabled.body.summary.gaining, 2);
     const closed = await impact({ default_policy: 'deny' });
     assert.strictEqual(closed.body.summary.reachable_after, 0);
   });

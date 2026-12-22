@@ -19,12 +19,14 @@ const MAX_DEVICES = 200;
 const MAX_PAIRS = 300;
 
 /**
- * The port ranges `rules` (in evaluation order) let `src` open on `dst` for one protocol.
+ * How `rules` (in evaluation order) judge what `src` sends to `dst` for one protocol: the
+ * port ranges a rule accepts, or the default does, and those a DROP rule blocks by name.
  * ICMP has no ports; the filter judges it as port 0, so it is the single range 0 to 0.
  */
-function openRanges(rules, openByDefault, src, dst, protocol) {
+function judge(rules, openByDefault, src, dst, protocol) {
   let undecided = [{ start: 0, end: protocol === 'ICMP' ? 0 : LAST_PORT }];
   const open = [];
+  const dropped = [];
   for (const rule of rules) {
     if (undecided.length === 0) break;
     const ruleProtocol = String(rule.protocol || 'ALL').toUpperCase();
@@ -40,14 +42,32 @@ function openRanges(rules, openByDefault, src, dst, protocol) {
         left.push(range);
         continue;
       }
-      if (accepts) open.push({ start: from, end: to });
+      (accepts ? open : dropped).push({ start: from, end: to });
       if (range.start < from) left.push({ start: range.start, end: from - 1 });
       if (to < range.end) left.push({ start: to + 1, end: range.end });
     }
     undecided = left;
   }
   if (openByDefault) open.push(...undecided);
-  return merge(open);
+  return { open: merge(open), dropped: merge(dropped) };
+}
+
+/** Client ports every system picks from: Linux 32768 to 60999, Windows and macOS from 49152. */
+const CLIENT_PORTS = { start: 49152, end: 60999 };
+
+/**
+ * The port ranges on which `src` can open a connection to `dst` and be answered.
+ *
+ * An answer is let out past the default block, but not past a DROP that names it
+ * (pkg/dataplane/aclfilter.go, Outbound). It goes to the caller's own port, so a rule that
+ * blocks every port from `dst` to `src` also ends what `src` opens, and one that blocks a
+ * single service does not.
+ */
+function openRanges(rules, openByDefault, src, dst, protocol) {
+  const answers = judge(rules, openByDefault, dst, src, protocol).dropped;
+  const port = protocol === 'ICMP' ? { start: 0, end: 0 } : CLIENT_PORTS;
+  if (answers.some((range) => range.start <= port.start && range.end >= port.end)) return [];
+  return judge(rules, openByDefault, src, dst, protocol).open;
 }
 
 function merge(ranges) {
