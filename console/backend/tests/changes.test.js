@@ -6,6 +6,7 @@ const request = require('supertest');
 const REGISTRATION_TOKEN = crypto.randomBytes(24).toString('hex');
 process.env.SOVEREIGN_REGISTRATION_TOKEN = REGISTRATION_TOKEN;
 process.env.SOVEREIGN_CHANGES_HOLD_MS = '1500';
+process.env.SOVEREIGN_NETMAP_WAIT_MS = '1000';
 
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
@@ -108,6 +109,25 @@ describe('Changes are announced to waiting nodes', () => {
     assert.ok(built.every((netmap) => netmap.version === built[0].version));
     await assert.rejects(NetmapService.buildNetmap({ not: 'an id' }).then((netmap) => assert.ok(netmap)));
     assert.ok(await NetmapService.buildNetmap(nodes[0].id), 'a failed build gives its place back');
+  });
+
+  it('refuses builds that would come too late, forgets callers that left, and recovers', async () => {
+    const id = nodes[0].id;
+    const leave = [];
+    const asked = Array.from({ length: 2000 }, (_, i) =>
+      NetmapService.buildNetmap(id, i % 2 ? (end) => leave.push(end) : null).then(
+        () => 'built',
+        (err) => err.status
+      )
+    );
+    const inLine = NetmapService.buildsWaiting();
+    assert.ok(inLine > 0 && inLine < 1996, `${inLine} in line`);
+    leave.forEach((end) => end());
+    assert.ok(NetmapService.buildsWaiting() < inLine, 'those who left are out of the line');
+    const results = await Promise.all(asked);
+    assert.deepStrictEqual([...new Set(results)].sort(), [503, 'built'].sort());
+    assert.strictEqual(NetmapService.buildsWaiting(), 0);
+    assert.ok(await NetmapService.buildNetmap(id));
   });
 
   it('ends the waits when the server stops, and takes no new one', async () => {

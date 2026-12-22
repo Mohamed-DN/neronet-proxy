@@ -186,6 +186,26 @@ describe('The person behind a device', () => {
     assert.ok(await moves(() => pool.query(rejoin, [fx.ids.member2A, org])));
   });
 
+  it('counts an account that was never put in an organisation in the default one only', async () => {
+    const made = await request(app)
+      .post('/api/users')
+      .set({ Authorization: `Bearer ${fx.tokens.superAdmin}` })
+      .send({ username: 'plain', password: hex() })
+      .expect(201);
+    const user = made.body.user.id;
+    await put('adminA', 'node-laptop', { user_id: user }).expect(400);
+    const inDefault = 'node-default';
+    await pool.query(
+      `INSERT INTO nodes (id, user_id, name, overlay_ipv4, overlay_ipv6, public_key)
+       VALUES ($1, $2, 'x', '100.64.71.20', 'fd00:71::20', $3)`,
+      [inDefault, user, hex()]
+    );
+    assert.strictEqual(await DevicePersonService.assign(inDefault, null, user), true);
+    // Put in another organisation, the account leaves the default one.
+    assert.ok(await moves(() => pool.query('UPDATE users SET organization_id = $2 WHERE id = $1', [user, org])));
+    assert.strictEqual(await DevicePersonService.assign(inDefault, null, user), false);
+  });
+
   it('says at once that a device has become an exit', async () => {
     const setExit = () =>
       request(app)

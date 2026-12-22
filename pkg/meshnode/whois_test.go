@@ -304,10 +304,12 @@ func TestWhoisIsConfirmedOnlyByTheVersionHeld(t *testing.T) {
 		t.Fatalf("a newer document could not be fetched: %+v", line)
 	}
 	// Restored from a backup: the number is lower and the laptop has no person any more.
+	m.ApplyRevocations([]string{strings.Repeat(whoisGateway, 32)}, 501)
 	restored := whoisDocument(40)
 	restored.Identities[0].PersonID, restored.Identities[0].PersonSource = "", ""
 	serve.Store(restored)
-	if line := beat(40); line.Stale || line.Devices[0].Kind != "none" || m.Version() != 40 {
+	// The gateway was revoked in the time the backup does not know: the restored document decides.
+	if line := beat(40); line.Stale || len(line.Devices) != 3 || line.Devices[0].Kind != "none" || m.Version() != 40 {
 		t.Fatalf("the version went back: %+v, held %d", line, m.Version())
 	}
 }

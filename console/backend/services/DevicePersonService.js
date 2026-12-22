@@ -10,10 +10,13 @@ const EnrollmentService = require('./EnrollmentService');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const { EXIT_ROLES } = require('./ExitService');
 
-// An account that may be used now and belongs to the organisation, $1. Only the membership says that: removing a
-// member takes it away and leaves users.organization_id as it was.
+// An account that may be used now and belongs to the organisation, $1. The membership says that, not
+// users.organization_id, which stays as it was when a member is removed. An account that was never put in an
+// organisation has neither and belongs to the default one, as everywhere else.
 const ACTIVE_MEMBER = `u.status = 'active'
-  AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)`;
+  AND (EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)
+       OR ($1 = 'org-default' AND u.organization_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)))`;
 
 /**
  * The devices of an organisation that stand for one person, as Map(node id -> { person_id, person_source }).

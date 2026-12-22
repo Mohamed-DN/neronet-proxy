@@ -17,7 +17,7 @@ const { initValkey, reportValkeyState, closeValkey } = require('./db/valkey');
 const { initTopologySync } = require('./services/TopologySync');
 const { startCollector } = require('./services/MetricsCollector');
 const { getDistributedLeaderService } = require('./services/DistributedLeaderService');
-const { initTopologyWebSocket } = require('./ws/topologyServer');
+const { initTopologyWebSocket, closeTopologyWebSocket } = require('./ws/topologyServer');
 
 // Import Route Handlers
 const metricsRoutes = require('./routes/metrics');
@@ -227,7 +227,11 @@ if (require.main === module) {
     if (server) {
       // Nodes hold requests open and ask again on the same connection, which close() would wait for.
       ChangeWatch.stop();
-      setTimeout(() => server.closeAllConnections(), 5000).unref();
+      setTimeout(() => {
+        server.closeAllConnections();
+        // Open consoles: a socket that became a WebSocket no longer counts as a connection of the server.
+        closeTopologyWebSocket();
+      }, 5000).unref();
       server.close(async () => {
         await closeDatabase();
         closeValkey();

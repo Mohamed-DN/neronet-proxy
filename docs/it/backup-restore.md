@@ -32,6 +32,9 @@ podman compose start backend
 podman compose restart frontend
 ```
 
+Un ripristino reale porta anche avanti di un milione i contatori di versione in `mesh_epochs`, così nessun nodo scambia
+le regole ripristinate per una versione che ha già.
+
 Se fallisce, lasciate gli scrittori fermi, controllate errore, repository, set e
 segreti dell'installazione; riprovate un set valido. Schema e dati devono coincidere
 prima del riavvio. Il dump PostgreSQL online è transazionalmente coerente; i file

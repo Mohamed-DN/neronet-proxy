@@ -394,8 +394,11 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 
 	m.mu.Lock()
 	revoked := make(map[string]uint64, len(m.revoked)+len(listed))
+	// A version below the one held means a control plane restored from a backup: the numbers learned before say nothing
+	// any more, and its list of revoked keys is the whole list.
+	wentBack := netmap.Version < m.version
 	for k, learnedAt := range m.revoked {
-		if netmap.Version >= learnedAt && !listed[k] {
+		if (wentBack || netmap.Version >= learnedAt) && !listed[k] {
 			continue
 		}
 		revoked[k] = learnedAt

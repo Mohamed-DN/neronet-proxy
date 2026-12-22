@@ -35,9 +35,9 @@ CREATE CONSTRAINT TRIGGER trg_node_person_netmap
 
 DROP TRIGGER IF EXISTS trg_user_person_netmap ON users;
 CREATE CONSTRAINT TRIGGER trg_user_person_netmap
-    AFTER UPDATE OF status ON users
+    AFTER UPDATE OF status, organization_id ON users
     DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status)
+    FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.organization_id IS DISTINCT FROM NEW.organization_id)
     EXECUTE FUNCTION bump_netmap_for_person();
 
 DROP TRIGGER IF EXISTS trg_app_session_new_netmap ON app_sessions;

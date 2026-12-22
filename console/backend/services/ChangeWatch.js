@@ -9,7 +9,8 @@
  * node then beats, and everything it applies still comes through the heartbeat and the netmap.
  *
  * However many nodes wait, one query every STEP_MS reads the version, and none runs while nobody waits. A change is
- * told to PER_STEP nodes at each step, longest wait first, because each of them then asks for a new netmap. A node
+ * told to at most PER_STEP nodes at each step, longest wait first, and to fewer while netmaps wait to be built,
+ * because each of them then asks for one. A node
  * has one wait at a time: a new one ends the one before.
  */
 
@@ -40,10 +41,11 @@ async function watch() {
         logger.warn(`[CHANGES] Could not read the netmap version: ${err.message}`);
       }
       const now = Date.now();
+      const room = PER_STEP - NetmapService.buildsWaiting();
       let told = 0;
       for (const wait of [...waiting.values()]) {
         if (version !== null && version !== wait.seen) {
-          if (told++ < PER_STEP) wait.finish(version);
+          if (told++ < room) wait.finish(version);
         } else if (now >= wait.deadline) wait.finish(wait.seen);
       }
       if (waiting.size > 0) await sleep(STEP_MS);
