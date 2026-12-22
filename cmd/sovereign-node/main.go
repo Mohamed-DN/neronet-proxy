@@ -57,7 +57,14 @@ func main() {
 		log.Fatalf("Cannot use the enrolment key: %v", err)
 	}
 
+	membership, err := meshnode.MembershipFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	meshnode.Run(meshnode.Params{
+		Membership: membership,
+
 		SocksAddr:  *socksAddr,
 		HTTPAddr:   *httpAddr,
 		ControlURL: *controlURL,

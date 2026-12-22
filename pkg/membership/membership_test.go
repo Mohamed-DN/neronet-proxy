@@ -1,0 +1,191 @@
+package membership
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/sigbundle"
+)
+
+func hexKey(c string) string { return strings.Repeat(c, 64) }
+
+const uuid = "0b5ab2a5-6d5a-4c39-8c1b-1f8f2a5c0d11"
+
+func sample() *List {
+	return &List{Organization: "org", Serial: 7, Devices: []Device{
+		{NodeID: "server", PublicKeyHex: hexKey("a"), Addresses: []string{"100.64.0.1/32", "fd7a::1/128"}, Routes: []string{"10.1.0.0/16"}},
+		{NodeID: "exit", PublicKeyHex: hexKey("b"), Addresses: []string{"100.64.0.2/32"}, Exit: true},
+		{NodeID: "gateway", PublicKeyHex: hexKey("c"), Addresses: []string{"100.64.0.3/32"}, Gateway: true},
+		{NodeID: "phone", PublicKeyHex: hexKey("d"), Addresses: []string{"100.64.0.4/32"}, Profile: true},
+		{NodeID: "tablet", PublicKeyHex: hexKey("e"), Addresses: []string{"100.64.0.5/32"}, Profile: true, VLESSSHA256: VLESSHash(uuid)},
+	}}
+}
+
+func peer(id, key string, allowed ...string) control.NetmapPeer {
+	return control.NetmapPeer{NodeID: id, PublicKeyHex: hexKey(key), AllowedIPs: allowed}
+}
+
+func profile(p control.NetmapPeer, change func(*control.NetmapPeer)) control.NetmapPeer {
+	p.Profile = true
+	if change != nil {
+		change(&p)
+	}
+	return p
+}
+
+// What an honest control plane sends passes unchanged, and each lie loses exactly itself.
+func TestFilter(t *testing.T) {
+	cases := map[string]struct {
+		in   control.NetmapPeer
+		want []string // the prefixes left; nil: the peer is gone
+	}{
+		"server and its subnet":     {peer("server", "a", "100.64.0.1/32", "fd7a::1/128", "10.1.0.0/16"), []string{"100.64.0.1/32", "fd7a::1/128", "10.1.0.0/16"}},
+		"a part of its subnet":      {peer("server", "a", "10.1.2.0/24"), []string{"10.1.2.0/24"}},
+		"more than its subnet":      {peer("server", "a", "100.64.0.1/32", "10.0.0.0/8"), []string{"100.64.0.1/32"}},
+		"another device's address":  {peer("server", "a", "100.64.0.1/32", "100.64.0.2/32"), []string{"100.64.0.1/32"}},
+		"the internet, not an exit": {peer("server", "a", "100.64.0.1/32", "0.0.0.0/0", "::/0"), []string{"100.64.0.1/32"}},
+		"half the internet":         {peer("exit", "b", "0.0.0.0/1"), nil},
+		"exit":                      {peer("exit", "b", "100.64.0.2/32", "0.0.0.0/0", "::/0"), []string{"100.64.0.2/32", "0.0.0.0/0", "::/0"}},
+		"gateway with its phone":    {peer("gateway", "c", "100.64.0.3/32", "100.64.0.4/32"), []string{"100.64.0.3/32", "100.64.0.4/32"}},
+		"gateway with a server":     {peer("gateway", "c", "100.64.0.1/32"), nil},
+		"unknown device":            {peer("intruder", "f", "100.64.0.9/32"), nil},
+		"known id, new key":         {peer("server", "f", "100.64.0.1/32"), nil},
+		"known key, other id":       {peer("intruder", "a", "100.64.0.1/32"), nil},
+		"upper case key":            {control.NetmapPeer{NodeID: "server", PublicKeyHex: strings.ToUpper(hexKey("a")), AllowedIPs: []string{"100.64.0.1/32"}}, []string{"100.64.0.1/32"}},
+		"not a prefix":              {peer("server", "a", "100.64.0.1/32", "nonsense"), []string{"100.64.0.1/32"}},
+		"phone":                     {profile(peer("phone", "d", "100.64.0.4/32"), nil), []string{"100.64.0.4/32"}},
+		"phone passed off as mesh":  {peer("phone", "d", "100.64.0.4/32"), nil},
+		"tablet":                    {profile(peer("tablet", "e", "100.64.0.5/32"), func(p *control.NetmapPeer) { p.VlessUUID = strings.ToUpper(uuid) }), []string{"100.64.0.5/32"}},
+		"tablet with a stolen id":   {profile(peer("tablet", "e", "100.64.0.5/32"), func(p *control.NetmapPeer) { p.VlessUUID = "11111111-6d5a-4c39-8c1b-1f8f2a5c0d11" }), nil},
+		"phone made a VLESS device": {profile(peer("phone", "d", "100.64.0.4/32"), func(p *control.NetmapPeer) { p.VlessUUID = uuid }), nil},
+	}
+	for name, c := range cases {
+		doc := &control.NetmapResponse{Peers: []control.NetmapPeer{c.in}}
+		before, _ := json.Marshal(doc)
+		got, refused := sample().Filter(doc)
+		if after, _ := json.Marshal(doc); string(after) != string(before) {
+			t.Errorf("%s: the document that arrived was changed", name)
+		}
+		var left []string
+		if len(got.Peers) == 1 {
+			left = got.Peers[0].AllowedIPs
+		}
+		if !reflect.DeepEqual(left, c.want) {
+			t.Errorf("%s: left %v, want %v", name, left, c.want)
+		}
+		if honest := reflect.DeepEqual(c.in.AllowedIPs, c.want); honest != (len(refused) == 0) {
+			t.Errorf("%s: refusals %v", name, refused)
+		}
+	}
+}
+
+func TestFilterExits(t *testing.T) {
+	leaves := func(via, id string) control.NetmapPeer {
+		return profile(peer("phone", "d", "100.64.0.4/32"), func(p *control.NetmapPeer) { p.Exit = &control.NetmapExit{Via: via, NodeID: id} })
+	}
+	doc := &control.NetmapResponse{
+		Peers: []control.NetmapPeer{leaves("mesh", "exit"), leaves("mesh", "server"), leaves("mesh", "intruder"), leaves("self", "gateway")},
+		ExitClients: []control.ExitClient{
+			{NodeID: "phone", AllowedIPs: []string{"100.64.0.4/32", "100.64.0.1/32"}},
+			{NodeID: "intruder", AllowedIPs: []string{"100.64.0.9/32"}},
+		},
+	}
+	got, _ := sample().Filter(doc)
+	var exits []bool
+	for _, p := range got.Peers {
+		exits = append(exits, p.Exit != nil)
+	}
+	if !reflect.DeepEqual(exits, []bool{true, false, false, true}) {
+		t.Errorf("exits kept: %v", exits)
+	}
+	if want := []control.ExitClient{{NodeID: "phone", AllowedIPs: []string{"100.64.0.4/32"}}}; !reflect.DeepEqual(got.ExitClients, want) {
+		t.Errorf("exit clients %+v", got.ExitClients)
+	}
+	if none, _ := (*List)(nil).Filter(doc); len(none.Peers)+len(none.ExitClients) != 0 {
+		t.Error("without a list something was vouched for")
+	}
+}
+
+func TestOnlyTheOwnersListForThisPurposeOpens(t *testing.T) {
+	owner, _ := sigbundle.GenerateKey()
+	other, _ := sigbundle.GenerateKey()
+	trusted := []sigbundle.Signer{owner.Signer("owner")}
+	good, err := Sign(owner, sample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Open(good, trusted)
+	if err != nil || !reflect.DeepEqual(got, sample()) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	bundle := func(key *sigbundle.PrivateKey, context, payload string) []byte {
+		b, err := key.Sign(context, []byte(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := json.Marshal(b)
+		return data
+	}
+	forged, _ := Sign(other, sample())
+	for name, data := range map[string][]byte{
+		"another key":     forged,
+		"another purpose": bundle(owner, "neronet/release-manifest/v1", `{"organization":"org","serial":7,"devices":[]}`),
+		"unknown field":   bundle(owner, Context, `{"organization":"org","serial":7,"devices":[],"only_if":"x"}`),
+		"no serial":       bundle(owner, Context, `{"organization":"org","devices":[]}`),
+		"altered":         []byte(strings.Replace(string(good), "payload\":\"e", "payload\":\"f", 1)),
+		"nothing":         nil,
+	} {
+		if _, err := Open(data, trusted); err == nil {
+			t.Errorf("%s: opened", name)
+		}
+	}
+}
+
+func TestAListThatReadsTwoWaysIsRefused(t *testing.T) {
+	for name, change := range map[string]func(*List){
+		"id twice":         func(l *List) { l.Devices[1].NodeID = "server" },
+		"key twice":        func(l *List) { l.Devices[1].PublicKeyHex = hexKey("a") },
+		"address twice":    func(l *List) { l.Devices[1].Addresses = []string{"100.64.0.1/32"} },
+		"address range":    func(l *List) { l.Devices[1].Addresses = []string{"100.64.0.0/24"} },
+		"bits outside":     func(l *List) { l.Devices[0].Routes = []string{"10.1.2.3/16"} },
+		"internet a route": func(l *List) { l.Devices[0].Routes = []string{"0.0.0.0/0"} },
+		"upper case key":   func(l *List) { l.Devices[0].PublicKeyHex = hexKey("A") },
+		"no organization":  func(l *List) { l.Organization = "" },
+	} {
+		l := sample()
+		change(l)
+		if l.Check() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := sample().Check(); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestLoadTrusted(t *testing.T) {
+	key, _ := sigbundle.GenerateKey()
+	one, _ := json.Marshal(key.Signer("owner"))
+	for content, want := range map[string]int{string(one): 1, "[" + string(one) + "," + string(one) + "]": 2, "[]": 0, "{}": 0, "": 0} {
+		path := filepath.Join(t.TempDir(), "keys.json")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadTrusted(path)
+		if len(got) != want || (err == nil) != (want > 0) {
+			t.Errorf("%.20q: %d keys, %v", content, len(got), err)
+		}
+	}
+}
+
+func TestVLESSHashIsTheConsoles(t *testing.T) {
+	// The same value as in console/backend/tests/signed_device_list.test.js.
+	if got := VLESSHash(uuid); got != "1e9ae5ebbd8722fdfb7fab756620d9c2a85004161651124711997bfad510f771" {
+		t.Fatal(got)
+	}
+}

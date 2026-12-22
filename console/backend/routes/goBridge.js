@@ -632,7 +632,8 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       `SELECT n.id, n.is_quarantined, n.quarantine_reason, n.last_heartbeat, n.admission_hold, n.key_expires_at,
               n.key_auto_renew, n.key_lifetime_days, n.created_at, n.key_rotated_at, n.key_rotation_requested_at,
               n.node_capabilities, n.profile_gateway_endpoint, o.device_key_rotation_days,
-              o.device_key_rotation_since
+              o.device_key_rotation_since, n.device_kind,
+              EXISTS (SELECT 1 FROM organization_device_lists l WHERE l.organization_id = o.id) AS has_signed_list
          FROM nodes n LEFT JOIN organizations o ON o.id = n.organization_id WHERE n.id = $1`,
       [nodeId],
       'SELECT is_quarantined, quarantine_reason, last_heartbeat FROM nodes WHERE id = ?',

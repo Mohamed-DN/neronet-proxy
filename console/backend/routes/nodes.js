@@ -892,7 +892,9 @@ router.post('/:id/rotate-key', async (req, res, next) => {
   try {
     const node = await nodeToAdminister(req, res);
     if (!node) return;
-    const asked = await KeyRotation.request(node, req.user, req.ip);
+    const asked = await KeyRotation.request(node, req.user, req.ip, {
+      signAgain: req.body?.sign_again === true
+    });
     return res.status(202).json({ node: await formatNode(asked, undefined, req.user) });
   } catch (err) {
     if (err instanceof KeyRotation.RotationError) {

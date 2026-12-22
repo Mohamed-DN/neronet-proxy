@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/term"
@@ -27,6 +28,11 @@ const usage = `neronet-sign: the owner's signatures
         Print the public half of a key.
   neronet-sign release -key FILE -version vX.Y.Z -commit SHA -out neronet-release.json FILE...
         Sign the list of files of a release.
+  neronet-sign members -key FILE -devices devices.json -out members.json
+                       [-previous FILE] [-except ID,ID] [-yes]
+        Sign the list of devices that belong to a network, after showing what
+        changes. devices.json is the console's answer; -previous is your own copy
+        of the last list, in place of the one the console returns.
   neronet-sign verify  -trust FILE -manifest neronet-release.json FILE...
         Check files against a signed release, trusting the public keys in FILE
         (default: the release keys built into this program).
@@ -58,6 +64,10 @@ func run(args []string, out io.Writer) error {
 	version := fs.String("version", "", "")
 	commit := fs.String("commit", "", "")
 	trust := fs.String("trust", "", "")
+	devices := fs.String("devices", "", "")
+	previous := fs.String("previous", "", "")
+	except := fs.String("except", "", "")
+	yes := fs.Bool("yes", false, "")
 	manifest := fs.String("manifest", release.ManifestName, "")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
@@ -106,6 +116,19 @@ func run(args []string, out io.Writer) error {
 		}
 		fmt.Fprintf(out, "signed %s with %d file(s): %s\n", *version, fs.NArg(), *outPath)
 		return nil
+	case "members":
+		if *outPath == "" || *devices == "" {
+			return errors.New("members needs -devices and -out")
+		}
+		key, signer, err := loadKey(*keyPath, *passFile)
+		if err != nil {
+			return err
+		}
+		o := membersOptions{devices: *devices, previous: *previous, out: *outPath, yes: *yes, answer: os.Stdin, now: time.Now()}
+		if *except != "" {
+			o.except = strings.Split(*except, ",")
+		}
+		return signMembers(out, key, signer, o)
 	case "verify":
 		return verify(out, *trust, *manifest, fs.Args())
 	}

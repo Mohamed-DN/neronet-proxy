@@ -108,6 +108,9 @@ type Params struct {
 	// closes this one when it stops.
 	ExternalTUN tun.Device
 
+	// Membership says whose signed device list the node obeys (membership.go).
+	Membership MembershipParams
+
 	// rotator, set by Run, lets the node replace its own key when asked and start again with it.
 	rotator *identityRotator
 	// beatEvery replaces heartbeatInterval in tests.
@@ -429,7 +432,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		// A refusal is an answer, not an outage: waiting half a minute for it to change helps nobody.
 		attempts, stopOnRefusal = 3, true
 	}
-	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, withRotation(withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), attempts, stopOnRefusal)
+	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, withMembership(withRotation(withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership), attempts, stopOnRefusal)
 	if p.rotator.recover(err) {
 		return fail(errIdentityReplaced)
 	}
@@ -532,7 +535,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						// credential check: it expired while the node was cut off, or the
 						// control plane lost the registration it belonged to.
 						if errors.Is(hbErr, control.ErrNodeUnknown) || errors.Is(hbErr, control.ErrUnauthorized) {
-							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, withRotation(withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), netmaps.endpoints())
+							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, withMembership(withRotation(withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership), netmaps.endpoints())
 							if p.rotator.recover(reErr) {
 								return
 							}
@@ -1046,6 +1049,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		MeshDNS:      p.MeshDNS,
 		OnNames:      p.OnNames,
 		ExternalTUN:  p.ExternalTUN,
+		Membership:   p.Membership,
 
 		VLESSSocksListen: p.VLESSSocksListen,
 		VLESSSocksAddr:   p.VLESSSocksAddr,

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
+const SignedDeviceList = require('../services/SignedDeviceList');
 const OrgService = require('../services/OrgService');
 const TransportPolicyService = require('../services/TransportPolicyService');
 const AccessMethodService = require('../services/AccessMethodService');
@@ -346,6 +347,42 @@ router.delete('/:id/members/:userId', requireOrgRole('owner', 'admin'), async (r
     next(err);
   }
 });
+
+// 9b. The owner's signed list of devices (ADR 0047)
+const deviceList = (work) => async (req, res, next) => {
+  try {
+    if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
+      return res.status(404).json({ error: 'Organization not found' });
+    }
+    return await work(req, res);
+  } catch (err) {
+    if (err instanceof SignedDeviceList.DeviceListError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    return next(err);
+  }
+};
+router.get(
+  '/:id/device-list',
+  requireOrgRole('owner', 'admin', 'network_admin'),
+  deviceList(async (req, res) => res.json(await SignedDeviceList.exportFor(req.params.id)))
+);
+router.put(
+  '/:id/device-list',
+  requireOrgRole('owner', 'admin', 'network_admin'),
+  deviceList(async (req, res) =>
+    res.json(await SignedDeviceList.put(req.params.id, req.body?.bundle, req.user, req.ip))
+  )
+);
+router.delete(
+  '/:id/device-list',
+  requireOrgRole('owner', 'admin'),
+  deviceList(async (req, res) =>
+    (await SignedDeviceList.remove(req.params.id, req.user, req.ip))
+      ? res.status(204).end()
+      : res.status(404).json({ error: 'There is no signed list', code: 'no_list' })
+  )
+);
 
 // 10. List Organization Modules
 router.get('/:id/modules', async (req, res, next) => {

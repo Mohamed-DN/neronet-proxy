@@ -13,6 +13,7 @@ const { logAuditEvent } = require('../utils/audit');
 const { normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
 const AclEngine = require('./AclEngine');
 const ControlPlaneKeyService = require('./ControlPlaneKeyService');
+const SignedDeviceList = require('./SignedDeviceList');
 const EnrollmentService = require('./EnrollmentService');
 const NodeCredentialService = require('./NodeCredentialService');
 const RevocationEngine = require('./RevocationEngine');
@@ -60,6 +61,8 @@ function obstacle(node) {
 function due(node, now = Date.now()) {
   if (obstacle(node)) return false;
   if (node.key_rotation_requested_at) return true;
+  // A new key is on no signed list (ADR 0047): the node would drop out until the owner signs again.
+  if (node.has_signed_list) return false;
   const days = node.device_key_rotation_days;
   if (!days) return false;
   const since = new Date(node.key_rotated_at || node.created_at).getTime();
@@ -157,9 +160,16 @@ async function rotate(node, body, ip) {
 }
 
 /** An administrator asks for a new key; the node hears it at its next heartbeat. */
-async function request(node, actor, ip) {
+async function request(node, actor, ip, { signAgain = false } = {}) {
   const why = obstacle(node);
   if (why) throw why;
+  if (!signAgain && (await SignedDeviceList.stored(node.organization_id || 'org-default'))) {
+    throw new RotationError(
+      409,
+      'signed_list_in_use',
+      'The devices are on a list signed by the owner: with a new key this one is refused until the owner signs a new list. Send sign_again: true to go on'
+    );
+  }
   const { rows } = await getPgPool().query(
     'UPDATE nodes SET key_rotation_requested_at = NOW() WHERE id = $1 RETURNING *',
     [node.id]

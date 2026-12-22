@@ -714,6 +714,9 @@
         "$ref": "#/$defs/RelayCandidate"
       },
       "type": "array"
+    },
+    "membership_list": {
+      "type": "string"
     }
   },
   "additionalProperties": false,

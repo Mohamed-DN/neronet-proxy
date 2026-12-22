@@ -69,6 +69,24 @@ docker compose exec backend node scripts/device-admission.js approve <id del nod
 
 `SOVEREIGN_DEVICE_KEY_EXPIRY=off` sul backend sospende le scadenze per tutto il server.
 
+### Un elenco dei dispositivi che il server non può cambiare
+
+Un nodo può controllare gli altri dispositivi su un elenco firmato da te: così nemmeno chi prendesse il controllo del
+server potrebbe aggiungerne uno ([ADR 0047](../adr/0047-signed-device-list.md)). È facoltativo, nodo per nodo, e per
+ora vale solo per `sovereign-node`.
+
+1. Sul tuo computer crea la chiave una volta sola, e tieni `owner.key` e la sua frase segreta lontani dal server:
+   `neronet-sign keygen -name owner -out owner.key > owner.json`
+2. Salva la risposta di `GET /api/organizations/{id}/device-list` in `devices.json`, poi
+   `neronet-sign members -key owner.key -devices devices.json -out members.json`. Mostra ogni cambiamento e chiede.
+3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di members.json>"}`
+4. Copia `owner.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner.json`, prima insieme a
+   `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il registro non segnala rifiuti, togli la seconda impostazione.
+
+Ripeti i passi 2 e 3 dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una
+chiave. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto, togli l'impostazione sul nodo e
+riavvialo.
+
 ### Quarantena e revoca
 
 | Azione | Richiesta | Effetto |

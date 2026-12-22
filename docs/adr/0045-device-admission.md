@@ -62,5 +62,5 @@ An expiry that locks the owner out is worse than none, so:
 - A held device takes an overlay address. Keys are single-use unless an administrator says otherwise, which bounds it.
 - After a rollback to an earlier version, held devices stay out: that version cannot lift the hold, and the script is
   gone. `UPDATE nodes SET admission_hold = NULL WHERE id = '...'` admits one by hand.
-- A control plane that has been taken over can still admit a device. That takes signatures the control plane
-  cannot make, which is separate work.
+- A control plane that has been taken over can still admit a device, except to nodes that check the owner's signed
+  list (ADR 0047).

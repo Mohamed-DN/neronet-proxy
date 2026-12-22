@@ -69,6 +69,22 @@ docker compose exec backend node scripts/device-admission.js approve <node id>
 
 `SOVEREIGN_DEVICE_KEY_EXPIRY=off` on the backend stops expiry for the whole server.
 
+### A device list the server cannot change
+
+A node can check its peers against a list you sign yourself, so that not even someone who took over the server can add
+a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per node, and only for `sovereign-node`.
+
+1. On your own computer make the key once, and keep `owner.key` and its passphrase away from the server:
+   `neronet-sign keygen -name owner -out owner.key > owner.json`
+2. Save the console's answer to `GET /api/organizations/{id}/device-list` as `devices.json`, then
+   `neronet-sign members -key owner.key -devices devices.json -out members.json`. It shows every change and asks.
+3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of members.json>"}`
+4. Copy `owner.json` to each node and set `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner.json`, first with
+   `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no refusal, remove the second setting.
+
+Repeat steps 2 and 3 after adding a device, removing one, changing a route or an exit, or replacing a key. Until then a
+new device is refused. If something goes wrong, remove the setting on the node and restart it.
+
 ### Quarantine and revocation
 
 | Action | Request | Effect |

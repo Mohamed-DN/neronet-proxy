@@ -44,6 +44,9 @@ type dataplaneOptions struct {
 	Keypair      *crypto.Keypair
 	IdentityPath string
 
+	// Membership says whose signed device list the node obeys (membership.go).
+	Membership MembershipParams
+
 	// Control is the control plane client, and NodeID the identifier it assigned.
 	// Nil and empty when registration failed: the node then runs on whatever it has
 	// stored, or at default deny.
@@ -231,6 +234,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		cfg.ListenPort, opts.StunServer,
 		opts.Keypair.PublicKey, nil,
 	)
+	if manager.membership, err = newMembershipGuard(opts.Membership, opts.IdentityPath); err != nil {
+		dev.Close()
+		return nil, err
+	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
 	if opts.ExitEnabled {

@@ -1,0 +1,157 @@
+/**
+ * The owner's signed list of devices (ADR 0047): kept and passed on, never made or judged here. What the control
+ * plane checks of an upload only saves the owner from a mistake; the nodes are the ones that verify.
+ */
+
+const crypto = require('crypto');
+const { getPgPool } = require('../db/index');
+const { logAuditEvent } = require('../utils/audit');
+const { normalisePublicKeyHex } = require('../utils/crypto');
+const AclEngine = require('./AclEngine');
+const { EXIT_ROLES } = require('./ExitService');
+
+// What a node announces when it checks its peers against the list (pkg/control/types.go).
+const CAPABILITY = 'signed-membership-v1';
+const CONTEXT = 'neronet/membership/v1';
+
+class DeviceListError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** The id of a VLESS device is a secret, so the list names its hash (membership.VLESSHash). */
+const vlessHash = (uuid) =>
+  crypto
+    .createHash('sha256')
+    .update(`neronet-vless\0${String(uuid).trim().toLowerCase()}`)
+    .digest('hex');
+
+/** The organisation's devices as the owner's tool reads them (membership.Device), without empty fields. */
+async function devicesOf(orgId) {
+  // NetmapService requires this module.
+  const { goIPNetToCidr } = require('./NetmapService');
+  const RouteEngine = require('./RouteEngine');
+  const { rows } = await getPgPool().query(
+    `SELECT id, name, public_key, overlay_ipv4, overlay_ipv6, role, device_kind, profile_gateway_endpoint, access_method,
+            vless_uuid, is_quarantined
+       FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 ORDER BY id`,
+    [orgId]
+  );
+  const routes = new Map();
+  for (const route of await RouteEngine.listRoutes()) {
+    const network = RouteEngine.cidrToGoIPNet(route.network_cidr);
+    const peers = typeof route.routing_peers === 'string' ? JSON.parse(route.routing_peers) : route.routing_peers || [];
+    for (const { node_id: id } of network ? peers : []) {
+      const list = routes.get(id) || routes.set(id, []).get(id);
+      const cidr = goIPNetToCidr(network);
+      if (!list.includes(cidr)) list.push(cidr);
+    }
+  }
+  return rows.flatMap((n) => {
+    const key = normalisePublicKeyHex(n.public_key);
+    if (!key) return [];
+    const profile = n.device_kind === 'profile';
+    return [
+      {
+        node_id: n.id,
+        ...(n.name ? { name: n.name } : {}),
+        public_key_hex: key.toLowerCase(),
+        addresses: [
+          ...(n.overlay_ipv4 ? [`${n.overlay_ipv4}/32`] : []),
+          ...(n.overlay_ipv6 ? [`${n.overlay_ipv6}/128`] : [])
+        ],
+        ...(routes.has(n.id) ? { routes: routes.get(n.id).sort() } : {}),
+        ...(!profile && EXIT_ROLES.includes(n.role) ? { exit: true } : {}),
+        ...(profile ? { profile: true } : {}),
+        ...(!profile && n.profile_gateway_endpoint ? { gateway: true } : {}),
+        ...(n.access_method === 'vless-reality' && n.vless_uuid ? { vless_sha256: vlessHash(n.vless_uuid) } : {}),
+        ...(n.is_quarantined ? { held: true } : {})
+      }
+    ];
+  });
+}
+
+const stored = async (orgId, client = getPgPool()) =>
+  (await client.query('SELECT * FROM organization_device_lists WHERE organization_id = $1', [orgId])).rows[0] || null;
+
+/** Everything the owner needs to sign the next list. */
+async function exportFor(orgId) {
+  const list = await stored(orgId);
+  return {
+    organization_id: orgId,
+    serial: list ? Number(list.serial) : null,
+    uploaded_at: list ? list.uploaded_at.toISOString() : null,
+    bundle: list ? list.bundle : '',
+    devices: await devicesOf(orgId)
+  };
+}
+
+function read(bundle) {
+  try {
+    const { context, payload, signatures } = JSON.parse(bundle);
+    const list = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
+    if (context !== CONTEXT || !Array.isArray(signatures) || signatures.length === 0 || !Array.isArray(list.devices)) {
+      throw new Error('not a list');
+    }
+    return list;
+  } catch {
+    throw new DeviceListError(400, 'invalid_list', 'bundle must be the file that neronet-sign members wrote');
+  }
+}
+
+async function put(orgId, bundle, actor, ip) {
+  if (typeof bundle !== 'string') throw new DeviceListError(400, 'invalid_list', 'bundle must be text');
+  const list = read(bundle);
+  if (list.organization !== orgId) {
+    throw new DeviceListError(409, 'other_organization', 'This list was signed for another organization');
+  }
+  if (!Number.isSafeInteger(list.serial) || list.serial < 1) {
+    throw new DeviceListError(400, 'invalid_list', 'The list has no usable serial');
+  }
+  const saved = await getPgPool().query(
+    `INSERT INTO organization_device_lists AS l (organization_id, serial, bundle, uploaded_by) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (organization_id) DO UPDATE SET serial = EXCLUDED.serial, bundle = EXCLUDED.bundle,
+       uploaded_by = EXCLUDED.uploaded_by, uploaded_at = NOW() WHERE l.serial < EXCLUDED.serial
+     RETURNING uploaded_at`,
+    [orgId, list.serial, bundle, actor.id]
+  );
+  if (!saved.rows[0]) {
+    throw new DeviceListError(409, 'older_list', 'A list at least as new is already here; nodes would refuse this one');
+  }
+  await AclEngine.bumpEpoch('acl');
+  audit('DEVICE_LIST_UPLOADED', orgId, actor, ip, `Signed device list ${list.serial}: ${list.devices.length} devices`);
+  return { serial: list.serial, uploaded_at: saved.rows[0].uploaded_at.toISOString(), devices: list.devices.length };
+}
+
+/** Nodes keep the list they have. This only stops the control plane from sending it to new ones. */
+async function remove(orgId, actor, ip) {
+  const gone = await getPgPool().query('DELETE FROM organization_device_lists WHERE organization_id = $1', [orgId]);
+  if (gone.rowCount === 0) return false;
+  audit('DEVICE_LIST_REMOVED', orgId, actor, ip, 'The signed device list was removed from the control plane');
+  return true;
+}
+
+function audit(eventType, orgId, actor, ip, message) {
+  logAuditEvent({
+    eventType,
+    organizationId: orgId,
+    severity: 'warn',
+    actorUserId: actor.id,
+    actorUsername: actor.username,
+    targetId: orgId,
+    targetType: 'organization',
+    message,
+    ipAddress: ip
+  });
+}
+
+/** The list for a node that asks for it, or null. */
+async function forNode(orgId, capabilities) {
+  if (!Array.isArray(capabilities) || !capabilities.includes(CAPABILITY)) return null;
+  return (await stored(orgId))?.bundle ?? null;
+}
+
+module.exports = { CAPABILITY, DeviceListError, stored, exportFor, put, remove, forNode };

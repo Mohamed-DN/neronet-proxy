@@ -691,4 +691,11 @@ type NetmapResponse struct {
 	TransportPolicyVersion string           `json:"transport_policy_version,omitempty"`
 	AllowedTransports      []string         `json:"allowed_transports,omitempty"`
 	RelayCandidates        []RelayCandidate `json:"relay_candidates,omitempty"`
+
+	// MembershipList is the owner's signed list of devices (ADR 0047), byte for byte as it was uploaded, for a node
+	// that announces MembershipCapability. The control plane stores it and cannot make one.
+	MembershipList string `json:"membership_list,omitempty"`
 }
+
+// MembershipCapability is announced by a node that checks its peers against the owner's signed list.
+const MembershipCapability = "signed-membership-v1"

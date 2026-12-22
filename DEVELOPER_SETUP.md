@@ -212,6 +212,8 @@ stack uses; only the variables below matter to the running stack.
 |---|---|---|---|
 | `SOVEREIGN_CONTROL_PLANE_URL` | `-control-url` | `http://127.0.0.1:8443` | Where to enrol. In the stack: `https://frontend:8443` |
 | `SOVEREIGN_ALLOW_INSECURE_CONTROL` | none | `false` | A node refuses plain `http` to a control plane on another machine. `true` allows it, for a laboratory only: the node's credential then crosses the network in clear |
+| `SOVEREIGN_MEMBERSHIP_KEYS` | none | unset | File with the owner's public key. The node then accepts only peers on the owner's signed list ([ADR 0047](docs/adr/0047-signed-device-list.md)) |
+| `SOVEREIGN_MEMBERSHIP_MODE` | none | `enforce` | `warn` logs what the signed list would refuse and refuses nothing |
 | `SOVEREIGN_CONTROL_PLANE_CA` | `-control-ca` | none | PEM file of the CA that signs the control plane's certificate. When set, only that CA is trusted, and the URL must be https. In the stack: the development CA, as a compose secret |
 | `SOVEREIGN_REGISTRATION_TOKEN` | none | none | Fleet enrolment token. Authorises enrolling a new key; the node still proves it holds the key, and uses its own credential afterwards |
 | `SOVEREIGN_ENROLMENT_KEY` | none | none | Pre-auth key from the console (`nnk1:<key>:<fingerprint>`), instead of the fleet token. The fingerprint pins the control plane key. Not needed once the node is enrolled |
