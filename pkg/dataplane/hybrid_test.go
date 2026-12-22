@@ -3,6 +3,7 @@ package dataplane
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -30,6 +31,7 @@ type tap struct {
 	conn *net.UDPConn
 	mu   sync.Mutex
 	seen map[string]int // "<type>/<size>" of handshake messages
+	sent map[int]uint64 // bytes by the port they came from
 }
 
 func newTap(t *testing.T, a, b uint16) *tap {
@@ -39,7 +41,7 @@ func newTap(t *testing.T, a, b uint16) *tap {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	w := &tap{conn: c, seen: map[string]int{}}
+	w := &tap{conn: c, seen: map[string]int{}, sent: map[int]uint64{}}
 	go func() {
 		buf := make([]byte, 65535)
 		for {
@@ -47,6 +49,9 @@ func newTap(t *testing.T, a, b uint16) *tap {
 			if err != nil {
 				return
 			}
+			w.mu.Lock()
+			w.sent[from.Port] += uint64(n)
+			w.mu.Unlock()
 			if n > 0 && (buf[0] == 1 || buf[0] == 2) {
 				w.mu.Lock()
 				w.seen[fmt.Sprintf("%d/%d", buf[0], n)]++
@@ -121,6 +126,29 @@ func TestBothEndsHybridExchangeMLKEMOnTheWire(t *testing.T) {
 			t.Fatal("the device does not report the session as hybrid")
 		}
 	}
+}
+
+// Usage figures come from these counters, so they are held against what crossed the wire.
+func TestSentBytesAreTheBytesOnTheWire(t *testing.T) {
+	t.Parallel()
+	a, _, w := tappedPair(t, true, true)
+	if err := echoOnce(t, a.dev, "100.64.0.2:9999", 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	var counted, seen uint64
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		peers, err := a.dev.Peers()
+		if err != nil || len(peers) != 1 {
+			t.Fatalf("peers = %+v, %v", peers, err)
+		}
+		w.mu.Lock()
+		counted, seen = peers[0].TxBytes, w.sent[int(a.port)]
+		w.mu.Unlock()
+		if counted == seen {
+			return
+		}
+	}
+	t.Fatalf("%d bytes counted, %d on the wire", counted, seen)
 }
 
 func TestBothEndsClassicalStillConnectAndSaySo(t *testing.T) {
@@ -210,7 +238,7 @@ func TestASessionSurvivesTheSwitchToHybrid(t *testing.T) {
 // The pre-shared key stays a layer of its own under the hybrid handshake.
 func TestAHybridHandshakeStillNeedsThePresharedKey(t *testing.T) {
 	t.Parallel()
-	a, b, _ := tappedPair(t, true, true)
+	a, b, w := tappedPair(t, true, true)
 	key := func(n *testNode) string { return hex.EncodeToString(n.keys.PublicKey[:]) }
 	if err := a.dev.UpdatePeerPSK(key(b), strings.Repeat("ab", 32)); err != nil {
 		t.Fatal(err)
@@ -218,12 +246,118 @@ func TestAHybridHandshakeStillNeedsThePresharedKey(t *testing.T) {
 	if err := echoOnce(t, a.dev, "100.64.0.2:9999", 4*time.Second); err == nil {
 		t.Fatal("the tunnel came up although only one end has the pre-shared key")
 	}
+	// The answering end derives keys as soon as it answers. Until the other end has used them there
+	// is no session, and none may be reported.
+	if w.count(2, hybridResponse) == 0 {
+		t.Fatal("nobody answered: the next check proves nothing")
+	}
+	for _, n := range []*testNode{a, b} {
+		if hybrid, up := hybridSession(t, n); hybrid || up {
+			t.Fatalf("hybrid = %v, up = %v with keys that do not match", hybrid, up)
+		}
+	}
 	if err := b.dev.UpdatePeerPSK(key(a), strings.Repeat("ab", 32)); err != nil {
 		t.Fatal(err)
 	}
 	if err := echoOnce(t, a.dev, "100.64.0.2:9999", 15*time.Second); err != nil {
 		t.Fatalf("both ends have the key and nothing passes: %v", err)
 	}
+}
+
+// A netmap can withdraw the flag, for example when a node goes back to an older version. The peers
+// are the same ones, so the change has to reach them where they are.
+func TestALivePeerGoesBackToClassical(t *testing.T) {
+	t.Parallel()
+	a, b, w := tappedPair(t, true, true)
+	if err := echoOnce(t, a.dev, "100.64.0.2:9999", 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.dev.SetPeers([]Peer{w.entry(b, false)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.dev.SetPeers([]Peer{w.entry(a, false)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []*testNode{a, b} {
+		peers, err := n.dev.Peers()
+		if err != nil || len(peers) != 1 || peers[0].Hybrid {
+			t.Fatalf("peers = %+v, %v; the flag was withdrawn", peers, err)
+		}
+		if !peers[0].HybridSession {
+			t.Fatal("the session of before is still the hybrid one")
+		}
+	}
+	// Down and up drops the sessions and keeps the peers.
+	for _, n := range []*testNode{a, b} {
+		if err := n.dev.wg.Down(); err != nil {
+			t.Fatal(err)
+		}
+		if peers, _ := n.dev.Peers(); !peers[0].HybridSession {
+			t.Fatal("the last completed handshake was hybrid, whatever happened since")
+		}
+		if err := n.dev.wg.Up(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := echoOnce(t, a.dev, "100.64.0.2:9999", 15*time.Second); err != nil {
+		t.Fatalf("after going back to classical: %v", err)
+	}
+	if w.count(2, classicalResponse) == 0 {
+		t.Fatalf("no classical handshake crossed the wire: %v", w.seen)
+	}
+	if hybrid, _ := hybridSession(t, a); hybrid {
+		t.Fatal("a classical session is reported as hybrid")
+	}
+}
+
+// The device applies a request line by line and stops at the first bad one, so a refused peer set can
+// leave a peer behind. A key installed afterwards must not turn it into a classical peer.
+func TestARefusedPeerSetLeavesNoClassicalPeerBehind(t *testing.T) {
+	n := newTestNode(t, "100.64.0.1/10", nil)
+	keep := Peer{PublicKey: strings.Repeat("11", 32), Hybrid: true, AllowedIPs: []netip.Prefix{netip.MustParsePrefix("100.64.0.9/32")}}
+	added := Peer{PublicKey: strings.Repeat("22", 32), Hybrid: true, AllowedIPs: []netip.Prefix{netip.MustParsePrefix("100.64.0.8/32")}}
+	if err := n.dev.SetPeers([]Peer{keep}); err != nil {
+		t.Fatal(err)
+	}
+	psk := strings.Repeat("ab", 32)
+	check := func(when string, want int) {
+		t.Helper()
+		peers, err := n.dev.Peers()
+		if err != nil || len(peers) != want {
+			t.Fatalf("%s: %d peer(s), %v; want %d", when, len(peers), err, want)
+		}
+		for _, p := range peers {
+			if !p.Hybrid {
+				t.Fatalf("%s: peer %.8s is classical", when, p.PublicKey)
+			}
+		}
+	}
+	// The set removes the first peer and fails in the middle of the second.
+	n.dev.ipcSet = func(req string) error {
+		return n.dev.wg.IpcSet(strings.Replace(req, "replace_allowed_ips=true", "allowed_ip=nonsense", 1))
+	}
+	if err := n.dev.SetPeers([]Peer{added}); err == nil {
+		t.Fatal("the device accepted nonsense")
+	}
+	n.dev.ipcSet = nil
+	check("after the failure", 1)
+	if err := n.dev.UpdatePeerPSK(keep.PublicKey, psk); !errors.Is(err, ErrUnknownPeer) {
+		t.Fatalf("a key for the removed peer: %v", err)
+	}
+	if err := n.dev.UpdatePeerPSK(added.PublicKey, psk); err != nil {
+		t.Fatal(err)
+	}
+	check("after a key", 1)
+	if err := n.dev.SetPeers([]Peer{keep}); err != nil {
+		t.Fatal(err)
+	}
+	check("after the next good set", 1)
+	// The engine itself forgot a peer this layer still counts.
+	if err := n.dev.wg.IpcSet("public_key=" + keep.PublicKey + "\nremove=true\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = n.dev.UpdatePeerPSK(keep.PublicKey, psk)
+	check("a key for a peer the engine does not have", 0)
 }
 
 func TestAProfileDeviceCannotBeHybrid(t *testing.T) {

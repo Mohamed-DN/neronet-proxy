@@ -1,12 +1,21 @@
 package meshnode
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/acl"
+	"github.com/sovereign/proxy/v4/pkg/bridge"
 	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 )
 
@@ -29,12 +38,109 @@ func TestPostQuantumModeIsReadStrictly(t *testing.T) {
 }
 
 func TestRequiredRefusesToStartWithAClassicalMethod(t *testing.T) {
-	_, err := Start(t.Context(), Params{PostQuantum: PostQuantumRequired, VLESSPort: 443})
-	if err == nil || !strings.Contains(err.Error(), "VLESS") {
-		t.Fatalf("err = %v; REALITY's key exchange is classical", err)
+	served := Params{VLESSSocksListen: ":1081", VLESSSocksAddr: "gateway:1081", XrayConfig: "/run/xray.json"}
+	for name, p := range map[string]Params{
+		"announced":                      {VLESSPort: 443},
+		"served without being announced": served,
+	} {
+		if err := PostQuantumPreferred.checkMethods(p); err != nil {
+			t.Errorf("%s: preferred: %v", name, err)
+		}
+		p.PostQuantum = PostQuantumRequired
+		if _, err := Start(t.Context(), p); err == nil || !strings.Contains(err.Error(), "VLESS") {
+			t.Errorf("%s: err = %v; REALITY's key exchange is classical", name, err)
+		}
 	}
-	if err := PostQuantumPreferred.checkMethods(443); err != nil {
-		t.Fatal(err)
+	if err := PostQuantumRequired.checkMethods(Params{VLESSSocksListen: ":1081"}); err != nil {
+		t.Errorf("half of the settings start nothing: %v", err)
+	}
+}
+
+// The setting has to travel from Params to what the console is told and to the device. Each step is
+// tested above on its own; these two tests are about the way between them.
+func TestTheNodeTellsTheConsoleWhatItsModeAllows(t *testing.T) {
+	for mode, want := range map[PostQuantumMode]bool{"": true, PostQuantumRequired: true, PostQuantumOff: false} {
+		told := make(chan []string, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/challenge"):
+				_, _ = w.Write([]byte(`{"nonce":"` + strings.Repeat("ab", 32) + `","cp_public_key":"` + strings.Repeat("09", 32) + `"}`))
+			case strings.HasSuffix(r.URL.Path, "/register"):
+				var body struct {
+					Capability control.CapabilityDesc `json:"capability"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				told <- body.Capability.Capabilities
+				_, _ = w.Write([]byte(`{"assigned_node_id":"n1","overlay_ipv4":"100.64.0.2"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		h, err := Start(t.Context(), Params{ControlURL: server.URL, IdentityPath: filepath.Join(t.TempDir(), "node.key"), PostQuantum: mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.Stop()
+		server.Close()
+		select {
+		case got := <-told:
+			if slices.Contains(got, HybridCapability) != want {
+				t.Errorf("mode %q: the console was told %v", mode, got)
+			}
+		default:
+			t.Errorf("mode %q: the node did not register", mode)
+		}
+	}
+}
+
+func TestRequiredReachesTheDeviceOfAStartedNode(t *testing.T) {
+	peerKey := strings.Repeat("33", 32) // the document says nothing of hybrid, as an older console's does
+	stored := netmapFor(1, netip.MustParseAddr("100.64.0.1"), allowAllPolicy("a", netip.MustParseAddr("100.64.0.1")),
+		control.NetmapPeer{NodeID: "b", PublicKeyHex: peerKey, AllowedIPs: []string{"100.64.0.2/32"}})
+	spike := dataplane.SpikeConfig{
+		Addresses: []netip.Prefix{netip.MustParsePrefix("100.64.0.1/10")},
+		Peers:     []dataplane.Peer{{PublicKey: peerKey, Endpoint: "127.0.0.1:9", AllowedIPs: []netip.Prefix{netip.MustParsePrefix("100.64.0.2/32")}}},
+	}
+	write := func(path string, v any) {
+		t.Helper()
+		raw, err := json.Marshal(v)
+		if err == nil {
+			err = os.WriteFile(path, raw, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, source := range []string{"stored netmap", "spike document"} {
+		for mode, want := range map[PostQuantumMode]bool{PostQuantumRequired: true, PostQuantumPreferred: false} {
+			keys, err := crypto.GenerateKeypair()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			opts := dataplaneOptions{
+				Mode: string(dataplane.ModeNetstack), Keypair: keys, IdentityPath: filepath.Join(dir, "node.key"),
+				Netfilter: acl.NewNetstackFilter(), Netmaps: &netmapHolder{}, PostQuantum: mode, NoEndpoints: true,
+				Bridge: bridge.NewNetstackBridge(bridge.NewSandboxPolicyEngine(bridge.SandboxPolicyConfig{}), bridge.NewDoHResolver(nil), bridge.NewGuardian(0)),
+			}
+			if source == "stored netmap" {
+				write(netmapPathFor(opts.IdentityPath), persistedNetmap{FetchedAtUnix: time.Now().Unix(), Netmap: stored})
+			} else {
+				opts.SpikeConfig = filepath.Join(dir, "spike.json")
+				write(opts.SpikeConfig, spike)
+			}
+			stop, err := startDataplane(t.Context(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			peers, err := opts.Netmaps.get().dev.Peers()
+			if err != nil || len(peers) != 1 || peers[0].Hybrid != want {
+				t.Errorf("%s, %s: peers = %+v, %v; want hybrid %v", source, mode, peers, err, want)
+			}
+			stop()
+		}
 	}
 }
 
@@ -168,8 +274,10 @@ func TestSessionsAreCountedByWhatTheDeviceDid(t *testing.T) {
 	hybrid, classical := countSessions([]dataplane.PeerStatus{
 		{HybridSession: true, LastHandshake: now},
 		{LastHandshake: now.Add(-time.Minute)},
-		{LastHandshake: now.Add(-time.Hour)}, // expired
-		{},                                   // never
+		{LastHandshake: now.Add(-time.Hour)},                      // expired
+		{HybridSession: true, LastHandshake: now.Add(-time.Hour)}, // expired, hybrid
+		{HybridSession: true},                                     // never
+		{},                                                        // never
 	}, now)
 	if hybrid != 1 || classical != 1 {
 		t.Fatalf("hybrid %d, classical %d", hybrid, classical)

@@ -211,7 +211,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if err != nil {
 		return fail(err)
 	}
-	if err := postQuantum.checkMethods(p.VLESSPort); err != nil {
+	if err := postQuantum.checkMethods(p); err != nil {
 		return fail(err)
 	}
 	p.PostQuantum = postQuantum
@@ -348,13 +348,15 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		return fail(fmt.Errorf("Invalid -awg-listen: %v", awgErr))
 	}
 	vlessAdvert := vlessAdvertisedPort(p.VLESSPort, p.VLESSSocksListen, p.VLESSSocksAddr, p.XrayConfig)
+	// What the node says it can do, the same at enrolment and whenever it enrols again.
+	declared := withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
 	if p.RequireRegistration {
 		// A refusal is an answer, not an outage: waiting half a minute for it to change helps nobody.
 		attempts, stopOnRefusal = 3, true
 	}
-	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), attempts, stopOnRefusal)
+	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, attempts, stopOnRefusal)
 	if err != nil && p.RequireRegistration {
 		return fail(&RegistrationError{Err: err})
 	}
@@ -454,7 +456,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						// credential check: it expired while the node was cut off, or the
 						// control plane lost the registration it belonged to.
 						if errors.Is(hbErr, control.ErrNodeUnknown) || errors.Is(hbErr, control.ErrUnauthorized) {
-							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), netmaps.endpoints())
+							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, declared, netmaps.endpoints())
 							if reErr != nil {
 								log.Printf("[SOVEREIGN-NODE] Re-enrolment failed: %v", reErr)
 								continue

@@ -427,7 +427,7 @@ func (device *Device) RoutineHandshake(id int) {
 				device.config.metrics.HandshakeInitiatorCompleted.Add(1)
 			}
 			peer.timersSessionDerived(msg.HasKEM)
-			peer.timersHandshakeComplete()
+			peer.timersHandshakeComplete(msg.HasKEM)
 			peer.SendPriorityMessage()
 			peer.SendKeepalive()
 		}
@@ -499,7 +499,7 @@ func (peer *Peer) processInboundContainer(elemsContainer *QueueInboundElementsCo
 			} else {
 				peer.device.config.metrics.HandshakeResponderCompleted.Add(1)
 			}
-			peer.timersHandshakeComplete()
+			peer.timersHandshakeComplete(elem.keypair.isHybrid)
 			peer.SendPriorityMessage()
 			peer.SendStagedPackets(0)
 		}

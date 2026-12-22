@@ -202,12 +202,13 @@ func (peer *Peer) timersHandshakeInitiated() {
 }
 
 /* Should be called after a handshake response message is received and processed or when getting key confirmation via the first data message. */
-func (peer *Peer) timersHandshakeComplete() {
+func (peer *Peer) timersHandshakeComplete(hybrid bool) {
 	if peer.timersActive() {
 		peer.timers.retransmitHandshake.Del()
 	}
 	peer.timers.handshakeAttempts.Store(0)
 	peer.timers.sentLastMinuteHandshake.Store(false)
+	peer.lastHandshakeHybrid.Store(hybrid)
 	peer.lastHandshakeNano.Store(time.Now().UnixNano())
 }
 
