@@ -137,6 +137,16 @@ describe('Audit tenant attribution through HTTP and PostgreSQL', () => {
       assert.deepEqual(targets(await list(path, tokens.platform)), Object.keys(events).sort());
     });
 
+    it(`${path}: only the platform super-admin gets the place in the chain`, async () => {
+      const platform = await list(path, tokens.platform);
+      assert.ok(
+        platform.every((entry) => Number.isInteger(entry.sequence_num) && /^[0-9a-f]{64}$/.test(entry.entry_hash))
+      );
+      const tenant = await list(path, tokens.auditorA);
+      assert.ok(tenant.length > 0);
+      assert.ok(tenant.every((entry) => !('sequence_num' in entry) && !('entry_hash' in entry)));
+    });
+
     it(`${path}: member can read their own event attributed to the current tenant`, async () => {
       assert.ok(targets(await list(path, tokens.member)).includes('member-own-a'));
     });
