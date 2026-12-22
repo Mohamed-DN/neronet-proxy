@@ -533,8 +533,10 @@ async function compileNetmap(nodeId) {
   const self = selfRows[0];
   const searchDomain = effectiveSearchDomain(self.search_domain, self.org_slug);
 
-  const [version, policy, revokedKeys] = await Promise.all([
-    getVersion(),
+  // First, and alone: a change that comes in between must give a new document an old number, which is fetched again, and
+  // never an old document the new number.
+  const version = await getVersion();
+  const [policy, revokedKeys] = await Promise.all([
     AclEngine.compilePolicyFor(nodeId),
     RevocationEngine.activeRevocations()
   ]);
@@ -935,19 +937,52 @@ async function compileNetmap(nodeId) {
 }
 
 // One change makes every node ask at about the same time. Each build takes several connections from the pool that also
-// serves everything else, so only a few run together and the rest wait their turn.
+// serves everything else, so only BUILDS run together and the rest wait in line. A node waits ten seconds for its
+// answer: a build that would come later than that is refused at once, and one whose caller has gone is not made, or a
+// large mesh would keep the server busy with answers nobody reads and never get a useful one.
 const BUILDS = 4;
+const LONGEST_WAIT_MS = Number(process.env.SOVEREIGN_NETMAP_WAIT_MS) || 7000; // overridable for the tests
 let building = 0;
-const queue = [];
+let buildMs = 20; // a moving average
+const line = [];
 
-async function buildNetmap(nodeId) {
-  if (building >= BUILDS) await new Promise((resolve) => queue.push(resolve));
-  else building++;
+function busy() {
+  const err = new Error('too many netmaps are being built');
+  err.status = 503;
+  return err;
+}
+
+/** How many builds wait for their turn. */
+const buildsWaiting = () => line.length;
+
+/**
+ * The netmap of a node, or null for an unknown one. Rejects with status 503 when the line is too long. `onHangUp`, for
+ * a caller that can go away, is given a function to call when it does; the promise then rejects the same way.
+ */
+async function buildNetmap(nodeId, onHangUp = null) {
+  if (building < BUILDS) {
+    building++;
+  } else {
+    if ((line.length * buildMs) / BUILDS > LONGEST_WAIT_MS) throw busy();
+    await new Promise((resolve, reject) => {
+      const turn = { resolve };
+      line.push(turn);
+      onHangUp?.(() => {
+        const at = line.indexOf(turn);
+        if (at >= 0) {
+          line.splice(at, 1);
+          reject(busy());
+        }
+      });
+    });
+  }
+  const begin = Date.now();
   try {
     return await compileNetmap(nodeId);
   } finally {
+    buildMs += (Date.now() - begin - buildMs) / 16;
     // The place goes straight to the next in line.
-    if (queue.length > 0) queue.shift()();
+    if (line.length > 0) line.shift().resolve();
     else building--;
   }
 }
@@ -961,6 +996,7 @@ module.exports = {
   MAX_ENDPOINTS,
   MAX_ENDPOINT_LENGTH,
   getVersion,
+  buildsWaiting,
   bumpVersion,
   validateEndpoints,
   recordEndpoints,
