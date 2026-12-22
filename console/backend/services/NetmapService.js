@@ -43,12 +43,15 @@ const ConnectionOrderService = require('./ConnectionOrderService');
 // overlay to run, and every node in a deployment gets the same values.
 
 /**
- * Overlay MTU. 1380 rather than the 1420 wireguard-go defaults to, so a DERP frame
- * header still fits inside a 1500 byte path once the relay exists (ADR 0020 section 5).
+ * Overlay MTU. 1280, so a full packet is 1340 bytes on the wire over IPv4 and 1360 over
+ * IPv6, and crosses mobile, PPPoE and tunnelled lines whole. At 1380 a line that carries
+ * 1420 bytes had to cut every full packet: scripts/dev/net-bench.py measured 47 to 397
+ * Mbit/s there against 1043 to 1822, and nothing at all where fragments are dropped. On a
+ * 1500 byte line the two measured the same.
  * Onion cells stay 1420 bytes as logical units on a TCP stream, which TCP segments;
  * they are not packets and this number does not constrain them.
  */
-const OVERLAY_MTU = positiveInt(process.env.SOVEREIGN_OVERLAY_MTU, 1380);
+const OVERLAY_MTU = positiveInt(process.env.SOVEREIGN_OVERLAY_MTU, 1280);
 
 /** The UDP port every node binds for WireGuard. */
 const LISTEN_PORT = positiveInt(process.env.SOVEREIGN_WG_LISTEN_PORT, 51820);

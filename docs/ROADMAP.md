@@ -513,7 +513,7 @@ is available today.
 | Tor as an exit | Discussed as an exit option | Nothing | Opt-in egress through Tor on exit bridges. Off for regulated profiles |
 | 3proxy | Early plans | Not present. The node's own SOCKS5 and HTTP CONNECT proxies do this job | Only if a feature the built-in proxies lack is needed |
 | Post-quantum tunnel | Earlier README and marketing text | The tunnel is classical X25519 with rotating pre-shared keys | Hybrid pre-shared key from ML-KEM-768 exchanged through the control plane, activated by epoch (section 8) |
-| MTU and cipher suite settings | Settings page | The netmap carries an MTU of 1380 for every node | MTU per organisation. Cipher selection will not be offered: WireGuard has one fixed suite |
+| MTU and cipher suite settings | Settings page | The netmap carries an MTU of 1280 for every node | MTU per organisation. Cipher selection will not be offered: WireGuard has one fixed suite |
 | pgBackRest backups | Admin guides | A restore verification service and a manual script | Scheduled backups with a restore test in CI |
 | Patroni failover in three seconds | Admin guides | `docker/docker-compose.ha.yml`, never tested | Failover test in CI, then measured figures |
 | Kernel packet acceleration (eBPF/XDP) | Earlier README | A simulation, removed | Only after the userspace data plane has measured limits |

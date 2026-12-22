@@ -152,8 +152,8 @@ Three decisions the card fixed, and what they mean here:
    `/v4/control/sync-acls` and `/v4/control/sync-routes` answer for a node running
    without the data plane — and anything that moves either of them moves the netmap
    version too.
-3. **The overlay MTU is a configured constant, default 1380**, leaving room for a DERP
-   frame header inside a 1500 byte path. Onion cells stay 1420 bytes as *logical units
+3. **The overlay MTU is a configured constant, default 1280** (1380 until December 2026),
+   so that full packets cross mobile, PPPoE and tunnelled lines without being cut. Onion cells stay 1420 bytes as *logical units
    on a TCP stream*: TCP segments them, so the overlay MTU does not constrain them and
    no wire-level packet-size uniformity is claimed anywhere. This closes open question
    2 below.
@@ -361,7 +361,7 @@ why `ping` inside the container could not run.
    difference between a mesh that works between known endpoints and one that works
    between real networks.
 2. **Onion cell size against the overlay MTU — closed by WP-202.** The overlay MTU is
-   a configured constant, default 1380, and cells stay 1420 bytes as logical units on
+   a configured constant, default 1280, and cells stay 1420 bytes as logical units on
    a TCP stream. See section 4.1, decision 3.
 3. **Enforcement has not been measured with a policy loaded.** The filter is on the
    packet path and tested, but the throughput figures above were taken with it off.
@@ -370,8 +370,9 @@ why `ping` inside the container could not run.
    limit or a buffer policy before a node runs on a small appliance.
 5. **`tun` mode configuration through iproute2** means the node image must carry it
    and the node shells out. Acceptable for a spike, not for a shipped mode.
-6. **No MTU discovery.** The MTU is a configured constant. A path that cannot carry
-   1420 + 60 bytes will black-hole large packets.
+6. **No MTU discovery.** The MTU is a configured constant. Linux nodes let
+   routers cut their IPv4 packets, so a path that cannot carry 1280 + 60 bytes is slow
+   rather than dead, unless it drops fragments.
 7. **Keys at rest.** The WireGuard private key is the identity key, which is a file
    on disk with mode 0600 and no passphrase. Unchanged by this record, but the data
    plane makes it a tunnel key as well as an identity, which raises what its
