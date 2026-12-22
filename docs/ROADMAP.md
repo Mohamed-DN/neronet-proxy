@@ -18,10 +18,10 @@ weeks, L is more.
 
 | Feature | What a person gets | Effort | Risk | Needs |
 |---|---|---|---|---|
-| Services ([ADR 0048](adr/0048-services.md)) | Photos, files or a desktop by name, with who may use it and until when; whoever is left out asks with one button | M | Access rules | - |
+| Services ([ADR 0050](adr/0050-services.md)) | Photos, files or a desktop by name, with who may use it and until when; whoever is left out asks with one button | M | Access rules | - |
 | Reliable reconnection | Moving from Wi-Fi to mobile, the network comes back by itself | M | Data plane | - |
 | Privacy page and retention | What the server keeps about people and devices, for how long, and a button to shorten it. The audit trail has no end today | M | The chained trail has to stay verifiable | - |
-| Decoys inside the network | A service nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
+| Decoys inside the network ([ADR 0051](adr/0051-decoys.md)) | A door nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
 | A server without a terminal | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
 | Alerts outside the console | Knowing that a device is down or a decoy was touched, through a channel the owner chooses | S | What the message reveals to the channel | - |
 | Working while the server is off | A restarted node reconnects with the last map it held | M | A withdrawn access must not come back | Signed device list |

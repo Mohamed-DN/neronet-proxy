@@ -109,6 +109,23 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 
 People find what they may use under **My devices**, with a button that opens it.
 
+### Decoys
+
+**Security > Decoys** puts a fake door on a device: a shared folder, a remote desktop, a
+terminal. Nobody has a reason to open it. If a program that got into one of your devices
+starts looking around, you see which device it was. Choose a device that is always on, and
+something it does not really have.
+
+- **Tried to use it** means that something connected and began to speak. If you do not know
+  why, press "Block the device" first and check it afterwards.
+- **Looked at it** means that something only opened the door. Programs that list the devices
+  of a network do that too. For one of those, press "Ignore this device".
+- There is nothing behind a decoy: no files and no program. Nothing is opened to the Internet.
+- If a real program uses that port, the device leaves it alone and the page says so.
+- Attempts are kept for 90 days.
+
+Phones, and devices with an older NeroNet, cannot hold a decoy.
+
 ### When a device is not connected
 
 Its page says why in words and what to try: it never reported to the console, it stopped

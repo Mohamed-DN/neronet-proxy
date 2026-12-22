@@ -113,6 +113,24 @@ fino a quando.
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
 aprirlo.
 
+### Trappole
+
+**Sicurezza > Trappole** mette una porta finta su un dispositivo: una cartella condivisa, un
+desktop remoto, un terminale. Nessuno ha motivo di aprirla. Se un programma entrato in uno
+dei tuoi dispositivi comincia a curiosare, vedi quale dispositivo è stato. Scegli un
+dispositivo sempre acceso, e qualcosa che non ha davvero.
+
+- **Ha provato a usarla** vuol dire che qualcosa si è collegato e ha cominciato a parlare. Se
+  non sai perché, premi prima «Blocca il dispositivo» e controllalo dopo.
+- **Ha guardato** vuol dire che qualcosa ha solo aperto la porta. Lo fanno anche i programmi
+  che elencano i dispositivi di una rete. Per uno di quelli premi «Ignora questo dispositivo».
+- Dietro una trappola non c'è niente: nessun file e nessun programma. Su Internet non si apre
+  nulla.
+- Se un programma vero usa quella porta, il dispositivo la lascia stare e la pagina lo dice.
+- I tentativi si conservano per 90 giorni.
+
+I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una trappola.
+
 ### Quando un dispositivo non è collegato
 
 La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,

@@ -186,7 +186,7 @@ function withServices(rules) {
  * Enabled rules, in evaluation order.
  *
  * With an organisation, the rules that apply to its nodes: its own and the platform's
- * (organization_id NULL), and those its services stand for (ADR 0048), which carry service_id and are stored nowhere.
+ * (organization_id NULL), and those its services stand for (ADR 0050), which carry service_id and are stored nowhere.
  * Without one, every stored rule, for the platform super-admin.
  */
 async function listRules(organizationId, client = null) {
@@ -301,7 +301,7 @@ async function deleteRule(id, { returnAuditContext = false } = {}) {
  * set made of DROPs alone is read as "open, except these". Treating it as an
  * allow-list instead -- which is what this engine used to do -- turned one DROP into
  * an outage: nothing permitted anything, and pkg/acl denied every peer of every node.
- * A service (ADR 0048) decides for its own port only, so its rules do not count either.
+ * A service (ADR 0050) decides for its own port only, so its rules do not count either.
  */
 function opensByDefault(rules, defaultPolicy) {
   if (defaultPolicy !== 'open') return false;
@@ -463,13 +463,18 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
     }
   }
 
-  return {
+  const policy = {
     node_id: self.id,
     overlay_ipv4: self.overlay_ipv4,
     inbound_rules: inbound,
     outbound_rules: outbound,
     epoch
   };
+  if (!candidateRule) {
+    const stored = rules.filter((r) => !r.service_id);
+    outbound.unshift(...(await require('./DecoyService').attemptsFor(policy, stored, self.organization_id)));
+  }
+  return policy;
 }
 
 function allowAll(peerVip) {

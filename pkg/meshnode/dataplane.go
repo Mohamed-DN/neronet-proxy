@@ -273,6 +273,19 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		log.Printf("[SOVEREIGN-NODE] Mesh names for profile devices are off (SOVEREIGN_MESH_DNS)")
 	}
 
+	echoPort := opts.EchoPort
+	if echoPort == 0 {
+		echoPort = spike.EchoPort
+	}
+	if opts.Control != nil && opts.ExternalTUN == nil {
+		watch, err := newDecoyWatch(dev, opts.Control, echoPort)
+		if err != nil {
+			dev.Close()
+			return nil, err
+		}
+		manager.decoys = watch
+	}
+
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)
 	manager.SetPSKManager(pskManager)
 
@@ -316,11 +329,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	opts.Bridge.SetOverlayDialer(dev)
 
-	echoPort := opts.EchoPort
-	if echoPort == 0 {
-		echoPort = spike.EchoPort
-	}
-
 	var echo *dataplane.EchoResponder
 	if echoPort != 0 {
 		echo, err = dataplane.ListenEcho(dev, echoPort, log.Printf)
@@ -344,6 +352,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	go manager.watchNetwork(loopCtx, opts.Control)
 	go dev.WatchAuthenticatedPaths(loopCtx, 200*time.Millisecond)
 	go reportDrops(loopCtx, dev, dropReportInterval)
+	if manager.decoys != nil {
+		go manager.decoys.run(loopCtx)
+	}
 	// Round trips to the profile devices this gateway serves, and the console's connection
 	// test (ADR 0042). Both ping through the netstack; neither runs for a node with no
 	// profile device.

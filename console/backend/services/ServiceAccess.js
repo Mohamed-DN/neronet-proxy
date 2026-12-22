@@ -1,5 +1,5 @@
 /**
- * Services (ADR 0048): something that runs on a device, with a name and the people who may use it.
+ * Services (ADR 0050): something that runs on a device, with a name and the people who may use it.
  *
  * blocksOf and admit turn the lists into access rules; AclEngine.listRules adds them to the stored ones, so the nodes,
  * the simulator, the effect preview and the policy tests all judge the same set.
@@ -199,6 +199,13 @@ async function requireService(client, organizationId, serviceId, seesHidden) {
   return rows[0];
 }
 
+/** A decoy answers on its port in place of whatever is there. */
+async function requireNoDecoy(client, { node_id: nodeId, protocol, port }) {
+  if (protocol !== 'TCP') return;
+  const { rows } = await client.query('SELECT 1 FROM decoys WHERE node_id = $1 AND port = $2', [nodeId, port]);
+  if (rows.length > 0) throw refuse(409, 'port_has_decoy', 'this port of the device is a decoy');
+}
+
 const portTaken = (err) => {
   if (err.code !== '23505' || !/port/.test(err.constraint || '')) throw err;
   throw refuse(409, 'port_has_service', 'this port of the device already has a service');
@@ -207,6 +214,7 @@ const portTaken = (err) => {
 async function create(organizationId, fields, grants, { actorId, seesHidden }) {
   return change(organizationId, async (client) => {
     await requireDevice(client, organizationId, fields.node_id, seesHidden);
+    await requireNoDecoy(client, fields);
     // Counted under the policy lock, which every change of this kind holds.
     const count = await client.query('SELECT COUNT(*)::int AS n FROM services WHERE organization_id = $1', [
       organizationId
@@ -239,6 +247,7 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
   return change(organizationId, async (client) => {
     const before = await requireService(client, organizationId, serviceId, seesHidden);
     const next = { ...before, ...fields };
+    await requireNoDecoy(client, next);
     const { rows } = await client
       .query(
         `UPDATE services SET name = $2, description = $3, kind = $4, protocol = $5, port = $6, requestable = $7,
@@ -576,6 +585,7 @@ module.exports = {
   MAX_GRANTS,
   blocksOf,
   admit,
+  dropFor,
   create,
   update,
   remove,

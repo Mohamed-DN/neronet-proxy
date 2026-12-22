@@ -135,6 +135,9 @@ type filteredTUN struct {
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
 
+	// Decoys (decoy.go). Nil on a node that has none.
+	decoys atomic.Pointer[Decoys]
+
 	// route is non-nil only on a gateway that runs an AmneziaWG device (awg.go): it holds
 	// both wrappers and says which one a relayed packet goes to.
 	route atomic.Pointer[relayRoute]
@@ -353,8 +356,9 @@ func (f *filteredTUN) pump(batch, bufLen, offset int) {
 
 // relaying reports whether this node relays anything it did not originate: profile
 // devices' packets (forwarding) or exit clients' packets and their replies (egress).
+// The answers of its decoys leave through the same queue.
 func (f *filteredTUN) relaying() bool {
-	return f.forward.Load() != nil || f.egress.Load() != nil
+	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil
 }
 
 // relay forwards one decrypted packet that belongs to a profile device flow and is
@@ -658,6 +662,10 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				startFiltering(i)
 				continue
 			}
+		}
+		if d := f.decoys.Load(); d != nil && f.decoyWrite(raw, d) {
+			startFiltering(i)
+			continue
 		}
 		if f.filter != nil && !f.allow(raw, false) {
 			startFiltering(i)

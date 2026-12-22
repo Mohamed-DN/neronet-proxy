@@ -27,6 +27,7 @@ const KNOWN_REFUSALS = [
   'invalid_name',
   'invalid_port',
   'port_has_service',
+  'port_has_decoy',
   'too_many_services',
   'too_many_grants',
   'own_device',

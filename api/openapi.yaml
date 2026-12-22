@@ -350,7 +350,7 @@ paths:
           description: The pairs of devices that lose or gain ports, and how many stay as they are
 
   # ----------------------------------------------------------------------------
-  # Services: what runs on the devices, and who may use it (ADR 0048)
+  # Services: what runs on the devices, and who may use it (ADR 0050)
   # ----------------------------------------------------------------------------
   /services:
     get:
@@ -437,6 +437,66 @@ paths:
       responses:
         "200":
           description: Denied
+
+  # ----------------------------------------------------------------------------
+  # Decoys: ports nobody has a reason to use, and who tried one (ADR 0051)
+  # ----------------------------------------------------------------------------
+  /decoys:
+    get:
+      summary: The decoys, who tried them, the devices that can hold one and those that may try
+      responses:
+        "200":
+          description: The decoys and the attempts, the ones nobody has looked at first
+    post:
+      summary: Place a decoy on a device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, kind]
+              properties:
+                node_id: { type: string }
+                kind: { type: string, enum: [files, desktop, ssh, database, web, other] }
+                port:
+                  type: integer
+                  minimum: 1
+                  maximum: 65535
+                  description: The usual port of the kind when left out; required for "other"
+      responses:
+        "201":
+          description: The decoy, waiting for the device to confirm it
+        "409":
+          description: The device cannot hold a decoy, or the port has a service or a decoy already
+  /decoys/{id}:
+    delete:
+      summary: Remove a decoy with what is kept about it; the audit trail stays
+      responses:
+        "200":
+          description: Removed
+  /decoys/touches/{id}/review:
+    post:
+      summary: Say that an attempt was looked at
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected:
+                  type: boolean
+                  default: false
+                  description: The device does this on purpose; nothing more is kept about it
+      responses:
+        "200":
+          description: Looked at
+  /decoys/expected/{nodeId}:
+    delete:
+      summary: Keep the attempts of a device again
+      responses:
+        "200":
+          description: Kept again
 
   # ----------------------------------------------------------------------------
   # Tamper-Evident Audit & DR Proof (WP-301, WP-306, WP-408)

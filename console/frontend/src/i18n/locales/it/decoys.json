@@ -1,0 +1,103 @@
+{
+  "title": "Trappole",
+  "description": "Porte finte sui tuoi dispositivi (honeypot). Nessuno ha motivo di aprirle, quindi chi ci prova merita un'occhiata.",
+  "place": "Metti una trappola",
+  "loadFailed": "Impossibile caricare le trappole",
+  "empty": {
+    "title": "Ancora nessuna trappola",
+    "body": "Mettine una su un dispositivo sempre acceso, per esempio il server di casa. Se un programma entrato in uno dei tuoi dispositivi comincia a curiosare, lo vedi qui.",
+    "noDevice": "Serve un computer o un server con NeroNet aggiornato. Per ora nessuno dei tuoi dispositivi può tenere una trappola."
+  },
+  "kind": {
+    "files": "Cartella condivisa",
+    "desktop": "Desktop remoto",
+    "ssh": "Terminale (SSH)",
+    "database": "Database",
+    "web": "Pagina web",
+    "other": "Altro"
+  },
+  "as": {
+    "files": "la finta cartella condivisa",
+    "desktop": "il finto desktop remoto",
+    "ssh": "il finto terminale",
+    "database": "il finto database",
+    "web": "la finta pagina web",
+    "other": "la trappola"
+  },
+  "state": {
+    "waiting": "In attesa della conferma del dispositivo.",
+    "active": "Attiva.",
+    "in_use": "Non attiva: un programma vero usa questa porta, quindi il dispositivo l'ha lasciata stare."
+  },
+  "list": {
+    "title": "Dove sono",
+    "body": "Dietro non c'è niente: nessun file, nessun programma, niente in cui entrare.",
+    "line": "{{kind}} su {{device}}",
+    "port": "porta {{port}}"
+  },
+  "form": {
+    "title": "Metti una trappola",
+    "body": "La incontrano solo i dispositivi che già raggiungono questo. Su Internet non si apre nulla.",
+    "device": "Su quale dispositivo?",
+    "deviceHint": "I telefoni e i dispositivi con un NeroNet vecchio non possono tenere una trappola.",
+    "kind": "Che cosa deve sembrare?",
+    "kindHint": "Scegli qualcosa che questo dispositivo non ha davvero.",
+    "port": "Porta",
+    "choose": "Scegli…",
+    "save": "Metti",
+    "saving": "Un momento…",
+    "cancel": "Annulla"
+  },
+  "attempts": {
+    "title_one": "{{count}} tentativo da guardare",
+    "title_other": "{{count}} tentativi da guardare",
+    "serious": "Se non sai perché un dispositivo l'ha fatto, prima bloccalo e poi controllalo.",
+    "looks": "Qui qualcuno ha solo guardato. Lo fanno anche i programmi che elencano i dispositivi di una rete.",
+    "used": "{{who}} ha provato a usare {{kind}} su {{device}}",
+    "looked": "{{who}} ha guardato {{kind}} su {{device}}",
+    "person": "dispositivo di {{name}}",
+    "times_one": "{{count}} volta",
+    "times_other": "{{count}} volte",
+    "stranger": "non è un dispositivo di questa rete",
+    "blocked": "Bloccato",
+    "expected": "Ignora questo dispositivo",
+    "expectedNamed": "Ignora {{who}} da ora in poi",
+    "done": "Visto",
+    "doneNamed": "Visto: {{who}}, {{kind}} su {{device}}"
+  },
+  "block": {
+    "button": "Blocca il dispositivo",
+    "named": "Blocca {{who}}",
+    "title": "Bloccare {{who}}?",
+    "body": "Esce dalla rete in pochi secondi e non raggiunge più nulla. Puoi farlo rientrare da Dispositivi.",
+    "reason": "Ha provato a usare una trappola su {{device}}",
+    "done": "{{who}} bloccato."
+  },
+  "expected": {
+    "title": "Dispositivi ignorati",
+    "body": "Di questi non si conserva nulla, per esempio un programma che controlla la rete per te.",
+    "again": "Controlla di nuovo",
+    "againNamed": "Controlla di nuovo {{name}}"
+  },
+  "past": {
+    "title_one": "{{count}} già visto",
+    "title_other": "{{count}} già visti"
+  },
+  "remove": {
+    "named": "Rimuovi: {{kind}} su {{device}}",
+    "title": "Rimuovere questa trappola?",
+    "body": "Sparisce anche l'elenco di chi l'ha provata. Il registro delle attività resta com'è.",
+    "confirm": "Rimuovi"
+  },
+  "errors": {
+    "failed": "Non è cambiato nulla. Riprova tra un momento.",
+    "device_cannot": "Questo dispositivo non può tenere una trappola. Prima aggiorna il suo NeroNet.",
+    "port_has_service": "Questa porta del dispositivo ha un servizio. Scegli un altro tipo o un'altra porta.",
+    "port_has_decoy": "Questo dispositivo ha già quella trappola.",
+    "too_many_decoys": "Questo dispositivo ha già tutte le trappole che può tenere.",
+    "invalid_port": "La porta è un numero intero da 1 a 65535.",
+    "no_such_device": "Quel dispositivo non c'è più.",
+    "no_such_decoy": "Quella trappola non c'è più.",
+    "no_such_touch": "Qualcuno l'ha già guardato."
+  }
+}

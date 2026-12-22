@@ -94,6 +94,10 @@ type netmapManager struct {
 	// report reads it.
 	prober *peerProber
 
+	// decoys holds the decoys of this node (decoys.go); nil without a control plane or on a phone. Set once, before
+	// the first document.
+	decoys *decoyWatch
+
 	// listenPort is the local WireGuard port, reported as part of this node's
 	// candidate endpoints.
 	listenPort uint16
@@ -444,6 +448,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.installForwarding(netmap.Peers, peers)
 	m.installEgress(netmap, peers)
 	m.installMeshDNS(netmap, peers)
+	m.decoys.set(netmap.Self.DecoyPorts)
 
 	// The filter is what decides whether a packet passes; the peer set only decides
 	// whether it can be carried. A netmap that named a peer the policy denies would

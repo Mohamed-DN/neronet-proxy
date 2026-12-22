@@ -21,6 +21,7 @@
  * registered without a single node holding an overlay address.
  */
 
+const net = require('net');
 const express = require('express');
 
 const { getPgPool } = require('../db/index');
@@ -28,6 +29,7 @@ const { allocateNextVip, normalisePublicKeyHex } = require('../utils/crypto');
 const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
+const DecoyService = require('../services/DecoyService');
 const AclEngine = require('../services/AclEngine');
 const { firstFreeName } = require('../utils/deviceName');
 const RouteEngine = require('../services/RouteEngine');
@@ -917,6 +919,34 @@ router.post('/probe/result', async (req, res) => {
     return res.status(outcome.http).json(outcome.body);
   } catch (err) {
     logger.error(`[GO-BRIDGE] Probe result failed: ${err.message}`);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+/** Only a node, with its own credential. Before the contract, so that nobody else learns what it asks for. */
+async function requireNode(req, res, next) {
+  try {
+    const auth = await checkNodeAuth(req);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    if (!auth.node) return res.status(401).json({ error: 'node credential required' });
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// POST /v4/control/decoys
+//
+// The decoys of a node as they are, and who tried them (ADR 0051). Believed only about the node's own decoys.
+router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, res) => {
+  try {
+    if (req.body.touches.some((t) => net.isIP(t.peer_address) === 0)) {
+      return res.status(400).json({ error: 'peer_address is not an address' });
+    }
+    await DecoyService.report(req.node.id, req.body);
+    return res.json({ ok: true });
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] Decoy report failed: ${err.message}`);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 });

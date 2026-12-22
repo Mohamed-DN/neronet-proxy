@@ -20,6 +20,7 @@ const PAGE_IDS: readonly RouteId[] = [
   'cloudpc',
   'risk',
   'services',
+  'decoys',
   'acls',
   'audit',
   'users',

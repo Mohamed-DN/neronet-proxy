@@ -355,6 +355,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	vlessAdvert := vlessAdvertisedPort(p.VLESSPort, p.VLESSSocksListen, p.VLESSSocksAddr, p.XrayConfig)
 	// What the node says it can do, the same at enrolment and whenever it enrols again.
 	declared := withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert)
+	mode, _ := dataplane.ParseMode(p.DataplaneMode)
+	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
 	if p.RequireRegistration {

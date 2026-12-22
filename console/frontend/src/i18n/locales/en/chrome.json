@@ -22,6 +22,7 @@
       "cloudpc": "Virtual computers",
       "risk": "Risk",
       "services": "Services",
+      "decoys": "Decoys",
       "acls": "Rules",
       "audit": "Log",
       "users": "People",
@@ -50,7 +51,9 @@
     "waiting_one": "{{count}} device to approve",
     "waiting_other": "{{count}} devices to approve",
     "requests_one": "{{count}} access request to answer",
-    "requests_other": "{{count}} access requests to answer"
+    "requests_other": "{{count}} access requests to answer",
+    "decoys_one": "{{count}} device tried a decoy",
+    "decoys_other": "{{count}} devices tried a decoy"
   },
   "header": {
     "throughput": "Total network traffic",

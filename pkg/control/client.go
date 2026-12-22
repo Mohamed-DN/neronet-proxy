@@ -657,6 +657,23 @@ func (c *Client) SendProbeResult(ctx context.Context, result ProbeResult) error 
 	return nil
 }
 
+// ReportDecoys tells the control plane how the decoys of this node are and who tried them.
+func (c *Client) ReportDecoys(ctx context.Context, report DecoyReport) error {
+	req, err := c.newRequest(ctx, "/v4/control/decoys", report)
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return errorFromResponse("decoy report refused", resp)
+	}
+	return nil
+}
+
 // SyncACLs retrieves compiled ACL filter table for a client node
 func (c *Client) SyncACLs(ctx context.Context, nodeID string, currentEpoch uint64) (*acl.CompiledPeerPolicy, uint64, error) {
 	reqBody := ACLSyncRequest{

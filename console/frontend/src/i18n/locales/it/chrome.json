@@ -22,6 +22,7 @@
       "cloudpc": "Computer virtuali",
       "risk": "Rischio",
       "services": "Servizi",
+      "decoys": "Trappole",
       "acls": "Regole",
       "audit": "Registro",
       "users": "Persone",
@@ -50,7 +51,9 @@
     "waiting_one": "{{count}} dispositivo da approvare",
     "waiting_other": "{{count}} dispositivi da approvare",
     "requests_one": "{{count}} richiesta di accesso da valutare",
-    "requests_other": "{{count}} richieste di accesso da valutare"
+    "requests_other": "{{count}} richieste di accesso da valutare",
+    "decoys_one": "{{count}} dispositivo ha toccato una trappola",
+    "decoys_other": "{{count}} dispositivi hanno toccato una trappola"
   },
   "header": {
     "throughput": "Traffico totale della rete",

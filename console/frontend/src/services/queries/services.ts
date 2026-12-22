@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
 
-/** What a service is, in the words of whoever uses it. The server knows the same list (ADR 0048). */
+/** What a service is, in the words of whoever uses it. The server knows the same list (ADR 0050). */
 export const SERVICE_KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'other'] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
 

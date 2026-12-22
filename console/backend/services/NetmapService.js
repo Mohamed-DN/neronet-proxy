@@ -908,6 +908,8 @@ async function compileNetmap(nodeId) {
   if (self.daita_mode && self.daita_mode !== 'off') {
     selfObj.daita_mode = self.daita_mode;
   }
+  const decoyPorts = await require('./DecoyService').portsOf(self);
+  if (decoyPorts.length > 0) selfObj.decoy_ports = decoyPorts;
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;
 

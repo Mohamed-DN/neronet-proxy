@@ -128,6 +128,7 @@
     "invalid_name": "Choose a name with at least one letter or number, up to 64 characters.",
     "invalid_port": "The port is a whole number from 1 to 65535.",
     "port_has_service": "This port of the device already has a service. Change that one instead.",
+    "port_has_decoy": "This port of the device is a decoy. Remove the decoy first.",
     "too_many_services": "There are too many services. Remove one first.",
     "too_many_grants": "This service has too many entries. Remove some, or let everyone in.",
     "own_device": "The service runs on that device, so it needs no access.",

@@ -128,6 +128,7 @@
     "invalid_name": "Scegli un nome con almeno una lettera o un numero, fino a 64 caratteri.",
     "invalid_port": "La porta è un numero intero da 1 a 65535.",
     "port_has_service": "Questa porta del dispositivo ha già un servizio. Modifica quello.",
+    "port_has_decoy": "Questa porta del dispositivo è una trappola. Prima rimuovi la trappola.",
     "too_many_services": "Ci sono troppi servizi. Rimuovine uno prima.",
     "too_many_grants": "Questo servizio ha troppe voci. Togline qualcuna, oppure fai entrare tutti.",
     "own_device": "Il servizio gira su quel dispositivo, quindi non gli serve un accesso.",

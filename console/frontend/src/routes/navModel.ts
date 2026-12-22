@@ -34,6 +34,7 @@ const PAGE_OF: Record<RouteId, PageId> = {
   risk: 'risk',
   acls: 'acls',
   services: 'services',
+  decoys: 'decoys',
   audit: 'audit',
   users: 'users',
   settings: 'settings',
@@ -56,7 +57,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   {
     key: 'security',
-    items: [{ id: 'risk' }, { id: 'audit' }, { id: 'nuke' }, { id: 'onion' }]
+    items: [{ id: 'risk' }, { id: 'decoys' }, { id: 'audit' }, { id: 'nuke' }, { id: 'onion' }]
   }
 ];
 

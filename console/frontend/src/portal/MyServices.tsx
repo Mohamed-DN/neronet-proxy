@@ -149,7 +149,7 @@ function AskDialog({ service, onClose }: { service: MyService; onClose: () => vo
   );
 }
 
-/** What the person may open on other people's devices, and what they may ask for (ADR 0048). */
+/** What the person may open on other people's devices, and what they may ask for (ADR 0050). */
 export default function MyServices() {
   const { t } = useTranslation('services');
   const services = useMyServices();

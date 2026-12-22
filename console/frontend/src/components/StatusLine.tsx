@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowUpRight, Skull } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
+import { useDecoys } from '../services/queries/decoys';
 import { useServices } from '../services/queries/services';
 import { mayDecideAccess } from '../services/roles';
 import { NotMeasured, StationSymbol, cn } from '../ui';
@@ -105,6 +106,25 @@ function ServiceRequestsWaiting() {
   );
 }
 
+/** Devices that tried to use a decoy and that nobody has looked at yet. */
+function DecoysTouched() {
+  const { t } = useTranslation('chrome');
+  const mayDecide = mayDecideAccess(useAuth().user);
+  const { data } = useDecoys(mayDecide);
+  const open = mayDecide ? (data?.touches ?? []).filter((touch) => touch.spoke > 0 && !touch.reviewed_at) : [];
+  const count = new Set(open.map((touch) => touch.source_node_id ?? touch.source_address)).size;
+  if (count === 0) return null;
+  return (
+    <Link
+      to={ROUTES.decoys}
+      className="flex items-center gap-1.5 rounded-control font-medium text-danger underline focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+    >
+      <StationSymbol kind="interrupted" size={14} />
+      {t('status.decoys', { count })}
+    </Link>
+  );
+}
+
 /**
  * The line under the bars that says in words how the network is doing: the same
  * statuses the map draws as stations. The armed-erasure reminder lives here so it
@@ -166,6 +186,7 @@ export function StatusLine({
           </Link>
         )}
 
+        <DecoysTouched />
         <ServiceRequestsWaiting />
 
         {quarantinedCount > 0 ? (

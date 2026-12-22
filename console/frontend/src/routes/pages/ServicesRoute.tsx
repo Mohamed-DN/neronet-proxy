@@ -24,7 +24,7 @@ type Open =
   | { what: 'edit' | 'give' | 'remove'; service: NetworkService }
   | { what: 'withdraw'; service: NetworkService; access: ServiceAccess };
 
-/** Services (ADR 0048): what runs on the devices, by name, and who may use each one until when. */
+/** Services (ADR 0050): what runs on the devices, by name, and who may use each one until when. */
 export default function ServicesRoute() {
   const { t } = useTranslation(['services', 'ui']);
   const auth = useContext(AuthContext);
