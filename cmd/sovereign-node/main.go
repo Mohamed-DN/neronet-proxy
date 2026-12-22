@@ -29,6 +29,7 @@ func main() {
 	vlessListen := config.BindStringFlag(flag.CommandLine, "vless-listen", "SOVEREIGN_VLESS_LISTEN", "", "host:port Xray binds, e.g. 127.0.0.1:8445 behind an SNI router; empty binds the public port on every interface. -vless-port stays the port reported to the console")
 	vlessAcceptProxy := config.BindBoolFlag(flag.CommandLine, "vless-accept-proxy", "SOVEREIGN_VLESS_ACCEPT_PROXY", false, "Xray reads a PROXY protocol header from the router so per-address limits see the client; only with -vless-listen on loopback")
 	xrayConfig := config.BindStringFlag(flag.CommandLine, "xray-config", "SOVEREIGN_XRAY_CONFIG", "", "Path of the Xray configuration the node writes for the terminator; empty keeps VLESS off")
+	postQuantum := config.BindStringFlag(flag.CommandLine, "post-quantum", "SOVEREIGN_POST_QUANTUM", "preferred", "Hybrid X25519 + ML-KEM-768 handshakes between nodes: preferred (with every node that can), required (no tunnel with a node that cannot) or off")
 	spikePeers := config.BindStringFlag(flag.CommandLine, "spike-peers", "SOVEREIGN_SPIKE_PEERS", "", "Path to the WP-201 spike peers document")
 	wgListenPort := config.BindIntFlag(flag.CommandLine, "wg-listen-port", "SOVEREIGN_NODE_WG_PORT", 0, "WireGuard UDP port this node binds; 0 takes the one the console names. Only for two nodes on one computer")
 	overlayEchoPort := config.BindIntFlag(flag.CommandLine, "overlay-echo-port", "SOVEREIGN_OVERLAY_ECHO_PORT", 0, "TCP port answering on this node's overlay address; 0 disables it")
@@ -76,6 +77,7 @@ func main() {
 		VLESSListen:      *vlessListen,
 		VLESSAcceptProxy: *vlessAcceptProxy,
 		XrayConfig:       *xrayConfig,
+		PostQuantum:      meshnode.PostQuantumMode(*postQuantum),
 		SpikePeers:       *spikePeers,
 		OverlayEchoPort:  *overlayEchoPort,
 		WGListenPort:     uint16(*wgListenPort),

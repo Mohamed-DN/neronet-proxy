@@ -10,6 +10,21 @@ import (
 
 type bind struct{ conn.Bind }
 
+// Send sends a batch. Where the path takes smaller packets than the interface, Linux refuses the batch as a whole although
+// it would cut the same packets sent one by one, so they are sent that way.
+func (b *bind) Send(bufs [][]byte, ep conn.Endpoint) error {
+	err := b.Bind.Send(bufs, ep)
+	if err == nil || len(bufs) < 2 || !tooBigForBatch(err) {
+		return err
+	}
+	for i := range bufs {
+		if err := b.Bind.Send(bufs[i:i+1], ep); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (b *bind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	// StdNetBind can report zero on IPv4-only kernels when its IPv6 socket fails.
 	// Choose a concrete port first so the actual IPv4 socket remains reportable.
@@ -23,6 +38,7 @@ func (b *bind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	}
 	fns, actual, err := b.Bind.Open(port)
 	if err == nil {
+		allowFragments(b.Bind)
 		// Where the system has a way to keep the node's own sockets out of its tunnel (Android's VpnService.protect),
 		// the two sockets just opened go through it before the first packet is sent.
 		if perr := sockmark.ProtectBind(b.Bind); perr != nil {

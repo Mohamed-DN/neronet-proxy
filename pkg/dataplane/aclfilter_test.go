@@ -144,7 +144,8 @@ func TestACLFilterAnswerNeedsTheExactReverseFlow(t *testing.T) {
 	}
 }
 
-func TestACLFilterExplicitDropStillBlocksTheAnswer(t *testing.T) {
+// A DROP says whom the node may not open a connection to; the one it was allowed to accept is still answered.
+func TestACLFilterOutboundDropStopsConnectionsNotAnswers(t *testing.T) {
 	drop := acl.CompiledFilterRule{
 		AllowedPeerVIP: net.ParseIP("100.64.0.2"),
 		Protocol:       acl.ProtocolALL,
@@ -158,8 +159,17 @@ func TestACLFilterExplicitDropStillBlocksTheAnswer(t *testing.T) {
 	if err := f.Inbound(phoneSYN); err != nil {
 		t.Fatalf("inbound was rejected: %v", err)
 	}
+	if err := f.Outbound(nodeSYNACK); err != nil {
+		t.Fatalf("the answer was dropped: %v", err)
+	}
+	opening := nodeSYNACK
+	opening.TCPFlags = acl.TCPSyn
+	if err := f.Outbound(opening); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
+		t.Fatalf("the node opened a connection through a DROP: %v", err)
+	}
+	nf.UpdatePolicy(inboundOnly("100.64.0.1", "100.64.0.3", 9999, drop))
 	if err := f.Outbound(nodeSYNACK); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
-		t.Fatalf("an explicit outbound DROP did not drop the answer: %v", err)
+		t.Fatalf("the answer outlived the inbound rule: %v", err)
 	}
 }
 
@@ -311,5 +321,25 @@ func TestACLFilterExitFlowTableIsBounded(t *testing.T) {
 	}
 	if n := len(f.xflow); n != 1 {
 		t.Fatalf("expired flows were not swept: %d in the table", n)
+	}
+}
+
+func TestParsePacketReadsTheTCPFlags(t *testing.T) {
+	header := make([]byte, 20)
+	header[13] = 0x12 | 0x40 // SYN, ACK and one that does not matter
+	v4 := append([]byte{0x45, 0, 0, 40, 0, 0, 0, 0, 64, ProtoTCP, 0, 0, 100, 64, 0, 1, 100, 64, 0, 2}, header...)
+	v6 := make([]byte, 40, 60)
+	v6[0], v6[5], v6[6] = 0x60, 20, ProtoTCP
+	v6 = append(v6, header...)
+	for _, raw := range [][]byte{v4, v6} {
+		at := len(raw) - 7
+		for in, want := range map[byte]acl.TCPFlags{
+			0x52: acl.TCPSyn | acl.TCPAck, 0x02: acl.TCPSyn, 0x11: acl.TCPFin | acl.TCPAck, 0x00: acl.TCPAck,
+		} {
+			raw[at] = in
+			if p, ok := ParsePacket(raw); !ok || p.TCPFlags != want {
+				t.Errorf("version %d, flags %#x: read as %#x, %v", raw[0]>>4, in, p.TCPFlags, ok)
+			}
+		}
 	}
 }

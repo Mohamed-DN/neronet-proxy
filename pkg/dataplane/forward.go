@@ -103,21 +103,16 @@ func (t *ForwardTable) Decide(p Packet) error {
 	proto := toACLProtocol(p.Protocol)
 	src, dst := toNetIP(p.Src), toNetIP(p.Dst)
 	if fromDevice {
-		err := srcFilter.EvaluateOutbound4Tuple(src, p.SrcPort, dst, p.DstPort, proto)
 		// A device answering a flow a rule let in to it needs no outbound rule of its
 		// own: a one-way allow-list rule (the phone may open the laptop's port) compiles
 		// to nothing in the laptop's outbound rules, and without this the laptop's
-		// answers would meet default deny. Only default deny gives way; an explicit
-		// DROP still drops the answer.
-		if errors.Is(err, acl.ErrOutboundDefaultDeny) && srcFilter.IsAnswer(src, p.SrcPort, dst, p.DstPort, proto) {
-			err = nil
-		}
-		if err != nil {
+		// answers would meet default deny.
+		if err := outboundOrAnswer(srcFilter, p, src, dst, proto); err != nil {
 			return fmt.Errorf("from profile device %s: %w", p.Src, err)
 		}
 	}
 	if toDevice {
-		if err := dstFilter.EvaluateInboundAnswerable(src, p.SrcPort, dst, p.DstPort, proto); err != nil {
+		if err := dstFilter.EvaluateInboundPacket(src, p.SrcPort, dst, p.DstPort, proto, p.TCPFlags); err != nil {
 			return fmt.Errorf("to profile device %s: %w", p.Dst, err)
 		}
 	}

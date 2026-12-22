@@ -735,7 +735,8 @@ organisation so an organisation's auditors can verify their own part.
 
 Per-node credentials with proof of key possession; posture measurement on the node;
 removal of the Go control plane server ([ADR 0007](adr/0007-remove-go-control-plane-server.md));
-PostgreSQL only ([ADR 0009](adr/0009-postgresql-only.md)); Rosenpass for the tunnel;
+PostgreSQL only ([ADR 0009](adr/0009-postgresql-only.md)); a hybrid post-quantum
+handshake for the tunnel, built since ([ADR 0045](adr/0045-hybrid-post-quantum-handshake.md));
 OIDC; high availability ([`ROADMAP.md`](ROADMAP.md) section 1).
 
 ---

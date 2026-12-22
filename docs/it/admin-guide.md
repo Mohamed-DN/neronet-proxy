@@ -123,9 +123,15 @@ risposto; su un computer lo dice `neronet-appctl status`, in inglese.
 ## Trasporti
 
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
-ogni coppia ruota ogni due minuti; è crittografia classica, non post-quantum. I nodi
-usano i relay DERP solo in ingresso: non c'è ancora il ripiego via relay per una coppia
-che non si raggiunge direttamente. L'offuscamento stile AmneziaWG esiste nel codice e il
+ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
+due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano. Quando
+tutti i nodi sono aggiornati, imposta `SOVEREIGN_POST_QUANTUM=required` su ciascuno per
+rifiutare i tunnel senza questa protezione. Due nodi
+si collegano direttamente via UDP quando possono, anche dietro router di casa, e altrimenti
+passano da un relay DERP; una coppia sul relay passa alla via diretta appena ce n'è una. Per
+questo il relay risponde a STUN in UDP sulla stessa porta del suo indirizzo HTTPS: apri quella
+porta in UDP oltre che in TCP. Limiti del relay e come cambiarli:
+[ADR 0048](../adr/0048-direct-paths-and-relay-limits.md). L'offuscamento stile AmneziaWG esiste nel codice e il
 nodo non lo attiva. Non esistono trasporti OpenVPN o VLESS.
 
 ## Disponibilità e backup

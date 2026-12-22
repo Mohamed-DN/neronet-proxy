@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -42,6 +43,8 @@ type relayConfig struct {
 	CredentialFile string
 	CAFile         string
 	Refresh        time.Duration
+	STUNAddr       string
+	Limits         derpwire.Limits
 	Logf           func(string, ...any)
 }
 
@@ -57,8 +60,13 @@ func main() {
 	flag.StringVar(&cfg.AdmissionURL, "admission-url", os.Getenv("SOVEREIGN_RELAY_ADMISSION_URL"), "control plane admission snapshot URL (https)")
 	flag.StringVar(&cfg.CredentialFile, "credential-file", os.Getenv("SOVEREIGN_RELAY_CREDENTIAL_FILE"), "file holding this relay's service credential (nrr1_...)")
 	flag.StringVar(&cfg.CAFile, "ca-file", os.Getenv("SOVEREIGN_RELAY_CA_FILE"), "CA bundle for the control plane; system roots when empty")
+	flag.StringVar(&cfg.STUNAddr, "stun-addr", envOr("SOVEREIGN_RELAY_STUN_ADDR", "same"), "UDP address where nodes ask which public address they have, so that two behind routers can connect directly; \"same\" is the HTTPS port over UDP, \"off\" disables it")
 	flag.DurationVar(&cfg.Refresh, "refresh", 15*time.Second, "admission snapshot refresh interval")
+	mbit := flag.Uint64("device-mbit", envNumber("SOVEREIGN_RELAY_DEVICE_MBIT", derpwire.DefaultLimits.BytesPerSecond*8/1_000_000), "what one device may send through the relay, in Mbit/s; 0 is no limit")
+	perAddress := flag.Uint64("connections-per-address", envNumber("SOVEREIGN_RELAY_CONNECTIONS_PER_ADDRESS", uint64(derpwire.DefaultLimits.PerAddress)), "connections open at once from one address; 0 is no limit")
+	total := flag.Uint64("connections", envNumber("SOVEREIGN_RELAY_CONNECTIONS", uint64(derpwire.DefaultLimits.Total)), "connections open at once in all; 0 is no limit")
 	flag.Parse()
+	cfg.Limits = derpwire.Limits{BytesPerSecond: *mbit * 1_000_000 / 8, PerAddress: int(*perAddress), Total: int(*total)}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -73,6 +81,20 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// envNumber is a number from the environment. One that cannot be read stops the relay: running without the limit the
+// operator asked for would go unnoticed.
+func envNumber(key string, fallback uint64) uint64 {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseUint(v, 10, 31)
+	if err != nil {
+		log.Fatalf("[SOVEREIGN-DERP-RELAY] %s=%q is not a number", key, v)
+	}
+	return n
 }
 
 // loadOrCreateIdentity returns the relay's long-lived private key. Nodes see the relay
@@ -145,6 +167,24 @@ func controlRoots(caFile string) (*tls.Config, error) {
 	return cfg, nil
 }
 
+// reportRefused says once a minute how many connections were over a limit, if any were.
+func reportRefused(ctx context.Context, l *derpwire.LimitedListener, logf func(string, ...any)) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	var told uint64
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if n := l.Refused(); n != told {
+				logf("[SOVEREIGN-DERP-RELAY] %d connection(s) closed in the last minute for being over a limit", n-told)
+				told = n
+			}
+		}
+	}
+}
+
 // run serves until ctx ends. ready, when set, receives the bound address once the
 // listener is up.
 func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
@@ -185,7 +225,7 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 	if err != nil {
 		return err
 	}
-	r, err := derpwire.NewRelay(identity, cache.Allows, cfg.Logf)
+	r, err := derpwire.NewRelay(identity, cache.Allows, cfg.Limits, cfg.Logf)
 	if err != nil {
 		return err
 	}
@@ -210,6 +250,20 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 	if err != nil {
 		return err
 	}
+	if cfg.STUNAddr == "same" {
+		cfg.STUNAddr = ln.Addr().String()
+	}
+	if cfg.STUNAddr != "" && cfg.STUNAddr != "off" {
+		pc, err := net.ListenPacket("udp", cfg.STUNAddr)
+		if err != nil {
+			// The relay still does its job; the nodes just find fewer direct paths.
+			cfg.Logf("[SOVEREIGN-DERP-RELAY] address discovery is off, UDP %s: %v", cfg.STUNAddr, err)
+		} else {
+			defer pc.Close()
+			go func() { _ = derpwire.ServeSTUN(pc) }()
+			cfg.Logf("[SOVEREIGN-DERP-RELAY] address discovery on UDP %s", pc.LocalAddr())
+		}
+	}
 	server := &http.Server{
 		Handler: handler,
 		// HTTP/1.1 only. The DERP client upgrades a `GET /derp` HTTP/1.1 request; with
@@ -228,8 +282,10 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 	defer cancel()
 	go cache.Run(runCtx, cfg.Refresh)
 
+	limited := cfg.Limits.Listen(ln)
+	go reportRefused(runCtx, limited, cfg.Logf)
 	served := make(chan error, 1)
-	go func() { served <- server.ServeTLS(ln, "", "") }()
+	go func() { served <- server.ServeTLS(limited, "", "") }()
 	cfg.Logf("[SOVEREIGN-DERP-RELAY] derp-v2 relay listening on %s; every client refused until the first admission snapshot", ln.Addr())
 	if ready != nil {
 		ready(ln.Addr())

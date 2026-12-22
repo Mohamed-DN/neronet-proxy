@@ -20,6 +20,13 @@ import (
 )
 
 func TestSingleWireGuardDeviceFallsBackAndRecoversDirectTCP(t *testing.T) {
+	// The hybrid handshake is nine times the size of the classical one and has other wire
+	// sizes, so every path the Mux chooses has to be proved with it as well.
+	t.Run("classical", func(t *testing.T) { t.Parallel(); fallsBackAndRecovers(t, false) })
+	t.Run("hybrid", func(t *testing.T) { t.Parallel(); fallsBackAndRecovers(t, true) })
+}
+
+func fallsBackAndRecovers(t *testing.T, hybrid bool) {
 	aKeys, _ := crypto.GenerateKeypair()
 	bKeys, _ := crypto.GenerateKeypair()
 	serverKeys, _ := crypto.GenerateKeypair()
@@ -28,7 +35,7 @@ func TestSingleWireGuardDeviceFallsBackAndRecoversDirectTCP(t *testing.T) {
 	var relays []transport.Relay
 	var servers []*derpwire.RelayServer
 	for _, id := range []string{"primary", "secondary"} {
-		r, err := derpwire.NewRelay(serverKeys.PrivateKey, admit, nil)
+		r, err := derpwire.NewRelay(serverKeys.PrivateKey, admit, derpwire.Limits{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +91,7 @@ func TestSingleWireGuardDeviceFallsBackAndRecoversDirectTCP(t *testing.T) {
 		for _, r := range relays {
 			paths = append(paths, transport.PathSpec{Transport: transport.DERP, Address: r.Region + "/" + key})
 		}
-		return Peer{PublicKey: key, AllowedIPs: []netip.Prefix{netip.MustParsePrefix(ip)}, Paths: paths}
+		return Peer{PublicKey: key, AllowedIPs: []netip.Prefix{netip.MustParsePrefix(ip)}, Paths: paths, Hybrid: hybrid}
 	}
 	pa, pb := entry(aKeys, "100.64.0.1/32"), entry(bKeys, "100.64.0.2/32")
 	if err := a.SetPeers([]Peer{pb}); err != nil {
@@ -121,6 +128,9 @@ func TestSingleWireGuardDeviceFallsBackAndRecoversDirectTCP(t *testing.T) {
 		t.Fatalf("TCP/path %s did not converge: %v peers=%+v stats=%+v", want, lastErr, peers, am.Stats())
 	}
 	check("udp://", 20*time.Second)
+	if peers, _ := a.Peers(); len(peers) != 1 || peers[0].HybridSession != hybrid {
+		t.Fatalf("hybrid session = %+v, want %v", peers, hybrid)
+	}
 	blocked.Store(true)
 	check("derp://", 25*time.Second)
 	if s := am.Stats()[transport.DERP]; s.TxPackets == 0 || s.RxPackets == 0 {

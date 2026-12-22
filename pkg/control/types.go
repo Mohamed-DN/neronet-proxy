@@ -599,6 +599,11 @@ type NetmapPeer struct {
 	// it out of the epoch PSK rotation and accepts it from any authenticated source.
 	Profile bool `json:"profile,omitempty"`
 
+	// HybridHandshake says that this node and the peer both announced "hybrid-kex-v1", so
+	// their handshakes combine X25519 with ML-KEM-768 (ADR 0045). A node that does not know
+	// the field ignores it, which is why it is set only when both ends announced it.
+	HybridHandshake bool `json:"hybrid_handshake,omitempty"`
+
 	// PresharedKeyHex is a profile device's static PSK, 64 lowercase hex characters.
 	// Only the gateway receives it.
 	PresharedKeyHex string `json:"preshared_key_hex,omitempty" jsonschema:"pattern=^[0-9a-f]{64}$"`

@@ -74,6 +74,8 @@ type Params struct {
 	ExitDNS   netip.AddrPort
 	AWGParams *dataplane.AWGParams
 	MeshDNS   bool
+	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
+	PostQuantum PostQuantumMode
 	// OnNames, when set, is given the names of every netmap the node applies (see NamesSink).
 	OnNames                   NamesSink
 	ProxyUsername             string
@@ -210,6 +212,16 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	log.Printf("[SOVEREIGN-NODE] Initializing SovereignMesh client daemon (%s)...", ClientVersion)
 
+	postQuantum, err := ParsePostQuantumMode(string(p.PostQuantum))
+	if err != nil {
+		return fail(err)
+	}
+	if err := postQuantum.checkMethods(p); err != nil {
+		return fail(err)
+	}
+	p.PostQuantum = postQuantum
+	log.Printf("[SOVEREIGN-NODE] Hybrid post-quantum handshakes between nodes: %s", postQuantum)
+
 	location := p.Location
 
 	metrics := p.Metrics
@@ -219,7 +231,6 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 	// Load, or create once, this node's identity keypair.
 	keypair := p.Keypair
-	var err error
 	if keypair == nil {
 		keypair, err = loadOrCreateIdentity(p.IdentityPath)
 		if err != nil {
@@ -317,6 +328,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	// up after it, because it needs the overlay addresses registration returned. This
 	// is where the loop finds the netmap manager once it exists.
 	netmaps := &netmapHolder{}
+	countSessions := netmaps.tunnelSessions
+	metrics.sessions.Store(&countSessions)
 	ctrlClient.SetTelemetrySource(newTelemetrySampler(netmaps).snapshot)
 
 	declaredCountry, countryErr := normaliseCountry(p.CountryCode)
@@ -340,13 +353,15 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		return fail(fmt.Errorf("Invalid -awg-listen: %v", awgErr))
 	}
 	vlessAdvert := vlessAdvertisedPort(p.VLESSPort, p.VLESSSocksListen, p.VLESSSocksAddr, p.XrayConfig)
+	// What the node says it can do, the same at enrolment and whenever it enrols again.
+	declared := withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
 	if p.RequireRegistration {
 		// A refusal is an answer, not an outage: waiting half a minute for it to change helps nobody.
 		attempts, stopOnRefusal = 3, true
 	}
-	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), attempts, stopOnRefusal)
+	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, attempts, stopOnRefusal)
 	if err != nil && p.RequireRegistration {
 		return fail(&RegistrationError{Err: err})
 	}
@@ -448,7 +463,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						// credential check: it expired while the node was cut off, or the
 						// control plane lost the registration it belonged to.
 						if errors.Is(hbErr, control.ErrNodeUnknown) || errors.Is(hbErr, control.ErrUnauthorized) {
-							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), netmaps.endpoints())
+							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, declared, netmaps.endpoints())
 							if reErr != nil {
 								log.Printf("[SOVEREIGN-NODE] Re-enrolment failed: %v", reErr)
 								continue
@@ -896,6 +911,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		ExitDNS:      p.ExitDNS,
 		AWGParams:    p.AWGParams,
 		MeshDNS:      p.MeshDNS,
+		PostQuantum:  p.PostQuantum,
 		OnNames:      p.OnNames,
 		ExternalTUN:  p.ExternalTUN,
 

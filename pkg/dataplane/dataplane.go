@@ -27,12 +27,13 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"golang.zx2c4.com/wireguard/device"
+	"github.com/tailscale/wireguard-go/device"
 	"golang.zx2c4.com/wireguard/tun"
 
 	"github.com/sovereign/proxy/v4/pkg/dataplane/daita"
@@ -180,6 +181,11 @@ type Peer struct {
 	// AWG puts a profile device on the gateway's AmneziaWG device instead of the plain
 	// WireGuard one (ADR 0036). A key is on one of the two, never both.
 	AWG bool `json:"awg,omitempty"`
+
+	// Hybrid makes the handshakes with this peer hybrid: X25519 and ML-KEM-768 together
+	// (ADR 0045). Both ends must have the same value. A peer whose handshake is of the other
+	// kind is refused, in both directions, so a mismatch never ends in a weaker session.
+	Hybrid bool `json:"hybrid,omitempty"`
 }
 
 func (p Peer) validate() error {
@@ -190,6 +196,9 @@ func (p Peer) validate() error {
 		if _, err := decodeKey(p.PresharedKey); err != nil {
 			return fmt.Errorf("peer %.8s preshared key: %w", p.PublicKey, err)
 		}
+	}
+	if p.Hybrid && (p.Profile || p.AWG) {
+		return fmt.Errorf("peer %.8s is a profile device: a stock WireGuard client has no hybrid handshake", p.PublicKey)
 	}
 	if len(p.AllowedIPs) == 0 {
 		return fmt.Errorf("peer %.8s has no allowed IPs: it would never be selected for any packet", p.PublicKey)
@@ -352,7 +361,7 @@ func New(cfg Config) (*Device, error) {
 		bind = cfg.TransportMux
 	}
 
-	wgDev := device.NewDevice(filtered, bind, logger)
+	wgDev := device.NewDevice(newEngineTUN(filtered), newEngineBind(bind), logger)
 
 	uapi := fmt.Sprintf("private_key=%s\nlisten_port=%d\n",
 		hex.EncodeToString(cfg.PrivateKey[:]), listenPort)
@@ -497,8 +506,16 @@ func (d *Device) SetPeers(peers []Peer) error {
 		}
 		snapshot := d.mux.SnapshotPeers(touched)
 		defer func() {
-			if !applied {
-				d.mux.RestorePeers(snapshot)
+			if applied {
+				return
+			}
+			d.mux.RestorePeers(snapshot)
+			// A request that failed halfway may have removed a peer already. The next set would
+			// not name it either, so its address would stay admitted for good.
+			for _, key := range touched {
+				if _, there := d.peerKeys[strings.ToLower(strings.TrimSpace(key))]; !there {
+					d.mux.RemovePeer(key)
+				}
 			}
 		}()
 	}
@@ -510,14 +527,19 @@ func (d *Device) SetPeers(peers []Peer) error {
 			fmt.Fprintf(&b, "public_key=%s\nremove=true\n", key)
 		}
 	}
+	var moved []string // peers with a new list of paths
 	for _, p := range peers {
 		if d.mux != nil {
+			before := d.mux.PeerPaths(p.PublicKey)
 			register := func() error { return d.mux.SetPeerPaths(p.PublicKey, p.Paths) }
 			if p.Profile {
 				register = func() error { return d.mux.SetProfilePeer(p.PublicKey) }
 			}
 			if err := register(); err != nil {
 				return err
+			}
+			if !p.Profile && !slices.Equal(before, d.mux.PeerPaths(p.PublicKey)) {
+				moved = append(moved, p.PublicKey)
 			}
 			if address := current[p.PublicKey]; d.mux.PeerAllows(p.PublicKey, address) {
 				p.Endpoint = address
@@ -532,6 +554,10 @@ func (d *Device) SetPeers(peers []Peer) error {
 			}
 		}
 		fmt.Fprintf(&b, "public_key=%s\n", strings.ToLower(strings.TrimSpace(p.PublicKey)))
+		// First, so that a request that fails further down leaves no new peer without it. Written
+		// every time: a peer whose flag was withdrawn must go back to classical, or neither side
+		// would accept the other's handshake.
+		fmt.Fprintf(&b, "hybrid=%t\n", p.Hybrid)
 		fmt.Fprintf(&b, "replace_allowed_ips=true\n")
 		for _, aip := range p.AllowedIPs {
 			fmt.Fprintf(&b, "allowed_ip=%s\n", aip.String())
@@ -560,10 +586,21 @@ func (d *Device) SetPeers(peers []Peer) error {
 		d.counterEpoch++
 	}
 	if err := d.applyUAPI(b.String()); err != nil {
+		// Part of the request may have been applied. Remember the peers the device has now: the
+		// next set removes the ones it does not name, and no key is installed on one that is gone.
+		if raw, getErr := d.wg.IpcGet(); getErr == nil {
+			d.peerKeys = make(map[string]struct{})
+			for _, p := range parsePeerStatus(raw) {
+				d.peerKeys[p.PublicKey] = struct{}{}
+			}
+		}
 		return fmt.Errorf("dataplane: applying %d peer(s): %w", len(peers), err)
 	}
 	d.peerKeys = seen
 	applied = true
+	if len(moved) > 0 {
+		go d.contact(moved)
+	}
 
 	return nil
 }
@@ -571,7 +608,8 @@ func (d *Device) SetPeers(peers []Peer) error {
 // UpdatePeerPSK installs or rotates the WireGuard pre-shared key for a specific peer.
 // It refuses a peer the device does not have (ErrUnknownPeer).
 // This is called by the pre-shared key rotation (pkg/crypto/pskepoch) every rotation
-// interval (2 minutes). It is classical; a post-quantum source (Rosenpass) is planned.
+// interval (2 minutes). It is classical; the post-quantum part of the key is in the
+// handshake itself (Peer.Hybrid, ADR 0045).
 func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 	d.mu.Lock()
 	closed := d.closed
@@ -601,7 +639,9 @@ func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 		return fmt.Errorf("%w: %.8s", ErrUnknownPeer, pubKey)
 	}
 
-	uapi := fmt.Sprintf("public_key=%s\npreshared_key=%s\n", pubKey, psk)
+	// update_only: should the engine lack the peer all the same, nothing happens. The next peer
+	// set brings it back, and the next rotation its key.
+	uapi := fmt.Sprintf("public_key=%s\nupdate_only=true\npreshared_key=%s\n", pubKey, psk)
 	if err := d.applyUAPI(uapi); err != nil {
 		return fmt.Errorf("dataplane: updating peer %.8s PSK: %w", pubKey, err)
 	}
@@ -681,6 +721,13 @@ type PeerStatus struct {
 	RxBytes         uint64
 	TxBytes         uint64
 	AllowedIPsCount int
+
+	// Hybrid is the kind of handshake the peer is configured for (Peer.Hybrid).
+	Hybrid bool
+	// HybridSession is whether the handshake at LastHandshake was hybrid. It is what the engine
+	// did, not what the peer is configured for, and like LastHandshake it is set only once the
+	// other end has proved that it holds the same keys.
+	HybridSession bool
 }
 
 // Peers reports what wireguard-go currently holds, which is the only honest source
@@ -750,6 +797,14 @@ func parsePeerStatus(raw string) []PeerStatus {
 				if sec > 0 {
 					current.LastHandshake = time.Unix(sec, 0)
 				}
+			}
+		case "hybrid":
+			if current != nil {
+				current.Hybrid = value == "true"
+			}
+		case "last_handshake_hybrid":
+			if current != nil {
+				current.HybridSession = value == "true"
 			}
 		case "rx_bytes":
 			if current != nil {

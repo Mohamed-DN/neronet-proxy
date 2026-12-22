@@ -233,7 +233,7 @@ func (m *Mux) bindLearned(bufs [][]byte, inner conn.Endpoint) *peerState {
 	var target *peerState
 	m.peers.mu.RLock()
 	for _, b := range bufs {
-		if len(b) != sizeResponse || b[0] != msgResponse || b[1]|b[2]|b[3] != 0 {
+		if !isResponse(b) {
 			m.peers.mu.RUnlock()
 			return nil
 		}
@@ -242,7 +242,7 @@ func (m *Mux) bindLearned(bufs [][]byte, inner conn.Endpoint) *peerState {
 			ps.mu.Lock()
 			ok := learnableLocked(ps, now)
 			ps.mu.Unlock()
-			if ok && macMatches(b, responseMAC1Offset, ps.mac1) {
+			if ok && handshakeIsFor(b, ps.mac1) {
 				found = ps
 				break
 			}

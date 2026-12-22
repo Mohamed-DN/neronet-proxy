@@ -86,6 +86,13 @@ func (t *Table[K]) Live(key K, now time.Time) bool {
 	return ok && now.Before(e.expires)
 }
 
+// Delete takes the flow away, if it is there.
+func (t *Table[K]) Delete(key K) {
+	if e, ok := t.flows[key]; ok {
+		t.remove(e)
+	}
+}
+
 // Len is how many flows are held, expired ones not yet taken away included.
 func (t *Table[K]) Len() int { return len(t.flows) }
 

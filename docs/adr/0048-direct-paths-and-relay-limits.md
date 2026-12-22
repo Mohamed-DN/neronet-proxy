@@ -1,0 +1,74 @@
+# ADR 0048: Direct paths behind routers, relay limits and the tunnel engine
+
+Status: accepted. 22 December 2026.
+
+All figures come from `scripts/dev/net-bench.py`, which builds hosts, routers and lines with delay,
+loss and a rate in network namespaces on one machine. They compare versions with each other. They are
+not measurements of a real network or of a phone.
+
+## Context
+
+Measured before this work: a tunnel that had started on the relay stayed there while it was busy, so a
+1 Gbit/s line with 20 ms of delay carried 13 Mbit/s; two nodes behind routers never connected directly;
+after a change of network with the peer behind a router nothing passed for as long as was watched (60 s);
+a relay had no limit on what one device may use.
+
+## Decisions
+
+1. **A busy tunnel looks for a better path by itself.** At growing intervals (10 s to 80 s) a short burst
+   of real packets is copied over the paths preferred to the present one. If the peer is heard there, it
+   gets the traffic. The present path always carries everything, so a failed try costs nothing.
+2. **The relay tells a node its outside address.** It answers STUN on UDP at the port of its HTTPS
+   address (`-stun-addr`, `off` to disable), never with more bytes than it received. The node asks from
+   the socket WireGuard uses. No third party's server is involved.
+3. **A new network is noticed, not waited for.** The node looks at its source addresses every 2 s. When
+   they change, or it slept, it drops the old relay and control connections and speaks to every peer.
+4. **The overlay MTU is 1280.** A full packet then fits a line of 1360 bytes. With 1380, a line of 1420
+   lost most of its speed, and all of it where fragments are dropped.
+5. **A relay has limits.** 200 Mbit/s per connected device, 256 connections per address (a /64 of IPv6)
+   and 8192 in all: `-device-mbit`, `-connections-per-address`, `-connections`, or
+   `SOVEREIGN_RELAY_DEVICE_MBIT`, `_CONNECTIONS_PER_ADDRESS`, `_CONNECTIONS`; 0 is no limit.
+6. **The tunnel engine stays in Go.** See below.
+
+## Result
+
+| | before | after |
+|---|---|---|
+| 1 Gbit/s, 20 ms, one stream (the line alone: 962) | 13 Mbit/s | 915 Mbit/s |
+| Local line, one stream | 1.8 Gbit/s | 3.1 Gbit/s |
+| One stream over the relay, 20 ms | 6 Mbit/s | 180 Mbit/s, about 400 without the limit |
+| Two home routers | relay | direct |
+| A router that changes the port, with a home router or another like it | relay | direct |
+| A router that picks a port per destination, with any router | relay | relay |
+| Change of network, peer behind a router | over 60 s | 1.4 to 3.3 s |
+
+Part of the gain on a local line comes from the engine of ADR 0045, and the machine was somewhat faster
+in the later run (the line alone: 4.7 and 6.6 Gbit/s).
+
+## The tunnel engine
+
+Two hosts, one line, no filter and no NeroNet around the engine; MTU 1280, two rounds, one stream:
+
+| Engine | Gbit/s | CPU seconds per GB, both ends |
+|---|---|---|
+| wireguard-go, upstream | 4.3 | 5.3 |
+| wireguard-go, Tailscale's fork (what the node uses, ADR 0045) | 5.4 to 5.9 | 3.8 to 3.9 |
+| GotaTun 0.11.0, Rust | 1.5 to 1.6 | 11.8 to 12.1 |
+
+GotaTun passed an outside review in February 2026 (version 0.2.0) without a serious finding, but replacing
+the engine with it would cost speed on Linux and the hybrid handshake, and add a boundary between two
+languages. Android, where Linux's offloads are missing, was not measured. The kernel's WireGuard was
+not measured either: the test machine has no such module, and packets inside the kernel would pass
+neither the node's filter nor the Mux.
+
+The node reaches 3.1 Gbit/s where its engine alone reaches 5.9. A third of its time is encryption and a
+fifth system calls. The rest is mostly the copying between the engine and the interface and socket
+packages, and the packet filter; that is where more speed is to be found, not in another language.
+
+## Limits
+
+- Two nodes that start in the same second can both wait for the other's handshake; the first packet then
+  takes about 6 s.
+- While a device sends at its relay limit, its small calls wait 50 to 150 ms where the system allows
+  receive buffers of 1.3 MB (`net.core.rmem_max`), and up to 300 ms elsewhere.
+- Battery use was not measured. The node wakes less while idle, which is not the same thing.

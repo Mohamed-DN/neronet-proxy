@@ -95,9 +95,14 @@ with the organisation's `default_policy` deciding what a node does before its fi
 netmap arrives, belongs to the enforcement work package.
 
 A packet whose header cannot be parsed is dropped and counted, never forwarded. The
-parser does not walk IPv6 extension headers; a packet carrying them arrives with no
-ports, which default deny rejects. Guessing zero ports for a header chain nobody
-parsed would be an invented value.
+parser goes through hop-by-hop options, destination options and the fragment header of
+IPv6. It refuses a packet with any other extension header, with a chain that is cut
+short, or whose first fragment does not reach the ports.
+
+The rules name devices by their IPv4 overlay address. A device's IPv6 overlay address is
+judged by the same rules: the node pairs the two from the peer's allowed IPs, which
+WireGuard holds the peer to. A peer that carries more than one address of a kind (a
+gateway for other devices) is not paired, and its IPv6 packets stay denied.
 
 ### 4. How peers are delivered
 
@@ -152,8 +157,8 @@ Three decisions the card fixed, and what they mean here:
    `/v4/control/sync-acls` and `/v4/control/sync-routes` answer for a node running
    without the data plane — and anything that moves either of them moves the netmap
    version too.
-3. **The overlay MTU is a configured constant, default 1380**, leaving room for a DERP
-   frame header inside a 1500 byte path. Onion cells stay 1420 bytes as *logical units
+3. **The overlay MTU is a configured constant, default 1280** (1380 until December 2026),
+   so that full packets cross mobile, PPPoE and tunnelled lines without being cut. Onion cells stay 1420 bytes as *logical units
    on a TCP stream*: TCP segments them, so the overlay MTU does not constrain them and
    no wire-level packet-size uniformity is claimed anywhere. This closes open question
    2 below.
@@ -172,7 +177,7 @@ direction hands a node the key of a peer the operator forbade.
 **The version is global, not per node.** It is the `netmap` row of `mesh_epochs`. A
 global counter can only over-signal — a node re-fetches a document it finds identical —
 and never under-signal, and under-signalling is the failure that leaves a revoked peer
-reachable. Endpoint changes are debounced to one version bump per node per 30 s, so an
+reachable. Endpoint changes are debounced to one version bump per node per 5 s, so an
 endpoint that flaps cannot make the whole fleet re-fetch on every heartbeat; the
 endpoints themselves are stored on every beat.
 
@@ -234,6 +239,8 @@ one extra packet per cell and nothing else. What would have been affected is a c
 that every packet on the wire is the same size, and no such claim is made anywhere.
 
 ### 7. Post-quantum (Rosenpass)
+
+Replaced by [ADR 0045](0045-hybrid-post-quantum-handshake.md); kept as written.
 
 WireGuard's preshared key slot is the injection point. `dataplane.Peer` already
 carries `PresharedKey` and `SetPeers` applies it, so the transport side is done and
@@ -361,7 +368,7 @@ why `ping` inside the container could not run.
    difference between a mesh that works between known endpoints and one that works
    between real networks.
 2. **Onion cell size against the overlay MTU — closed by WP-202.** The overlay MTU is
-   a configured constant, default 1380, and cells stay 1420 bytes as logical units on
+   a configured constant, default 1280, and cells stay 1420 bytes as logical units on
    a TCP stream. See section 4.1, decision 3.
 3. **Enforcement has not been measured with a policy loaded.** The filter is on the
    packet path and tested, but the throughput figures above were taken with it off.
@@ -370,8 +377,9 @@ why `ping` inside the container could not run.
    limit or a buffer policy before a node runs on a small appliance.
 5. **`tun` mode configuration through iproute2** means the node image must carry it
    and the node shells out. Acceptable for a spike, not for a shipped mode.
-6. **No MTU discovery.** The MTU is a configured constant. A path that cannot carry
-   1420 + 60 bytes will black-hole large packets.
+6. **No MTU discovery.** The MTU is a configured constant. Linux nodes let
+   routers cut their IPv4 packets, so a path that cannot carry 1280 + 60 bytes is slow
+   rather than dead, unless it drops fragments.
 7. **Keys at rest.** The WireGuard private key is the identity key, which is a file
    on disk with mode 0600 and no passphrase. Unchanged by this record, but the data
    plane makes it a tunnel key as well as an identity, which raises what its

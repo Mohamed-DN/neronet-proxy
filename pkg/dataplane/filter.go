@@ -13,6 +13,7 @@ import (
 
 	"golang.zx2c4.com/wireguard/tun"
 
+	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/dataplane/daita"
 )
 
@@ -36,6 +37,8 @@ type Packet struct {
 	// Fragment is true for a non-first IP fragment, where the transport header is
 	// absent and the ports are therefore unknown.
 	Fragment bool
+	// TCPFlags are the flags of a TCP packet, never zero for one whose header is there.
+	TCPFlags acl.TCPFlags
 }
 
 func (p Packet) String() string {
@@ -777,6 +780,7 @@ func parseIPv4(b []byte) (Packet, bool) {
 	}
 	if !pkt.Fragment {
 		pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ihl:totalLen])
+		pkt.TCPFlags = tcpFlags(pkt.Protocol, b[ihl:totalLen])
 	}
 	return pkt, true
 }
@@ -796,17 +800,79 @@ func parseIPv6(b []byte) (Packet, bool) {
 		return Packet{}, false
 	}
 
-	pkt := Packet{
-		Version:  6,
-		Protocol: b[6],
-		Src:      src,
-		Dst:      dst,
+	pkt := Packet{Version: 6, Src: src, Dst: dst}
+	next, payload, first, ok := skipIPv6Extensions(b[6], b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
+	if !ok {
+		return Packet{}, false
 	}
-	// Extension headers are not walked. A packet carrying them arrives with no
-	// ports, which a default-deny filter rejects: silently guessing zero ports for
-	// a header chain nobody parsed would be an invented value.
-	pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
+	pkt.Protocol, pkt.Fragment = next, !first
+	if pkt.Fragment {
+		return pkt, true
+	}
+	if (next == ProtoUDP && len(payload) < 4) || (next == ProtoTCP && len(payload) < 14) {
+		return Packet{}, false // the ports or the flags would follow in a later fragment, where nothing could check them
+	}
+	pkt.SrcPort, pkt.DstPort = transportPorts(next, payload)
+	pkt.TCPFlags = tcpFlags(next, payload)
 	return pkt, true
+}
+
+const (
+	ipv6HopByHop    = 0
+	ipv6Routing     = 43
+	ipv6Fragment    = 44
+	ipv6AuthHeader  = 51
+	ipv6Destination = 60
+
+	// maxIPv6Extensions is more than any sender has a reason for: each kind appears once, the destination options twice.
+	maxIPv6Extensions = 4
+)
+
+// skipIPv6Extensions goes through the headers between the IPv6 header and the transport header, and returns the
+// transport protocol and its bytes. first is false for a fragment that is not the first, which has no transport header.
+// It refuses what it cannot see through: a chain that is cut short or too long, options after the first place hop-by-hop
+// ones may stand in, a routing header (RFC 5095), and an authentication header.
+func skipIPv6Extensions(next uint8, b []byte) (proto uint8, payload []byte, first, ok bool) {
+	for n := 0; ; n++ {
+		switch next {
+		case ipv6HopByHop, ipv6Destination:
+			if n == maxIPv6Extensions || (next == ipv6HopByHop && n > 0) || len(b) < 8 {
+				return 0, nil, false, false
+			}
+			size := (int(b[1]) + 1) * 8
+			if size > len(b) {
+				return 0, nil, false, false
+			}
+			next, b = b[0], b[size:]
+		case ipv6Fragment:
+			if n == maxIPv6Extensions || len(b) < 8 {
+				return 0, nil, false, false
+			}
+			offset := binary.BigEndian.Uint16(b[2:4]) >> 3
+			next, b = b[0], b[8:]
+			if offset != 0 {
+				return next, b, false, true
+			}
+		case ipv6Routing, ipv6AuthHeader:
+			return 0, nil, false, false
+		default:
+			return next, b, true, true
+		}
+	}
+}
+
+// tcpFlags reads the flags that matter to a filter. A packet with none of them, or too short to have any, is in the
+// middle of a connection as far as anybody can tell: it opens none and ends none.
+func tcpFlags(proto uint8, payload []byte) acl.TCPFlags {
+	if proto != ProtoTCP {
+		return 0
+	}
+	if len(payload) > 13 {
+		if f := acl.TCPFlags(payload[13]) & (acl.TCPFin | acl.TCPSyn | acl.TCPRst | acl.TCPAck); f != 0 {
+			return f
+		}
+	}
+	return acl.TCPAck
 }
 
 func transportPorts(proto uint8, payload []byte) (src, dst uint16) {

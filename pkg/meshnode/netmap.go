@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +60,9 @@ type netmapManager struct {
 	// setPeers is dev.SetPeers. A field so a test can make the data plane refuse a
 	// change and check the manager neither believes it happened nor stops trying.
 	setPeers func([]dataplane.Peer) error
+	// postQuantum settles which kind of handshake each peer gets (postquantum.go). Set once,
+	// before the first document; the zero value follows the document.
+	postQuantum PostQuantumMode
 	// setForwarding is dev.SetForwarding, a field for the same reason as setPeers.
 	setForwarding func(*dataplane.ForwardTable)
 	// setEgress is dev.SetEgress (ADR 0032), a field for the same reason.
@@ -433,6 +437,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 		}
 	}
 
+	peers = m.postQuantum.apply(peers)
 	if err := m.setPeers(peers); err != nil {
 		return err
 	}
@@ -443,6 +448,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// The filter is what decides whether a packet passes; the peer set only decides
 	// whether it can be carried. A netmap that named a peer the policy denies would
 	// still move nothing, because this is the policy the filter enforces.
+	m.netfilter.SetIPv6(ipv6Owners(netmap))
 	m.netfilter.UpdatePolicy(netmap.ACL)
 
 	m.mu.Lock()
@@ -459,8 +465,8 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.mu.Unlock()
 	m.publishWhois()
 
-	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, policy %s, routes %d, staleness bound %ds",
-		netmap.Version, len(peers), droppedNote(dropped), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
+	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, %s, policy %s, routes %d, staleness bound %ds",
+		netmap.Version, len(peers), droppedNote(dropped), handshakeNote(peers), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
 
 	// Propagate fresh relay URLs to the DERP fallback manager so peers that
 	// lose their UDP direct path get the latest relay selection.
@@ -534,7 +540,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.enforceable(peers, dropped, doc)
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
-	if err := m.setPeers(peers); err != nil {
+	if err := m.setPeers(m.postQuantum.apply(peers)); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
 		return
@@ -730,7 +736,11 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	if m.noEndpoints {
 		return nil
 	}
-	return discoverEndpoints(m.listenPort, m.stunServer)
+	if m.mux == nil {
+		return discoverEndpoints(m.listenPort, m.stunServer)
+	}
+	local := discoverEndpoints(m.listenPort, "")
+	return append(local, m.outsideAddresses(local)...)
 }
 
 // HasDeclarableAddress says whether an interface of this computer has an address a peer could dial (the list the node
@@ -830,10 +840,11 @@ func (m *netmapManager) syncPSKPeers(applied []dataplane.Peer) {
 	}
 }
 
-// staticPSK is a profile device's PSK, or "" when the entry carries none usable.
+// staticPSK is a profile device's PSK, or "" when the entry carries none usable. All zeros is how
+// WireGuard writes "no pre-shared key".
 func staticPSK(p control.NetmapPeer) string {
 	k := strings.ToLower(strings.TrimSpace(p.PresharedKeyHex))
-	if raw, err := hex.DecodeString(k); err != nil || len(raw) != 32 {
+	if raw, err := hex.DecodeString(k); err != nil || len(raw) != 32 || !slices.ContainsFunc(raw, func(b byte) bool { return b != 0 }) {
 		return ""
 	}
 	return k
@@ -906,6 +917,7 @@ func netmapPeers(in []control.NetmapPeer, revoked map[string]uint64, documents .
 			PresharedKey:        presharedKey,
 			Profile:             p.Profile,
 			AWG:                 accessMethodAWG(p),
+			Hybrid:              p.HybridHandshake && !p.Profile,
 		})
 	}
 
@@ -998,8 +1010,9 @@ func discoverEndpoints(listenPort uint16, stunServer string) []control.EndpointD
 				// probe socket, not the WireGuard socket, so its mapped port belongs
 				// to the probe. Pairing the measured address with the configured
 				// listen port is a candidate, which is what an endpoint is, and it is
-				// only correct through a NAT that preserves ports. Discovering the
-				// WireGuard socket's own mapping needs the bind that WP-204 adds.
+				// only correct through a NAT that preserves ports. This is the way of a
+				// node without a Mux; with one, watchNetwork asks from the WireGuard
+				// socket itself.
 				out = append(out, control.EndpointDesc{
 					IPAddress:        addr.Unmap().String(),
 					Port:             uint32(listenPort),

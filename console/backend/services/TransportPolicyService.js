@@ -22,7 +22,9 @@ const CAPABILITY = 'derp-v2';
 // drop-v1: the node runs the NeroDrop mailbox (ADR 0033, pkg/drop).
 // awg-v1: the node runs an AmneziaWG listener on capability.awg_port (ADR 0036).
 // vless-v1: the node runs a VLESS + REALITY terminator on capability.vless_port (ADR 0036).
-const KNOWN_CAPABILITIES = [CAPABILITY, 'drop-v1', 'awg-v1', 'vless-v1'];
+// hybrid-kex-v1: the node can do handshakes that combine X25519 with ML-KEM-768 (ADR 0045).
+const HYBRID_CAPABILITY = 'hybrid-kex-v1';
+const KNOWN_CAPABILITIES = [CAPABILITY, 'drop-v1', 'awg-v1', 'vless-v1', HYBRID_CAPABILITY];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more
 const RELAY_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -105,6 +107,20 @@ function nodeEffective(node, orgAllowed) {
 
 function isV2(node) {
   return Array.isArray(node.node_capabilities) && node.node_capabilities.includes(CAPABILITY);
+}
+
+/**
+ * Both nodes can do a hybrid handshake. Each end refuses a handshake of the kind it was
+ * not told to use, so the two documents must agree: the answer depends on the pair only,
+ * never on whose document is being built. A profile device runs a stock WireGuard client.
+ */
+function pairIsHybrid(a, b) {
+  return [a, b].every(
+    (node) =>
+      node.device_kind !== 'profile' &&
+      Array.isArray(node.node_capabilities) &&
+      node.node_capabilities.includes(HYBRID_CAPABILITY)
+  );
 }
 
 function sameList(a, b) {
@@ -598,6 +614,7 @@ module.exports = {
   expireRelayHomes,
   reconcileCeiling,
   planFor,
+  pairIsHybrid,
   enabledRelays,
   udpReachable,
   listRelays,

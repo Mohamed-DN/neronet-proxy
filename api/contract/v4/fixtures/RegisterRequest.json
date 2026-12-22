@@ -29,7 +29,8 @@
       "derp"
     ],
     "capabilities": [
-      "derp-v2"
+      "derp-v2",
+      "hybrid-kex-v1"
     ]
   }
 }
