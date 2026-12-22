@@ -115,9 +115,7 @@ func TestEgressConntrackLetsOnlyRepliesBack(t *testing.T) {
 	ct := newEgressConntrack()
 	now := time.Now()
 	out := pkt(ProtoTCP, "198.51.100.7", 443)
-	if err := ct.record(out, now); err != nil {
-		t.Fatal(err)
-	}
+	ct.record(out, now)
 	reply := Packet{Protocol: ProtoTCP, Src: out.Dst, Dst: out.Src, SrcPort: out.DstPort, DstPort: out.SrcPort}
 	if !ct.isReply(reply, now) {
 		t.Fatal("the reply to an open flow was refused")

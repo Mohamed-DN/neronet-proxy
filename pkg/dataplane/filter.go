@@ -413,7 +413,7 @@ func (f *filteredTUN) egressWrite(raw []byte, pkt Packet, t *EgressTable) bool {
 		return true
 	}
 	if c, ok := t.clients[pkt.Dst.Unmap()]; ok && c.Via == EgressMesh && t.isInternet(pkt.Src) &&
-		t.ct.isReply(pkt, time.Now()) {
+		c.answers(pkt, t.ct, time.Now()) {
 		if f.enqueueRelay(raw) {
 			f.forwarded.Add(1)
 		} else {
@@ -437,9 +437,7 @@ func (f *filteredTUN) egressOut(raw []byte, pkt Packet, c *EgressClient, t *Egre
 		es.inject(raw)
 		return nil
 	case EgressMesh:
-		if err := t.ct.record(pkt, time.Now()); err != nil {
-			return err
-		}
+		t.ct.record(pkt, time.Now())
 		if !f.enqueueRelay(raw) {
 			return errEgressQueueFull
 		}

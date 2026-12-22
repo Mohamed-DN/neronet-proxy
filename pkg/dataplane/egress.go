@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/flowtable"
 )
 
 // Exit nodes (ADR 0032, phase 1).
@@ -277,9 +279,8 @@ func (c *EgressClient) Decide(p Packet) error {
 // drop it.
 
 const (
-	egressTCPTTL      = 5 * time.Minute
-	egressUDPTTL      = 2 * time.Minute
-	egressConntrackMx = 65536
+	egressTCPTTL = 5 * time.Minute
+	egressUDPTTL = 2 * time.Minute
 )
 
 type egressFlow struct {
@@ -288,38 +289,32 @@ type egressFlow struct {
 	proto                  uint8
 }
 
+// egressConntrack holds TCP and UDP flows apart: they live for different times (flowtable).
 type egressConntrack struct {
-	mu    sync.Mutex
-	flows map[egressFlow]int64
+	mu       sync.Mutex
+	tcp, udp *flowtable.Table[egressFlow]
 }
 
 func newEgressConntrack() *egressConntrack {
-	return &egressConntrack{flows: map[egressFlow]int64{}}
+	return &egressConntrack{
+		tcp: flowtable.New[egressFlow](flowtable.DefaultMax), udp: flowtable.New[egressFlow](flowtable.DefaultMax),
+	}
 }
 
-// record notes an outgoing packet of a client's flow, refreshing its expiry. A full
-// table that has nothing expired refuses the new flow, and the packet is dropped.
-func (ct *egressConntrack) record(p Packet, now time.Time) error {
-	k := egressFlow{client: p.Src.Unmap(), remote: p.Dst.Unmap(), clientPort: p.SrcPort, remotePort: p.DstPort, proto: p.Protocol}
-	ttl := egressUDPTTL
-	if p.Protocol == ProtoTCP {
-		ttl = egressTCPTTL
+func (ct *egressConntrack) table(proto uint8) (*flowtable.Table[egressFlow], time.Duration) {
+	if proto == ProtoTCP {
+		return ct.tcp, egressTCPTTL
 	}
+	return ct.udp, egressUDPTTL
+}
+
+// record notes an outgoing packet of a client's flow, refreshing its expiry.
+func (ct *egressConntrack) record(p Packet, now time.Time) {
+	k := egressFlow{client: p.Src.Unmap(), remote: p.Dst.Unmap(), clientPort: p.SrcPort, remotePort: p.DstPort, proto: p.Protocol}
 	ct.mu.Lock()
 	defer ct.mu.Unlock()
-	if _, ok := ct.flows[k]; !ok && len(ct.flows) >= egressConntrackMx {
-		n := now.UnixNano()
-		for f, exp := range ct.flows {
-			if exp < n {
-				delete(ct.flows, f)
-			}
-		}
-		if len(ct.flows) >= egressConntrackMx {
-			return fmt.Errorf("dataplane: egress conntrack full (%d flows)", len(ct.flows))
-		}
-	}
-	ct.flows[k] = now.Add(ttl).UnixNano()
-	return nil
+	flows, ttl := ct.table(p.Protocol)
+	flows.Put(k, k.client, now, now.Add(ttl))
 }
 
 // isReply reports whether p answers a live flow a client opened.
@@ -327,8 +322,15 @@ func (ct *egressConntrack) isReply(p Packet, now time.Time) bool {
 	k := egressFlow{client: p.Dst.Unmap(), remote: p.Src.Unmap(), clientPort: p.DstPort, remotePort: p.SrcPort, proto: p.Protocol}
 	ct.mu.Lock()
 	defer ct.mu.Unlock()
-	exp, ok := ct.flows[k]
-	return ok && exp >= now.UnixNano()
+	flows, _ := ct.table(p.Protocol)
+	return flows.Live(k, now)
+}
+
+// answers reports whether p is the reply to a flow the client opened and may still send in.
+func (c *EgressClient) answers(p Packet, ct *egressConntrack, now time.Time) bool {
+	sent := p
+	sent.Src, sent.Dst, sent.SrcPort, sent.DstPort = p.Dst, p.Src, p.DstPort, p.SrcPort
+	return ct.isReply(p, now) && c.Decide(sent) == nil
 }
 
 // SetEgress installs the node's exit clients. Nil or an empty table turns the exit

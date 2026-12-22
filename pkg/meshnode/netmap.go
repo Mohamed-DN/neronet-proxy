@@ -719,6 +719,9 @@ func (m *netmapManager) canDeclare() bool {
 	return m.stunServer != "" || len(discoverEndpoints(m.listenPort, "")) > 0
 }
 
+// profileFlows is how many live flows a gateway remembers for a profile device, in each direction.
+const profileFlows = 16384
+
 // installForwarding gives the data plane the gateway's forwarding table (ADR 0029):
 // every profile device the peer set just applied kept, with its own compiled policy.
 // A node that serves no profile device installs an empty table, which turns
@@ -744,7 +747,7 @@ func (m *netmapManager) installForwarding(doc []control.NetmapPeer, kept []datap
 		// flows the device opened, and a new document must not cut their replies.
 		nf := m.profileFilters[p.NodeID]
 		if nf == nil {
-			nf = acl.NewNetstackFilter()
+			nf = acl.NewNetstackFilterFor(profileFlows)
 		}
 		// A nil policy leaves the filter at default deny.
 		nf.UpdatePolicy(p.ACL)
