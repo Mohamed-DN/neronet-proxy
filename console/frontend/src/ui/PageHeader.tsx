@@ -63,7 +63,7 @@ export function PageHeader({ title, description, actions, primaryAction, meta, c
             </nav>
           )}
           <div className="flex items-center gap-2">
-            <h1 className="truncate text-display font-semibold text-content">{title}</h1>
+            <h1 className="break-words text-display md:truncate font-semibold text-content">{title}</h1>
             {meta}
           </div>
           {description && <p className="mt-1 max-w-[65ch] text-body text-muted">{description}</p>}

@@ -62,7 +62,9 @@ export function Select({
           className
         )}
       >
-        <RadixSelect.Value placeholder={placeholder} />
+        <span className="min-w-0 truncate text-left">
+          <RadixSelect.Value placeholder={placeholder} />
+        </span>
         <RadixSelect.Icon>
           <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
         </RadixSelect.Icon>

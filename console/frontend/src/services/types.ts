@@ -222,11 +222,57 @@ export interface AclRule {
   updated_at?: string;
 }
 
+/** One change to ask about: exactly one of the four. */
+export type AclChange =
+  | { create: Partial<AclRule>[] }
+  | { update: Partial<AclRule> & { id: string } }
+  | { remove: string }
+  | { default_policy: 'open' | 'deny' };
+
+export interface AclPortRange {
+  protocol: 'TCP' | 'UDP' | 'ICMP';
+  start: number;
+  end: number;
+}
+
+type AclReach = 'all' | 'some' | 'none';
+
+/** One device that would reach another differently after the change. */
+export interface AclImpactPair {
+  source: { id: string; name: string; overlay_ipv4: string };
+  destination: { id: string; name: string; overlay_ipv4: string };
+  before: AclReach;
+  after: AclReach;
+  /** What stays open when only some of it does. */
+  still_open: AclPortRange[];
+  lost: AclPortRange[];
+  gained: AclPortRange[];
+}
+
+export type AclImpact =
+  | { computed: false; reason: string; devices: number }
+  | {
+      computed: true;
+      devices: number;
+      summary: {
+        pairs: number;
+        losing: number;
+        gaining: number;
+        unchanged: number;
+        reachable_before: number;
+        reachable_after: number;
+      };
+      changes: AclImpactPair[];
+      truncated: boolean;
+    };
+
 export interface AclRulesResponse {
   rules: AclRule[];
   epoch: number;
   policy_is_open: boolean;
   count: number;
+  /** Rules in force; the list also holds the ones switched off. Absent from an older server. */
+  active_count?: number;
 }
 
 export interface CompiledPolicyRule {
