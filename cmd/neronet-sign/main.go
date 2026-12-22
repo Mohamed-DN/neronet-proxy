@@ -22,27 +22,60 @@ import (
 
 const usage = `neronet-sign: the owner's signatures
 
-  neronet-sign keygen  -name NAME -out FILE
-        Make a signing key, encrypted with a passphrase, and print its public half.
-  neronet-sign public  -key FILE
-        Print the public half of a key.
-  neronet-sign release -key FILE -version vX.Y.Z -commit SHA -out neronet-release.json FILE...
-        Sign the list of files of a release.
-  neronet-sign members -key FILE -devices devices.json -out members.json
-                       [-previous FILE] [-except ID,ID] [-yes]
+Started without anything it asks what to do. The list of devices downloaded from the
+console can also be dropped on it, or named: neronet-sign devices.json
+
+  neronet-sign setup   [-test] [-copy FOLDER]
+        Make your key, protect it with a passphrase and keep a second copy.
+  neronet-sign publish -version vX.Y.Z [PACKAGE...]
+        Check the files GitHub built, sign their list and publish the release.
+        PACKAGE is a file built elsewhere that belongs to it. Needs gh, signed in.
+  neronet-sign members -devices devices.json [-out FILE] [-previous FILE] [-except ID,ID] [-yes]
         Sign the list of devices that belong to a network, after showing what
-        changes since the last list you signed. devices.json is the console's
-        answer. A copy of each signed list stays next to the key for the next
-        time; -previous names another one.
+        changes since the last list you signed.
+
+For scripts and special cases:
+
+  neronet-sign keygen  -name NAME -out FILE [-public FILE]
+        Make a signing key at a place of your own, and print or write its public half.
+  neronet-sign public  [-key FILE] [-public FILE]
+        Print or write the public half of a key.
+  neronet-sign release -version vX.Y.Z -commit SHA -out neronet-release.json FILE...
+        Sign the list of files of a release, and publish nothing.
   neronet-sign verify  -trust FILE -manifest neronet-release.json FILE...
         Check files against a signed release, trusting the public keys in FILE
         (default: the release keys built into this program).
+  neronet-sign trust   -public FILE -roots pkg/release/roots.json
+        Add a public key to the ones programs are built with.
+  neronet-sign roots   -version vX.Y.Z
+        Check that the keys built into this program fit a release of that version.
 
-The passphrase is asked on the terminal, or read from the first line of -passphrase-file.
+-key names a key file; without it the key that setup made is used. The passphrase is asked
+on the terminal, or read from the first line of -passphrase-file.
 `
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	args := os.Args[1:]
+	// Opened by a double click or by dropping a file on it: the window closes when the program ends.
+	guided := term.IsTerminal(int(os.Stdin.Fd())) && (len(args) == 0 || (len(args) == 1 && isDeviceExport(args[0])))
+	var err error
+	if guided {
+		in := bufio.NewReader(os.Stdin)
+		if len(args) == 0 {
+			err = menu(os.Stdout, in)
+		} else {
+			err = signDownloaded(os.Stdout, args[0], in)
+		}
+		defer func() {
+			fmt.Print("\nPress Enter to close. ")
+			_, _ = in.ReadString('\n')
+		}()
+		if err != nil {
+			fmt.Println("neronet-sign:", err)
+		}
+		return
+	}
+	if err = run(args, os.Stdout); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			os.Exit(2)
 		}
@@ -65,6 +98,12 @@ func run(args []string, out io.Writer) error {
 	version := fs.String("version", "", "")
 	commit := fs.String("commit", "", "")
 	trust := fs.String("trust", "", "")
+	public := fs.String("public", "", "")
+	roots := fs.String("roots", "pkg/release/roots.json", "")
+	test := fs.Bool("test", false, "")
+	copyTo := fs.String("copy", "", "")
+	dir := fs.String("dir", "", "")
+	repo := fs.String("repo", repository, "")
 	devices := fs.String("devices", "", "")
 	previous := fs.String("previous", "", "")
 	except := fs.String("except", "", "")
@@ -74,6 +113,29 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	switch args[0] {
+	case "setup":
+		o := setupOptions{dir: *dir, test: *test, passFile: *passFile, copyTo: *copyTo, now: time.Now()}
+		if term.IsTerminal(int(os.Stdin.Fd())) {
+			o.in = bufio.NewReader(os.Stdin)
+		}
+		return setup(out, o)
+	case "publish":
+		key, signer, err := loadKey(*keyPath, *passFile)
+		if err != nil {
+			return err
+		}
+		return publish(out, key, signer, publishOptions{version: *version, repo: *repo, extra: fs.Args(), gh: runGH, in: bufio.NewReader(os.Stdin), now: time.Now()})
+	case "trust":
+		if *public == "" {
+			return errors.New("trust needs -public")
+		}
+		return addRoot(*roots, *public)
+	case "roots":
+		trusted, err := release.TrustedSigners()
+		if err != nil {
+			return err
+		}
+		return release.CheckRoots(trusted, *version)
 	case "keygen":
 		if *name == "" || *outPath == "" {
 			return errors.New("keygen needs -name and -out")
@@ -93,19 +155,22 @@ func run(args []string, out io.Writer) error {
 		if err := writeNew(*outPath, data, 0o600); err != nil {
 			return err
 		}
-		return printSigner(out, key.Signer(*name))
+		return printSigner(out, key.Signer(*name), *public)
 	case "public":
 		_, signer, err := loadKey(*keyPath, *passFile)
 		if err != nil {
 			return err
 		}
-		return printSigner(out, signer)
+		return printSigner(out, signer, *public)
 	case "release":
 		if *outPath == "" {
 			return errors.New("release needs -out")
 		}
-		key, _, err := loadKey(*keyPath, *passFile)
+		key, signer, err := loadKey(*keyPath, *passFile)
 		if err != nil {
+			return err
+		}
+		if err := release.CheckKey(signer, *version); err != nil {
 			return err
 		}
 		data, err := release.Sign(key, *version, *commit, time.Now(), fs.Args())
@@ -118,8 +183,17 @@ func run(args []string, out io.Writer) error {
 		fmt.Fprintf(out, "signed %s with %d file(s): %s\n", *version, fs.NArg(), *outPath)
 		return nil
 	case "members":
-		if *outPath == "" || *devices == "" {
-			return errors.New("members needs -devices and -out")
+		if *devices == "" {
+			return errors.New("members needs -devices")
+		}
+		if *outPath == "" {
+			*outPath = signedName(*devices, time.Now())
+		}
+		if *keyPath == "" {
+			var err error
+			if *keyPath, err = defaultKey(); err != nil {
+				return err
+			}
 		}
 		key, signer, err := loadKey(*keyPath, *passFile)
 		if err != nil {
@@ -175,7 +249,10 @@ func verify(out io.Writer, trust, manifest string, files []string) error {
 
 func loadKey(path, passFile string) (*sigbundle.PrivateKey, sigbundle.Signer, error) {
 	if path == "" {
-		return nil, sigbundle.Signer{}, errors.New("name the key file with -key")
+		var err error
+		if path, err = defaultKey(); err != nil {
+			return nil, sigbundle.Signer{}, err
+		}
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -188,12 +265,16 @@ func loadKey(path, passFile string) (*sigbundle.PrivateKey, sigbundle.Signer, er
 	return sigbundle.Decrypt(data, pass)
 }
 
-func printSigner(out io.Writer, s sigbundle.Signer) error {
+// printSigner writes the file itself when asked: "> file" in Windows PowerShell 5.1 writes UTF-16, which is not JSON.
+func printSigner(out io.Writer, s sigbundle.Signer, path string) error {
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "key id: %s\n", s.ID())
+	if path != "" {
+		return writeNew(path, data, 0o644)
+	}
 	_, err = fmt.Fprintln(out, string(data))
 	return err
 }

@@ -121,7 +121,39 @@ func TestEmbeddedRootsAreUsable(t *testing.T) {
 	half := key.Signer("half")
 	half.Keys = half.Keys[:1]
 	data, _ := json.Marshal(map[string]any{"signers": []sigbundle.Signer{half}})
-	if _, err := parseRoots(data); err == nil {
+	if _, err := ParseRoots(data); err == nil {
 		t.Fatal("a release key with one algorithm was accepted")
+	}
+}
+
+// A test key is made quickly and guarded less. It must never vouch for what everybody installs.
+func TestATestKeySignsOnlyTestVersions(t *testing.T) {
+	key, err := sigbundle.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "neronet.deb")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	owner, test := key.Signer("owner-2026"), key.Signer("Test-2026-12-22")
+	for _, c := range []struct {
+		signer  sigbundle.Signer
+		version string
+		fine    bool
+	}{{owner, "v4.1.0", true}, {owner, "v4.1.0-test.1", true}, {test, "v4.1.0-test.1", true}, {test, "v4.1.0", false}, {test, "v4.1.0+test", false}} {
+		data, err := Sign(key, c.version, strings.Repeat("a", 40), time.Now(), []string{file})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Open(data, []sigbundle.Signer{c.signer}); (err == nil) != c.fine {
+			t.Errorf("open %s by %s: %v", c.version, c.signer.Name, err)
+		}
+		if err := CheckRoots([]sigbundle.Signer{owner, c.signer}, c.version); (err == nil) != c.fine {
+			t.Errorf("roots %s with %s: %v", c.version, c.signer.Name, err)
+		}
+	}
+	if CheckRoots(nil, "v4.1.0") == nil {
+		t.Error("a release whose programs can check nothing was allowed")
 	}
 }

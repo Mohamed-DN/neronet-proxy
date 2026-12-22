@@ -101,6 +101,11 @@ jobs:
         with:
           version: v3.14.0
 
+      # A program built without the owner's key can check no release, and one that trusts the
+      # test key must not reach everybody. Neither gets as far as a draft.
+      - name: Check the release keys
+        run: go run ./cmd/neronet-sign roots -version "$GITHUB_REF_NAME"
+
       # A listed binary that is missing or does not build fails the release.
       - name: Build
         run: |

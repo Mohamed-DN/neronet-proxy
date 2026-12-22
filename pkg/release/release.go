@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -37,6 +38,39 @@ var (
 	// ErrOlder means that the release is genuine and older than the version asked for.
 	ErrOlder = errors.New("the release is older than the version it would replace")
 )
+
+// TestPrefix begins the name of a key made for trying things out.
+const TestPrefix = "test-"
+
+// ErrTestKey means that a test key stands where only the owner's may.
+var ErrTestKey = errors.New("a test key can sign only a test version, such as v4.1.0-test.1")
+
+func isTest(s sigbundle.Signer) bool { return strings.HasPrefix(strings.ToLower(s.Name), TestPrefix) }
+
+// CheckKey refuses a test key for a version meant for everybody.
+func CheckKey(s sigbundle.Signer, version string) error {
+	if isTest(s) && semver.Prerelease(version) == "" {
+		return fmt.Errorf("%w: key %q, version %s", ErrTestKey, s.Name, version)
+	}
+	return nil
+}
+
+// CheckRoots says whether programs that trust these keys may be released as version. One for everybody needs the
+// owner's key, and must not trust a test key, which is not guarded as the owner's is.
+func CheckRoots(trusted []sigbundle.Signer, version string) error {
+	if !semver.IsValid(version) {
+		return fmt.Errorf("the version %q is not of the form v1.2.3", version)
+	}
+	if len(trusted) == 0 {
+		return ErrNoReleaseKey
+	}
+	for _, s := range trusted {
+		if err := CheckKey(s, version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // File is one file of a release.
 type File struct {
@@ -86,12 +120,13 @@ func (m *Manifest) check() error {
 }
 
 // TrustedSigners are the release keys this build trusts.
-func TrustedSigners() ([]sigbundle.Signer, error) { return parseRoots(rootsJSON) }
+func TrustedSigners() ([]sigbundle.Signer, error) { return ParseRoots(rootsJSON) }
 
 //go:embed roots.json
 var rootsJSON []byte
 
-func parseRoots(data []byte) ([]sigbundle.Signer, error) {
+// ParseRoots reads a list of trusted release keys, in the form of roots.json.
+func ParseRoots(data []byte) ([]sigbundle.Signer, error) {
 	var roots struct {
 		Signers []sigbundle.Signer `json:"signers"`
 	}
@@ -139,7 +174,7 @@ func Open(data []byte, trusted []sigbundle.Signer) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	payload, _, err := bundle.Verify(Context, trusted)
+	payload, signer, err := bundle.Verify(Context, trusted)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +183,9 @@ func Open(data []byte, trusted []sigbundle.Signer) (*Manifest, error) {
 		return nil, fmt.Errorf("the signed manifest cannot be read: %w", err)
 	}
 	if err := m.check(); err != nil {
+		return nil, err
+	}
+	if err := CheckKey(*signer, m.Version); err != nil {
 		return nil, err
 	}
 	return &m, nil

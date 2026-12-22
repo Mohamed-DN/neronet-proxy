@@ -20,10 +20,10 @@ func TestKeygenSignVerify(t *testing.T) {
 	put("neronet.deb", "genuine")
 
 	var public bytes.Buffer
-	if err := run([]string{"keygen", "-name", "test", "-out", at("k"), "-passphrase-file", at("pass")}, &public); err != nil {
+	if err := run([]string{"keygen", "-name", "owner", "-out", at("k"), "-passphrase-file", at("pass")}, &public); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"keygen", "-name", "test", "-out", at("k"), "-passphrase-file", at("pass")}, &bytes.Buffer{}); err == nil {
+	if err := run([]string{"keygen", "-name", "owner", "-out", at("k"), "-passphrase-file", at("pass")}, &bytes.Buffer{}); err == nil {
 		t.Fatal("an existing key was replaced")
 	}
 	var again bytes.Buffer
