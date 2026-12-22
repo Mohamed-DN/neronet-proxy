@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/flowtable"
 )
 
 var (
@@ -17,27 +20,36 @@ var (
 	ErrInboundDefaultDeny  = errors.New("inbound packet dropped: no matching rule (default deny)")
 )
 
-// ConntrackEntry tracks active stateful connections
-type ConntrackEntry struct {
-	SourceVIP  string
-	SourcePort uint16
-	DestVIP    string
-	DestPort   uint16
-	Protocol   Protocol
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
+// flow names one direction of a conversation: a packet from src to dst.
+type flow struct {
+	src, dst         netip.Addr
+	srcPort, dstPort uint16
+	proto            Protocol
+}
+
+func flowOf(src net.IP, srcPort uint16, dst net.IP, dstPort uint16, proto Protocol) flow {
+	return flow{src: addrOf(src), dst: addrOf(dst), srcPort: srcPort, dstPort: dstPort, proto: proto}
+}
+
+func addrOf(ip net.IP) netip.Addr {
+	a, _ := netip.AddrFromSlice(ip)
+	return a.Unmap()
 }
 
 // NetstackFilter enforces compiled ACL rules inside client bridge netstack
 type NetstackFilter struct {
-	mu           sync.RWMutex
-	policy       *CompiledPeerPolicy
-	conntrack    map[string]*ConntrackEntry
+	mu     sync.RWMutex
+	policy *CompiledPeerPolicy
+	// The rules of the policy by peer, in their order.
+	outbound, inbound map[netip.Addr][]CompiledFilterRule
+	// conntrack holds the packets expected in return for the ones an outbound rule let out, by the peer they
+	// come from.
+	conntrack    *flowtable.Table[flow]
 	conntrackTTL time.Duration
 	// answers holds the flows an inbound rule let in, for a mesh node's own filter or,
 	// at a gateway, a profile device's (ADR 0029): the node may answer them although no
-	// outbound rule names the other end. Keyed like conntrack, valued by expiry.
-	answers map[string]time.Time
+	// outbound rule names the other end. Each is the flow as it arrived, by the peer that opened it.
+	answers *flowtable.Table[flow]
 	// exitRoute: this node sends its internet traffic through the mesh exit it chose (ADR 0032 addendum). The
 	// packet filter then lets TCP and UDP to public addresses out, and their replies in; the exit applies the
 	// rules the organisation wrote, so the check is not made twice with a policy that has no internet in it.
@@ -51,11 +63,15 @@ func (nf *NetstackFilter) SetExitRoute(on bool) { nf.exitRoute.Store(on) }
 func (nf *NetstackFilter) ExitRoute() bool { return nf.exitRoute.Load() }
 
 // NewNetstackFilter creates an initialized client netstack filter
-func NewNetstackFilter() *NetstackFilter {
+func NewNetstackFilter() *NetstackFilter { return NewNetstackFilterFor(flowtable.DefaultMax) }
+
+// NewNetstackFilterFor is NewNetstackFilter with room for that many live flows in each direction. A gateway holds
+// one filter for every profile device, so it gives each less.
+func NewNetstackFilterFor(room int) *NetstackFilter {
 	return &NetstackFilter{
-		conntrack:    make(map[string]*ConntrackEntry),
+		conntrack:    flowtable.New[flow](room),
 		conntrackTTL: 120 * time.Second,
-		answers:      make(map[string]time.Time),
+		answers:      flowtable.New[flow](room),
 	}
 }
 
@@ -66,11 +82,25 @@ func (nf *NetstackFilter) SetConntrackTTL(ttl time.Duration) {
 	nf.conntrackTTL = ttl
 }
 
-// UpdatePolicy installs a new compiled policy received from control plane
+// UpdatePolicy installs a new compiled policy received from control plane. It applies to the flows already open as
+// well: what the filter remembers says only who opened a flow, and every packet is still held to the rules.
 func (nf *NetstackFilter) UpdatePolicy(p *CompiledPeerPolicy) {
+	var outbound, inbound map[netip.Addr][]CompiledFilterRule
+	if p != nil {
+		outbound, inbound = rulesByPeer(p.OutboundRules), rulesByPeer(p.InboundRules)
+	}
 	nf.mu.Lock()
 	defer nf.mu.Unlock()
-	nf.policy = p
+	nf.policy, nf.outbound, nf.inbound = p, outbound, inbound
+}
+
+func rulesByPeer(rules []CompiledFilterRule) map[netip.Addr][]CompiledFilterRule {
+	byPeer := make(map[netip.Addr][]CompiledFilterRule)
+	for _, r := range rules {
+		peer := addrOf(r.AllowedPeerVIP)
+		byPeer[peer] = append(byPeer[peer], r)
+	}
+	return byPeer
 }
 
 // GetPolicy returns the currently active compiled policy
@@ -85,7 +115,7 @@ func (nf *NetstackFilter) ConntrackCount() int {
 	nf.mu.Lock()
 	defer nf.mu.Unlock()
 	nf.purgeExpiredLocked()
-	return len(nf.conntrack)
+	return nf.conntrack.Len()
 }
 
 // EvaluateOutbound tests whether a client may initiate an outbound connection
@@ -96,42 +126,30 @@ func (nf *NetstackFilter) EvaluateOutbound(destVIP net.IP, proto Protocol, port 
 // EvaluateOutbound4Tuple tests outbound connection and records 4-tuple conntrack state
 func (nf *NetstackFilter) EvaluateOutbound4Tuple(srcVIP net.IP, srcPort uint16, destVIP net.IP, destPort uint16, proto Protocol) error {
 	nf.mu.RLock()
-	policy := nf.policy
-	ttl := nf.conntrackTTL
+	policy, rules := nf.policy, nf.outbound[addrOf(destVIP)]
 	nf.mu.RUnlock()
 
 	if policy == nil {
 		return ErrNoPolicyLoaded
 	}
 
-	effectiveSrcVIP := srcVIP
-	if effectiveSrcVIP == nil {
-		effectiveSrcVIP = policy.OverlayIPv4
-	}
-
-	for _, rule := range policy.OutboundRules {
-		if rule.AllowedPeerVIP.Equal(destVIP) {
-			if rule.Protocol == ProtocolALL || rule.Protocol == proto {
-				for _, pr := range rule.PortRanges {
-					if pr.Matches(destPort) {
-						if rule.Action == ActionAccept {
-							// Record in conntrack for stateful return path
-							nf.recordConntrack(effectiveSrcVIP, srcPort, destVIP, destPort, proto, ttl)
-							return nil
-						}
-						return fmt.Errorf("%w: %s:%d/%s", ErrOutboundBlockedDrop, destVIP.String(), destPort, proto)
-					}
-				}
-			}
+	switch firstMatch(rules, destVIP, proto, destPort) {
+	case "":
+		return fmt.Errorf("%w: %s:%d/%s", ErrOutboundDefaultDeny, destVIP.String(), destPort, proto)
+	case ActionAccept:
+		if srcVIP == nil {
+			srcVIP = policy.OverlayIPv4
 		}
+		nf.recordSent(srcVIP, srcPort, destVIP, destPort, proto)
+		return nil
+	default:
+		return fmt.Errorf("%w: %s:%d/%s", ErrOutboundBlockedDrop, destVIP.String(), destPort, proto)
 	}
-
-	return fmt.Errorf("%w: %s:%d/%s", ErrOutboundDefaultDeny, destVIP.String(), destPort, proto)
 }
 
 // EvaluateInbound tests whether an inbound packet/stream from a peer is permitted
 func (nf *NetstackFilter) EvaluateInbound(srcVIP net.IP, srcPort uint16, destPort uint16, proto Protocol) error {
-	_, err := nf.evaluateInbound(srcVIP, srcPort, destPort, proto)
+	_, err := nf.evaluateInbound(srcVIP, srcPort, nil, destPort, proto)
 	return err
 }
 
@@ -145,127 +163,89 @@ func (nf *NetstackFilter) EvaluateInbound(srcVIP net.IP, srcPort uint16, destPor
 // flow, and the node's further packets in that flow stay under its outbound rules: a
 // rule deleted or a DROP written later still cuts them.
 func (nf *NetstackFilter) EvaluateInboundAnswerable(srcVIP net.IP, srcPort uint16, dstVIP net.IP, destPort uint16, proto Protocol) error {
-	byConntrack, err := nf.evaluateInbound(srcVIP, srcPort, destPort, proto)
+	byConntrack, err := nf.evaluateInbound(srcVIP, srcPort, dstVIP, destPort, proto)
 	if err != nil || byConntrack {
 		return err
 	}
+	arrived := flowOf(srcVIP, srcPort, dstVIP, destPort, proto)
+	now := time.Now()
 	nf.mu.Lock()
-	nf.answers[flowKey(srcVIP, srcPort, dstVIP, destPort, proto)] = time.Now().Add(nf.conntrackTTL)
+	nf.answers.Put(arrived, arrived.src, now, now.Add(nf.conntrackTTL))
 	nf.mu.Unlock()
 	return nil
 }
 
 // IsAnswer reports whether a packet this node sends, srcVIP:srcPort -> dstVIP:dstPort,
-// is the reverse of a flow EvaluateInboundAnswerable accepted by rule and has not
-// expired.
+// is the reverse of a flow EvaluateInboundAnswerable accepted by rule, that has not
+// expired and that the rules still accept.
 func (nf *NetstackFilter) IsAnswer(srcVIP net.IP, srcPort uint16, dstVIP net.IP, dstPort uint16, proto Protocol) bool {
+	arrived := flowOf(dstVIP, dstPort, srcVIP, srcPort, proto)
 	nf.mu.RLock()
 	defer nf.mu.RUnlock()
-	exp, ok := nf.answers[flowKey(dstVIP, dstPort, srcVIP, srcPort, proto)]
-	return ok && time.Now().Before(exp)
+	return nf.answers.Live(arrived, time.Now()) &&
+		firstMatch(nf.inbound[arrived.src], dstVIP, proto, srcPort) == ActionAccept
 }
 
-func flowKey(src net.IP, srcPort uint16, dst net.IP, dstPort uint16, proto Protocol) string {
-	return fmt.Sprintf("%s:%d->%s:%d/%s", src.String(), srcPort, dst.String(), dstPort, proto)
-}
-
-// evaluateInbound also reports whether conntrack, rather than a rule, let the packet in.
-func (nf *NetstackFilter) evaluateInbound(srcVIP net.IP, srcPort uint16, destPort uint16, proto Protocol) (bool, error) {
-	nf.mu.Lock()
-	// 1. Check Conntrack for established stateful connections
-	nf.purgeExpiredLocked()
-	if nf.checkConntrackLocked(srcVIP, srcPort, destPort, proto) {
-		nf.mu.Unlock()
-		return true, nil
-	}
-	policy := nf.policy
-	nf.mu.Unlock()
-
-	if policy == nil {
+// evaluateInbound also reports whether conntrack, rather than a rule, let the packet in. Without a destination
+// address the packet is taken to be for the node's own.
+func (nf *NetstackFilter) evaluateInbound(srcVIP net.IP, srcPort uint16, dstVIP net.IP, destPort uint16, proto Protocol) (bool, error) {
+	nf.mu.RLock()
+	defer nf.mu.RUnlock()
+	if nf.policy == nil {
 		return false, ErrNoPolicyLoaded
 	}
+	if dstVIP == nil {
+		dstVIP = nf.policy.OverlayIPv4
+	}
+	arrived := flowOf(srcVIP, srcPort, dstVIP, destPort, proto)
 
-	// 2. Evaluate Inbound Policy Rules
-	for _, rule := range policy.InboundRules {
-		if rule.AllowedPeerVIP.Equal(srcVIP) {
-			if rule.Protocol == ProtocolALL || rule.Protocol == proto {
-				for _, pr := range rule.PortRanges {
-					if pr.Matches(destPort) {
-						if rule.Action == ActionAccept {
-							return false, nil
-						}
-						return false, fmt.Errorf("%w: %s -> :%d/%s", ErrInboundBlockedDrop, srcVIP.String(), destPort, proto)
-					}
-				}
-			}
-		}
+	// 1. The reply to a packet this node sent, while the rules still let it send there.
+	if nf.conntrack.Live(arrived, time.Now()) &&
+		firstMatch(nf.outbound[arrived.src], srcVIP, proto, srcPort) == ActionAccept {
+		return true, nil
 	}
 
-	return false, fmt.Errorf("%w: %s -> :%d/%s", ErrInboundDefaultDeny, srcVIP.String(), destPort, proto)
+	// 2. The inbound rules.
+	switch firstMatch(nf.inbound[arrived.src], srcVIP, proto, destPort) {
+	case ActionAccept:
+		return false, nil
+	case "":
+		return false, fmt.Errorf("%w: %s -> :%d/%s", ErrInboundDefaultDeny, srcVIP.String(), destPort, proto)
+	default:
+		return false, fmt.Errorf("%w: %s -> :%d/%s", ErrInboundBlockedDrop, srcVIP.String(), destPort, proto)
+	}
 }
 
-// recordConntrack creates or updates a conntrack entry for the expected reverse return traffic
-func (nf *NetstackFilter) recordConntrack(src net.IP, srcPort uint16, dst net.IP, dstPort uint16, proto Protocol, ttl time.Duration) {
+// recordSent notes the packet expected in return for one an outbound rule let out. Only its exact reverse is: a
+// packet without ports, such as ICMP, is answered by one without ports.
+//
+// A packet in a flow the peer opened makes nothing expected: the peer's packets in it stay under the inbound rules,
+// also when those change. A TCP connection stays the peer's while either end uses it. Without connections the same
+// ports may be used from both ends, so once the rules refuse the peer, its flow is forgotten when it expires and a
+// packet from this node then opens one of its own.
+func (nf *NetstackFilter) recordSent(src net.IP, srcPort uint16, dst net.IP, dstPort uint16, proto Protocol) {
+	reverse := flowOf(dst, dstPort, src, srcPort, proto)
 	now := time.Now()
-	exp := now.Add(ttl)
+	// A TCP packet without ports is a later fragment, which tells nothing about its connection.
+	connection := proto == ProtocolTCP && (srcPort != 0 || dstPort != 0)
+
+	// The rules are matched before the lock that every packet waits for.
+	nf.mu.RLock()
+	refused := !connection && nf.answers.Live(reverse, now) &&
+		firstMatch(nf.inbound[reverse.src], dst, proto, srcPort) != ActionAccept
+	nf.mu.RUnlock()
 
 	nf.mu.Lock()
 	defer nf.mu.Unlock()
-
-	// If source port is specified, create precise 4-tuple key: "dstVIP:dstPort->srcVIP:srcPort/proto"
-	// Also create 2-tuple fallback key: "dstVIP:*->srcVIP:dstPort/proto" if srcPort is dynamic/0
-	keyExact := fmt.Sprintf("%s:%d->%s:%d/%s", dst.String(), dstPort, src.String(), srcPort, proto)
-	nf.conntrack[keyExact] = &ConntrackEntry{
-		SourceVIP:  src.String(),
-		SourcePort: srcPort,
-		DestVIP:    dst.String(),
-		DestPort:   dstPort,
-		Protocol:   proto,
-		CreatedAt:  now,
-		ExpiresAt:  exp,
-	}
-
-	if srcPort == 0 {
-		keyWildcard := fmt.Sprintf("%s:0->%s:%d/%s", dst.String(), src.String(), dstPort, proto)
-		nf.conntrack[keyWildcard] = &ConntrackEntry{
-			SourceVIP:  src.String(),
-			SourcePort: 0,
-			DestVIP:    dst.String(),
-			DestPort:   dstPort,
-			Protocol:   proto,
-			CreatedAt:  now,
-			ExpiresAt:  exp,
+	table := nf.conntrack
+	// A flow this node opened stays its own, even if the peer's packets came in by a rule for a while.
+	if !nf.conntrack.Live(reverse, now) && nf.answers.Live(reverse, now) {
+		if refused {
+			return
 		}
+		table = nf.answers
 	}
-}
-
-func (nf *NetstackFilter) checkConntrackLocked(src net.IP, srcPort uint16, dstPort uint16, proto Protocol) bool {
-	if nf.policy == nil || nf.policy.OverlayIPv4 == nil {
-		return false
-	}
-
-	localVIP := nf.policy.OverlayIPv4.String()
-	now := time.Now()
-
-	// 1. Try exact 4-tuple reverse match: "srcIP:srcPort -> localVIP:dstPort / proto"
-	keyExact := fmt.Sprintf("%s:%d->%s:%d/%s", src.String(), srcPort, localVIP, dstPort, proto)
-	if entry, ok := nf.conntrack[keyExact]; ok && now.Before(entry.ExpiresAt) {
-		return true
-	}
-
-	// 2. Try match with destination port from outbound (where client had srcPort=0): "srcIP:srcPort -> localVIP:0 / proto"
-	keyWildcard := fmt.Sprintf("%s:%d->%s:0/%s", src.String(), srcPort, localVIP, proto)
-	if entry, ok := nf.conntrack[keyWildcard]; ok && now.Before(entry.ExpiresAt) {
-		return true
-	}
-
-	// 3. Try match with recorded dstPort: "srcIP:0 -> localVIP:dstPort / proto"
-	keyDstWildcard := fmt.Sprintf("%s:0->%s:%d/%s", src.String(), localVIP, srcPort, proto)
-	if entry, ok := nf.conntrack[keyDstWildcard]; ok && now.Before(entry.ExpiresAt) {
-		return true
-	}
-
-	return false
+	table.Put(reverse, reverse.src, now, now.Add(nf.conntrackTTL))
 }
 
 // PurgeExpiredConntrack removes expired conntrack entries
@@ -277,16 +257,9 @@ func (nf *NetstackFilter) PurgeExpiredConntrack() {
 
 func (nf *NetstackFilter) purgeExpiredLocked() {
 	now := time.Now()
-	for k, v := range nf.conntrack {
-		if !now.Before(v.ExpiresAt) {
-			delete(nf.conntrack, k)
-		}
-	}
-	for k, exp := range nf.answers {
-		if !now.Before(exp) {
-			delete(nf.answers, k)
-		}
-	}
+	live := func(_ flow, expires time.Time) bool { return now.Before(expires) }
+	nf.conntrack.Keep(live)
+	nf.answers.Keep(live)
 }
 
 // CanOpenTo reports whether the outbound rules would let this node open a connection
