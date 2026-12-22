@@ -32,27 +32,30 @@ const ClientVersion = "v4.0.0"
 
 // Params is what the node binary reads from its flags and environment: the node itself reads neither.
 type Params struct {
-	SocksAddr        string
-	HTTPAddr         string
-	ControlURL       string
-	ControlCA        string
-	EnableExit       bool
-	CountryCode      string
-	Location         DeclaredLocation
-	IdentityPath     string
-	MaxBandwidthKbps int
-	DataplaneMode    string
-	AWGListen        string
-	VLESSPort        int
-	VLESSSocksListen string
-	VLESSSocksAddr   string
-	VLESSListen      string // where Xray binds, when it is not the public port
-	VLESSAcceptProxy bool
-	XrayConfig       string
-	SpikePeers       string
-	OverlayEchoPort  int
-	WGListenPort     uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
-	StunServer       string
+	SocksAddr  string
+	HTTPAddr   string
+	ControlURL string
+	ControlCA  string
+	// AllowInsecureControl lets the node use plain http to a control plane on another
+	// machine: only for a laboratory (SOVEREIGN_ALLOW_INSECURE_CONTROL).
+	AllowInsecureControl bool
+	EnableExit           bool
+	CountryCode          string
+	Location             DeclaredLocation
+	IdentityPath         string
+	MaxBandwidthKbps     int
+	DataplaneMode        string
+	AWGListen            string
+	VLESSPort            int
+	VLESSSocksListen     string
+	VLESSSocksAddr       string
+	VLESSListen          string // where Xray binds, when it is not the public port
+	VLESSAcceptProxy     bool
+	XrayConfig           string
+	SpikePeers           string
+	OverlayEchoPort      int
+	WGListenPort         uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
+	StunServer           string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
@@ -286,7 +289,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 
 	// Register with Control Plane
-	ctrlClient, err := newControlClient(p.ControlURL, p.ControlCA)
+	ctrlClient, err := newControlClient(p.ControlURL, p.ControlCA, p.AllowInsecureControl)
 	if err != nil {
 		return fail(fmt.Errorf("Cannot set up the control plane connection: %v", err))
 	}
@@ -724,9 +727,20 @@ var curve25519Basepoint = [crypto.KeySize]byte{9}
 // is given. A CA file that cannot be read is fatal rather than a fall back to the
 // system roots: an operator who named a CA expects the connection to be checked
 // against it, and a silent fall back would not tell them it is not.
-func newControlClient(url, caPath string) (*control.Client, error) {
+//
+// An http address of another machine stops the node: it would send its enrolment secret
+// and its credential in clear. allowInsecure is the explicit way around, for a laboratory.
+func newControlClient(url, caPath string, allowInsecure bool) (*control.Client, error) {
 	if caPath == "" {
-		return control.NewClient(url), nil
+		client := control.NewClient(url)
+		if err := control.CheckURL(url); err != nil {
+			if !allowInsecure || !errors.Is(err, control.ErrInsecureURL) {
+				return nil, err
+			}
+			client.AllowInsecureURL()
+			log.Printf("[SOVEREIGN-NODE] WARNING: the control plane is reached over plain http (SOVEREIGN_ALLOW_INSECURE_CONTROL): anyone on the path can read this node's credential")
+		}
+		return client, nil
 	}
 	pemBytes, err := os.ReadFile(caPath)
 	if err != nil {

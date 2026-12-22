@@ -58,11 +58,14 @@ func main() {
 	}
 
 	meshnode.Run(meshnode.Params{
-		SocksAddr:        *socksAddr,
-		HTTPAddr:         *httpAddr,
-		ControlURL:       *controlURL,
-		ControlCA:        *controlCA,
-		EnableExit:       *enableExit,
+		SocksAddr:  *socksAddr,
+		HTTPAddr:   *httpAddr,
+		ControlURL: *controlURL,
+		ControlCA:  *controlCA,
+		EnableExit: *enableExit,
+
+		AllowInsecureControl: os.Getenv("SOVEREIGN_ALLOW_INSECURE_CONTROL") == "true",
+
 		CountryCode:      *countryCode,
 		IdentityPath:     *identityPath,
 		MaxBandwidthKbps: *maxBandwidthKbps,

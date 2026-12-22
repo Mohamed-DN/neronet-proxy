@@ -174,7 +174,8 @@ class Lab:
             self.start(f'node-{host}', inside(
                 host, self.options.node, '-control-url', f'http://{CONTROL}:8081', '-dataplane', 'tun',
                 '-identity', self.work / f'{host}.key'),
-                env={**clean, 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
+                # The bridge between the namespaces is the whole network of this test, so plain http is accepted here.
+                env={**clean, 'SOVEREIGN_ALLOW_INSECURE_CONTROL': 'true', 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
         if until(lambda: all(self.overlay(h) for h in HOSTS), 60) is None:
             raise RuntimeError('not every node got an overlay address within 60 s')
         self.address = {host: self.overlay(host) for host in HOSTS}
