@@ -8,7 +8,7 @@ const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
-const { openRanges, subtract } = require('../services/AclImpact');
+const { compare, openRanges, subtract } = require('../services/AclImpact');
 
 const ORG = 'org-impact';
 const LAPTOP = '100.64.30.1';
@@ -314,6 +314,28 @@ describe('the effect of an access rule before it is saved', () => {
     assert.strictEqual(changed.status, 400);
   });
 
+  it('refuses an order number that the check and the save would read differently', async () => {
+    const id = await AclEngine.createRule(rule(PHONE, NAS, 'DROP', 200), { organizationId: ORG });
+    const put = (body) => request(app).put(`/api/acl/rules/${id}`).set(admin).send(body);
+    for (const priority of [0, -1, 1.5, 70000, 'first', null]) {
+      for (const res of [await put({ priority }), await impact({ update: { id, priority } })]) {
+        assert.strictEqual(res.status, 400, `priority ${priority}`);
+        assert.strictEqual(res.body.code, 'invalid_priority');
+      }
+    }
+    assert.strictEqual((await impact({ create: [rule(PHONE, NAS, 'DROP', 0)] })).status, 400);
+    assert.strictEqual((await put({ priority: 1 })).body.rule.priority, 1);
+  });
+
+  it('lets an older rule that matches nothing be switched off, and not back on', async () => {
+    const id = await AclEngine.createRule(rule(PHONE, NAS, 'DROP', 10, SSH), { organizationId: ORG });
+    await pool.query("UPDATE acl_rules SET protocol = 'ICMP' WHERE id = $1", [id]);
+    const put = (body) => request(app).put(`/api/acl/rules/${id}`).set(admin).send(body);
+    assert.strictEqual((await put({ enabled: false })).status, 200);
+    assert.strictEqual((await put({ enabled: true })).status, 400);
+    assert.strictEqual((await impact({ update: { id, enabled: true } })).status, 400);
+  });
+
   it('judges rules of one priority by age, as it said it would', async () => {
     for (let i = 0; i < 6; i++) {
       await pool.query('DELETE FROM acl_rules');
@@ -349,6 +371,24 @@ describe('the effect of an access rule before it is saved', () => {
       clearInterval(timer);
       assert.strictEqual(res.body.devices, 200);
       assert.ok(longest < 500, `nothing else was served for ${Math.round(longest)} ms`);
+
+      // Many services for the whole mesh cut the ports into pieces, and a rule for each pair
+      // tells every device apart: together they kept this process busy for twenty seconds.
+      await pool.query('DELETE FROM acl_rules');
+      for (let i = 0; i < 100; i++) {
+        const service = { protocol: 'TCP', port_start: 1000 + 2 * i, port_end: 1000 + 2 * i };
+        await AclEngine.createRule(rule(MESH, MESH, 'ACCEPT', 100, service), { organizationId: ORG });
+        await AclEngine.createRule(rule(at(i), at(i + 100), 'ACCEPT', 200), { organizationId: ORG });
+      }
+      const started = performance.now();
+      const many = await impact({ create: [rule(PHONE, NAS, 'DROP', 10)] });
+      const took = performance.now() - started;
+      assert.strictEqual(many.body.computed, true);
+      assert.ok(took < 4000, `took ${Math.round(took)} ms`);
+
+      const side = { rules: await AclEngine.listRules(ORG), defaultPolicy: 'open' };
+      const hurried = await compare({ organizationId: ORG, before: side, after: side, budgetMs: 1 });
+      assert.strictEqual(hurried.reason, 'too_complex');
     } finally {
       await pool.query("DELETE FROM nodes WHERE id LIKE 'node-many-%'");
     }

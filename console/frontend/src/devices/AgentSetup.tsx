@@ -35,8 +35,15 @@ const runCommand = (origin: string, key: string) =>
 /** For a console whose certificate no public authority signed. */
 const OWN_CA = '-v /path/ca.crt:/ca.crt:ro -e SOVEREIGN_CONTROL_PLANE_CA=/ca.crt';
 
-/** As the server compares names: one space between words, and without the number it may add. */
-const baseOf = (name: string) => name.toLowerCase().replace(/ \d+$/, '');
+const NAME_MAX = 64;
+
+/** Whether the server may have named a device `name` when asked for `wanted`: it adds a number to a taken name. */
+function isNamedAfter(name: string, wanted: string): boolean {
+  const suffix = / \d+$/.exec(name)?.[0] ?? '';
+  return [wanted, wanted.slice(0, NAME_MAX - suffix.length) + suffix].some(
+    (possible) => possible.toLowerCase() === name.toLowerCase()
+  );
+}
 
 /** Adds a Linux server: a name, two commands to paste, and the moment it shows up. */
 export function AgentSetup() {
@@ -49,9 +56,8 @@ export function AgentSetup() {
   const key = createKey.data?.enrolment_string;
   const fleet = useNodes({ refetchIntervalMs: key ? 3000 : undefined });
 
-  // The server keeps names apart by adding a number, so the name may come back longer.
   const joined = asked
-    ? fleet.data?.find((n) => !asked.known.has(n.id) && baseOf(n.name ?? '') === baseOf(asked.name))
+    ? fleet.data?.find((n) => !asked.known.has(n.id) && isNamedAfter(n.name ?? '', asked.name))
     : undefined;
 
   if (!key || !asked) {
@@ -72,7 +78,12 @@ export function AgentSetup() {
           error={createKey.isError ? t('devices.agent.failed') : null}
           required
         >
-          <Input value={name} maxLength={64} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+          <Input
+            value={name}
+            maxLength={NAME_MAX}
+            autoComplete="off"
+            onChange={(event) => setName(event.target.value)}
+          />
         </FormField>
         {knowsAdmission(fleet.data ?? []) && (
           <Checkbox

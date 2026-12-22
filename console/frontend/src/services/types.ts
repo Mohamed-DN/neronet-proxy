@@ -262,7 +262,7 @@ export interface AclImpactPair {
 }
 
 export type AclImpact =
-  | { computed: false; reason: string; devices: number }
+  | { computed: false; reason: string; devices: number; every_organization?: boolean }
   | {
       computed: true;
       /** The rule reaches every organisation; the devices here are those of one. */

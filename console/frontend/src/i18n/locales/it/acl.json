@@ -204,6 +204,7 @@
     "incomplete": "Completa la regola per vedere che cosa cambierebbe.",
     "failed": "Non è stato possibile calcolare che cosa cambierebbe. Controlla la regola prima di salvarla.",
     "tooMany": "Con {{count}} dispositivi questa anteprima non viene calcolata. Usa la prova di un pacchetto per controllare i singoli collegamenti.",
+    "tooComplex": "Le regole sono troppe per calcolare in fretta questa anteprima. Usa la prova di un pacchetto per controllare i singoli collegamenti.",
     "nothing": "Non cambia nulla: ogni dispositivo raggiunge gli stessi di adesso.",
     "losing_one": "{{count}} collegamento tra dispositivi verrebbe chiuso o ridotto.",
     "losing_other": "{{count}} collegamenti tra dispositivi verrebbero chiusi o ridotti.",

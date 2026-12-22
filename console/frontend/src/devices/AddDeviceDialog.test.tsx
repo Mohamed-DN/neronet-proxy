@@ -98,6 +98,24 @@ describe('AddDeviceDialog', () => {
     expect(screen.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/nodes/new');
   });
 
+  it('recognises a server whose taken name ended in a number, and not its neighbour', async () => {
+    const user = userEvent.setup();
+    renderUI(dialog('network_admin'));
+    await user.click(screen.getByRole('radio', { name: t('agent.title') }));
+    await user.type(screen.getByLabelText(/Name of the server/), 'Server 2');
+    await user.click(screen.getByRole('button', { name: t('agent.create') }));
+    await screen.findByTestId('agent-run-command');
+
+    fleet = [
+      { id: 'other', name: 'Server 1', overlay_ipv4: '100.64.0.8' },
+      { id: 'new', name: 'Server 2 2', overlay_ipv4: '100.64.0.9' }
+    ];
+    await waitFor(() => expect(screen.getByText(/Server 2 2 is on the network/)).toBeInTheDocument(), {
+      timeout: 5000
+    });
+    expect(screen.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/nodes/new');
+  });
+
   it('has no accessibility violations in light or dark', async () => {
     await expectAccessibleInBothThemes(dialog('network_admin'));
   });

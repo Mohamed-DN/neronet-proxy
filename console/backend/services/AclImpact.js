@@ -17,6 +17,9 @@ const LAST_PORT = 65535;
 /** Above this the answer is a refusal to guess, not a page of forty thousand pairs. */
 const MAX_DEVICES = 200;
 const MAX_PAIRS = 300;
+/** This process also answers every node's heartbeat: how long to work before letting the others in, and in all. */
+const SLICE_MS = 15;
+const BUDGET_MS = 4000;
 
 /** Rules with everything about them worked out once, for the addresses given. */
 function prepare(rules, addresses) {
@@ -143,9 +146,11 @@ async function connectedCompartments() {
 
 /** What changes from `src` to `dst` between the two sides. */
 function outcome(sides, src, dst) {
-  const [was, will] = sides.map((side) =>
-    Object.fromEntries(PROTOCOLS.map((p) => [p, reachable(side.rules, side.open, src, dst, p)]))
-  );
+  const names = (rule, from, to) => rule.sources.has(from) && rule.destinations.has(to);
+  const [was, will] = sides.map((side) => {
+    const rules = side.rules.filter((rule) => names(rule, src, dst) || names(rule, dst, src));
+    return Object.fromEntries(PROTOCOLS.map((p) => [p, reachable(rules, side.open, src, dst, p)]));
+  });
   const lost = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(was[p], will[p])]));
   const gained = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(will[p], was[p])]));
   return {
@@ -162,10 +167,17 @@ function outcome(sides, src, dst) {
 /**
  * before and after: { rules, defaultPolicy }, rules enabled only and in evaluation order.
  *
- * Answers { computed: false, reason: 'too_many_devices' } rather than a partial figure,
- * and null when `cancelled` says that nobody is waiting for the answer any more.
+ * Answers { computed: false, reason: 'too_many_devices' or 'too_complex' } rather than a
+ * partial figure, and null when `cancelled` says that nobody is waiting for the answer any more.
  */
-async function compare({ organizationId, accessTier = 'standard', before, after, cancelled = () => false }) {
+async function compare({
+  organizationId,
+  accessTier = 'standard',
+  before,
+  after,
+  cancelled = () => false,
+  budgetMs = BUDGET_MS
+}) {
   const devices = await devicesOf(organizationId, accessTier);
   if (devices.length > MAX_DEVICES) return { computed: false, reason: 'too_many_devices', devices: devices.length };
   const connected = await connectedCompartments();
@@ -176,17 +188,21 @@ async function compare({ organizationId, accessTier = 'standard', before, after,
     open: AclEngine.opensByDefault(rules, defaultPolicy)
   }));
   const everyRule = sides.flatMap((side) => side.rules);
-  // Devices no rule tells apart have the same answers, and in most networks that is nearly
-  // all of them: each pair of kinds is worked out once.
-  const kinds = new Map(
-    addresses.map((address) => [
-      address,
-      everyRule.map((r) => (r.sources.has(address) ? 1 : 0) + (r.destinations.has(address) ? 2 : 0)).join('')
-    ])
-  );
+  // The answer for a pair depends only on which rules name it, each way, and most pairs are
+  // named by the same few: each such set is worked out once. One bit for each rule.
+  const bitsOf = (end) =>
+    new Map(
+      addresses.map((address) => [
+        address,
+        BigInt(`0b0${everyRule.map((rule) => (rule[end].has(address) ? 1 : 0)).join('')}`)
+      ])
+    );
+  const sends = bitsOf('sources');
+  const receives = bitsOf('destinations');
+  const naming = (src, dst) => (sends.get(src) & receives.get(dst)).toString(36);
   const known = new Map();
   const outcomeOf = (src, dst) => {
-    const key = `${kinds.get(src)}|${kinds.get(dst)}`;
+    const key = `${naming(src, dst)}|${naming(dst, src)}`;
     if (!known.has(key)) known.set(key, outcome(sides, src, dst));
     return known.get(key);
   };
@@ -194,11 +210,18 @@ async function compare({ organizationId, accessTier = 'standard', before, after,
 
   const summary = { pairs: 0, losing: 0, gaining: 0, unchanged: 0, reachable_before: 0, reachable_after: 0 };
   const changes = [];
+  let worked = 0;
+  let since = performance.now();
   for (const src of devices) {
-    // This process also answers every node's heartbeat: let the others in between two rows.
-    await new Promise((resolve) => setImmediate(resolve));
-    if (cancelled()) return null;
     for (const dst of devices) {
+      const slice = performance.now() - since;
+      if (slice >= SLICE_MS) {
+        worked += slice;
+        if (worked >= budgetMs) return { computed: false, reason: 'too_complex', devices: devices.length };
+        await new Promise((resolve) => setImmediate(resolve));
+        if (cancelled()) return null;
+        since = performance.now();
+      }
       if (src.id === dst.id || !connected(src.compartment, dst.compartment)) continue;
       const { will, lost, gained, levelBefore, levelAfter, loses, gains } = outcomeOf(
         src.overlay_ipv4,

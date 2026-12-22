@@ -204,6 +204,7 @@
     "incomplete": "Fill in the rule to see what would change.",
     "failed": "Could not work out what would change. Check the rule before you save it.",
     "tooMany": "With {{count}} devices this preview is not worked out. Use the packet test to check single connections.",
+    "tooComplex": "There are too many rules to work out this preview quickly. Use the packet test to check single connections.",
     "nothing": "Nothing changes: every device reaches the same devices as now.",
     "losing_one": "{{count}} connection between devices would be cut or narrowed.",
     "losing_other": "{{count}} connections between devices would be cut or narrowed.",

@@ -82,14 +82,6 @@ function mergeUpdate(existing, updates) {
   );
 }
 
-/** As AclEngine reads them. A rule that is not stored yet will be the newest. */
-const ageOf = (rule) => (rule.created_at ? new Date(rule.created_at).getTime() : Infinity);
-const byEvaluationOrder = (a, b) => {
-  if (Number(a.priority) !== Number(b.priority)) return Number(a.priority) - Number(b.priority);
-  if (ageOf(a) !== ageOf(b)) return ageOf(a) < ageOf(b) ? -1 : 1;
-  return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
-};
-
 /**
  * The enabled rules that would apply to organisationId's nodes after `change`.
  *
@@ -109,7 +101,7 @@ async function candidateRules(organizationId, change) {
     const applies = r.organization_id === null || r.organization_id === organizationId;
     if (r.enabled && applies) rules.push(r);
   }
-  return rules.sort(byEvaluationOrder);
+  return rules.sort(AclEngine.byEvaluationOrder);
 }
 
 async function defaultPolicyOf(organizationId) {
