@@ -1,0 +1,117 @@
+/**
+ * Who a device's traffic belongs to, for services on the mesh that ask their node (pkg/meshnode/whois.go).
+ *
+ * The answer errs towards "nobody". nodes.user_id is the account that prepared the enrolment and is never
+ * used; see migration 065.
+ */
+const { isPostgres, getPgPool } = require('../db/index');
+const { normalisePublicKeyHex } = require('../utils/crypto');
+const EnrollmentService = require('./EnrollmentService');
+const { retryDeadlock } = require('../utils/retryDeadlock');
+const { EXIT_ROLES } = require('./ExitService');
+
+// An account that may be used now and belongs to the organisation, $1. The membership says that, not
+// users.organization_id, which stays as it was when a member is removed. An account that was never put in an
+// organisation has neither and belongs to the default one, as everywhere else.
+const ACTIVE_MEMBER = `u.status = 'active'
+  AND (EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)
+       OR ($1 = 'org-default' AND u.organization_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)))`;
+
+/**
+ * The devices of an organisation that stand for one person, as Map(node id -> { person_id, person_source }).
+ *
+ * `assigned`: an administrator named the person. `signed-in`: the person signed in on the device's app. Where two
+ * different people are named, by either way, the device is shared and has none. An account that is not active or
+ * not of the organisation is nobody, and an assignment to one does not fall back to who signed in.
+ *
+ * No clock is read here: an expired session counts until the sweep ends it, because that is what moves the version
+ * of the netmap. Two builds at one version must be the same document.
+ */
+async function peopleOf(organizationId) {
+  const { rows } = await getPgPool().query(
+    `SELECT n.id, n.person_user_id AS assigned,
+            EXISTS (SELECT 1 FROM users u WHERE u.id = n.person_user_id AND ${ACTIVE_MEMBER}) AS assigned_ok,
+            ARRAY(SELECT DISTINCT s.user_id FROM app_sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.node_id = n.id AND s.revoked_at IS NULL AND ${ACTIVE_MEMBER}) AS signed_in
+       FROM nodes n
+      WHERE COALESCE(n.organization_id, 'org-default') = $1
+        AND (n.person_user_id IS NOT NULL
+             OR EXISTS (SELECT 1 FROM app_sessions s WHERE s.node_id = n.id AND s.revoked_at IS NULL))`,
+    [organizationId || 'org-default']
+  );
+  const people = new Map();
+  for (const { id, assigned, assigned_ok: assignedOk, signed_in: signedIn } of rows) {
+    if (assigned && !assignedOk) continue;
+    const named = new Set(assigned ? [assigned, ...signedIn] : signedIn);
+    if (named.size !== 1) continue;
+    people.set(id, { person_id: [...named][0], person_source: assigned ? 'assigned' : 'signed-in' });
+  }
+  return people;
+}
+
+/**
+ * Name the person of a device, or nobody with null. The person must be an active member of the device's
+ * organisation. Returns false when they are not.
+ */
+async function assign(nodeId, organizationId, userId) {
+  return retryDeadlock(() =>
+    EnrollmentService.transaction(async (client) => {
+      const { rowCount } = await client.query(
+        `UPDATE nodes SET person_user_id = $3, updated_at = NOW()
+          WHERE id = $2 AND COALESCE(organization_id, 'org-default') = $1
+            AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER}))`,
+        [organizationId || 'org-default', nodeId, userId]
+      );
+      return rowCount === 1;
+    })
+  );
+}
+
+/**
+ * The devices whose own address a node may receive packets from, given the peer entries it was sent.
+ *
+ * Built from the peers' allowed addresses rather than from the policy: WireGuard drops a packet whose source its
+ * peer does not hold, so an address on this list can only come from the device named, or from the gateway named in
+ * `via`, which checks its devices the same way.
+ *
+ * `forwards` marks a device that carries other machines' traffic. It is stated, not left out, so that a service
+ * can tell an administrator why it refuses the device.
+ */
+async function identitiesOf(organizationId, rows, peers, revoked, gatewayOf) {
+  if (!isPostgres() || peers.length === 0) return [];
+  const people = await peopleOf(organizationId);
+  const routers = new Set(
+    (
+      await getPgPool().query("SELECT p->>'node_id' AS id FROM network_routes, jsonb_array_elements(routing_peers) p")
+    ).rows.map((r) => r.id)
+  );
+  const holder = new Map();
+  for (const peer of peers) {
+    // A prefix two peers hold says nothing about who sends from it.
+    for (const prefix of peer.allowed_ips) holder.set(prefix, holder.has(prefix) ? null : peer.node_id);
+  }
+
+  const identities = [];
+  for (const row of rows) {
+    const via = row.overlay_ipv4 && holder.get(`${row.overlay_ipv4}/32`);
+    const key = normalisePublicKeyHex(row.public_key);
+    if (!via || !key || revoked.has(key.toLowerCase())) continue;
+    // Another node holding the address is the device's gateway, or a route that covers the address, which proves nothing.
+    if (via !== row.id && (row.device_kind !== 'profile' || via !== gatewayOf(row))) continue;
+    const identity = {
+      node_id: row.id,
+      public_key_hex: key.toLowerCase(),
+      addresses: [row.overlay_ipv4, row.overlay_ipv6].filter(Boolean).map(String)
+    };
+    if (via !== row.id) identity.via = via;
+    if (EXIT_ROLES.includes(row.role) || row.profile_gateway_endpoint || routers.has(row.id)) {
+      identity.forwards = true;
+    }
+    Object.assign(identity, people.get(row.id));
+    identities.push(identity);
+  }
+  return identities;
+}
+
+module.exports = { assign, identitiesOf };

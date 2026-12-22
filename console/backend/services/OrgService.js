@@ -379,8 +379,14 @@ class OrgService {
       }
     }
 
+    // Their devices stop standing for them, in the same statement: an assignment left behind would count again if the
+    // account ever came back to the organisation.
     const removed = await pool.query(
-      'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING organization_id',
+      `WITH devices AS (
+         UPDATE nodes SET person_user_id = NULL
+          WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1
+       )
+       DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING organization_id`,
       [orgId, userId]
     );
     if (!removed.rows.length) return false;

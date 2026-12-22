@@ -574,6 +574,40 @@ func (c *Client) RequestCircuitPath(ctx context.Context, country string) (*Circu
 	return &circResp, nil
 }
 
+// ErrChangesUnsupported is AwaitChange's answer from a control plane that predates it.
+var ErrChangesUnsupported = errors.New("the control plane does not announce changes")
+
+// changesHold is how long the control plane holds AwaitChange open.
+const changesHold = 20 * time.Second
+
+// AwaitChange returns the control plane's netmap version as soon as it differs from seen, or seen itself after the
+// control plane's hold time.
+func (c *Client) AwaitChange(ctx context.Context, seen uint64) (uint64, error) {
+	req, err := c.newRequest(ctx, "/v4/control/changes", ChangesRequest{NetmapVersion: seen})
+	if err != nil {
+		return 0, err
+	}
+	long := *c.httpClient
+	long.Timeout = changesHold + 10*time.Second
+	resp, err := long.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusMethodNotAllowed:
+		return 0, ErrChangesUnsupported
+	default:
+		return 0, errorFromResponse("waiting for a change refused", resp)
+	}
+	var out ChangesResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out); err != nil {
+		return 0, err
+	}
+	return out.NetmapVersion, nil
+}
+
 // ProbePollHold is how long the control plane holds a probe poll open; the client waits a
 // little longer before it gives up on the connection.
 const ProbePollHold = 20 * time.Second
