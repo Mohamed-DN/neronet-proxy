@@ -28,10 +28,13 @@ const (
 
 type exitRoutes struct {
 	run func(stdin, name string, args ...string) error
+	// hasIPv6 is asked at every Install. A kernel with none would refuse the IPv6 half, and no IPv6 packet
+	// can leave such a host by any way. IPv6 that is only off on some interface keeps both halves.
+	hasIPv6 func() bool
 }
 
 func newExitRoutes(run func(stdin, name string, args ...string) error) *exitRoutes {
-	return &exitRoutes{run: run}
+	return &exitRoutes{run: run, hasIPv6: func() bool { return true }}
 }
 
 func (x *exitRoutes) ip(args ...string) error { return x.run("", "ip", args...) }
@@ -39,7 +42,11 @@ func (x *exitRoutes) ip(args ...string) error { return x.run("", "ip", args...) 
 // Install puts the routes in place. A failure takes back what was already added, and is an error: an exit
 // whose routes are not there would send its traffic the open way.
 func (x *exitRoutes) Install() error {
-	for _, fam := range []string{"-4", "-6"} {
+	families := []string{"-4", "-6"}
+	if !x.hasIPv6() {
+		families = families[:1]
+	}
+	for _, fam := range families {
 		steps := [][]string{
 			{fam, "route", "replace", "default", "dev", tunInterface, "table", fmt.Sprint(exitTable)},
 			{fam, "rule", "add", "not", "fwmark", fmt.Sprintf("%#x", sockmark.ServiceMark), "table", fmt.Sprint(exitTable), "pref", fmt.Sprint(exitPrefMark)},

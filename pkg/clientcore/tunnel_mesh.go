@@ -157,6 +157,7 @@ func NewMeshTunnel(cfg MeshConfig) (*MeshTunnel, error) {
 		}
 		if runtime.GOOS == "linux" {
 			t.routes = newExitRoutes(runCommand)
+			t.routes.hasIPv6 = dataplane.KernelHasIPv6
 		}
 	}
 	return t, nil

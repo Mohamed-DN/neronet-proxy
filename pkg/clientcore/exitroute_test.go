@@ -29,6 +29,23 @@ func TestExitRoutesSendEverythingUnmarkedIntoTheTunnelAndNothingElseOfTheMainTab
 	}
 }
 
+func TestExitRoutesOnAKernelWithoutIPv6SetTheIPv4HalfOnly(t *testing.T) {
+	r := &recordedRunner{}
+	x := newExitRoutes(r.run)
+	x.hasIPv6 = func() bool { return false }
+	if err := x.Install(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.calls) != 3 {
+		t.Errorf("want the three IPv4 steps, got %q", r.calls)
+	}
+	for _, c := range r.calls {
+		if !strings.HasPrefix(c, "ip -4 ") {
+			t.Errorf("touched IPv6: %q", c)
+		}
+	}
+}
+
 func TestExitRoutesRemoveOnlyWhatInstallAddedAndAreIdempotent(t *testing.T) {
 	r := &recordedRunner{fail: map[string]error{"ip -4 rule del": errors.New("No such file or directory")}}
 	x := newExitRoutes(r.run)

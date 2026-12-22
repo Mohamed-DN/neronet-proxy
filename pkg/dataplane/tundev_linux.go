@@ -3,6 +3,7 @@
 package dataplane
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"strconv"
@@ -48,14 +49,29 @@ func (b *tunBackend) configure(cfg Config) error {
 	if err := run("ip", "link", "set", "dev", b.name, "mtu", strconv.Itoa(cfg.MTU)); err != nil {
 		return err
 	}
+	useIPv6 := KernelHasIPv6()
+	configured := 0
 	for _, p := range cfg.Addresses {
 		family := "-4"
 		if p.Addr().Is6() {
+			if !useIPv6 {
+				if cfg.Logf != nil {
+					cfg.Logf("this kernel has no IPv6: %s runs without its overlay address %s", b.name, p.Addr())
+				}
+				continue
+			}
 			family = "-6"
+			if err := enableInterfaceIPv6("/proc", b.name); err != nil {
+				return fmt.Errorf("dataplane: turning IPv6 on for %s: %w", b.name, err)
+			}
 		}
 		if err := run("ip", family, "addr", "add", p.String(), "dev", b.name); err != nil {
 			return err
 		}
+		configured++
+	}
+	if configured == 0 {
+		return errors.New("dataplane: this kernel has no IPv6 and the node has no IPv4 overlay address")
 	}
 	return run("ip", "link", "set", "dev", b.name, "up")
 }
