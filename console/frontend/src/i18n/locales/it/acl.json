@@ -218,7 +218,9 @@
     "showAll": "Mostra tutti e {{count}}",
     "truncated": "I cambiamenti sono più di quelli in questo elenco.",
     "useProtect": "Proteggi un solo dispositivo",
-    "useProtectWhy": "Questa è la prima regola che permette qualcosa, quindi chiude tutto il resto della rete."
+    "useProtectWhy": "Questa è la prima regola che permette qualcosa, quindi chiude tutto il resto della rete.",
+    "everyOrganization": "Questa regola vale per tutte le organizzazioni di questo server. L'elenco mostra solo la tua.",
+    "internet": "Questa regola decide anche che cosa raggiunge internet attraverso un'uscita. L'elenco mostra solo i collegamenti tra dispositivi."
   },
   "protect": {
     "open": "Proteggi un dispositivo",
@@ -230,12 +232,15 @@
     "what": "Che cosa possono usare?",
     "noService": "Scegli almeno un servizio.",
     "outgoing": "Il blocco vale nei due sensi: nemmeno {{target}} raggiungerà i dispositivi esclusi.",
-    "noRoom": "Non c'è posto prima della tua prima regola. Dalle un numero d'ordine più alto, poi riprova.",
+    "noRoom": "Non c'è un numero d'ordine libero prima della tua prima regola o dopo l'ultima. Cambia il numero di quella regola, poi riprova.",
     "save": "Proteggi il dispositivo",
     "rule": {
       "allow": "{{from}} può raggiungere {{target}}",
       "block": "Nessun altro raggiunge {{target}}",
       "keepOpen": "Gli altri dispositivi restano come sono"
-    }
-  }
+    },
+    "outgoingNone": "Il blocco vale nei due sensi: {{target}} non potrà aprire collegamenti verso gli altri dispositivi.",
+    "tooMany": "Servono {{count}} regole e se ne possono salvare al massimo {{max}} insieme. Scegli meno dispositivi o meno servizi."
+  },
+  "otherOrganization": "Altra organizzazione"
 }

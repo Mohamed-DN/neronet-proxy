@@ -215,7 +215,8 @@ export interface CompartmentPeering {
 
 export interface AclRule {
   id: string;
-  organization_id?: string;
+  /** Null for a rule of the whole platform. */
+  organization_id?: string | null;
   priority?: number;
   source_cidr?: string;
   destination_cidr?: string;
@@ -264,6 +265,8 @@ export type AclImpact =
   | { computed: false; reason: string; devices: number }
   | {
       computed: true;
+      /** The rule reaches every organisation; the devices here are those of one. */
+      every_organization?: boolean;
       devices: number;
       summary: {
         pairs: number;

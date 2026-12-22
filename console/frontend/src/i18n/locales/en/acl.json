@@ -218,7 +218,9 @@
     "showAll": "Show all {{count}}",
     "truncated": "There are more changes than this list shows.",
     "useProtect": "Protect one device instead",
-    "useProtectWhy": "This is the first allow rule, so it closes everything else on the network."
+    "useProtectWhy": "This is the first allow rule, so it closes everything else on the network.",
+    "everyOrganization": "This rule applies to every organisation on this server. The list shows only yours.",
+    "internet": "This rule also decides what reaches the internet through an exit. The list shows only connections between devices."
   },
   "protect": {
     "open": "Protect a device",
@@ -230,12 +232,15 @@
     "what": "What may they use?",
     "noService": "Choose at least one service.",
     "outgoing": "The block works both ways: {{target}} will not reach the devices left out either.",
-    "noRoom": "There is no room before your first rule. Give it a higher order number, then try again.",
+    "noRoom": "There is no order number left before your first rule or after your last one. Change that rule's number, then try again.",
     "save": "Protect this device",
     "rule": {
       "allow": "{{from}} may reach {{target}}",
       "block": "Nobody else reaches {{target}}",
       "keepOpen": "The other devices stay as they are"
-    }
-  }
+    },
+    "outgoingNone": "The block works both ways: {{target}} will not be able to start connections to the other devices.",
+    "tooMany": "This takes {{count}} rules, and at most {{max}} can be saved together. Choose fewer devices or services."
+  },
+  "otherOrganization": "Another organisation"
 }

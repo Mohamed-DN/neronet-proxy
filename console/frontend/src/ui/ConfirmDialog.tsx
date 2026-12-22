@@ -23,6 +23,8 @@ export interface ConfirmDialogProps {
   tone?: 'primary' | 'danger';
   onConfirm: () => void;
   busy?: boolean;
+  /** Holds the confirmation back while what it would do is still being worked out. */
+  disabled?: boolean;
   children?: React.ReactNode;
 }
 
@@ -45,6 +47,7 @@ export function ConfirmDialog({
   tone = 'primary',
   onConfirm,
   busy = false,
+  disabled = false,
   children
 }: ConfirmDialogProps) {
   const { t } = useTranslation('ui');
@@ -55,7 +58,7 @@ export function ConfirmDialog({
     if (!open) setTyped('');
   }, [open]);
 
-  const satisfied = !confirmPhrase || typed === confirmPhrase;
+  const satisfied = !disabled && (!confirmPhrase || typed === confirmPhrase);
 
   return (
     <Dialog

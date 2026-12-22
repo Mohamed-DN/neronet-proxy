@@ -35,6 +35,9 @@ const runCommand = (origin: string, key: string) =>
 /** For a console whose certificate no public authority signed. */
 const OWN_CA = '-v /path/ca.crt:/ca.crt:ro -e SOVEREIGN_CONTROL_PLANE_CA=/ca.crt';
 
+/** As the server compares names: one space between words, and without the number it may add. */
+const baseOf = (name: string) => name.toLowerCase().replace(/ \d+$/, '');
+
 /** Adds a Linux server: a name, two commands to paste, and the moment it shows up. */
 export function AgentSetup() {
   const { t } = useTranslation('devices');
@@ -48,9 +51,7 @@ export function AgentSetup() {
 
   // The server keeps names apart by adding a number, so the name may come back longer.
   const joined = asked
-    ? fleet.data?.find(
-        (n) => !asked.known.has(n.id) && (n.name ?? '').toLowerCase().startsWith(asked.name.toLowerCase())
-      )
+    ? fleet.data?.find((n) => !asked.known.has(n.id) && baseOf(n.name ?? '') === baseOf(asked.name))
     : undefined;
 
   if (!key || !asked) {
@@ -59,7 +60,7 @@ export function AgentSetup() {
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          const wanted = name.trim();
+          const wanted = name.trim().replace(/\s+/g, ' ');
           if (!wanted) return;
           setAsked({ name: wanted, known: new Set((fleet.data ?? []).map((n) => n.id)) });
           createKey.mutate({ name: wanted, preApproved });
@@ -151,6 +152,7 @@ export function AgentSetup() {
           <ul className="mt-2 list-disc space-y-1 pl-5 text-content">
             <li>{t('devices.agent.troubleLogs')}</li>
             <li>{t('devices.agent.troubleNetwork', { origin: window.location.origin })}</li>
+            <li>{t('devices.agent.troubleKnown')}</li>
             <li>{t('devices.agent.troubleCertificate', { option: OWN_CA })}</li>
           </ul>
         </details>

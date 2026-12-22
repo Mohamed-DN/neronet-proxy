@@ -6,7 +6,7 @@ import type { AclPolicyTestFailure, AclRule, MeshNode } from '../../../services/
 import { Button, Checkbox, Dialog, FormField, Select } from '../../../ui';
 import { PolicyTestFailures } from '../PolicyTestsCard';
 import { ImpactPanel, useImpact } from './ImpactPanel';
-import { SERVICES, deviceName, pickableDevices, planProtection, type ServiceId } from './ruleModel';
+import { MAX_PLAN, SERVICES, deviceName, pickableDevices, planProtection, type ServiceId } from './ruleModel';
 
 export interface ProtectDialogProps {
   onClose: () => void;
@@ -49,9 +49,12 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
           t(`protect.rule.${kind}`, { target: deviceName(target), from: from ? deviceName(from) : '' })
       })
     : null;
+  // Answers come back to any port, so with only some services open the device can call nobody.
+  const someServices = allowed.length === 0 || !serviceIds.includes('all');
   const noRoom = Boolean(target) && plan === null;
   const noService = allowed.length > 0 && serviceIds.length === 0;
-  const planText = plan && !noService ? JSON.stringify(plan) : null;
+  const tooMany = plan !== null && plan.length > MAX_PLAN;
+  const planText = plan && !noService && !tooMany ? JSON.stringify(plan) : null;
   const change = useMemo(() => (planText ? { create: JSON.parse(planText) } : null), [planText]);
   const state = useImpact(change);
 
@@ -59,7 +62,7 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
     setServiceIds((now) => (id === 'all' ? toggled(now, id).filter((x) => x === 'all') : toggled(now, id)));
 
   const save = async () => {
-    if (!plan || noService) return;
+    if (!plan || !change) return;
     setFailures(null);
     setFailed(false);
     try {
@@ -145,14 +148,20 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
               </fieldset>
             )}
 
-            {noRoom ? (
+            {tooMany ? (
+              <p role="alert" className="text-body text-danger">
+                {t('protect.tooMany', { count: plan.length, max: MAX_PLAN })}
+              </p>
+            ) : noRoom ? (
               <p role="alert" className="text-body text-danger">
                 {t('protect.noRoom')}
               </p>
             ) : (
               <>
                 <ImpactPanel state={state} />
-                <p className="text-caption text-ink-muted">{t('protect.outgoing', { target: deviceName(target) })}</p>
+                <p className="text-caption text-ink-muted">
+                  {t(someServices ? 'protect.outgoingNone' : 'protect.outgoing', { target: deviceName(target) })}
+                </p>
               </>
             )}
           </>
