@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { GlossaryHint } from '../GlossaryHint';
 import AuthContext from '../../context/AuthContext';
-import { effectiveRole } from '../../services/roles';
+import { mayDecideAccess } from '../../services/roles';
 import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
 import { EndField } from './acl/EndField';
 import { ImpactPanel, lostCount, useImpact } from './acl/ImpactPanel';
@@ -113,8 +113,7 @@ export default function AclsRoute() {
   // network_admin and owner can read the rules, but the server refuses their writes.
   const auth = useContext(AuthContext);
   const size = useLayoutSize();
-  const writerRole = effectiveRole(auth?.user ?? null);
-  const canManageAcls = writerRole === 'super-admin' || writerRole === 'admin';
+  const canManageAcls = mayDecideAccess(auth?.user ?? null);
 
   // Failures are shown where the person acted: the card, the preview, or above the table.
   const [policyError, setPolicyError] = useState<string | null>(null);

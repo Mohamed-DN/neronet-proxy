@@ -3,8 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ArrowDownLeft, ArrowUpRight, Skull } from 'lucide-react';
 
+import { useAuth } from '../context/AuthContext';
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
+import { useServices } from '../services/queries/services';
+import { mayDecideAccess } from '../services/roles';
 import { NotMeasured, StationSymbol, cn } from '../ui';
 
 function useCountdown(armed: boolean, scheduledAt: string | null): string {
@@ -85,6 +88,23 @@ function Throughput() {
   );
 }
 
+/** Somebody is waiting to be let into a service: shown to whoever can answer. */
+function ServiceRequestsWaiting() {
+  const { t } = useTranslation('chrome');
+  const mayDecide = mayDecideAccess(useAuth().user);
+  const { data = [] } = useServices(mayDecide);
+  const count = mayDecide ? data.reduce((sum, service) => sum + service.requests.length, 0) : 0;
+  if (count === 0) return null;
+  return (
+    <Link
+      to={ROUTES.services}
+      className="rounded-control font-medium text-warning underline focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+    >
+      {t('status.requests', { count })}
+    </Link>
+  );
+}
+
 /**
  * The line under the bars that says in words how the network is doing: the same
  * statuses the map draws as stations. The armed-erasure reminder lives here so it
@@ -145,6 +165,8 @@ export function StatusLine({
             {t('status.waiting', { count: waitingCount })}
           </Link>
         )}
+
+        <ServiceRequestsWaiting />
 
         {quarantinedCount > 0 ? (
           <Link

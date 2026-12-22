@@ -1,0 +1,421 @@
+// Services (ADR 0048): who may use what runs on a device, judged where the nodes, the simulator and the previews judge.
+const { describe, it, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const request = require('supertest');
+const { setupTestDatabase } = require('./helpers/db');
+const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { settleAuditWrites } = require('../utils/audit');
+const { createApp } = require('../server');
+const AclEngine = require('../services/AclEngine');
+const NetmapService = require('../services/NetmapService');
+const ServiceAccess = require('../services/ServiceAccess');
+
+const ORG = 'org-svc';
+const OTHER = 'org-svc-other';
+const NAS = '100.64.40.1';
+const ANNA_PHONE = '100.64.40.2';
+const BRUNO_PC = '100.64.40.3';
+const TV = '100.64.40.4';
+
+describe('services', () => {
+  let db;
+  let pool;
+  let app;
+  const as = {};
+
+  before(async () => {
+    db = await setupTestDatabase();
+    pool = db.pool;
+    app = createApp();
+    for (const [id, slug] of [
+      [ORG, 'casa'],
+      [OTHER, 'altrove']
+    ]) {
+      await pool.query(`INSERT INTO organizations (id, name, slug, default_policy) VALUES ($1, $2, $2, 'open')`, [
+        id,
+        slug
+      ]);
+    }
+    for (const [name, org, role] of [
+      ['admin', ORG, 'admin'],
+      ['auditor', ORG, 'auditor'],
+      ['anna', ORG, 'member'],
+      ['bruno', ORG, 'member'],
+      ['stranger', OTHER, 'admin']
+    ]) {
+      const id = `usr-svc-${name}`;
+      const platformRole = role === 'admin' ? 'admin' : 'user';
+      await pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id) VALUES ($1, $2, $1, 'x', $3, $4)`,
+        [id, name === 'admin' ? 'svc-admin' : name, platformRole, org]
+      );
+      await pool.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
+        `mem-${id}`,
+        id,
+        org,
+        role
+      ]);
+      const token = await issueConsoleTestToken({
+        sub: id,
+        id,
+        username: name,
+        role: platformRole,
+        organization_id: org
+      });
+      as[name] = { Authorization: `Bearer ${token}` };
+    }
+  });
+
+  beforeEach(async () => {
+    for (const table of ['services', 'acl_policy_tests', 'acl_rules', 'compartments', 'nodes']) {
+      await pool.query(`DELETE FROM ${table} WHERE organization_id = ANY($1)`, [[ORG, OTHER]]);
+    }
+    await pool.query(`UPDATE organizations SET default_policy = 'open' WHERE id = $1`, [ORG]);
+    for (const [name, org, address, person] of [
+      ['nas', ORG, NAS, null],
+      ['anna-phone', ORG, ANNA_PHONE, 'usr-svc-anna'],
+      ['bruno-pc', ORG, BRUNO_PC, 'usr-svc-bruno'],
+      ['tv', ORG, TV, null],
+      ['foreign', OTHER, '100.64.40.9', null]
+    ]) {
+      await pool.query(
+        `INSERT INTO nodes (id, organization_id, name, overlay_ipv4, overlay_ipv6, public_key, role, is_healthy, person_user_id, user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, 'CLIENT_ORIGIN', TRUE, $7, 'usr-svc-admin')`,
+        [`node-${name}`, org, name, address, `fd00:40::${address.split('.')[3]}`, `SvcKey-${name}`, person]
+      );
+    }
+  });
+
+  after(async () => {
+    await settleAuditWrites();
+    if (db) await db.cleanup();
+  });
+
+  const post = (path, body, who = 'admin') => request(app).post(`/api/services${path}`).set(as[who]).send(body);
+  const photos = (extra = {}) => ({ node_id: 'node-nas', name: 'Photos', kind: 'web', port: 2342, ...extra });
+  const person = (name, minutes = null) => ({ subject: 'user', id: `usr-svc-${name}`, minutes });
+  async function make(extra) {
+    const res = await post('', photos(extra));
+    assert.strictEqual(res.status, 201, JSON.stringify(res.body));
+    return res.body.service.id;
+  }
+  /** What the simulator says, and that the compiled policies of both ends say the same. */
+  async function reaches(from, to, port, protocol = 'TCP') {
+    const org = (await pool.query('SELECT default_policy FROM organizations WHERE id = $1', [ORG])).rows[0];
+    const { verdict } = await AclEngine.simulatePacket({
+      source_ip: from,
+      destination_ip: to,
+      protocol,
+      port,
+      defaultPolicy: org.default_policy,
+      organizationId: ORG
+    });
+    const idOf = async (ip) => (await pool.query('SELECT id FROM nodes WHERE overlay_ipv4 = $1', [ip])).rows[0].id;
+    const first = (entries, peer) => {
+      const hit = entries.find(
+        (r) =>
+          r.allowed_peer_vip === peer &&
+          ['ALL', protocol].includes(r.protocol) &&
+          r.port_ranges.some((p) => port >= p.start && port <= p.end)
+      );
+      return hit ? hit.action : 'DROP';
+    };
+    const out = first((await AclEngine.compilePolicyFor(await idOf(from))).outbound_rules, to);
+    const into = first((await AclEngine.compilePolicyFor(await idOf(to))).inbound_rules, from);
+    assert.deepStrictEqual([out, into], [verdict, verdict], 'the nodes and the simulator disagree');
+    return verdict === 'ACCEPT';
+  }
+  const mine = async (who) => (await request(app).get('/api/services/mine').set(as[who])).body;
+
+  it('lets in the devices of the people chosen, and nobody else, on that port only', async () => {
+    await make({ access: [person('anna')] });
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), true);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), false);
+    assert.strictEqual(await reaches(TV, NAS, 2342), false);
+    // The network was open: every other door stays as it was.
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 22), true);
+    assert.strictEqual(await reaches(NAS, BRUNO_PC, 2342), true);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342, 'UDP'), true);
+  });
+
+  it('opens the port on a network that is closed, and nothing more', async () => {
+    await pool.query(`UPDATE organizations SET default_policy = 'deny' WHERE id = $1`, [ORG]);
+    await make({ access: [person('anna'), { subject: 'device', id: 'node-tv', minutes: null }] });
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), true);
+    assert.strictEqual(await reaches(TV, NAS, 2342), true);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), false);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 22), false);
+  });
+
+  it('keeps out who is not on the list, also when a rule accepts them', async () => {
+    await make({ access: [person('anna')] });
+    const everything = { source_cidr: '0.0.0.0/0', destination_cidr: '0.0.0.0/0', protocol: 'ALL' };
+    await AclEngine.createRule({ ...everything, action: 'ACCEPT', priority: 1 }, { organizationId: ORG });
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), false);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), true);
+  });
+
+  it('does not open what a rule closed, and names the rule', async () => {
+    const id = await make({ access: [person('anna'), { subject: 'everyone', minutes: null }] });
+    const drop = { destination_cidr: `${NAS}/32`, protocol: 'TCP', port_start: 1, port_end: 5000, action: 'DROP' };
+    const preview = await request(app)
+      .post('/api/acl/impact')
+      .set(as.admin)
+      .send({ create: [{ ...drop, source_cidr: `${ANNA_PHONE}/32`, priority: 900 }] });
+    const cut = preview.body.changes.find((c) => c.source.name === 'anna-phone' && c.destination.name === 'nas');
+    assert.ok(cut, 'the preview of the rule must know that it cuts the service');
+    assert.deepStrictEqual(
+      cut.lost.map((r) => [r.port_start ?? r.start, r.port_end ?? r.end]),
+      [[1, 5000]]
+    );
+    const ruleId = await AclEngine.createRule(
+      { ...drop, source_cidr: `${ANNA_PHONE}/32`, priority: 900, description: 'Not the phone' },
+      { organizationId: ORG }
+    );
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), false);
+    assert.strictEqual(await reaches(TV, NAS, 2342), true);
+    const [service] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    const [everyone, anna] = service.access;
+    assert.deepStrictEqual([anna.devices, anna.devices_open], [1, 0]);
+    assert.deepStrictEqual(anna.kept_out_by_rule, { id: ruleId, description: 'Not the phone' });
+    assert.deepStrictEqual([everyone.devices, everyone.devices_open], [3, 2]);
+    assert.strictEqual((await mine('anna')).services[0].available, false);
+    assert.strictEqual((await mine('bruno')).services[0].available, true);
+    // An ACCEPT judged before the DROP leaves nothing to respect.
+    await AclEngine.createRule(
+      { ...drop, source_cidr: `${ANNA_PHONE}/32`, action: 'ACCEPT', priority: 899 },
+      { organizationId: ORG }
+    );
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), true);
+    assert.ok(id);
+  });
+
+  it('says when a sub-network keeps a device out', async () => {
+    await make({ access: [person('anna')] });
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug) VALUES ('cmp-svc-guests', $1, 'Guests', 'guests')`,
+      [ORG]
+    );
+    await pool.query(`UPDATE nodes SET compartment_id = 'cmp-svc-guests' WHERE id = 'node-anna-phone'`);
+    const [service] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    assert.deepStrictEqual([service.access[0].devices_open, service.access[0].other_subnet], [0, true]);
+    assert.strictEqual((await mine('anna')).services[0].available, false);
+  });
+
+  it('follows the person: a device they get later comes in, one taken from them goes out', async () => {
+    await make({ access: [person('anna')] });
+    const version = await NetmapService.getVersion();
+    await pool.query(`UPDATE nodes SET person_user_id = 'usr-svc-anna' WHERE id = 'node-tv'`);
+    await pool.query(`UPDATE nodes SET person_user_id = NULL WHERE id = 'node-anna-phone'`);
+    assert.strictEqual(await reaches(TV, NAS, 2342), true);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), false);
+    assert.ok((await NetmapService.getVersion()) > version);
+  });
+
+  it('forgets the access of a person who leaves, also when they come back', async () => {
+    const id = await make({ access: [person('anna')], requestable: true });
+    await post(`/${id}/requests`, { minutes: 60 }, 'bruno');
+    for (const name of ['anna', 'bruno']) {
+      await pool.query('DELETE FROM memberships WHERE user_id = $1', [`usr-svc-${name}`]);
+      await pool.query(`INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, 'member')`, [
+        `mem-usr-svc-${name}`,
+        `usr-svc-${name}`,
+        ORG
+      ]);
+    }
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), false);
+    const [service] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    assert.deepStrictEqual([service.access, service.requests], [[], []]);
+  });
+
+  it('ends an access at its time and tells the nodes', async () => {
+    const id = await make({ access: [person('anna', 60), person('bruno')] });
+    await pool.query(`UPDATE service_grants SET expires_at = NOW() - INTERVAL '1 second' WHERE expires_at IS NOT NULL`);
+    const version = await NetmapService.getVersion();
+    assert.strictEqual(await ServiceAccess.endExpired(), 1);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), false);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), true);
+    const moved = await NetmapService.getVersion();
+    assert.ok(moved > version);
+    assert.strictEqual(await ServiceAccess.endExpired(), 0);
+    assert.strictEqual(await NetmapService.getVersion(), moved);
+    const log = await pool.query(
+      `SELECT 1 FROM audit_events WHERE event_type = 'SERVICE_ACCESS_ENDED' AND target_id = $1`,
+      [id]
+    );
+    assert.strictEqual(log.rowCount, 1);
+  });
+
+  it('lets a person ask, and an administrator give the time or refuse', async () => {
+    const id = await make({ requestable: true });
+    assert.deepStrictEqual((await mine('anna')).services, [
+      { id, name: 'Photos', description: '', kind: 'web', granted: false, asked: false }
+    ]);
+    assert.strictEqual((await post(`/${id}/requests`, { minutes: 120, reason: 'Holiday' }, 'anna')).status, 201);
+    assert.strictEqual((await post(`/${id}/requests`, { minutes: 120 }, 'anna')).body.code, 'already_asked');
+    assert.strictEqual((await mine('anna')).services[0].asked, true);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), false);
+
+    const [{ requests }] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    assert.deepStrictEqual(
+      requests.map((r) => [r.username, r.minutes, r.reason, r.devices]),
+      [['anna', 120, 'Holiday', 1]]
+    );
+    assert.strictEqual((await post(`/requests/${requests[0].id}/approve`, {}, 'anna')).status, 403);
+    assert.strictEqual((await post(`/requests/${requests[0].id}/approve`, {}, 'stranger')).status, 404);
+    assert.strictEqual((await post(`/requests/${requests[0].id}/approve`, {})).status, 200);
+    assert.strictEqual((await post(`/requests/${requests[0].id}/approve`, {})).status, 404);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), true);
+    const [granted] = (await mine('anna')).services;
+    const left = new Date(granted.expires_at) - Date.now();
+    assert.ok(left > 118 * 60_000 && left <= 120 * 60_000);
+    assert.deepStrictEqual([granted.host, granted.port, granted.needs_device], ['nas.casa.neronet', 2342, false]);
+
+    await post(`/${id}/requests`, { minutes: 60 }, 'bruno');
+    const [again] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    assert.strictEqual((await post(`/requests/${again.requests[0].id}/deny`, {})).status, 200);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), false);
+  });
+
+  it('shows a person nothing about a service they may not use or ask for', async () => {
+    const id = await make({ access: [person('anna')] });
+    assert.deepStrictEqual((await mine('bruno')).services, []);
+    assert.strictEqual((await post(`/${id}/requests`, { minutes: 60 }, 'bruno')).status, 404);
+    assert.strictEqual((await request(app).get('/api/services').set(as.bruno)).status, 403);
+    assert.strictEqual((await request(app).get('/api/services').set(as.auditor)).status, 200);
+    assert.strictEqual((await post('', photos({ port: 1 }), 'auditor')).status, 403);
+    assert.strictEqual((await post('', photos({ port: 1 }), 'bruno')).status, 403);
+  });
+
+  it('says when the access of a person opens no device of theirs', async () => {
+    await pool.query(`UPDATE nodes SET person_user_id = NULL WHERE id = 'node-anna-phone'`);
+    await make({ access: [person('anna')] });
+    assert.strictEqual((await mine('anna')).services[0].needs_device, true);
+    const [service] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    assert.strictEqual(service.access[0].devices, 0);
+  });
+
+  it('keeps organisations apart', async () => {
+    const id = await make({});
+    assert.strictEqual((await post('', photos({ node_id: 'node-foreign' }))).status, 404);
+    assert.strictEqual(
+      (await post(`/${id}/access`, { subject: 'device', id: 'node-foreign', minutes: null })).status,
+      404
+    );
+    assert.strictEqual((await post(`/${id}/access`, person('stranger'))).status, 404);
+    assert.strictEqual((await post(`/${id}/access`, person('anna'), 'stranger')).status, 404);
+    assert.strictEqual((await request(app).delete(`/api/services/${id}`).set(as.stranger)).status, 404);
+    assert.strictEqual((await request(app).put(`/api/services/${id}`).set(as.stranger).send({ port: 1 })).status, 404);
+    assert.deepStrictEqual((await request(app).get('/api/services').set(as.stranger)).body.services, []);
+  });
+
+  it('does not tell of a device in a hidden sub-network', async () => {
+    const id = await make({ requestable: true });
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-svc-hidden', $1, 'Vault', 'vault', TRUE)`,
+      [ORG]
+    );
+    await pool.query(`UPDATE nodes SET compartment_id = 'cmp-svc-hidden' WHERE id = 'node-nas'`);
+    assert.deepStrictEqual((await request(app).get('/api/services').set(as.admin)).body.services, []);
+    assert.deepStrictEqual((await mine('anna')).services, []);
+    assert.strictEqual((await post('', photos({ port: 9 }))).status, 404);
+    assert.strictEqual((await post(`/${id}/access`, person('anna'))).status, 404);
+    assert.strictEqual((await post(`/${id}/requests`, { minutes: 60 }, 'anna')).status, 404);
+  });
+
+  it('refuses a change that breaks a policy test, and writes nothing', async () => {
+    await pool.query(
+      `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect)
+       VALUES ('apt-svc', $1, $2, $3, 'TCP', 2342, 'ACCEPT')`,
+      [ORG, BRUNO_PC, NAS]
+    );
+    const version = await NetmapService.getVersion();
+    const refused = await post('', photos({ access: [person('anna')] }));
+    assert.deepStrictEqual([refused.status, refused.body.error], [409, 'policy_tests_failed']);
+    assert.strictEqual((await pool.query('SELECT 1 FROM services WHERE organization_id = $1', [ORG])).rowCount, 0);
+    assert.strictEqual(await NetmapService.getVersion(), version);
+    const id = await make({ access: [person('bruno')] });
+    const [{ access }] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    const withdrawn = await request(app).delete(`/api/services/${id}/access/${access[0].id}`).set(as.admin);
+    assert.strictEqual(withdrawn.status, 409);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), true);
+  });
+
+  it('gives a new end to who is already in, and takes an access away', async () => {
+    const id = await make({ access: [person('anna')] });
+    const again = await post(`/${id}/access`, person('anna', 60));
+    assert.ok(again.body.access.expires_at);
+    const [{ access }] = (await request(app).get('/api/services').set(as.admin)).body.services;
+    assert.strictEqual(access.length, 1);
+    await request(app).delete(`/api/services/${id}/access/${access[0].id}`).set(as.admin).expect(200);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 2342), false);
+    await post(`/${id}/access`, { subject: 'everyone', minutes: null });
+    assert.strictEqual(await reaches(TV, NAS, 2342), true);
+    await request(app).delete(`/api/services/${id}`).set(as.admin).expect(200);
+    assert.strictEqual(
+      await reaches(ANNA_PHONE, NAS, 2342),
+      true,
+      'without the service the open network is open again'
+    );
+  });
+
+  it('moves with an edit and refuses two services on one port', async () => {
+    const id = await make({ access: [person('anna')] });
+    assert.strictEqual((await post('', photos({ name: 'Twin' }))).body.code, 'port_has_service');
+    await request(app).put(`/api/services/${id}`).set(as.admin).send({ port: 8080 }).expect(200);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), true);
+    assert.strictEqual(await reaches(BRUNO_PC, NAS, 8080), false);
+    assert.strictEqual(await reaches(ANNA_PHONE, NAS, 8080), true);
+  });
+
+  it('refuses what is not a service', async () => {
+    for (const wrong of [
+      { port: 0 },
+      { port: 65536 },
+      { port: '80' },
+      { port: undefined },
+      { name: '' },
+      { name: '\u200b' },
+      { name: ['x'] },
+      { kind: 'toString' },
+      { protocol: 'ICMP' },
+      { description: 'a\u0000b' },
+      { requestable: 'yes' },
+      { access: 'anna' },
+      { access: [null] },
+      { access: [{ subject: 'user', id: 'usr-svc-anna' }] },
+      { access: [person('anna', 14)] },
+      { access: [person('anna', 60.5)] },
+      { access: [{ subject: 'device', id: 'node-nas', minutes: null }] },
+      { node_id: null }
+    ]) {
+      const res = await post('', photos(wrong));
+      assert.strictEqual(res.status, 400, `${JSON.stringify(wrong)} gave ${res.status}`);
+    }
+    const id = await make({ requestable: true });
+    for (const minutes of [null, 0, 43201, '60']) {
+      assert.strictEqual((await post(`/${id}/requests`, { minutes }, 'anna')).status, 400);
+    }
+    assert.strictEqual((await request(app).put(`/api/services/${id}`).set(as.admin).send({ port: null })).status, 400);
+  });
+
+  it('counts its rules in the preview of a rule change', async () => {
+    await make({ access: [person('anna')] });
+    const res = await request(app)
+      .post('/api/acl/impact')
+      .set(as.admin)
+      .send({
+        create: [{ source_cidr: `${BRUNO_PC}/32`, destination_cidr: `${NAS}/32`, protocol: 'TCP', action: 'DROP' }]
+      });
+    const [lost] = res.body.changes.filter((c) => c.source.name === 'bruno-pc' && c.destination.name === 'nas');
+    const ranges = lost.lost
+      .filter((r) => r.protocol === 'TCP')
+      .map((r) => [r.port_start ?? r.start, r.port_end ?? r.end]);
+    assert.deepStrictEqual(ranges, [
+      [0, 2341],
+      [2343, 65535]
+    ]);
+    const rules = (await request(app).get('/api/acl/rules').set(as.admin)).body;
+    assert.deepStrictEqual([rules.rules, rules.policy_is_open], [[], true]);
+  });
+});

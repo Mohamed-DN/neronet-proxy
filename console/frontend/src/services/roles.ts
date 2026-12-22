@@ -22,6 +22,7 @@ export type PageId =
   | 'cloudpc'
   | 'risk'
   | 'acls'
+  | 'services'
   | 'audit'
   | 'users'
   | 'settings'
@@ -56,6 +57,7 @@ export const ACCESS: Record<PageId, readonly ConsoleRole[]> = {
   nodes: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
   risk: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
   acls: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
+  services: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
   onion: ['super-admin', 'owner', 'admin', 'network_admin'],
   audit: ['super-admin', 'owner', 'admin', 'auditor'],
   users: MANAGERS,
@@ -115,6 +117,12 @@ export function canSee(page: PageId, role: ConsoleRole | null, features?: RoleFe
 /** A `self` role lands on its own devices; everyone else on the overview. */
 export function landingPath(role: ConsoleRole | null): '/me' | '/overview' {
   return roleTier(role) === 'self' ? '/me' : '/overview';
+}
+
+/** Who decides who reaches what: the access rules and the services (requireAclAdmin and requireAdmin on the server). */
+export function mayDecideAccess(user: RoleUser | null): boolean {
+  const role = effectiveRole(user);
+  return role === 'super-admin' || role === 'admin';
 }
 
 /** The agent registration key is offered to the roles that the server lets create one. */

@@ -95,6 +95,24 @@ Cosa sapere prima di scrivere una regola:
 Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
 funzionare; una modifica che la romperebbe viene rifiutata.
 
+### Servizi
+
+**Accesso > Servizi** dà un nome a qualcosa che gira su un dispositivo: le foto, una
+cartella condivisa, un desktop remoto. Scegli il dispositivo, che cos'è, chi può usarlo e
+fino a quando.
+
+- Appena salvi, solo chi hai scelto può usare quella porta del dispositivo. Tutti gli altri
+  restano fuori, anche in una rete aperta.
+- Un accesso con una scadenza si toglie da solo in pochi secondi.
+- Una regola che blocca vince sempre. Se qualcuno dell'elenco non riesce a entrare, la
+  pagina dice perché: una regola, un'altra sotto-rete, un dispositivo bloccato, o nessun
+  dispositivo che risulti suo.
+- Spunta «Tutti vedono che esiste e possono chiedere di usarlo» per ricevere richieste.
+  Compaiono in cima alla pagina.
+
+Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
+aprirlo.
+
 ### Quando un dispositivo non è collegato
 
 La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,

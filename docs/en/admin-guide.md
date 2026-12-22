@@ -94,6 +94,21 @@ What to know before writing a rule:
 A policy test (`/api/acl/tests`) records what must keep working; a change that would
 break one is refused.
 
+### Services
+
+**Access > Services** gives a name to something that runs on a device: photos, a shared
+folder, a remote desktop. Choose the device, what it is, who may use it and until when.
+
+- From the moment you save, only the people you chose can use that port of the device.
+  Everyone else is kept out, also on an open network.
+- An access with an end is removed by itself within seconds.
+- A rule that blocks always wins. If somebody on the list still cannot get in, the page
+  says why: a rule, another sub-network, a blocked device, or no device known to be theirs.
+- Tick "Everyone can see it exists and ask to use it" to receive requests. They wait at the
+  top of the page.
+
+People find what they may use under **My devices**, with a button that opens it.
+
 ### When a device is not connected
 
 Its page says why in words and what to try: it never reported to the console, it stopped

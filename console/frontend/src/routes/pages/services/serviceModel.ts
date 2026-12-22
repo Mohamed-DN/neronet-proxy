@@ -1,0 +1,46 @@
+import { ApiError } from '../../../services/apiClient';
+import type { ServiceKind } from '../../../services/queries/services';
+
+/** The port each kind of service usually answers on. `other` has none. */
+export const USUAL_PORT: Record<ServiceKind, number | null> = {
+  web: 80,
+  web_secure: 443,
+  files_smb: 445,
+  files_nfs: 2049,
+  desktop: 3389,
+  ssh: 22,
+  other: null
+};
+
+const HOUR = 60;
+const DAY = 24 * HOUR;
+
+/** The lengths offered for an access, in minutes. The keys are the words in the locale files. */
+export const LENGTHS = { hour: HOUR, day: DAY, week: 7 * DAY, month: 30 * DAY } as const;
+export type Length = keyof typeof LENGTHS;
+export const LENGTH_KEYS = Object.keys(LENGTHS) as Length[];
+
+/** The offered length that is exactly this long, to say "one day" rather than a number of minutes. */
+export const lengthOf = (minutes: number): Length | null => LENGTH_KEYS.find((k) => LENGTHS[k] === minutes) ?? null;
+
+const KNOWN_REFUSALS = [
+  'invalid_name',
+  'invalid_port',
+  'port_has_service',
+  'too_many_services',
+  'too_many_grants',
+  'own_device',
+  'no_such_device',
+  'no_such_person',
+  'no_such_service',
+  'no_such_access',
+  'no_such_request',
+  'already_asked',
+  'too_many_requests'
+] as const;
+
+/** The key of the sentence for a refused change; `failed` when the server gave no reason we have words for. */
+export function refusalOf(error: unknown): (typeof KNOWN_REFUSALS)[number] | 'failed' {
+  const code = error instanceof ApiError ? error.code : null;
+  return KNOWN_REFUSALS.find((known) => known === code) ?? 'failed';
+}

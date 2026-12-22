@@ -28,8 +28,8 @@ const ACTIVE_MEMBER = `u.status = 'active'
  * No clock is read here: an expired session counts until the sweep ends it, because that is what moves the version
  * of the netmap. Two builds at one version must be the same document.
  */
-async function peopleOf(organizationId) {
-  const { rows } = await getPgPool().query(
+async function peopleOf(organizationId, client = getPgPool()) {
+  const { rows } = await client.query(
     `SELECT n.id, n.person_user_id AS assigned,
             EXISTS (SELECT 1 FROM users u WHERE u.id = n.person_user_id AND ${ACTIVE_MEMBER}) AS assigned_ok,
             ARRAY(SELECT DISTINCT s.user_id FROM app_sessions s JOIN users u ON u.id = s.user_id
@@ -114,4 +114,13 @@ async function identitiesOf(organizationId, rows, peers, revoked, gatewayOf) {
   return identities;
 }
 
-module.exports = { assign, identitiesOf };
+/** Whether an account may be used now and belongs to the organisation. */
+async function isMember(organizationId, userId, client = getPgPool()) {
+  const { rowCount } = await client.query(`SELECT 1 FROM users u WHERE u.id = $2 AND ${ACTIVE_MEMBER}`, [
+    organizationId || 'org-default',
+    userId
+  ]);
+  return rowCount === 1;
+}
+
+module.exports = { assign, peopleOf, isMember, identitiesOf };

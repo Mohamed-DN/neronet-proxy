@@ -21,6 +21,7 @@
       "peering": "Federazione",
       "cloudpc": "Computer virtuali",
       "risk": "Rischio",
+      "services": "Servizi",
       "acls": "Regole",
       "audit": "Registro",
       "users": "Persone",
@@ -47,7 +48,9 @@
     "triggered": "Attivata",
     "eraseNow": "Cancella ora",
     "waiting_one": "{{count}} dispositivo da approvare",
-    "waiting_other": "{{count}} dispositivi da approvare"
+    "waiting_other": "{{count}} dispositivi da approvare",
+    "requests_one": "{{count}} richiesta di accesso da valutare",
+    "requests_other": "{{count}} richieste di accesso da valutare"
   },
   "header": {
     "throughput": "Traffico totale della rete",

@@ -291,4 +291,4 @@ async function compare({
   };
 }
 
-module.exports = { compare, openRanges, subtract };
+module.exports = { connectedCompartments, compare, openRanges, subtract };

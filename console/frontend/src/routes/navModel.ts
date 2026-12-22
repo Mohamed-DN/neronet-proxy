@@ -33,6 +33,7 @@ const PAGE_OF: Record<RouteId, PageId> = {
   cloudpc: 'cloudpc',
   risk: 'risk',
   acls: 'acls',
+  services: 'services',
   audit: 'audit',
   users: 'users',
   settings: 'settings',
@@ -51,7 +52,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   {
     key: 'access',
-    items: [{ id: 'acls' }, { id: 'users' }, { id: 'peering' }]
+    items: [{ id: 'services' }, { id: 'acls' }, { id: 'users' }, { id: 'peering' }]
   },
   {
     key: 'security',

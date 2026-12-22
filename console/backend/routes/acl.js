@@ -55,7 +55,7 @@ async function rulesOrganization(req, rules) {
 
 // Open means every peer is permitted: no rule applies and the default policy is open.
 async function policyIsOpen(req, rules) {
-  if (rules.length > 0) return false;
+  if (rules.some((rule) => !rule.service_id)) return false;
   if (!isPostgres()) return true;
   const orgRes = await getPgPool().query('SELECT default_policy FROM organizations WHERE id = $1', [orgOf(req)]);
   return orgRes.rows.length > 0 && orgRes.rows[0].default_policy === 'open';

@@ -491,6 +491,13 @@ function computeDNSName(name, explicitDnsName, domain) {
   return domain ? `${slug}.${domain}` : slug;
 }
 
+/** The name the mesh answers for a device, or undefined. A device of the WireGuard app keeps only its stored label. */
+function meshNameOf({ name, dns_name: stored, device_kind: kind, search_domain: domain, org_slug: slug }) {
+  const suffix = effectiveSearchDomain(domain, slug);
+  const label = kind === 'profile' && stored ? String(stored).split('.')[0] : '';
+  return label ? `${label}.${suffix}` : computeDNSName(name, kind === 'profile' ? undefined : stored, suffix);
+}
+
 /**
  * Build the netmap for one node.
  *
@@ -753,10 +760,7 @@ async function compileNetmap(nodeId) {
       // The stored name is unique in the organisation (migration 053); it is kept as the label
       // and put under the search domain as it is now, so a changed domain does not leave a
       // device under the old one. A row without a stored name gets the computed one.
-      const storedLabel = row.dns_name ? String(row.dns_name).split('.')[0] : '';
-      const deviceDNS = storedLabel
-        ? `${storedLabel}.${searchDomain}`
-        : computeDNSName(row.name, undefined, searchDomain);
+      const deviceDNS = meshNameOf({ ...row, search_domain: self.search_domain, org_slug: self.org_slug });
       if (deviceDNS) deviceEntry.dns_name = deviceDNS;
       peers.push(deviceEntry);
       continue;
@@ -982,5 +986,6 @@ module.exports = {
   recordEndpoints,
   buildNetmap,
   goIPNetToCidr,
-  permittedPeerVIPs
+  permittedPeerVIPs,
+  meshNameOf
 };

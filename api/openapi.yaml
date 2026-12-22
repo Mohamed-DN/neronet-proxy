@@ -350,6 +350,95 @@ paths:
           description: The pairs of devices that lose or gain ports, and how many stay as they are
 
   # ----------------------------------------------------------------------------
+  # Services: what runs on the devices, and who may use it (ADR 0048)
+  # ----------------------------------------------------------------------------
+  /services:
+    get:
+      summary: Every service with who may use it, whether they get through, and the requests waiting
+      responses:
+        "200":
+          description: The services
+    post:
+      summary: Name a port of a device; from then on only the access given opens it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, name, port]
+              properties:
+                node_id: { type: string }
+                name: { type: string, maxLength: 64 }
+                description: { type: string, maxLength: 300 }
+                kind: { type: string, enum: [web, web_secure, files_smb, files_nfs, desktop, ssh, other] }
+                protocol: { type: string, enum: [TCP, UDP], default: TCP }
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                requestable: { type: boolean, default: false, description: Members see that it exists and may ask }
+                access:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ServiceAccess"
+      responses:
+        "201":
+          description: The service
+        "409":
+          description: The port already has a service, or a stored policy test would break; nothing was written
+  /services/mine:
+    get:
+      summary: What the signed-in person may use, with its address, and what they may ask for
+      responses:
+        "200":
+          description: The services of this person
+  /services/{id}:
+    put:
+      summary: Change a service; its device stays the same
+      responses:
+        "200":
+          description: The service
+    delete:
+      summary: Remove a service; the access rules alone decide about the port again
+      responses:
+        "200":
+          description: Removed
+  /services/{id}/access:
+    post:
+      summary: Let a person, a device or everyone in, for a time or without an end
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceAccess"
+      responses:
+        "201":
+          description: The access
+  /services/{id}/access/{accessId}:
+    delete:
+      summary: Withdraw an access
+      responses:
+        "200":
+          description: Withdrawn
+  /services/{id}/requests:
+    post:
+      summary: Ask to use a service that may be asked for
+      responses:
+        "201":
+          description: The request
+  /services/requests/{requestId}/approve:
+    post:
+      summary: Let the person in, for the time asked or for the minutes stated
+      responses:
+        "200":
+          description: Approved
+  /services/requests/{requestId}/deny:
+    post:
+      summary: Turn a request down
+      responses:
+        "200":
+          description: Denied
+
+  # ----------------------------------------------------------------------------
   # Tamper-Evident Audit & DR Proof (WP-301, WP-306, WP-408)
   # ----------------------------------------------------------------------------
   /audit/events:
@@ -653,6 +742,14 @@ components:
         slug: { type: string }
         subnet_cidr: { type: string }
         is_hidden: { type: boolean }
+
+    ServiceAccess:
+      type: object
+      required: [subject, minutes]
+      properties:
+        subject: { type: string, enum: [user, device, everyone] }
+        id: { type: string, description: The person or the device; not for everyone }
+        minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
 
     AclRule:
       type: object

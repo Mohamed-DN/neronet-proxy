@@ -102,7 +102,7 @@ async function candidateRules(organizationId, change) {
     const applies = r.organization_id === null || r.organization_id === organizationId;
     if (r.enabled && applies) rules.push(r);
   }
-  return rules.sort(AclEngine.byEvaluationOrder);
+  return AclEngine.withServices(rules);
 }
 
 async function defaultPolicyOf(organizationId) {
@@ -287,6 +287,7 @@ module.exports = {
   failingTests,
   failuresFor,
   assertChangeAllowed,
+  refusal,
   listTests,
   createTest,
   deleteTest,

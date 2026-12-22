@@ -27,7 +27,7 @@ export function invalidateForEvent(invalidate: (key: QueryKey) => void, event: L
       case 'peering':
         return [queryKeys.peering, queryKeys.statsTopology];
       case 'acl':
-        return [queryKeys.acl, queryKeys.statsTopology];
+        return [queryKeys.acl, queryKeys.services, queryKeys.statsTopology];
       default:
         // The greeting frame, a pong, or an event this console does not cache.
         // Invalidating everything on an unrecognised frame would turn one

@@ -1,0 +1,142 @@
+{
+  "title": "Services",
+  "description": "Photos, files, desktops: give what runs on your devices a name, and choose who may use it and until when.",
+  "add": "Add a service",
+  "saved": "{{name}} saved.",
+  "loadFailed": "The services could not be loaded",
+  "empty": {
+    "title": "No services yet",
+    "body": "Add the first one, for example the photos on your home server. Only the people you choose will be able to open it."
+  },
+  "kind": {
+    "web": "Web page",
+    "web_secure": "Web page with HTTPS",
+    "files_smb": "Shared folder (Windows, SMB)",
+    "files_nfs": "Shared folder (NFS)",
+    "desktop": "Remote desktop",
+    "ssh": "Terminal (SSH)",
+    "other": "Something else"
+  },
+  "length": {
+    "hour": "1 hour",
+    "day": "1 day",
+    "week": "1 week",
+    "month": "30 days",
+    "always": "No end"
+  },
+  "form": {
+    "addTitle": "Add a service",
+    "addBody": "Something that already runs on one of your devices.",
+    "editTitle": "Change {{name}}",
+    "kind": "What is it?",
+    "host": "On which device?",
+    "choose": "Choose…",
+    "name": "Name",
+    "namePlaceholder": "Family photos",
+    "description": "A note for whoever uses it (optional)",
+    "port": "Port {{port}}",
+    "portNumber": "Port",
+    "portHint": "The usual one is already filled in. Change it if the program uses another.",
+    "protocol": "Protocol",
+    "protocolHint": "TCP unless the program's guide says UDP.",
+    "requestable": "Everyone can see it exists and ask to use it",
+    "closes": "As soon as you save, only the people you choose can use this port of the device. Everyone else is kept out, also those who use it now.",
+    "add": "Add",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel"
+  },
+  "access": {
+    "give": "Let someone in",
+    "giveTitle": "Let someone into {{name}}",
+    "giveBody": "The access ends by itself at the time you choose.",
+    "who": "Who may use it?",
+    "whoHint": "A person, one device, or everyone in the network.",
+    "choose": "Choose…",
+    "nobody": "Nobody for now",
+    "everyone": "Everyone in the network",
+    "person": "{{name}} (person)",
+    "device": "{{name}} (device)",
+    "howLong": "For how long?",
+    "howLongHint": "You can take it away sooner."
+  },
+  "card": {
+    "edit": "Change {{name}}",
+    "remove": "Remove {{name}}",
+    "on": "on {{device}}",
+    "requestable": "Everyone can ask for it",
+    "deviceBlocked": "This device is blocked, so nobody can use the service now.",
+    "who": "Who may use it",
+    "nobody": "Nobody, for now.",
+    "until": "until {{when}}",
+    "noEnd": "no end",
+    "withdraw": "Take {{who}} off {{name}}"
+  },
+  "trouble": {
+    "noDevice": "No device is known to be theirs, so this opens nothing yet. Let their device in instead.",
+    "noOther": "There is no other device in the network yet.",
+    "namedRule": "Kept out by the rule “{{rule}}”.",
+    "rule": "Kept out by an access rule.",
+    "subnet": "Kept out because the device is in another sub-network.",
+    "blocked": "Kept out because the device is blocked."
+  },
+  "requests": {
+    "title_one": "{{count}} person is asking for access",
+    "title_other": "{{count}} people are asking for access",
+    "line": "{{who}} asks to use {{name}} for {{length}}",
+    "approve": "Let in",
+    "deny": "Say no",
+    "approveNamed": "Let {{who}} into {{name}}",
+    "denyNamed": "Say no to {{who}} for {{name}}"
+  },
+  "remove": {
+    "title": "Remove {{name}}?",
+    "body": "The program keeps running. Its list of people is gone, and from now on only your access rules decide who reaches it: on an open network, that is everyone.",
+    "confirm": "Remove"
+  },
+  "withdraw": {
+    "title": "Take {{who}} off {{name}}?",
+    "body": "They lose the access within seconds, also if they are using it now.",
+    "confirm": "Take off"
+  },
+  "mine": {
+    "title": "Your services",
+    "failed": "Your services could not be loaded.",
+    "retry": "Try again",
+    "on": "On {{device}}",
+    "open": "Open",
+    "openNamed": "Open {{name}} in a new tab",
+    "copy": "Copy the address",
+    "copyNamed": "Copy the address of {{name}}",
+    "copied": "Address copied.",
+    "until": "Until {{when}}",
+    "unavailable": "It cannot be reached from your devices right now. Ask an administrator.",
+    "needsDevice": "We do not know which device is yours. Sign in with the NeroNet app on it, or ask an administrator to let that device in.",
+    "notYet": "You cannot use it yet.",
+    "ask": "Ask to use it",
+    "askNamed": "Ask to use {{name}}",
+    "asked": "Request sent. An administrator has to answer.",
+    "askTitle": "Ask to use {{name}}",
+    "askLength": "For how long?",
+    "askReason": "Why? (optional)",
+    "send": "Send the request",
+    "sent": "Request sent."
+  },
+  "errors": {
+    "failed": "Nothing was changed. Try again in a moment.",
+    "policyTests": "Not saved: it would break these checks you set for the rules",
+    "invalid_name": "Choose a name with at least one letter or number, up to 64 characters.",
+    "invalid_port": "The port is a whole number from 1 to 65535.",
+    "port_has_service": "This port of the device already has a service. Change that one instead.",
+    "too_many_services": "There are too many services. Remove one first.",
+    "too_many_grants": "This service has too many entries. Remove some, or let everyone in.",
+    "own_device": "The service runs on that device, so it needs no access.",
+    "no_such_device": "That device is no longer there.",
+    "no_such_person": "That person is no longer in the network.",
+    "no_such_service": "That service is no longer there.",
+    "no_such_access": "That access had already ended.",
+    "no_such_request": "Somebody has already answered that request.",
+    "already_asked": "You have already asked. An administrator has to answer.",
+    "too_many_requests": "You have too many requests waiting. Wait for an answer first."
+  }
+}

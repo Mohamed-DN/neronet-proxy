@@ -88,7 +88,7 @@ describe('TopBar by role', () => {
     const network = await openGroup('network');
     expect(network.map((name) => name.replace(/\d+$/, ''))).toEqual([item('topology'), item('nodes'), item('subnets')]);
     const access = await openGroup('access');
-    expect(access).toEqual([item('acls'), item('users'), item('peering')]);
+    expect(access).toEqual([item('services'), item('acls'), item('users'), item('peering')]);
     const security = await openGroup('security');
     expect(security).toEqual([item('risk'), item('audit'), item('nuke'), item('onion')]);
   });
@@ -119,7 +119,7 @@ describe('TopBar by role', () => {
     const security = await openGroup('security');
     expect(has(security, 'onion')).toBe(true);
     expect(has(security, 'nuke')).toBe(false);
-    expect(await openGroup('access')).toEqual([item('acls')]);
+    expect(await openGroup('access')).toEqual([item('services'), item('acls')]);
   });
 
   it('shows Settings to owners and admins and data erasure to owners only', async () => {

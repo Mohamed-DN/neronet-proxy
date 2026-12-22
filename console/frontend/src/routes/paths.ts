@@ -16,6 +16,8 @@ export const ROUTES = {
   cloudpc: '/cloudpc',
   risk: '/risk',
   acls: '/acls',
+  /** What runs on the devices, and who may use it (ADR 0048). */
+  services: '/services',
   audit: '/audit',
   users: '/users',
   settings: '/settings',

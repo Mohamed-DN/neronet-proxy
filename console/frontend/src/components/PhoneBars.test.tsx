@@ -106,7 +106,7 @@ describe('phone tab bar', () => {
       within(sheet)
         .getAllByRole('link')
         .map((l) => l.textContent)
-    ).toEqual([label('nav.items.acls')]);
+    ).toEqual([label('nav.items.services'), label('nav.items.acls')]);
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(screen.getByRole('button', { name: label('nav.groups.security') }));

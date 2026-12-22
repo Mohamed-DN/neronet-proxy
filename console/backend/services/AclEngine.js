@@ -163,12 +163,6 @@ async function bumpNetmap(client = null) {
 const DEFAULT_ORG = 'org-default';
 
 /**
- * Enabled rules, in evaluation order.
- *
- * With an organisation, the rules that apply to its nodes: its own and the platform's
- * (organization_id NULL). Without one, every rule, for the platform super-admin.
- */
-/**
  * The order rules are judged in. Among rules with one priority the older comes first: the id is
  * random, so ordering by it alone made the outcome of a tie a coin toss nobody could preview.
  * Milliseconds, because that is what a JavaScript Date keeps (byEvaluationOrder is the same order).
@@ -183,7 +177,19 @@ function byEvaluationOrder(a, b) {
   return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
 }
 
-async function listRules(organizationId) {
+/** A rule set in evaluation order, with what the services in it let in. Again after every change to the set. */
+function withServices(rules) {
+  return rules.some((r) => r.service_id) ? require('./ServiceAccess').admit(rules) : rules.sort(byEvaluationOrder);
+}
+
+/**
+ * Enabled rules, in evaluation order.
+ *
+ * With an organisation, the rules that apply to its nodes: its own and the platform's
+ * (organization_id NULL), and those its services stand for (ADR 0048), which carry service_id and are stored nowhere.
+ * Without one, every stored rule, for the platform super-admin.
+ */
+async function listRules(organizationId, client = null) {
   if (organizationId === undefined) {
     return query(
       `SELECT * FROM acl_rules WHERE enabled = TRUE ORDER BY ${RULE_ORDER}`,
@@ -192,14 +198,17 @@ async function listRules(organizationId) {
       []
     );
   }
-  return query(
+  const stored = await query(
     `SELECT * FROM acl_rules WHERE enabled = TRUE AND (organization_id = $1 OR organization_id IS NULL)
       ORDER BY ${RULE_ORDER}`,
     [organizationId],
     `SELECT * FROM acl_rules WHERE enabled = 1 AND (organization_id = ? OR organization_id IS NULL)
       ORDER BY priority ASC, id ASC`,
-    [organizationId]
+    [organizationId],
+    client
   );
+  const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined);
+  return withServices([...stored, ...services]);
 }
 
 /**
@@ -292,10 +301,11 @@ async function deleteRule(id, { returnAuditContext = false } = {}) {
  * set made of DROPs alone is read as "open, except these". Treating it as an
  * allow-list instead -- which is what this engine used to do -- turned one DROP into
  * an outage: nothing permitted anything, and pkg/acl denied every peer of every node.
+ * A service (ADR 0048) decides for its own port only, so its rules do not count either.
  */
 function opensByDefault(rules, defaultPolicy) {
   if (defaultPolicy !== 'open') return false;
-  return !rules.some((r) => String(r.action).toUpperCase() === 'ACCEPT');
+  return !rules.some((r) => String(r.action).toUpperCase() === 'ACCEPT' && !r.service_id);
 }
 
 /**
@@ -395,7 +405,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
     const replaced = stored && [null, self.organization_id].includes(stored.organization_id) ? stored : null;
     rules = rules.filter((r) => r.id !== candidateRule.id);
     if (candidateRule.enabled) rules.push({ ...candidateRule, created_at: replaced ? replaced.created_at : undefined });
-    rules.sort(byEvaluationOrder);
+    rules = withServices(rules);
   }
   const epoch = await getEpoch('acl');
 
@@ -702,6 +712,7 @@ module.exports = {
   bumpEpoch,
   bumpNetmap,
   listRules,
+  withServices,
   listRulesForEditing,
   listRuleById,
   opensByDefault,
