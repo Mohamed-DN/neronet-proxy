@@ -98,17 +98,25 @@ jobs:
           go-version-file: go.mod
 
       # Production dependencies only; the exit status is non-zero for high and critical.
+      # Each audit runs even when an earlier one found something, so that one finding does
+      # not hide the others; any of them failing still fails the job.
       - name: npm audit, backend
         working-directory: console/backend
         run: npm audit --omit=dev --audit-level=high
 
       - name: npm audit, frontend
+        if: ${{ !cancelled() }}
         working-directory: console/frontend
         run: npm audit --omit=dev --audit-level=high
 
       - name: govulncheck
+        if: ${{ !cancelled() }}
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./cmd/... ./pkg/...
+
+      - name: govulncheck, security daemon
+        if: ${{ !cancelled() }}
+        run: |
           cd cmd/sovereign-security-daemon
           govulncheck ./...
