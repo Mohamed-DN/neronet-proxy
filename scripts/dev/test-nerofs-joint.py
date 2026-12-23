@@ -26,6 +26,7 @@ Needs node, iproute2, util-linux, tcpdump and nfs-common, and console/backend wi
 """
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -342,7 +343,14 @@ zones = ["neronet"]
 def connected(address, port, timeout):
     connection = socket.socket()
     connection.settimeout(timeout)
-    connection.bind(('', random.randint(700, 1000)))
+    # The server wants a port below 1024. One that an earlier connection still holds is not an answer: try the next.
+    for source in random.sample(range(700, 1001), 301):
+        try:
+            connection.bind(('', source))
+            break
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
     connection.connect((address, int(port)))
     return connection
 

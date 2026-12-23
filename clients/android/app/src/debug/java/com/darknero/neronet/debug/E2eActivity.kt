@@ -74,6 +74,7 @@ class E2eActivity : Activity() {
                     }
                     val s = nodes.state.value.status
                     json(st).put("phase", s.phase.name).put("method", s.method?.name ?: "").put("unverified", s.unverified)
+                        .put("routed_ms", if (s.connected) routedAfterMs() else -1)
                         .put("error", nodes.state.value.error?.let { "${it.kind}: ${it.detail}" } ?: "")
                 }
             }
@@ -111,7 +112,8 @@ class E2eActivity : Activity() {
                     ?: app.profiles.add(File(filesDir, "e2e/profile.conf").readText())
                 app.tunnels.connect(id)
                 val st = waitFor(30) { app.tunnels.state.value.phase.let { it is TunnelPhase.Connected || it is TunnelPhase.Error } }
-                json(st && app.tunnels.state.value.phase is TunnelPhase.Connected).put("phase", app.tunnels.state.value.phase.toString())
+                val up = st && app.tunnels.state.value.phase is TunnelPhase.Connected
+                json(up).put("phase", app.tunnels.state.value.phase.toString()).put("routed_ms", if (up) routedAfterMs() else -1)
             }
             "profile_down" -> {
                 app.tunnels.disconnect()
@@ -152,6 +154,17 @@ class E2eActivity : Activity() {
         } catch (e: Exception) {
             out.put("ok", false).put("error", e.toString())
         }
+    }
+
+    /**
+     * Android makes a VPN the app's network some time after the interface exists, on a busy emulator more than two
+     * seconds, and a socket opened before that stays outside it. Returns how long it took, or -1 after 15 seconds.
+     */
+    private fun routedAfterMs(): Long {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val start = System.currentTimeMillis()
+        val routed = waitFor(15) { cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+        return if (routed) System.currentTimeMillis() - start else -1
     }
 
     private fun waitFor(seconds: Int, done: () -> Boolean): Boolean {

@@ -249,6 +249,15 @@ e2e() { # action [key value]...
   return 1
 }
 vpn_count() { e2e vpn_networks | jget count; }
+# Android takes the network of a VPN away some time after its interface is closed.
+no_vpn() {
+  local i
+  for ((i = 0; i < 20; i++)); do
+    [ "$(vpn_count)" = 0 ] && return 0
+    sleep 1
+  done
+  return 1
+}
 overlay_up() { adb shell ip -o -4 addr 2>/dev/null | tr -d '\r' | grep -c 'inet 100\.'; }
 peer_probe() { # target text -> 0 when the peer echoed the text back
   local out
@@ -269,7 +278,7 @@ cleanup() {
     echo "---- the first connection, as the phone and the peer saw it"
     grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
     grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
-    for f in wgecho.err backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
+    for f in wgecho.out wgecho.err backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
   fi
 }
 trap cleanup EXIT
@@ -425,12 +434,12 @@ for ((i = 0; i < 60; i += 3)); do
 done
 [ "$ok" = 1 ] && pass "the peer answers again" || fail "the peer does not answer after the second connect"
 o=$(e2e disconnect) || o=
-[ "$(echo "$o" | jget phase)" = DISCONNECTED ] && [ "$(vpn_count)" = 0 ] && pass "disconnected again, no VPN left" || fail "second disconnect: $o"
+[ "$(echo "$o" | jget phase)" = DISCONNECTED ] && no_vpn && pass "disconnected again, no VPN left" || fail "second disconnect: $o"
 
 step "an imported WireGuard profile, in the process that ran the node"
 adb shell "run-as $PKG sh -c 'cat > files/e2e/profile.conf'" <"$WORK/profile.conf" || die "could not give the profile to the app"
 o=$(e2e profile_up) || o=
-if [ "$(echo "$o" | jget ok)" = true ]; then pass "the profile is up"; else fail "the profile did not come up: $o"; fi
+if [ "$(echo "$o" | jget ok)" = true ]; then pass "the profile is up: $o"; else fail "the profile did not come up: $o"; fi
 if peer_probe "$WG_ADDR" hello-profile; then pass "real TCP to $WG_ADDR:$ECHO_PORT through the profile, echoed back"; else fail "nothing answers through the profile"; fi
 o=$(e2e profile_status) || o=
 if [ "$(echo "$o" | jget rx)" -gt 0 ] && [ "$(echo "$o" | jget tx)" -gt 0 ] && [ "$(echo "$o" | jget handshake)" -gt 0 ]; then
@@ -448,7 +457,7 @@ o=$(e2e profile_up) || o=
 o=$(e2e status) || o=
 if [ "$(echo "$o" | jget phase)" = DISCONNECTED ] && peer_probe "$WG_ADDR" hello-again; then pass "the profile took over: the node is down and the gateway answers"; else fail "the node when the profile took over: $o"; fi
 o=$(e2e profile_down) || o=
-if [ "$(echo "$o" | jget ok)" = true ] && [ "$(vpn_count)" = 0 ]; then pass "the profile is down, no VPN left"; else fail "the profile did not go down: $o"; fi
+if [ "$(echo "$o" | jget ok)" = true ] && no_vpn; then pass "the profile is down, no VPN left"; else fail "the profile did not go down: $o"; fi
 if peer_probe "$WG_ADDR" after-profile; then fail "the gateway still answers after the profile was taken down"; else pass "the gateway is no longer reachable"; fi
 
 step "ten more connections of the node and of the profile in the same process"
@@ -463,6 +472,7 @@ for ((n = 1; n <= 10; n++)); do
   [ "$(echo "$o" | jget phase)" = DISCONNECTED ] || break
   o=$(e2e profile_up) || o=
   [ "$(echo "$o" | jget ok)" = true ] || break
+  echo "  cycle $n: $o"
   peer_probe "$WG_ADDR" "cycle-$n" || break
   o=$(e2e profile_down) || o=
   [ "$(echo "$o" | jget ok)" = true ] || break
