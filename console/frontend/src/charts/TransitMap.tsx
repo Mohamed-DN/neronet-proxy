@@ -7,7 +7,8 @@ import type { FlowParams } from './liveFlow';
 import { pulseTone } from './pulseTone';
 import { MAX_PLAYING, currentSpan, detectTransitions, snapshotService } from './transitEvents';
 import { useMeasuredWidth } from './useMeasuredWidth';
-import { layoutTransit } from './transitLayout';
+import { VERTICAL_BELOW, VERTICAL_ROOM, layoutTransit, layoutVertical } from './transitLayout';
+import { WayLine, curveBeside, type MapWay } from './ways';
 import './TransitMap.css';
 
 /*
@@ -18,7 +19,7 @@ import './TransitMap.css';
  * the geometry comes from `layoutTransit`.
  */
 
-const LINE_STROKE = {
+export const LINE_STROKE = {
   red: 'stroke-line-red',
   green: 'stroke-line-green',
   blue: 'stroke-line-blue',
@@ -27,7 +28,7 @@ const LINE_STROKE = {
   sky: 'stroke-line-sky'
 } as const;
 
-const LINE_FILL = {
+export const LINE_FILL = {
   red: 'bg-line-red',
   green: 'bg-line-green',
   blue: 'bg-line-blue',
@@ -103,6 +104,16 @@ export interface MapPick {
   stopped: ReadonlySet<string>;
   /** What to say of them, after their own description. */
   stoppedLabel: string;
+  /** Stops the picked one reaches through a relay: marked where the connections are not drawn. */
+  relayed?: ReadonlySet<string>;
+}
+
+/** The connections drawn between the stops of a small network. */
+export interface MapWays {
+  ways: MapWay[];
+  /** The id of the connection whose details are open. */
+  selected?: string;
+  onOpen: (id: string) => void;
 }
 
 export interface TransitMapProps {
@@ -120,6 +131,8 @@ export interface TransitMapProps {
   picked?: MapPick;
   /** Stops to draw faintly, such as those a search leaves out. */
   faint?: ReadonlySet<string>;
+  /** Connections to draw beside the line on a narrow screen. A wide one has RingMap for that. */
+  ways?: MapWays;
   /** How to move through the stops with the keyboard, for a screen reader. */
   help?: string;
   /** Names the diagram for a screen reader. */
@@ -177,6 +190,7 @@ export function TransitMap({
   flow,
   picked,
   faint,
+  ways,
   help,
   label,
   className
@@ -211,16 +225,17 @@ export function TransitMap({
         )
       : 0;
 
-  const layout = layoutTransit(
-    lines.map((line) => ({
-      key: line.key,
-      stationIds: line.stations.map((station) => station.id),
-      terminusId: line.endId
-    })),
-    width,
-    hubs.map((hub) => ({ id: hub.id, kind: hub.kind, lineKeys: hub.lineKeys })),
-    { headingRoom }
-  );
+  const layoutLines = lines.map((line) => ({
+    key: line.key,
+    stationIds: line.stations.map((station) => station.id),
+    terminusId: line.endId
+  }));
+  const layoutHubs = hubs.map((hub) => ({ id: hub.id, kind: hub.kind, lineKeys: hub.lineKeys }));
+  const vertical = width < VERTICAL_BELOW;
+  const layout = vertical
+    ? layoutVertical(layoutLines, width, layoutHubs, { beside: Boolean(ways) })
+    : layoutTransit(layoutLines, width, layoutHubs, { headingRoom });
+  const spotOf = new Map(layout.lines.flatMap((line) => line.stations.map((spot) => [spot.id, spot] as const)));
   const byKey = new Map(lines.map((line) => [line.key, line]));
   // Every stop that can be drawn: those of the lines, and the shared places (which become
   // ordinary stops when there is no room to draw them as shared).
@@ -233,36 +248,14 @@ export function TransitMap({
   const fx = useStationEvents([...everyStation.values()], reduced);
   const fxOf = new Map(fx.map((event) => [event.id, event]));
   const [dropOver, setDropOver] = useState<string | null>(null);
-  // One stop is in the tab order and the arrows move between them, so a map of a hundred
-  // devices is one step for the keyboard and not a hundred.
-  const [current, setCurrent] = useState<string | null>(null);
   const placedIds = [...layout.lines.flatMap((line) => line.stations), ...layout.hubs].map((spot) => spot.id);
-  const tabStop = [current, picked?.id].find((id) => id && placedIds.includes(id)) ?? placedIds[0];
-  const moveFocus = (event: React.KeyboardEvent<HTMLElement>) => {
-    const from = event.currentTarget.dataset.stationId;
-    if (from === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
-    const at = placedIds.indexOf(from);
-    const next = {
-      ArrowRight: at + 1,
-      ArrowDown: at + 1,
-      ArrowLeft: at - 1,
-      ArrowUp: at - 1,
-      Home: 0,
-      End: placedIds.length - 1
-    }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    const id = placedIds[Math.max(0, Math.min(placedIds.length - 1, next))];
-    [...(frame.current?.querySelectorAll<HTMLElement>('[data-station-id]') ?? [])]
-      .find((button) => button.dataset.stationId === id)
-      ?.focus();
-  };
+  const stopFocus = useStopFocus(frame, placedIds, picked?.id);
   const stationProps = (id: string) => ({
-    tabIndex: id === tabStop ? 0 : -1,
-    onFocus: () => setCurrent(id),
-    onKeyDown: moveFocus,
+    ...stopFocus(id),
     picked: picked ? picked.id === id : undefined,
     stopped: picked?.stopped.has(id) ? picked.stoppedLabel : undefined,
+    barrier: !(vertical && ways),
+    relayed: !(vertical && ways) && (picked?.relayed?.has(id) ?? false),
     faint: faint?.has(id) ?? false
   });
 
@@ -302,6 +295,24 @@ export function TransitMap({
         focusable="false"
         className="pointer-events-none absolute inset-0"
       >
+        {vertical &&
+          ways?.ways.map((way) => {
+            const ofPicked = picked !== undefined && (way.from === picked.id || way.to === picked.id);
+            if (ways.ways.length > BESIDE_MAX && !ofPicked && ways.selected !== way.id) return null;
+            const from = spotOf.get(way.from);
+            const to = spotOf.get(way.to);
+            if (!from || !to) return null;
+            return (
+              <WayLine
+                key={way.id}
+                way={way}
+                curve={curveBeside(from, to, VERTICAL_ROOM - 16)}
+                faint={picked !== undefined && !ofPicked}
+                selected={ways.selected === way.id}
+                onOpen={ways.onOpen}
+              />
+            );
+          })}
         {layout.lines.map((placed) => {
           const line = byKey.get(placed.key)!;
           return (
@@ -438,7 +449,7 @@ export function TransitMap({
         placed.stations.map((spot) => (
           <StationButton
             key={spot.id}
-            spot={spot}
+            spot={vertical ? { ...spot, labelMax: width - spot.x - 30, large: true } : spot}
             station={everyStation.get(spot.id)!}
             onOpen={onOpenStation}
             {...stationProps(spot.id)}
@@ -468,7 +479,46 @@ export function TransitMap({
   );
 }
 
-function StationButton({
+/**
+ * One stop is in the tab order and the arrows move between them, so a map of a hundred devices is
+ * one step for the keyboard and not a hundred.
+ */
+export function useStopFocus(frame: React.RefObject<HTMLElement>, ids: string[], pickedId?: string) {
+  const [current, setCurrent] = useState<string | null>(null);
+  const tabStop = [current, pickedId].find((id) => id && ids.includes(id)) ?? ids[0];
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const from = event.currentTarget.dataset.stationId;
+    if (from === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+    const at = ids.indexOf(from);
+    const next = {
+      ArrowRight: at + 1,
+      ArrowDown: at + 1,
+      ArrowLeft: at - 1,
+      ArrowUp: at - 1,
+      Home: 0,
+      End: ids.length - 1
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const id = ids[Math.max(0, Math.min(ids.length - 1, next))];
+    [...(frame.current?.querySelectorAll<HTMLElement>('[data-station-id]') ?? [])]
+      .find((button) => button.dataset.stationId === id)
+      ?.focus();
+  };
+  return (id: string) => ({ tabIndex: id === tabStop ? 0 : -1, onFocus: () => setCurrent(id), onKeyDown });
+}
+
+/** On a phone, more connections than this are drawn only for the picked device. */
+const BESIDE_MAX = 10;
+
+const LABEL_SIDE = {
+  above: 'bottom-full left-1/2 mb-0.5 -translate-x-1/2 text-center',
+  below: 'left-1/2 top-full mt-0.5 -translate-x-1/2 text-center',
+  left: 'right-full top-1/2 mr-1.5 -translate-y-1/2 text-right',
+  right: 'left-full top-1/2 ml-1.5 -translate-y-1/2 text-left'
+} as const;
+
+export function StationButton({
   spot,
   station,
   onOpen,
@@ -482,15 +532,18 @@ function StationButton({
   onKeyDown,
   picked,
   stopped,
-  faint
+  barrier = true,
+  relayed,
+  faint,
+  onHover
 }: {
-  spot: { id: string; x: number; y: number; side: 'above' | 'below' };
+  spot: { id: string; x: number; y: number; side: keyof typeof LABEL_SIDE; labelMax?: number; large?: boolean };
   station: MapStation;
   onOpen: (id: string) => void;
   edit?: MapEdit;
   /** The line this stop is drawn on: where something dropped on the stop lands. */
   laneKey: string;
-  setOver: (key: string | null) => void;
+  setOver?: (key: string | null) => void;
   /** A connection event playing on this station: its lamp lights, or it dims. */
   fx?: StationFx;
   /** An interchange or terminus several lines share: its label gets a sheet-coloured plate so the lines behind it do not cut the words. */
@@ -502,7 +555,12 @@ function StationButton({
   picked?: boolean;
   /** Why the picked stop does not reach this one. */
   stopped?: string;
+  /** Draw a barrier on a stop that is not reached. Off where the cut connection itself is drawn. */
+  barrier?: boolean;
+  /** The picked stop reaches this one through a relay. */
+  relayed?: boolean;
   faint: boolean;
+  onHover?: (id: string | null) => void;
 }) {
   // A stop that stands for a whole line (a collapsed map) is not a device: it cannot be chosen.
   const editable = edit !== undefined && !spot.id.startsWith('line:');
@@ -515,7 +573,7 @@ function StationButton({
           onDragOver: (event: React.DragEvent) => {
             if (!event.dataTransfer.types.includes(STATION_TYPE)) return;
             event.preventDefault();
-            setOver(laneKey);
+            setOver?.(laneKey);
           },
           onDrop: (event: React.DragEvent) => dropStations(event, edit, laneKey, setOver)
         }
@@ -546,7 +604,9 @@ function StationButton({
             }
           : undefined
       }
-      onDragEnd={editable ? () => setOver(null) : undefined}
+      onDragEnd={editable ? () => setOver?.(null) : undefined}
+      onPointerEnter={onHover && (() => onHover(spot.id))}
+      onPointerLeave={onHover && (() => onHover(null))}
       {...dropProps}
       className="map-station absolute z-20 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-focus"
       style={{ left: spot.x, top: spot.y }}
@@ -572,8 +632,15 @@ function StationButton({
           className={cn(station.tone ?? 'text-ink', (faint || stopped) && 'opacity-50')}
         />
       </span>
+      {relayed && (
+        <span
+          aria-hidden="true"
+          data-relayed
+          className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-[5px] border-[3px] border-success bg-plate"
+        />
+      )}
       {/* The barrier: the line does not go on to this stop from the picked one. */}
-      {stopped && (
+      {stopped && barrier && (
         <span
           aria-hidden="true"
           className="absolute -left-1.5 top-0 h-8 w-[5px] rounded-pill bg-danger ring-2 ring-plate"
@@ -581,15 +648,20 @@ function StationButton({
       )}
       <span
         aria-hidden="true"
+        style={spot.labelMax ? { maxWidth: spot.labelMax } : undefined}
         className={cn(
-          'absolute left-1/2 -translate-x-1/2 text-center text-caption font-semibold',
+          'absolute truncate whitespace-nowrap font-semibold',
+          spot.large ? 'text-body' : 'text-caption',
+          LABEL_SIDE[spot.side],
           faint || stopped ? 'text-ink-muted' : 'text-ink',
-          picked
-            ? 'max-w-[170px] truncate rounded-control bg-signal px-2 font-bold text-on-signal'
-            : shared
-              ? 'max-w-[140px] truncate rounded-control bg-plate px-1.5'
-              : 'w-[140px] truncate',
-          spot.side === 'above' ? 'bottom-full mb-0.5' : 'top-full mt-0.5'
+          picked && 'rounded-control bg-signal px-2 font-bold text-on-signal',
+          spot.labelMax
+            ? 'w-max'
+            : picked
+              ? 'max-w-[170px]'
+              : shared
+                ? 'max-w-[140px] rounded-control bg-plate px-1.5'
+                : 'w-[140px]'
         )}
       >
         {station.label}
@@ -601,9 +673,9 @@ function StationButton({
 const STATION_TYPE = 'application/x-neronet-stations';
 const LINE_TYPE = 'application/x-neronet-line';
 
-function dropStations(event: React.DragEvent, edit: MapEdit, laneKey: string, setOver: (key: string | null) => void) {
+function dropStations(event: React.DragEvent, edit: MapEdit, laneKey: string, setOver?: (key: string | null) => void) {
   event.preventDefault();
-  setOver(null);
+  setOver?.(null);
   const raw = event.dataTransfer.getData(STATION_TYPE);
   if (!raw) return;
   try {

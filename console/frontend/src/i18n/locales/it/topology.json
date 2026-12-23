@@ -1,6 +1,6 @@
 {
   "title": "Mappa della rete",
-  "description": "Ogni linea è un gruppo e ogni fermata un dispositivo: scegline uno per vedere che cosa raggiunge.",
+  "description": "Scegli un dispositivo per vedere che cosa raggiunge e per quale via.",
   "searchPlaceholder": "Cerca per nome, numero o indirizzo di rete…",
   "columns": {
     "node": "Dispositivo",
@@ -30,7 +30,8 @@
     "listMode": "Elenco"
   },
   "canvas": {
-    "hint": "Scegli un dispositivo: vedrai le linee che partono da lì, e una barriera dove una regola lo ferma.",
+    "hint": "Scegli un dispositivo per seguire i suoi collegamenti: una barriera segna dove una regola li ferma.",
+    "hintMany": "I collegamenti sono tanti: scegli un dispositivo per vedere i suoi. Quelli bloccati da una regola restano sempre disegnati.",
     "linkTitle": "Collegamento",
     "cutAction": "Blocca collegamento",
     "restoreAction": "Sblocca collegamento",
@@ -112,14 +113,16 @@
   },
   "legend": {
     "links": "Collegamenti",
-    "notMeasured": "I percorsi diretti e tramite relay non sono ancora misurati: per questo compare “—”.",
+    "notMeasured": "I percorsi diretti e tramite relay non sono ancora misurati: compariranno con le prime misure.",
     "states": "Stato dei dispositivi",
     "station": {
       "service": "In servizio",
       "interrupted": "Interrotto",
       "unmeasured": "Non misurato",
       "blocked": "Bloccato"
-    }
+    },
+    "linksOf": "Collegamenti di {{name}}",
+    "only": "Evidenzia solo questi, o torna a tutti"
   },
   "search": {
     "results": "Dispositivi trovati",
@@ -141,7 +144,8 @@
     "pathGateway": "Tramite il gateway {{name}}",
     "pathGatewayUnknown": "Tramite il gateway dei profili",
     "pathMeasured": "Diretti: {{direct}}, tramite relay: {{relayed}}",
-    "openConnection": "Dettagli del collegamento"
+    "openConnection": "Dettagli del collegamento",
+    "show": "Mostra i dettagli"
   },
   "line": {
     "label": "Linea",

@@ -246,15 +246,104 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect(screen.getByRole('complementary')).toHaveFocus();
   });
 
-  it('never shows a configured mode as a measured path, and says so with a dash rather than 0', async () => {
+  const drawnWays = (container: HTMLElement) =>
+    Object.fromEntries(
+      [...container.querySelectorAll<SVGElement>('[data-way]')].map((way) => [
+        way.dataset.way,
+        way.dataset.wayKind + (way.hasAttribute('data-faint') ? ', faint' : '')
+      ])
+    );
+
+  it('draws every connection of a small network on the map, and follows those of the picked device', async () => {
+    serveTopology(
+      [
+        device('a', 'Laptop'),
+        device('b', 'NAS'),
+        device('c', 'Camera'),
+        device('d', 'Printer', { is_quarantined: true })
+      ],
+      [
+        { source: 'a', target: 'b', transport: 'direct' },
+        { source: 'c', target: 'a', is_visible: false },
+        { source: 'b', target: 'c', transport: 'relayed' },
+        { source: 'b', target: 'd' }
+      ]
+    );
+    const user = userEvent.setup();
+    const { container } = renderTopology();
+    await station('Laptop');
+    expect(screen.getByTestId('transit-map')).toHaveAttribute('data-layout', 'ring');
+    expect(drawnWays(container)).toEqual({
+      'a|b': 'direct',
+      'a|c': 'blocked',
+      'b|c': 'relayed',
+      'b|d': 'quarantined'
+    });
+    await openDevice(user, 'Laptop');
+    expect(drawnWays(container)).toEqual({
+      'a|b': 'direct',
+      'a|c': 'blocked',
+      'b|c': 'relayed, faint',
+      'b|d': 'quarantined, faint'
+    });
+    // The key counts what is looked at.
+    expect(screen.getByRole('heading', { name: 'Connections of Laptop' })).toBeInTheDocument();
+    expect([...container.querySelectorAll('[data-link-count]')].map((item) => item.textContent)).toEqual([
+      'Direct 1',
+      'Blocked by a rule 1'
+    ]);
+
+    // A connection opens from its own line too.
+    await user.click(container.querySelector('[data-way-hit="a|c"]')!);
+    expect(within(screen.getByRole('complementary')).getByRole('button', { name: 'Unblock connection' })).toBeVisible();
+    expect(container.querySelector('[data-way="a|c"]')).toHaveAttribute('data-selected');
+  });
+
+  it('keeps many connections in the background until a device is picked, except those a rule blocks', async () => {
+    const nodes = Array.from({ length: 10 }, (_, i) => device(`n${i}`, `Node ${i}`));
+    serveTopology(
+      nodes,
+      nodes.flatMap((a, i) =>
+        nodes.slice(i + 1).map((b) => ({ source: a.id, target: b.id, is_visible: !(i === 0 && b.id === 'n1') }))
+      )
+    );
+    const user = userEvent.setup();
+    const { container } = renderTopology();
+    await station('Node 0');
+    const clear = () => Object.values(drawnWays(container)).filter((kind) => !kind.endsWith('faint'));
+    expect(clear()).toEqual(['blocked']);
+    await openDevice(user, 'Node 5');
+    expect(clear()).toHaveLength(9);
+  });
+
+  it('highlights the devices in one state, and goes back to all of them', async () => {
+    const user = userEvent.setup();
+    const { container } = renderTopology();
+    await station('Rome Gateway Alpha');
+    const filter = within(screen.getByRole('list', { name: 'Device status' })).getByRole('button', {
+      name: 'Blocked 1'
+    });
+    const faint = () =>
+      [...container.querySelectorAll<HTMLElement>('[data-faint][data-station-id]')].map(
+        (stop) => stop.dataset.stationId
+      );
+    await user.click(filter);
+    expect(filter).toHaveAttribute('aria-pressed', 'true');
+    expect(faint()).toEqual(['svrn-node-rome']);
+    await user.click(filter);
+    expect(faint()).toEqual([]);
+  });
+
+  it('never shows a configured mode as a measured path, and says so rather than 0', async () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
     await openDevice(user, 'Rome Gateway Alpha');
     // mode: 'derp' is a preference nothing measures; an isolated end decides the line.
     expect(branches().map((branch) => branch.key)).toEqual(['quarantined']);
-    expect(container.querySelector('[data-link-count="relayed"]')).toHaveTextContent('Through a relay —');
-    expect(container.querySelector('[data-link-count="direct"]')).toHaveTextContent('Direct —');
-    expect(screen.getByText('Direct and relayed paths are not measured yet, so they show “—”.')).toBeInTheDocument();
+    expect([...container.querySelectorAll('[data-link-count]')].map((item) => item.textContent)).toEqual([
+      'A device is isolated 1'
+    ]);
+    expect(screen.getByText(/^Direct and relayed paths are not measured yet/)).toBeInTheDocument();
   });
 
   it('gives gateways, profile devices and ordinary devices their own words', async () => {
@@ -412,7 +501,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
 
     // Verify Page Title and Controls
     expect(await screen.findByRole('heading', { name: 'Network map', level: 1 })).toBeInTheDocument();
-    expect(screen.getAllByText('Hidden groups: not shown').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Hidden groups: not shown')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Show hidden groups' })).toBeInTheDocument();
 
     // Switch to ^List$ view to verify DOM content easily
@@ -548,7 +637,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     expect(await screen.findByText('Invalid master authorization password.')).toBeInTheDocument();
 
     // Vault remains locked
-    expect(screen.getAllByText('Hidden groups: not shown').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Hidden groups: not shown')).length).toBeGreaterThan(0);
   });
 
   it('4. Lock Ghost Vaults: immediately conceals secret nodes and reverts tier', async () => {
