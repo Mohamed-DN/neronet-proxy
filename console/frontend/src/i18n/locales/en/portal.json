@@ -274,5 +274,13 @@
       },
       "scan": "Scan the code with the app on your phone."
     }
+  },
+  "homeScreen": {
+    "title": "NeroNet as an app",
+    "body": "Put it on your home screen: it opens full screen, with its own icon.",
+    "ios": "In Safari tap Share, then \"Add to Home Screen\".",
+    "android": "Open the browser menu and choose \"Add to Home screen\".",
+    "install": "Add to home screen",
+    "dismiss": "Do not show again"
   }
 }

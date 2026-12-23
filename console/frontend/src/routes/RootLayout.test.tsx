@@ -181,14 +181,14 @@ describe('shell at every width', () => {
     expect(screen.getByRole('main').className).toContain('--bottom-nav-height');
   });
 
-  it('draws a row of tabs under the wordmark on a tablet and no bottom bar', async () => {
+  it('draws the groups in the sign bar on a tablet and no bottom bar', async () => {
     stubLayout('tablet');
     const { container } = renderConsole();
 
     expect(await screen.findByText('Overview body')).toBeInTheDocument();
     expect(container.querySelector('[data-layout="tablet"]')).not.toBeNull();
     expect(container.querySelector('[data-bottom-tabs]')).toBeNull();
-    expect(screen.getByRole('button', { name: label('nav.groups.network') })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: label('nav.groups.network') })).toBeInTheDocument();
   });
 
   it('moves between the layouts as the window turns, without losing the page', async () => {

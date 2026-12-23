@@ -232,7 +232,7 @@
     "nobody": "Nessuno scelto: nessun dispositivo potrà raggiungerlo.",
     "what": "Che cosa possono usare?",
     "noService": "Scegli almeno un servizio.",
-    "outgoing": "Il blocco vale nei due sensi: nemmeno {{target}} raggiungerà i dispositivi esclusi.",
+    "outgoing": "Vale per chi vuole raggiungerlo: {{target}} continua a raggiungere gli altri dispositivi come adesso.",
     "noRoom": "Non c'è un numero d'ordine libero prima della tua prima regola o dopo l'ultima. Cambia il numero di quella regola, poi riprova.",
     "save": "Proteggi il dispositivo",
     "rule": {
@@ -240,8 +240,11 @@
       "block": "Nessun altro raggiunge {{target}}",
       "keepOpen": "Gli altri dispositivi restano come sono"
     },
-    "outgoingNone": "Il blocco vale nei due sensi: {{target}} non potrà aprire collegamenti verso gli altri dispositivi.",
     "tooMany": "Servono {{count}} regole e se ne possono salvare al massimo {{max}} insieme. Scegli meno dispositivi o meno servizi."
   },
-  "otherOrganization": "Altra organizzazione"
+  "otherOrganization": "Altra organizzazione",
+  "rest": "Tutto il resto",
+  "appliedBy_one": "Applicate da {{count}} dispositivo",
+  "appliedBy_other": "Applicate da {{count}} dispositivi",
+  "version": "Versione {{version}}, sale a ogni modifica"
 }

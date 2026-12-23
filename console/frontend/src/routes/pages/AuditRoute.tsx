@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
 import { Check, Copy, Download, Lock, Plus, Search, Share2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -32,6 +32,9 @@ import {
   Table,
   type TableColumn
 } from '../../ui';
+
+// The page's own buttons have long names in Italian: on a narrow phone they take two lines instead of being cut.
+const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
 
 export default function AuditRoute() {
   const { t } = useTranslation(['audit', 'ui']);
@@ -100,7 +103,7 @@ export default function AuditRoute() {
         const actor = (e.actor_username || '').toLowerCase();
         const ip = (e.ip_address || '').toLowerCase();
         const target = (e.target_id || '').toLowerCase();
-        const seq = String(e.sequence_num);
+        const seq = String(e.sequence_num ?? '');
         return (
           msg.includes(q) ||
           type.includes(q) ||
@@ -129,7 +132,7 @@ export default function AuditRoute() {
       'ip_address'
     ];
     const rows = filteredEvents.map((e) => [
-      e.sequence_num,
+      e.sequence_num ?? '',
       `"${e.created_at}"`,
       `"${e.event_type}"`,
       `"${e.severity || 'info'}"`,
@@ -209,20 +212,32 @@ export default function AuditRoute() {
     }
   };
 
+  // Only the platform administrator gets the number of an entry; for the others its type and time name it.
+  const nameOf = useCallback(
+    (key: 'aria.inspect' | 'detailModal.title', e: AuditEvent) =>
+      e.sequence_num == null
+        ? t(`${key}Unnumbered`, { type: e.event_type, time: new Date(e.created_at).toLocaleString() })
+        : t(key, { seq: e.sequence_num }),
+    [t]
+  );
+  const numbered = events.some((e) => e.sequence_num != null);
+
   // Table Columns
-  const columns: Array<TableColumn<AuditEvent>> = useMemo(
-    () => [
+  const columns = useMemo(() => {
+    const all: Array<TableColumn<AuditEvent>> = [
       {
         id: 'sequence',
         header: t('columns.seq'),
-        cell: (e) => <span className="font-mono font-bold text-accent">#{e.sequence_num}</span>,
+        cell: (e) => (
+          <span className="font-mono font-bold text-accent">{e.sequence_num == null ? '—' : `#${e.sequence_num}`}</span>
+        ),
         width: '80px'
       },
       {
         id: 'timestamp',
         header: t('columns.timestamp'),
         cell: (e) => (
-          <span className="font-mono text-xs text-muted tabular-nums whitespace-nowrap">
+          <span className="font-mono text-caption text-muted tabular-nums whitespace-nowrap">
             {new Date(e.created_at).toLocaleString()}
           </span>
         ),
@@ -251,20 +266,20 @@ export default function AuditRoute() {
         id: 'actor',
         header: t('columns.actor'),
         cell: (e) => (
-          <span className="font-mono text-xs font-semibold text-content">{e.actor_username || 'system'}</span>
+          <span className="font-mono text-caption font-semibold text-content">{e.actor_username || 'system'}</span>
         )
       },
       {
         id: 'message',
         header: t('columns.message'),
-        cell: (e) => <span className="text-xs text-muted line-clamp-1">{e.message}</span>
+        cell: (e) => <span className="text-caption text-muted line-clamp-1">{e.message}</span>
       },
       {
         id: 'chain_hash',
         header: t('columns.chainHash'),
         cell: (e) => {
           const hash = e.entry_hash || e.chain_hash || '';
-          if (!hash) return <span className="text-muted text-xs">—</span>;
+          if (!hash) return <span className="text-muted text-caption">—</span>;
           return <CodeText>{`${hash.slice(0, 8)}...${hash.slice(-4)}`}</CodeText>;
         },
         width: '140px'
@@ -277,8 +292,8 @@ export default function AuditRoute() {
             size="sm"
             variant="secondary"
             onClick={() => setDetailEvent(e)}
-            aria-label={t('aria.inspect', { seq: e.sequence_num })}
-            data-testid={`inspect-event-${e.sequence_num}`}
+            aria-label={nameOf('aria.inspect', e)}
+            data-testid={`inspect-event-${e.sequence_num ?? e.id}`}
           >
             {t('actions.inspect')}
           </Button>
@@ -286,9 +301,9 @@ export default function AuditRoute() {
         numeric: true,
         width: '100px'
       }
-    ],
-    [t]
-  );
+    ];
+    return numbered ? all : all.filter((column) => column.id !== 'sequence' && column.id !== 'chain_hash');
+  }, [t, nameOf, numbered]);
 
   if (isLoading && events.length === 0) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -316,6 +331,7 @@ export default function AuditRoute() {
           isPlatformAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button
+                className={WRAPPING}
                 variant="secondary"
                 onClick={() => {
                   refetchVerify();
@@ -323,20 +339,35 @@ export default function AuditRoute() {
                 }}
                 data-testid="verify-chain-button"
               >
-                <ShieldCheck className="w-4 h-4 mr-2 text-success" />
-                <span>{t('actions.verifyChain')}</span>
+                <ShieldCheck className="w-4 h-4 mr-2 shrink-0 text-success" />
+                <span className="whitespace-normal text-start">{t('actions.verifyChain')}</span>
               </Button>
-              <Button variant="secondary" onClick={() => setCheckpointModalOpen(true)} data-testid="checkpoints-button">
-                <Lock className="w-4 h-4 mr-2" />
-                <span>{t('actions.createCheckpoint')}</span>
+              <Button
+                className={WRAPPING}
+                variant="secondary"
+                onClick={() => setCheckpointModalOpen(true)}
+                data-testid="checkpoints-button"
+              >
+                <Lock className="w-4 h-4 mr-2 shrink-0" />
+                <span className="whitespace-normal text-start">{t('actions.createCheckpoint')}</span>
               </Button>
-              <Button variant="secondary" onClick={() => setSiemModalOpen(true)} data-testid="siem-button">
-                <Share2 className="w-4 h-4 mr-2" />
-                <span>{t('actions.siemTargets')}</span>
+              <Button
+                className={WRAPPING}
+                variant="secondary"
+                onClick={() => setSiemModalOpen(true)}
+                data-testid="siem-button"
+              >
+                <Share2 className="w-4 h-4 mr-2 shrink-0" />
+                <span className="whitespace-normal text-start">{t('actions.siemTargets')}</span>
               </Button>
-              <Button variant="primary" onClick={() => setExportModalOpen(true)} data-testid="export-audit-button">
-                <Download className="w-4 h-4 mr-2" />
-                <span>{t('actions.exportLog')}</span>
+              <Button
+                className={WRAPPING}
+                variant="primary"
+                onClick={() => setExportModalOpen(true)}
+                data-testid="export-audit-button"
+              >
+                <Download className="w-4 h-4 mr-2 shrink-0" />
+                <span className="whitespace-normal text-start">{t('actions.exportLog')}</span>
               </Button>
             </div>
           ) : undefined
@@ -344,7 +375,7 @@ export default function AuditRoute() {
       />
 
       {/* Stats Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
         <Stat label={t('stats.totalEvents')} value={events.length} hint={t('stats.eventsHint')} />
         <Stat
           label={t('stats.chainStatus')}
@@ -445,7 +476,7 @@ export default function AuditRoute() {
               data-testid={`verification-${verificationCoverage === 'valid' ? 'pass' : verificationCoverage}-card`}
             >
               <div
-                className={`flex items-center space-x-2 font-bold text-sm ${
+                className={`flex items-center space-x-2 font-bold text-body ${
                   verificationCoverage === 'valid'
                     ? 'text-success'
                     : verificationCoverage === 'empty'
@@ -460,8 +491,8 @@ export default function AuditRoute() {
                 )}
                 <span>{t(`verifyModal.${verificationCoverage}Headline`)}</span>
               </div>
-              <p className="text-xs text-muted leading-relaxed">{t(`verifyModal.${verificationCoverage}Desc`)}</p>
-              <div className="pt-2 border-t border-border/50 text-xs font-mono text-muted space-y-1">
+              <p className="text-caption text-muted leading-relaxed">{t(`verifyModal.${verificationCoverage}Desc`)}</p>
+              <div className="pt-2 border-t border-border/50 text-caption font-mono text-muted space-y-1">
                 <div>{t('verifyModal.eventsCount', { count: verifyResult.events_count ?? events.length })}</div>
                 {verificationCoverage !== 'empty' && (
                   <div>
@@ -492,16 +523,13 @@ export default function AuditRoute() {
               </div>
             </div>
           ) : (
-            <div
-              className="p-4 rounded-plate border border-danger/40 bg-danger/10 space-y-2"
-              data-testid="verification-tamper-card"
-            >
-              <div className="flex items-center space-x-2 text-danger font-bold text-sm">
+            <div className="p-4 rounded-plate bg-danger/10 space-y-2" data-testid="verification-tamper-card">
+              <div className="flex items-center space-x-2 text-danger font-bold text-body">
                 <ShieldAlert className="w-5 h-5 flex-shrink-0" />
                 <span>{t('verifyModal.tamperedHeadline')}</span>
               </div>
-              <p className="text-xs text-muted leading-relaxed">{t('verifyModal.tamperedDesc')}</p>
-              <div className="pt-2 border-t border-border/50 text-xs font-mono text-danger space-y-1">
+              <p className="text-caption text-muted leading-relaxed">{t('verifyModal.tamperedDesc')}</p>
+              <div className="pt-2 border-t border-border/50 text-caption font-mono text-danger space-y-1">
                 <div>{t('verifyModal.brokenSeq', { seq: verifyResult?.broken_at_sequence ?? '?' })}</div>
                 <div>{t('verifyModal.reason', { reason: verifyResult?.reason ?? t('verifyModal.defaultReason') })}</div>
               </div>
@@ -535,21 +563,21 @@ export default function AuditRoute() {
       >
         <div className="py-2 space-y-4">
           {checkpointError && (
-            <p role="alert" className="text-xs text-danger">
+            <p role="alert" className="text-caption text-danger">
               {checkpointError}
             </p>
           )}
-          <h4 className="text-xs font-bold font-mono text-muted">
+          <h4 className="text-caption font-bold font-mono text-muted">
             {t('checkpointModal.listTitle')} ({checkpoints.length})
           </h4>
           {checkpoints.length === 0 ? (
-            <p className="text-xs text-muted font-mono">{t('checkpointModal.empty')}</p>
+            <p className="text-caption text-muted font-mono">{t('checkpointModal.empty')}</p>
           ) : (
             <div className="max-h-56 overflow-y-auto space-y-2">
               {checkpoints.map((cp) => (
                 <div
                   key={cp.id}
-                  className="p-3 rounded-plate bg-surface border border-border text-xs font-mono space-y-1"
+                  className="p-3 rounded-plate bg-surface border border-border text-caption font-mono space-y-1"
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-accent">Checkpoint #{cp.sequence_num}</span>
@@ -581,8 +609,8 @@ export default function AuditRoute() {
         <div className="py-2 space-y-6">
           {/* Add SIEM Target Form */}
           <form onSubmit={handleAddSiem} className="p-4 rounded-plate bg-surface border border-border space-y-3">
-            <h4 className="text-xs font-bold font-mono text-content">{t('siemModal.addTitle')}</h4>
-            {siemError && <div className="p-2 rounded-control bg-danger/10 text-danger text-xs">{siemError}</div>}
+            <h4 className="text-caption font-bold font-mono text-content">{t('siemModal.addTitle')}</h4>
+            {siemError && <div className="p-2 rounded-control bg-danger/10 text-danger text-caption">{siemError}</div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField label={t('siemModal.nameLabel')} required>
                 <Input
@@ -639,17 +667,17 @@ export default function AuditRoute() {
 
           {/* Active Targets List */}
           <div className="space-y-2">
-            <h4 className="text-xs font-bold font-mono text-muted">
+            <h4 className="text-caption font-bold font-mono text-muted">
               {t('siemModal.activeTargets')} ({siemDestinations.length})
             </h4>
             {siemDestinations.length === 0 ? (
-              <p className="text-xs text-muted font-mono">{t('siemModal.noTargets')}</p>
+              <p className="text-caption text-muted font-mono">{t('siemModal.noTargets')}</p>
             ) : (
               <div className="space-y-2">
                 {siemDestinations.map((dest) => (
                   <div
                     key={dest.id}
-                    className="p-3 rounded-plate bg-surface border border-border flex items-center justify-between text-xs font-mono"
+                    className="p-3 rounded-plate bg-surface border border-border flex items-center justify-between text-caption font-mono"
                   >
                     <div>
                       <div className="font-bold text-content">{dest.name}</div>
@@ -688,7 +716,7 @@ export default function AuditRoute() {
         }
       >
         <div className="py-2 space-y-4">
-          <p className="text-xs text-muted leading-relaxed">{t('exportModal.complianceSeal')}</p>
+          <p className="text-caption text-muted leading-relaxed">{t('exportModal.complianceSeal')}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <Button
               variant="secondary"
@@ -717,7 +745,7 @@ export default function AuditRoute() {
         <Dialog
           open={Boolean(detailEvent)}
           onOpenChange={(open) => !open && setDetailEvent(null)}
-          title={t('detailModal.title', { seq: detailEvent.sequence_num })}
+          title={nameOf('detailModal.title', detailEvent)}
           size="lg"
           footer={
             <Button variant="secondary" onClick={() => setDetailEvent(null)}>
@@ -725,7 +753,7 @@ export default function AuditRoute() {
             </Button>
           }
         >
-          <div className="py-2 space-y-4 text-xs font-mono">
+          <div className="py-2 space-y-4 text-caption font-mono">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <span className="text-muted block text-caption">{t('columns.timestamp')}</span>
@@ -741,7 +769,7 @@ export default function AuditRoute() {
 
             <div>
               <span className="text-muted block text-caption">{t('columns.message')}</span>
-              <p className="text-content font-sans text-xs mt-0.5">{detailEvent.message}</p>
+              <p className="text-content font-sans text-caption mt-0.5">{detailEvent.message}</p>
             </div>
 
             <div className="space-y-2 p-3 rounded-plate bg-surface border border-border">

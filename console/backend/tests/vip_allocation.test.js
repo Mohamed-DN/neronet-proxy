@@ -112,31 +112,39 @@ describe('Overlay VIP allocation', () => {
     await dbHelper.cleanup();
   });
 
-  it('costs the same at 100 nodes as at 20,000', async () => {
-    // The property that matters is not the absolute number but its shape. The old
-    // allocator was linear in fleet size; this one must not be, or the ceiling just
-    // moves further out instead of going away.
-    async function costPerAllocation(nodeCount) {
-      const dbHelper = await freshDb(nodeCount);
-      const rounds = 50;
+  it('reads no more of the fleet at 20,000 nodes than it needs', async () => {
+    // The old allocator read every node. Counted in rows and not in milliseconds: a busy
+    // CI machine makes any time look like growth, but it does not change what is read.
+    const dbHelper = await freshDb(20000);
+    await dbHelper.pool.query('ANALYZE nodes');
+    const client = await dbHelper.pool.connect();
+    // In one transaction, so that the counters are this connection's own and only grow.
+    const counter = async () => {
+      const { rows } = await client.query(
+        `SELECT (seq_tup_read + coalesce(idx_tup_fetch, 0))::int AS n
+         FROM pg_stat_xact_user_tables WHERE relid = 'nodes'::regclass`
+      );
+      return rows[0].n;
+    };
+    const rowsRead = async (work) => {
+      const before = await counter();
+      await work();
+      return (await counter()) - before;
+    };
 
-      const start = process.hrtime.bigint();
-      for (let i = 0; i < rounds; i++) await allocateNextVip(dbHelper.pool);
-      const elapsed = Number(process.hrtime.bigint() - start) / 1e6 / rounds;
+    try {
+      await client.query('BEGIN');
+      const scan = await rowsRead(() => client.query('SELECT max(name) FROM nodes'));
+      assert.ok(scan >= 20000, `the counter must see a scan, it saw ${scan} rows`);
 
+      const read = await rowsRead(async () => {
+        for (let i = 0; i < 50; i++) await allocateNextVip(client);
+      });
+      assert.ok(read <= 50, `50 allocations read ${read} rows of nodes`);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
       await dbHelper.cleanup();
-      return elapsed;
     }
-
-    const small = await costPerAllocation(100);
-    const large = await costPerAllocation(20000);
-
-    // A 200x larger fleet under the old implementation meant roughly 200x the work.
-    // Allow a generous 5x band here: this is a guard against reintroducing a scan,
-    // not a benchmark, and it has to hold on a loaded CI machine.
-    assert.ok(
-      large < Math.max(small * 5, 1),
-      `allocation cost grew with fleet size: ${small.toFixed(3)} ms at 100 nodes, ${large.toFixed(3)} ms at 20,000`
-    );
   });
 });

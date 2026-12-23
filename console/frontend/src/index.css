@@ -18,6 +18,8 @@
     font-size: var(--font-size-body);
     line-height: var(--line-height-normal);
     -webkit-font-smoothing: antialiased;
+    /* The page runs edge to edge in the home-screen app: keep clear of the notch when the phone lies down. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
 
   code,

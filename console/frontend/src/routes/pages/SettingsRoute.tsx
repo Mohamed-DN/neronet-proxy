@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../../context/AuthContext';
@@ -8,6 +8,7 @@ import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { GatewaysCard } from './GatewaysCard';
+import { SectionLine } from './settings/SectionLine';
 import {
   Badge,
   Button,
@@ -19,6 +20,7 @@ import {
   PageHeader,
   Select,
   Skeleton,
+  useLayoutSize,
   useToast
 } from '../../ui';
 
@@ -34,6 +36,8 @@ const MIN_STALENESS_SECONDS = 60;
  * control plane applies, and saves them with PUT /api/organizations/:id.
  */
 export default function SettingsRoute() {
+  const size = useLayoutSize();
+  const content = useRef<HTMLDivElement>(null);
   const { t } = useTranslation(['settings', 'ui']);
   const { user } = useAuth();
   const { notify } = useToast();
@@ -75,11 +79,8 @@ export default function SettingsRoute() {
   if (!orgId) {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('title')} description={t('description')} />
-        <p
-          role="alert"
-          className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-caption text-danger"
-        >
+        <PageHeader title={t('title')} />
+        <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
           {t('noOrganization')}
         </p>
       </div>
@@ -89,7 +90,7 @@ export default function SettingsRoute() {
   if (org.isError) {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('title')} description={t('description')} />
+        <PageHeader title={t('title')} />
         <ErrorState title={t('loadError')} detail={org.error.message} onRetry={() => org.refetch()} />
       </div>
     );
@@ -99,106 +100,110 @@ export default function SettingsRoute() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader title={t('title')} />
 
-      {org.isLoading ? (
-        <Skeleton lines={6} />
-      ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader as="h2" title={t('sectionPolicy')} description={t('sectionPolicyDesc')} />
-            <form onSubmit={save} className="space-y-4">
-              <FormField label={t('fieldPolicy')}>
-                <Select
-                  value={policy}
-                  onValueChange={(value) => setPolicy(value === 'open' ? 'open' : 'deny')}
-                  options={[
-                    { value: 'deny', label: t('policyDeny') },
-                    { value: 'open', label: t('policyOpen') }
-                  ]}
-                />
-              </FormField>
-
-              <FormField
-                label={t('fieldStaleness')}
-                hint={t('fieldStalenessHint')}
-                error={stalenessInvalid ? t('stalenessInvalid') : null}
-              >
-                <Input
-                  type="number"
-                  min={MIN_STALENESS_SECONDS}
-                  step={1}
-                  mono
-                  value={staleness}
-                  invalid={stalenessInvalid}
-                  onChange={(e) => setStaleness(e.target.value)}
-                />
-              </FormField>
-
-              <Button type="submit" loading={update.isPending} loadingLabel={t('saving')} disabled={stalenessInvalid}>
-                {t('btnSave')}
-              </Button>
-            </form>
-          </Card>
-
-          <div className="space-y-6">
+      <div className="grid gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
+        {size === 'desktop' ? <SectionLine root={content} label={t('sections')} /> : null}
+        <div ref={content} className="min-w-0 max-w-[56rem] space-y-6">
+          {org.isLoading ? (
+            <Skeleton lines={6} />
+          ) : (
             <Card>
-              <CardHeader
-                as="h2"
-                title={t('sectionProfile')}
-                actions={
-                  <Badge tone={regulated ? 'warning' : 'neutral'}>
-                    {regulated ? t('profileRegulated') : t('profileStandard')}
-                  </Badge>
-                }
-              />
-              <p className="text-caption text-subtle">
-                {regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
-              </p>
-            </Card>
+              <CardHeader as="h2" title={t('sectionPolicy')} description={t('sectionPolicyDesc')} />
+              <form onSubmit={save} className="space-y-4">
+                <FormField label={t('fieldPolicy')}>
+                  <Select
+                    value={policy}
+                    onValueChange={(value) => setPolicy(value === 'open' ? 'open' : 'deny')}
+                    options={[
+                      { value: 'deny', label: t('policyDeny') },
+                      { value: 'open', label: t('policyOpen') }
+                    ]}
+                  />
+                </FormField>
 
-            <Card>
-              <CardHeader as="h2" title={t('sectionModules')} />
-              {modules.isLoading ? (
-                <Skeleton lines={3} />
-              ) : modules.isError ? (
-                <ErrorState
-                  title={t('modulesError')}
-                  detail={modules.error.message}
-                  onRetry={() => modules.refetch()}
+                <FormField
+                  label={t('fieldStaleness')}
+                  hint={t('fieldStalenessHint')}
+                  error={stalenessInvalid ? t('stalenessInvalid') : null}
+                >
+                  <Input
+                    type="number"
+                    min={MIN_STALENESS_SECONDS}
+                    step={1}
+                    mono
+                    value={staleness}
+                    invalid={stalenessInvalid}
+                    onChange={(e) => setStaleness(e.target.value)}
+                  />
+                </FormField>
+
+                <Button type="submit" loading={update.isPending} loadingLabel={t('saving')} disabled={stalenessInvalid}>
+                  {t('btnSave')}
+                </Button>
+              </form>
+            </Card>
+          )}
+
+          {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
+
+          <GatewaysCard user={user} />
+
+          <AccessMethodsCard orgId={orgId} user={user} />
+
+          <ConnectionOrderCard user={user} />
+
+          {!org.isLoading && (
+            <>
+              <Card>
+                <CardHeader
+                  as="h2"
+                  title={t('sectionProfile')}
+                  actions={
+                    <Badge tone={regulated ? 'warning' : 'neutral'}>
+                      {regulated ? t('profileRegulated') : t('profileStandard')}
+                    </Badge>
+                  }
                 />
-              ) : (
-                <ul className="space-y-2">
-                  {(modules.data ?? []).map((m) => (
-                    <li key={m.module_id} className="flex items-center justify-between text-caption">
-                      <span className="text-content">
-                        {t(`moduleNames.${m.module_id}`, { defaultValue: m.module_id })}
-                      </span>
-                      <Badge tone={m.enabled ? 'success' : 'neutral'}>
-                        {m.enabled ? t('moduleOn') : t('moduleOff')}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+                <p className="text-body text-muted">
+                  {regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
+                </p>
+              </Card>
 
-            <Card>
-              <CardHeader as="h2" title={t('sectionTransport')} />
-              <p className="text-caption text-subtle">{t('transportBody')}</p>
-            </Card>
-          </div>
+              <Card>
+                <CardHeader as="h2" title={t('sectionModules')} />
+                {modules.isLoading ? (
+                  <Skeleton lines={3} />
+                ) : modules.isError ? (
+                  <ErrorState
+                    title={t('modulesError')}
+                    detail={modules.error.message}
+                    onRetry={() => modules.refetch()}
+                  />
+                ) : (
+                  <ul className="space-y-2">
+                    {(modules.data ?? []).map((m) => (
+                      <li key={m.module_id} className="flex items-center justify-between text-body">
+                        <span className="text-content">
+                          {t(`moduleNames.${m.module_id}`, { defaultValue: m.module_id })}
+                        </span>
+                        <Badge tone={m.enabled ? 'success' : 'neutral'}>
+                          {m.enabled ? t('moduleOn') : t('moduleOff')}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card>
+                <CardHeader as="h2" title={t('sectionTransport')} />
+                <p className="text-body text-muted">{t('transportBody')}</p>
+              </Card>
+            </>
+          )}
         </div>
-      )}
-
-      {/* The table needs the full width: name, address, default, devices, last seen, actions. */}
-      {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
-
-      <GatewaysCard user={user} />
-
-      <AccessMethodsCard orgId={orgId} user={user} />
-
-      <ConnectionOrderCard user={user} />
+      </div>
     </div>
   );
 }

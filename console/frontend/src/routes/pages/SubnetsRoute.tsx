@@ -50,7 +50,7 @@ function isDefault(c: Compartment): boolean {
 
 function FailureNote({ title, message }: { title: string; message: string }) {
   return (
-    <div role="alert" className="rounded-card border border-danger/40 bg-danger-subtle p-4 text-danger">
+    <div role="alert" className="rounded-card bg-danger-subtle p-4 text-danger">
       <p className="font-semibold">{title}</p>
       <p className="mt-1 break-words font-mono text-micro text-muted">{message}</p>
     </div>
@@ -109,7 +109,7 @@ function DevicePicker({
             <li key={node.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <Checkbox
                 id={`pick-${node.id}`}
-                label={`${node.name || node.id}${node.country ? ` · ${node.country}` : ''}`}
+                label={`${node.name || node.id}${node.country ? `, ${node.country}` : ''}`}
                 checked={selected.has(node.id)}
                 onChange={() => toggle(node.id)}
               />
@@ -336,7 +336,7 @@ export function SubnetsRoute() {
         </div>
       )}
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-6 mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
         <Stat label={t('stats.subnets')} value={compartments.length} />
         <Stat label={t('stats.connections')} value={connectionCount} />
         <Stat label={t('stats.outsideDefault')} value={outsideDefault} />
@@ -383,9 +383,9 @@ export function SubnetsRoute() {
                         {devices.slice(0, CHIP_LIMIT).map((node) => (
                           <li
                             key={node.id}
-                            className="flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-caption"
+                            className="flex items-center gap-1 rounded-control bg-surface-sunken px-2 py-0.5 text-caption"
                           >
-                            <span className="font-mono text-content">{node.name || node.id}</span>
+                            <span className="text-content">{node.name || node.id}</span>
                             {node.country && <span className="text-muted">{node.country}</span>}
                             {!isDefault(c) && defaultCompartment && (
                               <button

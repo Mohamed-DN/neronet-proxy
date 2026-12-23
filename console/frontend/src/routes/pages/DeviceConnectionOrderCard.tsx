@@ -30,7 +30,7 @@ export function DeviceConnectionOrderCard({ device }: { device: MeshNode }) {
   // (a device that is not theirs), it takes no room beyond a skeleton and shows no error.
   if (query.isLoading) {
     return (
-      <Card className="p-4">
+      <Card>
         <CardHeader as="h2" title={t('device.title')} />
         <Skeleton lines={3} />
       </Card>
@@ -59,9 +59,9 @@ export function DeviceConnectionOrderCard({ device }: { device: MeshNode }) {
   }
 
   return (
-    <Card className="p-4">
+    <Card>
       <CardHeader as="h2" title={t('device.title')} description={t('device.body')} />
-      <div className="space-y-4 text-sm">
+      <div className="space-y-4 text-body">
         <p className="text-body">
           {t('summary.now', {
             order: orderSentence(tt, data.effective.order, data.effective.forced),

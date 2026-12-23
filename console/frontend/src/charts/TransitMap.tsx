@@ -129,8 +129,8 @@ interface StationFx {
 const HEADING_BAR = 24 + 8;
 const HEADING_DETAIL_GAP = 8;
 
-const HEADING_FONT = '600 14px Overpass Variable, Overpass, sans-serif';
-const DETAIL_FONT = '400 14px Overpass Variable, Overpass, sans-serif';
+const HEADING_FONT = '700 15px Overpass Variable, Overpass, sans-serif';
+const DETAIL_FONT = '400 15px Overpass Variable, Overpass, sans-serif';
 
 let measureContext: CanvasRenderingContext2D | null | undefined;
 
@@ -247,7 +247,7 @@ export function TransitMap({ lines, hubs = [], onOpenStation, edit, flow, label,
               pathLength={1}
               data-line={placed.key}
               fill="none"
-              strokeWidth={7}
+              strokeWidth={10}
               strokeLinecap="round"
               strokeLinejoin="round"
               className={cn(LINE_STROKE[line.colour], animate && 'transit-line-draw')}
@@ -309,10 +309,10 @@ export function TransitMap({ lines, hubs = [], onOpenStation, edit, flow, label,
           placed.caps.map((cap, k) => (
             <path
               key={`${placed.key}-cap-${k}`}
-              d={`M ${cap.x} ${cap.y - 12} V ${cap.y + 12}`}
+              d={`M ${cap.x} ${cap.y - 14} V ${cap.y + 14}`}
               data-cap={placed.key}
               fill="none"
-              strokeWidth={5}
+              strokeWidth={6}
               strokeLinecap="butt"
               className={LINE_STROKE[byKey.get(placed.key)!.colour]}
             />
@@ -336,7 +336,7 @@ export function TransitMap({ lines, hubs = [], onOpenStation, edit, flow, label,
         return (
           <div key={placed.key}>
             <p
-              className="absolute z-10 flex items-center gap-2 text-body font-semibold text-ink"
+              className="absolute z-10 flex items-center gap-2 text-body font-bold text-ink"
               style={{ left: placed.heading.x, top: placed.top, maxWidth: placed.headingMax }}
             >
               {edit && edit.droppable.has(placed.key) ? (
@@ -473,19 +473,19 @@ function StationButton({
       <span
         data-fx={fx?.kind}
         className={cn(
-          'relative flex h-6 w-6 items-center justify-center rounded-full bg-sheet',
+          'relative flex h-7 w-7 items-center justify-center rounded-full bg-plate',
           chosen && 'shadow-[0_0_0_2px_rgb(var(--color-ink)),0_0_0_4px_rgb(var(--color-signal))]',
           fx?.kind === 'on' && 'map-lamp-on',
           fx?.kind === 'off' && 'map-lamp-off'
         )}
       >
-        <StationSymbol kind={station.symbol} size={shared ? 22 : 18} className={station.tone ?? 'text-ink'} />
+        <StationSymbol kind={station.symbol} size={shared ? 26 : 22} className={station.tone ?? 'text-ink'} />
       </span>
       <span
         aria-hidden="true"
         className={cn(
-          'absolute left-1/2 -translate-x-1/2 text-center text-caption text-ink',
-          shared ? 'max-w-[140px] truncate rounded-control bg-sheet px-1.5' : 'w-[140px] truncate',
+          'absolute left-1/2 -translate-x-1/2 text-center text-caption font-semibold text-ink',
+          shared ? 'max-w-[140px] truncate rounded-control bg-plate px-1.5' : 'w-[140px] truncate',
           spot.side === 'above' ? 'bottom-full mb-0.5' : 'top-full mt-0.5'
         )}
       >

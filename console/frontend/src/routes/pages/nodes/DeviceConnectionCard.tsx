@@ -28,7 +28,7 @@ export function DeviceConnectionCard({
   const steps = Array.from({ length: STEPS[reason] }, (_, i) => t(`connection.try.${reason}.${i + 1}`));
 
   return (
-    <Card className="p-4" data-testid="device-connection">
+    <Card data-testid="device-connection">
       <CardHeader
         as="h2"
         title={t('connection.title')}

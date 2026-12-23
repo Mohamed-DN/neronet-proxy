@@ -51,9 +51,9 @@ export function DeviceGatewayCard({ device }: { device: MeshNode }) {
   };
 
   return (
-    <Card className="p-4">
+    <Card>
       <CardHeader as="h2" title={t('gateway.title')} />
-      <div className="mt-3 flex flex-col gap-3 text-sm">
+      <div className="mt-3 flex flex-col gap-3 text-body">
         {gateways.isLoading ? (
           <Skeleton lines={2} />
         ) : gateways.isError ? (
@@ -65,10 +65,7 @@ export function DeviceGatewayCard({ device }: { device: MeshNode }) {
         )}
 
         {moved && (
-          <div
-            role="status"
-            className="flex flex-col gap-2 rounded-plate border border-warning/40 bg-warning-subtle p-3"
-          >
+          <div role="status" className="flex flex-col gap-2 rounded-plate bg-warning-subtle p-3">
             <p>
               {moved.reimport_required
                 ? t('gateway.done', { device: deviceName, gateway: moved.gateway.name })
@@ -76,11 +73,11 @@ export function DeviceGatewayCard({ device }: { device: MeshNode }) {
             </p>
             {moved.reimport_required && (
               <dl className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr] sm:items-center">
-                <dt className="text-xs text-muted">{t('gateway.publicKey')}</dt>
+                <dt className="text-caption text-muted">{t('gateway.publicKey')}</dt>
                 <dd>
                   <CodeText copyable>{moved.gateway.public_key ?? '—'}</CodeText>
                 </dd>
-                <dt className="text-xs text-muted">{t('gateway.endpoint')}</dt>
+                <dt className="text-caption text-muted">{t('gateway.endpoint')}</dt>
                 <dd>
                   <CodeText copyable>{moved.gateway.endpoint}</CodeText>
                 </dd>

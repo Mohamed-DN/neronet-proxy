@@ -15,10 +15,7 @@ export function StationRowList({ label, children, className }: StationRowListPro
     <ul
       role="list"
       aria-label={label}
-      className={cn(
-        'divide-y divide-border-subtle overflow-hidden rounded-card border border-border bg-plate',
-        className
-      )}
+      className={cn('divide-y divide-border-subtle overflow-hidden rounded-card bg-plate', className)}
     >
       {children}
     </ul>

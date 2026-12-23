@@ -189,7 +189,7 @@ describe('SettingsRoute', () => {
   it('shows what the control plane holds, and passes axe', async () => {
     const { container } = render();
     expect(await screen.findByDisplayValue('300')).toBeInTheDocument();
-    expect(screen.getByText('Strict (for regulated sectors)')).toBeInTheDocument();
+    expect(screen.getByText('Strict')).toBeInTheDocument();
     expect(screen.getByText('Data erasure')).toBeInTheDocument();
     expect(screen.queryByText(/VLESS Reality|ShadowTLS|QUIC MASQUE/)).not.toBeInTheDocument();
     await expectNoAxeViolations(container);

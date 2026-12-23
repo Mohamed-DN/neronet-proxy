@@ -6,10 +6,16 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f4f3" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1a22" />
-    <meta name="description" content="NeroNet management console" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Opened from an iPhone's home screen: full screen, with an opaque black status bar that
+         continues the sign bar. Safari reads these, not the manifest. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="NeroNet" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#161617" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09090a" />
+    <meta name="description" content="Your private network" />
     <title>NeroNet</title>
     <!-- Fonts (Overpass, Overpass Mono) are bundled and served from this origin;
          see src/styles/fonts.css. The console runs under default-src 'self',

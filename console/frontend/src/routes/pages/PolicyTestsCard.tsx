@@ -42,7 +42,7 @@ export function PolicyTestsCard({ canManage }: { canManage: boolean }) {
       {tests.length === 0 ? (
         <EmptyState title={t('policyTests.empty')} body={t('policyTests.emptyBody')} />
       ) : (
-        <ul className="divide-y divide-border/60 text-xs">
+        <ul className="divide-y divide-border/60 text-caption">
           {tests.map((test) => (
             <li key={test.id} className="flex items-center justify-between gap-3 py-2">
               <span className="min-w-0 truncate">
@@ -83,7 +83,7 @@ export function PolicyTestsCard({ canManage }: { canManage: boolean }) {
         <span
           role="status"
           aria-live="polite"
-          className={`text-xs font-mono ${run && run.failures.length > 0 ? 'text-danger' : 'text-success'}`}
+          className={`text-caption font-mono ${run && run.failures.length > 0 ? 'text-danger' : 'text-success'}`}
           data-testid={run ? 'policy-tests-run-result' : undefined}
         >
           {runText}
@@ -126,7 +126,7 @@ export function PolicyTestFailures({
   const verdict = (v: string) => (v === 'ACCEPT' ? t('policyTests.accepted') : t('policyTests.dropped'));
   return (
     <div
-      className="mt-3 p-3 rounded-plate bg-danger/10 border border-danger/30 text-xs text-danger space-y-1"
+      className="mt-3 p-3 rounded-plate bg-danger/10 text-caption text-danger space-y-1"
       data-testid="policy-test-failures"
       role={announce ? 'alert' : undefined}
     >

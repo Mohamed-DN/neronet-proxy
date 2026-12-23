@@ -159,7 +159,7 @@ describe('Devices page: rows then a full-screen detail on a phone', () => {
     expect(await within(detail).findByText('Device security checks')).toBeInTheDocument();
     // The list and the page header are replaced, not shown beside the detail.
     expect(screen.queryByRole('list', { name: 'Devices' })).toBeNull();
-    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Rome Gateway Alpha');
 
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
 
@@ -184,12 +184,15 @@ describe('Devices page: rows then a full-screen detail on a phone', () => {
 });
 
 describe('Devices page on a desktop', () => {
-  it('keeps the table and opens a device in a dialog', async () => {
+  it('opens a device on a page of its own, with the way back to the list', async () => {
     renderNodes('desktop', '/nodes/n-rome');
 
-    expect(await screen.findByRole('dialog', { name: 'Rome Gateway Alpha' })).toBeInTheDocument();
-    // The table is behind the modal, which hides it from the accessibility tree.
-    expect(screen.getByRole('table', { hidden: true })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Rome Gateway Alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Devices' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/nodes$/);
     expect(screen.queryByRole('complementary')).toBeNull();
   });
 });

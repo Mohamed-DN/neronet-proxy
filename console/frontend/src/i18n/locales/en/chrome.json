@@ -10,7 +10,7 @@
       "access": "Access",
       "security": "Security"
     },
-    "breadcrumb": "You are here",
+    "stops": "Pages in this section",
     "home": "NeroNet, overview",
     "items": {
       "overview": "Overview",
@@ -34,6 +34,10 @@
     "alertCount_other": "{{count}} need attention"
   },
   "status": {
+    "waitingShort_one": "{{count}} to approve",
+    "waitingShort_other": "{{count}} to approve",
+    "blockedShort_one": "{{count}} blocked",
+    "blockedShort_other": "{{count}} blocked",
     "label": "Network status",
     "inService": "{{reachable}} of {{total}} devices in service",
     "noDevices": "No devices",
@@ -54,13 +58,9 @@
     "rx": "Received",
     "tx": "Sent",
     "nodesUp": "Devices online",
-    "notifications": "Notifications",
-    "notificationsUnread": "Notifications, unread",
-    "alerts": "Security alerts",
     "markAllRead": "Mark all read",
     "account": "Account",
     "signOut": "Sign out of the console",
-    "noAlerts": "No alerts. Notifications are not connected to this console yet.",
     "accountMenu": "Account menu",
     "signedInAs": "Signed in as {{name}}",
     "glossary": "What do these words mean?"
@@ -103,13 +103,12 @@
   "login": {
     "title": "NeroNet",
     "brandLabel": "NeroNet",
-    "subtitle": "Your network, line by line.",
+    "subtitle": "Sign in",
     "username": "Username or email",
     "password": "Password",
     "submit": "Sign in to the console",
     "working": "Signing in",
     "failed": "Sign-in failed. Check your username and password and try again. If it keeps happening, tell an administrator.",
-    "method": "Sign-in with a password and a protected session",
     "mfa": {
       "prompt": "Enter the 6-digit code shown by the verification app on your phone.",
       "codeLabel": "Code from the verification app",

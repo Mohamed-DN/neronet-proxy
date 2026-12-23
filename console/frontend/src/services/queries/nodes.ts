@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 
 import { apiDelete, apiPost, apiPut, apiRequest } from '../apiClient';
 import { holdOf, waitingDevices } from '../admission';
-import type { MeshNode } from '../types';
+import type { DevicePerson, MeshNode } from '../types';
 import { queryKeys } from './keys';
 import { visibleInterval } from './polling';
 
@@ -223,5 +223,22 @@ export function useDeclareLocation() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.node(id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
     }
+  });
+}
+
+/** Whose device it is, for services on the network. Owners and administrators only. */
+export function useDevicePerson(id: string) {
+  return useQuery({
+    queryKey: queryKeys.nodePerson(id),
+    queryFn: ({ signal }) => apiRequest<DevicePerson>(`/nodes/${encodeURIComponent(id)}/person`, { signal }),
+    retry: false
+  });
+}
+
+export function useSetDevicePerson(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string | null) => apiPut(`/nodes/${encodeURIComponent(id)}/person`, { user_id: userId }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.nodePerson(id) })
   });
 }

@@ -6,7 +6,11 @@ import { extendTailwindMerge } from 'tailwind-merge';
 const merge = extendTailwindMerge({
   extend: {
     classGroups: {
-      'font-size': [{ text: ['micro', 'caption', 'label', 'body', 'heading', 'title', 'display', 'metric'] }]
+      'font-size': [
+        {
+          text: ['micro', 'caption', 'label', 'body', 'lead', 'heading', 'title', 'page', 'display', 'metric', 'figure']
+        }
+      ]
     }
   }
 });

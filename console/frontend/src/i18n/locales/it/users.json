@@ -13,7 +13,7 @@
   "statOrgs": "Organizzazioni",
   "tabDirectory": "Utenti e ruoli",
   "tabOrganizations": "Organizzazioni",
-  "tabSso": "Login unico aziendale",
+  "tabSso": "Login unico",
   "btnProvision": "Aggiungi utente",
   "tableTitle": "Utenti registrati",
   "searchPlaceholder": "Filtra per username, email o ruolo...",
@@ -123,11 +123,11 @@
   "bypassCount": "{{count}} app fuori dalla VPN",
   "bypassNone": "Tutto il traffico passa dalla VPN",
   "sso": {
-    "title": "Login unico aziendale (SSO)",
-    "body": "I sistemi di login aziendali (Keycloak, Okta, Microsoft Entra ID) verificano la password e passano alla console i gruppi dell'utente.",
+    "title": "Login unico (SSO)",
+    "body": "I servizi di login (Keycloak, Okta, Microsoft Entra ID) verificano la password e passano alla console i gruppi dell'utente.",
     "status": "Stato del collegamento",
-    "groupsTitle": "Come i gruppi aziendali diventano ruoli",
-    "groupsBody": "Ogni organizzazione collega i propri gruppi ai ruoli nelle proprie impostazioni. Un gruppo aziendale non può dare il ruolo di amministratore della piattaforma."
+    "groupsTitle": "Come i gruppi diventano ruoli",
+    "groupsBody": "Ogni organizzazione collega i propri gruppi ai ruoli nelle proprie impostazioni. Un gruppo non può dare il ruolo di amministratore della piattaforma."
   },
   "error": {
     "body": "Impossibile caricare gli utenti."

@@ -47,9 +47,9 @@ export function DeviceList({ devices, now, onRemove, onRebuild }: DeviceListProp
         // a new, unblocked device and undo the administrator's decision in one click.
         const canRebuild = onRebuild && node.device_kind === 'profile' && status !== 'blocked' && status !== 'waiting';
         return (
-          <li key={node.id} className="flex flex-col gap-3 px-1 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <li key={node.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="break-words text-body font-medium text-content">{name}</p>
+              <p className="break-words text-lead font-bold text-content">{name}</p>
               <p className="mt-1">
                 <StationStatus kind={STATION[status]}>{t(`me.status.${status}`, { when: when ?? '' })}</StationStatus>
               </p>
@@ -61,11 +61,11 @@ export function DeviceList({ devices, now, onRemove, onRebuild }: DeviceListProp
               )}
             </div>
             {(canRebuild || onRemove) && (
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="-ml-4 flex shrink-0 flex-wrap items-center gap-2 sm:ml-0">
                 {canRebuild && (
                   <Button
                     variant="secondary"
-                    size="lg"
+                    size="md"
                     icon={RefreshCw}
                     aria-label={t('me.row.rebuildLabel', { name })}
                     onClick={() => onRebuild(node)}
@@ -76,7 +76,7 @@ export function DeviceList({ devices, now, onRemove, onRebuild }: DeviceListProp
                 {onRemove && (
                   <Button
                     variant="ghost"
-                    size="lg"
+                    size="md"
                     icon={Trash2}
                     aria-label={t('me.row.removeLabel', { name })}
                     onClick={() => onRemove(node)}

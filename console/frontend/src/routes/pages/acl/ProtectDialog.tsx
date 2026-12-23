@@ -49,8 +49,6 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
           t(`protect.rule.${kind}`, { target: deviceName(target), from: from ? deviceName(from) : '' })
       })
     : null;
-  // Answers come back to any port, so with only some services open the device can call nobody.
-  const someServices = allowed.length === 0 || !serviceIds.includes('all');
   const noRoom = Boolean(target) && plan === null;
   const noService = allowed.length > 0 && serviceIds.length === 0;
   const tooMany = plan !== null && plan.length > MAX_PLAN;
@@ -159,9 +157,7 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
             ) : (
               <>
                 <ImpactPanel state={state} />
-                <p className="text-caption text-ink-muted">
-                  {t(someServices ? 'protect.outgoingNone' : 'protect.outgoing', { target: deviceName(target) })}
-                </p>
+                <p className="text-caption text-ink-muted">{t('protect.outgoing', { target: deviceName(target) })}</p>
               </>
             )}
           </>
