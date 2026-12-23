@@ -331,7 +331,11 @@ func New(cfg Config) (*Device, error) {
 		if len(cfg.Addresses) > 0 {
 			localVIP = cfg.Addresses[0].Addr()
 		}
-		shaper, _ = daita.NewShaper(cfg.DaitaMode, cfg.MTU, localVIP, netip.Addr{}, nil)
+		// A protection that was asked for and cannot be given stops the start; it is never dropped in silence.
+		if shaper, err = daita.NewShaper(cfg.DaitaMode, cfg.MTU, localVIP, netip.Addr{}, nil); err != nil {
+			_ = back.close()
+			return nil, fmt.Errorf("dataplane: %w", err)
+		}
 	}
 
 	filtered := newFilteredTUN(back.tunDevice(), cfg.Filter, shaper)

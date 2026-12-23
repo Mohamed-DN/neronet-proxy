@@ -75,6 +75,13 @@ function bearerOf(req) {
 }
 
 function matchesFleetToken(bearer, expected) {
+  // A token anybody can read in this repository lets nobody in.
+  if (config.IS_PRODUCTION && config.isPublishedDefault(expected)) {
+    logger.error(
+      'SOVEREIGN_REGISTRATION_TOKEN is a value published in this repository: replace it (openssl rand -hex 32)'
+    );
+    return false;
+  }
   const a = Buffer.from(String(bearer), 'utf8');
   const b = Buffer.from(expected, 'utf8');
   return a.length === b.length && crypto.timingSafeEqual(a, b);

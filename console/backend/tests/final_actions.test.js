@@ -263,6 +263,31 @@ describe('Final administrative actions', () => {
     });
   });
 
+  it('two owners who step down at the same moment do not leave the organisation without one', async () => {
+    await organisation('fa-two');
+    const first = await person('fa-two-a', 'fa-two', 'owner');
+    const second = await person('fa-two-b', 'fa-two', 'owner');
+    const down = (token, id) => as(token, 'put', `/api/organizations/fa-two/members/${id}`, { role: 'member' });
+    await Promise.all([down(first, 'fa-two-b'), down(second, 'fa-two-a')]);
+    const { n } = await one(
+      "SELECT count(*)::int AS n FROM memberships WHERE organization_id = 'fa-two' AND role = 'owner'"
+    );
+    assert.strictEqual(n, 1);
+  });
+
+  it('a registration token published in this repository enrols nobody in production', async () => {
+    const config = require('../config/env');
+    const published = 'sovereign_sec_token_replace_with_random_secret_' + 'hex_32';
+    config.IS_PRODUCTION = true;
+    process.env.SOVEREIGN_REGISTRATION_TOKEN = published;
+    try {
+      assert.strictEqual((await enrol(nodeKey(), {}, { token: published })).status, 401);
+    } finally {
+      config.IS_PRODUCTION = false;
+      process.env.SOVEREIGN_REGISTRATION_TOKEN = FLEET_TOKEN;
+    }
+  });
+
   it('a device that registers again ends the credentials it had', async () => {
     const node = await device('fa-root', 'org-default');
     assert.strictEqual(await beat(node), 200);

@@ -344,34 +344,22 @@ class OrgService {
       throw new Error(`Invalid role: ${newRole}`);
     }
 
-    const pool = getPgPool();
-
-    // Check if changing last owner
-    const currentMemberRes = await pool.query(
-      'SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2',
-      [orgId, userId]
-    );
-
-    if (currentMemberRes.rows.length === 0) {
-      return null;
-    }
-
-    if (currentMemberRes.rows[0].role === 'owner' && newRole !== 'owner') {
-      const ownerCountRes = await pool.query(
-        "SELECT count(*)::int AS count FROM memberships WHERE organization_id = $1 AND role = 'owner'",
+    // The owners are locked, so that two of them stepping down at the same moment cannot leave none.
+    const res = await require('./EnrollmentService').transaction(async (client) => {
+      const owners = await client.query(
+        "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id FOR UPDATE",
         [orgId]
       );
-      if (ownerCountRes.rows[0].count <= 1) {
+      if (newRole !== 'owner' && owners.rows.length === 1 && owners.rows[0].user_id === userId) {
         throw new Error('Cannot demote the last owner of the organization');
       }
-    }
-
-    const res = await pool.query(
-      `UPDATE memberships SET role = $1, updated_at = NOW()
-       WHERE organization_id = $2 AND user_id = $3
-       RETURNING *`,
-      [newRole, orgId, userId]
-    );
+      return client.query(
+        `UPDATE memberships SET role = $1, updated_at = NOW()
+         WHERE organization_id = $2 AND user_id = $3
+         RETURNING *`,
+        [newRole, orgId, userId]
+      );
+    });
     if (!res.rows.length) return null;
 
     logAuditEvent({

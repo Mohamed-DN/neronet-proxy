@@ -172,6 +172,7 @@ describe('Committed files carry no usable secrets', () => {
     'SOVEREIGN_JWT_SECRET',
     'SOVEREIGN_REFRESH_SECRET',
     'SOVEREIGN_ADMIN_PASS',
+    'SOVEREIGN_REGISTRATION_TOKEN',
     'POSTGRES_PASSWORD',
     'PGPASSWORD'
   ];
@@ -179,6 +180,19 @@ describe('Committed files carry no usable secrets', () => {
   const envExamples = ['.env.example', 'console/.env.example'];
 
   for (const rel of envExamples) {
+    // The last line wins, so a second one silently replaces what was filled in above.
+    it(`${rel} names every setting once`, () => {
+      const names = fs
+        .readFileSync(path.join(REPO_ROOT, rel), 'utf8')
+        .split('\n')
+        .filter((line) => /^[A-Z0-9_]+=/.test(line))
+        .map((line) => line.split('=')[0]);
+      assert.deepStrictEqual(
+        names.filter((name, i) => names.indexOf(name) !== i),
+        []
+      );
+    });
+
     it(`${rel} leaves every secret blank`, () => {
       const file = path.join(REPO_ROOT, rel);
       const lines = fs.readFileSync(file, 'utf8').split('\n');

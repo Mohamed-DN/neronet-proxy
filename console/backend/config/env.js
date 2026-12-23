@@ -36,7 +36,9 @@ const PUBLISHED_SECRET_HASHES = new Set([
   '4172ee043387c9d5571fe2914c339c0e22b2c9937909c22c91e69de8691d3a89',
   '964f787d0fc28bca95112eb394a9d61e54152868da17cc7552249c3c9a5a30d0',
   'af452d62ce18f14558ae9d7e9f271a5cc9e92edded04e5d2ec6fe98aee03bd21',
-  '37ecd8a2d3a7e45fd7551baf225b195ae4fd34097dfad776e969eac90d3cb4f2'
+  '37ecd8a2d3a7e45fd7551baf225b195ae4fd34097dfad776e969eac90d3cb4f2',
+  // The enrolment token .env.example assigned a second time, over the one filled in above it.
+  '39a1c551c8c6aa0946ce55bb7419a3107838ee6b8ef68cce5d36bfa83c824286'
 ]);
 
 /** Report whether a value is one of the defaults published in this repository. */
