@@ -56,6 +56,8 @@ and tables can be stale for part of it. With 300 nodes it takes about 2 s.
 
 The account a device was enrolled under is not used: for a pre-auth key or a profile it is whoever prepared it. An
 owner or administrator names the person with `PUT /api/nodes/{id}/person` and `{"user_id": "usr-7"}`, or `null` for
-nobody. The person must be a member of the device's organisation; an
+nobody. Whoever adds a device with a store app can say that only they use it, for themselves and nobody else
+(`only_me` in `POST /api/devices/profile`, `PUT /api/devices/{id}/only-me`); a person named by an administrator
+stays. The person must be a member of the device's organisation; an
 account that was never put in one belongs to the default organisation. A device assigned to one person on which another has signed in belongs to neither. A suspended account, or
 one removed from the organisation, is nobody.

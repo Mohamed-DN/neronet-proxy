@@ -26,9 +26,9 @@ and may ask for one that is marked as open to requests.
 3. **A service closes its port.** Naming a service takes the port away from everybody not
    on its list, also on an open network. The form says so before saving.
 4. **A person means their known devices**, exactly as in [WHOIS.md](../WHOIS.md): the ones
-   they signed in on, or that an administrator named. A device added with the WireGuard
-   profile has no known person, so an access for the person does not open it; the page says
-   so and suggests letting the device in.
+   they signed in on, that an administrator named, or that they added with a store app and
+   said only they use. Without that answer such a device has no known person, and an access for
+   the person does not open it; the page says so and suggests letting the device in.
 5. **An end is an event.** No clock is read while rules are built, because two builds at one
    version of the network map must be equal. A sweep every 5 seconds on every instance
    removes what has ended and moves the version, which nodes fetch as for any other change.

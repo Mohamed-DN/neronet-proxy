@@ -21,7 +21,7 @@ const ACTIVE_MEMBER = `u.status = 'active'
 /**
  * The devices of an organisation that stand for one person, as Map(node id -> { person_id, person_source }).
  *
- * `assigned`: an administrator named the person. `signed-in`: the person signed in on the device's app. Where two
+ * `assigned`: an administrator named the person, or whoever added a store-app device said that only they use it. `signed-in`: the person signed in on the device's app. Where two
  * different people are named, by either way, the device is shared and has none. An account that is not active or
  * not of the organisation is nobody, and an assignment to one does not fall back to who signed in.
  *

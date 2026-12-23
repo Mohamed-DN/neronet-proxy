@@ -23,6 +23,7 @@ const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain } = require('../utils/me
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
 const DeviceNameService = require('../services/DeviceNameService');
+const DevicePersonService = require('../services/DevicePersonService');
 const AccessMethodService = require('../services/AccessMethodService');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
 
@@ -433,14 +434,64 @@ router.get('/profile/methods', async (req, res, next) => {
   }
 });
 
+// "Only I use it": the person who added a device with a store app says that it is theirs, so that what is opened to them
+// by name opens on it too. Anybody may say it of a device they added, and of nobody but themselves; the person an
+// administrator named stays (routes/nodes.js, PUT /:id/person).
+router.put('/:id/only-me', async (req, res, next) => {
+  try {
+    const { only_me: onlyMe } = req.body || {};
+    if (typeof onlyMe !== 'boolean') return res.status(400).json({ error: 'only_me must be a boolean' });
+    const org = orgOf(req);
+    const { rows } = await getPgPool().query(
+      `SELECT id, person_user_id FROM nodes
+        WHERE id = $1 AND user_id = $2 AND device_kind = 'profile' AND COALESCE(organization_id, 'org-default') = $3`,
+      [req.params.id, req.user.id, org]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: `no device ${req.params.id}` });
+    const [device] = rows;
+    if (device.person_user_id && device.person_user_id !== req.user.id) {
+      return res.status(409).json({
+        error: 'person_named_by_admin',
+        code: 'person_named_by_admin',
+        message: 'An administrator said that this device is used by somebody else.'
+      });
+    }
+    if ((device.person_user_id !== null) !== onlyMe) {
+      if (!(await DevicePersonService.assign(device.id, org, onlyMe ? req.user.id : null))) {
+        return res.status(403).json({ error: 'not a member of this organisation' });
+      }
+      await logAuditEvent({
+        eventType: 'NODE_PERSON_SET',
+        organizationId: org,
+        severity: 'warn',
+        actorUserId: req.user.id,
+        actorUsername: req.user.username,
+        targetId: device.id,
+        targetType: 'node',
+        message: onlyMe
+          ? `${req.user.username} said that only they use ${device.id}`
+          : `${req.user.username} said that others use ${device.id} too`,
+        ipAddress: req.ip,
+        metadata: { previous: device.person_user_id, current: onlyMe ? req.user.id : null }
+      });
+    }
+    return res.json({ device_id: device.id, only_me: onlyMe });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Register a profile device from its public key.
 router.post('/profile', async (req, res, next) => {
   try {
-    const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method } = req.body || {};
+    const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method, only_me } = req.body || {};
     let label = parseDeviceName(name, { symbolsOnly: true });
     if (!label) return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
     if (!isKey(public_key)) return res.status(400).json({ error: 'public_key must be a 32-byte base64 key' });
     if (!isKey(preshared_key)) return res.status(400).json({ error: 'preshared_key must be a 32-byte base64 key' });
+    if (only_me !== undefined && typeof only_me !== 'boolean') {
+      return res.status(400).json({ error: 'only_me must be a boolean' });
+    }
 
     // A member whose device an administrator blocked cannot add another: it would undo the
     // block. A block the risk engine set by itself does not count (the score can recover).
@@ -567,8 +618,8 @@ router.post('/profile', async (req, res, next) => {
           client.query(
             `INSERT INTO nodes (id, user_id, name, public_key, preshared_key, overlay_ipv4, overlay_ipv6, role,
                               ip_class, is_healthy, is_quarantined, organization_id, device_kind, exit_node_id,
-                              gateway_node_id, dns_name, access_method, vless_uuid)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CLIENT_ORIGIN', 'UNKNOWN', TRUE, FALSE, $8, 'profile', $9, $10, $11, $12, $13)`,
+                              gateway_node_id, dns_name, access_method, vless_uuid, person_user_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CLIENT_ORIGIN', 'UNKNOWN', TRUE, FALSE, $8, 'profile', $9, $10, $11, $12, $13, $14)`,
             [
               id,
               actor.id,
@@ -582,7 +633,9 @@ router.post('/profile', async (req, res, next) => {
               gateway.id,
               dnsName,
               method,
-              vlessUuid
+              vlessUuid,
+              // Whoever prepares a profile is not its person (migration 065) unless they say that nobody else uses it.
+              only_me === true ? actor.id : null
             ]
           )
       );
@@ -606,7 +659,8 @@ router.post('/profile', async (req, res, next) => {
           overlay_ipv4: vips.overlayIpv4,
           gateway: gateway.id,
           access_method: method,
-          exit_node_id: exit ? exit.node_id : null
+          exit_node_id: exit ? exit.node_id : null,
+          person_user_id: only_me === true ? req.user.id : null
         }
       }
     });
@@ -630,6 +684,7 @@ router.post('/profile', async (req, res, next) => {
       dns_name: storedDnsName,
       strict_network: strictNetworkOf(req),
       access_method: method,
+      only_me: only_me === true,
       // The organisation's obfuscation parameters, to the person who just made this device
       // and only for an AmneziaWG one. The answer is never cached.
       ...(method === 'amneziawg'
