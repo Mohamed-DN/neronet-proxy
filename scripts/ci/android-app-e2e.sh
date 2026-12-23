@@ -212,6 +212,9 @@ cleanup() {
   if [ "$rc" -ne 0 ] || [ "$FAILED" -ne 0 ]; then
     echo "---- logcat (Go node and VPN)"; tail -80 "$WORK/logcat.txt"
     echo "---- logcat (the app's process ended: everything around it)"; cat "$WORK/died.txt"
+    echo "---- kernel log (where a segmentation fault was)"
+    adb root >/dev/null 2>&1; sleep 3
+    adb shell dmesg 2>/dev/null | grep -iE 'segfault|traps:|sigframe|bad frame|neronet|Code:' | tail -20
     echo "---- the first connection, as the phone and the peer saw it"
     grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
     grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
@@ -364,6 +367,21 @@ done
 [ "$ok" = 1 ] && pass "the peer answers again" || fail "the peer does not answer after the second connect"
 o=$(e2e disconnect) || o=
 [ "$(echo "$o" | jget phase)" = DISCONNECTED ] && [ "$(vpn_count)" = 0 ] && pass "disconnected again, no VPN left" || fail "second disconnect: $o"
+
+step "ten more connections in the same process"
+# A crash of the native code ends the process without a word from Go, and shows only as a new process id.
+PID0=$(adb shell pidof $PKG | tr -d '\r')
+cycles=0
+for ((n = 1; n <= 10; n++)); do
+  o=$(e2e connect) || o=
+  [ "$(echo "$o" | jget phase)" = CONNECTED ] || break
+  peer_probe "$PEER_ADDR" "cycle-$n" || break
+  o=$(e2e disconnect) || o=
+  [ "$(echo "$o" | jget phase)" = DISCONNECTED ] || break
+  [ "$(adb shell pidof $PKG | tr -d '\r')" = "$PID0" ] || break
+  cycles=$n
+done
+if [ "$cycles" = 10 ]; then pass "ten connections and disconnections, one process ($PID0)"; else fail "cycle $((cycles + 1)) of 10 failed; the process was $PID0 and is $(adb shell pidof $PKG | tr -d '\r'): $o"; fi
 
 step "two Go runtimes in one process: the node's and the WireGuard library's"
 o=$(e2e coexist) || o=
