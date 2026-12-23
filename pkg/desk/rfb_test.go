@@ -211,6 +211,15 @@ func TestOpenScreen(t *testing.T) {
 	}); !errors.Is(err, errRefused) {
 		t.Errorf("wrong password: %v", err)
 	}
+	if err := try("pw", func(c net.Conn) {
+		_, _ = c.Write([]byte("RFB 003.008\n"))
+		read(c, 12)
+		_, _ = c.Write([]byte{1, 1})
+		read(c, 1)
+		_, _ = c.Write([]byte{0, 0, 0, 0})
+	}); err == nil {
+		t.Error("a server that does not ask for the configured password was accepted")
+	}
 	for name, server := range map[string]func(net.Conn){
 		"old version":  func(c net.Conn) { _, _ = c.Write([]byte("RFB 003.003\n")) },
 		"not a screen": func(c net.Conn) { _, _ = c.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n")) },

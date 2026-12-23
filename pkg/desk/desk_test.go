@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -26,10 +27,11 @@ type fakeNode struct {
 	seq   int
 	table string
 	stale bool
+	mute  bool // keeps the connection and says nothing more
 	conns []net.Conn
 }
 
-const anna = `{"addresses":["127.0.0.1"],"node_id":"dev-anna","public_key":"k1","kind":"person","person_id":"usr-7"}`
+const anna = `{"addresses":["127.0.0.2"],"node_id":"dev-anna","public_key":"k1","kind":"person","person_id":"usr-7"}`
 
 func startNode(t *testing.T, table string) (*fakeNode, string) {
 	n := &fakeNode{seq: 1, table: table}
@@ -67,9 +69,12 @@ func (n *fakeNode) answer(c net.Conn) {
 			line = fmt.Sprintf(`{"v":1,"type":"table","boot":"b","seq":%d,"stale":%v,"devices":[%s]}`, n.seq, n.stale, n.table)
 			has = n.seq
 		}
+		mute := n.mute
 		n.mu.Unlock()
-		if _, err := io.WriteString(c, line+"\n"); err != nil {
-			return
+		if !mute {
+			if _, err := io.WriteString(c, line+"\n"); err != nil {
+				return
+			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -91,9 +96,10 @@ func (n *fakeNode) hangUp() {
 
 // fakeScreen is a screen server that keeps what it is sent.
 type fakeScreen struct {
-	mu   sync.Mutex
-	got  bytes.Buffer
-	gone chan struct{}
+	mu    sync.Mutex
+	got   bytes.Buffer
+	flood bool // sends pictures without end
+	gone  chan struct{}
 }
 
 func startScreen(t *testing.T) (*fakeScreen, string) {
@@ -127,6 +133,16 @@ func startScreen(t *testing.T) (*fakeScreen, string) {
 					s.mu.Unlock()
 					if first {
 						_, _ = c.Write(serverInit)
+						if s.flood {
+							go func() {
+								picture := append(be(0, 0, uint16(1), rect(512, 512, encRaw)), make([]byte, 512*512*4)...)
+								for {
+									if _, err := c.Write(picture); err != nil {
+										return
+									}
+								}
+							}()
+						}
 					}
 				}
 			}()
@@ -168,6 +184,12 @@ func (d *fakeDesk) Show(ctx context.Context, _ string, _ bool) error {
 }
 
 func (d *fakeDesk) Tell(name string) { d.told <- name }
+
+// The visitor's device. This computer's own address does not get in.
+var (
+	from   = &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
+	client = &http.Client{Transport: &http.Transport{DialContext: from.DialContext, DisableKeepAlives: true}}
+)
 
 type lab struct {
 	t      *testing.T
@@ -213,7 +235,7 @@ func start(t *testing.T, change func(*Config)) *lab {
 	l.addr = ln.Addr().String()
 	ctx, cancel := context.WithCancel(context.Background())
 	l.stop = cancel
-	l.server = &server{Config: c, denied: make(map[string]time.Time)}
+	l.server = &server{Config: c, pauses: make(map[string]pause)}
 	go l.server.whois.watch(ctx, c.Whois, t.Logf)
 	done := make(chan struct{})
 	go func() {
@@ -245,7 +267,7 @@ func (l *lab) open(headers ...string) (*websocket.Conn, *http.Response, error) {
 	for i := 0; i < len(headers); i += 2 {
 		h.Set(headers[i], headers[i+1])
 	}
-	return websocket.DefaultDialer.Dial("ws://"+l.addr+"/screen", h)
+	return (&websocket.Dialer{NetDialContext: from.DialContext}).Dial("ws://"+l.addr+"/screen", h)
 }
 
 // visit connects and returns the states it was told and, when it was not let in, why.
@@ -318,7 +340,7 @@ func TestVisitWithAYes(t *testing.T) {
 	}
 	l.until("the held key is let go", func() bool { return l.screen.has(be(4, 0, 0, 0, uint32('a'))) })
 	<-l.screen.gone
-	for _, want := range []string{`"event":"asked"`, `"event":"opened","person":"usr-7","device":"dev-anna","address":"127.0.0.1","control":true`, `"event":"ended","reason":"ended-here"`} {
+	for _, want := range []string{`"event":"asked"`, `"event":"opened","person":"usr-7","device":"dev-anna","address":"127.0.0.2","control":true`, `"event":"ended","reason":"ended-here"`} {
 		if !strings.Contains(l.recorded(), want) {
 			t.Errorf("%s is not in the record:\n%s", want, l.recorded())
 		}
@@ -354,7 +376,7 @@ func TestAnswers(t *testing.T) {
 				}
 			}
 			if refused == refusedNo {
-				if _, _, _, again := l.visit(); again != refusedWait {
+				if _, _, _, again := l.visit(); again != refusedWait+" 1" {
 					t.Errorf("asked again at once: %q", again)
 				}
 			}
@@ -381,14 +403,177 @@ func TestViewerGivesUpWhileWaiting(t *testing.T) {
 	}
 	<-l.desk.asked
 	ws.Close()
+	l.free()
+	if _, _, _, again := l.visit(); again != refusedWait+" 1" {
+		t.Errorf("hanging up lets the question be raised again at once: %q", again)
+	}
+}
+
+func (l *lab) free() {
+	l.t.Helper()
 	l.until("the place is free again", func() bool {
 		l.server.mu.Lock()
 		defer l.server.mu.Unlock()
 		return !l.server.taken
 	})
-	if l.server.denied["usr-7"] != (time.Time{}) {
-		t.Error("giving up counted as a no")
+}
+
+func TestSendingWhileWaitingEndsTheAttempt(t *testing.T) {
+	l := start(t, nil)
+	l.desk.hold = true
+	ws, _, err := l.open()
+	if err != nil {
+		t.Fatal(err)
 	}
+	<-l.desk.asked
+	_ = ws.WriteMessage(websocket.BinaryMessage, []byte{1})
+	ws.Close()
+	l.free()
+}
+
+func TestPausesGrowAndAreForgotten(t *testing.T) {
+	s := &server{pauses: make(map[string]pause)}
+	for _, want := range []time.Duration{1, 2, 4, 8, 16, 32, 60, 60} {
+		s.pause("a")
+		if got := s.pauses["a"].length; got != want*time.Minute {
+			t.Fatalf("%v, want %d min", got, want)
+		}
+	}
+	s.pauses["a"] = pause{until: time.Now().Add(-longPause - time.Second), length: longPause}
+	if s.pause("a"); s.pauses["a"].length != firstPause {
+		t.Errorf("after a long time without a question: %v", s.pauses["a"].length)
+	}
+}
+
+// A yes is for now: the visitor must answer the greeting, and still have access when they do.
+func TestYesIsNotForLater(t *testing.T) {
+	waiting := func(t *testing.T) (*lab, *websocket.Conn) {
+		t.Parallel()
+		l := start(t, nil)
+		ws, _, err := l.open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ws.Close() })
+		for range 2 { // waiting, open
+			if _, _, err := ws.ReadMessage(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return l, ws
+	}
+	nothingArrives := func(t *testing.T, l *lab, ws *websocket.Conn) {
+		for _, m := range [][]byte{[]byte("RFB 003.008\n"), {1}, {1}, typedA} {
+			_ = ws.WriteMessage(websocket.BinaryMessage, m)
+		}
+		l.free()
+		<-l.screen.gone
+		if l.screen.has(typedA) || strings.Contains(l.recorded(), `"opened"`) {
+			t.Errorf("the visit began after all:\n%s", l.recorded())
+		}
+	}
+	t.Run("the access ends", func(t *testing.T) {
+		l, ws := waiting(t)
+		l.node.say("", false)
+		begin := time.Now()
+		if why := ending(ws); why != endedAccess || time.Since(begin) > 3*time.Second {
+			t.Errorf("%q after %v", why, time.Since(begin))
+		}
+		nothingArrives(t, l, ws)
+	})
+	t.Run("the visitor is silent", func(t *testing.T) {
+		l, ws := waiting(t)
+		begin := time.Now()
+		_ = ws.SetReadDeadline(begin.Add(greetTime + 3*time.Second))
+		for {
+			if _, _, err := ws.ReadMessage(); err != nil {
+				if closed(err) != endedViewer {
+					t.Errorf("%v after %v", err, time.Since(begin))
+				}
+				break
+			}
+		}
+		nothingArrives(t, l, ws)
+	})
+}
+
+// A visitor who takes no pictures must not hold up the end, not even while a ping waits to be sent.
+func TestVisitorWhoDoesNotReadIsCutInTime(t *testing.T) {
+	t.Parallel()
+	l := start(t, nil)
+	l.screen.flood = true
+	ws, _, _, _ := l.visit()
+	_ = ws.WriteMessage(websocket.BinaryMessage, typedA)
+	l.until("the visit is open", func() bool { return l.screen.has(typedA) })
+	time.Sleep(pingEvery + 500*time.Millisecond)
+	l.node.say("", false)
+	begin := time.Now()
+	<-l.screen.gone
+	if d := time.Since(begin); d > 4*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if !strings.Contains(l.recorded(), `"event":"ended","reason":"access-ended"`) {
+		t.Errorf("it ended for another reason:\n%s", l.recorded())
+	}
+}
+
+func TestConnectionsWorthNothingAreClosed(t *testing.T) {
+	t.Parallel()
+	l := start(t, nil)
+	// ended says whether the other side closes a connection that sends nothing, and after how long.
+	ended := func(c net.Conn, within time.Duration) bool {
+		defer c.Close()
+		_ = c.SetReadDeadline(time.Now().Add(within))
+		_, err := c.Read(make([]byte, 1))
+		return err != nil && !errors.Is(err, os.ErrDeadlineExceeded)
+	}
+	dial := func(ip string) net.Conn {
+		t.Helper()
+		c, err := (&net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(ip)}}).Dial("tcp4", l.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	l.node.say(anna+","+strings.NewReplacer("127.0.0.2", "127.0.0.1", "k1", "k2").Replace(anna), false)
+	l.until("the table says that this computer is Anna's too", func() bool {
+		_, known := l.server.whois.lookup(netip.MustParseAddr("127.0.0.1"))
+		return known
+	})
+	for what, ip := range map[string]string{"this computer itself": "127.0.0.1", "a device nobody knows": "127.0.0.3"} {
+		if !ended(dial(ip), 2*time.Second) {
+			t.Errorf("%s keeps a connection", what)
+		}
+	}
+	var held []net.Conn
+	for range perAddress {
+		held = append(held, dial("127.0.0.2"))
+	}
+	if !ended(dial("127.0.0.2"), 2*time.Second) {
+		t.Error("one device opens as many connections as it likes")
+	}
+	begin := time.Now()
+	for _, c := range held {
+		if !ended(c, time.Until(begin.Add(greetTime+2*time.Second))) {
+			t.Fatal("a connection that sends nothing stays open")
+		}
+	}
+	l.until("there is room again", func() bool {
+		r, err := client.Get("http://" + l.addr + "/")
+		if err != nil {
+			return false
+		}
+		r.Body.Close()
+		return r.StatusCode == http.StatusOK
+	})
+	// A request whose body never comes.
+	c := dial("127.0.0.2")
+	fmt.Fprintf(c, "GET / HTTP/1.1\r\nHost: %s\r\nContent-Length: 5\r\n\r\n", l.addr)
+	_ = c.SetReadDeadline(time.Now().Add(greetTime + 2*time.Second))
+	if _, err := io.Copy(io.Discard, c); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("a request that never ends keeps its connection")
+	}
+	c.Close()
 }
 
 func TestAccessTakenBack(t *testing.T) {
@@ -413,23 +598,28 @@ func TestAccessTakenBack(t *testing.T) {
 			<-l.screen.gone
 		})
 	}
-	t.Run("a stale table lets the visit go on and nobody new in", func(t *testing.T) {
-		t.Parallel()
-		l := start(t, nil)
-		ws, _, _, _ := l.visit()
-		l.node.say(anna, true)
-		l.until("new callers are refused", func() bool {
-			r, err := http.Get("http://" + l.addr + "/")
-			if err != nil {
-				return false
+	for name, change := range map[string]func(*lab){
+		"the table is stale": func(l *lab) { l.node.say(anna, true) },
+		"the node hangs":     func(l *lab) { l.node.mu.Lock(); l.node.mute = true; l.node.mu.Unlock() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := start(t, nil)
+			ws, _, _, _ := l.visit()
+			change(l)
+			begin := time.Now()
+			if why := ending(ws); why != endedUnsure {
+				t.Fatalf("ended as %q", why)
 			}
-			r.Body.Close()
-			return r.StatusCode == http.StatusForbidden
+			if d := time.Since(begin); d > 5500*time.Millisecond {
+				t.Errorf("took %v", d)
+			}
+			<-l.screen.gone
+			if _, _, err := l.open(); err == nil && name == "the table is stale" {
+				t.Error("somebody new got in")
+			}
 		})
-		time.Sleep(1500 * time.Millisecond)
-		_ = ws.WriteMessage(websocket.BinaryMessage, typedA)
-		l.until("the visit goes on", func() bool { return l.screen.has(typedA) })
-	})
+	}
 }
 
 func TestStopTellsTheViewer(t *testing.T) {
@@ -446,7 +636,7 @@ func TestDoor(t *testing.T) {
 	status := func(host string) int {
 		r, _ := http.NewRequest("GET", "http://"+l.addr+"/", nil)
 		r.Host = host
-		resp, err := http.DefaultClient.Do(r)
+		resp, err := client.Do(r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -473,8 +663,14 @@ func TestDoor(t *testing.T) {
 	if len(l.desk.asked) != 0 {
 		t.Error("another site made the question come up")
 	}
-	l.node.say(strings.Replace(anna, "127.0.0.1", "100.64.0.9", 1), false)
-	l.until("a device nobody knows is refused", func() bool { return status(l.addr) == http.StatusForbidden })
+	l.node.say(strings.Replace(anna, "127.0.0.2", "100.64.0.9", 1), false)
+	l.until("a device nobody knows is refused", func() bool {
+		r, err := client.Get("http://" + l.addr + "/")
+		if err == nil {
+			r.Body.Close()
+		}
+		return err != nil
+	})
 }
 
 func TestCheck(t *testing.T) {

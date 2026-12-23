@@ -8,10 +8,11 @@ const words = {
     connect: 'Connect', again: 'Try again', connecting: 'Connecting…', waiting: 'The question is on the computer’s screen now. Somebody there has to say yes.',
     control: 'You are using this computer', watch: 'You are only watching',
     keyboard: 'Keyboard', real: 'Real size', leave: 'Leave', over: 'Not connected',
-    busy: 'Somebody else is connected, or is being asked for right now.', wait: 'The answer was no. Wait a minute before you ask again.',
+    busy: 'Somebody else is connected, or is being asked for right now.', wait: 'You asked a short while ago and nobody said yes. You can ask again in {n} min.',
     no: 'Nobody there said yes.', 'not-allowed': 'This computer is not shared with you. Ask whoever it belongs to.',
     'no-screen': 'You may come in, but the screen of this computer cannot be shown now. It may be switched off or locked.',
     'ended-here': 'Somebody at the computer ended the visit.', 'access-ended': 'Your access to this computer has ended.',
+    unconfirmed: 'NeroNet cannot confirm right now that you may be here, so the visit was closed. Try again in a moment.',
     'screen-ended': 'The computer stopped showing its screen.', left: 'You left.', stopped: 'The computer stopped sharing its screen.',
     lost: 'The connection was lost. Check that NeroNet is on.',
   },
@@ -20,10 +21,11 @@ const words = {
     connect: 'Collegati', again: 'Riprova', connecting: 'Collegamento in corso…', waiting: 'La domanda è ora sullo schermo del computer. Qualcuno lì deve dire di sì.',
     control: 'Stai usando questo computer', watch: 'Stai solo guardando',
     keyboard: 'Tastiera', real: 'Grandezza reale', leave: 'Esci', over: 'Non sei collegato',
-    busy: 'C’è già un’altra persona collegata, o qualcuno sta chiedendo proprio ora.', wait: 'La risposta è stata no. Aspetta un minuto prima di chiedere ancora.',
+    busy: 'C’è già un’altra persona collegata, o qualcuno sta chiedendo proprio ora.', wait: 'Hai chiesto da poco e nessuno ha detto di sì. Puoi chiedere di nuovo tra {n} min.',
     no: 'Nessuno lì ha detto di sì.', 'not-allowed': 'Questo computer non è condiviso con te. Chiedi a chi appartiene.',
     'no-screen': 'Puoi entrare, ma ora lo schermo di questo computer non si può mostrare. Forse è spento o bloccato.',
     'ended-here': 'Qualcuno al computer ha chiuso la visita.', 'access-ended': 'Il tuo accesso a questo computer è finito.',
+    unconfirmed: 'In questo momento NeroNet non può confermare che puoi stare qui, quindi la visita è stata chiusa. Riprova tra poco.',
     'screen-ended': 'Il computer non mostra più lo schermo.', left: 'Sei uscito.', stopped: 'Il computer non condivide più lo schermo.',
     lost: 'La connessione è caduta. Controlla che NeroNet sia acceso.',
   },
@@ -52,14 +54,15 @@ function connect() {
   const ws = new WebSocket(`ws://${location.host}/screen`);
   ws.binaryType = 'arraybuffer';
   let over = false;
-  const end = (reason) => {
+  const end = (why) => {
     if (over) return;
+    const [reason, n] = why.split(' ');
     over = true;
     rfb = null;
     release();
     // noVNC leaves an error box of its own behind; the card says it instead.
     $('screen').replaceChildren();
-    card(say.over, Object.hasOwn(say, reason) ? say[reason] : say.lost, say.again);
+    card(say.over, (Object.hasOwn(say, reason) ? say[reason] : say.lost).replace('{n}', n), say.again);
     $('connect').focus();
   };
   ws.addEventListener('close', (e) => end(e.reason || 'lost'));

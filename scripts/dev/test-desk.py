@@ -89,7 +89,7 @@ def window():
 def press_in_window(*keys):
     if until(window, 10) is None:
         raise RuntimeError('no window came up on the shared screen')
-    time.sleep(1)
+    time.sleep(2)  # a yes in the first moment does not count
     xdotool('windowactivate', '--sync', window()[-1])
     for key in keys:
         xdotool('key', key)
@@ -167,10 +167,13 @@ def test(lab):
                                      '--noproxy', '*', f"http://{lab.address['server']}:{PORT}/"),
                               capture_output=True, text=True).stdout
 
-    check('a device without a person gets nothing', page('allowed') == '403', page('allowed'))
+    check('a device without a person gets nothing', page('allowed') == '000', page('allowed'))
     lab.api('PUT', person, {'user_id': who})
     check('it gets the page once it has one', until(lambda: page('allowed') == '200', CUT_LIMIT) is not None)
-    check('and the other device still nothing', page('other') == '403', page('other'))
+    check('and the other device still nothing', page('other') == '000', page('other'))
+    itself = subprocess.run(inside('server', 'curl', '-s', '--max-time', '3', '--noproxy', '*',
+                                   f"http://{lab.address['server']}:{PORT}/"), capture_output=True).returncode
+    check('programs of the shared computer itself get nothing', itself != 0, f'curl {itself}')
     beside = subprocess.run(inside('allowed', 'curl', '-s', '--max-time', '3', '--noproxy', '*',
                                    f"http://{joint.HOSTS['server']}:{PORT}/"), capture_output=True).returncode
     check('beside the overlay the port is closed', beside == 7, f'curl {beside}')
@@ -193,9 +196,23 @@ def test(lab):
         said = browser.do('ended')
         check('Enter refuses', 'Nobody there said yes' in said, said)
         said = browser.do('connect')
-        check('a second try at once does not ask again', 'Wait a minute' in said and not window(), said)
+        check('a second try at once does not ask again', 'ask again in 1 min' in said and not window(), said)
 
         restart_desk(lab, *anna)
+        browser.do('reload')
+        browser.do('connect', wait='Somebody there has to say yes')
+        until(window, 10)
+        xdotool('key', 'Tab')
+        xdotool('key', 'space')
+        time.sleep(1)
+        check('a yes typed the moment the question comes up does not count', visits(lab)[-1]['event'] == 'asked')
+        browser.do('reload')
+        check('hanging up takes the question away', until(lambda: not window(), 5) is not None)
+        said = browser.do('connect')
+        check('and it cannot be raised again at once', 'ask again in 1 min' in said and not window(), said)
+
+        restart_desk(lab, *anna)
+        browser.do('reload')
         browser.do('connect', wait='Somebody there has to say yes')
         answer(TO_WATCH)
         check('watching: the picture arrives', browser.do('seen') > 20)

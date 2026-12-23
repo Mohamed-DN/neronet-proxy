@@ -34,12 +34,17 @@ Il programma scrive l'indirizzo. Aprilo sull'altro dispositivo. Se la tua rete h
 
 - Il dispositivo deve appartenere a una persona: accesso fatto con l'app NeroNet, o assegnato nella console. Gli altri non
   vedono nulla.
-- Entra una persona alla volta. Senza risposta entro un minuto, e con Invio o Esc, la risposta è no.
+- Entra una persona alla volta. Senza risposta entro un minuto, e con Invio o Esc, la risposta è no. Dopo una domanda
+  senza un sì, quella persona aspetta un minuto prima della prossima, poi due, quattro, fino a un'ora. Per non ricevere
+  più domande, ferma `neronet-desk` o avvialo senza quella persona.
+- La visita si chiude quando il nodo non può dire con certezza che il visitatore ha ancora accesso, per esempio se la
+  console manca da circa 45 secondi.
 - "Solo guardare" è imposto dal computer condiviso, e `-watch-only` lo impone a tutti.
 - Gli appunti non si condividono, in nessuna direzione, e nemmeno file e audio.
-- `-owner` rinuncia alla domanda. Chi ha in mano il telefono sbloccato di quella persona ha in mano il computer.
+- `-owner` rinuncia alla domanda e alla finestra che chiude la visita: l'ingresso è solo annunciato di passaggio. Chi ha in mano il telefono sbloccato di quella persona ha in mano il computer.
 - Il browser scrive "non sicuro" perché la pagina è http. Il traffico è cifrato da NeroNet. Un telefono entrato con un'app
   WireGuard passa dal tuo gateway, che potrebbe vedere l'immagine; con l'app NeroNet no.
 - Ogni visita lascia una riga in uscita: chi, da quale dispositivo, quando, com'è finita.
-- Va bene anche un altro server dello schermo: `-screen 127.0.0.1:5900`, con `-password-file` se ha una password. Deve
-  essere sullo stesso computer; il resto viene rifiutato.
+- Va bene anche un altro server dello schermo: `-screen 127.0.0.1:5900` con `-password-file`. Deve essere sullo stesso
+  computer; il resto viene rifiutato. Meglio il socket: una porta la raggiungono tutti gli account del computer. Con un
+  file della password, un server che non la chiede viene rifiutato.

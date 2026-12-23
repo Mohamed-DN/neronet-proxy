@@ -13,11 +13,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -47,22 +49,25 @@ type Config struct {
 }
 
 const (
-	answerTime   = time.Minute
-	pauseAfterNo = time.Minute
-	greetTime    = 10 * time.Second
-	pingEvery    = 15 * time.Second
-	silence      = 45 * time.Second
+	answerTime = time.Minute
+	firstPause = time.Minute // after a question that did not end in a yes; it doubles each time
+	longPause  = time.Hour   // up to this, and after as long without a question it starts from the first again
+	greetTime  = 10 * time.Second
+	sendTime   = time.Minute
+	pingEvery  = 15 * time.Second
+	silence    = 45 * time.Second
 )
 
 // What the page is told, as the reason of the closing frame. The page has the words for each.
 const (
 	refusedBusy     = "busy"
-	refusedWait     = "wait"
+	refusedWait     = "wait" // followed by the minutes
 	refusedNo       = "no"
 	refusedNobody   = "not-allowed"
 	refusedNoScreen = "no-screen"
 	endedHere       = "ended-here"
 	endedAccess     = "access-ended"
+	endedUnsure     = "unconfirmed"
 	endedScreen     = "screen-ended"
 	endedViewer     = "left"
 	endedStop       = "stopped"
@@ -73,10 +78,15 @@ type server struct {
 	whois whois
 
 	mu     sync.Mutex
-	taken  bool                 // one person at a time, the question included
-	denied map[string]time.Time // when a person was last told no
+	taken  bool             // one person at a time, the question included
+	pauses map[string]pause // by person: when they may raise the question again
 
 	visits sync.WaitGroup
+}
+
+type pause struct {
+	until  time.Time
+	length time.Duration
 }
 
 func (c *Config) check() error {
@@ -100,7 +110,7 @@ func Run(ctx context.Context, c Config) error {
 	if err := c.check(); err != nil {
 		return err
 	}
-	s := &server{Config: c, denied: make(map[string]time.Time)}
+	s := &server{Config: c, pauses: make(map[string]pause)}
 	go s.whois.watch(ctx, c.Whois, c.Logf)
 	said := ""
 	for ctx.Err() == nil {
@@ -136,6 +146,8 @@ func (s *server) serve(ctx context.Context, ln net.Listener, valid func() bool) 
 	srv := &http.Server{
 		Handler:           s.handler(ln.Addr().String()),
 		ReadHeaderTimeout: greetTime,
+		ReadTimeout:       greetTime, // these two end where a visit begins, which has limits of its own
+		WriteTimeout:      sendTime,
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    16 << 10,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
@@ -152,7 +164,10 @@ func (s *server) serve(ctx context.Context, ln net.Listener, valid func() bool) 
 		cancel()
 		_ = srv.Close()
 	}()
-	err := srv.Serve(ln)
+	err := srv.Serve(&door{Listener: ln, open: make(map[netip.Addr]int), knows: func(from netip.Addr) bool {
+		_, known := s.whois.lookup(from)
+		return known
+	}})
 	cancel()
 	s.visits.Wait() // so that whoever is connected is told, and lets go of the keys
 	return err
@@ -207,14 +222,28 @@ func (s *server) enter(person string) string {
 	if _, ok := s.People[person]; !ok {
 		return refusedNobody
 	}
-	if time.Since(s.denied[person]) < pauseAfterNo {
-		return refusedWait // a window that comes back at once wears people down until they say yes
+	if left := time.Until(s.pauses[person].until); left > 0 {
+		return fmt.Sprintf("%s %d", refusedWait, int(math.Ceil(left.Minutes())))
 	}
 	if s.taken {
 		return refusedBusy
 	}
 	s.taken = true
 	return ""
+}
+
+// pause keeps a person from raising the question again for a while, longer each time. A window that comes back at once
+// takes the keyboard away from whoever works there, and wears people down until they say yes.
+func (s *server) pause(person string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.pauses[person]
+	if time.Since(p.until) > longPause {
+		p.length = 0
+	}
+	p.length = min(max(2*p.length, firstPause), longPause)
+	p.until = time.Now().Add(p.length)
+	s.pauses[person] = p
 }
 
 func (s *server) leave() {
@@ -245,7 +274,10 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
 	viewer := newViewer(ws, cancel)
-	go s.guard(ctx, cancel, ws, from, caller)
+	// Whatever the visit is waiting for, nothing of the viewer's is read once it is over.
+	context.AfterFunc(ctx, viewer.close)
+	go s.guard(ctx, cancel, from, caller)
+	go ping(ctx, ws)
 
 	control := true
 	if !person.Free {
@@ -259,31 +291,39 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		if err != nil && ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
 			s.Logf("%v", err)
 		}
+		// Hanging up counts too: otherwise the question could be raised without end.
 		if ctx.Err() != nil {
+			s.pause(caller.Person)
 			s.end(ws, "refused", why(ctx), event)
 			return
 		}
 		if err != nil || answer == No {
-			s.mu.Lock()
-			s.denied[caller.Person] = time.Now()
-			s.mu.Unlock()
+			s.pause(caller.Person)
 			s.end(ws, "refused", refusedNo, event)
 			return
 		}
+		s.mu.Lock()
+		delete(s.pauses, caller.Person)
+		s.mu.Unlock()
 		control = answer == Control
 	}
 	control = control && !s.WatchOnly
 
 	screen, err := s.dial(ctx)
-	if err != nil {
+	if ctx.Err() == nil && err != nil {
 		s.Logf("%v", err)
 		s.end(ws, "refused", refusedNoScreen, event)
 		return
 	}
-	defer screen.Close()
-	event.Control, event.Free = control, person.Free
-	if viewer.tell("open", control) != nil || openViewer(viewer) != nil {
-		s.end(ws, "refused", endedViewer, event)
+	if err == nil {
+		defer screen.Close()
+		event.Control, event.Free = control, person.Free
+		err = viewer.greet(control, cancel)
+	}
+	// The access may have ended, or the viewer may have kept silent, since the yes. A yes is for now, not for later.
+	if err != nil || ctx.Err() != nil {
+		cancel(errors.New(endedViewer)) // unless there is a reason already
+		s.end(ws, "refused", why(ctx), event)
 		return
 	}
 	s.record("opened", "", event)
@@ -324,23 +364,33 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	in.release(screen)
 }
 
-// guard ends the session when the viewer is silent for too long and when the node takes the caller back.
-func (s *server) guard(ctx context.Context, cancel context.CancelCauseFunc, ws *websocket.Conn, from netip.Addr, c Caller) {
+// guard ends the session when the node takes the caller back, or no longer vouches for anybody.
+func (s *server) guard(ctx context.Context, cancel context.CancelCauseFunc, from netip.Addr, c Caller) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	pinged := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		}
-		if !s.whois.still(from, c) {
-			cancel(errors.New(endedAccess))
+		if why := s.whois.still(from, c); why != "" {
+			cancel(errors.New(why))
 			return
 		}
-		if time.Since(pinged) >= pingEvery {
-			pinged = time.Now()
+	}
+}
+
+// ping makes a viewer who is there answer, so that silence means that they are gone. It is apart from guard because it
+// waits for a viewer who does not read.
+func ping(ctx context.Context, ws *websocket.Conn) {
+	tick := time.NewTicker(pingEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
 			_ = ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(greetTime))
 		}
 	}
@@ -355,6 +405,7 @@ func (s *server) dial(ctx context.Context) (net.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the screen server does not answer: %w", err)
 	}
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	_ = conn.SetDeadline(time.Now().Add(greetTime))
 	if err := openScreen(conn, s.Password); err != nil {
 		conn.Close()
@@ -366,7 +417,7 @@ func (s *server) dial(ctx context.Context) (net.Conn, error) {
 
 func why(ctx context.Context) string {
 	switch cause := context.Cause(ctx).Error(); cause {
-	case endedHere, endedAccess, endedScreen, endedViewer:
+	case endedHere, endedAccess, endedUnsure, endedScreen, endedViewer:
 		return cause
 	}
 	return endedStop
@@ -401,12 +452,14 @@ func (s *server) end(ws *websocket.Conn, what, why string, e event) {
 // viewer is the browser's end as a stream of bytes. One goroutine reads from the start, so that a viewer who gives up
 // is noticed while the question is still on the screen.
 type viewer struct {
-	ws *websocket.Conn
-	in *io.PipeReader
+	ws     *websocket.Conn
+	in     *io.PipeReader
+	opened atomic.Bool // from here on binary messages are expected
 }
 
 func newViewer(ws *websocket.Conn, cancel context.CancelCauseFunc) *viewer {
 	out, in := io.Pipe()
+	v := &viewer{ws: ws, in: out}
 	ws.SetReadLimit(maxText + 1<<10)
 	alive := func(string) error { return ws.SetReadDeadline(time.Now().Add(silence)) }
 	_ = alive("")
@@ -415,7 +468,12 @@ func newViewer(ws *websocket.Conn, cancel context.CancelCauseFunc) *viewer {
 		for {
 			kind, r, err := ws.NextReader()
 			if err == nil && kind == websocket.BinaryMessage {
-				_, err = io.Copy(in, r)
+				if !v.opened.Load() {
+					// Nobody would read it, and this loop would stand still and not notice that the viewer left.
+					err = errors.New("the viewer sent something before the screen was open")
+				} else {
+					_, err = io.Copy(in, r)
+				}
 			}
 			if err != nil {
 				cancel(errors.New(endedViewer))
@@ -424,7 +482,18 @@ func newViewer(ws *websocket.Conn, cancel context.CancelCauseFunc) *viewer {
 			}
 		}
 	}()
-	return &viewer{ws: ws, in: out}
+	return v
+}
+
+// greet opens the screen to the viewer, who has a moment to answer.
+func (v *viewer) greet(control bool, cancel context.CancelCauseFunc) error {
+	late := time.AfterFunc(greetTime, func() { cancel(errors.New(endedViewer)) })
+	defer late.Stop()
+	v.opened.Store(true)
+	if err := v.tell("open", control); err != nil {
+		return err
+	}
+	return openViewer(v)
 }
 
 func (v *viewer) close() { _ = v.in.Close() }

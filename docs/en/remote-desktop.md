@@ -33,15 +33,20 @@ for the devices that should reach it.
 ## What to know
 
 - The device has to belong to a person: signed in with NeroNet's app, or assigned in the console. Others get nothing.
-- One visitor at a time. Without an answer within a minute, and with Enter or Escape, the answer is no.
+- One visitor at a time. Without an answer within a minute, and with Enter or Escape, the answer is no. After a question
+  without a yes, that person waits a minute before the next one, then two, four, up to an hour. To stop the questions
+  altogether, stop `neronet-desk` or start it without that person.
+- The visit is closed when the node cannot tell for sure that the visitor still has access, for example when the console
+  has been away for about 45 seconds.
 - "Watch only" is enforced on the shared computer, and `-watch-only` makes it so for everybody.
 - The clipboard is not shared, in either direction, and neither are files and sound.
-- `-owner` gives up the question. Whoever holds that person's unlocked phone holds the computer. Name owners sparingly.
+- `-owner` gives up the question, and the window that ends a visit: an owner's visit is only announced in passing. Whoever holds that person's unlocked phone holds the computer. Name owners sparingly.
 - The browser says "not secure" because the page is http. The traffic is encrypted by NeroNet. A phone that joined with a
   WireGuard app goes through your gateway, which could see the picture; one with NeroNet's app does not.
 - Each visit leaves a line on standard output: who, which device, when, how it ended.
-- Another screen server works too: `-screen 127.0.0.1:5900` with `-password-file` if it has a password. It has to be on the
-  same computer; anything else is refused.
+- Another screen server works too: `-screen 127.0.0.1:5900` with `-password-file`. It has to be on the same computer;
+  anything else is refused. Prefer the socket: a port can be reached by every account of the computer. With a password
+  file, a server that does not ask for the password is refused.
 
 ## Test it
 

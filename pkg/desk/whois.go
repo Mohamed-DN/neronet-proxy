@@ -21,6 +21,7 @@ type Caller struct {
 
 const (
 	whoisSilence = 6 * time.Second // three missed "alive" lines: nothing is known any more
+	visitSilence = 4 * time.Second // less for an open visit, so that it is over within 5 s
 	whoisLimit   = 16 << 20
 )
 
@@ -60,12 +61,18 @@ func (w *whois) lookup(addr netip.Addr) (Caller, bool) {
 	return c, ok
 }
 
-// still says whether an open session may go on. A stale table does not end it (the control plane may be restarting),
-// but a node that no longer answers does: nobody would hear that the access was taken back.
-func (w *whois) still(addr netip.Addr, c Caller) bool {
+// still says why an open visit may not go on, or nothing. A stale table and a node that does not answer end it: nobody
+// would hear that the access was taken back.
+func (w *whois) still(addr netip.Addr, c Caller) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return time.Since(w.heard) <= whoisSilence && w.callers[addr.Unmap()] == c
+	switch {
+	case w.stale || time.Since(w.heard) > visitSilence:
+		return endedUnsure
+	case w.callers[addr.Unmap()] != c:
+		return endedAccess
+	}
+	return ""
 }
 
 func (w *whois) forget() {

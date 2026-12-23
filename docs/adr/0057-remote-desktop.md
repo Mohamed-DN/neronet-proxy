@@ -30,14 +30,21 @@ computer only. The viewer needs a browser and a device on the network.
 2. **Four locks.** The access rules decide which devices reach the port. The node says whose device it is; a device
    without a person is refused. The person must be named on this computer. Then somebody at the screen says yes, to use
    the computer or only to watch it. Owners who are named as such come in without the question. Enter, Escape and a
-   minute without an answer all mean no, and after a no the same person waits a minute.
+   minute without an answer all mean no, and so does hanging up. After a question without a yes the same person waits a
+   minute, and twice as long each time, up to an hour. A yes in the first second and a half does not count: it was typed
+   for another window. A yes is for now: a visitor who does not go on within ten seconds has lost it.
 3. **What passes is checked here, not in the page.** Every message of the screen protocol is read in both directions, and
    only the known ones go on. So "watch only" holds for a viewer who changes the page, and the clipboard, which screen
    servers send without being asked, stays on the computer.
 4. **It ends when the access ends.** The program follows the node's table, and closes the visit within about a second of
-   the person or the device losing their place in it. A window on the shared screen shows the visit and can end it.
-5. **A record without content.** Who, which device, when, how it ended. No picture, no keys.
-6. **Its own process and account.** The node runs with the rights to change the network; the parser of a screen protocol
+   the person or the device losing their place in it. It also closes it, within five seconds, when the node says that its
+   table is stale or says nothing: nobody would hear then that the access was taken back. A window on the shared screen
+   shows the visit of somebody who asked, and can end it. An owner's visit is only announced in passing: the computer is
+   theirs, and may have nobody at it.
+5. **Everybody else is turned away early.** Connections from devices without a person, and from the shared computer
+   itself, are closed before anything is read. One device holds sixteen connections at most, and none that does nothing.
+6. **A record without content.** Who, which device, when, how it ended. No picture, no keys.
+7. **Its own process and account.** The node runs with the rights to change the network; the parser of a screen protocol
    does not belong in it.
 
 The viewer is [noVNC](https://github.com/novnc/noVNC) 1.7.0, unchanged, inside the program: nothing is loaded from

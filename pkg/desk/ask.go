@@ -39,7 +39,22 @@ func (d Dialogs) say(en, it string) string {
 	return en
 }
 
+// tooSoon is how long after the start of the question a yes does not count: it takes a moment to come up, and then has
+// the keyboard's focus. Whoever was typing at that moment has not read it.
+const tooSoon = 1500 * time.Millisecond
+
+// Ask puts the question again after a yes that came too soon.
 func (d Dialogs) Ask(ctx context.Context, name, device string) (Answer, error) {
+	for {
+		shown := time.Now()
+		answer, err := d.ask(ctx, name, device)
+		if err != nil || answer == No || time.Since(shown) >= tooSoon {
+			return answer, err
+		}
+	}
+}
+
+func (d Dialogs) ask(ctx context.Context, name, device string) (Answer, error) {
 	watch := d.say("Watch only", "Solo guardare")
 	text := d.say("%s wants to see and use this computer.\nDevice: %s\n\nWithout an answer, nobody comes in.",
 		"%s vuole vedere e usare questo computer.\nDispositivo: %s\n\nSenza risposta non entra nessuno.")

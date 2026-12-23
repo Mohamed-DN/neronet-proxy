@@ -88,6 +88,9 @@ func openScreen(rw io.ReadWriter, password string) error {
 		if _, err := rw.Write(answer(password, challenge)); err != nil {
 			return err
 		}
+	case password != "":
+		// Whoever answers on this address is not the screen server that was set up.
+		return fmt.Errorf("the screen server does not ask for the password it was given (types %v)", kinds)
 	case slices.Contains(kinds, none):
 		if _, err := rw.Write([]byte{none}); err != nil {
 			return err
