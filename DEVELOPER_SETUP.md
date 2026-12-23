@@ -314,11 +314,9 @@ which makes every node enrol again as a new device.
 
 ## 6. Cloud provisioning
 
-`terraform/` holds modules for six cloud providers, and `scripts/tools/export_tfvars.go`
-generates variable files from `configs/mesh-cluster.yaml`. They have never been applied
-to a real account and are not supported. The decision is to deploy on virtual machines
-first ([ADR 0012](docs/adr/0012-deployment-target-vm-first.md)), and the modules are to be
-removed until a customer asks for them.
+NeroNet is deployed on virtual machines first
+([ADR 0012](docs/adr/0012-deployment-target-vm-first.md)). Nothing here creates machines at a cloud provider: make one,
+then install the server on it.
 
 ---
 

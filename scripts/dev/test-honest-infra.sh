@@ -36,7 +36,7 @@ done
 if grep -nE '^SOVEREIGN_DECOY_(DOMAIN|TITLE)=' .env.example; then
   echo "FAIL  .env.example sets a relay decoy key that nothing reads"; fail=1
 fi
-if grep -nE 'active probing decoy' BUSINESS_AND_ROADMAP.md; then
+if grep -nE 'active probing decoy' docs/archive/BUSINESS_AND_ROADMAP.md; then
   echo "FAIL  BUSINESS_AND_ROADMAP.md claims a relay probing decoy that is not built"; fail=1
 fi
 

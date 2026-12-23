@@ -23,7 +23,7 @@ address pool protect the infrastructure and do not gate features commercially.
   `app_bundles.tier` are dropped by migration `011_remove_tiering`. The quota checks
   and the console components that displayed tiers are removed.
 - The business-model chapter and the licensing section of
-  [BUSINESS_AND_ROADMAP.md](../../BUSINESS_AND_ROADMAP.md) are removed.
+  [BUSINESS_AND_ROADMAP.md](../archive/BUSINESS_AND_ROADMAP.md) are removed.
 - `GET /api/users/:id/quota` remains and reports the number of nodes an account has. It
   reports usage, not an entitlement.
 - No billing, payment or licence-verification code is to be added.
