@@ -273,7 +273,7 @@ async function ensureBootstrapKey(bootstrapSecret, adminUserId) {
 /** The setting is gone from the configuration, so the key it named stops working. */
 async function retireBootstrapKey() {
   const ended = await getPgPool().query(
-    "UPDATE preauth_keys SET expires_at = NOW() WHERE id = 'pak_bootstrap_admin' AND expires_at IS NULL"
+    "UPDATE preauth_keys SET expires_at = NOW() - INTERVAL '1 second' WHERE id = 'pak_bootstrap_admin' AND expires_at IS NULL"
   );
   if (ended.rowCount > 0) logger.info('Bootstrap pre-auth key ended: it is no longer in the configuration');
 }
