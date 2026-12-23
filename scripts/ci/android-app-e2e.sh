@@ -259,6 +259,13 @@ no_vpn() {
   return 1
 }
 overlay_up() { adb shell ip -o -4 addr 2>/dev/null | tr -d '\r' | grep -c 'inet 100\.'; }
+# How long after a start the app's sockets went beside the VPN: none may still do after 3 s, and -1 is never.
+routed_soon() {
+  local ms
+  ms=$(echo "$1" | jget routed_ms)
+  [ "${ms:--1}" -ge 0 ] && [ "$ms" -le 3000 ]
+}
+
 peer_probe() { # target text -> 0 when the peer echoed the text back
   local out
   out=$(e2e probe target "$1" port $ECHO_PORT text "$2") || return 1
@@ -437,7 +444,7 @@ if peer_probe "$PEER_ADDR" after-disconnect; then fail "the peer is still reacha
 
 step "connect again (the same installation, no new sign-in)"
 o=$(e2e connect) || o=
-if [ "$(echo "$o" | jget phase)" = CONNECTED ]; then pass "connected again (method $(echo "$o" | jget method))"; else fail "second connect: $o"; fi
+if [ "$(echo "$o" | jget phase)" = CONNECTED ] && routed_soon "$o"; then pass "connected again (method $(echo "$o" | jget method))"; else fail "second connect: $o"; fi
 ok=0
 for ((i = 0; i < 60; i += 3)); do
   peer_probe "$PEER_ADDR" second-time && ok=1 && break
@@ -450,7 +457,7 @@ o=$(e2e disconnect) || o=
 step "an imported WireGuard profile, in the process that ran the node"
 adb shell "run-as $PKG sh -c 'cat > files/e2e/profile.conf'" <"$WORK/profile.conf" || die "could not give the profile to the app"
 o=$(e2e profile_up) || o=
-if [ "$(echo "$o" | jget ok)" = true ]; then pass "the profile is up: $o"; else fail "the profile did not come up: $o"; fi
+if [ "$(echo "$o" | jget ok)" = true ] && routed_soon "$o"; then pass "the profile is up: $o"; else fail "the profile did not come up: $o"; fi
 if peer_probe "$WG_ADDR" hello-profile; then pass "real TCP to $WG_ADDR:$ECHO_PORT through the profile, echoed back"; else fail "nothing answers through the profile"; fi
 o=$(e2e profile_status) || o=
 if [ "$(echo "$o" | jget rx)" -gt 0 ] && [ "$(echo "$o" | jget tx)" -gt 0 ] && [ "$(echo "$o" | jget handshake)" -gt 0 ]; then
@@ -459,12 +466,12 @@ else
   fail "the profile's counters: $o"
 fi
 o=$(e2e connect) || o=
-[ "$(echo "$o" | jget phase)" = CONNECTED ] || fail "the node did not connect while a profile was up: $o"
+[ "$(echo "$o" | jget phase)" = CONNECTED ] && routed_soon "$o" || fail "the node did not connect while a profile was up: $o"
 o=$(e2e profile_status) || o=
 if [ "$(echo "$o" | jget connected)" = false ] && [ "$(vpn_count)" = 1 ]; then pass "the node took over: the profile is down and there is one VPN"; else fail "the profile when the node took over: $o"; fi
 if peer_probe "$PEER_ADDR" hello-node; then pass "and the node's peer answers"; else fail "the node's peer does not answer after the profile"; fi
 o=$(e2e profile_up) || o=
-[ "$(echo "$o" | jget ok)" = true ] || fail "the profile did not come up while the node was: $o"
+[ "$(echo "$o" | jget ok)" = true ] && routed_soon "$o" || fail "the profile did not come up while the node was: $o"
 o=$(e2e status) || o=
 if [ "$(echo "$o" | jget phase)" = DISCONNECTED ] && peer_probe "$WG_ADDR" hello-again; then pass "the profile took over: the node is down and the gateway answers"; else fail "the node when the profile took over: $o"; fi
 o=$(e2e profile_down) || o=
@@ -476,17 +483,17 @@ o=$(e2e profile_up) || o=
 # What Android does to its interfaces, routes and rules meanwhile, for a run that fails.
 adb shell "ip -ts monitor address link route rule" >"$WORK/ip-monitor.txt" 2>&1 &
 MONITOR=$!
-rounds=${PROFILE_RESTARTS:-1}
+rounds=${PROFILE_RESTARTS:-10}
 for ((n = 1; n <= rounds; n++)); do
   o=$(e2e profile_restart) || o=
-  [ "$(echo "$o" | jget ok)" = true ] && peer_probe "$WG_ADDR" "after-restart-$n" && continue
+  [ "$(echo "$o" | jget ok)" = true ] && routed_soon "$o" && peer_probe "$WG_ADDR" "after-restart-$n" && continue
   { adb shell date "+%F-%T"; adb shell dumpsys netd; } >"$WORK/dumpsys-netd.txt" 2>&1 || true
   break
 done
 kill "$MONITOR" 2>/dev/null || true
 if [ "$n" -gt "$rounds" ]; then pass "$rounds times five times off and on with nothing in between, and the gateway answers"; else fail "off and on at once, round $n of $rounds: $o"; fi
 o=$(e2e profile_unknown_name) || o=
-if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget without_vpn)" = 0 ] && peer_probe "$WG_ADDR" after-unknown; then
+if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget without_vpn)" = 0 ] && routed_soon "$o" && peer_probe "$WG_ADDR" after-unknown; then
   pass "the VPN that was up stayed while the name was looked up, and the retry works: $o"
 else
   fail "an unknown name while a profile is up: $o"
@@ -494,7 +501,7 @@ fi
 o=$(e2e profile_down) || o=
 no_vpn || fail "a VPN is left"
 o=$(e2e profile_unknown_name) || o=
-if [ "$(echo "$o" | jget ok)" = true ] && peer_probe "$WG_ADDR" after-retry; then pass "an unknown name with nothing up, then the retry: $o"; else fail "the retry after an unknown name: $o"; fi
+if [ "$(echo "$o" | jget ok)" = true ] && routed_soon "$o" && peer_probe "$WG_ADDR" after-retry; then pass "an unknown name with nothing up, then the retry: $o"; else fail "the retry after an unknown name: $o"; fi
 o=$(e2e profile_down) || o=
 no_vpn || fail "a VPN is left"
 o=$(e2e node_during_lookup) || o=
@@ -503,6 +510,23 @@ if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget node)" = true ] 
 else
   fail "a node started while a profile looks up its gateway: $o"
 fi
+o=$(e2e disconnect) || o=
+no_vpn || fail "a VPN is left"
+o=$(e2e node_during_failed_switch) || o=
+if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget node)" = true ] && [ "$(echo "$o" | jget profile)" = false ] && [ "$(vpn_count)" = 1 ] && peer_probe "$PEER_ADDR" failed-switch; then
+  pass "a node started during a switch that fails: no profile is shown as connected: $o"
+else
+  fail "a node started during a switch that fails: $o"
+fi
+o=$(e2e disconnect) || o=
+no_vpn || fail "a VPN is left"
+o=$(e2e profile_during_node_start) || o=
+if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget node)" = false ] && [ "$(echo "$o" | jget profile)" = true ] && [ "$(vpn_count)" = 1 ] && peer_probe "$WG_ADDR" during-node-start; then
+  pass "a profile that takes over while the node starts stays: $o"
+else
+  fail "a profile that takes over while the node starts: $o"
+fi
+o=$(e2e profile_down) || o=
 o=$(e2e disconnect) || o=
 no_vpn || fail "a VPN is left"
 for first in node profile node profile; do
@@ -521,12 +545,12 @@ PID0=$(adb shell pidof $PKG | tr -d '\r')
 cycles=0
 for ((n = 1; n <= 10; n++)); do
   o=$(e2e connect) || o=
-  [ "$(echo "$o" | jget phase)" = CONNECTED ] || break
+  [ "$(echo "$o" | jget phase)" = CONNECTED ] && routed_soon "$o" || break
   peer_probe "$PEER_ADDR" "cycle-$n" || break
   o=$(e2e disconnect) || o=
   [ "$(echo "$o" | jget phase)" = DISCONNECTED ] || break
   o=$(e2e profile_up) || o=
-  [ "$(echo "$o" | jget ok)" = true ] || break
+  [ "$(echo "$o" | jget ok)" = true ] && routed_soon "$o" || break
   echo "  cycle $n: $o"
   peer_probe "$WG_ADDR" "cycle-$n" || break
   o=$(e2e profile_down) || o=

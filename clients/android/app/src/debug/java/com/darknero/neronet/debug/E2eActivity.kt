@@ -12,6 +12,7 @@ import android.util.Log
 import com.darknero.neronet.NeroNetApplication
 import com.darknero.neronet.node.NodePhase
 import com.darknero.neronet.system.NeroNetVpnService
+import com.darknero.neronet.system.VpnTurn
 import com.darknero.neronet.system.lookUpInTest
 import com.darknero.neronet.tunnel.TunnelPhase
 import java.io.File
@@ -19,6 +20,9 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -160,7 +164,7 @@ class E2eActivity : Activity() {
             }
             // The node, while a profile still waits for its gateway's name: the node was asked for last and stays.
             "node_during_lookup" -> {
-                val lookedUp = java.util.concurrent.atomic.AtomicBoolean()
+                val lookedUp = AtomicBoolean()
                 val conf = File(filesDir, "e2e/profile.conf").readText()
                 val gateway = Regex("Endpoint = (.*):").find(conf)!!.groupValues[1]
                 val named = app.profiles.add(conf.replace("Endpoint = $gateway:", "Endpoint = slow-gateway.invalid:"))
@@ -185,6 +189,58 @@ class E2eActivity : Activity() {
                 } finally {
                     lookUpInTest = null
                     app.profiles.delete(named)
+                }
+            }
+            // A profile is up, a switch to one with an unknown name is on its way, and the node is started: the name fails
+            // when the node has the interface, and the first profile must not be shown as if it still had it.
+            "node_during_failed_switch" -> {
+                val good = app.profiles.profiles.value.first().id
+                val bad = app.profiles.add(File(filesDir, "e2e/profile.conf").readText().replace(Regex("Endpoint = .*"), "Endpoint = no-such-gateway.invalid:51877"))
+                lookUpInTest = {
+                    waitFor(60) { nodes.state.value.status.connected }
+                    throw UnknownHostException(it)
+                }
+                try {
+                    app.tunnels.connect(good)
+                    val up = profileSettled(good)
+                    app.tunnels.connect(bad)
+                    Thread.sleep(300)
+                    NeroNetVpnService.start(this)
+                    val connected = waitFor(60) { nodes.state.value.status.connected }
+                    // Longer than the ten tries for the name, and the phase that follows from them.
+                    Thread.sleep(14_000)
+                    val shown = app.tunnels.state.value.phase
+                    json(up && connected).put("node", nodes.state.value.status.connected)
+                        .put("profile", shown is TunnelPhase.Connected).put("phase", shown.toString())
+                } finally {
+                    lookUpInTest = null
+                    app.profiles.delete(bad)
+                }
+            }
+            // The node has made its interface and waits for Android to list it, and a profile takes over in that time.
+            "profile_during_node_start" -> {
+                val id = app.profiles.profiles.value.first().id
+                val listed = VpnTurn.ownVpns
+                val turns = VpnTurn.turns()
+                val nodeThread = AtomicReference<Thread>()
+                VpnTurn.ownVpns = { context ->
+                    nodeThread.compareAndSet(null, Thread.currentThread())
+                    val waits = Thread.currentThread() == nodeThread.get() && VpnTurn.turns() != turns
+                    if (waits && app.tunnels.state.value.phase !is TunnelPhase.Connected) emptySet() else listed(context)
+                }
+                try {
+                    NeroNetVpnService.start(this)
+                    val made = waitFor(60, 5) { VpnTurn.turns() != turns }
+                    app.tunnels.connect(id)
+                    val tookOver = profileSettled(id)
+                    Thread.sleep(5_000)
+                    nodes.refresh()
+                    Thread.sleep(500)
+                    json(made && tookOver).put("node", nodes.state.value.status.connected)
+                        .put("profile", app.tunnels.state.value.phase is TunnelPhase.Connected)
+                        .put("phase", app.tunnels.state.value.phase.toString())
+                } finally {
+                    VpnTurn.ownVpns = listed
                 }
             }
             // The node and the profile in the same moment: one of them must be left, and carry the traffic.
