@@ -15,7 +15,7 @@ services:
     command:
       - server
       - --restrict-to
-      - ${NERONET_WSS_UPSTREAM:-gateway:51820}
+      - ${NERONET_WSS_UPSTREAM:-gateway:${NERONET_GATEWAY_INNER_PORT:-51830}}
       - --websocket-ping-frequency
       - 20s
       - --log-lvl

@@ -60,7 +60,7 @@ const HOST_HEADER = /^[A-Za-z0-9.[\]:-]{1,255}$/;
 function strictNetworkOf(req) {
   const pathPrefix = process.env.NERONET_WSS_PATH_PREFIX || '';
   if (!WSS_PATH_PREFIX.test(pathPrefix)) return null;
-  const remote = process.env.NERONET_WSS_UPSTREAM || 'gateway:51820';
+  const remote = process.env.NERONET_WSS_UPSTREAM || 'gateway:51830';
   if (!validEndpoint(remote)) return null;
   let url = (process.env.NERONET_WSS_PUBLIC_URL || '').trim().replace(/\/+$/, '');
   if (!url) {

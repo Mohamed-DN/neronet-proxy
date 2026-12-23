@@ -240,7 +240,7 @@ describe('ADR 0029 A1: profile devices through a gateway', () => {
       assert.deepStrictEqual(on.body.strict_network, {
         url: 'wss://vpn.example.org',
         path_prefix: secret,
-        remote: 'gateway:51820',
+        remote: 'gateway:51830',
         local_endpoint: '127.0.0.1:51820',
         mtu: 1380,
         persistent_keepalive: 20
