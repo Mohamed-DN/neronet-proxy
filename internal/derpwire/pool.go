@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/url"
 	"sync"
@@ -191,8 +192,16 @@ func (p *Pool) write(ctx context.Context, s *session) {
 	}
 }
 
+// A relay that cannot be reached is tried again after retryFirst, then less and less often up to retryLast: each try costs
+// a phone its radio and a relay that comes back a handshake with everybody. A change of network starts afresh (Reconnect).
+const (
+	retryFirst = 500 * time.Millisecond
+	retryLast  = 10 * time.Second
+)
+
 func (p *Pool) read(ctx context.Context, s *session) {
 	defer p.wg.Done()
+	wait := retryFirst
 	for ctx.Err() == nil {
 		message, err := s.client.Recv()
 		if err != nil {
@@ -202,7 +211,9 @@ func (p *Pool) read(ctx context.Context, s *session) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(500 * time.Millisecond):
+			// Up to a quarter less, so that not every device comes back at once.
+			case <-time.After(wait - rand.N(wait/4)):
+				wait = min(2*wait, retryLast)
 				continue
 			}
 		}
@@ -210,6 +221,7 @@ func (p *Pool) read(ctx context.Context, s *session) {
 		case derp.ServerInfoMessage:
 			// Connect alone is insufficient: the server may reject admission after
 			// the client's encrypted identity proof. ServerInfo confirms acceptance.
+			wait = retryFirst
 			p.mu.Lock()
 			s.ready = true
 			p.mu.Unlock()

@@ -104,6 +104,20 @@ func (m *Manager) SetPeers(peerPubHexes []string) {
 	m.rotateLocked(time.Now())
 }
 
+// Key is the hex key the peer has now. A tunnel is given it together with the peer: the first handshake starts at once,
+// and one begun without the key fails and is repeated only after 5 seconds.
+func (m *Manager) Key(peerPubHex string) (string, error) {
+	raw, err := hex.DecodeString(strings.TrimSpace(peerPubHex))
+	if err != nil || len(raw) != crypto.KeySize {
+		return "", fmt.Errorf("pskepoch: %.8s is not a public key", peerPubHex)
+	}
+	psk, err := DeriveEpochPSK(m.localKP.PrivateKey, [32]byte(raw), m.CurrentEpoch(time.Now()))
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(psk[:]), nil
+}
+
 // CurrentEpoch returns the rotation epoch for a given timestamp.
 func (m *Manager) CurrentEpoch(t time.Time) uint64 {
 	interval := m.interval
