@@ -86,6 +86,9 @@ if [ -f /w/older.deb ]; then
 	run_of() { # the running program is the one the installed package brought
 		wait_until 20 "the node of $1" active neronet-gateway-node.service
 		wait_until 15 "the node process of $1" sh -c 'cmp -s /proc/$(systemctl show -p MainPID --value neronet-gateway-node.service)/exe /usr/lib/neronet-gateway/sovereign-node'
+		pid=$(pidof_unit neronet-gateway-node.service)
+		sleep 8 # RestartSec is 5: a node that keeps failing has another process by now
+		{ active neronet-gateway-node.service && [ "$(pidof_unit neronet-gateway-node.service)" = "$pid" ]; } || die "the node of $1 does not stay up"
 	}
 	kept() { sha256sum /etc/neronet-gateway/node.env /etc/neronet-gateway/relay.env /etc/neronet-gateway/relay/credential /var/lib/neronet-gateway/node_identity.key; }
 	apt-get update -qq >/dev/null
