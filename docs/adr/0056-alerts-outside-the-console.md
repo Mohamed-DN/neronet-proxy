@@ -47,6 +47,8 @@ the standard every current browser has, also with the console closed.
 
 - An iPhone or iPad allows alerts only to a page on the Home Screen. The page says so.
 - The console needs a certificate the browser trusts, and the server a way to the Internet.
+- An alert the server was stopped in the middle of, as at an update, is told once more after
+  its next start. Somebody may then hear it twice.
 - An alert whose delivery failed three times is lost; the page then says that the last one did
   not arrive. The console still shows its reason.
 - The server cannot tell of its own end. That takes something outside of it.
