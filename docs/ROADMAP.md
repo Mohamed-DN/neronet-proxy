@@ -18,7 +18,7 @@ weeks, L is more.
 
 | Feature | What a person gets | Effort | Risk | Needs |
 |---|---|---|---|---|
-| Services ([ADR 0050](adr/0050-services.md)) | Photos, files or a desktop by name, with who may use it and until when; whoever is left out asks with one button | M | Access rules | - |
+| Services ([ADR 0053](adr/0053-services.md)) | Photos, files or a desktop by name, with who may use it and until when; whoever is left out asks with one button | M | Access rules | - |
 | Reliable reconnection | Moving from Wi-Fi to mobile, the network comes back by itself | M | Data plane | - |
 | Privacy page and retention ([ADR 0052](adr/0052-the-history-has-an-end.md)) | What the server keeps about people and devices, for how long, and a choice of when the log ends | M | The chained trail has to stay verifiable | - |
 | Decoys inside the network ([ADR 0051](adr/0051-decoys.md)) | A door nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
@@ -400,7 +400,7 @@ this model, respect their licences.
 | Feature | Reference | Effort | Benefit | Decision |
 |---|---|---|---|---|
 | SSO / OIDC | NetBird, Headscale | medium | Unblocks organisational adoption | Take |
-| Hybrid handshake for the tunnel | Tailscale | medium | Post-quantum without writing crypto | Taken instead of Rosenpass ([ADR 0045](adr/0045-hybrid-post-quantum-handshake.md)) |
+| Hybrid handshake for the tunnel | Tailscale | medium | Post-quantum without writing crypto | Taken instead of Rosenpass ([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md)) |
 | DERP-style relay fallback | Tailscale | medium | Connectivity where P2P fails | Take — partial in `pkg/derp` |
 | Internal DNS | Tailscale | medium | Names over addresses | Take |
 | Declarative ACL language | Tailscale (HuJSON) | medium | Reviewable, version-controlled policy | Take, adapt |
@@ -416,7 +416,7 @@ confidentiality and integrity. The Noise implementation in `pkg/crypto` is corre
 Same codebase, same week, opposite outcomes.
 
 **Decision: WireGuard as transport**, with a hybrid post-quantum handshake between nodes
-([ADR 0045](adr/0045-hybrid-post-quantum-handshake.md)) in place of the Rosenpass first planned
+([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md)) in place of the Rosenpass first planned
 ([ADR 0008](adr/0008-wireguard-data-plane-transport.md); design and measurements in
 [ADR 0020](adr/0020-data-plane.md)). Gains:
 existing formal audits, kernel performance, and the ability to state that the
@@ -486,7 +486,7 @@ The migration was written after every code reference was removed, not before.
 | 0b | — | Peering signature verification, tenant isolation, unprivileged containers | done — `460eb6f`, `e71296b` |
 | 0c | — | The four missing control plane endpoints: discovery, ACL delivery, subnet routes, onion circuits | done — `9a13e20`, `9228211`, `8bc7870`, `0b9315c` |
 | 1 | 1–2 months | State out of process, HA with quorum and fencing, one database backend | in progress |
-| 2 | 2–3 months | Post-quantum handshake (built, ADR 0045), external audit, reproducible builds, threat model | open |
+| 2 | 2–3 months | Post-quantum handshake (built, ADR 0050), external audit, reproducible builds, threat model | open |
 | 3 | 3–4 months | OIDC, one-command install, one mobile client, internal DNS, federation revocation | open |
 | 4 | ongoing | Governance, release cadence, security policy | open |
 
@@ -571,7 +571,7 @@ is available today.
 | Onion routing, three-hop circuits | Node toggle "onion routing", circuit command | Cell sealing in `pkg/routing` and path selection in the control plane. No circuit is ever built; the toggle is a label | Circuits over the WireGuard overlay, after an external review of `pkg/routing` |
 | Tor as an exit | Discussed as an exit option | Nothing | Opt-in egress through Tor on exit bridges. Off in the strict profile |
 | 3proxy | Early plans | Not present. The node's own SOCKS5 and HTTP CONNECT proxies do this job | Only if a feature the built-in proxies lack is needed |
-| Post-quantum tunnel | Earlier README and marketing text | Hybrid X25519 + ML-KEM-768 handshake between nodes that both can ([ADR 0045](adr/0045-hybrid-post-quantum-handshake.md)). Identity and signatures are classical | Section 8 |
+| Post-quantum tunnel | Earlier README and marketing text | Hybrid X25519 + ML-KEM-768 handshake between nodes that both can ([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md)). Identity and most signatures are classical | Section 8 |
 | MTU and cipher suite settings | Settings page | The netmap carries an MTU of 1280 for every node | MTU per organisation. Cipher selection will not be offered: WireGuard has one fixed suite |
 | pgBackRest backups | Admin guides | A restore verification service and a manual script | Scheduled backups with a restore test in CI |
 | Patroni failover in three seconds | Admin guides | `docker/docker-compose.ha.yml`, never tested | Failover test in CI, then measured figures |

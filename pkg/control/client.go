@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,6 +49,10 @@ type Client struct {
 	serverURL  string
 	httpClient *http.Client
 	conns      openConns
+
+	// urlErr is why serverURL may not be used, nil when it may. Every request returns
+	// it before anything is sent (url.go).
+	urlErr error
 
 	// enrolToken is the fleet-wide enrolment token. It authorises enrolling a key
 	// and listing exit bridges; it does not identify a node, and the control plane
@@ -130,8 +135,15 @@ func (c *Client) lastRTTMillis() uint32 {
 func NewClient(serverURL string) *Client {
 	transport := markedTransport(http.DefaultTransport.(*http.Transport).Clone())
 	c := &Client{
-		serverURL:  serverURL,
-		httpClient: &http.Client{Timeout: 10 * time.Second, Transport: transport},
+		serverURL: serverURL,
+		urlErr:    CheckURL(serverURL),
+		httpClient: &http.Client{
+			Timeout:   10 * time.Second,
+			Transport: transport,
+			// No redirect is followed. net/http keeps the Authorization header for the
+			// same host name, so a redirect from https to http would send it in clear.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 	c.conns.track(transport)
 	return c
@@ -159,8 +171,8 @@ func (c *Client) TransportTLSConfig() *tls.Config {
 // its control plane's CA must not accept a certificate some other CA issued for the
 // same name, which is what adding to the system pool would allow.
 func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
-	if !strings.HasPrefix(serverURL, "https://") {
-		return nil, fmt.Errorf("a control plane CA was given, but %s is not an https URL", serverURL)
+	if u, err := url.Parse(serverURL); err != nil || !strings.EqualFold(u.Scheme, "https") {
+		return nil, errors.New("a control plane CA was given, but the address is not an https URL")
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
@@ -192,6 +204,9 @@ func (c *Client) newRequest(ctx context.Context, path string, body any) (*http.R
 }
 
 func (c *Client) newRequestWithToken(ctx context.Context, path string, body any, token string) (*http.Request, error) {
+	if c.urlErr != nil {
+		return nil, c.urlErr
+	}
 	data, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -226,12 +241,17 @@ func (c *Client) SetAuthToken(token string) {
 func errorFromResponse(what string, resp *http.Response) error {
 	var body struct {
 		Error string `json:"error"`
+		Code  string `json:"code"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body)
+	err := fmt.Errorf("%s: status %d", what, resp.StatusCode)
 	if body.Error != "" {
-		return fmt.Errorf("%s: status %d: %s", what, resp.StatusCode, body.Error)
+		err = fmt.Errorf("%s: status %d: %s", what, resp.StatusCode, body.Error)
 	}
-	return fmt.Errorf("%s: status %d", what, resp.StatusCode)
+	if body.Code == "key_rotated" {
+		return &keyRotatedError{err}
+	}
+	return err
 }
 
 // SendHeartbeat sends periodic telemetry and liveness heartbeats

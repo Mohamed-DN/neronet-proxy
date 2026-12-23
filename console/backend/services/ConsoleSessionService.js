@@ -236,37 +236,43 @@ async function changeRootGrantWithClient(
 
 async function revokeUserSessions(userId, { returnAuditContext = false } = {}) {
   // Cutting a person off must not fail because somebody was editing one of their devices.
-  return retryDeadlock(() =>
+  const { revokedCount, organizationId } = await retryDeadlock(() =>
     transaction(async (client) => {
       // The lifecycle lock first, as every writer that touches nodes and app sessions takes it.
       await client.query('SELECT pg_advisory_xact_lock($1)', [require('./EnrollmentService').LIFECYCLE_LOCK_ID]);
-      // Exclusive account admission serializes the cut with creation of new families.
-      const user = await client.query('SELECT id, organization_id FROM users WHERE id=$1 FOR UPDATE', [userId]);
-      if (!user.rowCount) throw new SessionAuthorityError(404, 'User not found');
-      await client.query(
-        `UPDATE users SET console_auth_epoch=console_auth_epoch+1,
+      return revokeUserSessionsWithClient(client, userId);
+    })
+  );
+  return returnAuditContext ? { revokedCount, organizationId } : revokedCount;
+}
+
+/** The same inside the caller's transaction, which holds the lifecycle lock. */
+async function revokeUserSessionsWithClient(client, userId) {
+  // Exclusive account admission serializes the cut with creation of new families.
+  const user = await client.query('SELECT id, organization_id FROM users WHERE id=$1 FOR UPDATE', [userId]);
+  if (!user.rowCount) throw new SessionAuthorityError(404, 'User not found');
+  await client.query(
+    `UPDATE users SET console_auth_epoch=console_auth_epoch+1,
       totp_pending_secret=NULL,totp_pending_recovery_codes=NULL,
       totp_pending_proof_id=NULL,totp_pending_proof_type=NULL,
       totp_pending_expires_at=NULL,totp_pending_auth_epoch=NULL WHERE id=$1`,
-        [userId]
-      );
-      await client.query('SELECT id FROM console_sessions WHERE user_id=$1 ORDER BY id FOR UPDATE', [userId]);
-      await client.query(
-        `UPDATE console_sessions SET revoked_at=COALESCE(revoked_at,NOW()),
-       revocation_reason=COALESCE(revocation_reason,'account_revocation') WHERE user_id=$1`,
-        [userId]
-      );
-      const result = await client.query(
-        'UPDATE refresh_tokens SET revoked=TRUE,revoked_at=NOW() WHERE user_id=$1 AND (revoked=FALSE OR revoked IS NULL)',
-        [userId]
-      );
-      const revokedCount = result.rowCount || 0;
-      // The apps this person approved lose their nodes with their sessions: an app that never asks for
-      // anything must not keep its place in the network.
-      await require('./AppAuthService').suspendUserApps(client, userId, 'sessions_revoked');
-      return returnAuditContext ? { revokedCount, organizationId: user.rows[0].organization_id } : revokedCount;
-    })
+    [userId]
   );
+  await client.query('SELECT id FROM console_sessions WHERE user_id=$1 ORDER BY id FOR UPDATE', [userId]);
+  await client.query(
+    `UPDATE console_sessions SET revoked_at=COALESCE(revoked_at,NOW()),
+       revocation_reason=COALESCE(revocation_reason,'account_revocation') WHERE user_id=$1`,
+    [userId]
+  );
+  const result = await client.query(
+    'UPDATE refresh_tokens SET revoked=TRUE,revoked_at=NOW() WHERE user_id=$1 AND (revoked=FALSE OR revoked IS NULL)',
+    [userId]
+  );
+  const revokedCount = result.rowCount || 0;
+  // The apps this person approved lose their nodes with their sessions: an app that never asks for
+  // anything must not keep its place in the network.
+  await require('./AppAuthService').suspendUserApps(client, userId, 'sessions_revoked');
+  return { revokedCount, organizationId: user.rows[0].organization_id };
 }
 
 module.exports = {
@@ -276,6 +282,7 @@ module.exports = {
   changeRootGrant,
   changeRootGrantWithClient,
   revokeUserSessions,
+  revokeUserSessionsWithClient,
   transaction,
   currentUser,
   lockFamily,

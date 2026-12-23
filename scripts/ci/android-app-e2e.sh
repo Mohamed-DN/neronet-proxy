@@ -207,9 +207,12 @@ cleanup() {
   local rc=$?
   step "logs"
   adb logcat -d -v time 2>/dev/null | grep -E 'GoLog|SOVEREIGN-NODE|NeroNet|neronet|VpnService|Vpn' >"$WORK/logcat.txt" || true
+  adb logcat -d -v time 2>/dev/null | grep -E ' [A-Z]/(Go|DEBUG|libc|Zygote|AndroidRuntime|crash_dump64) *\(' >"$WORK/crash.txt" || true
   adb shell dumpsys connectivity 2>/dev/null | grep -iE 'vpn|tun' | head -40 >"$WORK/dumpsys-vpn.txt" || true
   if [ "$rc" -ne 0 ] || [ "$FAILED" -ne 0 ]; then
     echo "---- logcat (Go node and VPN)"; tail -80 "$WORK/logcat.txt"
+    # A Go runtime that stops the process writes why under the tag Go, and Android under these others.
+    echo "---- logcat (why a process ended)"; tail -150 "$WORK/crash.txt"
     for f in backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
   fi
 }

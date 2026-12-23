@@ -1,5 +1,5 @@
 /**
- * Services (ADR 0050): something that runs on a device, with a name and the people who may use it.
+ * Services (ADR 0053): something that runs on a device, with a name and the people who may use it.
  *
  * blocksOf and admit turn the lists into access rules; AclEngine.listRules adds them to the stored ones, so the nodes,
  * the simulator, the effect preview and the policy tests all judge the same set.

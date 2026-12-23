@@ -10,6 +10,7 @@ import (
 )
 
 func main() {
+	log.SetOutput(meshnode.OneLineEach(os.Stderr))
 	_ = config.LoadDotEnv()
 
 	socksAddr := config.BindStringFlag(flag.CommandLine, "socks-addr", "SOVEREIGN_SOCKS5_LISTEN_ADDR", "127.0.0.1:1080", "Local SOCKS5 proxy inbound listen address")
@@ -60,12 +61,22 @@ func main() {
 		log.Fatalf("Cannot use the enrolment key: %v", err)
 	}
 
+	membership, err := meshnode.MembershipFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	meshnode.Run(meshnode.Params{
-		SocksAddr:        *socksAddr,
-		HTTPAddr:         *httpAddr,
-		ControlURL:       *controlURL,
-		ControlCA:        *controlCA,
-		EnableExit:       *enableExit,
+		Membership: membership,
+
+		SocksAddr:  *socksAddr,
+		HTTPAddr:   *httpAddr,
+		ControlURL: *controlURL,
+		ControlCA:  *controlCA,
+		EnableExit: *enableExit,
+
+		AllowInsecureControl: os.Getenv("SOVEREIGN_ALLOW_INSECURE_CONTROL") == "true",
+
 		CountryCode:      *countryCode,
 		IdentityPath:     *identityPath,
 		MaxBandwidthKbps: *maxBandwidthKbps,

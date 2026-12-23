@@ -55,6 +55,65 @@ organisation never share a name: a second `Office NAS` becomes `Office NAS 2`. A
 that joined with a key without a name, or with the fleet token, is `Go-Node-` and eight
 characters of its key until it is renamed.
 
+### Approving devices, and keys that expire
+
+A device that joins with a pre-auth key waits until an administrator approves it
+([ADR 0045](../adr/0045-device-admission.md)). Until then it reaches nobody and nobody reaches
+it. Compare the fingerprint the device prints at start with the one the console returns
+(`key_fingerprint`) before approving.
+
+| Action | Request |
+|---|---|
+| Approve, also one that expired or was refused | `POST /api/nodes/{id}/approve` |
+| Refuse | `POST /api/nodes/{id}/reject` |
+| Key valid while the device is used, and `n` days after | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
+| Key valid until a fixed date | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
+| Key never expires | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| A pre-auth key whose devices need no approval | `POST /api/preauth-keys` `{"pre_approved":true}` |
+| Replace a device's key; id and address stay ([ADR 0046](../adr/0046-node-key-rotation.md)) | `POST /api/nodes/{id}/rotate-key` |
+| Replace keys older than `n` days (off by default) | `PUT /api/organizations/{id}` `{"device_key_rotation_days":n}` |
+| The organisation's choice | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
+
+Not held: devices enrolled before this existed, an app whose owner signed in and approved it, the
+fleet token and `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Pre-auth keys issued before the update and not used yet
+do need approval.
+
+A phone with the WireGuard app counts as used when its gateway sees it connect. When it expires, the gateway drops it.
+
+An expired device keeps its row and address; approving it brings it back. If the console is out of
+reach, approve from the server:
+
+```
+docker compose exec backend node scripts/device-admission.js list
+docker compose exec backend node scripts/device-admission.js approve <node id>
+```
+
+`SOVEREIGN_DEVICE_KEY_EXPIRY=off` on the backend stops expiry for the whole server.
+
+### A device list the server cannot change
+
+A node can check its peers against a list you sign yourself, so that not even someone who took over the server can add
+a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per node, and only for `sovereign-node`.
+
+1. On your own computer open `neronet-sign` and choose 1 to make your key, unless you have one
+   ([steps for Windows, macOS and Linux](releasing.md)). The key and its passphrase never go to the server.
+2. Save the console's answer to `GET /api/organizations/{id}/device-list` as `devices.json` and drop that file on
+   `neronet-sign`, or run `neronet-sign devices.json`. It shows every change since the last list you signed, asks, and
+   writes `devices-signed.json` beside it. It keeps a copy of each list next to the key; on another computer, name the last
+   one with `neronet-sign members -devices devices.json -previous FILE`.
+3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of devices-signed.json>"}`. If it answers `older_list` and the list
+   there is not yours, delete it first with `DELETE` on the same address.
+4. Copy `owner-public.json` to each node and set `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with
+   `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no refusal, remove the second setting.
+
+Repeat steps 2 and 3 after adding a device, removing one, changing a route or an exit, or replacing a key. Until then a
+new device is refused. If something goes wrong, remove the setting on the node and restart it.
+
+- One key for several organisations, or a node that moves to another one: set `SOVEREIGN_MEMBERSHIP_ORG` to its id.
+- A gateway with VLESS devices also needs `SOVEREIGN_VLESS_DEST`, the organisation's fallback server as `host:port`. A VLESS
+  id is stored on the server, so a stolen database can enter as those devices. The same is true for a WireGuard key
+  the console generated: prefer keys made on the device.
+
 ### Quarantine and revocation
 
 | Action | Request | Effect |

@@ -14,7 +14,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun"
 )
 
-// The mesh device runs on Tailscale's fork of wireguard-go (ADR 0045), because that fork has a
+// The mesh device runs on Tailscale's fork of wireguard-go (ADR 0050), because that fork has a
 // hybrid X25519 + ML-KEM-768 handshake and upstream WireGuard has none. Only its device
 // package is used: the interface, the sockets, the filter and the Mux stay on upstream's tun
 // and conn packages. The fork hands packets over in one shared slab where upstream uses one

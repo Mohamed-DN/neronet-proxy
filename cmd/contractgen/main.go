@@ -32,6 +32,8 @@ func main() {
 		{Name: "RegisterResponse", Instance: &control.RegisterResponse{}},
 		{Name: "HeartbeatRequest", Instance: &control.HeartbeatRequest{}},
 		{Name: "HeartbeatResponse", Instance: &control.HeartbeatResponse{}},
+		{Name: "RotateKeyRequest", Instance: &control.RotateKeyRequest{}},
+		{Name: "RotateKeyResponse", Instance: &control.RotateKeyResponse{}},
 		{Name: "DiscoverRequest", Instance: &control.DiscoverRequest{}},
 		{Name: "DiscoverResponse", Instance: &control.DiscoverResponse{}},
 		{Name: "CircuitRequest", Instance: &control.CircuitRequest{}},

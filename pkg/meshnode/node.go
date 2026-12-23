@@ -1,6 +1,7 @@
 package meshnode
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -33,27 +34,30 @@ const ClientVersion = "v4.0.0"
 
 // Params is what the node binary reads from its flags and environment: the node itself reads neither.
 type Params struct {
-	SocksAddr        string
-	HTTPAddr         string
-	ControlURL       string
-	ControlCA        string
-	EnableExit       bool
-	CountryCode      string
-	Location         DeclaredLocation
-	IdentityPath     string
-	MaxBandwidthKbps int
-	DataplaneMode    string
-	AWGListen        string
-	VLESSPort        int
-	VLESSSocksListen string
-	VLESSSocksAddr   string
-	VLESSListen      string // where Xray binds, when it is not the public port
-	VLESSAcceptProxy bool
-	XrayConfig       string
-	SpikePeers       string
-	OverlayEchoPort  int
-	WGListenPort     uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
-	StunServer       string
+	SocksAddr  string
+	HTTPAddr   string
+	ControlURL string
+	ControlCA  string
+	// AllowInsecureControl lets the node use plain http to a control plane on another
+	// machine: only for a laboratory (SOVEREIGN_ALLOW_INSECURE_CONTROL).
+	AllowInsecureControl bool
+	EnableExit           bool
+	CountryCode          string
+	Location             DeclaredLocation
+	IdentityPath         string
+	MaxBandwidthKbps     int
+	DataplaneMode        string
+	AWGListen            string
+	VLESSPort            int
+	VLESSSocksListen     string
+	VLESSSocksAddr       string
+	VLESSListen          string // where Xray binds, when it is not the public port
+	VLESSAcceptProxy     bool
+	XrayConfig           string
+	SpikePeers           string
+	OverlayEchoPort      int
+	WGListenPort         uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
+	StunServer           string
 	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
 	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
 	// node's own account.
@@ -111,6 +115,14 @@ type Params struct {
 	// VpnService hands the node its descriptor. The node creates, addresses and routes no interface of its own, and
 	// closes this one when it stops.
 	ExternalTUN tun.Device
+
+	// Membership says whose signed device list the node obeys (membership.go).
+	Membership MembershipParams
+
+	// rotator, set by Run, lets the node replace its own key when asked and start again with it.
+	rotator *identityRotator
+	// beatEvery replaces heartbeatInterval in tests.
+	beatEvery time.Duration
 
 	// Metrics is the collector this node counts into. Nil gives it one of its own, so that two nodes in
 	// one process do not share counters; the binary passes the process-wide one.
@@ -192,17 +204,94 @@ func Run(p Params) {
 	if p.Metrics == nil {
 		p.Metrics = globalNodeMetrics
 	}
-	h, err := Start(context.Background(), p)
-	if err != nil {
+	// Asked for once the node is up: until then a signal ends the process at once, as it would any program.
+	stop := sync.OnceValue(func() <-chan os.Signal {
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+		return signals
+	})
+	if err := runUntil(stop, p); err != nil {
 		log.Fatal(err)
 	}
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-	<-sigChan
-
-	log.Println("[SOVEREIGN-NODE] Shutting down mesh node...")
-	h.Stop()
 	fmt.Println("Sovereign node stopped cleanly.")
+}
+
+// runUntil keeps the node running until stop, starting it again whenever its key was replaced.
+func runUntil(stop func() <-chan os.Signal, p Params) error {
+	replaced := make(chan struct{}, 1)
+	if p.Keypair == nil {
+		p.rotator = newIdentityRotator(p.IdentityPath, func() {
+			select {
+			case replaced <- struct{}{}:
+			default:
+			}
+		})
+	}
+	h, err := Start(context.Background(), p)
+	for {
+		if errors.Is(err, errIdentityReplaced) {
+			<-replaced
+		} else if err != nil {
+			return err
+		} else {
+			select {
+			case <-stop():
+				log.Println("[SOVEREIGN-NODE] Shutting down mesh node...")
+				h.Stop()
+				return nil
+			case <-replaced:
+				h.Stop()
+			}
+		}
+		// The control plane knows this node: the pre-auth key that enrolled it is spent, or would count again.
+		p.EnrolmentKey, p.OnEnrolled = "", nil
+		// Its peers know the new key only from the control plane, so there is no running without an answer.
+		p.RequireRegistration = true
+		if h, err = startAgain(stop(), p); h == nil && err == nil {
+			return nil
+		}
+	}
+}
+
+// startAgain starts a node that was already running, for as long as it takes: whatever is in the way (a control
+// plane that is down, a port not yet free) was not there before, and ending the process would leave the machine
+// without its network. It returns neither a node nor an error when it was asked to stop.
+func startAgain(stop <-chan os.Signal, p Params) (*Handle, error) {
+	type result struct {
+		h   *Handle
+		err error
+	}
+	for delay := time.Second; ; delay = min(2*delay, time.Minute) {
+		ctx, cancel := context.WithCancel(context.Background())
+		started := make(chan result, 1)
+		go func() {
+			h, err := Start(ctx, p)
+			started <- result{h, err}
+		}()
+		select {
+		case <-stop:
+			cancel()
+			if r := <-started; r.h != nil {
+				r.h.Stop()
+			}
+			return nil, nil
+		case r := <-started:
+			if r.err == nil {
+				r.h.closers = append([]func(){cancel}, r.h.closers...)
+				return r.h, nil
+			}
+			cancel()
+			if errors.Is(r.err, errIdentityReplaced) {
+				return nil, r.err
+			}
+			log.Printf("[SOVEREIGN-NODE] The node could not start again with its new key: %v (trying again in %s)", r.err, delay)
+		}
+		select {
+		case <-stop:
+			return nil, nil
+		case <-time.After(delay):
+		}
+	}
 }
 
 // Start brings the node up and returns once it is running: the local proxies (when their addresses are
@@ -244,6 +333,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	// Load, or create once, this node's identity keypair.
 	keypair := p.Keypair
 	if keypair == nil {
+		finishReplacement(p.IdentityPath)
 		keypair, err = loadOrCreateIdentity(p.IdentityPath)
 		if err != nil {
 			return fail(fmt.Errorf("Failed to establish node identity: %v", err))
@@ -252,6 +342,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 	nodeID := control.GenerateNodeID(keypair.PublicKey)
 	log.Printf("[SOVEREIGN-NODE] Node ID: %s", nodeID)
+	log.Printf("[SOVEREIGN-NODE] Key fingerprint, to compare with the console before approving this device: %s", control.KeyFingerprint(keypair.PublicKey))
 
 	// Initialize Netstack ACL Filter
 	netfilter := acl.NewNetstackFilter()
@@ -314,7 +405,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 
 	// Register with Control Plane
-	ctrlClient, err := newControlClient(p.ControlURL, p.ControlCA)
+	ctrlClient, err := newControlClient(p.ControlURL, p.ControlCA, p.AllowInsecureControl)
 	if err != nil {
 		return fail(fmt.Errorf("Cannot set up the control plane connection: %v", err))
 	}
@@ -366,7 +457,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	vlessAdvert := vlessAdvertisedPort(p.VLESSPort, p.VLESSSocksListen, p.VLESSSocksAddr, p.XrayConfig)
 	// What the node says it can do, the same at enrolment and whenever it enrols again.
-	declared := withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert)
+	declared := withMembership(withRotation(withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership)
 	mode, _ := dataplane.ParseMode(p.DataplaneMode)
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
 	dropNode := &currentNodeID{}
@@ -376,6 +467,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		attempts, stopOnRefusal = 3, true
 	}
 	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, attempts, stopOnRefusal)
+	if p.rotator.recover(err) {
+		return fail(errIdentityReplaced)
+	}
 	if err != nil && p.RequireRegistration {
 		return fail(&RegistrationError{Err: err})
 	}
@@ -424,7 +518,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 		// Start periodic heartbeat and continuous posture attestation loop
 		go func() {
-			ticker := time.NewTicker(15 * time.Second)
+			ticker := time.NewTicker(cmp.Or(p.beatEvery, heartbeatInterval))
 			defer ticker.Stop()
 			// A beat is also sent as soon as the node's relay homes change, so that its peers can reach it
 			// through a relay without waiting for the next tick (heartbeat.go).
@@ -478,6 +572,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						// control plane lost the registration it belonged to.
 						if errors.Is(hbErr, control.ErrNodeUnknown) || errors.Is(hbErr, control.ErrUnauthorized) {
 							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, declared, netmaps.endpoints())
+							if p.rotator.recover(reErr) {
+								return
+							}
 							if reErr != nil {
 								log.Printf("[SOVEREIGN-NODE] Re-enrolment failed: %v", reErr)
 								continue
@@ -500,6 +597,16 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 					if !hbResp.Acknowledged {
 						log.Printf("[SOVEREIGN-NODE] WARNING: control plane did not acknowledge heartbeat for %s", nodeID)
+					}
+
+					// Asked for a new key. On success the node starts again with it, so this loop ends; on
+					// failure it is asked again at the next beat.
+					if hbResp.RotateKey {
+						if err := p.rotator.rotate(ctx, ctrlClient, nodeID, keypair); err != nil {
+							log.Printf("[SOVEREIGN-NODE] Replacing this node's key failed, it will be tried again: %v", err)
+						} else {
+							return
+						}
 					}
 
 					// Revoked keys. The control plane has always carried this field and
@@ -614,6 +721,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, control: ctrlClient, pin: pin, proxies: proxies, closers: closers}, nil
 }
 
+// heartbeatInterval is how often the node tells the control plane it is alive.
+const heartbeatInterval = 15 * time.Second
+
 // osReleasePath is the file the OS version is read from on Linux. It is a variable
 // so a test can point it at a fixture without root.
 var osReleasePath = "/etc/os-release"
@@ -714,26 +824,14 @@ func loadOrCreateIdentity(path string) (*crypto.Keypair, error) {
 		return nil, errors.New("no identity path configured")
 	}
 
-	raw, err := os.ReadFile(path)
+	stored, err := readIdentity(path)
 	if err == nil {
-		if len(raw) != crypto.KeySize {
-			return nil, fmt.Errorf("identity at %s is %d bytes, expected %d", path, len(raw), crypto.KeySize)
-		}
-
-		var priv [crypto.KeySize]byte
-		copy(priv[:], raw)
-
-		pub, dhErr := crypto.DH(priv, curve25519Basepoint)
-		if dhErr != nil {
-			return nil, fmt.Errorf("identity at %s is not a usable key: %w", path, dhErr)
-		}
-
 		log.Printf("[SOVEREIGN-NODE] Loaded identity from %s", path)
-		return &crypto.Keypair{PrivateKey: priv, PublicKey: pub}, nil
+		return stored, nil
 	}
 
-	if !os.IsNotExist(err) {
-		return nil, fmt.Errorf("cannot read identity at %s: %w", path, err)
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
 
 	generated, err := crypto.GenerateKeypair()
@@ -744,12 +842,55 @@ func loadOrCreateIdentity(path string) (*crypto.Keypair, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("cannot create directory for %s: %w", path, err)
 	}
-	if err := os.WriteFile(path, generated.PrivateKey[:], 0o600); err != nil {
+	if err := writeIdentity(path, generated.PrivateKey); err != nil {
 		return nil, fmt.Errorf("cannot write identity to %s: %w", path, err)
 	}
 
 	log.Printf("[SOVEREIGN-NODE] Generated a new identity at %s", path)
 	return generated, nil
+}
+
+// readIdentity reads a stored key. A file that does not exist is os.ErrNotExist.
+func readIdentity(path string) (*crypto.Keypair, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read identity at %s: %w", path, err)
+	}
+	if len(raw) != crypto.KeySize {
+		return nil, fmt.Errorf("%w: %s is %d bytes, expected %d", errIdentityUnusable, path, len(raw), crypto.KeySize)
+	}
+	var priv [crypto.KeySize]byte
+	copy(priv[:], raw)
+	pub, err := crypto.DH(priv, curve25519Basepoint)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", errIdentityUnusable, path, err)
+	}
+	return &crypto.Keypair{PrivateKey: priv, PublicKey: pub}, nil
+}
+
+// writeIdentity stores a key so that a power cut leaves either no file or the whole key: a control plane that has
+// accepted a key this node then loses would lock the node out.
+func writeIdentity(path string, private [crypto.KeySize]byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".identity-*") // mode 0600
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(private[:])
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	syncDir(filepath.Dir(path))
+	return nil
 }
 
 // curve25519Basepoint is the generator, used to recover a public key from a stored
@@ -760,9 +901,20 @@ var curve25519Basepoint = [crypto.KeySize]byte{9}
 // is given. A CA file that cannot be read is fatal rather than a fall back to the
 // system roots: an operator who named a CA expects the connection to be checked
 // against it, and a silent fall back would not tell them it is not.
-func newControlClient(url, caPath string) (*control.Client, error) {
+//
+// An http address of another machine stops the node: it would send its enrolment secret
+// and its credential in clear. allowInsecure is the explicit way around, for a laboratory.
+func newControlClient(url, caPath string, allowInsecure bool) (*control.Client, error) {
 	if caPath == "" {
-		return control.NewClient(url), nil
+		client := control.NewClient(url)
+		if err := control.CheckURL(url); err != nil {
+			if !allowInsecure || !errors.Is(err, control.ErrInsecureURL) {
+				return nil, err
+			}
+			client.AllowInsecureURL()
+			log.Printf("[SOVEREIGN-NODE] WARNING: the control plane is reached over plain http (SOVEREIGN_ALLOW_INSECURE_CONTROL): anyone on the path can read this node's credential")
+		}
+		return client, nil
 	}
 	pemBytes, err := os.ReadFile(caPath)
 	if err != nil {
@@ -837,7 +989,7 @@ func registerWithRetryN(
 		}
 
 		lastErr = err
-		if attempt == attempts || (stopOnRefusal && (&RegistrationError{Err: err}).Refused()) {
+		if attempt == attempts || errors.Is(err, control.ErrKeyRotated) || (stopOnRefusal && (&RegistrationError{Err: err}).Refused()) {
 			break
 		}
 		log.Printf("[SOVEREIGN-NODE] Registration attempt %d/%d failed: %v (retrying in %s)", attempt, attempts, err, delay)
@@ -876,7 +1028,15 @@ func reregister(
 	// The endpoints the data plane already knows go with it. Without them the control
 	// plane had no address for this node until its next heartbeat, and every peer that
 	// fetched its netmap in between could not start a handshake with it.
-	resp, err := enrolment.register(regCtx, client, role, cap, endpoints)
+	// First by its key alone, which is all the control plane needs of a node it knows. The pre-auth key is spent by
+	// now, or is a reusable one that would count one use more; only a control plane that lost the node needs it.
+	known := enrolment
+	known.preauthKey = ""
+	resp, err := known.register(regCtx, client, role, cap, endpoints)
+	if err != nil && enrolment.preauthKey != "" && !errors.Is(err, control.ErrKeyRotated) &&
+		(&RegistrationError{Err: err}).Refused() {
+		resp, err = enrolment.register(regCtx, client, role, cap, endpoints)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -928,6 +1088,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		PostQuantum:  p.PostQuantum,
 		OnNames:      p.OnNames,
 		ExternalTUN:  p.ExternalTUN,
+		Membership:   p.Membership,
 
 		VLESSSocksListen: p.VLESSSocksListen,
 		VLESSSocksAddr:   p.VLESSSocksAddr,

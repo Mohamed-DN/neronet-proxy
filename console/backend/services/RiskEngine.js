@@ -19,6 +19,7 @@ const { bumpNetmap } = require('./AclEngine');
 const RevocationEngine = require('./RevocationEngine');
 const logger = require('../utils/logger');
 const { AUTO_QUARANTINE_REASON } = require('../utils/quarantine');
+const { heldOnly } = require('./DeviceAdmission');
 
 const EARTH_RADIUS_KM = 6371.0;
 
@@ -427,6 +428,11 @@ async function attestNode(nodeId, actor) {
   if (!node) {
     const err = new Error(`Node not found: ${nodeId}`);
     err.status = 404;
+    throw err;
+  }
+  if (heldOnly(node)) {
+    const err = new Error('This device waits for approval: approve or refuse it instead');
+    err.status = 409;
     throw err;
   }
 

@@ -42,7 +42,7 @@ a relay had no limit on what one device may use.
 | A router that picks a port per destination, with any router | relay | relay |
 | Change of network, peer behind a router | over 60 s | 1.4 to 3.3 s |
 
-Part of the gain on a local line comes from the engine of ADR 0045, and the machine was somewhat faster
+Part of the gain on a local line comes from the engine of ADR 0050, and the machine was somewhat faster
 in the later run (the line alone: 4.7 and 6.6 Gbit/s).
 
 ## The tunnel engine
@@ -52,7 +52,7 @@ Two hosts, one line, no filter and no NeroNet around the engine; MTU 1280, two r
 | Engine | Gbit/s | CPU seconds per GB, both ends |
 |---|---|---|
 | wireguard-go, upstream | 4.3 | 5.3 |
-| wireguard-go, Tailscale's fork (what the node uses, ADR 0045) | 5.4 to 5.9 | 3.8 to 3.9 |
+| wireguard-go, Tailscale's fork (what the node uses, ADR 0050) | 5.4 to 5.9 | 3.8 to 3.9 |
 | GotaTun 0.11.0, Rust | 1.5 to 1.6 | 11.8 to 12.1 |
 
 GotaTun passed an outside review in February 2026 (version 0.2.0) without a serious finding, but replacing

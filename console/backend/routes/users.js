@@ -145,7 +145,7 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
       params.push(req.body.email);
     }
     if (req.body.status && req.user.role === 'super-admin') {
-      updates.push(`status = $${pIdx++}`);
+      updates.push(`status = $${pIdx++}`, 'removed_from_organization_id = NULL');
       params.push(req.body.status);
     }
     if (req.body.bypass_apps !== undefined) {

@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
+const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
 
 class OrgService {
   /**
@@ -113,7 +114,10 @@ class OrgService {
       default_transport,
       default_stealth_config,
       default_daita_mode,
-      search_domain
+      search_domain,
+      require_device_approval,
+      device_key_lifetime_days,
+      device_key_rotation_days
     },
     actor
   ) {
@@ -178,6 +182,25 @@ class OrgService {
     if (search_domain !== undefined) {
       updates.push(`search_domain = $${idx++}`);
       params.push(search_domain ? search_domain.toLowerCase().trim() : null);
+    }
+
+    if (require_device_approval !== undefined) {
+      if (typeof require_device_approval !== 'boolean') {
+        throw Object.assign(new Error('require_device_approval must be true or false'), { status: 400 });
+      }
+      updates.push(`require_device_approval = $${idx++}`);
+      params.push(require_device_approval);
+    }
+    for (const [column, days] of Object.entries({ device_key_lifetime_days, device_key_rotation_days })) {
+      if (days === undefined) continue;
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > MAX_LIFETIME_DAYS)) {
+        throw Object.assign(new Error(`${column} must be null or a whole number from 1 to ${MAX_LIFETIME_DAYS}`), {
+          status: 400
+        });
+      }
+      updates.push(`${column} = $${idx++}`);
+      params.push(days);
+      if (column === 'device_key_rotation_days') updates.push('device_key_rotation_since = NOW()');
     }
 
     if (updates.length === 0) {
@@ -267,6 +290,13 @@ class OrgService {
 
     const pool = getPgPool();
     const memId = `mem-${uuidv4().substring(0, 8)}`;
+    // Whoever removes a member also ends their sessions, so nobody may take in a person who did not agree to it.
+    if (actor?.role !== 'super-admin' && (await OrgService.belongsElsewhere(orgId, userId))) {
+      throw Object.assign(new Error('This account is in use elsewhere: only a platform administrator can add it'), {
+        status: 409,
+        code: 'belongs_elsewhere'
+      });
+    }
 
     // Adding never changes an existing member's role; updateMemberRole does, under
     // its own permission. An upsert here let an admin re-add themselves as owner.
@@ -281,11 +311,14 @@ class OrgService {
       return null;
     }
 
-    // Update user's active organization_id if not set
-    await pool.query('UPDATE users SET organization_id = $1 WHERE id = $2 AND organization_id IS NULL', [
-      orgId,
-      userId
-    ]);
+    // Update user's active organization_id if not set,
+    // or if they belonged to none since they were removed from their last one: that also suspended the account.
+    await pool.query(
+      `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
+              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended' THEN 'active' ELSE status END
+        WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
+      [orgId, userId]
+    );
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_ADD',
@@ -299,6 +332,25 @@ class OrgService {
     });
 
     return res.rows[0];
+  }
+
+  /**
+   * Whether an account is somebody's outside this organisation: a member or at work in another one, or without an
+   * organisation and already used, which counts as being in the default one.
+   */
+  static async belongsElsewhere(orgId, userId) {
+    const { rows } = await getPgPool().query(
+      `SELECT 1 FROM users u WHERE u.id = $2
+          AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)
+          AND (u.role = 'super-admin'
+            OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
+            OR (u.removed_from_organization_id IS NULL AND COALESCE(u.organization_id, 'org-default') <> $1
+              AND (u.organization_id IS NOT NULL
+                OR EXISTS (SELECT 1 FROM console_sessions s WHERE s.user_id = u.id)
+                OR EXISTS (SELECT 1 FROM nodes n WHERE n.user_id = u.id))))`,
+      [orgId, userId]
+    );
+    return rows.length > 0;
   }
 
   /**
@@ -357,52 +409,24 @@ class OrgService {
    * Remove member from organization
    */
   static async removeMember(orgId, userId, actor) {
-    const pool = getPgPool();
-
-    // Guard: cannot remove the last owner
-    const memberRes = await pool.query('SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2', [
-      orgId,
-      userId
-    ]);
-
-    if (memberRes.rows.length === 0) {
-      return false;
-    }
-
-    if (memberRes.rows[0].role === 'owner') {
-      const ownerCountRes = await pool.query(
-        "SELECT count(*)::int AS count FROM memberships WHERE organization_id = $1 AND role = 'owner'",
-        [orgId]
-      );
-      if (ownerCountRes.rows[0].count <= 1) {
-        throw new Error('Cannot remove the last owner of the organization');
-      }
-    }
-
-    // Their devices stop standing for them, in the same statement: an assignment left behind would count again if the
-    // account ever came back to the organisation.
-    const removed = await pool.query(
-      `WITH devices AS (
-         UPDATE nodes SET person_user_id = NULL
-          WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1
-       )
-       DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING organization_id`,
-      [orgId, userId]
-    );
-    if (!removed.rows.length) return false;
+    const removed = await require('./MemberRemoval').removeMember(orgId, userId, actor);
+    if (!removed) return false;
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_REMOVE',
-      organizationId: removed.rows[0].organization_id,
+      organizationId: orgId,
       severity: 'warn',
       actorUserId: actor?.id,
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `User ${userId} removed from org ${orgId}`
+      message:
+        `User ${userId} removed from org ${orgId}: ${removed.held.length} devices now wait for approval, ` +
+        `${removed.kept.length} machines others depend on passed to an owner`,
+      metadata: removed
     });
 
-    return true;
+    return removed;
   }
 
   /**

@@ -1,4 +1,4 @@
-# ADR 0050: Services, or access to one thing for a time
+# ADR 0053: Services, or access to one thing for a time
 
 - Status: Accepted
 - Date: 2026-12-22

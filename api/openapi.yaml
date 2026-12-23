@@ -350,7 +350,7 @@ paths:
           description: The pairs of devices that lose or gain ports, and how many stay as they are
 
   # ----------------------------------------------------------------------------
-  # Services: what runs on the devices, and who may use it (ADR 0050)
+  # Services: what runs on the devices, and who may use it (ADR 0053)
   # ----------------------------------------------------------------------------
   /services:
     get:

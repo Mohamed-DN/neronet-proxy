@@ -22,10 +22,21 @@ const CAPABILITY = 'derp-v2';
 // drop-v1: the node runs the NeroDrop mailbox (ADR 0033, pkg/drop).
 // awg-v1: the node runs an AmneziaWG listener on capability.awg_port (ADR 0036).
 // vless-v1: the node runs a VLESS + REALITY terminator on capability.vless_port (ADR 0036).
-// hybrid-kex-v1: the node can do handshakes that combine X25519 with ML-KEM-768 (ADR 0045).
-// decoy-v1: the node can hold decoys and report who tries them (ADR 0051).
+// hybrid-kex-v1: the node can do handshakes that combine X25519 with ML-KEM-768 (ADR 0050).
 const HYBRID_CAPABILITY = 'hybrid-kex-v1';
-const KNOWN_CAPABILITIES = [CAPABILITY, 'drop-v1', 'awg-v1', 'vless-v1', HYBRID_CAPABILITY, 'decoy-v1'];
+// key-rotation-v1: the node can replace its own key when asked (ADR 0046).
+// signed-membership-v1: the node checks its peers against the owner's signed list (ADR 0047).
+// decoy-v1: the node can hold decoys and report who tries them (ADR 0051).
+const KNOWN_CAPABILITIES = [
+  CAPABILITY,
+  'drop-v1',
+  'awg-v1',
+  'vless-v1',
+  HYBRID_CAPABILITY,
+  'key-rotation-v1',
+  'signed-membership-v1',
+  'decoy-v1'
+];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more
 const RELAY_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;

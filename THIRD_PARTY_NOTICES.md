@@ -24,6 +24,9 @@ it does not use a Tailscale control plane. The module is pinned independently of
 the older, unused carve below. The upstream BSD notice is retained in
 `licenses/tailscale-v1.102.5.txt` and must accompany binary distributions.
 
+The app's TPM key store uses `github.com/google/go-tpm` v0.9.8 (Apache-2.0) through Go
+modules, unmodified.
+
 The Tailscale packages were carved to replace the relay and endpoint-discovery code in
 `pkg/derp` and `pkg/nat`. That integration has not been done, so today they add code and
 tests but no behaviour. CI runs their upstream tests separately from the project's race

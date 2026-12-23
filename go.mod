@@ -1,8 +1,9 @@
 module github.com/sovereign/proxy/v4
 
-go 1.26.12
+go 1.27.5
 
 require (
+	github.com/amnezia-vpn/amneziawg-go v0.2.19
 	github.com/axiomhq/hyperloglog v0.2.6
 	github.com/coder/websocket v1.8.15
 	github.com/dblohm7/wingoes v0.0.0-20260526185140-fb298caac7ca
@@ -10,26 +11,27 @@ require (
 	github.com/go-json-experiment/json v0.0.0-20260820222146-c27c302e5fc3
 	github.com/go4org/hashtriemap v0.0.0-20260824042624-45fcf11fca0e
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8
+	github.com/google/go-tpm v0.9.8
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/invopop/jsonschema v0.14.0
 	github.com/jsimonetti/rtnetlink v1.4.2
 	github.com/mdlayher/netlink v1.11.2
+	github.com/tailscale/wireguard-go v0.0.0-20261216212208-037db92a21ff
 	go4.org/mem v0.0.0-20240501181205-ae6ca9944745
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb
 	golang.org/x/crypto v0.60.0
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba
+	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.64.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 	golang.org/x/time v0.16.0
 	golang.zx2c4.com/wireguard v0.0.0-20260522210424-ecfc5a8d5446
 	golang.zx2c4.com/wireguard/windows v1.0.1
 	gopkg.in/yaml.v3 v3.0.1
+	gvisor.dev/gvisor v0.0.0-20260224225140-573d5e7127a8
 	tailscale.com v1.102.5
 )
-
-require github.com/amnezia-vpn/amneziawg-go v0.2.19
-
-require github.com/tailscale/wireguard-go v0.0.0-20261216212208-037db92a21ff
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -53,7 +55,6 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/sync v0.23.0 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
-	gvisor.dev/gvisor v0.0.0-20260224225140-573d5e7127a8
 )
 
 // The AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).

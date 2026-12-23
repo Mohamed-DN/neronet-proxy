@@ -143,7 +143,7 @@ func TestControlPlaneIsVerifiedAgainstThePinnedCA(t *testing.T) {
 		t.Fatal(err)
 	}
 	try := func(url string) error {
-		c, err := newControlClient(url, caPath)
+		c, err := newControlClient(url, caPath, false)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -59,7 +59,8 @@ describe('Enrollment commits identity, authorization, credential and epochs toge
     const preauth = await PreAuthKeyService.createPreAuthKey({
       ownerId: owner,
       organizationId: org,
-      isReusable: reusable
+      isReusable: reusable,
+      preApproved: true
     });
     const keypair = generateCurve25519Keypair();
     return { org, owner, approver, preauth, keypair, nodeId: `pk_${keypair.publicKeyHex.slice(0, 16)}` };

@@ -531,8 +531,9 @@ func (device *Device) ConsumeMessageInitiation(msg *MessageInitiation, endpoint 
 
 	handshake.mutex.RLock()
 
-	// verify that handshake type matches expectation
-	if msg.HasKEM != handshake.hybridHandshake {
+	// verify that handshake type matches expectation: the hybrid kind is always
+	// answered, the classical one only by an end that does not expect the hybrid.
+	if handshake.hybridHandshake && !msg.HasKEM {
 		handshake.mutex.RUnlock()
 		return nil
 	}
@@ -578,7 +579,7 @@ func (device *Device) ConsumeMessageInitiation(msg *MessageInitiation, endpoint 
 
 	// We race with the duplicate initiation that already advanced the handshake.
 	// Ensure that all checks still hold between the read-unlock and the write-lock.
-	if msg.HasKEM != handshake.hybridHandshake ||
+	if handshake.hybridHandshake && !msg.HasKEM ||
 		subtle.ConstantTimeCompare(precomputedStaticStatic[:], handshake.precomputedStaticStatic[:]) == 0 ||
 		!timestamp.After(handshake.lastTimestamp) /* replay */ ||
 		time.Since(handshake.lastInitiationConsumption) <= HandshakeInitationRate /* flood */ {
@@ -651,10 +652,10 @@ func (device *Device) CreateMessageResponse(peer *Peer) (*MessageResponse, error
 	}
 
 	var key [chacha20poly1305.KeySize]byte
-	if handshake.hybridHandshake {
-		if handshake.remoteKEM == nil {
-			return nil, errors.New("remote KEM not available in hybrid handshake")
-		}
+	if handshake.hybridHandshake && handshake.remoteKEM == nil {
+		return nil, errors.New("remote KEM not available in hybrid handshake")
+	}
+	if handshake.remoteKEM != nil {
 		// Add KEM ciphertext
 		msg.HasKEM = true
 		KDF2(
@@ -671,9 +672,6 @@ func (device *Device) CreateMessageResponse(peer *Peer) (*MessageResponse, error
 		handshake.mixKey(ss[:])
 		setZero(ss[:])
 	} else {
-		if handshake.remoteKEM != nil {
-			return nil, errors.New("remote KEM not expected in classical handshake")
-		}
 		handshake.mixKey(ss[:])
 		setZero(ss[:])
 	}

@@ -163,6 +163,8 @@ async function initDatabase() {
     require('./services/ServiceAccess').startSweeper();
     require('./services/DecoyService').startSweeper();
     require('./services/PrivacyService').startSweeper();
+    // Devices whose key ran out are held until somebody approves them again (ADR 0045).
+    require('./services/DeviceAdmission').startSweeper();
 
     // Organisation secrets stored before they were sealed with the organisation's
     // data key are sealed now, and data keys wrapped with a retiring KEK re-wrapped.
