@@ -13,13 +13,13 @@ const ANNA = { id: 'usr-1', username: 'anna' };
 const LUCA = { id: 'usr-2', username: 'luca' };
 const nobody: DevicePerson = { assigned: null, signed_in: [], person_id: null, members: [ANNA, LUCA] };
 
-function show(person: DevicePerson | null, sent: unknown[] = []) {
+function show(person: DevicePerson | null, sent: unknown[] = [], refusal = 404) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === 'PUT') sent.push(JSON.parse(String(init.body)));
       return new Response(JSON.stringify(person ?? { error: 'no' }), {
-        status: person ? 200 : 404,
+        status: person ? 200 : refusal,
         headers: { 'Content-Type': 'application/json' }
       });
     })
@@ -59,9 +59,18 @@ describe('whose device it is', () => {
     expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
   });
 
-  it('stays away on a server that does not know the feature', async () => {
-    const { container } = show(null);
+  it.each([404, 403])('stays away when the server has no such page for this account (%i)', async (status) => {
+    const { container } = show(null, [], status);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise((settled) => setTimeout(settled, 50));
     expect(container.querySelector('h2')).toBeNull();
+  });
+
+  it('says so when it cannot be read, and tries again', async () => {
+    show(null, [], 500);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    const before = vi.mocked(fetch).mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(before));
   });
 });

@@ -231,7 +231,6 @@ export function useDevicePerson(id: string) {
   return useQuery({
     queryKey: queryKeys.nodePerson(id),
     queryFn: ({ signal }) => apiRequest<DevicePerson>(`/nodes/${encodeURIComponent(id)}/person`, { signal }),
-    // A server without the feature answers 404: the card stays away.
     retry: false
   });
 }
