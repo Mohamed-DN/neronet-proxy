@@ -11,6 +11,9 @@ const SEVERITY_MAP = {
   info: 6
 };
 
+const oneLine = (value) => String(value).replace(/[\u0000-\u001f\u007f]+/g, ' ');
+const sdValue = (value) => oneLine(value).replace(/[\\"\]]/g, '\\$&');
+
 /**
  * Format an audit event into an RFC 5424 compliant Syslog message.
  * Reference: RFC 5424 - The Syslog Protocol
@@ -23,19 +26,20 @@ function formatSyslogRFC5424(event, { hostname = os.hostname(), appName = 'neron
   const timestamp = event.created_at instanceof Date ? event.created_at.toISOString() : new Date().toISOString();
   const msgId = event.event_type || 'AUDIT';
 
-  // Structured Data (SD-ELEMENT)
+  // Structured Data (SD-ELEMENT). Names and messages come from people: escaped as RFC 5424 section 6.3.3 asks, and on
+  // one line, or a chosen name could write a record of its own.
   const sdParams = [
-    `seq="${event.sequence_num || 0}"`,
-    `event_type="${event.event_type}"`,
-    `severity="${event.severity}"`,
-    `actor="${event.actor_username || 'system'}"`,
-    `hash="${event.entry_hash || ''}"`
+    `seq="${sdValue(event.sequence_num || 0)}"`,
+    `event_type="${sdValue(event.event_type)}"`,
+    `severity="${sdValue(event.severity)}"`,
+    `actor="${sdValue(event.actor_username || 'system')}"`,
+    `hash="${sdValue(event.entry_hash || '')}"`
   ];
-  if (event.target_id) sdParams.push(`target_id="${event.target_id}"`);
-  if (event.ip_address) sdParams.push(`ip="${event.ip_address}"`);
+  if (event.target_id) sdParams.push(`target_id="${sdValue(event.target_id)}"`);
+  if (event.ip_address) sdParams.push(`ip="${sdValue(event.ip_address)}"`);
 
   const structuredData = `[neronet@55555 ${sdParams.join(' ')}]`;
-  const message = event.message || '';
+  const message = oneLine(event.message || '');
 
   return `<${pri}>1 ${timestamp} ${hostname} ${appName} ${procId} ${msgId} ${structuredData} ${message}`;
 }
@@ -109,6 +113,8 @@ class SiemExporter {
 
       const res = await fetch(endpoint, {
         method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
         headers: { 'Content-Type': dest.format === 'rfc5424' ? 'application/octet-stream' : 'application/json' },
         body
       });

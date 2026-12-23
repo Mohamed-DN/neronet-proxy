@@ -56,7 +56,9 @@ This section describes the code as it is. Where something is missing, it says so
 - Console sessions: HS256 JWT access tokens (15 minutes) and single-use refresh tokens
   (7 days), set as HttpOnly cookies and also returned in the response body. A refresh
   re-reads the user's role and status.
-- TOTP multi-factor authentication, mandatory only where configured.
+- TOTP multi-factor authentication, mandatory only where configured. A code is good once.
+- Passwords chosen from now on have at least 8 characters and at most 72 bytes (what bcrypt
+  reads). A sign-in does the same work whether or not the account has hidden passwords.
 - Roles: a platform role (`super-admin` or `user`) and a role within an organisation
   (`owner`, `admin`, `network_admin`, `auditor`, `member`).
 - OIDC single sign-on: authorization code flow with PKCE and a nonce, ID tokens

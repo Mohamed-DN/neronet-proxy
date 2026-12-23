@@ -15,8 +15,9 @@ const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
  */
 function originAllowed(origin, { production = config.IS_PRODUCTION } = {}) {
   if (!origin) return true;
-  if (config.CORS_ORIGINS.includes(origin) || config.CORS_ORIGINS.includes('*')) return true;
-  return !production && LOCAL_ORIGIN.test(origin);
+  if (config.CORS_ORIGINS.includes(origin)) return true;
+  // "*" would let every page on the internet read a signed-in person's answers.
+  return !production && (config.CORS_ORIGINS.includes('*') || LOCAL_ORIGIN.test(origin));
 }
 
 const corsOptions = {

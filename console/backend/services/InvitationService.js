@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const { promisify } = require('util');
 const bcrypt = require('bcryptjs');
 const { getPgPool } = require('../db/index');
+const { passwordProblem } = require('../utils/passwordRule');
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -36,7 +37,6 @@ const PLATFORM_RANK = ROLE_RANK.owner;
 const DEFAULT_LIFETIME_DAYS = 7;
 const MAX_LIFETIME_DAYS = 30;
 const MAX_HINT_LENGTH = 128;
-const MAX_PASSWORD_LENGTH = 1024;
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -296,9 +296,8 @@ function readAcceptance(body) {
       'A username is 3 to 64 letters, digits, dots, dashes or underscores, starting with a letter or digit'
     );
   }
-  if (password.length > MAX_PASSWORD_LENGTH) {
-    throw new InvitationError(400, 'invalid_password', 'The password is too long');
-  }
+  const problem = passwordProblem(password);
+  if (problem) throw new InvitationError(400, 'invalid_password', problem);
   const hasToken = body.token !== undefined;
   const hasCode = body.code !== undefined;
   if (hasToken === hasCode) {
@@ -401,7 +400,6 @@ module.exports = {
   INVITABLE_ROLES,
   RESERVED_EMAIL,
   USERNAME_PATTERN,
-  MAX_PASSWORD_LENGTH,
   // Exposed for tests.
   deriveCode,
   normaliseCode,

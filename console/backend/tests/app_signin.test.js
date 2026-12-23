@@ -1551,15 +1551,11 @@ describe('app sign-in by device code', () => {
         request(app)
           .post('/api/auth/login')
           .send({ username: `login_${process.pid}`, password: loginSecret, totp_code: code });
-      // Two sign-ins with the same code at the same moment are both fine.
+      // One code signs in once, also when it is sent twice at the same moment.
       const both = await Promise.all([login(), login()]);
-      assert.deepStrictEqual(
-        both.map((x) => x.status),
-        [200, 200],
-        JSON.stringify(both.map((x) => x.body))
-      );
-      const token = both[0].body.token;
-      assert.ok(token, `no token in ${JSON.stringify(Object.keys(both[0].body))}`);
+      assert.deepStrictEqual(both.map((x) => x.status).sort(), [200, 401], JSON.stringify(both.map((x) => x.body)));
+      const token = both.find((x) => x.status === 200).body.token;
+      assert.ok(token, 'no token');
       // But that code, used to sign in, cannot approve an app.
       const s = (await start()).body;
       const res = await approve(token, s.user_code, { totp_code: code });

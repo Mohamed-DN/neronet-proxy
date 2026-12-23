@@ -1,4 +1,5 @@
 const express = require('express');
+const { passwordProblem } = require('../../utils/passwordRule');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getPgPool } = require('../../db/index');
@@ -33,6 +34,8 @@ router.post('/setup-passwords', authenticateToken, async (req, res, next) => {
     if (provided.length === 0) {
       return res.status(400).json({ error: 'No passwords provided to update' });
     }
+    const problem = provided.map((p) => passwordProblem(p.value)).find(Boolean);
+    if (problem) return res.status(400).json({ error: problem });
     if (!body.current_password) {
       return res.status(400).json({ error: 'Current password is required to change passwords' });
     }

@@ -164,6 +164,22 @@ const scenarios = {
     return { backing: counterBacking(), exhausted, otherAccount: other.status };
   },
 
+  /** Eight guesses at the hidden password, then none, from any address. */
+  async vaultUnlock() {
+    const app = await freshApp();
+    const { token } = await anAccount();
+    const codes = [];
+    for (let i = 0; i < 9; i++) {
+      const res = await request(app)
+        .post('/api/compartments/unlock')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Forwarded-For', `198.51.100.${i + 1}`)
+        .send({ password: `guess-${i}` });
+      codes.push(res.status);
+    }
+    return { backing: counterBacking(), codes };
+  },
+
   /**
    * Ten gateway attempts for one domain from one address are allowed and the
    * eleventh is refused. The domain does not exist, which is the point: the limiter

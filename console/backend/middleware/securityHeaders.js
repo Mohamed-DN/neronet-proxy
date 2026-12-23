@@ -45,7 +45,7 @@ function securityHeaders(req, res, next) {
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
       // Same-origin API plus the topology WebSocket.
-      "connect-src 'self' ws: wss:",
+      "connect-src 'self'",
       "worker-src 'self' blob:",
       'upgrade-insecure-requests'
     ].join('; ')

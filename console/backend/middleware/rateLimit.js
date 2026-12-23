@@ -363,6 +363,16 @@ const nodeAddressCeiling = rateLimit({
 // budget. Metered per account rather than per address: the passphrase belongs to the
 // account, so an attacker moving between addresses must not get a fresh budget, and
 // nobody else's unlock is affected when this one is exhausted.
+// A signed-in session guesses the hidden password here, so it is metered per account.
+const vaultUnlockLimiter = rateLimit({
+  name: 'vault-unlock',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many unlock attempts; wait before trying again',
+  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
+});
+
 const dmsUnlockLimiter = rateLimit({
   name: 'dms-unlock',
   limit: 5,
@@ -461,6 +471,7 @@ module.exports = {
   apiLimiter,
   writeLimiter,
   dmsUnlockLimiter,
+  vaultUnlockLimiter,
   gatewayAuthAddressLimiter,
   gatewayAuthDomainLimiter
 };

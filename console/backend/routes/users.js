@@ -10,6 +10,7 @@ const { revokeUserSessions, revokeUserSessionsWithClient } = require('../service
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const { RemovalError } = require('../services/MemberRemoval');
+const { passwordProblem } = require('../utils/passwordRule');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 
 router.use(authenticateToken);
@@ -64,12 +65,13 @@ router.post('/', requireRole('super-admin'), async (req, res, next) => {
     if (!username || !password) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
+    const problem = passwordProblem(password);
+    if (problem) return res.status(400).json({ error: problem });
 
     const userId = `usr-${uuidv4().substring(0, 8)}`;
     const userRole = role === 'super-admin' ? 'super-admin' : 'user';
     const userEmail = email || `${username}@sovereign.local`;
-    const salt = bcrypt.genSaltSync(10);
-    const passwordHash = bcrypt.hashSync(password, salt);
+    const passwordHash = await bcrypt.hash(password, 10);
     const bypassAppsJson = JSON.stringify(Array.isArray(bypass_apps) ? bypass_apps : []);
 
     const pool = getPgPool();
@@ -166,9 +168,10 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
           return res.status(400).json({ error: 'Incorrect current password' });
         }
       }
-      const salt = bcrypt.genSaltSync(10);
+      const problem = passwordProblem(req.body.password);
+      if (problem) return res.status(400).json({ error: problem });
       updates.push(`password_hash = $${pIdx++}`);
-      params.push(bcrypt.hashSync(req.body.password, salt));
+      params.push(await bcrypt.hash(req.body.password, 10));
     }
 
     if (updates.length > 0) {

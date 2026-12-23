@@ -119,7 +119,7 @@ async function signIn({
       if (user.totp_enabled && providedOtp) {
         if (user.totp_secret !== verifiedUser.totp_secret || !TotpService.verifyTotp(String(providedOtp), secret))
           deny('Invalid TOTP code');
-        await recordLoginStep(client, user.id, secret, providedOtp);
+        await spendLoginStep(client, user.id, secret, providedOtp);
       } else {
         const id = crypto.randomUUID();
         const token = jwt.sign({ sub: user.id, type: 'mfa_pending' }, config.JWT_SECRET, {
@@ -273,8 +273,10 @@ async function complete(caller, { code, recovery_code, ipAddress }, browser = nu
         `UPDATE users SET totp_secret=totp_pending_secret,
         totp_recovery_codes=COALESCE(totp_pending_recovery_codes,'[]'::jsonb),totp_enabled=TRUE,
         totp_pending_secret=NULL,totp_pending_recovery_codes=NULL,totp_pending_proof_id=NULL,
-        totp_pending_proof_type=NULL,totp_pending_expires_at=NULL,totp_pending_auth_epoch=NULL WHERE id=$1 RETURNING *`,
-        [user.id]
+        totp_pending_proof_type=NULL,totp_pending_expires_at=NULL,totp_pending_auth_epoch=NULL,
+        totp_last_used_step=$2 WHERE id=$1 RETURNING *`,
+        // Counted for the new authenticator from here: this code is spent, the old one's codes no longer matter.
+        [user.id, totpStepOf(secret, code)]
       );
       sessionUser = updated.rows[0];
     } else if (recovery_code) {
@@ -286,7 +288,7 @@ async function complete(caller, { code, recovery_code, ipAddress }, browser = nu
       ]);
     } else if (code) {
       if (sealed !== user.totp_secret || !TotpService.verifyTotp(String(code), secret)) deny('Invalid TOTP code');
-      await recordLoginStep(client, user.id, secret, code);
+      await spendLoginStep(client, user.id, secret, code);
     } else throw new SessionAuthorityError(400, 'Missing code or recovery_code');
 
     let session;
@@ -345,17 +347,15 @@ function totpStepOf(secret, code) {
 }
 
 /**
- * A code used to sign in is recorded too, so that it cannot then approve an app. Two sign-ins with the
- * same code at the same moment both pass (the step only moves forward), and a later step is never
- * held back by an earlier one.
+ * A code signs in once (RFC 6238, section 5.2), and cannot then approve an app either: somebody who saw it typed has
+ * nothing. The account is locked, so of two sign-ins with one code the second waits and is refused.
  */
-async function recordLoginStep(client, userId, secret, code) {
-  const step = totpStepOf(secret, code);
-  if (step === null) return;
-  await client.query(
-    'UPDATE users SET totp_last_used_step = GREATEST(COALESCE(totp_last_used_step, 0), $2) WHERE id = $1',
-    [userId, step]
+async function spendLoginStep(client, userId, secret, code) {
+  const spent = await client.query(
+    'UPDATE users SET totp_last_used_step=$2 WHERE id=$1 AND (totp_last_used_step IS NULL OR totp_last_used_step < $2)',
+    [userId, totpStepOf(secret, code)]
   );
+  if (spent.rowCount !== 1) deny('This code was already used. Wait for the next one');
 }
 
 async function applyFreshProof(client, userId, prepared, { code, recovery_code } = {}) {

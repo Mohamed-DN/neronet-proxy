@@ -107,30 +107,30 @@ function getControlPlaneKeypair() {
   const keyFilePath = path.join(dataDir, 'control_plane_x25519.key');
 
   if (fs.existsSync(keyFilePath)) {
-    try {
-      const content = fs.readFileSync(keyFilePath, 'utf8').trim();
-      if (/^[0-9a-f]{64}$/i.test(content)) {
-        const rawPriv = Buffer.from(content, 'hex');
-        const privObj = rawPrivateToKeyObject(rawPriv);
-        const pubObj = crypto.createPublicKey(privObj);
-        const pubDer = pubObj.export({ type: 'spki', format: 'der' });
-        const rawPub = Buffer.from(pubDer.subarray(pubDer.length - 32));
-        const fingerprint = crypto.createHash('sha256').update(rawPub).digest('hex');
-
-        cachedKeypair = {
-          privateKeyObject: privObj,
-          publicKeyObject: pubObj,
-          rawPrivate: rawPriv,
-          rawPublic: rawPub,
-          privateKeyHex: rawPriv.toString('hex'),
-          publicKeyHex: rawPub.toString('hex'),
-          fingerprint
-        };
-        return cachedKeypair;
-      }
-    } catch (err) {
-      logger.warn(`Failed reading control plane key at ${keyFilePath}: ${err.message}`);
+    // Every node checks this key against the fingerprint it enrolled with. A file that is there and cannot be used is
+    // for the operator to put back; a new key in its place would look like another server to all of them.
+    const content = fs.readFileSync(keyFilePath, 'utf8').trim();
+    if (!/^[0-9a-f]{64}$/i.test(content)) {
+      throw new Error(
+        `The control plane key at ${keyFilePath} is damaged. Restore it from a backup; it was not replaced`
+      );
     }
+    const rawPriv = Buffer.from(content, 'hex');
+    const privObj = rawPrivateToKeyObject(rawPriv);
+    const pubObj = crypto.createPublicKey(privObj);
+    const pubDer = pubObj.export({ type: 'spki', format: 'der' });
+    const rawPub = Buffer.from(pubDer.subarray(pubDer.length - 32));
+
+    cachedKeypair = {
+      privateKeyObject: privObj,
+      publicKeyObject: pubObj,
+      rawPrivate: rawPriv,
+      rawPublic: rawPub,
+      privateKeyHex: rawPriv.toString('hex'),
+      publicKeyHex: rawPub.toString('hex'),
+      fingerprint: crypto.createHash('sha256').update(rawPub).digest('hex')
+    };
+    return cachedKeypair;
   }
 
   // Generate a fresh static X25519 keypair

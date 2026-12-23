@@ -89,6 +89,11 @@ describe('Limits on the endpoints that verify a secret', () => {
     });
   });
 
+  it('refuses the ninth guess at the hidden password, whatever the address', { timeout: PROBE_TIMEOUT_MS }, () => {
+    const r = probe('vaultUnlock');
+    assert.deepStrictEqual(r.codes, [...Array(8).fill(401), 429]);
+  });
+
   describe('Custom domain gateway', () => {
     it('refuses the eleventh attempt for one domain from one address', { timeout: PROBE_TIMEOUT_MS }, () => {
       const r = probe('gatewayAuth');

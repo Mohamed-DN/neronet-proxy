@@ -6,7 +6,7 @@
 FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY . .
 # Browser session protocol baked into the SPA: 2 = per-issuance HttpOnly credentials
 # selected by the server (src/services/browserContext.ts). The backend of the same
