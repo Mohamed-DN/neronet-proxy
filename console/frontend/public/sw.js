@@ -6,7 +6,9 @@
  * network: this console shows who is on a private network, and a copy of that on
  * the phone would outlive the session. The cache holds the offline page alone.
  */
-const CACHE = 'neronet-offline-1';
+// The build replaces `dev` with a hash of the offline page: a changed page changes this file, and only a
+// changed file makes a phone install the worker again and fetch the page.
+const CACHE = 'neronet-offline-dev';
 const PAGE = '/offline.html';
 
 self.addEventListener('install', (event) => {
