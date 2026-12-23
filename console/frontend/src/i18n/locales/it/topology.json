@@ -1,6 +1,6 @@
 {
   "title": "Mappa della rete",
-  "description": "La mappa dei dispositivi e dei collegamenti permessi dalle regole; una linea non significa che i dati stiano passando.",
+  "description": "Ogni linea è un gruppo e ogni fermata un dispositivo: scegline uno per vedere che cosa raggiunge.",
   "searchPlaceholder": "Cerca per nome, numero o indirizzo di rete…",
   "columns": {
     "node": "Dispositivo",
@@ -8,9 +8,7 @@
     "status": "Stato"
   },
   "stats": {
-    "nodes": "Dispositivi mostrati",
-    "links": "Collegamenti",
-    "compartments": "Sotto-reti"
+    "nodes": "Dispositivi mostrati"
   },
   "vault": {
     "unlockedBadge": "Gruppi nascosti: visibili",
@@ -32,12 +30,8 @@
     "listMode": "Elenco"
   },
   "canvas": {
-    "zoomIn": "Ingrandisci",
-    "zoomOut": "Riduci",
-    "resetView": "Torna alla vista iniziale",
-    "hint": "Trascina lo sfondo per muoverti e usa la rotella per ingrandire. Seleziona un dispositivo o una linea per i dettagli; trascina un dispositivo per spostarlo.",
+    "hint": "Scegli un dispositivo: vedrai le linee che partono da lì, e una barriera dove una regola lo ferma.",
     "linkTitle": "Collegamento",
-    "cutBadge": "Bloccato",
     "cutAction": "Blocca collegamento",
     "restoreAction": "Sblocca collegamento",
     "cutExplain": "Bloccare il collegamento crea una regola che impedisce ai due dispositivi di scambiarsi dati, in entrambe le direzioni.",
@@ -45,7 +39,6 @@
     "cutFailed": "Il collegamento non è stato bloccato. Riprova tra poco. Se continua, contatta chi gestisce la rete.",
     "cutNoRoom": "Una regola che permette ha già il numero d'ordine 1, quindi il blocco non può venire prima. Aprila in Regole di accesso, dalle un numero più alto e riprova.",
     "cutUnconfirmed": "Le regole di blocco sono state salvate, ma la mappa non conferma il blocco. Controlla in Regole di accesso.",
-    "restoreFailed": "Il collegamento non è stato sbloccato. Riprova tra poco.",
     "confirmTitle": "Bloccare questo collegamento?",
     "confirmBody": "Vengono aggiunte due regole di blocco, una per direzione, così i due dispositivi non possono scambiarsi dati.",
     "done": "Collegamento bloccato.",
@@ -58,7 +51,6 @@
     "groupRole": "Tipo",
     "groupNone": "Nessun raggruppamento",
     "clusterOther": "Non assegnati",
-    "relayout": "Ridisponi la mappa",
     "clusterUnknownLocation": "Posizione sconosciuta"
   },
   "nodeDrawer": {
@@ -68,12 +60,8 @@
     "country": "Paese",
     "latency": "Tempo di risposta",
     "compartment": "Sotto-rete",
-    "quarantined": "Isolato",
-    "healthy": "Funziona bene",
     "ghostVaultNode": "Dispositivo nascosto",
     "viewDetails": "Apri i dettagli del dispositivo",
-    "close": "Chiudi",
-    "unhealthy": "Ha problemi",
     "consoleLink": "Collegamento con la console"
   },
   "policyOpenNotice": "Le regole permettono i collegamenti tra tutti i dispositivi, tranne quelli bloccati. Per comunicare serve anche un percorso disponibile.",
@@ -88,28 +76,15 @@
     "summary": "Rete visibile",
     "allowedPairs": "Collegamenti permessi",
     "loading": "Caricamento della mappa della rete",
-    "collapse": "Riduci {{name}}",
-    "expand": "Mostra {{name}}",
-    "groupUnhealthy": "Con problemi: {{count}}",
-    "groupQuarantined": "Isolati: {{count}}",
     "transport": "Come viaggiano i dati",
     "allNodes": "Tutti i dispositivi",
     "closeDetails": "Chiudi i dettagli",
-    "openPolicy": "Regole aperte"
+    "openPolicy": "Regole aperte",
+    "blockedPairs": "Collegamenti bloccati"
   },
   "graph": {
-    "communities": "Gruppi",
-    "selectAll": "Mostra tutti i gruppi",
-    "fold": "Mostra come una bolla",
-    "unfold": "Mostra i dispositivi",
     "scopedCounts": "Il conteggio include solo i dispositivi che il tuo account può vedere.",
-    "noMatches": "Nessun dispositivo corrisponde a questi filtri.",
-    "resetFilters": "Mostra tutto",
-    "neighborhood": "Dispositivi collegati",
-    "hops_one": "Diretti",
-    "hops_other": "Fino a {{count}} passaggi",
-    "policyOnly": "Mostra i collegamenti permessi, non i percorsi realmente usati.",
-    "neighborLimit": "Mostriamo i primi 50 dispositivi collegati. Usa la ricerca o l'elenco per vederli tutti."
+    "policyOnly": "Che cosa permettono le regole, non il traffico in corso."
   },
   "single": {
     "title": "Per ora c'è un solo dispositivo",
@@ -136,10 +111,7 @@
     "blocked": "Bloccato da una regola"
   },
   "legend": {
-    "toggle": "Legenda e filtri",
-    "kinds": "Dispositivi",
     "links": "Collegamenti",
-    "kindNote": "Un dispositivo con profilo è un telefono o un computer con un profilo WireGuard: entra nella rete tramite un gateway.",
     "notMeasured": "I percorsi diretti e tramite relay non sono ancora misurati: per questo compare “—”.",
     "states": "Stato dei dispositivi",
     "station": {
@@ -149,11 +121,6 @@
       "blocked": "Bloccato"
     }
   },
-  "notice": {
-    "dense": "Le regole permettono quasi tutti i collegamenti: la mappa mostra solo le eccezioni.",
-    "showAll_one": "Mostra il collegamento permesso",
-    "showAll_other": "Mostra tutti i {{count}} collegamenti permessi"
-  },
   "search": {
     "results": "Dispositivi trovati",
     "none": "Nessun dispositivo corrisponde alla ricerca.",
@@ -161,14 +128,11 @@
     "count_other": "{{count}} dispositivi trovati"
   },
   "mirror": {
-    "label": "Dispositivi sulla mappa",
-    "help": "Usa le frecce per passare da un dispositivo all'altro, Invio per aprire i dettagli ed Esc per chiuderli.",
-    "connections_one": "{{count}} collegamento",
-    "connections_other": "{{count}} collegamenti"
+    "help": "Usa le frecce per passare da un dispositivo all'altro e Invio per vedere che cosa raggiunge."
   },
   "bubble": {
-    "label_one": "{{name}}: {{count}} dispositivo",
-    "label_other": "{{name}}: {{count}} dispositivi"
+    "count_one": "{{count}} dispositivo",
+    "count_other": "{{count}} dispositivi"
   },
   "inspector": {
     "lastSeen": "Ultimo contatto",
@@ -177,7 +141,20 @@
     "pathGateway": "Tramite il gateway {{name}}",
     "pathGatewayUnknown": "Tramite il gateway dei profili",
     "pathMeasured": "Diretti: {{direct}}, tramite relay: {{relayed}}",
-    "secondHop": "Tramite un altro dispositivo",
     "openConnection": "Dettagli del collegamento"
+  },
+  "line": {
+    "label": "Linea",
+    "all": "Tutte le linee",
+    "collapsed": "I dispositivi sono tanti: ogni linea è una sola fermata. Aprine una per vederli tutti, oppure cerca un nome."
+  },
+  "route": {
+    "heading": "Le linee che partono da qui",
+    "title": "Le linee che partono da {{name}}",
+    "via": "Tramite {{name}}",
+    "more_one": "Mostra un altro dispositivo",
+    "more_other": "Mostra altri {{count}} dispositivi",
+    "none": "Nessuna linea parte da qui: finché resta così, questo dispositivo non raggiunge gli altri.",
+    "stopped": "non raggiungibile da qui"
   }
 }

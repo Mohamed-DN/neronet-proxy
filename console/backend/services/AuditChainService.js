@@ -5,7 +5,7 @@
  * hash, so an edit, deletion or insertion breaks the chain from that point on.
  * Checkpoints sign the head of the chain with an Ed25519 key, so that truncating the
  * tail, or rewriting the whole chain, is caught as well by anyone holding the public
- * key.
+ * key. The same key signs where the chain begins once its oldest part is past its term.
  *
  * Keys. The HMAC key is SOVEREIGN_AUDIT_HMAC_SECRET and is used for nothing else. It
  * used to be the JWT signing secret, so anything able to mint sessions could also
@@ -220,24 +220,39 @@ function computeEventHash(event, secret = DEFAULT_HMAC_SECRET) {
   return crypto.createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');
 }
 
+/** What is signed about the beginning of a shortened chain. */
+function chainStartBytes(row) {
+  return Buffer.from(
+    [
+      'neronet.audit.start.v1',
+      row.last_removed_sequence,
+      row.last_removed_hash,
+      row.canonical_version,
+      row.current_key
+    ].join('|')
+  );
+}
+
 class AuditChainService {
   /**
    * Append a new tamper-evident audit event to the cryptographic chain.
    */
-  static async appendEvent({
-    eventType,
-    organizationId = null,
-    severity = 'info',
-    actorUserId = null,
-    actorUsername = 'system',
-    targetId = null,
-    targetType = null,
-    message,
-    ipAddress = '127.0.0.1',
-    userAgent = null,
-    metadata = {}
-  }) {
-    const pool = getPgPool();
+  static async appendEvent(
+    {
+      eventType,
+      organizationId = null,
+      severity = 'info',
+      actorUserId = null,
+      actorUsername = 'system',
+      targetId = null,
+      targetType = null,
+      message,
+      ipAddress = '127.0.0.1',
+      userAgent = null,
+      metadata = {}
+    },
+    pool = getPgPool()
+  ) {
     const client = await pool.connect();
 
     // A checked-out client whose connection drops between queries emits 'error'.
@@ -268,6 +283,20 @@ class AuditChainService {
       if (lastRes.rows.length > 0 && lastRes.rows[0].sequence_num) {
         nextSeq = Number(lastRes.rows[0].sequence_num) + 1;
         prevHash = lastRes.rows[0].entry_hash || GENESIS_HASH;
+      } else {
+        // removeBefore leaves the newest entry, so with a signed start somebody emptied the ledger. The number they
+        // took is left out: the gap stays, whatever is written from here on.
+        const start = await AuditChainService.chainStart(client);
+        if (start.sequence > 1) {
+          nextSeq = start.sequence + 1;
+          prevHash = start.prevHash;
+        }
+      }
+
+      const privacy = await client.query('SELECT record_addresses FROM privacy_settings');
+      if (privacy.rows[0]?.record_addresses === false) {
+        ipAddress = null;
+        userAgent = null;
       }
 
       const now = new Date();
@@ -377,6 +406,61 @@ class AuditChainService {
     ).rows[0];
     if (!['repeatable read', 'serializable'].includes(mode.isolation) || mode.read_only !== 'on')
       throw new Error('Audit verification requires a caller-owned repeatable read, read-only snapshot');
+    // The chain begins after the last entry that was removed because its term was over (ADR 0052), if any was.
+    const start = await AuditChainService.chainStart(activePool);
+    if (start.unverifiable) {
+      return {
+        valid: false,
+        broken_at_sequence: start.sequence,
+        broken_event_id: null,
+        reason: 'START_UNVERIFIABLE',
+        message: `Entries up to ${start.sequence - 1} were removed, but this server's key did not sign that`
+      };
+    }
+    const broken = (seq, row, reason, message, extra = {}) => ({
+      valid: false,
+      broken_at_sequence: seq,
+      broken_event_id: row ? row.id : null,
+      reason,
+      message,
+      ...extra
+    });
+    // Every entry gets its number when it is written, and those below the start are gone. The query for the range would
+    // pass over what is here all the same.
+    const { rows: strays } = await activePool.query(
+      `SELECT id, sequence_num FROM audit_events WHERE sequence_num IS NULL OR sequence_num < $1
+        ORDER BY sequence_num LIMIT 1`,
+      [start.sequence]
+    );
+    if (strays.length > 0) {
+      const [stray] = strays;
+      const number = stray.sequence_num;
+      return number === null
+        ? broken(null, stray, 'NO_SEQUENCE', `Entry ${stray.id} has no number`)
+        : broken(Number(number), stray, 'BELOW_START', `Entry ${number} stands before the first one there can be`);
+    }
+    if (start.sequence > 1) {
+      // The newest entry is never removed.
+      const { rowCount: some } = await activePool.query('SELECT 1 FROM audit_events LIMIT 1');
+      if (some === 0) {
+        return broken(
+          start.sequence,
+          null,
+          'TRUNCATED',
+          'Entries were removed up to here, and those after them are missing'
+        );
+      }
+      if (toSequence !== null && toSequence < start.sequence) {
+        return broken(
+          toSequence,
+          null,
+          'RANGE_REMOVED',
+          `Entries up to ${start.sequence - 1} were removed because their term was over; there is nothing to verify`
+        );
+      }
+    }
+    if (fromSequence < start.sequence) fromSequence = start.sequence;
+
     let queryText = `SELECT *,
       to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS canonical_created_at
       FROM audit_events WHERE sequence_num >= $1`;
@@ -392,23 +476,14 @@ class AuditChainService {
     const res = await activePool.query(queryText, params);
     const events = res.rows;
 
-    const broken = (seq, row, reason, message, extra = {}) => ({
-      valid: false,
-      broken_at_sequence: seq,
-      broken_event_id: row ? row.id : null,
-      reason,
-      message,
-      ...extra
-    });
-
-    // Where the range starts: the genesis hash, or the hash of the event before it.
-    let expectedPrevHash = GENESIS_HASH;
+    // Where the range starts: the beginning of the chain, or the hash of the event before it.
+    let expectedPrevHash = start.prevHash;
     let prefix = null;
-    if (fromSequence > 1) {
+    if (fromSequence > start.sequence) {
       // Validate the complete prefix in this same snapshot. A range must not
       // hide a format downgrade or tampered anchor just before its first row.
       prefix = await AuditChainService.verifySnapshot(activePool, {
-        fromSequence: 1,
+        fromSequence: start.sequence,
         toSequence: fromSequence - 1,
         secret
       });
@@ -423,10 +498,10 @@ class AuditChainService {
     }
 
     const currentKeyId = keyIdFor(secret);
-    const legacyAllowed = acceptLegacy() && fromSequence === 1;
-    let seenCurrent = false;
+    const legacyAllowed = acceptLegacy() && fromSequence === start.sequence;
+    let seenCurrent = start.currentKey;
     let legacyEvents = 0;
-    let highestCanonicalVersion = Number(prefix?.highest_canonical_version || 0);
+    let highestCanonicalVersion = Number(prefix?.highest_canonical_version || start.canonicalVersion);
     let legacyCanonicalEvents = 0;
     let canonicalV2Events = 0;
     let canonicalV3Events = 0;
@@ -582,6 +657,7 @@ class AuditChainService {
 
     return {
       valid: true,
+      removed_before_sequence: start.sequence > 1 ? start.sequence : null,
       events_count: events.length,
       first_sequence: Number(events[0].sequence_num),
       last_sequence: lastSeq,
@@ -593,6 +669,7 @@ class AuditChainService {
       organization_attributed_events: organizationAttributedEvents,
       unattributed_events: events.length - organizationAttributedEvents,
       highest_canonical_version: highestCanonicalVersion,
+      current_key: seenCurrent,
       integrity_profile:
         legacyCanonicalEvents || prefix?.legacy_canonical_events
           ? 'legacy-partial'
@@ -653,6 +730,102 @@ class AuditChainService {
       return crypto.verify(null, dataToVerify, key, Buffer.from(String(checkpoint.signature), 'hex'));
     } catch (err) {
       return false;
+    }
+  }
+
+  /** Held until the transaction ends: nothing is added to the ledger or removed from it meanwhile. */
+  static async lockLedger(client) {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [APPEND_LOCK_ID]);
+  }
+
+  /** Where the chain begins: at its genesis, or after what removeBefore took away. */
+  static async chainStart(client) {
+    const genesis = { sequence: 1, prevHash: GENESIS_HASH, canonicalVersion: 0, currentKey: false };
+    // A database restored from an older backup may not have the table.
+    const known = await client.query("SELECT to_regclass('audit_chain_starts') IS NOT NULL AS known");
+    if (!known.rows[0].known) return genesis;
+    const row = (await client.query('SELECT * FROM audit_chain_starts ORDER BY last_removed_sequence DESC LIMIT 1'))
+      .rows[0];
+    if (!row) return genesis;
+    const signed = crypto.verify(
+      null,
+      chainStartBytes(row),
+      getCheckpointKeyPair().publicKey,
+      Buffer.from(String(row.signature), 'hex')
+    );
+    return {
+      sequence: Number(row.last_removed_sequence) + 1,
+      prevHash: row.last_removed_hash,
+      canonicalVersion: Number(row.canonical_version),
+      currentKey: row.current_key,
+      unverifiable: !signed
+    };
+  }
+
+  /**
+   * Removes the entries older than `cutoff` from the beginning of the chain and signs where it now begins, so that
+   * what is left still verifies and a beginning missing for any other reason does not. The newest entry always stays:
+   * the next one is chained to it. A part that does not verify is evidence and is left alone, and so is everything
+   * while an organisation is under a legal hold, also one imposed since the last batch.
+   */
+  static async removeBefore(cutoff, { batch = 2000 } = {}) {
+    let removed = 0;
+    for (;;) {
+      const pool = getPgPool();
+      const first = (
+        await pool.query(
+          `SELECT MIN(sequence_num) AS first, MAX(sequence_num) AS last,
+                  MIN(sequence_num) FILTER (WHERE created_at >= $1) AS kept FROM audit_events`,
+          [cutoff]
+        )
+      ).rows[0];
+      if (first.first === null) return { removed };
+      const last = Math.min(Number(first.kept ?? first.last), Number(first.last)) - 1;
+      const upTo = Math.min(last, Number(first.first) + batch - 1);
+      if (upTo < Number(first.first)) return { removed };
+
+      const report = await AuditChainService.verifyChain({ toSequence: upTo });
+      if (!report.valid) return { removed, stopped: report.reason };
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await AuditChainService.lockLedger(client);
+        // CryptoShreddingService.imposeLegalHold takes the same lock.
+        const held = await client.query('SELECT 1 FROM organization_legal_holds WHERE active LIMIT 1');
+        if (held.rowCount > 0) {
+          await client.query('ROLLBACK');
+          return { removed, stopped: 'legal_hold' };
+        }
+        const row = {
+          last_removed_sequence: upTo,
+          last_removed_hash: report.head_hash,
+          canonical_version: report.highest_canonical_version,
+          current_key: report.current_key
+        };
+        const signature = crypto.sign(null, chainStartBytes(row), getCheckpointKeyPair().privateKey).toString('hex');
+        const gone = await client.query('DELETE FROM audit_events WHERE sequence_num <= $1', [upTo]);
+        if (gone.rowCount !== report.events_count) {
+          // Another instance did the same meanwhile, or somebody is changing the ledger.
+          await client.query('ROLLBACK');
+          return { removed, stopped: 'CHANGED_MEANWHILE' };
+        }
+        await client.query('DELETE FROM audit_checkpoints WHERE last_sequence_num <= $1', [upTo]);
+        await client.query('DELETE FROM audit_chain_starts');
+        await client.query(
+          `INSERT INTO audit_chain_starts
+             (last_removed_sequence, last_removed_hash, canonical_version, current_key, signature)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [upTo, row.last_removed_hash, row.canonical_version, row.current_key, signature]
+        );
+        await client.query('COMMIT');
+        removed += gone.rowCount;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
     }
   }
 

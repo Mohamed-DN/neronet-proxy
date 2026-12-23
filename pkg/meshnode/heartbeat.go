@@ -1,8 +1,10 @@
 package meshnode
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -48,7 +50,8 @@ func (h *netmapHolder) homesKey() string {
 // changes. A peer can send to this node through a relay only after the control plane has been told the node's
 // home there and the peer has fetched the netmap that names it; waiting for the next tick (15 s) before telling
 // the control plane doubled that wait for a node that has just come up. A beat goes out when the node first has
-// a relay and whenever the set changes (a node with no relay sends nothing extra).
+// a relay and whenever the set changes (a node with no relay sends nothing extra). The same goes for the outside
+// addresses the relays report: a peer behind a router needs them to connect directly.
 //
 // extra, when set, names one more thing whose change is a reason to beat (what the app reports about itself).
 func beatsOrHomeChanges(ctx context.Context, ticks <-chan time.Time, h *netmapHolder, every time.Duration, extra func() string) <-chan struct{} {
@@ -62,7 +65,7 @@ func beatsOrHomeChanges(ctx context.Context, ticks <-chan time.Time, h *netmapHo
 	go func() {
 		watch := time.NewTicker(every)
 		defer watch.Stop()
-		last := ""
+		last, lastAddresses := "", ""
 		lastExtra := ""
 		if extra != nil {
 			lastExtra = extra()
@@ -77,6 +80,13 @@ func beatsOrHomeChanges(ctx context.Context, ticks <-chan time.Time, h *netmapHo
 				if extra != nil {
 					if now := extra(); now != lastExtra {
 						lastExtra = now
+						send()
+					}
+				}
+				if now := h.addressesKey(); now != lastAddresses {
+					lastAddresses = now
+					log.Printf("[SOVEREIGN-NODE] Address on the outside, as the relays see it: %s", cmp.Or(strings.TrimSpace(now), "unknown"))
+					if now != "" {
 						send()
 					}
 				}

@@ -9,6 +9,7 @@
 server {
     listen 80 default_server;
     server_name _;
+    access_log /dev/stdout neronet;
 
     location ^~ /.well-known/acme-challenge/ {
         root /acme/webroot;

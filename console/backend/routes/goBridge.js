@@ -21,6 +21,7 @@
  * registered without a single node holding an overlay address.
  */
 
+const net = require('net');
 const express = require('express');
 
 const { getPgPool } = require('../db/index');
@@ -28,6 +29,7 @@ const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../u
 const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
+const DecoyService = require('../services/DecoyService');
 const AclEngine = require('../services/AclEngine');
 const { firstFreeName } = require('../utils/deviceName');
 const RouteEngine = require('../services/RouteEngine');
@@ -42,6 +44,7 @@ const KeyRotation = require('../services/KeyRotation');
 const EnrollmentService = require('../services/EnrollmentService');
 const NativeTelemetry = require('../services/NativeTelemetry');
 const ProfileHandshake = require('../services/ProfileHandshake');
+const PeerPaths = require('../services/PeerPaths');
 const ChangeWatch = require('../services/ChangeWatch');
 const ProbeService = require('../services/ProbeService');
 const NodeLive = require('../services/NodeLive');
@@ -663,6 +666,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     if (auth.node && auth.node.id === nodeId) {
       await ProfileHandshake.record(nodeId, req.body.peer_paths);
       await ProfileHandshake.recordRtt(nodeId, req.body.peer_paths);
+      await PeerPaths.record(nodeId, req.body.peer_paths);
     }
 
     // An app device's own word about its connection method and its exit. Only the node's own
@@ -1018,6 +1022,38 @@ router.post('/probe/result', async (req, res) => {
     return res.status(outcome.http).json(outcome.body);
   } catch (err) {
     logger.error(`[GO-BRIDGE] Probe result failed: ${err.message}`);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+/** Only a node, with its own credential. Before the contract, so that nobody else learns what it asks for. */
+async function requireNode(req, res, next) {
+  try {
+    const auth = await checkNodeAuth(req);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    if (!auth.node) return res.status(401).json({ error: 'node credential required' });
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// POST /v4/control/decoys
+//
+// The decoys of a node as they are, and who tried them (ADR 0055). Believed only about the node's own decoys.
+router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, res) => {
+  try {
+    // An address with a zone passes isIP, and is no address of the mesh.
+    if (req.body.touches.some((t) => net.isIP(t.peer_address) === 0 || t.peer_address.includes('%'))) {
+      return res.status(400).json({ error: 'peer_address is not an address' });
+    }
+    if ([...req.body.active, ...req.body.in_use].some((port) => port < 1 || port > 65535)) {
+      return res.status(400).json({ error: 'a port is a number from 1 to 65535' });
+    }
+    await DecoyService.report(req.node.id, req.body);
+    return res.json({ ok: true });
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] Decoy report failed: ${err.message}`);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 });

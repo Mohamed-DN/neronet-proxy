@@ -15,7 +15,7 @@ import { useCompartments, useNodes, useTopology } from '../../services/queries';
 import { flowForLines, lineRates, sampleCounters, type CounterSample, type FlowParams } from '../../charts/liveFlow';
 import { prefersReducedMotion } from '../../ui/motion';
 import { LineChart } from '../../charts/LineChart';
-import { TransitMap, mapTone, type MapHub, type MapLine, type MapStation } from '../../charts/TransitMap';
+import { TransitMap, mapTone } from '../../charts/TransitMap';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { PageHeader } from '../../ui/PageHeader';
@@ -29,11 +29,11 @@ import { MapEditorDialogs, useMapEditor } from './mapEditor/useMapEditor';
 import {
   COLLAPSE_ABOVE,
   buildTransit,
-  worstStatus,
   type StationStatusKind,
   type Tally,
   type TransitStationModel
 } from './transitModel';
+import { drawTransit } from './transitDrawing';
 
 const RANGES = ['1h', '6h', '24h', '7d'] as const;
 const STATUS_ORDER = ['service', 'interrupted', 'unmeasured', 'blocked'] as const;
@@ -162,64 +162,17 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         : t('map.station', { name: station.name, status });
   };
 
-  const { mapLines, mapHubs } = useMemo(() => {
-    const hubs: MapHub[] = model.hubs.map((hub) => ({
-      id: hub.id,
-      label: hub.name,
-      symbol: hub.symbol,
-      tone: mapTone(hub.symbol),
-      description: describe(hub),
-      kind: hub.kind,
-      lineKeys: hub.lineKeys
-    }));
-    const inHub = new Set(hubs.flatMap((hub) => hub.lineKeys));
-    const lines: MapLine[] = model.lines.flatMap((line): MapLine[] => {
-      const count = t('map.deviceCount', { count: line.stations.length });
-      if (collapsed) {
-        if (line.stations.length === 0 && !editor.active) return [];
-        const status = worstStatus(line.tally);
-        const kind = status;
-        const words = `${count}, ${statusWord(status)}`;
-        const station: MapStation = {
-          id: `line:${line.key}`,
-          label: count,
-          symbol: kind,
-          tone: mapTone(kind),
-          description: `${line.label}, ${words}`
-        };
-        return [{ key: line.key, heading: line.label, colour: line.colour, stations: [station] }];
-      }
-      // A gateway that serves this line alone comes first, an exit that ends it last; shared ones are drawn apart.
-      const rank = (role: TransitStationModel['role']) => (role === 'gateway' ? 0 : role === 'exit' ? 2 : 1);
-      const drawn = line.stations.filter((station) => !station.shared);
-      const ordered = drawn.map((station, index) => ({ station, index }));
-      ordered.sort((a, b) => rank(a.station.role) - rank(b.station.role) || a.index - b.index);
-      if (ordered.length === 0 && !inHub.has(line.key) && !editor.active) return [];
-      const stations = ordered.map(
-        ({ station }): MapStation => ({
-          id: station.id,
-          label: station.name,
-          symbol: station.symbol,
-          tone: mapTone(station.symbol),
-          description: describe(station)
-        })
-      );
-      const last = ordered.at(-1)?.station;
-      return [
-        {
-          key: line.key,
-          heading: line.label,
-          detail: count,
-          colour: line.colour,
-          stations,
-          endId: last?.role === 'exit' ? last.id : undefined
-        }
-      ];
-    });
-    return { mapLines: lines, mapHubs: hubs };
+  const { lines: mapLines, hubs: mapHubs } = useMemo(
+    () =>
+      drawTransit(
+        model,
+        { count: (devices) => t('map.deviceCount', { count: devices }), status: statusWord, describe },
+        { collapsed, keepEmpty: editor.active }
+      ),
     // statusWord, describe and t change together with the language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, collapsed, t, editor.active]);
+    [model, collapsed, t, editor.active]
+  );
 
   const chartSeries = [
     {

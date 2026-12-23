@@ -456,6 +456,13 @@
         "daita_mode": {
           "type": "string"
         },
+        "decoy_ports": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array",
+          "maxItems": 16
+        },
         "dns_name": {
           "type": "string"
         },

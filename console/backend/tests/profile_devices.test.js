@@ -9,6 +9,8 @@ const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
+const DevicePersonService = require('../services/DevicePersonService');
+const NetmapService = require('../services/NetmapService');
 
 const key = () => crypto.randomBytes(32).toString('base64');
 
@@ -132,6 +134,78 @@ describe('ADR 0029 A1: profile devices through a gateway', () => {
       organization_id: orgA,
       user_id: 'usr-prof-member'
     });
+  });
+
+  it('counts a device as its person only when they say that nobody else uses it, and only for themselves', async () => {
+    assert.strictEqual(
+      (await setGateway(adminToken, { node_id: 'node-prof-gw', endpoint: 'gw.example:51820' })).status,
+      200
+    );
+    await pool.query(
+      `INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-prof-member', 'usr-prof-member', $1, 'member')`,
+      [orgA]
+    );
+    const add = (extra) => register(memberToken, { name: 'mine', public_key: key(), preshared_key: key(), ...extra });
+    const personOf = async (id) => ((await DevicePersonService.peopleOf(orgA)).get(id) || {}).person_id || null;
+    const say = (token, id, onlyMe) =>
+      request(app)
+        .put(`/api/devices/${id}/only-me`)
+        .set({ Authorization: `Bearer ${token}` })
+        .send({ only_me: onlyMe });
+
+    assert.strictEqual((await add({ only_me: 'yes' })).status, 400);
+    const shared = (await add({})).body;
+    assert.deepStrictEqual([shared.only_me, await personOf(shared.device_id)], [false, null]);
+    const own = (await add({ only_me: true })).body;
+    assert.deepStrictEqual([own.only_me, await personOf(own.device_id)], [true, 'usr-prof-member']);
+
+    // Afterwards too, by the person who added it and nobody else, an administrator included.
+    assert.strictEqual((await say(adminToken, shared.device_id, true)).status, 404);
+    assert.strictEqual((await say(memberToken, shared.device_id, 1)).status, 400);
+    const version = await NetmapService.getVersion();
+    assert.strictEqual((await say(memberToken, shared.device_id, true)).status, 200);
+    assert.strictEqual(await personOf(shared.device_id), 'usr-prof-member');
+    assert.ok((await NetmapService.getVersion()) > version, 'the nodes hear of it');
+    assert.strictEqual((await say(memberToken, shared.device_id, false)).status, 200);
+    assert.strictEqual(await personOf(shared.device_id), null);
+
+    // A program from before person_source (a server gone back to it) names a person and says nothing of the source.
+    const byOldProgram = (person) =>
+      pool.query('UPDATE nodes SET person_user_id = $2 WHERE id = $1', [shared.device_id, person]);
+    const sourceOf = async () =>
+      (await pool.query('SELECT person_source FROM nodes WHERE id = $1', [shared.device_id])).rows[0].person_source;
+    await say(memberToken, shared.device_id, true);
+    await byOldProgram(null);
+    assert.strictEqual(await sourceOf(), 'assigned');
+    assert.strictEqual((await say(memberToken, shared.device_id, true)).status, 409);
+    await pool.query('UPDATE nodes SET person_source = NULL WHERE id = $1', [shared.device_id]);
+    await byOldProgram('usr-prof-member');
+    assert.strictEqual(await sourceOf(), 'assigned');
+    assert.strictEqual((await say(memberToken, shared.device_id, false)).status, 409);
+    await pool.query('UPDATE nodes SET person_user_id = NULL, person_source = NULL WHERE id = $1', [shared.device_id]);
+
+    const onlyMeOf = async (id) =>
+      (
+        await request(app)
+          .get(`/api/nodes/${id}`)
+          .set({ Authorization: `Bearer ${memberToken}` })
+      ).body.node.only_me;
+    assert.deepStrictEqual([await onlyMeOf(own.device_id), await onlyMeOf(shared.device_id)], [true, false]);
+    assert.strictEqual((await DevicePersonService.peopleOf(orgA)).get(own.device_id).person_source, 'declared');
+    assert.strictEqual((await DevicePersonService.describe(own.device_id, orgA)).declared, true);
+
+    // What an administrator said stays, also "nobody", also when it is the same person.
+    for (const person of ['usr-prof-member', null]) {
+      const before = await NetmapService.getVersion();
+      assert.strictEqual(await DevicePersonService.assign(own.device_id, orgA, person), true);
+      assert.ok((await NetmapService.getVersion()) > before, 'the nodes hear who said it');
+      for (const answer of [true, false]) {
+        const res = await say(memberToken, own.device_id, answer);
+        assert.deepStrictEqual([res.status, res.body.code], [409, 'person_named_by_admin']);
+      }
+      assert.strictEqual(await personOf(own.device_id), person);
+      assert.strictEqual(await onlyMeOf(own.device_id), null);
+    }
   });
 
   it('gives the strict-network tunnel only when it is configured, and only with a signed-in request', async () => {
@@ -283,7 +357,6 @@ describe('ADR 0029 A1: profile devices through a gateway', () => {
 });
 
 describe('ADR 0029 A2: the gateway netmap carries profile devices', () => {
-  const NetmapService = require('../services/NetmapService');
   let dbHelper;
   let pool;
   let app;
@@ -384,7 +457,6 @@ describe('ADR 0029 A2: the gateway netmap carries profile devices', () => {
 });
 
 describe('ADR 0029 A5: the gateway relays under each device own policy', () => {
-  const NetmapService = require('../services/NetmapService');
   let dbHelper;
   let pool;
   let app;

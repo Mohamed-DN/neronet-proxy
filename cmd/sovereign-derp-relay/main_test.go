@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -312,6 +313,37 @@ func TestRelayEntrypointEnforcesTheAdmissionSnapshot(t *testing.T) {
 	// Restored: admission resumes.
 	cp.set([]string{pubHex(b)}, 60, false)
 	eventually(t, "re-admitted after the control plane returned", 5*time.Second, func() bool { return len(pb.Homes()) == 1 })
+}
+
+// The time an HTTP request may take ends one whose body never does, and leaves a node's connection alone.
+func TestARequestThatNeverEndsLosesItsConnection(t *testing.T) {
+	t.Parallel()
+	ca := newCA(t)
+	cred := credential()
+	cp := newControlPlane(t, ca, cred)
+	node := key.NewNode()
+	cp.set([]string{pubHex(node)}, 60, false)
+	relayURL, _ := startRelay(t, ca, cp, cred)
+	p := pool(t, ca, node, relayURL, nil)
+	eventually(t, "the node admitted", 5*time.Second, func() bool { return len(p.Homes()) == 1 })
+
+	host := strings.TrimSuffix(strings.TrimPrefix(relayURL, "https://"), "/derp")
+	c, err := tls.Dial("tcp", host, &tls.Config{RootCAs: ca.roots()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := io.WriteString(c, "POST /healthz HTTP/1.1\r\nHost: relay\r\nContent-Length: 1000\r\n\r\nx"); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(15 * time.Second))
+	_, err = io.Copy(io.Discard, c)
+	if e, ok := err.(net.Error); ok && e.Timeout() {
+		t.Fatal("the connection of an unfinished request is still open after 15 s")
+	}
+	if len(p.Homes()) != 1 {
+		t.Fatal("the node lost its connection too")
+	}
 }
 
 // A real node hands the relay pool a clone of its control-plane TLS config, and

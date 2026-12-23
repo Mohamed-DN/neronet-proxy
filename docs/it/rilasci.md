@@ -56,6 +56,8 @@ La chiave è doppia, Ed25519 e ML-DSA-87: un client accetta una versione solo se
 
 1. Invia il tag, per esempio `v4.1.0`. GitHub si ferma se i programmi non contengono la chiave, o se una versione
    pubblica contiene quella di prova. Altrimenti costruisce tutto e lascia una bozza.
+   La prima volta apri ogni nuovo pacchetto nella pagina Packages del repository e rendilo pubblico: GitHub li crea
+   privati, e `neronet-server` non potrebbe scaricarli.
 2. Firma e pubblica con un comando (su Windows `.\neronet-sign.exe`), oppure apri il programma e scegli 3. I pacchetti
    costruiti altrove si indicano in fondo:
 

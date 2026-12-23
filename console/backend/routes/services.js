@@ -1,0 +1,261 @@
+/**
+ * Services (ADR 0053): administrators name what runs on their devices and choose who may use it; everybody sees
+ * their own and can ask for more.
+ */
+const express = require('express');
+const router = express.Router();
+const ServiceAccess = require('../services/ServiceAccess');
+const { authenticateToken, requireRole } = require('../middleware/auth');
+const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+const { parseDeviceName } = require('../utils/deviceName');
+const { logAuditEvent } = require('../utils/audit');
+
+router.use(authenticateToken);
+router.use(resolveUserOrg);
+
+// The same people as for the access rules: a service decides who gets in, before them.
+const requireAdmin = requireRole('super-admin', 'admin');
+const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor');
+
+const orgOf = (req) => req.user.organization_id || 'org-default';
+const actorOf = (req) => ({
+  actorId: req.user.id,
+  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root'
+});
+
+const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
+
+/** A route: what it answers, with the refusals of ServiceAccess as their own status and code. */
+const route = (handler) => async (req, res, next) => {
+  try {
+    await handler(req, res);
+  } catch (err) {
+    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    next(err);
+  }
+};
+
+const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
+
+function textOf(value, field) {
+  if (value === undefined || value === null) return '';
+  // Control characters have no use in a sentence, and PostgreSQL refuses one of them.
+  if (typeof value !== 'string' || value.length > 300 || /\p{Cc}/u.test(value)) {
+    throw bad(`${field} must be at most 300 characters on one line`);
+  }
+  return value.trim();
+}
+
+/** Whole minutes from the shortest access to `max`; null is no end, where that is allowed. */
+function minutesOf(value, max, { endless = false } = {}) {
+  if (endless && value === null) return null;
+  if (Number.isInteger(value) && value >= ServiceAccess.MIN_MINUTES && value <= max) return value;
+  throw bad(`minutes must be a whole number from ${ServiceAccess.MIN_MINUTES} to ${max}`, 'invalid_minutes');
+}
+
+const CHECKS = {
+  name(value) {
+    const name = parseDeviceName(value);
+    if (!name) throw bad('name must be 1 to 64 visible characters, with a letter or a digit', 'invalid_name');
+    return name;
+  },
+  description: (value) => textOf(value, 'description'),
+  kind(value) {
+    if (!ServiceAccess.KINDS.includes(value)) throw bad(`kind must be one of ${ServiceAccess.KINDS.join(', ')}`);
+    return value;
+  },
+  protocol(value) {
+    if (value !== 'TCP' && value !== 'UDP') throw bad('protocol must be TCP or UDP');
+    return value;
+  },
+  port(value) {
+    if (!Number.isInteger(value) || value < 1 || value > 65535) {
+      throw bad('port must be a whole number from 1 to 65535', 'invalid_port');
+    }
+    return value;
+  },
+  requestable(value) {
+    if (typeof value !== 'boolean') throw bad('requestable must be true or false');
+    return value;
+  }
+};
+
+const checked = (body, fields) => Object.fromEntries(fields.map((field) => [field, CHECKS[field](body[field])]));
+
+/** Who is let in and until when. The end is always stated, so that an access without one is on purpose. */
+function grantOf(value) {
+  const { subject, id, minutes } = value && typeof value === 'object' ? value : {};
+  if (!['user', 'device', 'everyone'].includes(subject)) throw bad('subject must be user, device or everyone');
+  if (subject !== 'everyone' && (typeof id !== 'string' || !id || id.length > 64)) throw bad('id is required');
+  return { subject, id, minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }) };
+}
+
+const audit = (req, eventType, service, message, metadata) =>
+  logAuditEvent({
+    eventType,
+    organizationId: orgOf(req),
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: service.id,
+    targetType: 'service',
+    message,
+    ipAddress: req.ip,
+    metadata
+  });
+
+const grantState = ({ id, subject, user_id, node_id, expires_at }) => ({ id, subject, user_id, node_id, expires_at });
+const serviceState = ({ id, node_id, name, description, kind, protocol, port, requestable }) => ({
+  id,
+  node_id,
+  name,
+  description,
+  kind,
+  protocol,
+  port,
+  requestable
+});
+
+// --- Everybody ---------------------------------------------------------------
+
+router.get(
+  '/mine',
+  route(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await ServiceAccess.listFor(orgOf(req), req.user.id));
+  })
+);
+
+router.post(
+  '/:id/requests',
+  route(async (req, res) => {
+    const body = bodyOf(req);
+    const { service, request } = await ServiceAccess.ask(orgOf(req), req.params.id, {
+      userId: req.user.id,
+      minutes: minutesOf(body.minutes, ServiceAccess.MAX_REQUEST_MINUTES),
+      reason: textOf(body.reason, 'reason')
+    });
+    await audit(req, 'SERVICE_ACCESS_ASKED', service, `${req.user.username} asked for the service ${service.name}`, {
+      request_id: request.id,
+      minutes: request.minutes
+    });
+    res.status(201).json({ id: request.id });
+  })
+);
+
+// --- Whoever runs the network --------------------------------------------------
+
+router.get(
+  '/',
+  requireReader,
+  route(async (req, res) => {
+    res.json({ services: await ServiceAccess.list(orgOf(req), actorOf(req)) });
+  })
+);
+
+router.post(
+  '/',
+  requireAdmin,
+  route(async (req, res) => {
+    const body = { description: '', kind: 'other', protocol: 'TCP', requestable: false, access: [], ...bodyOf(req) };
+    if (typeof body.node_id !== 'string' || !body.node_id) throw bad('node_id is required');
+    if (!Array.isArray(body.access) || body.access.length > ServiceAccess.MAX_GRANTS) {
+      throw bad(`access must be a list of at most ${ServiceAccess.MAX_GRANTS}`);
+    }
+    const fields = {
+      node_id: body.node_id,
+      ...checked(body, ['name', 'description', 'kind', 'protocol', 'port', 'requestable'])
+    };
+    const access = body.access.map(grantOf);
+    const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));
+    await audit(req, 'SERVICE_CREATED', service, `Service ${service.name} created`, {
+      after: serviceState(service),
+      access
+    });
+    res.status(201).json({ service: serviceState(service) });
+  })
+);
+
+router.put(
+  '/:id',
+  requireAdmin,
+  route(async (req, res) => {
+    const body = bodyOf(req);
+    const fields = checked(
+      body,
+      Object.keys(CHECKS).filter((field) => body[field] !== undefined)
+    );
+    const { before, after } = await ServiceAccess.update(orgOf(req), req.params.id, fields, actorOf(req));
+    await audit(req, 'SERVICE_UPDATED', after, `Service ${after.name} updated`, {
+      before: serviceState(before),
+      after: serviceState(after)
+    });
+    res.json({ service: serviceState(after) });
+  })
+);
+
+router.delete(
+  '/:id',
+  requireAdmin,
+  route(async (req, res) => {
+    const service = await ServiceAccess.remove(orgOf(req), req.params.id, actorOf(req));
+    await audit(req, 'SERVICE_DELETED', service, `Service ${service.name} deleted`, { before: serviceState(service) });
+    res.json({ deleted: service.id });
+  })
+);
+
+router.post(
+  '/:id/access',
+  requireAdmin,
+  route(async (req, res) => {
+    const wanted = grantOf(bodyOf(req));
+    const { service, grant } = await ServiceAccess.grant(orgOf(req), req.params.id, wanted, actorOf(req));
+    await audit(req, 'SERVICE_ACCESS_GRANTED', service, `Access to the service ${service.name} given`, {
+      after: grantState(grant)
+    });
+    res.status(201).json({ access: grantState(grant) });
+  })
+);
+
+router.delete(
+  '/:id/access/:accessId',
+  requireAdmin,
+  route(async (req, res) => {
+    const { service, grant } = await ServiceAccess.withdraw(
+      orgOf(req),
+      req.params.id,
+      req.params.accessId,
+      actorOf(req)
+    );
+    await audit(req, 'SERVICE_ACCESS_WITHDRAWN', service, `Access to the service ${service.name} withdrawn`, {
+      before: grantState(grant)
+    });
+    res.json({ deleted: grant.id });
+  })
+);
+
+router.post(
+  '/requests/:requestId/:answer(approve|deny)',
+  requireAdmin,
+  route(async (req, res) => {
+    const approve = req.params.answer === 'approve';
+    const { minutes: stated } = bodyOf(req);
+    const minutes = stated === undefined ? undefined : minutesOf(stated, ServiceAccess.MAX_MINUTES, { endless: true });
+    const decided = await ServiceAccess.decide(orgOf(req), req.params.requestId, { approve, minutes }, actorOf(req));
+    await audit(
+      req,
+      approve ? 'SERVICE_ACCESS_GRANTED' : 'SERVICE_ACCESS_DENIED',
+      decided.service,
+      `Request for the service ${decided.service.name} ${approve ? 'approved' : 'denied'}`,
+      {
+        request_id: decided.request.id,
+        user_id: decided.request.user_id,
+        after: decided.grant && grantState(decided.grant)
+      }
+    );
+    res.json({ status: approve ? 'approved' : 'denied' });
+  })
+);
+
+module.exports = router;

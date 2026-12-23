@@ -1,0 +1,19 @@
+import type { MyService } from '../services/queries/services';
+import type { Platform } from './platform';
+
+type Granted = Extract<MyService, { granted: true }>;
+
+/** The page a service opens in the browser, or null when it is not a page. */
+export function pageOf({ kind, host, port }: Granted): string | null {
+  if (kind === 'web') return `http://${host}${port === 80 ? '' : `:${port}`}/`;
+  if (kind === 'web_secure') return `https://${host}${port === 443 ? '' : `:${port}`}/`;
+  return null;
+}
+
+/** What to type into the program that opens a service, in the form this kind of computer takes. */
+export function addressOf({ kind, host, port }: Granted, platform: Platform | null): string {
+  if (kind === 'files_smb' && port === 445) return platform === 'windows' ? `\\\\${host}` : `smb://${host}`;
+  if (kind === 'ssh' && port === 22) return host;
+  if (kind === 'desktop' && port === 3389) return host;
+  return `${host}:${port}`;
+}

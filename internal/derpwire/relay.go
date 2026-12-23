@@ -25,9 +25,11 @@ type RelayServer struct {
 	admission *http.Server
 	listener  net.Listener
 	closed    bool
+	gate      *gate
 }
 
-func NewRelay(private [32]byte, admit func([32]byte) bool, logf func(string, ...any)) (*RelayServer, error) {
+func NewRelay(private [32]byte, admit func([32]byte) bool, limits Limits, logf func(string, ...any)) (*RelayServer, error) {
+	setSendQueue()
 	if private == ([32]byte{}) || admit == nil {
 		return nil, errors.New("DERP: private key and admission cache are required")
 	}
@@ -38,7 +40,7 @@ func NewRelay(private [32]byte, admit func([32]byte) bool, logf func(string, ...
 	if err != nil {
 		return nil, err
 	}
-	r := &RelayServer{private: key.NodePrivateFromRaw32(mem.B(private[:])), admit: admit, logf: logf, listener: ln}
+	r := &RelayServer{private: key.NodePrivateFromRaw32(mem.B(private[:])), admit: admit, logf: logf, listener: ln, gate: newGate(limits.BytesPerSecond)}
 	r.admission = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method != "POST" {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -76,7 +78,7 @@ func (r *RelayServer) ServeHTTP(w http.ResponseWriter, request *http.Request) {
 		http.Error(w, "relay closed", http.StatusServiceUnavailable)
 		return
 	}
-	derpserver.Handler(s).ServeHTTP(w, request)
+	derpserver.Handler(s).ServeHTTP(gatedWriter{w, r.gate}, request)
 }
 
 // Invalidate disconnects existing sessions as well as denying new ones. Upstream

@@ -132,5 +132,5 @@ VPN-provider work; a portable Go binary alone does not establish a working app.
 
 The [README roadmap](../../README.md#roadmap), [engineering roadmap](../ROADMAP.md),
 [ADRs](../adr/) and [earlier plans](../archive/) remain available. Future transport,
-mobile, federation, plugin, regulated-build, post-quantum and reviewed onion ideas
+mobile, federation, plugin, reduced-build, post-quantum and reviewed onion ideas
 are deferred tracks, not deleted requirements or implemented claims.

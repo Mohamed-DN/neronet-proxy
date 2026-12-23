@@ -64,8 +64,8 @@ pubbliche verso le porte locali (8080 e 8443 di default), come spiegato in
 3. Usa `miarete.duckdns.org` come nome pubblico. Let's Encrypt emette certificati anche per i nomi
    DuckDNS con HTTP-01, purché la porta 80 sia raggiungibile.
 
-Limiti da conoscere: un nome DuckDNS dipende da un servizio gratuito di terzi; per un'azienda o
-un ente usa un dominio proprio. Esistono anche altri servizi DNS gratuiti (per esempio deSEC).
+Limiti da conoscere: un nome DuckDNS dipende da un servizio gratuito di terzi; chi non
+vuole dipendere da nessuno usa un dominio proprio. Esistono anche altri servizi DNS gratuiti (per esempio deSEC).
 
 ## Avviare NeroNet con il nome pubblico
 

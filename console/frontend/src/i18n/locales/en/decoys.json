@@ -1,0 +1,106 @@
+{
+  "title": "Decoys",
+  "description": "Fake doors on your devices. Nobody has a reason to open one, so whoever tries is worth a look.",
+  "place": "Place a decoy",
+  "loadFailed": "The decoys could not be loaded",
+  "empty": {
+    "title": "No decoys yet",
+    "body": "Place one on a device that is always on, such as your home server. If a program that got into one of your devices starts looking around, you hear of it here.",
+    "noDevice": "A decoy needs a computer or a server with an up-to-date NeroNet. None of your devices can hold one yet."
+  },
+  "kind": {
+    "files": "Shared folder",
+    "desktop": "Remote desktop",
+    "ssh": "Terminal (SSH)",
+    "database": "Database",
+    "web": "Web page",
+    "other": "Something else"
+  },
+  "as": {
+    "files": "fake shared folder",
+    "desktop": "fake remote desktop",
+    "ssh": "fake terminal",
+    "database": "fake database",
+    "web": "fake web page",
+    "other": "decoy"
+  },
+  "state": {
+    "waiting": "Waiting for the device to confirm it.",
+    "active": "In place.",
+    "in_use": "Not in place: a real program uses this port, so the device left it alone."
+  },
+  "list": {
+    "title": "Where they are",
+    "body": "There is nothing behind them: no files, no program, nothing to break into.",
+    "line": "{{kind}} on {{device}}",
+    "port": "port {{port}}"
+  },
+  "form": {
+    "title": "Place a decoy",
+    "body": "Only devices that can already reach this one will meet it. Nothing is opened to the Internet.",
+    "device": "On which device?",
+    "deviceHint": "Phones and devices with an older NeroNet cannot hold a decoy.",
+    "kind": "What should it look like?",
+    "kindHint": "Choose something this device does not really have.",
+    "port": "Port",
+    "choose": "Choose…",
+    "save": "Place",
+    "saving": "Placing…",
+    "cancel": "Cancel"
+  },
+  "attempts": {
+    "title_one": "{{count}} attempt to look at",
+    "title_other": "{{count}} attempts to look at",
+    "serious": "If you do not know why a device did this, block it first and then check it.",
+    "looks": "These only looked. Programs that list the devices of a network do that too.",
+    "used": "{{who}} tried to use the {{kind}} on {{device}}",
+    "looked": "{{who}} looked at the {{kind}} on {{device}}",
+    "person": "device of {{name}}",
+    "times_one": "{{count}} time",
+    "times_other": "{{count}} times",
+    "somebody": "An unknown address",
+    "stranger": "none of the devices it is connected to",
+    "lastAddress": "last address {{address}}",
+    "blocked": "Blocked",
+    "expected": "Ignore this device",
+    "expectedNamed": "Ignore {{who}} from now on",
+    "done": "Looked at",
+    "doneNamed": "Looked at: {{who}}, {{kind}} on {{device}}"
+  },
+  "block": {
+    "button": "Block the device",
+    "named": "Block {{who}}",
+    "title": "Block {{who}}?",
+    "body": "It leaves the network within seconds and reaches nothing any more. You can let it back in from Devices.",
+    "reason": "Tried to use a decoy on {{device}}",
+    "done": "{{who}} blocked."
+  },
+  "expected": {
+    "title": "Ignored devices",
+    "body": "Nothing is kept about these, for example a program that watches the network for you.",
+    "again": "Watch again",
+    "againNamed": "Watch {{name}} again"
+  },
+  "past": {
+    "title_one": "{{count}} already looked at",
+    "title_other": "{{count}} already looked at"
+  },
+  "remove": {
+    "named": "Remove: {{kind}} on {{device}}",
+    "title": "Remove this decoy?",
+    "body": "The list of who tried it goes with it. The activity log keeps its own record.",
+    "confirm": "Remove"
+  },
+  "errors": {
+    "failed": "Nothing was changed. Try again in a moment.",
+    "device_cannot": "This device cannot hold a decoy. Update its NeroNet first.",
+    "port_has_service": "This port of the device has a service. Choose another kind or port.",
+    "port_has_decoy": "This device already has that decoy.",
+    "too_many_decoys": "This device already has as many decoys as it can hold.",
+    "port_in_passing": "Choose a port below 32768: the device uses those above for its own connections.",
+    "invalid_port": "The port is a whole number from 1 to 65535.",
+    "no_such_device": "That device is no longer there.",
+    "no_such_decoy": "That decoy is no longer there.",
+    "no_such_touch": "Somebody has already looked at it."
+  }
+}

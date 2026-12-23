@@ -289,7 +289,7 @@ jobs:
     env:
       VALKEY_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_joint
-      NEROFS_COMMIT: 42642c0c1a1f1ea5c41122ea04ef3391ae5db207
+      NEROFS_COMMIT: ef3e47fea66fe8c224cda4947f5538f0728bacad
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -311,7 +311,6 @@ jobs:
           key: nerofs-server-${{ runner.os }}-${{ env.NEROFS_COMMIT }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.nerofs.outputs.cache-hit != 'true'
         with:
           repository: Mohamed-DN/nerofs
           ref: ${{ env.NEROFS_COMMIT }}
@@ -332,15 +331,28 @@ jobs:
         working-directory: console/backend
         run: npm ci --no-audit --no-fund
 
-      - name: NFS client and tcpdump
+      - name: NFS client, tcpdump, and Samba for the bridge
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq nfs-common tcpdump
+          sudo apt-get install -yq --no-install-recommends nfs-common tcpdump nftables samba samba-vfs-modules
+          sudo systemctl disable --now smbd nmbd
+          python3 -m venv "$RUNNER_TEMP/smb"
+          "$RUNNER_TEMP/smb/bin/pip" install --quiet smbprotocol==1.17.0
 
       - name: Mount NeroFS through the mesh
         run: |
           sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
             python3 scripts/dev/test-nerofs-joint.py --node sovereign-node --nerofs nerofs-bin/nerofs-server
+
+      - name: Open the SMB bridge of NeroFS through the mesh
+        env:
+          DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_bridge
+          VALKEY_URL: redis://127.0.0.1:6379/1
+        run: |
+          psql postgresql://neronet:neronet_dev_password@127.0.0.1:5432/postgres -qc 'CREATE DATABASE neronet_bridge'
+          sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
+            python3 scripts/dev/test-nerofs-bridge.py --node sovereign-node --nerofs nerofs-bin/nerofs-server \
+            --source nerofs --python "$RUNNER_TEMP/smb/bin/python"
 
   # A real screen through a real mesh, seen and used from a real browser (ADR 0057).
   desk-joint:
@@ -452,6 +464,57 @@ jobs:
         env:
           NERONET_FLEET_FILE: docker/backup/docker-compose.test.yml
         run: sh scripts/dev/stack.sh down -v
+
+  # What somebody without a terminal does: install, update, save a backup, move to another machine.
+  server-setup:
+    name: server-setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NERONET_TEST_VERSION: 0.0.0-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the images of a release
+        run: |
+          docker build -q -t "ghcr.io/mohamed-dn/sovereign-node:$NERONET_TEST_VERSION" -f docker/Dockerfile.node .
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-backend:$NERONET_TEST_VERSION" console/backend
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-frontend:$NERONET_TEST_VERSION" console/frontend
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-backup:$NERONET_TEST_VERSION" docker/backup
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-acme:$NERONET_TEST_VERSION" docker/acme
+
+      - name: Install, update, back up and move a server
+        run: go test -tags engine -count=1 -timeout 20m -v -run TestEngine ./pkg/serversetup
+
+  # The same program on the systems whose GitHub machines have no engine for Linux containers: everything but the
+  # server itself.
+  server-program:
+    name: server-program (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            problem: windows_containers
+          - os: macos-latest
+            problem: no_engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Test the setup of a server
+        env:
+          NERONET_TEST_ENGINE_PROBLEM: ${{ matrix.problem }}
+        run: go test -count=1 ./pkg/serversetup ./cmd/neronet-server
 
   tls-acme:
     name: tls-acme

@@ -1,0 +1,123 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createQueryClient } from '../../services/queries/client';
+import type { PrivacyData } from '../../services/queries/privacy';
+import { expectNoAxeViolations, renderUI } from '../../test/harness';
+import PrivacyRoute from './PrivacyRoute';
+
+let data: PrivacyData;
+let answer: { status: number; extra: Partial<PrivacyData> };
+let sent: unknown[];
+
+beforeEach(() => {
+  data = {
+    history_days: 365,
+    record_addresses: true,
+    may_change: true,
+    keeps: { sessions_days: 1, requests_days: 90, decoys_days: 90, traffic_days: 7 },
+    history: { events: 12, oldest: '2026-03-01T10:00:00Z', copies: 0, on_hold: false }
+  };
+  answer = { status: 200, extra: {} };
+  sent = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_url: string, init?: RequestInit) => {
+      let status = 200;
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body));
+        sent.push(body);
+        status = answer.status;
+        if (status === 200) data = { ...data, ...body, ...answer.extra };
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(status === 200 ? data : { error: 'no' }), {
+          status,
+          headers: { 'content-type': 'application/json' }
+        })
+      );
+    })
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function open() {
+  const view = renderUI(
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter>
+        <PrivacyRoute />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  await screen.findByRole('heading', { name: 'What it keeps' });
+  return view;
+}
+
+const term = (name: string) => screen.getByRole('radio', { name });
+
+describe('privacy page', () => {
+  it('says what is kept and until when', async () => {
+    const { container } = await open();
+    expect(screen.getByText('12 entries', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('1 day after they end')).toBeInTheDocument();
+    expect(screen.getByText('365 days')).toBeInTheDocument();
+    expect(screen.queryByText(/also copied/)).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('asks before it deletes, and deletes nothing when told no', async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(term('30 days'));
+    const dialog = await screen.findByRole('dialog');
+    expect(sent).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(sent).toEqual([]);
+    expect(term('1 year')).toBeChecked();
+
+    await user.click(term('30 days'));
+    await user.click(await screen.findByRole('button', { name: 'Delete and keep 30 days' }));
+    await waitFor(() => expect(term('30 days')).toBeChecked());
+    expect(sent).toEqual([{ history_days: 30, record_addresses: true }]);
+  });
+
+  it('keeps the log longer without asking', async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(term('No end'));
+    await waitFor(() => expect(sent).toEqual([{ history_days: null, record_addresses: true }]));
+  });
+
+  it('stops writing addresses, and says when that was not saved', async () => {
+    const user = userEvent.setup();
+    await open();
+    answer.status = 500;
+    await user.click(screen.getByRole('switch', { name: 'Write network addresses' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved');
+    expect(screen.getByRole('switch')).toBeChecked();
+    answer.status = 200;
+    await user.click(screen.getByRole('switch'));
+    await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked());
+    expect(sent.at(-1)).toEqual({ history_days: 365, record_addresses: false });
+  });
+
+  it('says why nothing was deleted', async () => {
+    const user = userEvent.setup();
+    await open();
+    answer.extra = { stopped: 'HASH_TAMPERED' };
+    await user.click(term('90 days'));
+    await user.click(await screen.findByRole('button', { name: 'Delete and keep 90 days' }));
+    expect(await screen.findByText(/was altered/)).toBeInTheDocument();
+  });
+
+  it('shows a member the same list without the controls', async () => {
+    data = { ...data, may_change: false, history: undefined };
+    await open();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.getByText(/Only the person who runs the server/)).toBeInTheDocument();
+  });
+});

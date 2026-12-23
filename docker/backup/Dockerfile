@@ -27,7 +27,7 @@ COPY digest-key.sql digest-all.sql /usr/local/share/neronet-backup/
 #   /source/backend_data  the backend's data volume; 10001 is the uid the backend runs as,
 #                         which is what lets this service read the key files (mode 0600)
 RUN chmod 0755 /usr/local/bin/neronet-backup \
- && mkdir -p /repo /secondary /cache /work /source/backend_data /home/neronet/.ssh \
+ && mkdir -p /repo /secondary /cache /work /source/backend_data /source/gateway /home/neronet/.ssh \
  && chown -R 10001:10001 /repo /secondary /cache /work /source /home/neronet \
  && chmod 700 /home/neronet/.ssh
 

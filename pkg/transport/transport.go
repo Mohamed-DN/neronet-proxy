@@ -75,6 +75,9 @@ type Config struct {
 	// TLSConfig is used for wss:// relays. Nil means the system roots.
 	TLSConfig *tls.Config
 
+	// AnyPort lets UDP take a port the system picks when the one it is given cannot be opened.
+	AnyPort bool
+
 	// Logf receives diagnostics. Nil discards them.
 	Logf func(format string, args ...any)
 }
@@ -103,6 +106,9 @@ type Transport interface {
 type Reconfigurer interface {
 	Reconfigure(cfg Config)
 }
+
+// Reconnecter is implemented by a transport that holds connections, which do not survive a change of network.
+type Reconnecter interface{ Reconnect() }
 
 type HomeReporter interface{ Homes() []string }
 

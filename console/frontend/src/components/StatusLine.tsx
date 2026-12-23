@@ -2,8 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 
+import { useAuth } from '../context/AuthContext';
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
+import { useDecoys } from '../services/queries/decoys';
+import { useServices } from '../services/queries/services';
+import { mayDecideAccess } from '../services/roles';
 import { StationSymbol, cn } from '../ui';
 
 export interface StatusLineProps {
@@ -49,6 +53,42 @@ function Throughput() {
   );
 }
 
+/** Somebody is waiting to be let into a service: shown to whoever can answer. */
+function ServiceRequestsWaiting() {
+  const { t } = useTranslation('chrome');
+  const mayDecide = mayDecideAccess(useAuth().user);
+  const { data = [] } = useServices(mayDecide);
+  const count = mayDecide ? data.reduce((sum, service) => sum + service.requests.length, 0) : 0;
+  if (count === 0) return null;
+  return (
+    <Link
+      to={ROUTES.services}
+      className="rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+    >
+      {t('status.requests', { count })}
+    </Link>
+  );
+}
+
+/** Devices that tried to use a decoy and that nobody has looked at yet. */
+function DecoysTouched() {
+  const { t } = useTranslation('chrome');
+  const mayDecide = mayDecideAccess(useAuth().user);
+  const { data } = useDecoys(mayDecide);
+  const open = mayDecide ? (data?.touches ?? []).filter((touch) => touch.spoke > 0 && !touch.reviewed_at) : [];
+  const count = new Set(open.map((touch) => touch.source_node_id ?? touch.source_address)).size;
+  if (count === 0) return null;
+  return (
+    <Link
+      to={ROUTES.decoys}
+      className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+    >
+      <StationSymbol kind="interrupted" size={14} />
+      {t('status.decoys', { count })}
+    </Link>
+  );
+}
+
 /**
  * The line under the bars that says in words how the network is doing: the same
  * statuses the map draws as stations.
@@ -80,6 +120,9 @@ export function StatusLine({
           : t('status.inService', { reachable: reachableCount, total: nodeCount })}
       </span>
 
+      <DecoysTouched />
+      <ServiceRequestsWaiting />
+
       {waitingCount > 0 && (
         <Link
           to={ROUTES.nodes}
@@ -99,7 +142,7 @@ export function StatusLine({
           {t(condensed ? 'status.blockedShort' : 'status.blocked', { count: quarantinedCount })}
         </Link>
       ) : (
-        !condensed && <span>{t('status.noneBlocked')}</span>
+        !condensed && <span className="hidden 2xl:inline">{t('status.noneBlocked')}</span>
       )}
 
       {highRiskCount > 0 && canSeeRisk && !(condensed && quarantinedCount + waitingCount > 0) && (

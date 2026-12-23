@@ -36,6 +36,9 @@ const PeeringRoute = lazy(() => import('./pages/PeeringRoute'));
 const CloudPcRoute = lazy(() => import('./pages/CloudPcRoute'));
 const RiskRoute = lazy(() => import('./pages/RiskRoute'));
 const AclsRoute = lazy(() => import('./pages/AclsRoute'));
+const ServicesRoute = lazy(() => import('./pages/ServicesRoute'));
+const DecoysRoute = lazy(() => import('./pages/DecoysRoute'));
+const PrivacyRoute = lazy(() => import('./pages/PrivacyRoute'));
 const AuditRoute = lazy(() => import('./pages/AuditRoute'));
 const UsersRoute = lazy(() => import('./pages/UsersRoute'));
 const SettingsRoute = lazy(() => import('./pages/SettingsRoute'));
@@ -141,7 +144,10 @@ export const routes: RouteObject[] = [
           page(ROUTES.cloudpc, 'cloudpc', <CloudPcRoute />, 'nav.items.cloudpc'),
           page(ROUTES.risk, 'risk', <RiskRoute />, 'nav.items.risk'),
           page(ROUTES.acls, 'acls', <AclsRoute />, 'nav.items.acls'),
+          page(ROUTES.services, 'services', <ServicesRoute />, 'nav.items.services'),
+          page(ROUTES.decoys, 'decoys', <DecoysRoute />, 'nav.items.decoys'),
           page(ROUTES.audit, 'audit', <AuditRoute />, 'nav.items.audit'),
+          page(ROUTES.privacy, 'privacy', <PrivacyRoute />, 'nav.items.privacy'),
           page(ROUTES.users, 'users', <UsersRoute />, 'nav.items.users'),
           page(ROUTES.settings, 'settings', <SettingsRoute />, 'nav.items.settings'),
           page(ROUTES.nuke, 'nuke', <NukeRoute />, 'nav.items.nuke'),

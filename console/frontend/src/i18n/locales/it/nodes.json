@@ -265,6 +265,7 @@
     "title": "Di chi è il dispositivo",
     "none": "Di nessuno: i servizi che lo chiedono, come NeroFS, non sanno di chi dargli i file.",
     "assigned": "È di {{name}}, scelto da un amministratore.",
+    "declared": "{{name}} l'ha aggiunto e ha detto di essere l'unica persona a usarlo. Se salvi qui, vale la tua scelta.",
     "signedIn": "È di {{name}}, che ha fatto l'accesso da qui.",
     "shared": "Da qui hanno fatto l'accesso {{names}}: vale come condiviso e non è di nessuno.",
     "conflict": "È stato scelto {{name}}, ma da qui ha fatto l'accesso {{other}}: finché non coincidono non è di nessuno.",

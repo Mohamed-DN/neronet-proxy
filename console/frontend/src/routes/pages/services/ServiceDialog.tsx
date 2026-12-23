@@ -1,0 +1,187 @@
+import { useId, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+import {
+  SERVICE_KINDS,
+  useCreateService,
+  useUpdateService,
+  type NetworkService,
+  type ServiceKind
+} from '../../../services/queries/services';
+import type { MeshNode, UserAccount } from '../../../services/types';
+import { Button, Checkbox, Dialog, FormField, Input, Select } from '../../../ui';
+import { deviceName, pickableDevices } from '../acl/ruleModel';
+import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
+import { Refusal } from './Refusal';
+import { USUAL_PORT } from './serviceModel';
+
+export interface ServiceDialogProps {
+  /** The service to change; without one the dialog adds a new one. */
+  service?: NetworkService;
+  people: readonly UserAccount[];
+  nodes: readonly MeshNode[];
+  onClose: () => void;
+  onSaved: (name: string) => void;
+}
+
+/** Adds a service or changes one. Mounted while it is open, so it always starts from what is stored. */
+export function ServiceDialog({ service, people, nodes, onClose, onSaved }: ServiceDialogProps) {
+  const { t } = useTranslation(['services', 'ui']);
+  const formId = useId();
+  const create = useCreateService();
+  const update = useUpdateService();
+  const saving = create.isPending || update.isPending;
+
+  const [host, setHost] = useState(service?.node_id ?? '');
+  const [kind, setKind] = useState<ServiceKind | ''>(service?.kind ?? '');
+  const [name, setName] = useState(service?.name ?? '');
+  const [description, setDescription] = useState(service?.description ?? '');
+  const [port, setPort] = useState(service ? String(service.port) : '');
+  const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol ?? 'TCP');
+  const [requestable, setRequestable] = useState(service?.requestable ?? false);
+  const [access, setAccess] = useState(NO_ACCESS);
+
+  const chooseKind = (next: string) => {
+    if (!next) return;
+    // The usual port follows the kind until somebody writes another one.
+    const untouched = port === '' || (kind !== '' && port === String(USUAL_PORT[kind] ?? ''));
+    setKind(next as ServiceKind);
+    if (untouched) setPort(String(USUAL_PORT[next as ServiceKind] ?? ''));
+    if (next !== 'other') setProtocol('TCP');
+  };
+
+  const chooseHost = (next: string) => {
+    if (!next) return;
+    setHost(next);
+    if (access.who === `device:${next}`) setAccess(NO_ACCESS);
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving || !kind || !host) return;
+    const fields = {
+      name: name.trim(),
+      description: description.trim(),
+      kind,
+      protocol,
+      port: Number(port),
+      requestable
+    };
+    try {
+      if (service) await update.mutateAsync({ id: service.id, ...fields });
+      else {
+        const first = accessOf(access);
+        await create.mutateAsync({ ...fields, node_id: host, access: first ? [first] : [] });
+      }
+    } catch {
+      return; // The dialog stays open and says why.
+    }
+    onSaved(fields.name);
+  };
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !saving && onClose()}
+      title={service ? t('form.editTitle', { name: service.name }) : t('form.addTitle')}
+      description={service ? undefined : t('form.addBody')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            {t('form.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            variant="primary"
+            loading={saving}
+            loadingLabel={t('form.saving')}
+            disabled={!host || !kind || !name.trim() || !port}
+          >
+            {service ? t('form.save') : t('form.add')}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={(event) => void submit(event)} className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField label={t('form.kind')} required>
+            <Select
+              value={kind || undefined}
+              onValueChange={chooseKind}
+              placeholder={t('form.choose')}
+              options={SERVICE_KINDS.map((k) => ({ value: k, label: t(`kind.${k}`) }))}
+            />
+          </FormField>
+          <FormField label={t('form.host')} required>
+            <Select
+              value={host || undefined}
+              onValueChange={chooseHost}
+              placeholder={t('form.choose')}
+              // A service keeps its device: moving it would hand the same people another machine.
+              disabled={Boolean(service)}
+              options={
+                service
+                  ? [{ value: service.node_id, label: service.device_name }]
+                  : pickableDevices(nodes).map((n) => ({ value: n.id, label: deviceName(n) }))
+              }
+            />
+          </FormField>
+        </div>
+        <FormField label={t('form.name')} required>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t('form.namePlaceholder')}
+            maxLength={64}
+          />
+        </FormField>
+        <FormField label={t('form.description')}>
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
+        </FormField>
+
+        {kind && (
+          <details className="group" open={kind === 'other' || Boolean(service)}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body text-ink-muted hover:text-ink xl:min-h-8">
+              <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
+              {t('form.port', { port })}
+            </summary>
+            <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+              <FormField label={t('form.portNumber')} hint={t('form.portHint')} required>
+                <Input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(e.target.value)} />
+              </FormField>
+              {kind === 'other' && (
+                <FormField label={t('form.protocol')} hint={t('form.protocolHint')} required>
+                  <Select
+                    value={protocol}
+                    onValueChange={(next) => next && setProtocol(next as 'TCP' | 'UDP')}
+                    options={[
+                      { value: 'TCP', label: 'TCP' },
+                      { value: 'UDP', label: 'UDP' }
+                    ]}
+                  />
+                </FormField>
+              )}
+            </div>
+          </details>
+        )}
+
+        {!service && (
+          <AccessFields value={access} onChange={setAccess} people={people} nodes={nodes} host={host} allowNobody />
+        )}
+        <Checkbox
+          label={t('form.requestable')}
+          checked={requestable}
+          onChange={(e) => setRequestable(e.target.checked)}
+        />
+        {!service && (
+          <p className="rounded-control border border-warning/40 bg-warning-subtle p-3 text-body text-content">
+            {t('form.closes')}
+          </p>
+        )}
+        <Refusal error={create.error ?? update.error} />
+      </form>
+    </Dialog>
+  );
+}

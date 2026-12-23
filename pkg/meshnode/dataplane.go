@@ -33,6 +33,7 @@ type dataplaneOptions struct {
 	// WGListenPort, when non-zero, is the WireGuard UDP port this node binds instead of the one the console
 	// names for every node. Two nodes on one computer (the Windows end-to-end test) cannot share a port.
 	WGListenPort uint16
+	AnyWGPort    bool // Params.AnyWGPort
 
 	// StunServer, when set, is asked for this node's reflexive address so peers
 	// behind other networks have a candidate to try.
@@ -222,7 +223,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	if err != nil {
 		return nil, err
 	}
-	trCfg := transport.Config{PrivateKey: opts.Keypair.PrivateKey, SelfKey: opts.Keypair.PublicKey, Relays: relays, Logf: log.Printf}
+	trCfg := transport.Config{PrivateKey: opts.Keypair.PrivateKey, SelfKey: opts.Keypair.PublicKey, Relays: relays, AnyPort: opts.AnyWGPort && opts.WGListenPort == 0, Logf: log.Printf}
 	if opts.Control != nil {
 		trCfg.TLSConfig = opts.Control.TransportTLSConfig()
 	}
@@ -288,6 +289,19 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		log.Printf("[SOVEREIGN-NODE] Mesh names for profile devices are off (SOVEREIGN_MESH_DNS)")
 	}
 
+	echoPort := opts.EchoPort
+	if echoPort == 0 {
+		echoPort = spike.EchoPort
+	}
+	if opts.Control != nil && opts.ExternalTUN == nil {
+		watch, err := newDecoyWatch(dev, opts.Control, echoPort)
+		if err != nil {
+			dev.Close()
+			return nil, err
+		}
+		manager.decoys = watch
+	}
+
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)
 	manager.SetPSKManager(pskManager)
 
@@ -323,10 +337,11 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			len(spike.Peers), policyNote(spike.Policy))
 	}
 
-	echoPort := opts.EchoPort
-	if echoPort == 0 {
-		echoPort = spike.EchoPort
+	if opts.Netmaps != nil {
+		opts.Netmaps.set(manager)
 	}
+
+	opts.Bridge.SetOverlayDialer(dev)
 
 	var echo *dataplane.EchoResponder
 	if echoPort != 0 {
@@ -337,10 +352,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		log.Printf("[SOVEREIGN-NODE] Overlay echo listening on %s", echo.Addr())
 	}
 
-	if opts.Netmaps != nil {
-		opts.Netmaps.set(manager)
-	}
-	opts.Bridge.SetOverlayDialer(dev)
 	started = true
 
 	loopCtx, stopLoops := context.WithCancel(ctx)
@@ -353,8 +364,12 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		}
 	}
 	go manager.WatchStaleness(loopCtx, stalenessCheckInterval)
+	go manager.watchNetwork(loopCtx, opts.Control)
 	go dev.WatchAuthenticatedPaths(loopCtx, 200*time.Millisecond)
 	go reportDrops(loopCtx, dev, dropReportInterval)
+	if manager.decoys != nil {
+		go manager.decoys.run(loopCtx)
+	}
 	// Round trips to the profile devices this gateway serves, and the console's connection
 	// test (ADR 0042). Both ping through the netstack; neither runs for a node with no
 	// profile device.

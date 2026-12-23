@@ -41,7 +41,9 @@ prima del riavvio. Il dump PostgreSQL online è transazionalmente coerente; i fi
 backend sono uno snapshot separato. Fermate scrittori e rotazione chiavi per un
 punto di recupero coordinato. Ruoli/grant del cluster, schemi diversi da public e
 volumi identità dei nodi sono fuori da questo backup. Recuperate le identità sui
-rispettivi nodi.
+rispettivi nodi. Fa eccezione il gateway per i telefoni di
+`docker-compose.gateway.yml`: la sua identità è nel backup, e `neronet-backup restore-gateway`
+la rimette a posto. Un server installato con `neronet-server` lo fa da solo.
 
 Conservate `.env` in un archivio di recupero separato con accesso controllato: restic
 non la copia. Preservate password restic/secondaria, credenziali PostgreSQL, segreti

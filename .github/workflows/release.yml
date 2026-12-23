@@ -37,8 +37,8 @@ jobs:
       - name: Check the release keys
         run: go run ./cmd/neronet-sign roots -version "$GITHUB_REF_NAME"
 
-  node-image:
-    name: node image
+  images:
+    name: image (${{ matrix.image }})
     needs: release-keys
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -48,8 +48,17 @@ jobs:
       # A short-lived certificate for this workflow run, for cosign and the provenance.
       id-token: write
       attestations: write
+    strategy:
+      matrix:
+        # key: the image's name in pkg/serversetup Images, which neronet-server installs.
+        include:
+          - { key: node, image: sovereign-node, context: ., file: docker/Dockerfile.node }
+          - { key: backend, image: neronet-backend, context: console/backend, file: console/backend/Dockerfile }
+          - { key: frontend, image: neronet-frontend, context: console/frontend, file: console/frontend/Dockerfile }
+          - { key: backup, image: neronet-backup, context: docker/backup, file: docker/backup/Dockerfile }
+          - { key: acme, image: neronet-acme, context: docker/acme, file: docker/acme/Dockerfile }
     env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/sovereign-node
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,8 +86,8 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
-          context: .
-          file: docker/Dockerfile.node
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.name.outputs.tag }}
@@ -100,9 +109,24 @@ jobs:
           subject-name: ${{ steps.name.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
 
+      - name: Note the digest
+        env:
+          KEY: ${{ matrix.key }}
+          REF: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          mkdir digest
+          jq -n --arg key "$KEY" --arg ref "$REF" '{($key): $ref}' > "digest/$KEY.json"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: digest-${{ matrix.key }}
+          path: digest
+          if-no-files-found: error
+          retention-days: 7
+
   binaries:
     name: binaries and chart
-    needs: release-keys
+    needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -122,23 +146,35 @@ jobs:
         with:
           version: v3.14.0
 
+      # neronet-server carries the images by digest: the owner's signature on the program covers them too.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+
       # A listed binary that is missing or does not build fails the release.
       - name: Build
         run: |
           mkdir -p dist
+          images=$(jq -cs 'add' digests/*.json)
+          jq -e '[.node, .backend, .frontend, .backup, .acme] | all(test("@sha256:[0-9a-f]{64}$"))' <<< "$images"
           PLATFORMS=(linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64)
           BINARIES=(
             "sovereign-cli"
             "sovereign-node"
             "sovereign-derp-relay"
             "neronet-sign"
+            "neronet-server"
           )
           for bin in "${BINARIES[@]}"; do
             [ -d "cmd/${bin}" ] || { echo "::error::cmd/${bin} does not exist"; exit 1; }
+            stamp=
+            if [ "$bin" = neronet-server ]; then stamp="-X main.version=$GITHUB_REF_NAME -X 'main.images=$images'"; fi
             for platform in "${PLATFORMS[@]}"; do
               os=${platform%/*} arch=${platform#*/} ext=
               if [ "$os" = windows ]; then ext=.exe; fi
-              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -buildid=" \
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -buildid= $stamp" \
                 -o "dist/${bin}-${GITHUB_REF_NAME}-${os}-${arch}${ext}" "./cmd/${bin}"
             done
           done
@@ -157,7 +193,7 @@ jobs:
 
   draft:
     name: draft release
-    needs: [node-image, binaries]
+    needs: binaries
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

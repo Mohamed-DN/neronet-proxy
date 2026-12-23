@@ -108,7 +108,60 @@ async function mayUseGateway(user /* , organizationId, gatewayId */) {
   return isAdmin(user);
 }
 
+const ENDPOINT = /^[A-Za-z0-9.[\]:-]{1,255}:([0-9]{1,5})$/;
+function validEndpoint(value) {
+  const m = typeof value === 'string' ? ENDPOINT.exec(value) : null;
+  return Boolean(m) && Number(m[1]) >= 1 && Number(m[1]) <= 65535;
+}
+
+// Run `work` in one transaction that also moves the netmap version, so every gateway and
+// node learns the change on its next fetch.
+async function withNetmapTransaction(work) {
+  const client = await getPgPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    // Required here: AclEngine reads the gateways through this module.
+    await require('./AclEngine').bumpNetmap(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// Make `nodeId` the organisation's one default gateway, inside the caller's transaction.
+async function markDefault(client, org, nodeId) {
+  await client.query(
+    `UPDATE nodes SET is_default_profile_gateway = FALSE
+      WHERE COALESCE(organization_id, 'org-default') = $1 AND is_default_profile_gateway AND id <> $2`,
+    [org, nodeId]
+  );
+  await client.query('UPDATE nodes SET is_default_profile_gateway = TRUE WHERE id = $1', [nodeId]);
+}
+
+/** Make a mesh node of the organisation a gateway at `endpoint`. The first one is the default. Returns whether it is. */
+async function assign(org, nodeId, endpoint, wantDefault = false) {
+  return withNetmapTransaction(async (client) => {
+    const before = await gateways(org, client);
+    const already = before.some((g) => g.id === nodeId && g.is_default_profile_gateway);
+    const otherDefault = before.some((g) => g.id !== nodeId && g.is_default_profile_gateway);
+    await client.query('UPDATE nodes SET profile_gateway_endpoint = $1 WHERE id = $2', [endpoint, nodeId]);
+    if (already) return true;
+    if (!wantDefault && otherDefault) return false;
+    await markDefault(client, org, nodeId);
+    return true;
+  });
+}
+
 module.exports = {
+  assign,
+  markDefault,
+  validEndpoint,
+  withNetmapTransaction,
   GATEWAY_USE,
   servingGatewaySql,
   gateways,

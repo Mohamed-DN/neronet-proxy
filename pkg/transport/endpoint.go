@@ -3,6 +3,7 @@ package transport
 import (
 	"net/netip"
 	"sync/atomic"
+	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 )
@@ -22,6 +23,9 @@ import (
 type endpoint struct {
 	tr    string
 	inner conn.Endpoint
+
+	// arrived is when the packet this endpoint was made for came in; zero for one that was parsed.
+	arrived time.Time
 
 	// peer is set for a peer-level endpoint, and cached on a concrete one the first time
 	// the Mux works out whose it is. Read from wireguard-go's sender goroutines and

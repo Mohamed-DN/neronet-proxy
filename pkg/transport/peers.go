@@ -2,6 +2,7 @@ package transport
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -47,6 +48,8 @@ type attempt struct {
 	index    uint32
 	answered bool
 	timers   []timer
+	message  []byte // the initiation, to repeat over a path that could not take it or was not known yet
+	sentAt   time.Time
 }
 
 // peerState is what the Mux knows about one WireGuard peer: where it may be reached, and
@@ -69,10 +72,12 @@ type peerState struct {
 	winner            string // transport that answered the last initiation
 	attempt           *attempt
 	lastAuthenticated time.Time
-	lastProbe         time.Time
 	dataTimers        []timer
 	dataRacing        bool
 	dataGeneration    uint64
+	dataBatch         [][]byte  // what still waits for its turn on some path
+	dataSince         time.Time // when that was first sent
+	climb             climb     // the way back to a better path (upgrade.go)
 
 	// profile marks a profile device on a gateway (ADR 0029): it has no declared path,
 	// and roamAddr is the one UDP address the Mux has bound to it, from a handshake
@@ -176,18 +181,39 @@ func (m *Mux) SetPeerPaths(key string, specs []PathSpec) error {
 	}
 	ps.paths = paths
 	ps.winner = ""
-	if ps.attempt != nil {
-		for _, t := range ps.attempt.timers {
+	ps.climb = climb{}
+	// A handshake nobody answered yet goes over the new paths too. WireGuard itself would only try again 5 s after the last
+	// time, and a node that has just started usually learns its peers' addresses right after its first try.
+	again := ps.attempt
+	if again != nil {
+		for _, t := range again.timers {
 			t.Stop()
 		}
-		ps.attempt = nil
+		again.timers = nil
+		if again.answered || time.Since(again.sentAt) > initiationLife {
+			again = nil
+		}
+		ps.attempt = again
 	}
 	for _, t := range ps.dataTimers {
 		t.Stop()
 	}
 	ps.dataTimers = nil
+	// So does a batch still waiting for its turn on the other paths. It may be the answer to a handshake, and the
+	// path it has already taken may lead nowhere.
+	batch, since := ps.dataBatch, ps.dataSince
+	if time.Since(since) > initiationLife {
+		batch = nil
+	}
 	ps.dataRacing = false
+	ps.dataBatch = nil
 	ps.mu.Unlock()
+	if again != nil {
+		_ = m.raceInitiation(ps, again, nil)
+	}
+	if batch != nil {
+		_ = m.race(ps, nil, batch, since)
+	}
 	return nil
 }
 
@@ -383,6 +409,7 @@ func (m *Mux) dropAttempt(ps *peerState) {
 		t.Stop()
 	}
 	ps.dataTimers = nil
+	ps.dataBatch = nil
 	ps.dataRacing = false
 	ps.mu.Unlock()
 
@@ -472,13 +499,26 @@ func (m *Mux) PeerAllows(key, address string) bool {
 // success while the existing transport key remains usable for minutes. At most one
 // bounded packet batch per peer is raced; only authenticated receive evidence stops it.
 func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
+	return m.race(ps, own, bufs, time.Now())
+}
+
+// race is raceData for a batch first sent at since. Without an endpoint of its own the batch is a repeated one, and a
+// race that has begun in the meantime goes first.
+func (m *Mux) race(ps *peerState, own *endpoint, bufs [][]byte, since time.Time) error {
 	ps.mu.Lock()
 	if ps.dataRacing {
 		ps.mu.Unlock()
+		if own == nil {
+			return nil
+		}
 		return m.sendCandidate(ps, candidate{tr: own.tr, ep: own.inner}, bufs)
 	}
+	copyOf := make([][]byte, len(bufs))
+	for i, b := range bufs {
+		copyOf[i] = append([]byte(nil), b...)
+	}
 	ps.dataRacing = true
-	ps.lastProbe = time.Now()
+	ps.dataBatch, ps.dataSince = copyOf, since
 	ps.dataGeneration++
 	generation := ps.dataGeneration
 	// Copies left over from an earlier race (one a confirmation ended) are of an
@@ -492,14 +532,17 @@ func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
 	cands := m.candidates(ps, nil)
 	if len(cands) == 0 {
 		ps.mu.Lock()
-		ps.dataRacing = false
+		if ps.dataGeneration == generation {
+			ps.dataRacing = false
+			ps.dataBatch = nil
+		}
 		ps.mu.Unlock()
 		return ErrNoPath
 	}
-	copyOf := make([][]byte, len(bufs))
-	for i, b := range bufs {
-		copyOf[i] = append([]byte(nil), b...)
-	}
+	// Nothing answers a keepalive, so silence after one is no evidence against the path it took. Counting it
+	// would rotate the order, and the next keepalive of an idle tunnel would go to the relay first and move the
+	// peer there although UDP works.
+	unanswerable := onlyKeepalives(bufs)
 	var firstErr error
 	for i, c := range cands {
 		if i == 0 {
@@ -524,10 +567,13 @@ func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
 	}
 	t := m.clock.AfterFunc(time.Duration(len(cands)+1)*m.stagger, func() {
 		ps.mu.Lock()
-		if ps.dataGeneration == generation && ps.dataRacing {
-			ps.dataRacing = false
+		if ps.dataGeneration == generation {
 			ps.dataTimers = nil
-			ps.fails++
+			ps.dataBatch = nil
+			if ps.dataRacing && !unanswerable {
+				ps.fails++
+			}
+			ps.dataRacing = false
 		}
 		ps.mu.Unlock()
 	})
@@ -804,7 +850,7 @@ func (m *Mux) sendInitiation(ep *endpoint, buf []byte) error {
 		}
 		prev.timers = nil
 	}
-	att := &attempt{index: index}
+	att := &attempt{index: index, message: append([]byte(nil), buf...), sentAt: time.Now()}
 	ps.attempt = att
 	ps.mu.Unlock()
 
@@ -815,12 +861,49 @@ func (m *Mux) sendInitiation(ep *endpoint, buf []byte) error {
 	m.peers.pending[index] = ps
 	m.peers.mu.Unlock()
 
+	return m.raceInitiation(ps, att, ep)
+}
+
+const (
+	// initiationLife is how long an unanswered initiation may be repeated. WireGuard makes a new one after 5 s.
+	initiationLife = 4500 * time.Millisecond
+	// initiationRetry is how soon it is offered again to a path that could not take it, as a relay still connecting.
+	initiationRetry = 300 * time.Millisecond
+)
+
+// offer sends an initiation over one path, and again a little later for as long as the path refuses it and nobody
+// has answered.
+func (m *Mux) offer(ps *peerState, att *attempt, c candidate) error {
+	err := m.sendCandidate(ps, c, [][]byte{att.message})
+	if err == nil || errors.Is(err, ErrNotAllowed) || time.Since(att.sentAt) > initiationLife {
+		return err
+	}
+	m.later(ps, att, initiationRetry, c)
+	return err
+}
+
+func (m *Mux) later(ps *peerState, att *attempt, after time.Duration, c candidate) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if att.answered || ps.attempt != att {
+		return
+	}
+	att.timers = append(att.timers, m.clock.AfterFunc(after, func() {
+		ps.mu.Lock()
+		skip := att.answered || ps.attempt != att
+		ps.mu.Unlock()
+		if !skip {
+			_ = m.offer(ps, att, c)
+		}
+	}))
+}
+
+// raceInitiation offers an initiation to every path of the peer, the first one now and each next one a stagger later.
+func (m *Mux) raceInitiation(ps *peerState, att *attempt, ep *endpoint) error {
 	cands := m.candidates(ps, ep)
 	if len(cands) == 0 {
 		return ErrNoPath
 	}
-
-	copyOf := append([]byte(nil), buf...)
 
 	var (
 		lastErr error
@@ -829,33 +912,15 @@ func (m *Mux) sendInitiation(ep *endpoint, buf []byte) error {
 	)
 	for _, c := range cands {
 		if !sent {
-			if err := m.sendCandidate(ps, c, [][]byte{buf}); err != nil {
+			if err := m.offer(ps, att, c); err != nil {
 				lastErr = err
 				continue
 			}
 			sent = true
 			continue
 		}
-
 		slot++
-		cand := c
-		t := m.clock.AfterFunc(time.Duration(slot)*m.stagger, func() {
-			ps.mu.Lock()
-			skip := att.answered || ps.attempt != att
-			ps.mu.Unlock()
-			if skip {
-				return
-			}
-			_ = m.sendCandidate(ps, cand, [][]byte{copyOf})
-		})
-
-		ps.mu.Lock()
-		if att.answered || ps.attempt != att {
-			t.Stop()
-		} else {
-			att.timers = append(att.timers, t)
-		}
-		ps.mu.Unlock()
+		m.later(ps, att, time.Duration(slot)*m.stagger, c)
 	}
 
 	if !sent {

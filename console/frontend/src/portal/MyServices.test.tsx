@@ -1,0 +1,95 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { MyService } from '../services/queries/services';
+import { expectNoAxeViolations, renderUI } from '../test/harness';
+import MyServices from './MyServices';
+import { addressOf, pageOf } from './serviceAddress';
+
+type Granted = Extract<MyService, { granted: true }>;
+
+const PHOTOS: Granted = {
+  id: 'svc-1',
+  name: 'Photos',
+  description: '',
+  kind: 'web',
+  granted: true,
+  protocol: 'TCP',
+  port: 2342,
+  device_name: 'nas',
+  host: 'nas.home.internal',
+  address: '100.64.0.2',
+  available: true,
+  needs_device: false,
+  expires_at: null
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+function renderWith(services: MyService[] | null) {
+  const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'POST') return json({ id: 'req-1' }, 201);
+    return services ? json({ services }) : json({ error: 'down' }, 500);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = renderUI(
+    <QueryClientProvider client={client}>
+      <MyServices />
+    </QueryClientProvider>
+  );
+  return { fetchMock, ...view };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('MyServices', () => {
+  it('opens a page in a new tab', async () => {
+    const { container } = renderWith([PHOTOS]);
+    const link = await screen.findByRole('link', { name: 'Open Photos in a new tab' });
+    expect(link).toHaveAttribute('href', 'http://nas.home.internal:2342/');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expectNoAxeViolations(container);
+  });
+
+  it('says what is missing instead of offering a link that cannot work', async () => {
+    renderWith([{ ...PHOTOS, available: false, needs_device: true }]);
+    expect(await screen.findByText(/We do not know which device is yours/)).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('asks for a service', async () => {
+    const { fetchMock } = renderWith([
+      { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: false }
+    ]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask to use Films' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /Why/ }), 'Movie night');
+    await userEvent.click(screen.getByRole('button', { name: 'Send the request' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [path, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
+    expect(String(path)).toContain('/services/svc-2/requests');
+    expect(JSON.parse(String(init?.body))).toEqual({ minutes: 1440, reason: 'Movie night' });
+  });
+
+  it('is not there when nothing is offered, and says so when it cannot tell', async () => {
+    const { container, unmount } = renderWith([]);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(container.querySelector('section')).toBeNull();
+    unmount();
+    renderWith(null);
+    expect(await screen.findByText('Your services could not be loaded.')).toBeInTheDocument();
+  });
+});
+
+describe('the address of a service', () => {
+  it('takes the form its program reads', () => {
+    const files = { ...PHOTOS, kind: 'files_smb' as const, port: 445 };
+    expect(addressOf(files, 'windows')).toBe('\\\\nas.home.internal');
+    expect(addressOf(files, 'ios')).toBe('smb://nas.home.internal');
+    expect(addressOf({ ...PHOTOS, kind: 'ssh', port: 2222 }, 'linux')).toBe('nas.home.internal:2222');
+    expect(pageOf({ ...PHOTOS, kind: 'web_secure', port: 443 })).toBe('https://nas.home.internal/');
+  });
+});

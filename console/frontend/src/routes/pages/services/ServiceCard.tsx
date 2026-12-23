@@ -1,0 +1,117 @@
+import { Pencil, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+
+import { formatDateTime } from '../../../i18n/format';
+import type { NetworkService, ServiceAccess } from '../../../services/queries/services';
+import { Badge, Button, Card, CardHeader, CodeText, IconButton } from '../../../ui';
+
+export const accessName = (t: TFunction<'services'>, access: ServiceAccess): string =>
+  access.subject === 'everyone' ? t('access.everyone') : ((access.username ?? access.device_name) as string);
+
+/** Why somebody on the list still does not get in, or null when at least one device of theirs does. */
+function troubleOf(t: TFunction<'services'>, access: ServiceAccess): string | null {
+  if (access.devices_open > 0) return null;
+  if (access.devices === 0) return t(access.subject === 'user' ? 'trouble.noDevice' : 'trouble.noOther');
+  if (access.kept_out_by_rule) {
+    return access.kept_out_by_rule.description
+      ? t('trouble.namedRule', { rule: access.kept_out_by_rule.description })
+      : t('trouble.rule');
+  }
+  return t(access.other_subnet ? 'trouble.subnet' : 'trouble.blocked');
+}
+
+export interface ServiceCardProps {
+  service: NetworkService;
+  mayDecide: boolean;
+  onGive: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+  onWithdraw: (access: ServiceAccess) => void;
+}
+
+/** One service: what it is, where it runs, and everybody who may use it. */
+export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWithdraw }: ServiceCardProps) {
+  const { t, i18n } = useTranslation('services');
+  return (
+    <Card data-testid={`service-${service.id}`}>
+      <CardHeader
+        as="h2"
+        title={service.name}
+        description={service.description || undefined}
+        actions={
+          mayDecide && (
+            <>
+              <IconButton icon={Pencil} label={t('card.edit', { name: service.name })} size="sm" onClick={onEdit} />
+              <IconButton
+                icon={Trash2}
+                label={t('card.remove', { name: service.name })}
+                variant="danger"
+                size="sm"
+                onClick={onRemove}
+              />
+            </>
+          )
+        }
+      />
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-muted">
+        <Badge>{t(`kind.${service.kind}`)}</Badge>
+        <span>{t('card.on', { device: service.device_name })}</span>
+        <CodeText>{`${service.address ?? '?'}:${service.port}${service.protocol === 'UDP' ? '/udp' : ''}`}</CodeText>
+        {service.requestable && <span>{t('card.requestable')}</span>}
+      </p>
+      {service.device_blocked && (
+        <p className="mt-2 flex items-center gap-2 text-body text-danger">
+          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          {t('card.deviceBlocked')}
+        </p>
+      )}
+
+      <h3 className="mt-4 text-label font-medium text-content">{t('card.who')}</h3>
+      {service.access.length === 0 ? (
+        <p className="py-2 text-body text-ink-muted">{t('card.nobody')}</p>
+      ) : (
+        <ul className="divide-y divide-border-subtle">
+          {service.access.map((access) => {
+            const name = accessName(t, access);
+            const trouble = service.device_blocked ? null : troubleOf(t, access);
+            return (
+              <li key={access.id} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="break-words text-body text-content">
+                    {name}
+                    <span className="ml-2 text-caption text-ink-muted">
+                      {access.expires_at
+                        ? t('card.until', { when: formatDateTime(i18n.language, access.expires_at) })
+                        : t('card.noEnd')}
+                    </span>
+                  </p>
+                  {trouble && (
+                    <p className="mt-0.5 flex items-start gap-1.5 text-caption text-warning">
+                      <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      {trouble}
+                    </p>
+                  )}
+                </div>
+                {mayDecide && (
+                  <IconButton
+                    icon={X}
+                    label={t('card.withdraw', { who: name, name: service.name })}
+                    size="sm"
+                    onClick={() => onWithdraw(access)}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {mayDecide && (
+        <Button className="mt-2" size="sm" icon={UserPlus} onClick={onGive}>
+          {t('access.give')}
+          <span className="sr-only">: {service.name}</span>
+        </Button>
+      )}
+    </Card>
+  );
+}

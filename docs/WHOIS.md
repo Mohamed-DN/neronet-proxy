@@ -28,7 +28,7 @@ fields you do not know.
 |---|---|
 | `age_ms`, `stale` | Time since the control plane last confirmed that this table is the current one, by this computer's clock; −1 for never. Stale after 45 s, also when the control plane answers but its new table cannot be fetched |
 | `kind` | `person` when `person_id` is set, otherwise `none`: a server, a shared device, or one not assigned yet |
-| `person_source` | `signed-in`: the person signed in on the device's app. `assigned`: an administrator named them |
+| `person_source` | `signed-in`: the person signed in on the device's app. `assigned`: an administrator named them. `declared`: they added the device with a store app and said that only they use it. Others may follow: decide by `person_id` |
 | `via` | The gateway a profile device comes through. It checks the device's key; this node sees only the gateway's |
 | `forwards` | The device also carries other machines' traffic (exit, gateway, subnet router) |
 
@@ -56,6 +56,9 @@ and tables can be stale for part of it. With 300 nodes it takes about 2 s.
 
 The account a device was enrolled under is not used: for a pre-auth key or a profile it is whoever prepared it. An
 owner or administrator names the person with `PUT /api/nodes/{id}/person` and `{"user_id": "usr-7"}`, or `null` for
-nobody. The person must be a member of the device's organisation; an
-account that was never put in one belongs to the default organisation. A device assigned to one person on which another has signed in belongs to neither. A suspended account, or
+nobody. Whoever adds a device with a store app can say that only they use it, for themselves and nobody else
+(`only_me` in `POST /api/devices/profile`, `PUT /api/devices/{id}/only-me`); what an
+administrator said stays, `null` included. The person must be a member of the device's organisation; an account that was
+never put in one belongs to the default organisation. A device named for one person on which another has signed in
+belongs to neither. A suspended account, or
 one removed from the organisation, is nobody.

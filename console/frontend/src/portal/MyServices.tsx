@@ -1,0 +1,204 @@
+import { useId, useState } from 'react';
+import { Copy, ExternalLink } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+import { formatDateTime } from '../i18n/format';
+import { LENGTHS, LENGTH_KEYS, refusalOf, type Length } from '../routes/pages/services/serviceModel';
+import { useAskForService, useMyServices, type MyService } from '../services/queries/services';
+import { Button } from '../ui/Button';
+import { CodeText } from '../ui/CodeText';
+import { cn } from '../ui/cn';
+import { Dialog } from '../ui/Dialog';
+import { FormField } from '../ui/FormField';
+import { Input } from '../ui/Input';
+import { RowList } from '../ui/RowList';
+import { Select } from '../ui/Select';
+import { useToast } from '../ui/Toast';
+import { detectPlatform } from './platform';
+import { addressOf, pageOf } from './serviceAddress';
+
+const OPEN_LINK =
+  'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface-raised px-4 text-body font-medium text-content hover:bg-surface-hover focus-visible:outline-focus';
+
+function Granted({ service }: { service: Extract<MyService, { granted: true }> }) {
+  const { t, i18n } = useTranslation(['services', 'ui']);
+  const { notify } = useToast();
+  const page = pageOf(service);
+  const address = page ?? addressOf(service, detectPlatform());
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      notify(t('mine.copied'), { tone: 'success' });
+    } catch {
+      notify(t('code.copyFailed', { ns: 'ui' }), { tone: 'danger' });
+    }
+  }
+
+  return (
+    <>
+      <div className="min-w-0">
+        <Heading service={service} />
+        <p className="mt-1 text-caption text-muted">
+          {t('mine.on', { device: service.device_name })}
+          {service.expires_at && ` · ${t('mine.until', { when: formatDateTime(i18n.language, service.expires_at) })}`}
+        </p>
+        {service.available ? (
+          <p className="mt-1 min-w-0 break-all">
+            <CodeText>{address}</CodeText>
+          </p>
+        ) : (
+          <p className="mt-1 text-caption text-warning">
+            {t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}
+          </p>
+        )}
+      </div>
+      {service.available &&
+        (page ? (
+          <a
+            href={page}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('mine.openNamed', { name: service.name })}
+            className={cn(OPEN_LINK, 'shrink-0')}
+          >
+            <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            {t('mine.open')}
+          </a>
+        ) : (
+          <Button
+            size="lg"
+            icon={Copy}
+            className="shrink-0"
+            onClick={() => void copy()}
+            aria-label={t('mine.copyNamed', { name: service.name })}
+          >
+            {t('mine.copy')}
+          </Button>
+        ))}
+    </>
+  );
+}
+
+function Heading({ service }: { service: MyService }) {
+  return (
+    <>
+      <p className="break-words text-body font-medium text-content">{service.name}</p>
+      {service.description && <p className="break-words text-body text-muted">{service.description}</p>}
+    </>
+  );
+}
+
+function AskDialog({ service, onClose }: { service: MyService; onClose: () => void }) {
+  const { t } = useTranslation(['services', 'ui']);
+  const { notify } = useToast();
+  const formId = useId();
+  const ask = useAskForService();
+  const [length, setLength] = useState<Length>('day');
+  const [reason, setReason] = useState('');
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !ask.isPending && onClose()}
+      title={t('mine.askTitle', { name: service.name })}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={ask.isPending}>
+            {t('form.cancel')}
+          </Button>
+          <Button type="submit" form={formId} variant="primary" loading={ask.isPending}>
+            {t('mine.send')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ask.isPending) return;
+          ask.mutate(
+            { service: service.id, minutes: LENGTHS[length], reason: reason.trim() },
+            {
+              onSuccess: () => {
+                onClose();
+                notify(t('mine.sent'), { tone: 'success' });
+              }
+            }
+          );
+        }}
+      >
+        <FormField label={t('mine.askLength')} required>
+          <Select
+            value={length}
+            onValueChange={(next) => next && setLength(next as Length)}
+            options={LENGTH_KEYS.map((key) => ({ value: key, label: t(`length.${key}`) }))}
+          />
+        </FormField>
+        <FormField label={t('mine.askReason')}>
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+        </FormField>
+        {ask.error && (
+          <p role="alert" className="text-body text-danger">
+            {t(`errors.${refusalOf(ask.error)}`)}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+/** What the person may open on other people's devices, and what they may ask for (ADR 0053). */
+export default function MyServices() {
+  const { t } = useTranslation('services');
+  const services = useMyServices();
+  const [asking, setAsking] = useState<MyService | null>(null);
+
+  if (services.isPending || (!services.isError && services.data.length === 0)) return null;
+
+  return (
+    <section aria-labelledby="my-services" className="mt-10 space-y-3">
+      <h2 id="my-services" className="text-heading font-semibold text-content">
+        {t('mine.title')}
+      </h2>
+      {services.isError ? (
+        <p className="flex flex-wrap items-center gap-3 text-body text-muted">
+          {t('mine.failed')}
+          <Button onClick={() => void services.refetch()}>{t('mine.retry')}</Button>
+        </p>
+      ) : (
+        <RowList label={t('mine.title')}>
+          {services.data.map((service) => (
+            <li
+              key={service.id}
+              className="flex flex-col gap-3 px-1 py-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              {service.granted ? (
+                <Granted service={service} />
+              ) : (
+                <>
+                  <div className="min-w-0">
+                    <Heading service={service} />
+                    <p className="mt-1 text-caption text-muted">{t(service.asked ? 'mine.asked' : 'mine.notYet')}</p>
+                  </div>
+                  {!service.asked && (
+                    <Button
+                      size="lg"
+                      className="shrink-0"
+                      onClick={() => setAsking(service)}
+                      aria-label={t('mine.askNamed', { name: service.name })}
+                    >
+                      {t('mine.ask')}
+                    </Button>
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+        </RowList>
+      )}
+      {asking && <AskDialog service={asking} onClose={() => setAsking(null)} />}
+    </section>
+  );
+}

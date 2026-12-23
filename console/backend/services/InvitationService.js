@@ -400,6 +400,8 @@ module.exports = {
   INVALID,
   INVITABLE_ROLES,
   RESERVED_EMAIL,
+  USERNAME_PATTERN,
+  MAX_PASSWORD_LENGTH,
   // Exposed for tests.
   deriveCode,
   normaliseCode,

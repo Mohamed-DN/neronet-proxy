@@ -37,6 +37,7 @@ describe('whose device it is', () => {
   it.each([
     [nobody, /^Nobody: services/],
     [{ ...nobody, assigned: ANNA, person_id: 'usr-1' }, /belongs to anna, chosen/],
+    [{ ...nobody, assigned: ANNA, declared: true, person_id: 'usr-1' }, /anna added it and said that only they use it/],
     [{ ...nobody, signed_in: [LUCA], person_id: 'usr-2' }, /belongs to luca, who signed in/],
     [{ ...nobody, signed_in: [ANNA, LUCA] }, /anna, luca have signed in/],
     [{ ...nobody, assigned: ANNA, signed_in: [LUCA] }, /anna was chosen, but luca signed in/],

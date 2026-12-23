@@ -122,6 +122,11 @@ describe('Netmap delivery', () => {
     assert.ok(!('peers' in res.body));
   });
 
+  it('gives nodes no MTU that a relay cannot carry', () => {
+    const { overlayMtu } = NetmapService;
+    assert.deepStrictEqual([undefined, 'x', '1380', '1900', '9000'].map(overlayMtu), [1280, 1280, 1380, 1900, 1900]);
+  });
+
   it('carries this node addresses, its MTU and its listen port', async () => {
     const res = await fetchNetmap(app, alpha.id);
     assert.strictEqual(res.status, 200);
@@ -525,7 +530,7 @@ describe('Netmap delivery', () => {
       assert.deepStrictEqual(peerBeta.endpoints, ['10.89.0.12:51820']);
     });
 
-    it('bumps the version once per debounce window however often the endpoint flaps', async () => {
+    it('bumps the version once per debounce window however often the endpoint flaps, and at its end for the last value', async (t) => {
       const start = new Date('2026-09-19T10:00:00Z');
 
       const first = await NetmapService.recordEndpoints(beta.id, [{ ip_address: '10.89.0.20', port: 51820 }], start);
@@ -533,7 +538,8 @@ describe('Netmap delivery', () => {
       const afterFirst = await NetmapService.getVersion();
 
       // Same window, different value: stored, not announced.
-      const flap = new Date(start.getTime() + 5_000);
+      const flap = new Date(start.getTime() + 1_000);
+      t.mock.timers.enable({ apis: ['setTimeout'] });
       const second = await NetmapService.recordEndpoints(beta.id, [{ ip_address: '10.89.0.21', port: 51820 }], flap);
       assert.strictEqual(second.changed, true);
       assert.strictEqual(second.bumped, false);
@@ -543,11 +549,20 @@ describe('Netmap delivery', () => {
       const a = await fetchNetmap(app, alpha.id);
       assert.deepStrictEqual(a.body.peers.find((p) => p.node_id === beta.id).endpoints, ['10.89.0.21:51820']);
 
+      // And they are told to ask once the window is over, although no later report changes anything.
+      t.mock.timers.tick((NetmapService.ENDPOINT_DEBOUNCE_SECONDS - 1) * 1000);
+      t.mock.timers.reset();
+      for (let i = 0; i < 100 && (await NetmapService.getVersion()) === afterFirst; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const afterWindow = await NetmapService.getVersion();
+      assert.ok(afterWindow > afterFirst, 'the last change was never announced');
+
       // Past the window the next change is announced again.
       const later = new Date(start.getTime() + (NetmapService.ENDPOINT_DEBOUNCE_SECONDS + 1) * 1000);
       const third = await NetmapService.recordEndpoints(beta.id, [{ ip_address: '10.89.0.22', port: 51820 }], later);
       assert.strictEqual(third.bumped, true);
-      assert.ok((await NetmapService.getVersion()) > afterFirst);
+      assert.ok((await NetmapService.getVersion()) > afterWindow);
     });
 
     it('does not bump when the stored value comes back with its keys in another order', async () => {

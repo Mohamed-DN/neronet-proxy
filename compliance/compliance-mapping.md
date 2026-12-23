@@ -1,7 +1,7 @@
-# Controls relevant to DORA, NIS2, the GDPR and the AgID measures
+# Security and data protection controls
 
-No assessment of NeroNet against any of these frameworks has been made, and nothing
-here is a claim of conformity. Conformity is a property of an operator's deployment,
+No assessment of NeroNet against the GDPR or any other framework has been made, and
+nothing here is a claim of conformity. Conformity is a property of an operator's deployment,
 processes and organisation, not of a codebase. This page lists the controls in the
 code that such an assessment would look at, and states for each whether it exists and
 how far it goes, so that an operator can start from facts.

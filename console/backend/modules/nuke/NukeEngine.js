@@ -967,6 +967,8 @@ async function executeOwnerGlobalCascadingWipe() {
     'app_device_codes',
     'nodes',
     'app_key_bans',
+    // What vouches for the entries goes with them, or the next ledger would be measured against the old one.
+    ...(isPostgres() ? ['audit_checkpoints', 'audit_chain_starts'] : []),
     'audit_events',
     'warrant_canaries',
     'system_metrics',

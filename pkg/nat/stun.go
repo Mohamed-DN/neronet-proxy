@@ -18,6 +18,7 @@ const (
 	AttrMappedAddress    uint16 = 0x0001
 	AttrXORMappedAddress uint16 = 0x0020
 	AttrSoftware         uint16 = 0x0022
+	AttrPadding          uint16 = 0x0026
 	AttrFingerprint      uint16 = 0x8028
 	FamilyIPv4           uint8  = 0x01
 	FamilyIPv6           uint8  = 0x02
@@ -194,7 +195,22 @@ func (m *STUNMessage) SetXORMappedAddress(addr *net.UDPAddr) {
 		binary.BigEndian.PutUint32(buf[4:8], xip)
 
 		m.Attributes[AttrXORMappedAddress] = buf
+		return
 	}
+	ip6 := addr.IP.To16()
+	if ip6 == nil {
+		return
+	}
+	buf := make([]byte, 20)
+	buf[1] = FamilyIPv6
+	binary.BigEndian.PutUint16(buf[2:4], uint16(addr.Port)^uint16(STUNMagicCookie>>16))
+	var mask [16]byte
+	binary.BigEndian.PutUint32(mask[:4], STUNMagicCookie)
+	copy(mask[4:], m.TransactionID[:])
+	for i := range mask {
+		buf[4+i] = ip6[i] ^ mask[i]
+	}
+	m.Attributes[AttrXORMappedAddress] = buf
 }
 
 // QuerySTUN sends a STUN Binding Request to the target STUN server and returns the mapped public address

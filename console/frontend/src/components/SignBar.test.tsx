@@ -87,12 +87,12 @@ describe('the groups and their stops, by role', () => {
   });
 
   it.each([
-    ['super-admin', '/acls', ['acls', 'users', 'peering']],
-    ['super-admin', '/risk', ['risk', 'audit', 'nuke', 'onion']],
-    ['auditor', '/acls', ['acls']],
-    ['auditor', '/risk', ['risk', 'audit']],
-    ['network_admin', '/acls', ['acls']],
-    ['admin', '/risk', ['risk', 'audit', 'onion']]
+    ['super-admin', '/acls', ['services', 'acls', 'users', 'peering']],
+    ['super-admin', '/risk', ['risk', 'decoys', 'audit', 'privacy', 'nuke', 'onion']],
+    ['auditor', '/acls', ['services', 'acls']],
+    ['auditor', '/risk', ['risk', 'decoys', 'audit', 'privacy']],
+    ['network_admin', '/acls', ['services', 'acls']],
+    ['admin', '/risk', ['risk', 'decoys', 'audit', 'privacy', 'onion']]
   ])('gives %s on %s only what the role may open', (role, path, ids) => {
     renderShell(role, { path });
     expect(stops()).toEqual(ids.map(item));

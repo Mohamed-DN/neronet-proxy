@@ -43,6 +43,9 @@ const devicesRoutes = require('./routes/devices');
 const compartmentsRoutes = require('./routes/compartments');
 const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
+const servicesRoutes = require('./routes/services');
+const decoysRoutes = require('./routes/decoys');
+const privacyRoutes = require('./routes/privacy');
 const appAuthRoutes = require('./routes/appAuth');
 const ModuleLoader = require('./services/ModuleLoader');
 const securityHeaders = require('./middleware/securityHeaders');
@@ -115,6 +118,9 @@ function createApp() {
   app.use('/api/compartments', compartmentsRoutes);
   app.use('/api/connection-order', connectionOrderRoutes);
   app.use('/api/drop', dropRoutes);
+  app.use('/api/services', servicesRoutes);
+  app.use('/api/decoys', decoysRoutes);
+  app.use('/api/privacy', privacyRoutes);
   app.use('/api/app-auth', appAuthRoutes);
 
   // Load and mount discrete feature modules (WP-107: nuke, onion, deniability)
@@ -154,6 +160,9 @@ async function initDatabase() {
     TransportPolicyService.startSweeper();
     // Apps whose account no longer stands lose their nodes even when they ask for nothing (ADR 0040).
     require('./services/AppAuthService').startSweeper();
+    require('./services/ServiceAccess').startSweeper();
+    require('./services/DecoyService').startSweeper();
+    require('./services/PrivacyService').startSweeper();
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission').startSweeper();
 

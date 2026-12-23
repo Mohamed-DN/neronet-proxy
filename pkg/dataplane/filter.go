@@ -135,6 +135,11 @@ type filteredTUN struct {
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
 
+	// Decoys (decoy.go). Nil on a node that has none.
+	decoys atomic.Pointer[Decoys]
+	// peers holds the addresses a peer was given by themselves, not as part of a network (SetPeers).
+	peers atomic.Pointer[map[netip.Addr]bool]
+
 	// route is non-nil only on a gateway that runs an AmneziaWG device (awg.go): it holds
 	// both wrappers and says which one a relayed packet goes to.
 	route atomic.Pointer[relayRoute]
@@ -262,6 +267,7 @@ func (f *filteredTUN) keepOutbound(bufs [][]byte, sizes []int, offset, n int) in
 		if f.filter != nil && !f.allow(raw, true) {
 			continue
 		}
+		f.clampSegments(raw)
 		if f.divertToVirt(raw) {
 			continue
 		}
@@ -353,8 +359,9 @@ func (f *filteredTUN) pump(batch, bufLen, offset int) {
 
 // relaying reports whether this node relays anything it did not originate: profile
 // devices' packets (forwarding) or exit clients' packets and their replies (egress).
+// The answers of its decoys leave through the same queue.
 func (f *filteredTUN) relaying() bool {
-	return f.forward.Load() != nil || f.egress.Load() != nil
+	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil
 }
 
 // relay forwards one decrypted packet that belongs to a profile device flow and is
@@ -389,6 +396,7 @@ func (f *filteredTUN) enqueueRelay(raw []byte) bool {
 func (f *filteredTUN) enqueueOriginated(raw []byte) bool {
 	bp := forwardBufPool.Get().(*[]byte)
 	*bp = append((*bp)[:0], raw...)
+	f.clampSegments(*bp)
 	return f.routed(*bp).enqueue(bp)
 }
 
@@ -630,6 +638,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 			startFiltering(i)
 			continue
 		}
+		f.clampSegments(raw)
 		if r := f.route.Load(); r != nil && r.awg == f {
 			// The AmneziaWG wrapper has no stack: what is addressed to the gateway goes to the
 			// first wrapper's Write, where the stack, mesh names and the gateway's own
@@ -658,6 +667,10 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				startFiltering(i)
 				continue
 			}
+		}
+		if d := f.decoys.Load(); d != nil && f.decoyWrite(raw, d) {
+			startFiltering(i)
+			continue
 		}
 		if f.filter != nil && !f.allow(raw, false) {
 			startFiltering(i)
@@ -804,18 +817,77 @@ func parseIPv6(b []byte) (Packet, bool) {
 		return Packet{}, false
 	}
 
-	pkt := Packet{
-		Version:  6,
-		Protocol: b[6],
-		Src:      src,
-		Dst:      dst,
+	pkt := Packet{Version: 6, Src: src, Dst: dst}
+	next, payload, piece, ok := skipIPv6Extensions(b[6], b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
+	if !ok {
+		return Packet{}, false
 	}
-	// Extension headers are not walked. A packet carrying them arrives with no
-	// ports, which a default-deny filter rejects: silently guessing zero ports for
-	// a header chain nobody parsed would be an invented value.
-	pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
-	pkt.TCPFlags = tcpFlags(pkt.Protocol, b[ipv6HeaderLen:ipv6HeaderLen+payloadLen])
+	pkt.Protocol, pkt.Fragment = next, piece == laterPiece
+	if pkt.Fragment {
+		return pkt, true
+	}
+	if piece == firstPiece && ((next == ProtoUDP && len(payload) < 4) || (next == ProtoTCP && len(payload) < 14)) {
+		return Packet{}, false // the ports or the flags would follow in a later fragment, where nothing could check them
+	}
+	pkt.SrcPort, pkt.DstPort = transportPorts(next, payload)
+	pkt.TCPFlags = tcpFlags(next, payload)
 	return pkt, true
+}
+
+const (
+	ipv6HopByHop    = 0
+	ipv6Routing     = 43
+	ipv6Fragment    = 44
+	ipv6AuthHeader  = 51
+	ipv6Destination = 60
+
+	// maxIPv6Extensions is more than any sender has a reason for: each kind appears once, the destination options twice.
+	maxIPv6Extensions = 4
+)
+
+// ipv6Piece is what part of a packet the sender's fragmentation left in this one.
+type ipv6Piece int
+
+const (
+	whole ipv6Piece = iota
+	firstPiece
+	laterPiece
+)
+
+// skipIPv6Extensions goes through the headers between the IPv6 header and the transport header, and returns the
+// transport protocol and its bytes. A later piece of a packet has no transport header.
+// It refuses what it cannot see through: a chain that is cut short or too long, options after the first place hop-by-hop
+// ones may stand in, a routing header (RFC 5095), and an authentication header.
+func skipIPv6Extensions(next uint8, b []byte) (proto uint8, payload []byte, piece ipv6Piece, ok bool) {
+	for n := 0; ; n++ {
+		switch next {
+		case ipv6HopByHop, ipv6Destination:
+			if n == maxIPv6Extensions || (next == ipv6HopByHop && n > 0) || len(b) < 8 {
+				return 0, nil, whole, false
+			}
+			size := (int(b[1]) + 1) * 8
+			if size > len(b) {
+				return 0, nil, whole, false
+			}
+			next, b = b[0], b[size:]
+		case ipv6Fragment:
+			if n == maxIPv6Extensions || len(b) < 8 {
+				return 0, nil, whole, false
+			}
+			position := binary.BigEndian.Uint16(b[2:4])
+			next, b = b[0], b[8:]
+			if position>>3 != 0 {
+				return next, b, laterPiece, true
+			}
+			if position&1 != 0 {
+				piece = firstPiece
+			}
+		case ipv6Routing, ipv6AuthHeader:
+			return 0, nil, whole, false
+		default:
+			return next, b, piece, true
+		}
+	}
 }
 
 // tcpFlags reads the flags that matter to a filter, 0 if they are not there. A packet with none of them opens no

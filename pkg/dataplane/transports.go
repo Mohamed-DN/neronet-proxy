@@ -35,6 +35,9 @@ func (d *Device) ReconfigureTransports(allowed []string, relays []transport.Rela
 	return nil
 }
 
+// idleSample is how often a node to which nothing arrives still reads its WireGuard device.
+const idleSample = 15 * time.Second
+
 // WatchAuthenticatedPaths reads the unmodified WireGuard device. Its concrete
 // endpoint is assigned only after Noise/AEAD authentication and replay checks;
 // a received cookie or fabricated response cannot change these counters.
@@ -45,15 +48,24 @@ func (d *Device) WatchAuthenticatedPaths(ctx context.Context, interval time.Dura
 	if interval <= 0 {
 		interval = 200 * time.Millisecond
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	// Reading the device costs time and wakes the processor, so an idle node does it only now and then: the counters
+	// change only when something arrives.
+	idle := time.NewTicker(idleSample)
+	defer idle.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			d.SampleAuthenticatedPaths()
+		case <-idle.C:
+		case <-d.mux.Received():
+			// WireGuard authenticates after the Mux has handed the packets over.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(interval):
+			}
 		}
+		d.SampleAuthenticatedPaths()
 	}
 }
 
@@ -62,6 +74,11 @@ func (d *Device) SampleAuthenticatedPaths() []PathStatus {
 	if err != nil {
 		return nil
 	}
+	return d.samplePaths(peers)
+}
+
+// samplePaths takes in what the device says about its peers now.
+func (d *Device) samplePaths(peers []PeerStatus) []PathStatus {
 	d.authMu.Lock()
 	defer d.authMu.Unlock()
 	if d.authPaths == nil {

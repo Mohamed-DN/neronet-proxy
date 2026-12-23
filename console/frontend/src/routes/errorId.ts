@@ -17,8 +17,8 @@ export function newErrorId(): string {
 /**
  * Puts the failure where an engineer can read it and nowhere else.
  *
- * The screen gets the identifier and nothing more. A stack trace on a console
- * used by a bank names internal paths and module layout, and an error thrown
+ * The screen gets the identifier and nothing more. A stack trace on
+ * screen names internal paths and module layout, and an error thrown
  * from the request layer can carry a URL with a token in it.
  */
 export function reportError(id: string, error: unknown): void {
