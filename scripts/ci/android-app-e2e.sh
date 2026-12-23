@@ -281,6 +281,7 @@ cleanup() {
     echo "---- the first connection, as the phone and the peer saw it"
     grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
     grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
+    echo "---- when Android moved the app into the VPN"; grep NeroNetE2e "$WORK/logcat.txt" | tail -60
     echo "---- every VPN interface of the run, as Android and the WireGuard gateway saw it"
     grep -E ' [DI]/Vpn(Jni)? ' "$WORK/logcat.txt" | grep -v 'state=CONNECTING' | tail -150
     grep -vE 'Routine|keepalive' "$WORK/wgecho.out" | tail -100

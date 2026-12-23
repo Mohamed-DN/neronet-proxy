@@ -5,12 +5,17 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Bundle
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.util.Log
 import com.darknero.neronet.NeroNetApplication
 import com.darknero.neronet.node.NodePhase
 import com.darknero.neronet.system.NeroNetVpnService
 import com.darknero.neronet.system.lookUpInTest
 import com.darknero.neronet.tunnel.TunnelPhase
 import java.io.File
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -68,6 +73,8 @@ class E2eActivity : Activity() {
                 if (VpnService.prepare(this) != null) {
                     JSONObject().put("ok", false).put("error", "the VPN permission is not granted")
                 } else {
+                    // An error of an earlier attempt would read as the answer to this one.
+                    nodes.dismissError()
                     NeroNetVpnService.start(this)
                     val st = waitFor(150) {
                         val s = nodes.state.value
@@ -239,14 +246,39 @@ class E2eActivity : Activity() {
     }
 
     /**
-     * Android makes a VPN the app's network some time after the interface exists, on a busy emulator more than two
-     * seconds, and a socket opened before that stays outside it. Returns how long it took, or -1 after 15 seconds.
+     * Android calls a VPN the app's network some time after the interface exists, and moves the app's sockets into it
+     * later still, on a busy emulator by more than a second: a socket connected before that keeps the address of the
+     * network beneath and gets no answer. Returns after how long a socket had the VPN's address, or -1 after 15 seconds.
      */
     private fun routedAfterMs(): Long {
         val cm = getSystemService(ConnectivityManager::class.java)
         val start = System.currentTimeMillis()
-        val routed = waitFor(15) { cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
-        return if (routed) System.currentTimeMillis() - start else -1
+        var named = -1L
+        val routed = waitFor(15, 50) {
+            val network = cm.activeNetwork
+            if (cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) return@waitFor false
+            if (named < 0) named = System.currentTimeMillis() - start
+            val link = cm.getLinkProperties(network) ?: return@waitFor false
+            val own = link.linkAddresses.map { it.address }
+            val inside = link.routes.map { it.destination.address }.firstOrNull { it is Inet4Address && it !in own }
+            inside != null && sourceTowards(inside) in own
+        }
+        val took = System.currentTimeMillis() - start
+        Log.i("NeroNetE2e", "the VPN was the app's network after $named ms, its sockets were in it after ${if (routed) took else -1} ms")
+        return if (routed) took else -1
+    }
+
+    /** The address a new socket gets for [target]. Connecting a datagram socket sends nothing. */
+    private fun sourceTowards(target: InetAddress): InetAddress? {
+        val fd = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_DGRAM, 0)
+        return try {
+            Os.connect(fd, target, 9)
+            (Os.getsockname(fd) as? InetSocketAddress)?.address
+        } catch (e: ErrnoException) {
+            null
+        } finally {
+            Os.close(fd)
+        }
     }
 
     private fun profileSettled(id: String): Boolean {
