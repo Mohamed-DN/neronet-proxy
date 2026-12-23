@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -11,6 +11,7 @@ import {
   type MemberRole,
   type Removal
 } from '../../../services/queries/members';
+import { holdOf } from '../../../services/admission';
 import { useNodes } from '../../../services/queries/nodes';
 import { useOrganizations } from '../../../services/queries/users';
 import { effectiveRole } from '../../../services/roles';
@@ -55,10 +56,20 @@ export function MembersPanel() {
   const [leaving, setLeaving] = useState<Member | null>(null);
   const [gone, setGone] = useState<{ member: Member; removal: Removal } | null>(null);
 
+  const [newRole, setNewRole] = useState<{ member: Member; role: MemberRole } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const goneBox = useRef<HTMLDivElement>(null);
+
+  /** Whose role was asked about last: their list gets the focus back. */
+  const askedAbout = useRef('');
+
   const roleLabel = (role: string) => t(`roles.${role}.term`, { ns: 'glossary', defaultValue: role });
   const failure = (err: unknown) => {
     if (err instanceof ApiError && err.code === 'no_active_owner') return t('members.noActiveOwner');
     if (err instanceof ApiError && err.code === 'belongs_elsewhere') return t('members.elsewhere');
+    if (err instanceof ApiError && err.code === 'owner_only') return t('members.ownerOnly');
+    if (err instanceof ApiError && err.status === 403) return t('members.forbidden');
+    if (err instanceof ApiError && err.status === 404) return t('members.notMember');
     // The only refusal with this status: the last owner cannot leave or step down.
     if (err instanceof ApiError && err.status === 400) return t('members.lastOwner');
     return t('members.failed');
@@ -76,18 +87,28 @@ export function MembersPanel() {
   }
 
   async function remove(member: Member) {
-    setGone(null);
     const removal = await run(change.mutateAsync({ kind: 'remove', userId: member.user_id }));
     setLeaving(null);
     if (removal) setGone({ member, removal: removal as Removal });
   }
 
-  async function putBack(member: Member) {
+  async function saveRole({ member, role }: { member: Member; role: MemberRole }) {
+    await run(
+      change.mutateAsync({ kind: 'role', userId: member.user_id, role }),
+      t('members.roleSaved', { name: member.username, role: roleLabel(role) })
+    );
+    setNewRole(null);
+  }
+
+  async function putBack({ member, removal }: { member: Member; removal: Removal }) {
     const back = await run(
       change.mutateAsync({ kind: 'add', userId: member.user_id, role: member.role }),
-      t('members.isBack', { name: member.username })
+      t(removal.held.length > 0 ? 'members.isBack' : 'members.isBackAlone', { name: member.username })
     );
-    if (back) setGone(null);
+    if (!back) return;
+    // The button that was pressed goes away with its box.
+    heading.current?.focus();
+    setGone(null);
   }
 
   const columns: TableColumn<Member>[] = [
@@ -107,20 +128,20 @@ export function MembersPanel() {
       // Nobody changes their own role here: stepping down by mistake could not be taken back.
       cell: (m) =>
         isOwner && m.user_id !== user?.id ? (
-          <Select
-            className="min-w-44"
-            aria-label={t('members.roleOf', { name: m.username })}
-            value={m.role}
-            disabled={change.isPending}
-            onValueChange={(role) => {
-              if (!role || role === m.role) return;
-              void run(
-                change.mutateAsync({ kind: 'role', userId: m.user_id, role: role as MemberRole }),
-                t('members.roleSaved', { name: m.username, role: roleLabel(role) })
-              );
-            }}
-            options={ROLES.map((r) => ({ value: r, label: roleLabel(r) }))}
-          />
+          <div id={`role-${m.user_id}`}>
+            <Select
+              className="min-w-44"
+              aria-label={t('members.roleOf', { name: m.username })}
+              value={m.role}
+              onValueChange={(role) => {
+                if (!role || role === m.role) return;
+                // Asked first: with focus on the closed list, one letter is enough to pick another role.
+                askedAbout.current = m.user_id;
+                setNewRole({ member: m, role: role as MemberRole });
+              }}
+              options={ROLES.map((r) => ({ value: r, label: roleLabel(r) }))}
+            />
+          </div>
         ) : (
           roleLabel(m.role)
         )
@@ -140,7 +161,10 @@ export function MembersPanel() {
             variant="secondary"
             size="sm"
             aria-label={t('members.removeLabel', { name: m.username })}
-            onClick={() => setLeaving(m)}
+            onClick={() => {
+              setGone(null);
+              setLeaving(m);
+            }}
           >
             {t('members.remove')}
           </Button>
@@ -153,12 +177,18 @@ export function MembersPanel() {
   );
   const names = (list: MeshNode[]) => list.map((n) => n.name || n.id).join(', ');
   const shared = theirs.filter(isShared);
-  const own = theirs.filter((n) => !isShared(n));
+  const rest = theirs.filter((n) => !isShared(n));
+  // Blocked by somebody or refused: they do not run now, and approving them is not what they wait for.
+  const isStopped = (n: MeshNode) => n.admission_hold === 'rejected' || (Boolean(n.is_quarantined) && !holdOf(n));
+  const stay = rest.filter(isStopped);
+  const own = rest.filter((n) => !isStopped(n));
 
   return (
     <Card className="space-y-4">
       <div className="max-w-prose space-y-1">
-        <h2 className="text-title font-bold text-ink">{t('members.title')}</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-title font-bold text-ink">
+          {t('members.title')}
+        </h2>
         <p className="text-body text-ink-muted">{t('members.description')}</p>
       </div>
 
@@ -176,7 +206,12 @@ export function MembersPanel() {
       )}
 
       {gone && (
-        <div role="status" className="space-y-2 rounded-control border border-border-subtle p-4 text-body text-ink">
+        <div
+          ref={goneBox}
+          tabIndex={-1}
+          role="status"
+          className="space-y-2 rounded-control border border-border-subtle p-4 text-body text-ink"
+        >
           <p className="font-bold">{t('members.gone', { name: gone.member.username })}</p>
           {gone.removal.held.length > 0 && (
             <p>
@@ -189,7 +224,7 @@ export function MembersPanel() {
           {gone.removal.kept.length > 0 && <p>{t('members.goneKept', { count: gone.removal.kept.length })}</p>}
           {gone.removal.account_suspended && <p>{t('members.goneSuspended')}</p>}
           {(isOwner || gone.member.role !== 'owner') && (
-            <Button size="sm" loading={change.isPending} onClick={() => void putBack(gone.member)}>
+            <Button size="sm" loading={change.isPending} onClick={() => void putBack(gone)}>
               {t('members.putBack')}
             </Button>
           )}
@@ -228,6 +263,7 @@ export function MembersPanel() {
         tone="danger"
         busy={change.isPending}
         disabled={nodes.isPending}
+        returnFocus={() => goneBox.current}
         onConfirm={() => leaving && void remove(leaving)}
       >
         <div className="space-y-2 text-body text-ink">
@@ -235,8 +271,28 @@ export function MembersPanel() {
           {nodes.isSuccess && theirs.length === 0 && <p>{t('members.noDevices')}</p>}
           {own.length > 0 && <p>{t('members.willHold', { count: own.length, names: names(own) })}</p>}
           {shared.length > 0 && <p>{t('members.willKeep', { count: shared.length, names: names(shared) })}</p>}
+          {stay.length > 0 && <p>{t('members.stay', { names: names(stay) })}</p>}
         </div>
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(newRole)}
+        onOpenChange={(open) => !open && setNewRole(null)}
+        title={t('members.roleTitle', { name: newRole?.member.username ?? '' })}
+        description={
+          newRole
+            ? t('members.roleBody', {
+                from: roleLabel(newRole.member.role),
+                to: roleLabel(newRole.role),
+                what: t(`roles.${newRole.role}.body`, { ns: 'glossary', defaultValue: '' })
+              })
+            : ''
+        }
+        confirmLabel={t('members.roleConfirm')}
+        returnFocus={() => document.getElementById(`role-${askedAbout.current}`)?.querySelector('button')}
+        busy={change.isPending}
+        onConfirm={() => newRole && void saveRole(newRole)}
+      />
     </Card>
   );
 }

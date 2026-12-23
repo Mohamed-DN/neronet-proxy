@@ -36,7 +36,8 @@ pubblico della console, in HTTPS verificato con la CA che hai installato.
    `systemctl enable --now neronet-gateway-xray.path neronet-gateway-xray`.
 4. **Prepara l'altro servizio** (lo fai tu, noi non lo tocchiamo): dagli un secondo ascolto su
    loopback (per esempio `127.0.0.1:8444`) mantenendo la 443 pubblica, e scrivi due comandi, uno che gli
-   fa lasciare la 443 pubblica e uno che gliela restituisce. Provali a mano.
+   fa lasciare la 443 pubblica e uno che gliela restituisce. Provali a mano. Il primo deve valere anche
+   dopo un riavvio: a scambio riuscito il router parte a ogni accensione (`rollback` lo disattiva).
 5. **Condividi la 443**: compila `/etc/neronet-gateway/swap.conf`, poi `neronet-443-swap plan`,
    `neronet-443-swap apply` (prova a vuoto) e `neronet-443-swap apply --yes`. Dopo lo scambio lo
    strumento sonda l'indirizzo pubblico con entrambi i nomi; se una sonda fallisce entro la scadenza

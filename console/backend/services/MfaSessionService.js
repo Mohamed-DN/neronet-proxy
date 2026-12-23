@@ -189,7 +189,7 @@ async function callerLocked(client, caller, browser = null) {
   return { user, proof, decoded, now, admitted };
 }
 
-async function setup(caller, currentCode, { returnAuditContext = false } = {}) {
+async function setup(caller, currentCode, { returnAuditContext = false, passwordConfirmed = false } = {}) {
   const priorSecret = caller.user.totp_enabled ? await openSecret(caller.user, caller.user.totp_secret) : null;
   const secret = TotpService.generateSecret(20);
   const qr = await TotpService.generateQrCode(caller.user.username, secret);
@@ -210,6 +210,9 @@ async function setup(caller, currentCode, { returnAuditContext = false } = {}) {
       )
         deny('A current code from the enrolled authenticator is required');
       await spendLoginStep(client, user.id, priorSecret, currentCode);
+    } else if (!caller.passwordStepOnly && !passwordConfirmed) {
+      // With a stolen session alone, a first authenticator would lock the owner out of their own account.
+      throw new SessionAuthorityError(400, 'Current password is required to confirm (current_password)');
     }
     const proofId = caller.passwordStepOnly ? decoded.jti : decoded.sid;
     const proofType = caller.passwordStepOnly ? 'challenge' : 'session';

@@ -14,6 +14,8 @@ export interface DialogProps {
   /** Footer actions, end-aligned. The primary action goes last. */
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
+  /** Where focus goes on closing, when what opened the dialog is gone by then. Null means back to the opener. */
+  returnFocus?: () => HTMLElement | null | undefined;
   children?: React.ReactNode;
   className?: string;
 }
@@ -37,6 +39,7 @@ export function Dialog({
   description,
   footer,
   size = 'md',
+  returnFocus,
   children,
   className
 }: DialogProps) {
@@ -65,7 +68,7 @@ export function Dialog({
         <RadixDialog.Content
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            openerRef.current?.focus();
+            (returnFocus?.() ?? openerRef.current)?.focus();
           }}
           className={cn(
             'fixed left-1/2 top-1/2 z-overlay w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2',

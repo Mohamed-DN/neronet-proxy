@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const crypto = require('node:crypto');
 const { setupTestDatabase } = require('./helpers/db');
+const { makeAccountsLongStanding, OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
 const { createApp } = require('../server');
 const config = require('../config/env');
 const { CryptoShreddingService } = require('../services/CryptoShreddingService');
@@ -14,11 +15,15 @@ describe('Destruction governance confines each actor to their effective tenant a
   let app;
   let sequence = 0;
   const api = (method, path, actor, body) =>
-    request(app)[method](`/api/nuke${path}`).set('Authorization', `Bearer ${actor.token}`).send(body);
+    request(app)
+      [method](`/api/nuke${path}`)
+      .set('Authorization', `Bearer ${actor.token}`)
+      .send(body && { current_password: OWN_PASSWORD, ...body });
 
   before(async () => {
     db = await setupTestDatabase();
     pool = db.pool;
+    await makeAccountsLongStanding(pool);
     assert.match(db.dbName, /^neronet_t_/, 'destructive tests require their own temporary database');
     assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, db.dbName);
     app = createApp();
@@ -40,8 +45,8 @@ describe('Destruction governance confines each actor to their effective tenant a
       const storedRole = platform ? 'super-admin' : representation === 'membership' ? 'user' : role;
       await pool.query(
         `INSERT INTO users (id, username, email, password_hash, role, organization_id)
-         VALUES ($1, $1, $2, 'fixture', $3, $4)`,
-        [id, `${id}@test.invalid`, storedRole, org]
+         VALUES ($1, $1, $2, $5, $3, $4)`,
+        [id, `${id}@test.invalid`, storedRole, org, OWN_PASSWORD_HASH]
       );
       // Legacy fixtures model accounts after migration 033. The upgrade test
       // separately executes the real migration on accounts without memberships.

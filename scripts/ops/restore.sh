@@ -1,8 +1,11 @@
 #!/bin/sh
 # Usage: COMPOSE_PROJECT_NAME=<stack> restore.sh [--verify] [--repo primary|secondary]
 #        [--set latest|SET] [--replace]
+#        COMPOSE_PROJECT_NAME=<stack> restore.sh --settle
 # --verify restores to a separate temporary PostgreSQL, checks the snapshot manifest
 # and verifies backend key files without changing the live database or data volume.
+# --settle restores nothing. For a server that was switched off for long, with PostgreSQL running and the backend
+# stopped: it gives the dead man's switches their time again. The only mode for the stack neronet too.
 # A live restore requires stopped backend/backup services; --replace authorizes replacing data.
 set -eu
 NERONET_REPO_ROOT=${NERONET_REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
@@ -10,23 +13,26 @@ export NERONET_REPO_ROOT
 . "$(dirname "$0")/../dev/engine.sh"
 
 case ${COMPOSE_PROJECT_NAME:-} in
-  '' | neronet | *[!a-z0-9_-]*) die "set an explicit safe COMPOSE_PROJECT_NAME; neronet is protected" ;;
+  '' | *[!a-z0-9_-]*) die "set an explicit safe COMPOSE_PROJECT_NAME" ;;
 esac
 export NERONET_BACKUP_IMAGE=${NERONET_BACKUP_IMAGE:-${COMPOSE_PROJECT_NAME}-backup:dev}
 cd "$REPO_ROOT"
 verify=false
+settle=false
 replace=false
 repository=primary
 set_spec=latest
 while [ $# -gt 0 ]; do
   case $1 in
     --verify) verify=true; shift ;;
+    --settle) settle=true; shift ;;
     --replace) replace=true; shift ;;
     --repo) repository=${2:?--repo needs primary or secondary}; shift 2 ;;
     --set) set_spec=${2:?--set needs a backup set}; shift 2 ;;
     *) die "unknown option $1" ;;
   esac
 done
+[ "$settle" = true ] || [ "$COMPOSE_PROJECT_NAME" != neronet ] || die "neronet is protected: nothing is restored into it"
 case $repository in primary | secondary) ;; *) die "invalid repository" ;; esac
 
 tool() {
@@ -40,6 +46,26 @@ check_service() {
   project=$($ENGINE inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$id")
   [ "$project" = "$COMPOSE_PROJECT_NAME" ] || die "container project label differs; refusing restore"
 }
+
+stopped() {
+  for service in "$@"; do
+    # shellcheck disable=SC2086
+    [ -z "$($COMPOSE --profile backup ps --status running -q "$service")" ] || die "stop $service before this"
+  done
+}
+# An image from before settle-db would fail only after the database was replaced.
+need_settle() {
+  # shellcheck disable=SC2086
+  tool --entrypoint grep backup-restore -q 'settle-db)' /usr/local/bin/neronet-backup ||
+    $COMPOSE --profile restore build backup-restore || die "cannot build $NERONET_BACKUP_IMAGE; nothing was changed"
+}
+if [ "$settle" = true ]; then
+  check_service postgres
+  stopped backend
+  need_settle
+  tool backup-restore settle-db
+  exit 0
+fi
 
 # Resolve once: a periodic backup finishing during a restore must not change its set.
 set_id=$(tool backup-restore resolve-set "$repository" "$set_spec" | tail -n 1)
@@ -59,10 +85,8 @@ if [ "$verify" = true ]; then
   echo "restore verification passed for set $set_id ($repository); target was temporary"
 else
   check_service postgres
-  for service in backend backup; do
-    # shellcheck disable=SC2086
-    [ -z "$($COMPOSE --profile backup ps --status running -q "$service")" ] || die "stop $service before a live restore"
-  done
+  stopped backend backup
+  need_settle
   replacement=
   [ "$replace" = false ] || replacement=--replace
   # shellcheck disable=SC2086
@@ -71,11 +95,7 @@ else
   tool backup-restore restore-volume $replacement --repo "$repository" --set "$set_id"
   tool backup-restore verify-db --repo "$repository" --set "$set_id"
   tool backup-restore verify-volume --repo "$repository" --set "$set_id"
-  # Nodes compare version numbers with the ones they hold. A counter that went back could reach one of those again with
-  # other rules and people behind it, so it goes to the time in seconds: ahead of any count of changes, and of what an
-  # earlier restore set.
-  # shellcheck disable=SC2086,SC2016
-  $COMPOSE exec -T postgres sh -c \
-    'psql -qv ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint)"'
+  # The version counters go ahead, and the dead man's switches get their time again: see settle-db.sql.
+  tool backup-restore settle-db
   echo "restored set $set_id ($repository); restart backend and frontend after checking deployment secrets"
 fi

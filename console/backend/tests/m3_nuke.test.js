@@ -211,7 +211,8 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .set('Authorization', `Bearer ${victimToken}`)
         .send({
           confirmation_text: 'DELETE MY ACCOUNT',
-          disclaimer_accepted: true
+          disclaimer_accepted: true,
+          current_password: 'Password123!'
         });
 
       assert.strictEqual(res.status, 200);
@@ -468,12 +469,31 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .send({
           passphrase: 'super_secret_owner_passphrase_2026',
           heartbeat_interval_seconds: 86400 * 30,
+          password: 'admin_password',
           webhook_url: 'https://matrix.internal.darknero.com/webhook'
         });
 
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.success, true);
       assert.strictEqual(res.body.message, "Owner Dead Man's Switch configured");
+    });
+
+    it('asks for the password of whoever sets the switch, and keeps a wrong one in the trail', async () => {
+      const set = (password) =>
+        request(app)
+          .post('/api/nuke/owner-dms/setup')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ passphrase: 'of somebody else', heartbeat_interval_seconds: 86400, password });
+      assert.strictEqual((await set(undefined)).status, 400);
+      assert.strictEqual((await set({ a: 1 })).status, 400);
+      assert.strictEqual((await set('a guess')).status, 401);
+      const { rows } = await dbHelper.pool.query(
+        "SELECT actor_username FROM audit_events WHERE event_type = 'NUKE_SWITCH_REJECTED'"
+      );
+      assert.deepStrictEqual(rows, [{ actor_username: 'admin' }]);
+
+      const overview = await request(app).get('/api/nuke/status').set('Authorization', `Bearer ${adminToken}`);
+      assert.strictEqual(overview.body.owner_dms_armed, true);
     });
 
     it('should reject owner heartbeat with incorrect passphrase', async () => {
@@ -486,6 +506,8 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
       assert.strictEqual(res.status, 401);
       assert.strictEqual(res.body.error, 'Invalid owner passphrase');
+      const trail = await dbHelper.pool.query("SELECT 1 FROM audit_events WHERE event_type = 'NUKE_CHECK_IN_REJECTED'");
+      assert.strictEqual(trail.rowCount, 1);
     });
 
     it('should accept owner heartbeat with valid passphrase, publishing no warrant canary', async () => {

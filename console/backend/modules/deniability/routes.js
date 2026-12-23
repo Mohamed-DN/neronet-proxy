@@ -4,6 +4,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getPgPool } = require('../../db/index');
 const { authenticateToken } = require('../../middleware/auth');
+const { requireOwnPassword } = require('../../middleware/ownPassword');
 const { logAuditEvent } = require('../../utils/audit');
 const { retryDeadlock } = require('../../utils/retryDeadlock');
 const EnrollmentService = require('../../services/EnrollmentService');
@@ -22,7 +23,12 @@ const TIERS = [
 // These passwords can destroy data, so setting one needs the current password, the
 // same as changing the ordinary one does (PUT /api/users/:id). A stolen session alone
 // must not be enough to plant a wipe that the next sign-in would trigger.
-router.post('/setup-passwords', authenticateToken, async (req, res, next) => {
+const confirmHiddenPasswords = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'AUTH_STEGANO_UPDATE_REJECTED',
+  what: 'Passwords not changed'
+});
+router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async (req, res, next) => {
   try {
     const body = req.body || {};
     const provided = TIERS.filter(([field]) => body[field]).map(([field, column]) => ({
@@ -36,16 +42,10 @@ router.post('/setup-passwords', authenticateToken, async (req, res, next) => {
     }
     const problem = provided.map((p) => passwordProblem(p.value)).find(Boolean);
     if (problem) return res.status(400).json({ error: problem });
-    if (!body.current_password) {
-      return res.status(400).json({ error: 'Current password is required to change passwords' });
-    }
 
     const pool = getPgPool();
     const userRes = await pool.query('SELECT * FROM users WHERE id = $1', [req.user.id]);
     const user = userRes.rows[0];
-    if (!user || !user.password_hash || !(await bcrypt.compare(String(body.current_password), user.password_hash))) {
-      return res.status(400).json({ error: 'Incorrect current password' });
-    }
 
     // Sign-in stops at the first tier that matches, so a password shared by two tiers
     // silently disables the later one. Refuse that rather than store a duress

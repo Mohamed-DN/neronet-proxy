@@ -100,7 +100,12 @@ export function useRequestDualAuthDestruction() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (payload: { target_type: 'organization' | 'global'; target_id: string; comment?: string }) => {
+    mutationFn: async (payload: {
+      target_type: 'organization' | 'global';
+      target_id: string;
+      comment?: string;
+      current_password: string;
+    }) => {
       return apiRequest<{ authorization: DualAuthRequest }>('/nuke/dual-auth/request', {
         method: 'POST',
         body: payload
@@ -120,12 +125,12 @@ export function useApproveDualAuthDestruction() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, comment }: { id: string; comment?: string }) => {
+    mutationFn: async ({ id, ...body }: { id: string; comment?: string; current_password: string }) => {
       return apiRequest<{ success: boolean; authorization_id: string; shredResult: unknown }>(
         `/nuke/dual-auth/approve/${encodeURIComponent(id)}`,
         {
           method: 'POST',
-          body: { comment }
+          body
         }
       );
     },
@@ -183,7 +188,9 @@ export function useSetupOwnerDms() {
     mutationFn: async (payload: {
       passphrase: string;
       heartbeat_interval_seconds: number;
-      canary_webhook_url?: string;
+      webhook_url?: string;
+      // The administrator's own, asked again.
+      password: string;
     }) => {
       return apiRequest<any>('/nuke/owner-dms/setup', {
         method: 'POST',

@@ -284,7 +284,7 @@ describe('Production audit callers preserve admitted tenant context', () => {
     const setup = await request(app)
       .post('/api/auth/mfa/setup')
       .auth(token, { type: 'bearer' })
-      .send({ organization_id: orgA });
+      .send({ organization_id: orgA, current_password: password });
     assert.equal(setup.status, 200);
     assert.equal((await row('AUTH_MFA_SETUP_STARTED', id)).organization_id, orgB);
     const code = require('../services/TotpService').generateTotp(setup.body.secret);
@@ -342,7 +342,10 @@ describe('Production audit callers preserve admitted tenant context', () => {
       return original(...args);
     };
     try {
-      const response = await request(app).post('/api/auth/mfa/setup').auth(token, { type: 'bearer' }).send({});
+      const response = await request(app)
+        .post('/api/auth/mfa/setup')
+        .auth(token, { type: 'bearer' })
+        .send({ current_password: password });
       assert.equal(response.status, 200);
       assert.equal((await row('AUTH_MFA_SETUP_STARTED', id)).actor_username, `${id}-renamed`);
     } finally {
@@ -359,7 +362,10 @@ describe('Production audit callers preserve admitted tenant context', () => {
       orgB
     ]);
     const token = await issueConsoleTestToken({ id, username: id, role: 'user', organization_id: orgB });
-    const setup = await request(app).post('/api/auth/mfa/setup').auth(token, { type: 'bearer' }).send({});
+    const setup = await request(app)
+      .post('/api/auth/mfa/setup')
+      .auth(token, { type: 'bearer' })
+      .send({ current_password: password });
     assert.equal(setup.status, 200);
     const code = require('../services/TotpService').generateTotp(setup.body.secret);
     const response = await request(app).post('/api/auth/mfa/verify').auth(token, { type: 'bearer' }).send({ code });

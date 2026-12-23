@@ -259,6 +259,31 @@
         "action"
       ]
     },
+    "LANShare": {
+      "properties": {
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "host_port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "port",
+        "host",
+        "host_port"
+      ]
+    },
     "NetmapExit": {
       "properties": {
         "via": {
@@ -462,6 +487,13 @@
           },
           "type": "array",
           "maxItems": 16
+        },
+        "lan_shares": {
+          "items": {
+            "$ref": "#/$defs/LANShare"
+          },
+          "type": "array",
+          "maxItems": 64
         },
         "dns_name": {
           "type": "string"

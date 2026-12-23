@@ -14,9 +14,12 @@ server and neronet-desk; on the second a browser runs; the third is a device tha
   other way   the port is closed beside the overlay
   cut-off     a rule taken away and a person taken back each end an open visit within CUT_LIMIT seconds
   wire        what was typed never crosses the wire in the clear
+  wayland     the question, watching, typing, the clipboard and the end again on a Wayland desktop (sway), with wayvnc
+              and, where it is installed, with TigerVNC's w0vncserver
 
 Run as root on a disposable machine with an empty database, like the other test. Needs what that one needs without the
-NFS client, and tigervnc (Xtigervnc, vncpasswd), openbox, xterm, zenity, xdotool, xclip, x11vnc and playwright for node.
+NFS client, and tigervnc (Xtigervnc, vncpasswd), openbox, xterm, zenity, xdotool, xclip, x11vnc and playwright for node;
+for Wayland sway, foot, wayvnc, wtype, wlrctl, wl-clipboard and dbus-run-session, and for w0vncserver xdg-desktop-portal.
 
   DATABASE_URL=... VALKEY_URL=... scripts/dev/test-desk.py --node ./sovereign-node --desk ./neronet-desk
 """
@@ -217,6 +220,8 @@ def test(lab):
         answer(TO_WATCH)
         check('watching: the picture arrives', browser.do('seen') > 20)
         check('the page says that this is only watching', 'only watching' in browser.do('mode'))
+        until(window, 10)  # it takes the focus when it comes up, and would swallow what is typed
+        time.sleep(1)
         focus_typing()
         browser.do('type', text='from-a-watcher\n', force=True)
         time.sleep(1.5)
@@ -298,9 +303,107 @@ def test(lab):
               f'{cut and round(cut, 1)} s')
         freed = until(lambda: visits(lab)[-1]['event'] == 'ended', 60)
         check('and the visit is closed on the shared computer', freed is not None, f'{freed and round(freed, 1)} s')
+        lab.api('PUT', f'/acl/rules/{rule}', {'source_cidr': '100.64.0.0/10'})
+        lab.stop('desk')
+        wayland(lab, browser, anna)
     finally:
         browser.close()
     print('    the record:', *(f"{v['event']} {v.get('reason', '')}".strip() for v in visits(lab)), sep='\n      ')
+
+
+def wayland(lab, browser, anna):
+    """The same program on a desktop without X. The keys of the person at the screen come from wtype."""
+    runtime = lab.work / 'wayland'
+    runtime.mkdir(mode=0o700)
+    written = lab.work / 'typed-wayland.txt'
+    for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'SWAYSOCK'):
+        SCREEN.pop(name, None)
+    SCREEN.update(XDG_RUNTIME_DIR=str(runtime), GSK_RENDERER='cairo', WLR_BACKENDS='headless', WLR_RENDERER='pixman',
+                  WLR_LIBINPUT_NO_DEVICES='1', SWAYSOCK=str(runtime / 'sway.sock'))
+    config = lab.work / 'sway.conf'
+    config.write_text('output HEADLESS-1 resolution 1280x800\nxwayland disable\n')
+    lab.start('sway', ['dbus-run-session', 'sway', '-c', config], env=SCREEN)
+    if until(lambda: list(runtime.glob('wayland-*')), 15) is None:
+        raise RuntimeError('the Wayland desktop did not start')
+    SCREEN['WAYLAND_DISPLAY'] = next(p.name for p in runtime.glob('wayland-*') if p.suffix != '.lock')
+
+    def run(*command, **more):
+        return subprocess.run(command, env=SCREEN, capture_output=True, text=True, **more).stdout
+
+    def windows(title):
+        def names(node):
+            yield node.get('name')
+            for inner in node.get('nodes', []) + node.get('floating_nodes', []):
+                yield from names(inner)
+        return list(names(json.loads(run('swaymsg', '-t', 'get_tree')))).count(title)
+
+    def press(*keys):
+        if until(lambda: windows('NeroNet'), 10) is None:
+            raise RuntimeError('no window came up on the Wayland desktop')
+        time.sleep(3.5)
+        run('swaymsg', '[title="^NeroNet$"]', 'focus')
+        # In one go, and not at once: a keyboard that has just come up loses its first key.
+        run('wtype', *(part for key in keys for part in ('-s', '300', '-k', key)))
+
+    lab.start('foot', ['foot', '--title', 'typing', '--override', 'locked-title=yes', 'sh', '-c', f'cat > {written}'], env=SCREEN)
+    if until(lambda: windows('typing'), 15) is None:
+        raise RuntimeError('the program to type in did not start on Wayland')
+    servers = {'wayvnc': lambda socket: ['wayvnc', '-u', socket],
+               'w0vncserver': lambda socket: ['dbus-run-session', 'w0vncserver', '-rfbport', '-1', '-rfbunixpath', socket,
+                                              '-SecurityTypes', 'None']}
+    for name, command in servers.items():
+        if name == 'w0vncserver' and not shutil.which(name):
+            print(f'skip  Wayland, {name}: not installed')
+            continue
+        socket = runtime / f'{name}.sock'
+        lab.start(name, command(socket), env=SCREEN)
+        if until(socket.exists, 15) is None:
+            raise RuntimeError(f'{name} did not start')
+        before = written.read_text()
+        desk_up(lab, *anna, '-screen', socket)
+        browser.do('reload')
+        browser.do('connect', wait='Somebody there has to say yes')
+        press('Tab', 'Tab', 'space')
+        check(f'Wayland, {name}: the picture arrives', browser.do('seen') > 20)
+        until(lambda: windows('NeroNet'), 10)
+        time.sleep(1)
+        run('swaymsg', '[title="^typing$"]', 'focus')
+        browser.do('type', text='from-a-watcher\n', force=True)
+        time.sleep(1.5)
+        check(f'Wayland, {name}: a watcher types nothing',
+              'only watching' in browser.do('mode') and written.read_text() == before, repr(written.read_text()))
+        press('Tab', 'space', 'Tab', 'Tab', 'space')
+        said = browser.do('ended')
+        check(f'Wayland, {name}: the button on the shared screen ends the visit', 'ended the visit' in said, said)
+        browser.do('connect', wait='Somebody there has to say yes')
+        press('Tab', 'space')
+        browser.do('seen')
+        until(lambda: windows('NeroNet'), 10)
+        time.sleep(1)
+        run('swaymsg', '[title="^typing$"]', 'focus')
+        # w0vncserver types on the layout of the desktop's keyboard. Here that is the one of wtype, which has only the
+        # keys it just pressed; wlrctl leaves a whole one behind, as a real keyboard would.
+        run('wlrctl', 'keyboard', 'type', '\n')
+        before = written.read_text() if until(lambda: written.read_text() == before + '\n', 5) else before
+        browser.do('type', text='wayland 123')
+        browser.do('press', key='Shift+W')  # these servers go by the key, so Shift has to be held like by a person
+        browser.do('type', text='\n')
+        arrived = until(lambda: written.read_text() == before + 'wayland 123W\n', 5)
+        check(f'Wayland, {name}: what is typed arrives', arrived is not None, repr(written.read_text()))
+        browser.do('phone')
+        browser.do('type like a phone', text='Phonex')
+        browser.do('computer')
+        arrived = until(lambda: written.read_text() == before + 'wayland 123W\nPhone\n', 5)
+        check(f'Wayland, {name}: what a phone types arrives', arrived is not None, repr(written.read_text()))
+        subprocess.run(['wl-copy', 'copied-secret-44'], env=SCREEN, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        check(f'Wayland, {name}: the clipboard stays', not browser.do('received', text='copied-secret-44'))
+        if lab.options.pictures:
+            browser.do('picture', path=str(lab.options.pictures / f'wayland-{name}.png'))
+        lab.stop(name)
+        said = browser.do('ended')
+        check(f'Wayland, {name}: the page says that the screen went away', 'stopped showing' in said, said)
+        lab.stop('desk')
 
 
 def main():
@@ -315,7 +418,8 @@ def main():
     options.node, options.desk = options.node.resolve(), options.desk.resolve()
     if os.geteuid() != 0:
         sys.exit('run as root on a disposable machine: it creates interfaces and namespaces')
-    for tool in ('Xtigervnc', 'vncpasswd', 'openbox', 'xterm', 'zenity', 'xdotool', 'xclip', 'x11vnc', 'tcpdump', 'curl'):
+    for tool in ('Xtigervnc', 'vncpasswd', 'openbox', 'xterm', 'zenity', 'xdotool', 'xclip', 'x11vnc', 'tcpdump', 'curl',
+                 'sway', 'foot', 'wayvnc', 'wtype', 'wlrctl', 'wl-copy', 'dbus-run-session'):
         if not shutil.which(tool):
             sys.exit(f'{tool} is missing')
     for variable in ('DATABASE_URL', 'VALKEY_URL'):

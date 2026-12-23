@@ -69,6 +69,39 @@ describe('Passwords, codes and keys', () => {
     assert.strictEqual((await login('cc-change', PASSWORD)).status, 200, 'the old one still works');
   });
 
+  it('asks an administrator for their own password before it makes another one, or sets the password of somebody', async () => {
+    await person('cc-chief');
+    await db.pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'cc-chief'");
+    await person('cc-subject');
+    const token = await issueConsoleTestToken({ id: 'cc-chief', username: 'cc-chief', role: 'super-admin' });
+    const send = (method, path, body) => request(app)[method](path).set('Authorization', `Bearer ${token}`).send(body);
+    const second = { username: 'cc-second', password: 'chosen-by-a-thief', role: 'super-admin' };
+    const change = { password: 'chosen-by-a-thief' };
+    for (const current_password of [undefined, { a: 1 }, 'a guess']) {
+      assert.strictEqual((await send('post', '/api/users', { ...second, current_password })).status, 400);
+      assert.strictEqual((await send('put', '/api/users/cc-subject', { ...change, current_password })).status, 400);
+    }
+    assert.strictEqual((await login('cc-second', second.password)).status, 401);
+    assert.strictEqual((await login('cc-subject', PASSWORD)).status, 200);
+    const { rows } = await db.pool.query(
+      `SELECT event_type FROM audit_events WHERE actor_user_id = 'cc-chief' AND event_type LIKE '%REJECTED' ORDER BY 1`
+    );
+    assert.deepStrictEqual(rows, [
+      { event_type: 'USER_CREATE_REJECTED' },
+      { event_type: 'USER_PASSWORD_CHANGE_REJECTED' }
+    ]);
+
+    // With it both work, and an ordinary account needs none.
+    const current_password = PASSWORD;
+    assert.strictEqual((await send('post', '/api/users', { ...second, current_password })).status, 201);
+    assert.strictEqual((await send('put', '/api/users/cc-subject', { ...change, current_password })).status, 200);
+    assert.strictEqual((await login('cc-subject', change.password)).status, 200);
+    assert.strictEqual(
+      (await send('post', '/api/users', { username: 'cc-plain-2', password: 'long-enough' })).status,
+      201
+    );
+  });
+
   it('does the same work whether or not the account exists or has hidden passwords', async () => {
     await person('cc-plain');
     await person('cc-hidden', { password_hash_root: await bcrypt.hash('the-hidden-one', 4) });
@@ -124,7 +157,7 @@ describe('Passwords, codes and keys', () => {
     await person('cc-enrol');
     const token = (await login('cc-enrol', PASSWORD)).body.token;
     const as = (call) => call.set('Authorization', `Bearer ${token}`);
-    const { secret } = (await as(request(app).post('/api/auth/mfa/setup')).send({})).body;
+    const { secret } = (await as(request(app).post('/api/auth/mfa/setup')).send({ current_password: PASSWORD })).body;
     // Left behind by an authenticator that is being replaced: it must not hold the new one back.
     await db.pool.query("UPDATE users SET totp_last_used_step = 99999999999 WHERE id = 'cc-enrol'");
     const code = TotpService.generateTotp(secret);

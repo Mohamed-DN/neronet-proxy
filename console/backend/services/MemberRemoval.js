@@ -18,9 +18,9 @@ const NO_HEIR =
   'This person installed machines the network depends on, and no active owner is left to take them: add an owner first';
 
 class RemovalError extends Error {
-  constructor(code, message) {
+  constructor(code, message, status = 409) {
     super(message);
-    this.status = 409;
+    this.status = status;
     this.code = code;
   }
 }
@@ -48,7 +48,12 @@ async function removeMember(orgId, userId, actor) {
         [orgId, userId]
       );
       const others = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
-      if (owners.rows.length > others.length && others.length === 0) {
+      const isOwner = owners.rows.length > others.length;
+      // Read after the lock: whoever asks may have stopped being an owner while this waited.
+      if (isOwner && actor?.role !== 'super-admin' && !owners.rows.some((r) => r.user_id === actor?.id)) {
+        throw new RemovalError('owner_only', 'Only an owner can remove an owner', 403);
+      }
+      if (isOwner && others.length === 0) {
         throw new Error('Cannot remove the last owner of the organization');
       }
       const removed = await client.query(
@@ -91,10 +96,14 @@ async function removeMember(orgId, userId, actor) {
       const held = await client.query(
         `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
               admission_changed_at = NOW(), updated_at = NOW()
-        WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND NOT (id = ANY($4::text[])) RETURNING id`,
+        WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND NOT (id = ANY($4::text[]))
+        RETURNING id, admission_hold, quarantine_reason`,
         [userId, orgId, actor?.id || null, result.kept]
       );
-      result.held = held.rows.map((r) => r.id);
+      // One that was blocked or refused before stays so: it does not wait for anybody.
+      result.held = held.rows
+        .filter((r) => r.admission_hold !== 'rejected' && r.quarantine_reason === `admission:${r.admission_hold}`)
+        .map((r) => r.id);
       await client.query(
         'UPDATE preauth_keys SET revoked_at = NOW() WHERE owner_id = $1 AND organization_id = $2 AND revoked_at IS NULL',
         [userId, orgId]
@@ -130,7 +139,8 @@ async function removeMember(orgId, userId, actor) {
       }
       // Last, after every node: the lock order in AppAuthService.
       await AclEngine.bumpEpoch('acl', client);
-      for (const id of result.held) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
+      const stopped = held.rows.map((r) => r.id);
+      for (const id of stopped) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
       return result;
     })
   );

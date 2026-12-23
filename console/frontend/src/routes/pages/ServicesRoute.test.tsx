@@ -12,7 +12,8 @@ import ServicesRoute from './ServicesRoute';
 
 const NODES = [
   { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2' },
-  { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' }
+  { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
+  { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'] }
 ];
 const MEMBERS = [{ user_id: 'u-anna', username: 'anna', role: 'member' }];
 
@@ -129,6 +130,50 @@ describe('ServicesRoute', () => {
       }
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('adds a printer of the home network, and lets the server choose the port of the device', async () => {
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+    await choose(/What is it/, 'Printer');
+    await choose(/On which device/, 'nas');
+    expect(screen.getByText(/does not open its home network/)).toBeInTheDocument();
+    await choose(/On which device/, 'homebox');
+    expect(screen.queryByText(/does not open its home network/)).toBeNull();
+    await userEvent.type(screen.getByRole('textbox', { name: /address in the home network/ }), '192.168.1.50');
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Printer');
+    expect(screen.getByText(/opens only this one thing/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toEqual({
+      node_id: 'n-home',
+      name: 'Printer',
+      description: '',
+      kind: 'printer',
+      protocol: 'TCP',
+      requestable: false,
+      lan_host: '192.168.1.50',
+      lan_port: 631,
+      access: []
+    });
+  });
+
+  it('says where a thing of the home network is, and when it does not answer', async () => {
+    services = [
+      { ...PHOTOS, name: 'Printer', kind: 'printer', lan_host: '192.168.1.50', lan_port: 631, lan_state: 'no_answer' }
+    ];
+    renderPage();
+    expect(await screen.findByText('192.168.1.50:631, through nas')).toBeInTheDocument();
+    expect(screen.getByText(/It does not answer/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change Printer' }));
+    const address = screen.getByRole('textbox', { name: /address in the home network/ });
+    await userEvent.clear(address);
+    await userEvent.type(address, '192.168.1.51');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'PUT', body: { lan_host: '192.168.1.51', lan_port: 631 } });
+    expect(sent[0]?.body).not.toHaveProperty('port');
   });
 
   it('keeps the dialog open and says why when the port is taken', async () => {

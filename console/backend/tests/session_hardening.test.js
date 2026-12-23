@@ -176,7 +176,10 @@ describe('WP-105: Console Session Hardening and Mandatory TOTP MFA', () => {
     const userToken = regRes.body.token;
 
     // 2. Setup MFA
-    const setupRes = await request(app).post('/api/auth/mfa/setup').set('Authorization', `Bearer ${userToken}`);
+    const setupRes = await request(app)
+      .post('/api/auth/mfa/setup')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ current_password: 'Password123!' });
 
     assert.strictEqual(setupRes.status, 200);
     assert.ok(setupRes.body.secret, 'secret must be generated');

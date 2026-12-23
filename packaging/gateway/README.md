@@ -53,7 +53,11 @@ this gateway has REALITY parameters); when the node removes the file, Xray stops
 
 Give the service that owns 443 a second listener on loopback, for example `127.0.0.1:8444`, while it
 keeps its public 443. Write two commands: one that makes it stop listening on public 443 (a reload with
-the public listener removed) and one that gives it back. Test both by hand.
+the public listener removed) and one that gives it back. Test both by hand. The first one has to last over a
+reboot: once the swap is good, the router is enabled and takes 443 at every boot; `rollback` disables it.
+
+A server swapped with an older package has the router running but not enabled, and after a reboot nothing would answer
+on 443. Check with `systemctl is-enabled neronet-443-router`; `sudo systemctl enable neronet-443-router` repairs it.
 
 ## 4. Share 443
 

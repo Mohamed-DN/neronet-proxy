@@ -3,6 +3,7 @@ const { runPostgresMigrations } = require('../../db/migrator');
 const { seedPostgresDatabase } = require('../../db/seed');
 const { getPgPool, closeDatabase, setUsePostgres } = require('../../db/index');
 const logger = require('../../utils/logger');
+const { unknownValkeyKeys } = require('../../db/valkey');
 const { settleAuditWrites } = require('../../utils/audit');
 const { getDistributedLeaderService } = require('../../services/DistributedLeaderService');
 
@@ -145,6 +146,7 @@ async function setupTestDatabase() {
     // Audit writes are not awaited by the code under test. Dropping the database
     // under one that is still running kills its connection mid-transaction.
     await settleAuditWrites();
+    const unknown = await unknownValkeyKeys();
 
     // The leader holds an advisory lock on a checked-out client. pool.end()
     // waits for that client, so release leadership before draining the pool.
@@ -171,6 +173,7 @@ async function setupTestDatabase() {
       await dropPool.end();
       process.env.DATABASE_URL = baseDbUrl;
     }
+    if (unknown.length > 0) throw new Error(`KEY_KINDS in db/valkey.js does not name: ${unknown.join(', ')}`);
   };
 
   return {

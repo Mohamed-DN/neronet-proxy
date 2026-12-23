@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { setTimeout: delay } = require('node:timers/promises');
 const { setupTestDatabase } = require('./helpers/db');
+const { makeAccountsLongStanding } = require('./helpers/longStanding');
 const { createApp } = require('../server');
 const { CryptoShreddingService: governance } = require('../services/CryptoShreddingService');
 
@@ -25,6 +26,7 @@ describe('Console enrollment follows current organization and account authority'
   before(async () => {
     db = await setupTestDatabase();
     pool = db.pool;
+    await makeAccountsLongStanding(pool);
     app = createApp();
     assert.match(db.dbName, /^neronet_t_/);
     assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, db.dbName);

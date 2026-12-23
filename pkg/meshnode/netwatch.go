@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -157,12 +158,26 @@ func (m *netmapManager) outsideAddresses(local []control.EndpointDesc) []control
 		}
 	}
 	var out []control.EndpointDesc
-	for _, a := range m.mux.Addresses() {
+	for _, a := range withPublishedPort(m.mux.Addresses(), m.publishedPort) {
 		if !known[a] {
+			known[a] = true
 			out = append(out, control.EndpointDesc{
 				IPAddress: a.Addr().String(), Port: uint32(a.Port()), Protocol: "udp", IsSTUNDiscovered: true,
 			})
 		}
+	}
+	return out
+}
+
+// withPublishedPort adds each address with the port that leads to this node's container. Docker sends from the port
+// inside the container, which the relays then see and no router forwards.
+func withPublishedPort(seen []netip.AddrPort, port uint16) []netip.AddrPort {
+	if port == 0 {
+		return seen
+	}
+	out := slices.Clone(seen)
+	for _, a := range seen {
+		out = append(out, netip.AddrPortFrom(a.Addr(), port))
 	}
 	return out
 }

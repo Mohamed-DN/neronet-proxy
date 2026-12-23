@@ -130,6 +130,40 @@ class KillSwitchRepositoryTest {
     }
 
     @Test
+    fun offDuringARetryStaysOff() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = connected(engine)
+        engine.drop("p1")
+        advance(10)
+        engine.upDelayMs = 5_000
+        advance(TunnelTimings.RECONNECT_FIRST_MS + 500)
+        assertTrue((phase(repo) as TunnelPhase.Reconnecting).retrying)
+
+        repo.disconnect()
+        advance(60_000)
+
+        assertEquals(TunnelPhase.Disconnected, phase(repo))
+        assertEquals(null, engine.up)
+        assertEquals(1, engine.blocks.size)
+    }
+
+    @Test
+    fun offWhileTheBlockComesUpStaysOff() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = connected(engine)
+        engine.blockDelayMs = 1_000
+        engine.drop("p1")
+        advance(500)
+
+        repo.disconnect()
+        advance(60_000)
+
+        assertEquals(TunnelPhase.Disconnected, phase(repo))
+        assertEquals(null, engine.up)
+        assertEquals(1, engine.blocks.size)
+    }
+
+    @Test
     fun blockThatCannotStartIsAnError() = runTest {
         val engine = FakeTunnelEngine()
         val repo = connected(engine)

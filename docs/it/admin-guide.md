@@ -191,6 +191,37 @@ stampa una password nuova, da cambiare dopo l'accesso. L'app di autenticazione r
 docker compose exec backend node scripts/unlock-administrator.js <nome utente>
 ```
 
+Se è attivo l'interruttore dell'uomo morto di tutta la piattaforma, nel frattempo ha continuato a correre e alla scadenza
+cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate subito la presenza, o impostatelo di nuovo.
+
+### L'interruttore dell'uomo morto di tutta la piattaforma
+
+Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. Ce n'è uno solo, l'ultimo
+impostato. Per impostarlo serve la password dell'amministratore stesso, e il tempo va da 1 a 366 giorni
+(`POST /api/nuke/owner-dms/setup`); il registro di audit conserva chi l'ha fatto e di chi era quello sostituito, e ogni
+amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
+scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Ogni sessione ha cinque
+tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
+chiesta anche prima di creare o eliminare un altro amministratore di piattaforma, di cambiare la password a qualcuno e di
+impostare le password nascoste.
+
+### Per cancellare un'organizzazione servono due persone
+
+Un owner o un amministratore lo chiede e un altro approva, ognuno con la propria password. Entrambi devono avere
+l'account e quel ruolo da almeno 24 ore prima della richiesta, e una password che nessun altro ha scelto in quel tempo:
+così una persona con due account non vale per due. Chi entra con l'accesso dell'azienda qui non ha una password: esce,
+accede di nuovo e lo fa entro 5 minuti. Anche il modo in cui accede non deve essere cambiato in quelle 24 ore.
+
+Allo stesso modo la propria password viene chiesta a chiunque prima di eliminare il proprio account.
+
+Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
+[Backup e ripristino](backup-restore.md).
+
+**Quando si aggiorna:** le versioni precedenti potevano fermarsi a metà per sempre. Un interruttore scaduto
+in quel modo resta spento, quello della piattaforma come quello di una singola persona. La pagina
+dell'interruttore della piattaforma e, per il proprio, `GET /api/nuke/personal-dms/status` dicono che è scaduto senza
+effetto. Se lo volete ancora, impostatelo di nuovo.
+
 ## Policy di accesso
 
 I nodi di un'organizzazione si collegano solo fra loro. Dentro l'organizzazione decidono
@@ -239,6 +270,22 @@ fino a quando.
 
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
 aprirlo.
+
+#### Stampanti e telecamere di casa
+
+Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volta.
+
+1. Apri la guida del tuo server NeroNet e premi **Attiva** sotto «Stampanti e telecamere di
+   casa». Finché non lo fai è spento. Su un altro nodo imposta `SOVEREIGN_LAN_NETWORKS`, per
+   esempio a `192.168.1.0/24`.
+2. Nel router dai alla stampante o alla telecamera un indirizzo fisso.
+3. In **Accesso > Servizi** aggiungi un servizio, scegli il dispositivo, poi «Altrove nella
+   sua rete di casa», e scrivi quell'indirizzo.
+
+Si apre solo quella cosa, solo per le persone che scegli. Prima cambia la password con cui la
+telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il telefono non
+trova la stampante da solo attraverso NeroNet: aggiungila una volta con l'indirizzo che vedi
+in **I miei dispositivi**.
 
 ### Trappole
 

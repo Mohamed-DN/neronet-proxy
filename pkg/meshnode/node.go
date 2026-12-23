@@ -64,6 +64,11 @@ type Params struct {
 	// PublicEndpoint is where the operator says this node is reached over UDP, for a computer that sees only a private
 	// address of its own, like most rented servers. Without a port it is the node's own.
 	PublicEndpoint netip.AddrPort
+	// WGPublishedPort is the UDP port of this computer that leads to a node in a container; 0 where they are the same.
+	// Peers are told it beside the port the relays see, which nothing may let in.
+	WGPublishedPort uint16
+	// WGAlsoPort is a second UDP port whose packets are taken like those on the WireGuard port; 0 for none.
+	WGAlsoPort uint16
 	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
 	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
 	// node's own account.
@@ -85,6 +90,8 @@ type Params struct {
 	ExitDNS   netip.AddrPort
 	AWGParams *dataplane.AWGParams
 	MeshDNS   bool
+	// LANNetworks are the private networks whose things this node may open (lanshare.go); none by default.
+	LANNetworks []netip.Prefix
 	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
 	PostQuantum PostQuantumMode
 	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
@@ -495,6 +502,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	// What the node says it can do, the same at enrolment and whenever it enrols again.
 	declared := withMembership(withRotation(withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership)
 	mode, _ := dataplane.ParseMode(p.DataplaneMode)
+	if mode != dataplane.ModeOff && p.ExternalTUN == nil {
+		declared = withLAN(declared, p.LANNetworks)
+	}
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
@@ -613,7 +623,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					hbStart := time.Now()
 					hbCtx, hbCancel := context.WithTimeout(ctx, 5*time.Second)
 					hbResp, hbErr := ctrlClient.SendHeartbeatWithPosture(
-						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, clientReportDecorator(p.ClientReport),
+						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, clientReportDecorator(p.ClientReport),
 					)
 					hbCancel()
 					metrics.RecordHeartbeat(time.Since(hbStart), hbErr == nil, hbResp != nil && hbResp.IsQuarantined)
@@ -1184,24 +1194,27 @@ func isLoopbackListen(addr string) bool {
 // is what happened to VLESS: options_test.go compares the two field by field.
 func (p Params) operatorOptions() dataplaneOptions {
 	return dataplaneOptions{
-		Mode:           p.DataplaneMode,
-		SpikeConfig:    p.SpikePeers,
-		EchoPort:       uint16(p.OverlayEchoPort),
-		WGListenPort:   p.WGListenPort,
-		AnyWGPort:      p.AnyWGPort,
-		StunServer:     p.StunServer,
-		PublicEndpoint: p.PublicEndpoint,
-		WhoisSocket:    p.WhoisSocket,
-		WhoisGroup:     p.WhoisGroup,
-		NoEndpoints:    p.NoEndpoints,
-		IdentityPath:   p.IdentityPath,
-		Keypair:        p.Keypair,
-		ExitEnabled:    p.EnableExit,
-		AWGListen:      p.AWGListen,
-		ExitDNS:        p.ExitDNS,
-		AWGParams:      p.AWGParams,
-		MeshDNS:        p.MeshDNS,
-		PostQuantum:    p.PostQuantum,
+		Mode:            p.DataplaneMode,
+		SpikeConfig:     p.SpikePeers,
+		EchoPort:        uint16(p.OverlayEchoPort),
+		WGListenPort:    p.WGListenPort,
+		AnyWGPort:       p.AnyWGPort,
+		StunServer:      p.StunServer,
+		PublicEndpoint:  p.PublicEndpoint,
+		WGPublishedPort: p.WGPublishedPort,
+		WGAlsoPort:      p.WGAlsoPort,
+		WhoisSocket:     p.WhoisSocket,
+		WhoisGroup:      p.WhoisGroup,
+		NoEndpoints:     p.NoEndpoints,
+		IdentityPath:    p.IdentityPath,
+		Keypair:         p.Keypair,
+		ExitEnabled:     p.EnableExit,
+		AWGListen:       p.AWGListen,
+		ExitDNS:         p.ExitDNS,
+		AWGParams:       p.AWGParams,
+		MeshDNS:         p.MeshDNS,
+		LANNetworks:     p.LANNetworks,
+		PostQuantum:     p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,
 

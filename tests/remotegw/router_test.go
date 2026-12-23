@@ -469,8 +469,13 @@ RELAY_BACKEND=127.0.0.1:8447
 RELEASE_CMD="sh %s start-loopback"
 RESTORE_CMD="sh %s start-public"
 ROUTER_START_CMD="nginx -c %s >/dev/null 2>&1"
-ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while [ -f %s/router.pid ] && kill -0 \$(cat %s/router.pid) 2>/dev/null; do sleep 0.01; done; true"
-`, neroSNI, oldSNI, oldBackend, neroListen, public, pp, routerConf, dir, dir, deadline, relayName, oldSh, oldSh, routerConf, dir, dir, dir, dir)), 0o644))
+ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while [ -f %s/router.pid ] && kill -0 \$(cat %s/router.pid) 2>/dev/null; do sleep 0.01; done; echo off >%s/at-boot"
+ROUTER_KEEP_CMD="echo on >%s/at-boot"
+`, neroSNI, oldSNI, oldBackend, neroListen, public, pp, routerConf, dir, dir, deadline, relayName, oldSh, oldSh, routerConf, dir, dir, dir, dir, dir, dir)), 0o644))
+	}
+	atBoot := func() bool { // whether the router would start with the machine
+		b, _ := os.ReadFile(filepath.Join(dir, "at-boot"))
+		return strings.TrimSpace(string(b)) == "on"
 	}
 	writeConf(false, 20)
 	relay, relayA, relayB := startRelayRig(t, dir, public)
@@ -495,7 +500,7 @@ ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while
 	if out, code := rig.run("apply"); code != 0 || !strings.Contains(out, "dry run: nothing changed") {
 		t.Fatalf("dry-run apply exit %d", code)
 	}
-	if routerRunning(dir) {
+	if routerRunning(dir) || atBoot() {
 		t.Fatal("the dry run started the router")
 	}
 	expect(t, oldClient, "old:")
@@ -529,6 +534,9 @@ ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while
 	out, code := rig.run("apply", "--yes")
 	if code != 0 {
 		t.Fatalf("apply --yes exit %d", code)
+	}
+	if !atBoot() {
+		t.Fatal("after a reboot nothing would listen on 443: the router does not start at boot")
 	}
 	time.Sleep(1500 * time.Millisecond)
 	close(stopLoad)
@@ -608,8 +616,8 @@ ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while
 	if _, code := rig.run("rollback"); code != 0 {
 		t.Fatalf("rollback exit %d", code)
 	}
-	if routerRunning(dir) {
-		t.Fatal("the router is still running after rollback")
+	if routerRunning(dir) || atBoot() {
+		t.Fatal("the router is still running, or starts at boot, after rollback")
 	}
 	expect(t, oldClient, "old:")
 	refused(t, neroClient)
@@ -634,8 +642,8 @@ ROUTER_STOP_CMD="[ -f %s/router.pid ] && kill -TERM \$(cat %s/router.pid); while
 	if code != 2 {
 		t.Fatalf("a failed probe must end with exit 2 and a rollback, got %d", code)
 	}
-	if routerRunning(dir) {
-		t.Fatal("the router survived the automatic rollback")
+	if routerRunning(dir) || atBoot() {
+		t.Fatal("the router survived the automatic rollback, or starts at boot")
 	}
 	expect(t, oldClient, "old:")
 

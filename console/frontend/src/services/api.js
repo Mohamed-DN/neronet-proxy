@@ -22,13 +22,14 @@ function write(endpoint, method, body) {
 export const api = {
   nuke: {
     // Tier 1: user account self-destruct, immediate.
-    async userSelfDestruct(confirmationText, disclaimerAccepted) {
+    async userSelfDestruct(confirmationText, disclaimerAccepted, password) {
       if (confirmationText !== 'DELETE MY ACCOUNT' || !disclaimerAccepted) {
         throw new Error("Must accept disclaimer and type exact confirmation 'DELETE MY ACCOUNT'");
       }
       return write('/nuke/user/self-destruct', 'POST', {
         confirmation_text: confirmationText,
-        disclaimer_accepted: disclaimerAccepted
+        disclaimer_accepted: disclaimerAccepted,
+        current_password: password
       });
     }
   }

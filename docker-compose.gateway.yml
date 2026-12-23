@@ -32,10 +32,24 @@ services:
     environment:
       - SOVEREIGN_REGISTRATION_TOKEN=${SOVEREIGN_REGISTRATION_TOKEN:?set SOVEREIGN_REGISTRATION_TOKEN in .env}
       - SOVEREIGN_DATAPLANE=netstack
+      # Not the published port. Rootless Podman sends what leaves the container from the same port of this host, and
+      # there the published one belongs to its port forwarder: nothing the node began itself ever left, and every
+      # node stayed on the relay. NERONET_GATEWAY_PORT must therefore not be 51830.
+      - SOVEREIGN_NODE_WG_PORT=51830
+      # The tunnel for strict networks and the commands on people's laptops name gateway:51820.
+      - SOVEREIGN_NODE_WG_ALSO_PORT=51820
+      # What the router forwards. The node itself sees only the container's port.
+      - SOVEREIGN_NODE_WG_PUBLISHED_PORT=${NERONET_GATEWAY_PORT:-51820}
+      # The public address, in numbers, when the relays see another one than the router forwards. Mostly empty: the
+      # node learns it from the relays.
+      - SOVEREIGN_PUBLIC_ENDPOINT=${NERONET_PUBLIC_ENDPOINT:-}
       # Lets a connected device check the tunnel end to end: TCP to the gateway's overlay
       # address on this port answers, behind the same policy filter as everything else.
       - SOVEREIGN_OVERLAY_ECHO_PORT=${NERONET_OVERLAY_ECHO_PORT:-9999}
       - SOVEREIGN_CONTROL_PLANE_CA=/run/secrets/control_plane_ca
+      # Home networks whose printers, cameras and the like this node may open as services (ADR 0058), for example
+      # 192.168.1.0/24. Empty: none.
+      - SOVEREIGN_LAN_NETWORKS=${NERONET_LAN_NETWORKS:-}
       # Hybrid post-quantum handshakes (ADR 0050). With "required" this gateway serves stock
       # WireGuard devices only when SOVEREIGN_POST_QUANTUM_PROFILES is true.
       - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}
@@ -52,8 +66,7 @@ services:
     secrets:
       - control_plane_ca
     ports:
-      # The WireGuard listener inside the container is always 51820.
-      - "${NERONET_GATEWAY_BIND:-0.0.0.0}:${NERONET_GATEWAY_PORT:-51820}:51820/udp"
+      - "${NERONET_GATEWAY_BIND:-0.0.0.0}:${NERONET_GATEWAY_PORT:-51820}:51830/udp"
     volumes:
       # The node's identity key: keep it, or every device has to be re-issued.
       - identity-gateway:/var/lib/neronet

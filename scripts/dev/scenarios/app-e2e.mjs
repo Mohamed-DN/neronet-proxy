@@ -107,7 +107,7 @@ if (cmd === 'prepare') {
   const p = { username, password, id: made.json.user.id };
   const login = await api('POST', '/auth/login', null, { username, password });
   if (login.status !== 200 || !login.json?.token) die(`the new person cannot sign in: ${login.status}`);
-  const setup = await api('POST', '/auth/mfa/setup', login.json.token, {});
+  const setup = await api('POST', '/auth/mfa/setup', login.json.token, { current_password: password });
   if (setup.status !== 200 || !setup.json?.secret) die(`authenticator setup failed: ${setup.status}`);
   p.secret = setup.json.secret;
   p.lastStep = 0;

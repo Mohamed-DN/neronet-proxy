@@ -339,6 +339,22 @@ describe('alerts', () => {
     assert.deepStrictEqual(await told(), []);
   });
 
+  it('tells once more what a stop of the server cut off', async () => {
+    await turnOn('admin');
+    await touch('t1');
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+    const cutOff = (minutes) =>
+      pool.query('UPDATE alerts_told SET finished_at = NULL, told_at = NOW() - make_interval(mins => $1)', [minutes]);
+    await cutOff(1);
+    assert.deepStrictEqual(await told(), [], 'it may still be on its way');
+    await cutOff(3);
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '3 minutes'");
+    assert.deepStrictEqual(await told(), [], 'that one arrived');
+    await cutOff(3);
+    assert.deepStrictEqual(await told(), [], 'a server that keeps stopping does not keep ringing');
+  });
+
   it('does not depend on the key of any organisation, and loses no alert without its own', async () => {
     await turnOn('admin');
     await pool.query("UPDATE organization_keys SET status = 'destroyed' WHERE organization_id = 'org-default'");

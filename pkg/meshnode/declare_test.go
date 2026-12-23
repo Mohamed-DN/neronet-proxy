@@ -3,6 +3,7 @@ package meshnode
 import (
 	"fmt"
 	"net"
+	"net/netip"
 	"testing"
 )
 
@@ -78,5 +79,19 @@ func TestTheStatedPublicEndpointIsDeclaredFirst(t *testing.T) {
 	}
 	if at, err := ParsePublicEndpoint(""); err != nil || len((&netmapManager{listenPort: 51820, publicEndpoint: at}).statedEndpoint()) != 0 {
 		t.Errorf("nothing was stated, yet: %v, %v", at, err)
+	}
+}
+
+func TestThePublishedPortIsDeclaredBesideTheOneTheRelaysSee(t *testing.T) {
+	seen := []netip.AddrPort{netip.MustParseAddrPort("203.0.113.10:51830")}
+	if got := withPublishedPort(seen, 0); len(got) != 1 {
+		t.Errorf("no port is published, yet %v", got)
+	}
+	if got := fmt.Sprint(withPublishedPort(seen, 51820)); got != "[203.0.113.10:51830 203.0.113.10:51820]" {
+		t.Errorf("declared %s", got)
+	}
+	m := &netmapManager{listenPort: 51830, publishedPort: 51820, publicEndpoint: netip.MustParseAddrPort("203.0.113.10:0")}
+	if got := m.statedEndpoint(); len(got) != 1 || got[0].Port != 51820 {
+		t.Errorf("an address stated without a port was declared as %+v", got)
 	}
 }

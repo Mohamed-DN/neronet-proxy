@@ -56,9 +56,12 @@ TailRemote has the licence NeroNet has, so parts of it could be used then.
 
 ## Consequences
 
-- Works today: Linux with X11, tested with TigerVNC. `scripts/dev/test-desk.py` runs it in CI through a real mesh with a
-  real browser.
-- Not yet: Windows and macOS, GNOME and KDE on Wayland (they speak RDP), sound, files, the clipboard as a deliberate
+- Works today: Linux with X11, tested with TigerVNC and x11vnc, and Wayland, tested on Sway with wayvnc and with
+  TigerVNC's `w0vncserver` 1.16.2. `scripts/dev/test-desk.py` runs it in CI through a real mesh with a real browser, there
+  without `w0vncserver`, which Ubuntu does not have yet.
+- GNOME and KDE on Wayland should work with `w0vncserver`, which asks them for the screen through the desktop portal. That
+  way in has not been tried.
+- Not yet: Windows and macOS, sound, files, the clipboard as a deliberate
   choice, several screens, a guided set-up. Today it is set up with a command, which is not how people will get it.
 - The picture is VNC: good for work and help, not for films and games.
 - The page is plain http inside the overlay's encryption, so the browser says "not secure" and withholds some functions.
@@ -72,8 +75,14 @@ TailRemote has the licence NeroNet has, so parts of it could be used then.
 
 ## Next steps
 
-1. RDP beside VNC, with the same locks: Windows Pro, GNOME and KDE have it built in. The viewer can be IronRDP
-   (MIT or Apache-2.0).
+1. Windows, with a VNC server that listens on the computer itself only (TightVNC is maintained and can do that) and
+   asks for a password, because every account of that computer reaches a port there, and with a question and a visit
+   window of our own in place of zenity.
+
+   This replaces the first idea, RDP. What spoke for it was that GNOME and KDE on Wayland had nothing else; TigerVNC
+   1.16 changed that. Against it: a connection to Windows Pro takes the session over and locks the screen in front of
+   the person, so there is nobody to ask and nothing to watch together; and "watch only" and the clipboard would need a
+   second filter, for a protocol many times larger than this one.
 2. A switch "Share this screen" with the names from the console, in the app and as a ready-made service
    (ADR 0053, on its way to main), and a button that opens it.
 3. Clipboard and files, each with its own yes.

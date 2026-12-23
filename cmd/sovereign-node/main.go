@@ -33,10 +33,12 @@ func main() {
 	postQuantum := config.BindStringFlag(flag.CommandLine, "post-quantum", "SOVEREIGN_POST_QUANTUM", "preferred", "Hybrid X25519 + ML-KEM-768 handshakes between nodes: preferred (with every node that can), required (no tunnel with a node that cannot) or off")
 	postQuantumProfiles := config.BindBoolFlag(flag.CommandLine, "post-quantum-profiles", "SOVEREIGN_POST_QUANTUM_PROFILES", false, "With -post-quantum required: serve stock WireGuard devices too, whose handshake is classical with a pre-shared key. Not needed when the node checks the owner's signed device list")
 	spikePeers := config.BindStringFlag(flag.CommandLine, "spike-peers", "SOVEREIGN_SPIKE_PEERS", "", "Path to the WP-201 spike peers document")
-	wgListenPort := config.BindIntFlag(flag.CommandLine, "wg-listen-port", "SOVEREIGN_NODE_WG_PORT", 0, "WireGuard UDP port this node binds; 0 takes the one the console names. Only for two nodes on one computer")
+	wgListenPort := config.BindIntFlag(flag.CommandLine, "wg-listen-port", "SOVEREIGN_NODE_WG_PORT", 0, "WireGuard UDP port this node binds; 0 takes the one the console names. For two nodes on one computer, or a container whose published port must stay free for the port forwarder")
+	wgPublishedPort := config.BindIntFlag(flag.CommandLine, "wg-published-port", "SOVEREIGN_NODE_WG_PUBLISHED_PORT", 0, "UDP port of the computer that leads to this node's WireGuard port, for a node in a container; other nodes are told it too. 0: the same")
+	wgAlsoPort := config.BindIntFlag(flag.CommandLine, "wg-also-port", "SOVEREIGN_NODE_WG_ALSO_PORT", 0, "Second UDP port on which WireGuard packets are taken; 0 disables it")
 	overlayEchoPort := config.BindIntFlag(flag.CommandLine, "overlay-echo-port", "SOVEREIGN_OVERLAY_ECHO_PORT", 0, "TCP port answering on this node's overlay address; 0 disables it")
 	stunServer := config.BindStringFlag(flag.CommandLine, "stun-server", "SOVEREIGN_STUN_SERVER", "", "STUN server (host:port) asked for this node's reflexive address; empty disables it")
-	publicEndpoint := config.BindStringFlag(flag.CommandLine, "public-endpoint", "SOVEREIGN_PUBLIC_ENDPOINT", "", "Address (or address:port) at which other nodes reach this one over UDP, when this computer sees only a private address of its own; without a port it is the WireGuard port")
+	publicEndpoint := config.BindStringFlag(flag.CommandLine, "public-endpoint", "SOVEREIGN_PUBLIC_ENDPOINT", "", "Address (or address:port) at which other nodes reach this one over UDP, when this computer sees only a private address of its own; without a port it is the published one, or the WireGuard port")
 	whoisSocket := config.BindStringFlag(flag.CommandLine, "whois-socket", "SOVEREIGN_WHOIS_SOCKET", "", "Absolute path of a unix socket that tells services on this computer whose device an overlay address is; empty keeps it off")
 	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket, besides the node's own account")
 	metricsAddr := config.BindStringFlag(flag.CommandLine, "metrics-addr", "SOVEREIGN_METRICS_LISTEN_ADDR", "", "HTTP metrics listen address (e.g. 127.0.0.1:9090); empty disables metrics")
@@ -54,7 +56,8 @@ func main() {
 
 	public, err := meshnode.ParsePublicEndpoint(*publicEndpoint)
 	if err != nil {
-		log.Fatalf("Invalid -public-endpoint: %v", err)
+		// The node works without it. Stopping would take the gateway from every phone.
+		log.Printf("[SOVEREIGN-NODE] -public-endpoint is left out: %v", err)
 	}
 
 	// The environment is read here and only here: the node takes what it needs in Params.
@@ -69,6 +72,11 @@ func main() {
 	}
 
 	membership, err := meshnode.MembershipFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	lanNetworks, err := meshnode.LANNetworksFromEnv()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -99,6 +107,8 @@ func main() {
 		SpikePeers:       *spikePeers,
 		OverlayEchoPort:  *overlayEchoPort,
 		WGListenPort:     uint16(*wgListenPort),
+		WGPublishedPort:  uint16(*wgPublishedPort),
+		WGAlsoPort:       uint16(*wgAlsoPort),
 		StunServer:       *stunServer,
 		PublicEndpoint:   public,
 		WhoisSocket:      *whoisSocket,
@@ -116,6 +126,7 @@ func main() {
 		ExitDNS:                   meshnode.ExitDNSFromEnv(),
 		AWGParams:                 awgParams,
 		MeshDNS:                   meshnode.MeshDNSFromEnv(),
+		LANNetworks:               lanNetworks,
 		ProxyUsername:             os.Getenv("SOVEREIGN_PROXY_USERNAME"),
 		ProxyPassword:             os.Getenv("SOVEREIGN_PROXY_PASSWORD"),
 		ProxyAllowUnauthenticated: os.Getenv("SOVEREIGN_PROXY_ALLOW_UNAUTHENTICATED") == "true",
