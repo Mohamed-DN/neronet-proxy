@@ -145,7 +145,7 @@ func testRelay(t *testing.T, limits Limits) (pool func(key.NodePrivate, Handler)
 }
 
 func TestADeviceOverItsRateIsSlowedDownNotDisconnected(t *testing.T) {
-	const rate = 1_000_000
+	const rate = 250_000
 	for name, connections := range map[string]int{"one connection": 1, "three connections": 3} {
 		t.Run(name, func(t *testing.T) {
 			pool, _ := testRelay(t, Limits{BytesPerSecond: rate})
@@ -156,23 +156,25 @@ func TestADeviceOverItsRateIsSlowedDownNotDisconnected(t *testing.T) {
 			for range connections {
 				from = append(from, pool(a, nil))
 			}
-			// Three times the limit for two seconds, as a device that does not adapt would send.
-			stop := time.Now().Add(2 * time.Second)
-			for i := 0; time.Now().Before(stop); {
-				for range 30 {
+			// Three times the limit for two seconds, as a device that does not adapt would send. A busy computer may not
+			// manage that much, and what was never sent cannot arrive.
+			begun, sent := time.Now(), 0
+			for time.Since(begun) < 2*time.Second {
+				for float64(sent) < 3*rate*time.Since(begun).Seconds() && time.Since(begun) < 2*time.Second {
 					packet := make([]byte, 1000)
 					packet[0] = wireGuardData
-					if err := from[i%connections].Send("r", b.Public().Raw32(), packet); err != nil {
+					if err := from[sent/len(packet)%connections].Send("r", b.Public().Raw32(), packet); err != nil {
 						t.Fatal(err)
 					}
-					i++
+					sent += len(packet)
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
 			// Half a second's worth goes at once, then the limit.
-			if got := received.Load(); got < 3*rate/2 || got > 3*rate {
-				t.Fatalf("%d bytes passed in 2 s with a limit of %d a second", got, rate)
+			if got := received.Load(); got < min(3*rate/2, int64(sent)*9/10) || got > 3*rate {
+				t.Fatalf("%d bytes of %d passed in 2 s with a limit of %d a second", got, sent, rate)
 			}
+			t.Logf("%d bytes of %d passed", received.Load(), sent)
 			for _, p := range from {
 				if len(p.Homes()) != 1 {
 					t.Fatal("the device was disconnected")
