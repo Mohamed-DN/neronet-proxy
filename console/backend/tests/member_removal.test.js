@@ -293,7 +293,7 @@ describe('Removing a member', () => {
         role: 'owner'
       });
       assert.strictEqual(back.status, 201, JSON.stringify(back.body));
-      owner = issueConsoleTestToken(
+      owner = await issueConsoleTestToken(
         { id: 'rm-owner', username: 'rm-owner', role: 'user', organization_id: 'org-rm', org_role: 'owner' },
         { expiresIn: '15m' }
       );
