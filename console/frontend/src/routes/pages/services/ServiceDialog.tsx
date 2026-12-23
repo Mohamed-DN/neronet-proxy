@@ -14,6 +14,7 @@ import { Button, Checkbox, Dialog, FormField, Input, Select } from '../../../ui'
 import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
 import { Refusal } from './Refusal';
+import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { USUAL_PORT } from './serviceModel';
 
 export interface ServiceDialogProps {
@@ -37,8 +38,9 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [kind, setKind] = useState<ServiceKind | ''>(service?.kind ?? '');
   const [name, setName] = useState(service?.name ?? '');
   const [description, setDescription] = useState(service?.description ?? '');
-  // For a thing of the home network this is the port of the thing; the server chooses the one of the device.
-  const [port, setPort] = useState(service ? String(service.lan_port ?? service.port) : '');
+  // What somebody wrote; until then the usual port of the kind. For a thing of the home network it is the port of the
+  // thing, and the server chooses the one of the device.
+  const [written, setPort] = useState(service ? String(service.lan_port ?? service.port) : null);
   const [behind, setBehind] = useState(Boolean(service?.lan_host));
   const [address, setAddress] = useState(service?.lan_host ?? '');
   const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol ?? 'TCP');
@@ -49,13 +51,14 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const lan = service ? Boolean(service.lan_host) : behind && networks.length > 0;
   const seldomOnDevice = kind === 'printer' || kind === 'camera';
 
+  // neronet-desk runs on a device of the network; a computer beside it shows its screen the way Windows does.
+  const usual = kind && (lan && kind === 'desktop' ? 3389 : USUAL_PORT[kind]);
+  const port = written ?? String(usual || '');
+
   const chooseKind = (next: string) => {
     if (!next) return;
     if (next === 'printer' || next === 'camera') setBehind(true);
-    // The usual port follows the kind until somebody writes another one.
-    const untouched = port === '' || (kind !== '' && port === String(USUAL_PORT[kind] ?? ''));
     setKind(next as ServiceKind);
-    if (untouched) setPort(String(USUAL_PORT[next as ServiceKind] ?? ''));
     if (next !== 'other') setProtocol('TCP');
   };
 
@@ -175,6 +178,11 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
         </FormField>
 
+        {kind === 'desktop' && (
+          <p className="text-body text-ink-muted">
+            {t(!lan && port === String(SCREEN_PORT) ? 'form.desktopHere' : 'form.desktopOther')}
+          </p>
+        )}
         {kind && (
           <details className="group" open={kind === 'other' || Boolean(service)}>
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body text-ink-muted hover:text-ink xl:min-h-8">

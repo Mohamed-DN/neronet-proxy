@@ -90,6 +90,18 @@ describe('things of the home network', () => {
     assert.deepStrictEqual((seen.body.node || seen.body).lan_networks, ['192.168.1.0/24']);
   });
 
+  it('does not take a computer behind the device for the screen of the device', async () => {
+    const desktop = { name: 'PC', kind: 'desktop', lan_port: 7610, access: [{ subject: 'everyone', minutes: null }] };
+    const res = await add(desktop);
+    assert.deepStrictEqual([res.status, res.body.service.port], [201, 7610]);
+    assert.strictEqual((await NetmapService.buildNetmap(gateway.id)).self.shared_screen, undefined);
+    const mine = (await request(app).get('/api/services/mine').set(admin)).body.services;
+    assert.deepStrictEqual(
+      mine.map((s) => [s.name, s.at_home]),
+      [['PC', true]]
+    );
+  });
+
   it('gives a thing a port of the device, and tells the device where it leads', async () => {
     const first = await add();
     assert.strictEqual(first.status, 201, JSON.stringify(first.body));

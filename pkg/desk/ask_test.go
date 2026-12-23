@@ -37,7 +37,7 @@ func TestYesThatComesTooSoonDoesNotCount(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := zenity(t, c.script)
-			got, err := Dialogs{}.Ask(context.Background(), "Anna", "phone")
+			got, err := Dialogs{}.Ask(context.Background(), "Anna", "phone", false)
 			if got != c.want || err != nil || asked() != c.asked {
 				t.Errorf("%v, %v, asked %d times", got, err, asked())
 			}
@@ -47,7 +47,7 @@ func TestYesThatComesTooSoonDoesNotCount(t *testing.T) {
 		zenity(t, `exit 0`)
 		ctx, stop := context.WithTimeout(context.Background(), time.Second)
 		defer stop()
-		if got, err := (Dialogs{}).Ask(ctx, "Anna", "phone"); got != No || err == nil {
+		if got, err := (Dialogs{}).Ask(ctx, "Anna", "phone", false); got != No || err == nil {
 			t.Errorf("%v, %v", got, err)
 		}
 	})

@@ -155,6 +155,16 @@ describe('ServicesRoute', () => {
     });
   });
 
+  it('proposes the port of Windows for the screen of a computer that is not in the network', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+    await choose(/What is it/, 'Remote desktop');
+    await choose(/On which device/, 'homebox');
+    expect(screen.getByText('Port 7610')).toBeInTheDocument();
+    await choose(/Where is it/, 'Elsewhere in its home network, such as a printer');
+    expect(screen.getByText('Port 3389')).toBeInTheDocument();
+  });
+
   it('says where a thing of the home network is, and when it does not answer', async () => {
     services = [
       { ...PHOTOS, name: 'Printer', kind: 'printer', lan_host: '192.168.1.50', lan_port: 631, lan_state: 'no_answer' }
