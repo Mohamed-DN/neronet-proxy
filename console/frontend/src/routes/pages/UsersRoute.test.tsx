@@ -494,7 +494,10 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
   it('9. Only a platform administrator can add users, and an administrator reads why', async () => {
     renderUsers(['/users'], 'admin');
 
-    await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
+    // The accounts of every organisation are refused to them, so the page opens on the people of their own.
+    expect(await screen.findByRole('tab', { name: 'People in the network' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: /users & roles|users and roles/i })).not.toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).not.toContain('/api/users');
     expect(screen.queryByRole('button', { name: /add user/i })).not.toBeInTheDocument();
     expect(screen.getByText('Only a platform administrator can add users.')).toBeInTheDocument();
   });

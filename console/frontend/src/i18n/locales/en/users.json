@@ -1,7 +1,6 @@
 {
   "moreActions": "More actions",
   "pickPerson": "Choose a person to see their details here.",
-  "personDetail": "Person details",
   "description": "Who can sign in to the console and what each person's role lets them do.",
   "tabsLabel": "User Management Views",
   "title": "Users and permissions",
@@ -11,18 +10,13 @@
   "btnProvision": "Add user",
   "tableTitle": "Registered Tenants",
   "searchPlaceholder": "Filter by username, email, or role...",
-  "colId": "User ID",
   "colUsername": "Username",
   "colEmail": "Email",
   "colRole": "Role",
   "colStatus": "Status",
   "colBypass": "App outside the VPN",
-  "colCreated": "Created",
   "colActions": "Actions",
-  "noUsers": "No user accounts registered yet.",
   "roleSuperAdmin": "Platform administrator",
-  "roleAdmin": "Administrator",
-  "roleAuditor": "Auditor",
   "roleUser": "User",
   "actionSplit": "Exclude apps from the VPN",
   "actionRevoke": "Sign out of all devices",
@@ -37,23 +31,10 @@
     "org": "Organisation",
     "submit": "Create the user",
     "cancel": "Cancel",
-    "success": "User created successfully.",
     "usernamePlaceholder": "E.g. operator_alpha",
     "emailPlaceholder": "E.g. name@example.org",
     "passwordPlaceholder": "Choose a starting password",
     "roleHint": "Organisation roles such as owner or auditor are set in the organisation's member list."
-  },
-  "qrDialog": {
-    "title": "WireGuard Client Onboarding Profile",
-    "desc": "Scan this QR code with the NeroNet mobile/desktop client, or download the configuration file.",
-    "endpoint": "Mesh Gateway Endpoint",
-    "expires": "Profile Expiration",
-    "downloadConf": "Download .conf",
-    "copyConfig": "Copy Configuration",
-    "copied": "Copied to Clipboard",
-    "close": "Close",
-    "unavailable": "Per-user onboarding profiles are not available. Enrol a device with a pre-auth key from Nodes → Enroll Node.",
-    "failed": "The onboarding profile could not be loaded"
   },
   "splitDialog": {
     "title": "Apps excluded from the VPN",
@@ -66,7 +47,6 @@
     "save": "Save the exclusions",
     "cancel": "Cancel",
     "saving": "Saving...",
-    "success": "Exclusions updated.",
     "removeApp": "Remove {{app}}",
     "noApps": "No apps currently bypassed. All application traffic routes through the mesh tunnel."
   },
@@ -74,8 +54,6 @@
     "title": "Sign the user out of all devices?",
     "desc": "The user is signed out everywhere and must sign in again on each device. The account is not deleted.",
     "confirm": "Sign out of all devices",
-    "cancel": "Cancel",
-    "success": "All user sessions terminated.",
     "failed": "The user was not signed out. Try again."
   },
   "deleteDialog": {
@@ -83,8 +61,6 @@
     "desc": "The account and the keys of all its devices are erased. This cannot be undone: the user's devices will stop working.",
     "switch": "If this administrator set the automatic erasure of the network, that goes with them.",
     "confirm": "Permanently delete the account",
-    "cancel": "Cancel",
-    "success": "User deleted successfully.",
     "failed": "The account was not deleted. Try again."
   },
   "organizations": {
@@ -104,7 +80,6 @@
       "defaultPolicy": "Traffic without a rule",
       "submit": "Create organization",
       "cancel": "Cancel",
-      "success": "Organization created.",
       "namePlaceholder": "e.g. Rossi home",
       "slugPlaceholder": "e.g. rossi-home"
     }
@@ -127,5 +102,36 @@
     "active": "Active",
     "suspended": "Suspended",
     "revoked": "Revoked"
+  },
+  "members": {
+    "title": "People in the network",
+    "description": "Who belongs to the network and what their role lets them do.",
+    "roleOf": "Role of {{name}}",
+    "roleSaved": "{{name}} is now: {{role}}.",
+    "remove": "Remove",
+    "removeLabel": "Remove {{name}} from the network",
+    "confirmTitle": "Remove {{name}} from the network?",
+    "confirmBody": "They are signed out here, and the keys and invitations they made stop working.",
+    "confirm": "Remove from the network",
+    "noDevices": "They have no devices here.",
+    "devicesUnknown": "Their devices could not be read. The ones nobody else depends on will stop until you approve them.",
+    "willHold_one": "This device stops until you approve it: {{names}}.",
+    "willHold_other": "These {{count}} devices stop until you approve them: {{names}}.",
+    "willKeep_one": "This one stays on, because others depend on it, and passes to an owner: {{names}}.",
+    "willKeep_other": "These {{count}} stay on, because others depend on them, and pass to an owner: {{names}}.",
+    "gone": "{{name}} is no longer in the network.",
+    "goneHeld_one": "{{count}} device now waits for approval.",
+    "goneHeld_other": "{{count}} devices now wait for approval.",
+    "seeDevices": "See the devices",
+    "goneKept_one": "{{count}} device others depend on passed to an owner.",
+    "goneKept_other": "{{count}} devices others depend on passed to an owner.",
+    "goneSuspended": "The account is suspended, because it belonged to no other organization.",
+    "putBack": "Put back",
+    "isBack": "{{name}} is back in the network. Their devices still wait for approval.",
+    "failed": "Nothing was changed. Try again.",
+    "lastOwner": "This is the only owner. Make somebody else an owner first.",
+    "noActiveOwner": "Other devices depend on machines this person installed, and no active owner can take them. Add an owner first.",
+    "elsewhere": "This account is in use in another organization: only a platform administrator can add it.",
+    "loadFailed": "The list of people could not be loaded."
   }
 }
