@@ -163,6 +163,9 @@ stack with real traffic.
 
 ### After removing a person or a device
 
+If you use hidden groups, choose **Show hidden groups** on the map before you remove a person: otherwise their hidden
+devices stop or change owner too, but neither the console nor the record says so.
+
 A removal ends the account, its sessions and apps, and the keys of its devices, for good. What it cannot end is a secret
 the person may have copied: with one of these a **new** device can still ask to join. Change those they could have seen.
 

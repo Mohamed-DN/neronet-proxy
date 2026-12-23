@@ -167,6 +167,9 @@ avviato, con traffico vero.
 
 ### Dopo aver tolto una persona o un dispositivo
 
+Se usi gruppi nascosti, scegli **Mostra gruppi nascosti** nella mappa prima di togliere una persona: altrimenti anche i
+suoi dispositivi nascosti si fermano o cambiano proprietario, ma né la console né il registro lo dicono.
+
 La rimozione chiude per sempre l'account, le sue sessioni e app e le chiavi dei suoi dispositivi. Non può chiudere un
 segreto che la persona ha copiato: con uno di questi un dispositivo **nuovo** può ancora chiedere di entrare. Cambia
 quelli che poteva conoscere.

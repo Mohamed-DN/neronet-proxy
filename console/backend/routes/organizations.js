@@ -2,8 +2,6 @@ const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
-const { getPgPool } = require('../db/index');
-const { nodeVisibility } = require('../services/FleetVisibility');
 const { RemovalError } = require('../services/MemberRemoval');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const SignedDeviceList = require('../services/SignedDeviceList');
@@ -364,20 +362,7 @@ router.delete('/:id/members/:userId', requireOrgRole('owner', 'admin'), async (r
       return res.status(404).json({ error: 'Member not found' });
     }
 
-    // The devices of a hidden group are counted only for whoever may see the group, as in the list of devices.
-    const visible = nodeVisibility(req.user.compartment_access || req.user.access_tier || 'standard', {}, 1);
-    const seen = await getPgPool().query(
-      `SELECT n.id FROM nodes n ${visible.join} WHERE n.id = ANY($1::text[]) AND ${visible.where}`,
-      [[...removed.held, ...removed.kept]]
-    );
-    const ids = new Set(seen.rows.map((r) => r.id));
-    return res.status(200).json({
-      success: true,
-      message: 'Member removed',
-      ...removed,
-      held: removed.held.filter((id) => ids.has(id)),
-      kept: removed.kept.filter((id) => ids.has(id))
-    });
+    return res.status(200).json({ success: true, message: 'Member removed', ...removed });
   } catch (err) {
     if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err.message && err.message.includes('last owner')) {
