@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"html"
 	"log"
 	"math/big"
 	"net"
@@ -100,7 +101,9 @@ func run() error {
 	address += guide.Fragment()
 	fmt.Printf("\nThe guide is open at\n\n  %s\n\nKeep this window open until you are done. Give the address to nobody.\n", address)
 	if !*noBrowser {
-		if err := openBrowser(address); err != nil {
+		done, err := openBrowser(address)
+		defer done()
+		if err != nil {
 			fmt.Println("The browser did not open by itself: copy the address into it.")
 		}
 	}
@@ -219,15 +222,42 @@ func ask(question string) bool {
 	return false
 }
 
-func openBrowser(address string) error {
+// openBrowser opens the guide through a file that only this account can read. The address holds the key of the guide, and
+// what a program is started with can be read by everybody on the machine. The function it returns removes the file.
+func openBrowser(address string) (func(), error) {
+	folder, page, err := doorway(address)
+	if err != nil {
+		return func() {}, err
+	}
+	command, args := "xdg-open", []string{page}
 	switch runtime.GOOS {
 	case "windows":
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", address).Start()
+		command, args = "rundll32", []string{"url.dll,FileProtocolHandler", page}
 	case "darwin":
-		return exec.Command("open", address).Start()
-	default:
-		return exec.Command("xdg-open", address).Start()
+		command = "open"
 	}
+	return func() { _ = os.RemoveAll(folder) }, exec.Command(command, args...).Start()
+}
+
+// doorway writes a page that leads to address, in a private folder of its own.
+func doorway(address string) (folder, page string, err error) {
+	where := ""
+	if runtime.GOOS == "linux" {
+		// A browser installed as a snap sees neither /tmp nor hidden folders.
+		if home, err := os.UserHomeDir(); err == nil {
+			where = home
+		}
+	}
+	if folder, err = os.MkdirTemp(where, "neronet-guide-"); err != nil {
+		return "", "", err
+	}
+	page = filepath.Join(folder, "guide.html")
+	body := `<!doctype html><meta charset="utf-8"><title>NeroNet</title><meta http-equiv="refresh" content="0;url=` + html.EscapeString(address) + `">`
+	if err := os.WriteFile(page, []byte(body), 0o600); err != nil {
+		_ = os.RemoveAll(folder)
+		return "", "", err
+	}
+	return folder, page, nil
 }
 
 // quiet drops what the HTTP server says about browsers that do not like the certificate.

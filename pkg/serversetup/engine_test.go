@@ -125,6 +125,19 @@ func TestEngineHomeServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The same engine from another folder: neither a new server nor the backup may touch the one there is.
+	other := realAt(t, "v1.0.1", t.TempDir(), "neronet-server-test-a", images)
+	if err := other.TakeCopy(strings.NewReader("anything")); err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range []error{other.Install(ctx, home, me), other.Restore(ctx, home, string(sheet), true)} {
+		if p, ok := err.(*Problem); !ok || p.Code != "server_elsewhere" || p.Detail != oldDir {
+			t.Fatalf("from another folder: %v", err)
+		}
+	}
+	if now := gatewayOf(t, newer, home); now != id {
+		t.Fatalf("the server is not what it was: gateway %s, was %s", now, id)
+	}
 	if _, err := newer.compose(ctx, home, "--profile", "backup", "stop"); err != nil {
 		t.Fatal(err)
 	}

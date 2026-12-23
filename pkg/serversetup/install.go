@@ -173,7 +173,41 @@ func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
 	if rec := i.Status().Record; rec != nil && rec.Ready {
 		return &Problem{Code: "already_there"}
 	}
+	if err := i.alone(ctx); err != nil {
+		return err
+	}
 	return i.run(ctx, "install", func(ctx context.Context) error { return i.install(ctx, s, a) })
+}
+
+// alone refuses when the engine already has a server that is not the one of this folder. Everything the server owns there
+// goes by one name, so another folder would take over its data and could not open it, or delete it.
+func (i *Installer) alone(ctx context.Context) error {
+	if err := i.Engine.Check(ctx); err != nil {
+		return err
+	}
+	there, folders, err := i.Engine.Holds(ctx)
+	if err != nil || !there {
+		return err
+	}
+	for _, folder := range folders {
+		if sameFolder(folder, i.Dir) {
+			continue
+		}
+		// A folder that cannot be read is another account's.
+		if rec, err := loadRecord(folder); rec != nil || err != nil {
+			return &Problem{Code: "server_elsewhere", Detail: folder}
+		}
+	}
+	if i.Status().Record == nil {
+		return &Problem{Code: "server_left"}
+	}
+	return nil
+}
+
+func sameFolder(a, b string) bool {
+	x, errX := os.Stat(a)
+	y, errY := os.Stat(b)
+	return errX == nil && errY == nil && os.SameFile(x, y)
 }
 
 // run does a task in the background, one at a time. The task outlives the page that asked for it.
@@ -350,6 +384,13 @@ func (i *Installer) Look(ctx context.Context, s Settings) ([]Finding, error) {
 			return nil, err
 		}
 		add(true, p.Code, p.Detail)
+	} else if err := i.alone(ctx); err != nil {
+		var p *Problem
+		if !errors.As(err, &p) {
+			return nil, err
+		}
+		// Nothing else matters until this is settled: the other server also holds the ports.
+		return []Finding{{*p, true}}, nil
 	}
 	mine := localAddresses()
 	ports := []string{"tcp:80", "tcp:443", "udp:51820"}

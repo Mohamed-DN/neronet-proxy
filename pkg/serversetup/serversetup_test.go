@@ -28,10 +28,15 @@ type fakeEngine struct {
 	stdin  []string
 	fail   string
 	absent error
-	early  int // how often the gateway has not enrolled yet
+	there  []string // the folders of the containers there are; not nil means that there is data
+	early  int      // how often the gateway has not enrolled yet
 }
 
 func (f *fakeEngine) Check(context.Context) error { return f.absent }
+
+func (f *fakeEngine) Holds(context.Context) (bool, []string, error) {
+	return f.there != nil, f.there, nil
+}
 
 func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
 	var stdin string
@@ -479,6 +484,52 @@ func TestAServerMovesToAnotherMachine(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, copyFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the copy was left behind")
+	}
+}
+
+// Everything a server owns in the engine has one name, whatever the folder.
+func TestAServerInAnotherFolderIsLeftAlone(t *testing.T) {
+	there, gone := t.TempDir(), t.TempDir()
+	ready(t, there)
+	sheet, err := open(t, there, &fakeEngine{}).Recovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for want, folders := range map[string][]string{"server_elsewhere": {gone, there}, "server_left": {}} {
+		e := &fakeEngine{there: folders}
+		i := open(t, t.TempDir(), e)
+		if err := i.TakeCopy(strings.NewReader("copy")); err != nil {
+			t.Fatal(err)
+		}
+		for _, replace := range []bool{false, true} {
+			if got := code(i.Restore(context.Background(), public, string(sheet), replace)); got != want {
+				t.Errorf("bringing a server here: %q, want %q", got, want)
+			}
+		}
+		if got := code(i.Install(context.Background(), public, me)); got != want {
+			t.Errorf("installing: %q, want %q", got, want)
+		}
+		found, err := i.Look(context.Background(), public)
+		if err != nil || len(found) != 1 || found[0].Code != want || !found[0].Stops {
+			t.Errorf("looking: %+v, %v", found, err)
+		}
+		if len(e.calls) != 0 || i.Status().Phase != "new" {
+			t.Errorf("something was done: %q, %+v", e.calls, i.Status())
+		}
+	}
+
+	// What was begun in this folder is this folder's, also after the folder was moved.
+	broken := open(t, t.TempDir(), &fakeEngine{fail: "--wait"})
+	if err := broken.Install(context.Background(), public, me); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, broken)
+	again := open(t, broken.Dir, &fakeEngine{there: []string{gone, broken.Dir}})
+	if err := again.Install(context.Background(), public, me); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, again); s.Phase != "ready" {
+		t.Errorf("%+v, %+v", s, s.Problem)
 	}
 }
 

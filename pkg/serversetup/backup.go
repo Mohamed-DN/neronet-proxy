@@ -119,6 +119,9 @@ func (i *Installer) Restore(ctx context.Context, s Settings, sheet string, repla
 	if _, err := os.Stat(filepath.Join(i.Dir, copyFile)); err != nil {
 		return &Problem{Code: "bad_copy"}
 	}
+	if err := i.alone(ctx); err != nil {
+		return err
+	}
 	have, err := readEnv(i.Dir)
 	if err != nil {
 		return err

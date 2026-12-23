@@ -39,11 +39,14 @@ Riapri il programma per:
 - **aggiornare**: fa un backup, poi porta il server alla versione del programma. "Cerca una nuova versione" scarica e
   controlla un programma più recente quando lo chiedi, mai da solo;
 - **spostare il server**: sul nuovo computer spunta "Ho il backup di un altro server" e dagli il backup e il foglio di
-  recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo.
+  recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo. Usa un programma
+  almeno recente quanto quello del vecchio server: uno più vecchio non se ne accorge e userebbe dati che non conosce.
 
 Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono
 in `/var/lib/neronet-server` su Linux come root, altrimenti nella cartella `NeroNet/server` delle impostazioni
-dell'utente. Un'impostazione che aggiungi a quel `.env` resta.
+dell'utente. Un'impostazione che aggiungi a quel `.env` resta. Un computer ha un solo server di questo tipo: da
+un'altra cartella o da un altro utente il programma si rifiuta e dice quale cartella ha trovato. Se quella cartella non
+c'è più, i dati rimasti si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
 
 ## Nodi
 

@@ -21,9 +21,13 @@ rest. Opened again later, it offers a backup, the recovery sheet and updates.
    one more with finished images. Docker is the one thing to install first; the guide says
    when it is missing. A second way to run the server would be a second thing to test.
 2. **Its own project.** Everything is under `neronet-server` in the engine, so a server
-   somebody started from the repository, usually `neronet`, is never touched.
+   somebody started from the repository, usually `neronet`, is never touched. The name is one
+   for the whole machine, so before it installs or restores the program asks the engine what
+   is there: a server that belongs to another folder, or data whose folder is gone, stops it.
 3. **Images by digest.** The release build writes the digests into the program. The owner's
-   signature on the program covers them; a tag that moves changes nothing.
+   signature on the program covers them; a tag that moves changes nothing. The database and the
+   cache come from their makers and are named by digest in the Compose file, which the program
+   carries.
 4. **Two ways, and nothing between them.** "From anywhere" has a public name and a
    certificate from Let's Encrypt, whose terms the person accepts in the guide. "Only at
    home" listens on one address of the home network, with a certificate authority made on

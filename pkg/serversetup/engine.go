@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,9 @@ type Engine interface {
 	Check(ctx context.Context) error
 	// Compose runs one Compose command in dir on these files and returns what it printed.
 	Compose(ctx context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error)
+	// Holds says whether the engine has containers, also stopped ones, or data under the server's name, and the
+	// folders the containers were started from.
+	Holds(ctx context.Context) (bool, []string, error)
 }
 
 // Pipes are what a command reads and where its output goes. Without Out, the output is part of what Compose returns.
@@ -107,6 +111,31 @@ func (c commandLine) Compose(ctx context.Context, dir string, files []string, pi
 		all = append(all, "--file", f)
 	}
 	return c.run(ctx, dir, pipes, append(all, args...)...)
+}
+
+func (c commandLine) Holds(ctx context.Context) (bool, []string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	lines := func(args ...string) ([]string, error) {
+		var printed bytes.Buffer
+		said, err := c.run(ctx, "", Pipes{Out: &printed}, args...)
+		if err != nil {
+			return nil, &failure{err: err, output: shorten(said)}
+		}
+		return strings.FieldsFunc(printed.String(), func(r rune) bool { return r == '\n' || r == '\r' }), nil
+	}
+	ours := "label=com.docker.compose.project=" + c.project
+	volumes, err := lines("volume", "ls", "--quiet", "--filter", ours)
+	if err != nil {
+		return false, nil, err
+	}
+	containers, err := lines("ps", "--all", "--quiet", "--filter", ours)
+	if err != nil || len(containers) == 0 {
+		return len(volumes) > 0, nil, err
+	}
+	folders, err := lines(append([]string{"inspect", "--type", "container", "--format", `{{index .Config.Labels "com.docker.compose.project.working_dir"}}`}, containers...)...)
+	slices.Sort(folders)
+	return true, slices.Compact(folders), err
 }
 
 func (c commandLine) run(ctx context.Context, dir string, pipes Pipes, args ...string) (string, error) {

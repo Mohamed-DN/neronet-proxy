@@ -39,11 +39,14 @@ Open the program again to:
 - **update**: it makes a backup, then brings the server to the version of the program. "Look for a new version"
   downloads and checks a newer program when you ask, never by itself;
 - **move the server**: on the new computer tick "I have a backup of another server" and give it the backup and the
-  recovery sheet. Switch the old server off first. With the same name, phones keep their profiles.
+  recovery sheet. Switch the old server off first. With the same name, phones keep their profiles. Use a program at
+  least as new as the old server's: an older one does not notice that it is, and would run on data it does not know.
 
 On a machine without a screen, start it with `-from-another-computer` and open the printed address elsewhere. The
 files are in `/var/lib/neronet-server` on Linux as root, otherwise in the `NeroNet/server` folder of the user's
-settings. A setting you add to `.env` there is kept.
+settings. A setting you add to `.env` there is kept. A computer has one such server: from another folder or another
+account the program refuses, and names the folder it found. If that folder is gone, the data left behind can only be
+deleted, with `docker compose -p neronet-server down --volumes`.
 
 ## Nodes
 
