@@ -645,7 +645,8 @@ type NetmapSelf struct {
 	LANShares []LANShare `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
 
 	// LANNetworks are the home networks this node carries whole, and LANAccess those behind other nodes it may use
-	// itself (ADR 0061). Sent only to a node that reported lan-network-v1.
+	// itself (ADR 0061). Only a node that reported lan-network-v1 and offers the network is sent LANNetworks; an older
+	// one passes over LANAccess.
 	LANNetworks []LANNetwork `json:"lan_networks,omitempty"`
 	LANAccess   []LANAccess  `json:"lan_access,omitempty"`
 

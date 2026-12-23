@@ -16,6 +16,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/sovereign/proxy/v4/pkg/flowtable"
 )
 
 // Whole home networks (ADR 0061).
@@ -56,7 +58,8 @@ type LANTable struct {
 	// Refused says that an address at home is not to be reached whoever asks, as those of this machine are not.
 	Refused func(netip.Addr) bool
 
-	flows *egressConntrack
+	flows  *egressConntrack
+	pieces *lanPieces
 }
 
 func (t *LANTable) empty() bool {
@@ -70,6 +73,49 @@ func (t *LANTable) home(dst netip.Addr) *LANHome {
 		if t.Homes[i].Mapped.Contains(dst) {
 			return &t.Homes[i]
 		}
+	}
+	return nil
+}
+
+// lanPieces remembers the UDP packets whose first part was let through, so that the rest of them follows: what a camera
+// sends is often larger than the tunnel takes at once, and only the first part names the ports.
+type lanPieces struct {
+	mu   sync.Mutex
+	open *flowtable.Table[lanPiece]
+}
+
+type lanPiece struct {
+	src, dst netip.Addr
+	part     uint16
+}
+
+const (
+	// lanPieceTTL is longer than the parts of one packet are ever apart, and short enough for the number to be new.
+	lanPieceTTL  = 5 * time.Second
+	maxLANPieces = 8192
+)
+
+func newLANPieces() *lanPieces { return &lanPieces{open: flowtable.New[lanPiece](maxLANPieces)} }
+
+// judge lets a later part of a packet follow its first one, and asks whole about everything else.
+func (l *lanPieces) judge(p Packet, whole func() error) error {
+	if p.Protocol != ProtoUDP || !p.Fragment && !p.First {
+		return whole()
+	}
+	key, now := lanPiece{src: p.Src.Unmap(), dst: p.Dst.Unmap(), part: p.Part}, time.Now()
+	if p.First {
+		if err := whole(); err != nil {
+			return err
+		}
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.open.Put(key, key.src, now, now.Add(lanPieceTTL), 0)
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.open.Live(key, now) {
+		return errEgressFragment
 	}
 	return nil
 }
@@ -164,10 +210,18 @@ func (t *LANTable) send(a *LANAccess, p Packet) error {
 
 // answers says whether p, from a home network, answers a flow that is still allowed. Nothing there opens one.
 func (t *LANTable) answers(a *LANAccess, p Packet) error {
-	if !t.flows.isReply(p, time.Now()) {
+	now, asked := time.Now(), reversed(p)
+	if !t.flows.isReply(p, now) {
 		return errLAN
 	}
-	return decideLAN(a.Rules, reversed(p))
+	if err := decideLAN(a.Rules, asked); err != nil {
+		return err
+	}
+	if p.Protocol == ProtoUDP {
+		// A stream that nobody has to answer goes on for as long as the carrier keeps it.
+		t.flows.record(asked, now)
+	}
+	return nil
 }
 
 // lanTable is the one table of both wrappers of a gateway (awg.go).
@@ -184,7 +238,7 @@ func (f *filteredTUN) lanWrite(raw []byte, p Packet, t *LANTable) bool {
 	src, dst := p.Src.Unmap(), p.Dst.Unmap()
 	if h := t.home(dst); h != nil {
 		s := f.lanStack()
-		if s == nil || h.decide(p) != nil {
+		if s == nil || t.pieces.judge(p, func() error { return h.decide(p) }) != nil {
 			f.forwardDropped.Add(1)
 			return true
 		}
@@ -194,9 +248,9 @@ func (f *filteredTUN) lanWrite(raw []byte, p Packet, t *LANTable) bool {
 	}
 	var err error
 	if a := accessTo(t.Devices[src], dst); a != nil {
-		err = t.send(a, p)
+		err = t.pieces.judge(p, func() error { return t.send(a, p) })
 	} else if a := accessTo(t.Devices[dst], src); a != nil {
-		err = t.answers(a, p)
+		err = t.pieces.judge(p, func() error { return t.answers(a, p) })
 	} else {
 		return false
 	}
@@ -224,10 +278,10 @@ func (f *filteredTUN) lanOwn(p Packet, outbound bool) (taken bool, err error) {
 	}
 	if outbound {
 		if a := accessTo(t.Own, p.Dst.Unmap()); a != nil {
-			return true, t.send(a, p)
+			return true, t.pieces.judge(p, func() error { return t.send(a, p) })
 		}
 	} else if a := accessTo(t.Own, p.Src.Unmap()); a != nil {
-		return true, t.answers(a, p)
+		return true, t.pieces.judge(p, func() error { return t.answers(a, p) })
 	}
 	return false, nil
 }
@@ -250,6 +304,8 @@ func (d *Device) SetLAN(t *LANTable) error {
 		if before := f.lan.Load(); before != nil {
 			t.flows = before.flows
 		}
+		// Not handed on: a new table may refuse whose parts these are.
+		t.pieces = newLANPieces()
 		if len(t.Homes) > 0 && f.lanDial.Load() == nil {
 			s, err := newEgressStack(d.mtu, netip.AddrPort{}, f.enqueueOriginated)
 			if err != nil {
@@ -276,10 +332,16 @@ const (
 	// maxLANFlows bounds the open connections of a carrier, maxLANFlowsFrom those of one device.
 	maxLANFlows     = 4096
 	maxLANFlowsFrom = 512
+	// Of these, so many may be pairs of UDP ports: each holds room for the largest packet it has seen.
+	maxLANPairs     = 1024
+	maxLANPairsFrom = 256
 	// lanFlowQuiet is how long a connection is quiet before its device may lose it to a new one of its own.
 	lanFlowQuiet = time.Minute
 	// lanFlowIdle ends a connection nothing passed through: whoever opened it may be long gone.
 	lanFlowIdle = 2 * time.Hour
+	// lanPairQuiet and lanPairIdle are the same for a pair of UDP ports, which nobody ever closes.
+	lanPairQuiet = 10 * time.Second
+	lanPairIdle  = egressUDPIdle
 )
 
 // lanFlow is one connection, or one pair of UDP ports, between a client and something at home.
@@ -333,9 +395,17 @@ func (l *lanFlows) take(id stack.TransportEndpointID, proto uint8) (*lanFlow, ne
 	if !ok {
 		return nil, to
 	}
-	held := 0
+	most, mostFrom, quiet := maxLANFlows, maxLANFlowsFrom, lanFlowQuiet
+	if proto == ProtoUDP {
+		most, mostFrom, quiet = maxLANPairs, maxLANPairsFrom, lanPairQuiet
+	}
+	held, all := 0, 0
 	var quietest *lanFlow
 	for c := range l.open {
+		if c.packet.Protocol != proto {
+			continue
+		}
+		all++
 		if c.packet.Src != p.Src {
 			continue
 		}
@@ -344,13 +414,14 @@ func (l *lanFlows) take(id stack.TransportEndpointID, proto uint8) (*lanFlow, ne
 			quietest = c
 		}
 	}
-	if held >= maxLANFlowsFrom {
-		if quietest.quiet() < lanFlowQuiet {
+	if held >= mostFrom {
+		if quietest.quiet() < quiet {
 			return nil, to
 		}
 		l.endLocked(quietest)
+		all--
 	}
-	if len(l.open) >= maxLANFlows {
+	if all >= most {
 		return nil, to
 	}
 	c := &lanFlow{packet: p}
@@ -503,7 +574,48 @@ func (l *lanFlows) handleUDP(r *udp.ForwarderRequest) bool {
 		if err != nil || !l.join(c, thing) {
 			return
 		}
-		pipeUDP(client, thing, egressUDPIdle)
+		c.pipeUDP(client, thing, lanPairIdle)
 	}()
 	return true
+}
+
+const (
+	// usualDatagram is the room a pair of ports starts with, largestDatagram what it gets when a packet did not fit.
+	// That packet is lost, as one on the way would be.
+	usualDatagram   = 8 << 10
+	largestDatagram = 1 << 16
+)
+
+// pipeUDP passes packets both ways until neither side has sent anything for idle. One side may be silent much longer:
+// a camera sends its pictures and hears nothing.
+func (c *lanFlow) pipeUDP(client, thing net.Conn, idle time.Duration) {
+	one := func(dst, src net.Conn) {
+		defer func() { _ = client.Close(); _ = thing.Close() }()
+		buf := make([]byte, usualDatagram)
+		for {
+			_ = src.SetReadDeadline(time.Now().Add(max(idle-c.quiet(), time.Millisecond)))
+			n, err := src.Read(buf)
+			var late net.Error
+			switch {
+			case n == len(buf) && n < largestDatagram:
+				// Windows says this with an error too.
+				c.touch()
+				buf = make([]byte, largestDatagram)
+				continue
+			case err == nil:
+				c.touch()
+			case errors.As(err, &late) && late.Timeout() && c.quiet() < idle:
+				continue
+			default:
+				return
+			}
+			if _, err := dst.Write(buf[:n]); err != nil {
+				return
+			}
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { one(thing, client) })
+	wg.Go(func() { one(client, thing) })
+	wg.Wait()
 }

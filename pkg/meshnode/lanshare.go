@@ -59,10 +59,17 @@ const (
 
 // LANNetworksFromEnv reads SOVEREIGN_LAN_NETWORKS, the networks whose things this node may open: private IPv4 networks
 // in CIDR form, separated by commas, or "auto" for the one this machine is in. Empty, the default, is none.
+//
+// SOVEREIGN_LAN_AUTO=false says that the network this process sees is one of containers, not the home: "auto" would
+// offer the programs beside it.
 func LANNetworksFromEnv() ([]netip.Prefix, error) {
 	list := os.Getenv("SOVEREIGN_LAN_NETWORKS")
 	if strings.TrimSpace(list) != "auto" {
 		return ParseLANNetworks(list)
+	}
+	if strings.TrimSpace(os.Getenv("SOVEREIGN_LAN_AUTO")) == "false" {
+		log.Printf("[LAN] SOVEREIGN_LAN_NETWORKS=auto cannot find the home network from inside this container, so none is open: name it, as in 192.168.1.0/24")
+		return nil, nil
 	}
 	// After a power cut the machine can be up before the router: there is nobody to talk to until then anyway.
 	for wait := 0; homenet.Address() == "" && wait < 60; wait++ {

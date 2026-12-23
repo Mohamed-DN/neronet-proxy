@@ -2,7 +2,9 @@ package dataplane
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
@@ -52,9 +54,9 @@ func TestAHomeNetworkIsOnlyForItsList(t *testing.T) {
 	if err := h.decide(ping); !errors.Is(err, errEgressProto) {
 		t.Errorf("ICMP: got %v", err)
 	}
-	piece := lanTCP(deviceAddr, "100.112.1.50", 0)
-	piece.Fragment = true
-	if err := h.decide(piece); !errors.Is(err, errEgressFragment) {
+	later := lanTCP(deviceAddr, "100.112.1.50", 0)
+	later.Fragment = true
+	if err := h.decide(later); !errors.Is(err, errEgressFragment) {
 		t.Errorf("a fragment: got %v", err)
 	}
 }
@@ -162,6 +164,150 @@ func askHome(d *Device, network, address string, within time.Duration) (string, 
 	}
 	return "", nil, err
 }
+
+// piece is a part of a UDP packet, as a sender cuts what is larger than its MTU.
+func piece(src, dst string, id uint16, offset uint16, more bool) []byte {
+	b := make([]byte, 28)
+	b[0], b[3], b[8], b[9] = 0x45, 28, 64, ProtoUDP
+	binary.BigEndian.PutUint16(b[4:], id)
+	binary.BigEndian.PutUint16(b[6:], offset/8)
+	if more {
+		b[6] |= 0x20
+	}
+	copy(b[12:], netip.MustParseAddr(src).AsSlice())
+	copy(b[16:], netip.MustParseAddr(dst).AsSlice())
+	if offset == 0 {
+		binary.BigEndian.PutUint16(b[20:], 40000)
+		binary.BigEndian.PutUint16(b[22:], 554)
+	}
+	return b
+}
+
+func TestTheRestOfALargePacketFollowsItsFirstPart(t *testing.T) {
+	a := LANAccess{Mapped: netip.MustParsePrefix("100.112.1.0/24"), Rules: []InternetRule{{Prefix: netip.MustParsePrefix("100.112.1.9/32"), PortHi: 65535}}}
+	f := newFilteredTUN(newNullTUN(), nil)
+	f.lan.Store(&LANTable{Own: []LANAccess{a}, flows: newEgressConntrack(), pieces: newLANPieces()})
+	passes := func(raw []byte, outbound bool) bool {
+		p, ok := ParsePacket(raw)
+		if !ok {
+			t.Fatal("not a packet")
+		}
+		taken, err := f.lanOwn(p, outbound)
+		if !taken {
+			t.Fatal("not a packet of a home network")
+		}
+		return err == nil
+	}
+	for _, c := range []struct {
+		why      string
+		raw      []byte
+		outbound bool
+		want     bool
+	}{
+		{"a later part alone", piece(meshAddr, "100.112.1.50", 1, 1400, true), true, false},
+		{"the first part", piece(meshAddr, "100.112.1.50", 1, 0, true), true, true},
+		{"the second", piece(meshAddr, "100.112.1.50", 1, 1400, true), true, true},
+		{"the last", piece(meshAddr, "100.112.1.50", 1, 2800, false), true, true},
+		{"a part of another packet", piece(meshAddr, "100.112.1.50", 2, 1400, false), true, false},
+		{"the same number to another thing", piece(meshAddr, "100.112.1.51", 1, 1400, false), true, false},
+		{"the first part to a closed thing", piece(meshAddr, "100.112.1.9", 3, 0, true), true, false},
+		{"and the rest of it", piece(meshAddr, "100.112.1.9", 3, 1400, false), true, false},
+		{"a later part from home alone", piece("100.112.1.50", meshAddr, 1, 1400, false), false, false},
+	} {
+		if got := passes(c.raw, c.outbound); got != c.want {
+			t.Errorf("%s: passes %v, want %v", c.why, got, c.want)
+		}
+	}
+	answer := piece("100.112.1.50", meshAddr, 7, 0, true)
+	binary.BigEndian.PutUint16(answer[20:], 554)
+	binary.BigEndian.PutUint16(answer[22:], 40000)
+	if !passes(answer, false) || !passes(piece("100.112.1.50", meshAddr, 7, 1400, false), false) {
+		t.Error("a large answer was refused")
+	}
+}
+
+// A picture of a camera comes in packets larger than the tunnel takes at once, and a stream in one direction only.
+func TestALargePacketReachesTheThingAndItsAnswerComesBack(t *testing.T) {
+	carrier, user := newTestNode(t, gwAddr+"/10", nil), newTestNode(t, deviceAddr+"/10", nil)
+	mapped := netip.MustParsePrefix("100.112.1.0/24")
+	there := carrier.peerEntry()
+	there.AllowedIPs = append(there.AllowedIPs, mapped)
+	if err := user.dev.SetPeers([]Peer{there}); err != nil {
+		t.Fatal(err)
+	}
+	if err := carrier.dev.SetPeers([]Peer{user.peerEntry()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := user.dev.SetLAN(&LANTable{Own: []LANAccess{{Mapped: mapped}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := carrier.dev.SetLAN(&LANTable{Homes: []LANHome{{
+		Mapped: mapped, Real: netip.MustParsePrefix("192.168.1.0/24"),
+		Clients: map[netip.Addr][]InternetRule{netip.MustParseAddr(deviceAddr): nil},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	echo, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = echo.Close() }()
+	go func() {
+		buf := make([]byte, 65535)
+		for {
+			n, from, err := echo.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			_, _ = echo.WriteTo(buf[:n], from)
+		}
+	}()
+	carrier.dev.filter.lanDial.Load().lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, echo.LocalAddr().String())
+	}
+	c, err := user.dev.DialContext(context.Background(), "udp", "100.112.1.50:554")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	for _, size := range []int{100, 1392, 1393, 4000, 20000} {
+		sent, got := bytes.Repeat([]byte{byte(size)}, size), make([]byte, 65535)
+		n := 0
+		for try := 0; try < 10 && n == 0; try++ {
+			_, _ = c.Write(sent)
+			_ = c.SetReadDeadline(time.Now().Add(time.Second))
+			n, _ = c.Read(got)
+		}
+		if !bytes.Equal(got[:n], sent) {
+			t.Errorf("%d bytes: %d came back", size, n)
+		}
+	}
+}
+
+// A stream goes one way: the end that only listens must not end it.
+func TestAStreamInOneDirectionStaysOpen(t *testing.T) {
+	c := &lanFlow{}
+	c.touch()
+	client, _ := net.Pipe()
+	thing, camera := net.Pipe()
+	done := make(chan struct{})
+	go func() { c.pipeUDP(discarding{client}, thing, 200*time.Millisecond); close(done) }()
+	for range 10 {
+		if _, err := camera.Write([]byte("picture")); err != nil {
+			t.Fatalf("the stream ended: %v", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("a quiet pair of ports stays open")
+	}
+}
+
+type discarding struct{ net.Conn }
+
+func (discarding) Write(b []byte) (int, error) { return len(b), nil }
 
 // Five homes, all of them 192.168.1.0/24, and a phone whose only peer is the gateway, which is one of the homes itself.
 func TestAPhoneReachesFiveHomesWithTheSameAddresses(t *testing.T) {
