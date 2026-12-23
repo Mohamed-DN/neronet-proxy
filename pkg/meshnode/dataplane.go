@@ -355,7 +355,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			len(spike.Peers), policyNote(spike.Policy))
 	}
 
+	manager.prober = newPeerProber(dev)
 	if opts.Netmaps != nil {
+		// The heartbeat reads the manager from here on, so nothing in it is set later.
 		opts.Netmaps.set(manager)
 	}
 
@@ -399,8 +401,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	// Round trips to the profile devices this gateway serves, and the console's connection
 	// test (ADR 0042). Both ping through the netstack; neither runs for a node with no
 	// profile device.
-	prober := newPeerProber(dev)
-	manager.prober = prober
+	prober := manager.prober
 	go prober.Run(loopCtx, manager.probeTargets, probeInterval)
 	if opts.Control != nil {
 		go probePollLoop(loopCtx, opts.Control, prober, manager.probeTargets, 15*time.Second)
