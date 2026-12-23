@@ -30,6 +30,21 @@ a relay had no limit on what one device may use.
    `SOVEREIGN_RELAY_DEVICE_MBIT`, `_CONNECTIONS_PER_ADDRESS`, `_CONNECTIONS`; 0 is no limit.
 6. **The tunnel engine stays in Go.** See below.
 
+**The gateway lowers the segment size of a profile device's TCP connections** (`pkg/dataplane/mss.go`), so that a full
+packet is at most 1280 bytes on the wire. A stock WireGuard app is out of our reach: on a line of 1300 or 1280 bytes
+its uploads all but stopped, with a tunnel MTU of 1280, although the gateway's own packets already got through in
+pieces. A smaller `MTU` in the profile does the same, but only for profiles made from now on, and rules out IPv6
+inside the tunnel, which needs 1280. Upload / download in Mbit/s, simulated, phone MTU 1280, no rate limit:
+
+| Phone's line | Before this work | Packets may be cut | With the lower segment size |
+|---|---|---|---|
+| 1340 bytes and more | 547 / 547 | 546 / 547 | 547 / 546 |
+| 1300 bytes | 0.5 / 0 | 0.5 / 530 | 547 / 546 |
+| 1280 bytes | 0.5 / 234 | 0.5 / 546 | 546 / 548 |
+| 1280 bytes, pieces dropped | 0 / 0 | 0 / 539 | 547 / 547 |
+
+UDP is not touched. NeroNet's own nodes keep full packets between themselves.
+
 ## Result
 
 | | before | after |

@@ -134,11 +134,7 @@ func decrementTTL(b []byte) error {
 		old := binary.BigEndian.Uint16(b[8:10])
 		b[8]--
 		updated := binary.BigEndian.Uint16(b[8:10])
-		sum := uint32(^binary.BigEndian.Uint16(b[10:12])) + uint32(^old) + uint32(updated)
-		for sum>>16 != 0 {
-			sum = (sum & 0xffff) + (sum >> 16)
-		}
-		binary.BigEndian.PutUint16(b[10:12], ^uint16(sum))
+		replaceInChecksum(b[10:12], old, updated)
 		return nil
 	case 6:
 		if len(b) < ipv6HeaderLen {

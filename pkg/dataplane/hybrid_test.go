@@ -32,6 +32,7 @@ type tap struct {
 	mu   sync.Mutex
 	seen map[string]int // "<type>/<size>" of handshake messages
 	sent map[int]uint64 // bytes by the port they came from
+	most map[int]int    // the largest datagram by the port it came from
 }
 
 func newTap(t *testing.T, a, b uint16) *tap {
@@ -41,7 +42,7 @@ func newTap(t *testing.T, a, b uint16) *tap {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	w := &tap{conn: c, seen: map[string]int{}, sent: map[int]uint64{}}
+	w := &tap{conn: c, seen: map[string]int{}, sent: map[int]uint64{}, most: map[int]int{}}
 	go func() {
 		buf := make([]byte, 65535)
 		for {
@@ -51,6 +52,7 @@ func newTap(t *testing.T, a, b uint16) *tap {
 			}
 			w.mu.Lock()
 			w.sent[from.Port] += uint64(n)
+			w.most[from.Port] = max(w.most[from.Port], n)
 			w.mu.Unlock()
 			if n > 0 && (buf[0] == 1 || buf[0] == 2) {
 				w.mu.Lock()

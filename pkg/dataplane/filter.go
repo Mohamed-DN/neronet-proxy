@@ -262,6 +262,7 @@ func (f *filteredTUN) keepOutbound(bufs [][]byte, sizes []int, offset, n int) in
 		if f.filter != nil && !f.allow(raw, true) {
 			continue
 		}
+		f.clampSegments(raw)
 		if f.divertToVirt(raw) {
 			continue
 		}
@@ -389,6 +390,7 @@ func (f *filteredTUN) enqueueRelay(raw []byte) bool {
 func (f *filteredTUN) enqueueOriginated(raw []byte) bool {
 	bp := forwardBufPool.Get().(*[]byte)
 	*bp = append((*bp)[:0], raw...)
+	f.clampSegments(*bp)
 	return f.routed(*bp).enqueue(bp)
 }
 
@@ -630,6 +632,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 			startFiltering(i)
 			continue
 		}
+		f.clampSegments(raw)
 		if r := f.route.Load(); r != nil && r.awg == f {
 			// The AmneziaWG wrapper has no stack: what is addressed to the gateway goes to the
 			// first wrapper's Write, where the stack, mesh names and the gateway's own
