@@ -59,19 +59,38 @@ async function anAccount() {
 }
 
 const scenarios = {
-  /** Setting, checking in to and pulling the switch of the platform: guesses at a password share one budget. */
+  /** Whatever asks an administrator for their own password shares one budget; the check-in has another. */
   async platformSwitch() {
     const app = await freshApp();
-    const { token } = await anAccount();
-    const post = async (route, body) =>
-      (await request(app).post(`/api/nuke/owner-dms/${route}`).set('Authorization', `Bearer ${token}`).send(body))
-        .status;
-    const guess = { password: 'a guess', passphrase: 'a guess', confirmation_phrase: 'DESTROY EVERYTHING PERMANENTLY' };
-    const codes = [];
-    for (const route of ['setup', 'trigger', 'setup', 'trigger', 'setup', 'heartbeat', 'setup', 'trigger']) {
-      codes.push(await post(route, guess));
+    const { user, token } = await anAccount();
+    const post = (route, body, as = token) =>
+      request(app).post(`/api/${route}`).set('Authorization', `Bearer ${as}`).send(body);
+    const guess = { password: 'a wrong guess', confirmation_phrase: 'DESTROY EVERYTHING PERMANENTLY' };
+    const account = { username: 'second', role: 'super-admin', password: 'chosen-by-me', current_password: 'a guess' };
+    const guesses = [];
+    for (const [route, body] of [
+      ['nuke/owner-dms/setup', guess],
+      ['nuke/owner-dms/trigger', guess],
+      ['users', account],
+      ['users', account],
+      ['nuke/owner-dms/setup', guess],
+      ['users', account],
+      ['nuke/owner-dms/setup', guess],
+      ['nuke/owner-dms/trigger', guess]
+    ]) {
+      guesses.push((await post(route, body)).status);
     }
-    return { codes };
+    const checkIns = [];
+    await dbHelper.pool.query(
+      `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at)
+       VALUES ('dms-owner-master', $1, 'owner_global', 'x', 86400, NOW() + INTERVAL '1 day')`,
+      [user.id]
+    );
+    for (let i = 0; i < 6; i++)
+      checkIns.push((await post('nuke/owner-dms/heartbeat', { passphrase: 'a guess' })).status);
+    const other = (await anAccount()).token;
+    const otherSession = (await post('nuke/owner-dms/heartbeat', { passphrase: 'a guess' }, other)).status;
+    return { guesses, checkIns, otherSession };
   },
 
   /**

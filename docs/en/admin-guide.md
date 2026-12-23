@@ -194,8 +194,9 @@ It erases everything on the server when nobody checks in to it in time. There is
 it asks for the administrator's own password and takes from 1 to 366 days (`POST /api/nuke/owner-dms/setup`); the audit
 trail records who did it and whose it replaced, and every platform administrator sees it under **Permanent data erasure > Presence check and signals**.
 It goes with the account of whoever set it. Once it has run out it cannot be stopped: a server that is switched off
-half way goes on when it starts again. Five attempts with a password or passphrase are allowed in 15 minutes, together
-with those of a person's own switch.
+half way goes on when it starts again. A session has five attempts in 15 minutes to check
+in, and five with the administrator's password. That password is also asked before another platform administrator is
+created and before somebody's password is changed.
 
 A server that was switched off longer than that erases itself a minute after it starts: see
 [Backup and restore](backup-restore.md) before you start it.

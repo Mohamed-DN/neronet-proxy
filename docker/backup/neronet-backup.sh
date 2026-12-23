@@ -695,7 +695,6 @@ cmd_verify_db() {
 
 # With the backend stopped: it acts on overdue switches a minute after it starts.
 cmd_settle_db() {
-  require_project
   psql -X -q -1 -v ON_ERROR_STOP=1 -f "$SHARE/settle-db.sql"
 }
 

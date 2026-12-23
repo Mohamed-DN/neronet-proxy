@@ -728,10 +728,13 @@ async function eraseEverything(client) {
   for (const table of WIPED_FIRST) await attempt(table);
 
   inMemoryDms.clear();
+  // Not a reason to start again: what is there runs out by itself, a day at most. But whoever asked is told.
+  let cachesCleared = true;
   try {
     await clearValkey();
   } catch (e) {
-    logger.warn(`Owner wipe: could not clear Valkey: ${e.message}`);
+    cachesCleared = false;
+    logger.error(`Owner wipe: could not clear Valkey, its keys run out within a day: ${e.message}`);
   }
   await invalidateCanary();
 
@@ -755,13 +758,14 @@ async function eraseEverything(client) {
       "DELETE FROM users WHERE id NOT IN (SELECT user_id FROM dead_man_switch WHERE switch_tier = 'owner_global')"
     );
     logger.error(`NeroNuke: global wipe finished with ${failed.length} table(s) not emptied: ${failed.join(', ')}`);
-    return { success: false, message: 'Global wipe incomplete', failed_tables: failed };
+    return { success: false, message: 'Global wipe incomplete', failed_tables: failed, caches_cleared: cachesCleared };
   }
 
   logger.warn('NeroNuke: Global cascading disaster wipe completed.');
   return {
     success: true,
-    message: 'Global cascading wipe completed'
+    message: 'Global cascading wipe completed',
+    caches_cleared: cachesCleared
   };
 }
 

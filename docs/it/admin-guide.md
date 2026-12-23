@@ -200,8 +200,9 @@ Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere
 impostato. Per impostarlo serve la password dell'amministratore stesso, e il tempo va da 1 a 366 giorni
 (`POST /api/nuke/owner-dms/setup`); il registro di audit conserva chi l'ha fatto e di chi era quello sostituito, e ogni
 amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
-scaduto non si ferma più: un server spento a metà riprende quando si riaccende. In 15 minuti si possono
-fare cinque tentativi con password o frase, contati insieme a quelli per l'interruttore personale.
+scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Ogni sessione ha cinque
+tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
+chiesta anche prima di creare un altro amministratore di piattaforma e di cambiare la password a qualcuno.
 
 Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
 [Backup e ripristino](backup-restore.md).

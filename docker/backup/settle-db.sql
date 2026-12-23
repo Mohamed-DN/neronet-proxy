@@ -1,6 +1,14 @@
 -- What time has done to a database that was away: restored from a backup, or on a server that was switched off for long.
 -- Run before the backend starts. A backup may come from an earlier version, so columns that came later are read as JSON.
 
+-- The lock of NukeEngine.js: a backend that runs is erasing this database right now, and new deadlines would not stop it.
+DO $$
+BEGIN
+  IF NOT pg_try_advisory_xact_lock(1060001) THEN
+    RAISE EXCEPTION 'the platform is being erased: stop the backend first, then look at what is left';
+  END IF;
+END $$;
+
 -- Nodes compare version numbers with the ones they hold. A counter that went back could reach one of those again with
 -- other rules and people behind it, so it goes to the time in seconds: ahead of any count of changes, and of what an
 -- earlier restore set.

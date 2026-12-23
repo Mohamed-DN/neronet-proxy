@@ -5,10 +5,10 @@ const NukeEngine = require('./NukeEngine');
 const CanaryService = require('../../services/CanaryService');
 const { deletionRefusal } = require('../../services/AccountRemoval');
 const { RemovalError } = require('../../services/MemberRemoval');
-const bcrypt = require('bcryptjs');
 const { isPostgres, getPgPool } = require('../../db/index');
 const { logAuditEvent } = require('../../utils/audit');
-const { dmsUnlockLimiter } = require('../../middleware/rateLimit');
+const { dmsUnlockLimiter, ownerCheckInLimiter } = require('../../middleware/rateLimit');
+const { requireOwnPassword, auditRejection } = require('../../middleware/ownPassword');
 
 // =============================================================================
 // TIER 3: Warrant Canary
@@ -177,7 +177,6 @@ async function handlePersonalUnlock(req, res, next) {
   }
 }
 
-// One budget with the switch of the platform below: each of them checks a secret of this account.
 // The limiter runs after authentication because it meters the account, not the
 // address: the passphrase belongs to the account, so a caller who moves to another
 // address must not be handed a fresh budget.
@@ -214,44 +213,21 @@ router.get('/personal-dms/status', authenticateToken, async (req, res, next) => 
 // TIER 2: Network Owner Dead Man's Switch (Super-Admin Only)
 // =============================================================================
 
-function auditRejection(req, eventType, message) {
-  return logAuditEvent({
-    eventType,
-    // Platform-wide, no single tenant.
-    organizationId: null,
-    severity: 'critical',
-    actorUserId: req.user.id,
-    actorUsername: req.user.username,
-    message,
-    ipAddress: req.ip
-  });
-}
-
-/** The caller's own password, asked again. Null when it is right; a wrong one goes into the audit trail. */
-async function passwordRefusal(req, eventType, what) {
-  const password = req.body?.password;
-  if (!password || typeof password !== 'string') return { status: 400, error: 'password is required to confirm' };
-
-  const { rows } = await getPgPool().query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
-  const hash = rows[0]?.password_hash;
-  if (hash && (await bcrypt.compare(password, hash))) return null;
-
-  await auditRejection(req, eventType, `${what}: password did not verify`);
-  return { status: 401, error: 'password did not verify' };
-}
-
 // 1. Setup Owner DMS
+// It decides when everything is erased, or that it no longer is: a session alone must not.
+const confirmSwitch = requireOwnPassword({
+  field: 'password',
+  status: 401,
+  eventType: 'NUKE_SWITCH_REJECTED',
+  what: "Dead man's switch of the platform not set"
+});
 router.post(
   '/owner-dms/setup',
   authenticateToken,
   requireRole('super-admin'),
-  dmsUnlockLimiter,
+  confirmSwitch,
   async (req, res, next) => {
     try {
-      // The switch decides when everything is erased, or that it no longer is: a session alone must not.
-      const refused = await passwordRefusal(req, 'NUKE_SWITCH_REJECTED', "Dead man's switch of the platform not set");
-      if (refused) return res.status(refused.status).json({ error: refused.error });
-
       const result = await NukeEngine.setupOwnerDMS(req.user.id, req.body, { ipAddress: req.ip });
       return res.status(200).json(result);
     } catch (err) {
@@ -265,7 +241,7 @@ router.post(
   '/owner-dms/heartbeat',
   authenticateToken,
   requireRole('super-admin'),
-  dmsUnlockLimiter,
+  ownerCheckInLimiter,
   async (req, res, next) => {
     try {
       const { passphrase } = req.body || {};
@@ -314,25 +290,27 @@ router.get('/owner-dms/status', authenticateToken, requireRole('super-admin'), a
 // stolen access token alone.
 const GLOBAL_WIPE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
 
+function requireWipePhrase(req, res, next) {
+  if (req.body?.confirmation_phrase === GLOBAL_WIPE_PHRASE) return next();
+  return res.status(400).json({
+    error: 'confirmation_phrase does not match',
+    required_phrase: GLOBAL_WIPE_PHRASE
+  });
+}
+const confirmWipe = requireOwnPassword({
+  field: 'password',
+  status: 401,
+  eventType: 'NUKE_WIPE_REJECTED',
+  what: 'Global cascading wipe rejected'
+});
 router.post(
   '/owner-dms/trigger',
   authenticateToken,
   requireRole('super-admin'),
-  dmsUnlockLimiter,
+  requireWipePhrase,
+  confirmWipe,
   async (req, res, next) => {
     try {
-      const { confirmation_phrase: phrase } = req.body || {};
-
-      if (phrase !== GLOBAL_WIPE_PHRASE) {
-        return res.status(400).json({
-          error: 'confirmation_phrase does not match',
-          required_phrase: GLOBAL_WIPE_PHRASE
-        });
-      }
-
-      const refused = await passwordRefusal(req, 'NUKE_WIPE_REJECTED', 'Global cascading wipe rejected');
-      if (refused) return res.status(refused.status).json({ error: refused.error });
-
       // Written before the wipe runs, because the wipe clears the audit table and an
       // event recorded afterwards would be the only row in an otherwise empty ledger
       // with nothing to place it against.

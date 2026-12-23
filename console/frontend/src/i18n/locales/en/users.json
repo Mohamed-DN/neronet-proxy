@@ -34,6 +34,8 @@
     "email": "Email address",
     "password": "Starting password",
     "role": "Role",
+    "ownPassword": "Your own password, to confirm",
+    "ownWrong": "Your own password is not right.",
     "org": "Organisation",
     "submit": "Create the user",
     "cancel": "Cancel",

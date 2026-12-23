@@ -53,7 +53,7 @@ cancelli, avviate solo il database e sistematelo prima del backend:
 
 ```sh
 podman compose up -d --wait postgres
-podman compose --profile restore run --rm --no-deps backup-restore settle-db
+COMPOSE_PROJECT_NAME=IL_VOSTRO_STACK sh scripts/ops/restore.sh --settle
 podman compose up -d
 ```
 

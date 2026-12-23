@@ -284,6 +284,36 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
   });
 
+  it('asks for the own password before it creates an administrator, and says when it is wrong', async () => {
+    const user = userEvent.setup();
+    renderUsers();
+    await screen.findByText('secops_admin');
+    const served = globalThis.fetch;
+    const sent: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (init?.method !== 'POST') return served(input, init);
+      sent.push(JSON.parse(String(init.body)));
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'Incorrect current password', code: 'own_password_wrong' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      );
+    });
+    await user.click(screen.getByRole('button', { name: /add user/i }));
+    await user.type(await screen.findByPlaceholderText(/operator_alpha/i), 'second_admin');
+    await user.type(screen.getByLabelText(/starting password/i), 'a-long-starting-pass');
+    expect(screen.queryByLabelText(/your own password/i)).toBeNull();
+    await user.click(screen.getByRole('combobox', { name: /role/i }));
+    await user.click(await screen.findByRole('option', { name: /super|platform/i }));
+    const submit = screen.getByRole('button', { name: /create the user/i });
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText(/your own password/i), 'mine');
+    await user.click(submit);
+    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    expect(sent).toEqual([expect.objectContaining({ role: 'super-admin', current_password: 'mine' })]);
+  });
+
   // The page used to offer a per-user connection code. The server has no per-user
   // profile to back it, so the action is gone; devices are added from Devices.
   it('3. Offers no connection-code action for users', async () => {

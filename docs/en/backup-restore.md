@@ -52,7 +52,7 @@ erased, start the database alone and settle it before the backend:
 
 ```sh
 podman compose up -d --wait postgres
-podman compose --profile restore run --rm --no-deps backup-restore settle-db
+COMPOSE_PROJECT_NAME=YOUR_STACK sh scripts/ops/restore.sh --settle
 podman compose up -d
 ```
 
