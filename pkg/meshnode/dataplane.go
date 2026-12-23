@@ -312,7 +312,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 
 	if opts.ExternalTUN == nil {
-		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen)
+		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen, manager.lanAdmits)
 		undo = append(undo, manager.lan.close)
 	}
 
@@ -384,7 +384,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	if manager.decoys != nil {
 		go manager.decoys.run(loopCtx)
 	}
-	go manager.lan.run(loopCtx, manager.lanWanted)
+	go manager.lan.run(loopCtx)
 	// Round trips to the profile devices this gateway serves, and the console's connection
 	// test (ADR 0042). Both ping through the netstack; neither runs for a node with no
 	// profile device.

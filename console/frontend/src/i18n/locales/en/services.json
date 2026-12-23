@@ -84,7 +84,7 @@
     "lan": {
       "no_answer": "It does not answer. Is it on, and still at this address?",
       "port_in_use": "{{device}} already uses this port for something else. Press Change and then Save, and it gets another one.",
-      "not_offered": "{{device}} no longer opens its home network."
+      "not_offered": "{{device}} does not open this address. Its home network is switched off, or the address is its own or outside that network."
     }
   },
   "trouble": {

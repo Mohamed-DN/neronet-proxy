@@ -75,6 +75,7 @@ en: {
   titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
   lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
+  lanWhich: "This computer is in the network {d}. Programs on this computer itself can then be opened the same way. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
   lanOn: "Switched on for the network {d}.", lanTurnOn: "Switch on", lanTurnOff: "Switch off",
   updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
@@ -138,6 +139,7 @@ it: {
   titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
   lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
+  lanWhich: "Questo computer è nella rete {d}. Allo stesso modo si potranno aprire anche i programmi di questo stesso computer. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
   lanOn: "Attivo per la rete {d}.", lanTurnOn: "Attiva", lanTurnOff: "Disattiva",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
@@ -328,7 +330,8 @@ async function newer(box) {
 async function homeNetwork(box) {
   try {
     const { network, open } = await call("GET", "/api/suggest");
-    if (network || open) box.replaceChildren(el("div", { className: "plate" }, el("b", {}, T.lanTitle), el("p", { className: "muted" }, T.lanBody), open && el("p", {}, T.lanOn.replace("{d}", open)),
+    if (network || open) box.replaceChildren(el("div", { className: "plate" }, el("b", {}, T.lanTitle), el("p", { className: "muted" }, T.lanBody), open ? el("p", {}, T.lanOn.replace("{d}", open)) : el("p", {}, T.lanWhich.replace("{d}", network)),
+      !open && Number(network.split("/")[1]) < 22 && el("div", { className: "note warn" }, T.lanWide),
       el("div", { className: "row" }, el("button", { onclick: () => run("/api/home-network", { open: !open }) }, open ? T.lanTurnOff : T.lanTurnOn))));
   } catch { lost(); }
 }

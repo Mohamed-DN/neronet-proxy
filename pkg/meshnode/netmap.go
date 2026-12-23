@@ -754,6 +754,8 @@ func forgetStoredNetmap(path string) {
 
 // failClosedLocked takes every peer, and what was built on them, off the data plane. Callers hold applyMu.
 func (m *netmapManager) failClosedLocked() error {
+	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
+	m.lan.keep(nil)
 	if err := m.setPeers(nil); err != nil {
 		return err
 	}
@@ -1264,14 +1266,9 @@ func isOverlayAddr(addr netip.Addr) bool {
 	return false
 }
 
-// lanWanted is what the applied document wants opened.
-func (m *netmapManager) lanWanted() []control.LANShare {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.transportDocument == nil {
-		return nil
-	}
-	return m.transportDocument.Self.LANShares
+// lanAdmits says whether the policy in force lets a device of the network use a TCP port of this node.
+func (m *netmapManager) lanAdmits(device netip.Addr, port uint16) bool {
+	return isOverlayAddr(device) && m.netfilter.EvaluateInbound(device.AsSlice(), 0, port, acl.ProtocolTCP) == nil
 }
 
 func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {

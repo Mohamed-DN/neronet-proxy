@@ -112,6 +112,8 @@ describe('things of the home network', () => {
     for (const [extra, status, code] of [
       [{ lan_host: '192.168.2.50' }, 400, 'outside_home_network'],
       [{ lan_host: '127.0.0.1' }, 400, 'outside_home_network'],
+      [{ lan_host: '192.168.1.0' }, 400, 'outside_home_network'],
+      [{ lan_host: '192.168.1.255' }, 400, 'outside_home_network'],
       [{ lan_host: 'printer.local' }, 400, 'invalid_address'],
       [{ lan_host: null }, 400, 'invalid_address'],
       [{ lan_port: undefined }, 400, 'invalid_port'],
@@ -175,5 +177,9 @@ describe('things of the home network', () => {
     // A device that opens its network no longer says nothing about it any more.
     await pool.query("UPDATE nodes SET lan_networks = '{}' WHERE id = $1", [gateway.id]);
     assert.strictEqual((await states())[id], 'not_offered');
+    const { lan_host, lan_port } = (await listed()).find((s) => s.id === id);
+    const renamed = await change(id, { name: 'Old printer', requestable: false, lan_host, lan_port });
+    assert.strictEqual(renamed.status, 200, JSON.stringify(renamed.body));
+    assert.strictEqual((await change(id, { lan_host: '192.168.1.78' })).body.code, 'no_home_network');
   });
 });

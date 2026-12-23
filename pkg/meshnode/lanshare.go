@@ -33,6 +33,10 @@ const (
 	// maxLANShares bounds the things of one node, maxLANConns the open connections to one thing.
 	maxLANShares = 64
 	maxLANConns  = 128
+	// maxLANConnsFrom is how many of them one device may hold, so that it cannot keep the others out.
+	maxLANConnsFrom = 16
+	// lanChecks is how many things are looked at together.
+	lanChecks = 4
 
 	lanDialTime   = 5 * time.Second
 	lanCheckEvery = 5 * time.Minute
@@ -106,27 +110,51 @@ type lanShares struct {
 	listen   func(network, address string) (net.Listener, error)
 	self     netip.Addr
 	dial     func(ctx context.Context, network, address string) (net.Conn, error)
+	// admits says whether the policy in force lets a device use a port of this node. In TUN mode the port is a socket of
+	// the system: a machine beside the node can reach it without passing the tunnel and its filter.
+	admits func(device netip.Addr, port uint16) bool
+	// own is every address of this machine. The network is offered, not the machine's own programs.
+	own func() []netip.Addr
 
 	mu     sync.Mutex
 	closed bool
+	wanted []control.LANShare // what the document in force names; only keep and add change it
 	open   map[control.LANShare]*lanShare
 	state  map[control.LANShare]string
 	kick   chan struct{}
 }
 
-func newLANShares(networks []netip.Prefix, self netip.Addr, listen func(string, string) (net.Listener, error)) *lanShares {
+func newLANShares(networks []netip.Prefix, self netip.Addr, listen func(string, string) (net.Listener, error), admits func(netip.Addr, uint16) bool) *lanShares {
 	if len(networks) == 0 {
 		return nil
 	}
 	return &lanShares{
 		networks: networks, listen: listen, self: self, dial: (&net.Dialer{Timeout: lanDialTime}).DialContext,
+		admits: admits, own: machineAddresses,
 		open: map[control.LANShare]*lanShare{}, state: map[control.LANShare]string{}, kick: make(chan struct{}, 1),
 	}
 }
 
 func (l *lanShares) offered(s control.LANShare) bool {
 	a, err := netip.ParseAddr(s.Host)
-	return err == nil && s.Port != 0 && s.HostPort != 0 && slices.ContainsFunc(l.networks, func(n netip.Prefix) bool { return n.Contains(a) })
+	return err == nil && s.Port != 0 && s.HostPort != 0 && !slices.Contains(l.own(), a) &&
+		slices.ContainsFunc(l.networks, func(n netip.Prefix) bool { return n.Contains(a) && !namesMany(n, a) })
+}
+
+// namesMany says whether a is the address of the network itself or of everybody in it.
+func namesMany(n netip.Prefix, a netip.Addr) bool {
+	return n.Bits() < 31 && (!n.Contains(a.Prev()) || !n.Contains(a.Next()))
+}
+
+func machineAddresses() []netip.Addr {
+	addrs, _ := net.InterfaceAddrs()
+	var own []netip.Addr
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			own = append(own, p.Addr().Unmap())
+		}
+	}
+	return own
 }
 
 // keep closes what wanted no longer names, with the connections through it. Called before a document's policy is in
@@ -137,6 +165,7 @@ func (l *lanShares) keep(wanted []control.LANShare) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.wanted = slices.DeleteFunc(slices.Clone(l.wanted), func(s control.LANShare) bool { return !slices.Contains(wanted, s) })
 	for s, share := range l.open {
 		if !slices.Contains(wanted, s) {
 			share.close()
@@ -150,20 +179,31 @@ func (l *lanShares) keep(wanted []control.LANShare) {
 	}
 }
 
-// add opens what is not open yet. Called once the document's policy is in force.
+// add opens what is not open yet, and ends the connections of devices the policy no longer lets in: its filter only
+// stops their packets. Called once the document's policy is in force.
 func (l *lanShares) add(wanted []control.LANShare) {
 	if l == nil {
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for _, s := range wanted[:min(len(wanted), maxLANShares)] {
+	l.wanted = slices.Clone(wanted[:min(len(wanted), maxLANShares)])
+	for _, share := range l.open {
+		share.sweep()
+	}
+	l.openLocked()
+}
+
+// openLocked opens what is wanted and not open yet. Callers hold mu, so nothing that keep has taken away comes back.
+func (l *lanShares) openLocked() {
+	opened := false
+	for _, s := range l.wanted {
 		if l.closed || l.open[s] != nil {
 			continue
 		}
 		if !l.offered(s) {
 			if l.state[s] != lanNotOffered {
-				log.Printf("[SOVEREIGN-NODE] Home network: %s is outside the networks this node offers, not opened", s.Host)
+				log.Printf("[SOVEREIGN-NODE] Home network: %s is not an address this node offers, not opened", s.Host)
 			}
 			l.state[s] = lanNotOffered
 			continue
@@ -176,10 +216,15 @@ func (l *lanShares) add(wanted []control.LANShare) {
 			l.state[s] = lanPortInUse
 			continue
 		}
-		share := &lanShare{ln: ln, conns: map[net.Conn]struct{}{}}
+		share := &lanShare{ln: ln, conns: map[net.Conn]netip.Addr{}, admits: func(a netip.Addr) bool { return l.admits(a, s.Port) }}
 		l.open[s] = share
+		delete(l.state, s)
+		opened = true
 		go share.serve(func(ctx context.Context) (net.Conn, error) { return l.reach(ctx, s) })
 		log.Printf("[SOVEREIGN-NODE] Home network: port %d of this node leads to %s port %d", s.Port, s.Host, s.HostPort)
+	}
+	if !opened {
+		return
 	}
 	select {
 	case l.kick <- struct{}{}:
@@ -204,8 +249,9 @@ func (l *lanShares) reach(ctx context.Context, s control.LANShare) (net.Conn, er
 	return c, err
 }
 
-// run looks now and then whether each thing answers, and tries again to open a port that was in use.
-func (l *lanShares) run(ctx context.Context, wanted func() []control.LANShare) {
+// run looks whether each thing answers, once when it is opened and then now and then, and tries again to open a port
+// that was in use.
+func (l *lanShares) run(ctx context.Context) {
 	if l == nil {
 		return
 	}
@@ -213,27 +259,31 @@ func (l *lanShares) run(ctx context.Context, wanted func() []control.LANShare) {
 	defer check.Stop()
 	defer l.close()
 	for {
+		all := false
 		select {
 		case <-ctx.Done():
 			return
 		case <-l.kick:
 		case <-check.C:
-			l.add(wanted())
-			// add asks for a look, and this is it.
-			select {
-			case <-l.kick:
-			default:
-			}
+			all = true
 		}
 		l.mu.Lock()
-		open := make([]control.LANShare, 0, len(l.open))
+		if all {
+			l.openLocked()
+		}
+		var look []control.LANShare
 		for s := range l.open {
-			open = append(open, s)
+			if all || l.state[s] == "" {
+				look = append(look, s)
+			}
 		}
 		l.mu.Unlock()
 		var wg sync.WaitGroup
-		for _, s := range open {
+		turn := make(chan struct{}, lanChecks)
+		for _, s := range look {
+			turn <- struct{}{}
 			wg.Go(func() {
+				defer func() { <-turn }()
 				if c, err := l.reach(ctx, s); err == nil {
 					_ = c.Close()
 				}
@@ -269,11 +319,12 @@ func (l *lanShares) states() []control.LANShareState {
 
 // lanShare is one opened port.
 type lanShare struct {
-	ln net.Listener
+	ln     net.Listener
+	admits func(device netip.Addr) bool
 
 	mu     sync.Mutex
 	closed bool
-	conns  map[net.Conn]struct{}
+	conns  map[net.Conn]netip.Addr // and the device each comes from
 }
 
 func (s *lanShare) close() {
@@ -286,14 +337,41 @@ func (s *lanShare) close() {
 	}
 }
 
+// take counts a connection in, or says no. The policy is asked with the connection already counted or before a sweep
+// can run: one that a new policy refuses is ended here or there.
 func (s *lanShare) take(c net.Conn) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed || len(s.conns) >= maxLANConns {
+	from, err := netip.ParseAddrPort(c.RemoteAddr().String())
+	if err != nil {
 		return false
 	}
-	s.conns[c] = struct{}{}
+	device := from.Addr().Unmap()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || len(s.conns) >= maxLANConns || !s.admits(device) {
+		return false
+	}
+	held := 0
+	for _, d := range s.conns {
+		if d == device {
+			held++
+		}
+	}
+	if held >= maxLANConnsFrom {
+		return false
+	}
+	s.conns[c] = device
 	return true
+}
+
+// sweep ends the connections of devices that may not use the port any more.
+func (s *lanShare) sweep() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c, device := range s.conns {
+		if !s.admits(device) {
+			_ = c.Close()
+		}
+	}
 }
 
 func (s *lanShare) drop(c net.Conn) {

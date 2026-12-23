@@ -19,6 +19,14 @@ const FIRST_SPARE_PORT = 20000;
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 const contains = (cidr, address) => require('./AclEngine').cidrContains(cidr, address);
 
+/** Whether a network has this address for one thing: the first and the last of a network stand for all of it. */
+function hasPlaceFor(network, address) {
+  if (!contains(network, address)) return false;
+  const size = 2 ** (32 - Number(network.split('/')[1]));
+  const place = address.split('.').reduce((n, part) => n * 256 + Number(part), 0) % size;
+  return size <= 2 || (place !== 0 && place !== size - 1);
+}
+
 /** The networks of a registration that are private ones, in the form the console shows them. */
 function networksOf(capability = {}) {
   if (!Array.isArray(capability.capabilities) || !capability.capabilities.includes(CAPABILITY)) return [];
@@ -51,7 +59,7 @@ async function place(
   const { rows } = await client.query('SELECT lan_networks FROM nodes WHERE id = $1', [nodeId]);
   const networks = rows[0]?.lan_networks || [];
   if (networks.length === 0) throw refuse(409, 'no_home_network', 'this device does not open its home network');
-  if (!networks.some((network) => contains(network, host))) {
+  if (!networks.some((network) => hasPlaceFor(network, host))) {
     throw refuse(400, 'outside_home_network', `this address is not in ${networks.join(', ')}`);
   }
   const count = await client.query(

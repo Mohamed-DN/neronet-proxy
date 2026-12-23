@@ -84,7 +84,7 @@
     "lan": {
       "no_answer": "Non risponde. È accesa, e ha ancora questo indirizzo?",
       "port_in_use": "{{device}} usa già questa porta per altro. Premi Modifica e poi Salva, e ne riceve un'altra.",
-      "not_offered": "{{device}} non apre più la sua rete di casa."
+      "not_offered": "{{device}} non apre questo indirizzo. La sua rete di casa è disattivata, oppure l'indirizzo è il suo o è fuori da quella rete."
     }
   },
   "trouble": {

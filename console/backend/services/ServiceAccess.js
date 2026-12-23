@@ -262,12 +262,19 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
       throw refuse(400, 'invalid_request', 'a program of the device does not become a thing of its network');
     }
     await requireDevice(client, organizationId, before.node_id, seesHidden, { lock: true });
-    const next = await placed(client, {
-      ...before,
-      ...fields,
-      // The device said that something of its own holds the port, so saving again gives another one.
-      ...(before.lan_state === 'port_in_use' && !fields.port ? { port: null, not_port: before.port } : {})
-    });
+    // What does not move needs no new consent: a service whose device closed its network can still be renamed.
+    const stays =
+      before.lan_host &&
+      before.lan_state !== 'port_in_use' &&
+      ['lan_host', 'lan_port', 'port', 'protocol'].every((k) => fields[k] === undefined || fields[k] === before[k]);
+    const moved = () =>
+      placed(client, {
+        ...before,
+        ...fields,
+        // The device said that something of its own holds the port, so saving again gives another one.
+        ...(before.lan_state === 'port_in_use' && !fields.port ? { port: null, not_port: before.port } : {})
+      });
+    const next = stays ? { ...before, ...fields } : await moved();
     await requireNoDecoy(client, next);
     const { rows } = await client
       .query(
