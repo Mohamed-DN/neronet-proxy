@@ -18,8 +18,10 @@ Security audit identified critical web console session vulnerabilities:
 We adopt enterprise session hardening and mandatory TOTP MFA:
 
 1. **HttpOnly Strict Cookies**:
-   - Access tokens are issued in `HttpOnly; SameSite=Strict; Path=/api; Secure` cookies.
-   - Refresh tokens are issued in `HttpOnly; SameSite=Strict; Path=/api/auth/refresh; Secure` cookies.
+   - Access tokens are issued in `HttpOnly; SameSite=Strict; Path=/; Secure` cookies.
+   - Refresh tokens are issued in `HttpOnly; SameSite=Strict; Path=/; Secure` cookies.
+   - Both, and the cookie of a sign-in at an identity provider, are named `__Host-...` over HTTPS, and a change asked for
+     by a page of another origin is refused: another name of the same domain is the same site to a browser (24 December 2026).
    - `document.cookie` cannot read session tokens, and `localStorage` remains empty.
    - Bearer authorization headers remain supported for programmatic API callers, CLI tools, and automated testing.
 

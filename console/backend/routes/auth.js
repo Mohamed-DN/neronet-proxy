@@ -456,25 +456,25 @@ router.post('/refresh', async (req, res, next) => {
 
     const blacklisted = await isTokenBlacklisted(token);
     if (blacklisted) {
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Token has been revoked' });
     }
 
     const decoded = verifyRefreshToken(token);
     if (!decoded) {
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Invalid or expired refresh token' });
     }
 
     const userId = decoded.sub || decoded.id;
     if (!ConsoleSessionService.validSessionId(decoded.sid) || typeof userId !== 'string') {
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Fresh sign-in required' });
     }
     // Network I/O must finish before acquiring the account/family SQL locks.
     const idpStatus = await OidcService.verifyUserActiveOnIdP(userId);
     if (!idpStatus.active) {
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: idpStatus.reason || 'Account deactivated on identity provider' });
     }
     const session = await ConsoleSessionService.rotateSession({ decoded, refreshToken: token, ipAddress: req.ip });
@@ -489,7 +489,7 @@ router.post('/refresh', async (req, res, next) => {
         message: 'Refresh replay detected; the affected session family was revoked.',
         ipAddress: req.ip
       });
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Revoked refresh token presented: entire session chain terminated' });
     }
     setAuthCookies(req, res, session);
@@ -624,7 +624,7 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
     await blacklistToken(token, ttl);
     await endAlerts(req);
 
-    clearAuthCookies(res);
+    clearAuthCookies(req, res);
 
     logAuditEvent({
       eventType: 'AUTH_LOGOUT',
