@@ -1,10 +1,12 @@
 package meshnode
 
 import (
+	"io"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/crypto/pskepoch"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 )
@@ -56,5 +58,55 @@ func TestRotatingPSKPeersSkipsProfileDevices(t *testing.T) {
 	})
 	if len(keys) != 1 || keys[0] != meshKeyHex {
 		t.Fatalf("rotating peers = %v", keys)
+	}
+}
+
+// The first handshake with a new peer starts while the device takes the peer. If the key came after it, the peer's
+// answer could not be opened and the next try was 5 seconds later.
+func TestTheFirstHandshakeUsesTheRotatingKey(t *testing.T) {
+	a := newOverlayNode(t, "100.64.0.44/10")
+	b := newOverlayNode(t, "100.64.0.45/10")
+	policy := func(self *overlayNode, other *overlayNode) *control.NetmapResponse {
+		entry := other.peerEntry("other")
+		if self == b {
+			entry.KeepaliveSeconds = 25 // b starts the handshake as soon as it has the peer
+		}
+		return netmapFor(1, self.addr, allowAllPolicy("n", self.addr, other.addr), entry)
+	}
+	for _, n := range []*overlayNode{a, b} {
+		m := managerFor(t, n)
+		m.SetPSKManager(pskepoch.NewManager(n.dev, n.keys, time.Hour))
+		if n == b {
+			// Longer than an answer takes: the state of a slow phone, every time.
+			set := m.setPeers
+			m.setPeers = func(peers []dataplane.Peer) error {
+				err := set(peers)
+				time.Sleep(200 * time.Millisecond)
+				return err
+			}
+		}
+		if err := m.Apply(policy(n, map[*overlayNode]*overlayNode{a: b, b: a}[n]), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ln, err := a.dev.Listen("tcp", "100.64.0.44:7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err == nil {
+			_, _ = io.CopyN(io.Discard, c, 1) // echoOnce's mode byte
+			_, _ = io.Copy(c, c)
+			_ = c.Close()
+		}
+	}()
+	start := time.Now()
+	if err := echoOnce(t, b, a.addr, 7, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("the first answer took %v", took)
 	}
 }

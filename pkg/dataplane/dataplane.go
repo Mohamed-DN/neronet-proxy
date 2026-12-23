@@ -169,8 +169,8 @@ type Peer struct {
 	// non-zero value for the mapping to survive.
 	PersistentKeepalive uint16 `json:"persistent_keepalive,omitempty"`
 
-	// PresharedKey is hex encoded and optional. Mesh peers leave it empty: pkg/crypto/pskepoch
-	// installs rotating keys on the device through UpdatePeerPSK. A profile device on a
+	// PresharedKey is hex encoded and optional; empty leaves the device's as it is. A mesh peer brings the rotating key
+	// of the moment, which pkg/crypto/pskepoch then renews through UpdatePeerPSK. A profile device on a
 	// gateway (ADR 0029) carries its static PSK here, and the rotation leaves it alone.
 	PresharedKey string `json:"preshared_key,omitempty"`
 

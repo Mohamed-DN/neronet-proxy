@@ -448,7 +448,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	peers = m.postQuantum.apply(peers)
 	owners := ipv6Owners(netmap)
 	m.netfilter.RetireIPv6(owners)
-	if err := m.setPeers(peers); err != nil {
+	if err := m.setPeers(m.withKeys(peers)); err != nil {
 		return err
 	}
 	m.installForwarding(netmap.Peers, peers)
@@ -550,7 +550,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.enforceable(peers, dropped, doc)
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
-	if err := m.setPeers(m.postQuantum.apply(peers)); err != nil {
+	if err := m.setPeers(m.withKeys(m.postQuantum.apply(peers))); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
 		return
@@ -837,6 +837,24 @@ func rotatingPSKPeers(applied []dataplane.Peer) []string {
 		keys = append(keys, p.PublicKey)
 	}
 	return keys
+}
+
+// withKeys gives every peer of the rotation the pre-shared key it has now, so that its first handshake uses it. A peer
+// whose key cannot be derived goes on without: the rotation reports it.
+func (m *netmapManager) withKeys(peers []dataplane.Peer) []dataplane.Peer {
+	m.mu.Lock()
+	psk := m.psk
+	m.mu.Unlock()
+	if psk == nil {
+		return peers
+	}
+	out := slices.Clone(peers)
+	for i := range out {
+		if !out[i].Profile {
+			out[i].PresharedKey, _ = psk.Key(out[i].PublicKey)
+		}
+	}
+	return out
 }
 
 // syncPSKPeers tells the pre-shared key rotation which peers the device has, after
