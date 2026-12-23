@@ -39,6 +39,11 @@ describe('web push', () => {
     );
   });
 
+  it('writes every private key in full, also one that begins with a zero byte', () => {
+    const lengths = new Set(Array.from({ length: 3000 }, () => bytes(WebPush.newIdentity().privateKey).length));
+    assert.deepStrictEqual([...lengths], [32]);
+  });
+
   it('signs for one push service only, without naming the server or its owner', () => {
     const identity = WebPush.newIdentity();
     const header = WebPush.authorization('https://web.push.apple.com/abc', identity, 1_800_000_000_000);
