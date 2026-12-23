@@ -66,10 +66,7 @@ export async function subscribeBrowser(publicKey: string): Promise<PushSubscript
   return (await manager.subscribe({ userVisibleOnly: true, applicationServerKey })).toJSON();
 }
 
-/**
- * Ends this browser's subscription. The server learns it from the push service at the next alert, so this also works
- * after signing out, when it can no longer be told.
- */
+/** Ends this browser's subscription. */
 export async function unsubscribeBrowser(): Promise<void> {
   try {
     await (await (await registration())?.pushManager?.getSubscription())?.unsubscribe();

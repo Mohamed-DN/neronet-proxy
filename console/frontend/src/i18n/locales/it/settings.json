@@ -120,6 +120,7 @@
     "off": "Disattiva",
     "offFor": "Disattiva gli avvisi su {{name}}",
     "refused": "Gli avvisi non sono attivi: il browser non li ha permessi. Riprova e scegli Consenti.",
+    "notMember": "Questo account non è un membro di questa organizzazione, quindi non riceverebbe mai niente. Un amministratore può aggiungerlo ai membri.",
     "turnOnFailed": "Non è stato possibile attivare gli avvisi. Riprova tra un po'.",
     "failed": "Non disattivati. Riprova.",
     "install": "Su iPhone o iPad metti prima questa pagina sulla schermata Home: tocca Condividi, poi Aggiungi alla schermata Home. Aprila da lì e torna a questa impostazione.",

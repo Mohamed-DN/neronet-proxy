@@ -30,7 +30,8 @@ function setUp({
   permission = 'default',
   outcome = 'sent',
   old = false,
-  refusing = false
+  refusing = false,
+  notMember = false
 } = {}) {
   const sent: string[] = [];
   let subscribed = browsers.length > 0;
@@ -63,9 +64,14 @@ function setUp({
       if (method !== 'GET') sent.push(`${method} ${String(url).replace(/^.*\/api/, '')} ${init?.body ?? ''}`.trim());
       if (method === 'PUT') browsers.push(browser('alr-1', 'Firefox (Linux)', await hashOf(ENDPOINT)));
       if (method === 'DELETE') browsers.splice(0);
-      const body = old ? { error: 'no' } : method === 'GET' ? { public_key: 'BAAA', browsers } : { outcome };
+      const body =
+        old || (notMember && method === 'PUT')
+          ? { error: 'no', code: 'not_a_member' }
+          : method === 'GET'
+            ? { public_key: 'BAAA', browsers }
+            : { outcome };
       return new Response(JSON.stringify(body), {
-        status: old ? 404 : refusing && method === 'PUT' ? 409 : 200,
+        status: old ? 404 : method !== 'PUT' ? 200 : notMember ? 403 : refusing ? 409 : 200,
         headers: { 'Content-Type': 'application/json' }
       });
     })
@@ -79,6 +85,13 @@ function setUp({
 }
 
 describe('alerts on this browser', () => {
+  it('says why an account that is no member of the organisation cannot turn them on', async () => {
+    const { isSubscribed } = setUp({ notMember: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on alerts here' }));
+    expect(await screen.findByText(/not a member of this organisation/)).toBeInTheDocument();
+    expect(isSubscribed()).toBe(false);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     Reflect.deleteProperty(navigator, 'serviceWorker');

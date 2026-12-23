@@ -237,6 +237,7 @@ laptop that is switched off raises none. Turn it on in each browser where you wa
   browser (Apple, Google, Mozilla or Microsoft), who sees your server's address and when
   something was sent.
 - Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
+- A phone you lost keeps getting them until you turn it off under **Your other browsers**.
 
 ### When a device is not connected
 

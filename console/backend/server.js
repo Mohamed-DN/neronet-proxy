@@ -174,6 +174,8 @@ async function initDatabase() {
     const { CryptoShreddingService } = require('./services/CryptoShreddingService');
     if (config.SHRED_KEK_PREVIOUS) {
       await CryptoShreddingService.rewrapAllDataKeys();
+      // Seals this server's name towards the push services with the new one too.
+      await require('./services/AlertService').openIdentity();
     }
     await CryptoShreddingService.sealLegacySecrets();
 

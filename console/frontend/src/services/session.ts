@@ -1,5 +1,5 @@
 import { apiRequest } from './apiClient';
-import { unsubscribeBrowser } from './browserAlerts';
+import { currentAlertHash, unsubscribeBrowser } from './browserAlerts';
 import {
   beginSessionIntent,
   captureSession,
@@ -190,9 +190,18 @@ export async function fetchCurrentUser(): Promise<ConsoleUser | null> {
   return body?.user ?? null;
 }
 
-export async function signOut(): Promise<void> {
-  // Whoever uses this browser next is not told what waits for the person who leaves.
+/**
+ * Whoever uses this browser next is not told what waits for the person who leaves. Answers with what the server knows
+ * this browser by, for the sign-out request to name. If that never arrives, the push service tells it at the next alert.
+ */
+async function endAlertsHere(): Promise<{ alert_browser?: string }> {
+  const hash = await currentAlertHash().catch(() => null);
+  if (!hash) return {};
   void unsubscribeBrowser();
+  return { alert_browser: hash };
+}
+
+export async function signOut(): Promise<void> {
   if (BROWSER_PROTOCOL) {
     // After a reload nothing is held in memory yet; the adopted selection still names it.
     const family = adoptedSelection();
@@ -203,6 +212,7 @@ export async function signOut(): Promise<void> {
     // Locally first: a tombstone keeps a reload from resuming this session even if
     // the server cannot be told below.
     await forgetSelection(issuance).catch(() => undefined);
+    const alerts = await endAlertsHere();
     try {
       let target = issuance;
       for (let attempt = 0; target && attempt < 2; attempt++) {
@@ -212,7 +222,7 @@ export async function signOut(): Promise<void> {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', ...browserHeaders(target) },
-            body: JSON.stringify({ operation_id: operation.operation_id })
+            body: JSON.stringify({ operation_id: operation.operation_id, ...alerts })
           });
           if (response.status !== 409) break;
         } catch (error) {
@@ -233,8 +243,13 @@ export async function signOut(): Promise<void> {
   const bearer = readAccessToken();
   beginSessionIntent();
   clearSession();
+  const alerts = await endAlertsHere();
   try {
-    await apiRequest('/auth/logout', { method: 'POST', headers: bearer ? { Authorization: `Bearer ${bearer}` } : {} });
+    await apiRequest('/auth/logout', {
+      method: 'POST',
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+      body: alerts
+    });
   } catch {
     // The local session ends whether or not the server was told. A network
     // failure that left the token in place would keep an operator signed in

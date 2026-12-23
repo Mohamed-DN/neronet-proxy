@@ -247,6 +247,7 @@ essere avvisato.
   browser (Apple, Google, Mozilla o Microsoft), che vede l'indirizzo del tuo server e quando
   è partito qualcosa.
 - Se esci dall'account, in quel browser si spengono. «Invia una prova» fa vedere se arrivano.
+- Un telefono perso continua a riceverli finché non lo disattivi in **I tuoi altri browser**.
 
 ### Quando un dispositivo non è collegato
 

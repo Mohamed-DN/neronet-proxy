@@ -1,7 +1,7 @@
 -- ADR 0056: alerts outside the console, sent to browsers with Web Push.
 
 -- This server's name towards the push services of the browser makers. One for the whole server; the private half is
--- sealed like an organisation's secrets.
+-- sealed with the server's own key, because it outlives every organisation.
 CREATE TABLE IF NOT EXISTS push_identity (
     only_row BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (only_row),
     public_key TEXT NOT NULL,
@@ -43,5 +43,7 @@ CREATE TRIGGER trg_member_alert_browsers
 CREATE TABLE IF NOT EXISTS alerts_told (
     subject VARCHAR(160) PRIMARY KEY,
     organization_id VARCHAR(64) NOT NULL,
-    told_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    told_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- When the reason was first seen gone. If it comes back, it is news once an hour has passed since told_at.
+    ended_at TIMESTAMPTZ
 );

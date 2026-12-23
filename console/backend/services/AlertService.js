@@ -18,8 +18,10 @@ const MAX_BROWSERS = 20;
 const SILENT_MINUTES = 10;
 /** After this long it is not news any more: it was put away. */
 const FORGOTTEN_DAYS = 7;
-/** Kept a while after its reason ended, so that a device that comes and goes does not ring each time. */
+/** The least time between two alerts about one subject, so that a device that comes and goes does not ring each time. */
 const QUIET_MINUTES = 60;
+/** What the private half of the identity is sealed for. No organisation has this id. */
+const SEALED_FOR = 'server:push';
 const RETRY_MS = [0, 3_000, 15_000];
 
 /**
@@ -72,17 +74,25 @@ async function identity() {
     const made = WebPush.newIdentity();
     await pool.query(
       'INSERT INTO push_identity (public_key, private_key) VALUES ($1, $2) ON CONFLICT (only_row) DO NOTHING',
-      [made.publicKey, await CryptoShreddingService.sealForOrg(DEFAULT_ORG, made.privateKey)]
+      [made.publicKey, CryptoShreddingService.wrapDEK(Buffer.from(made.privateKey), SEALED_FOR)]
     );
     row = await read();
   }
   return { publicKey: row.public_key, privateKey: row.private_key };
 }
 
-const withPrivateKey = async ({ publicKey, privateKey }) => ({
-  publicKey,
-  privateKey: await CryptoShreddingService.openForOrg(DEFAULT_ORG, privateKey)
-});
+/** The identity with its private half open. Sealed with a retiring key of the server, it is sealed again with the new. */
+async function openIdentity() {
+  const { publicKey, privateKey: sealed } = await identity();
+  const { dek: opened, current } = CryptoShreddingService.unwrapDEK(sealed, SEALED_FOR);
+  if (!current) {
+    await getPgPool().query('UPDATE push_identity SET private_key = $1 WHERE private_key = $2', [
+      CryptoShreddingService.wrapDEK(opened, SEALED_FOR),
+      sealed
+    ]);
+  }
+  return { publicKey, privateKey: opened.toString() };
+}
 
 const hashOf = (endpoint) => crypto.createHash('sha256').update(endpoint).digest('hex');
 
@@ -94,6 +104,15 @@ async function overview(userId, organizationId) {
     [userId, organizationId]
   );
   return { public_key: (await identity()).publicKey, browsers: rows };
+}
+
+/** Whether an account may be told what waits in an organisation. */
+async function mayHear(userId, organizationId) {
+  const { rowCount } = await getPgPool().query(
+    `SELECT 1 FROM users u, (SELECT $2::text AS organization_id) b WHERE u.id = $1 AND ${MAY_HEAR}`,
+    [userId, organizationId]
+  );
+  return rowCount === 1;
 }
 
 /** Tells this browser from now on. A browser that belonged to another account changes hands: it is the same screen. */
@@ -120,11 +139,12 @@ async function addBrowser(userId, organizationId, subscription, { label, languag
   return rows[0]?.id ?? null;
 }
 
+/** By its id, or by the hash of its address: that is what a browser knows of itself when somebody signs out in it. */
 async function removeBrowser(userId, id) {
-  const { rowCount } = await getPgPool().query('DELETE FROM alert_browsers WHERE id = $1 AND user_id = $2', [
-    id,
-    userId
-  ]);
+  const { rowCount } = await getPgPool().query(
+    'DELETE FROM alert_browsers WHERE (id = $1 OR endpoint_hash = $1) AND user_id = $2',
+    [id, userId]
+  );
   return rowCount === 1;
 }
 
@@ -159,7 +179,7 @@ async function trial(userId, id) {
     [id, userId]
   );
   if (rows.length === 0) return null;
-  return tell(rows[0], { kind: 'trial' }, await withPrivateKey(await identity()), [0]);
+  return tell(rows[0], { kind: 'trial' }, await openIdentity(), [0]);
 }
 
 /**
@@ -168,25 +188,34 @@ async function trial(userId, id) {
  */
 async function sweep({ settled = true } = {}) {
   const pool = getPgPool();
+  // Opened before anything is marked as told: without the key nobody could be.
+  const anybody = await pool.query('SELECT 1 FROM alert_browsers LIMIT 1');
+  const server = anybody.rowCount > 0 ? await openIdentity() : null;
   const { rows: fresh } = await pool.query(
     `WITH open AS (${OPEN}),
-          ended AS (DELETE FROM alerts_told a WHERE a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
-                      AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
-                      -- Whether a device is silent is not known yet.
-                      AND ($1 OR a.subject NOT LIKE 'silent:%')),
-          told AS (INSERT INTO alerts_told (subject, organization_id) SELECT subject, organization_id FROM open
-                   ON CONFLICT DO NOTHING RETURNING subject)
+          ended AS (UPDATE alerts_told a SET ended_at = NOW()
+                     WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
+                       -- Whether a device is silent is not known yet.
+                       AND ($1 OR a.subject NOT LIKE 'silent:%')),
+          forgotten AS (DELETE FROM alerts_told a
+                         WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
+                           AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
+                           AND ($1 OR a.subject NOT LIKE 'silent:%')),
+          -- New, or back after an end and not told within the hour.
+          told AS (INSERT INTO alerts_told AS a (subject, organization_id) SELECT subject, organization_id FROM open
+                   ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL
+                     WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
+                   RETURNING subject)
      SELECT open.organization_id, open.kind, COUNT(*)::int AS count FROM open JOIN told USING (subject)
       GROUP BY open.organization_id, open.kind`,
     [settled, EXIT_ROLES]
   );
-  if (fresh.length === 0) return 0;
+  if (fresh.length === 0 || !server) return 0;
   const { rows: browsers } = await pool.query(
     `SELECT b.* FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE b.organization_id = ANY($1) AND ${MAY_HEAR}`,
     [fresh.map((f) => f.organization_id)]
   );
   if (browsers.length === 0) return 0;
-  const server = await withPrivateKey(await identity());
   const outcomes = await Promise.all(
     browsers.flatMap((browser) =>
       fresh
@@ -220,7 +249,9 @@ function startSweeper(intervalMs = 10_000) {
 
 module.exports = {
   LANGUAGES,
+  openIdentity,
   overview,
+  mayHear,
   addBrowser,
   removeBrowser,
   trial,

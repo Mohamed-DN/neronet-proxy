@@ -50,6 +50,10 @@ router.put('/browser', async (req, res, next) => {
     if (!AlertService.LANGUAGES.includes(language)) {
       return res.status(400).json({ error: `language must be one of ${AlertService.LANGUAGES.join(', ')}` });
     }
+    // A platform administrator can work in an organisation they are no member of. They would never be told anything.
+    if (!(await AlertService.mayHear(req.user.id, orgOf(req)))) {
+      return res.status(403).json({ error: 'only a member of the organisation is told', code: 'not_a_member' });
+    }
     const id = await AlertService.addBrowser(req.user.id, orgOf(req), parsed, { label, language });
     if (!id) return res.status(409).json({ error: 'too many browsers', code: 'too_many_browsers' });
     await audit(req, 'ALERTS_TURNED_ON', id, `${req.user.username} turned on alerts in ${label}`);

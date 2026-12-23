@@ -104,10 +104,17 @@ describe('Browser-v2 console session', () => {
     const verify = calls.find((call) => call.url === '/api/auth/mfa/verify')!;
     expect(verify.body.operation_id).toBe(loginOperation);
     const issuance = token.readAccessToken();
+    const unsubscribe = vi.fn(async () => true);
+    const subscription = { endpoint: 'https://push.example/abc', unsubscribe };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } }) }
+    });
     const login = calls.filter((call) => call.url === '/api/auth/browser/intent')[0]!.body;
     expect(login.operation_id).toBe(loginOperation);
     expect(issuance).toBe(login.successor_issuance_id);
     await session.signOut();
+    Reflect.deleteProperty(navigator, 'serviceWorker');
     const intents = calls.filter((call) => call.url === '/api/auth/browser/intent').map((call) => call.body);
     expect(intents.at(-1)).toMatchObject({
       kind: 'logout',
@@ -116,6 +123,8 @@ describe('Browser-v2 console session', () => {
     });
     const logout = calls.find((call) => call.url === '/api/auth/logout')!;
     expect(logout.headers['X-NeroNet-Browser-Issuance']).toBe(issuance);
+    expect(logout.body.alert_browser).toMatch(/^[0-9a-f]{64}$/);
+    expect(unsubscribe).toHaveBeenCalledOnce();
     expect(token.readAccessToken()).toBeNull();
   });
 

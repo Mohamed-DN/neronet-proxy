@@ -120,6 +120,7 @@
     "off": "Turn off",
     "offFor": "Turn off alerts on {{name}}",
     "refused": "Alerts are not on: the browser did not allow them. Try again and choose Allow.",
+    "notMember": "This account is not a member of this organisation, so it would never be told anything. An administrator can add it as a member.",
     "turnOnFailed": "Alerts could not be turned on. Try again in a while.",
     "failed": "Not turned off. Try again.",
     "install": "On an iPhone or iPad, first put this page on the Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this setting.",

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { formatDate } from '../../i18n/format';
+import { ApiError } from '../../services/apiClient';
 import {
   useAlerts,
   useTryAlert,
@@ -9,6 +10,11 @@ import {
   type AlertBrowser
 } from '../../services/queries/alerts';
 import { Button, Card, CardHeader } from '../../ui';
+
+const whyNot = (error: Error) => {
+  if (error.name === 'NotAllowedError') return 'refused';
+  return error instanceof ApiError && error.code === 'not_a_member' ? 'notMember' : 'turnOnFailed';
+};
 
 /** Told on this phone or computer, also when the console is closed (ADR 0056). Everybody has their own list. */
 export function AlertsCard() {
@@ -33,7 +39,7 @@ export function AlertsCard() {
     </Button>
   );
   const refusal =
-    (turnOn.isError && t(turnOn.error.name === 'NotAllowedError' ? 'alerts.refused' : 'alerts.turnOnFailed')) ||
+    (turnOn.isError && t(`alerts.${whyNot(turnOn.error)}`)) ||
     (turnOff.isError && t('alerts.failed')) ||
     ((trial.isError || (trial.data && trial.data.outcome !== 'sent')) && t('alerts.trialFailed'));
 

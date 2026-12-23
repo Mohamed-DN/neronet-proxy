@@ -32,12 +32,14 @@ the standard every current browser has, also with the console closed.
 5. **Only what somebody has to act on.** A decoy that was used and not one that was only
    looked at (ADR 0055); a device or a request that waits; and silence of a device others go
    through: a gateway, an exit, a subnet router. Laptops are switched off all day. A device
-   that comes and goes rings once in an hour. After a start of the server silence counts only
-   when devices have had time to report.
+   that comes and goes rings once in an hour, and again after the hour if it is gone then. After a
+   start of the server silence counts only when devices have had time to report.
 6. **Who hears it is decided when it is sent.** Somebody who is suspended, is no longer an
    administrator or left the organisation hears nothing more. Signing out ends the
-   subscription in that browser.
-7. **Known push services only.** The address of a subscription comes from the browser. Without
+   subscription in that browser and on the server.
+7. **The key of the server's identity belongs to no organisation.** It is sealed with the
+   server's own secret, and opened before an alert is marked as told.
+8. **Known push services only.** The address of a subscription comes from the browser. Without
    a list, an administrator of one organisation could make the server send requests to any
    machine it can reach. Redirects are refused for the same reason.
 

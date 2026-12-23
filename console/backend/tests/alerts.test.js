@@ -6,6 +6,7 @@ const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
+const config = require('../config/env');
 const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
 const WebPush = require('../services/WebPush');
@@ -233,6 +234,12 @@ describe('alerts', () => {
 
     const { rows } = await pool.query('SELECT private_key FROM push_identity');
     assert.ok(rows.length === 1 && !/^[\w-]{43}$/.test(rows[0].private_key), 'one identity, sealed');
+
+    // What a browser knows of itself when somebody signs out in it, and it is theirs only.
+    await turnOn('admin');
+    const hash = crypto.createHash('sha256').update(newBrowser('admin').endpoint).digest('hex');
+    assert.strictEqual((await call('owner', 'delete', `/browser/${hash}`)).status, 404);
+    assert.strictEqual((await call('admin', 'delete', `/browser/${hash}`)).status, 200);
   });
 
   it('refuses what is not a browser', async () => {
@@ -306,6 +313,63 @@ describe('alerts', () => {
     await pool.query('DELETE FROM alerts_told');
     await silentFor('alr-exit', '8 days');
     assert.deepStrictEqual(await told(), []);
+  });
+
+  it('tells of a device that came back for a moment, once the hour is over', async () => {
+    await turnOn('admin');
+    const silentFor = (time) =>
+      pool.query("UPDATE nodes SET last_heartbeat = NOW() - $1::interval WHERE id = 'alr-exit'", [time]);
+    await silentFor('11 minutes');
+    assert.deepStrictEqual(await told(), ['admin: silent 1']);
+    await silentFor('0 minutes');
+    assert.deepStrictEqual(await told(), []);
+    await silentFor('11 minutes');
+    assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '61 minutes'");
+    assert.deepStrictEqual(await told({ settled: false }), [], 'not known yet');
+    const heardByAll = await Promise.all([1, 2, 3].map(() => AlertService.sweep()));
+    assert.deepStrictEqual(heardByAll.sort(), [0, 0, 1]);
+    // It stayed silent: nothing new, however long.
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '61 minutes'");
+    assert.deepStrictEqual(await told(), []);
+  });
+
+  it('does not depend on the key of any organisation, and loses no alert without its own', async () => {
+    await turnOn('admin');
+    await pool.query("UPDATE organization_keys SET status = 'destroyed' WHERE organization_id = 'org-default'");
+    const { rows } = await pool.query('SELECT private_key FROM push_identity');
+    await touch('t1');
+    await pool.query("UPDATE push_identity SET private_key = 'sbk2:0000000000000000:AAAA'");
+    await assert.rejects(AlertService.sweep());
+    await pool.query('UPDATE push_identity SET private_key = $1', [rows[0].private_key]);
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+  });
+
+  it('keeps its identity when the key of the server is replaced', async () => {
+    const saved = { SHRED_KEK_SECRET: config.SHRED_KEK_SECRET, SHRED_KEK_PREVIOUS: config.SHRED_KEK_PREVIOUS };
+    const before = await AlertService.openIdentity();
+    try {
+      Object.assign(config, { SHRED_KEK_PREVIOUS: saved.SHRED_KEK_SECRET, SHRED_KEK_SECRET: 'x'.repeat(48) });
+      assert.deepStrictEqual(await AlertService.openIdentity(), before);
+      config.SHRED_KEK_PREVIOUS = null;
+      assert.deepStrictEqual(await AlertService.openIdentity(), before, 'the old key can be destroyed');
+    } finally {
+      Object.assign(config, saved);
+      await pool.query('DELETE FROM push_identity');
+    }
+  });
+
+  it('is refused to whoever would never be told', async () => {
+    await pool.query("DELETE FROM memberships WHERE id = 'mem-alr-owner'");
+    const res = await call('owner', 'put', '/browser', {
+      subscription: newBrowser('o'),
+      label: 'Firefox',
+      language: 'en'
+    });
+    await pool.query(
+      `INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-alr-owner', 'usr-alr-owner', '${ORG}', 'admin')`
+    );
+    assert.deepStrictEqual([res.status, res.body.code], [403, 'not_a_member']);
   });
 
   it('says nothing of hidden devices', async () => {
