@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -129,6 +130,23 @@ describe('deciding about a device', () => {
     show(<DeviceKeyCard device={replaceable({ key_rotation_requested: true })} mayChange />);
     expect(screen.getByText(/A new key was asked for/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+  });
+
+  it('moves focus to the text that takes the place of the button', async () => {
+    function Page() {
+      const [asked, setAsked] = useState(false);
+      return (
+        <>
+          <DeviceKeyCard device={replaceable({ key_rotation_requested: asked })} mayChange />
+          <button onClick={() => setAsked(true)}>the list was read again</button>
+        </>
+      );
+    }
+    show(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'the list was read again' }));
+    await waitFor(() => expect(screen.getByText(/A new key was asked for/)).toHaveFocus());
   });
 
   it('warns before it replaces a key on the signed list', async () => {

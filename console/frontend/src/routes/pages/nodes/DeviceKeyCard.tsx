@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../../services/apiClient';
@@ -14,6 +14,14 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
   const { t, i18n } = useTranslation('nodes');
   const save = useSetKeyExpiry();
   const rotate = useRotateKey();
+  const askedText = useRef<HTMLParagraphElement>(null);
+  const justAsked = rotate.isSuccess && Boolean(device.key_rotation_requested);
+  // The text takes the place of the button that was pressed, and with it the focus.
+  useEffect(() => {
+    if (!justAsked) return;
+    const later = setTimeout(() => askedText.current?.focus());
+    return () => clearTimeout(later);
+  }, [justAsked]);
   const current = device.key_lifetime_days ?? null;
   const [picked, setPicked] = useState<string | null>(null);
   const value = picked ?? (current ? String(current) : device.key_expires_at ? '' : NEVER);
@@ -90,7 +98,9 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
         {mayChange && device.key_rotation_supported && (
           <div className="space-y-2 border-t border-border-subtle pt-3">
             {device.key_rotation_requested ? (
-              <p role="status">{t('key.asked')}</p>
+              <p ref={askedText} tabIndex={-1} role="status">
+                {t('key.asked')}
+              </p>
             ) : (
               <>
                 <p className="text-ink-muted">{t('key.replaceHint')}</p>

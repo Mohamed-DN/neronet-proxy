@@ -132,6 +132,14 @@
     "lastOwner": "È l'unico proprietario. Prima rendi proprietario qualcun altro.",
     "noActiveOwner": "Altri dispositivi dipendono da macchine installate da questa persona, e nessun proprietario attivo può prenderle. Prima aggiungi un proprietario.",
     "elsewhere": "Questo account è in uso in un'altra organizzazione: può aggiungerlo solo un amministratore della piattaforma.",
-    "loadFailed": "Non è stato possibile caricare l'elenco delle persone."
+    "loadFailed": "Non è stato possibile caricare l'elenco delle persone.",
+    "roleTitle": "Cambiare il ruolo di {{name}}?",
+    "roleBody": "Da {{from}} a {{to}}. {{what}}",
+    "roleConfirm": "Cambia il ruolo",
+    "stay": "I dispositivi bloccati o rifiutati restano come sono: {{names}}.",
+    "isBackAlone": "{{name}} è di nuovo nella rete.",
+    "notMember": "Questa persona non fa più parte della rete. L'elenco ora mostra chi c'è.",
+    "ownerOnly": "Solo un proprietario può togliere un proprietario.",
+    "forbidden": "Il tuo ruolo non permette questa modifica."
   }
 }

@@ -24,7 +24,15 @@ const DEVICES = [
   { id: 'n1', name: 'Phone', user_id: 'usr-marco', organization_id: 'org-1', role: 'CLIENT_ONLY' },
   { id: 'n2', name: 'Exit', user_id: 'usr-marco', organization_id: 'org-1', role: 'EXIT_BRIDGE' },
   { id: 'n3', name: 'Desk elsewhere', user_id: 'usr-marco', organization_id: 'org-2', role: 'CLIENT_ONLY' },
-  { id: 'n4', name: 'Tablet', user_id: 'usr-sara', organization_id: 'org-1', role: 'CLIENT_ONLY' }
+  { id: 'n4', name: 'Tablet', user_id: 'usr-sara', organization_id: 'org-1', role: 'CLIENT_ONLY' },
+  {
+    id: 'n5',
+    name: 'Lost',
+    user_id: 'usr-marco',
+    organization_id: 'org-1',
+    is_quarantined: true,
+    quarantine_reason: 'x'
+  }
 ];
 
 describe('MembersPanel', () => {
@@ -85,12 +93,14 @@ describe('MembersPanel', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Remove marco from the network?' });
     expect(await within(dialog).findByText('This device stops until you approve it: Phone.')).toBeInTheDocument();
     expect(within(dialog).getByText(/stays on.*passes to an owner: Exit\./)).toBeInTheDocument();
+    expect(within(dialog).getByText('Blocked or refused devices stay as they are: Lost.')).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent('elsewhere');
     expect(sent).toEqual([]);
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove from the network' }));
     expect(await screen.findByText('marco is no longer in the network.')).toBeInTheDocument();
     expect(sent).toEqual([['DELETE /api/organizations/org-1/members/usr-marco', null]]);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
     expect(screen.getByText(/1 device now waits for approval/)).toBeInTheDocument();
     expect(screen.getByText(/The account is suspended/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
@@ -100,26 +110,45 @@ describe('MembersPanel', () => {
       expect(sent[1]).toEqual(['POST /api/organizations/org-1/members', { user_id: 'usr-marco', role: 'member' }])
     );
     await waitFor(() => expect(screen.queryByText('marco is no longer in the network.')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'People in the network' })).toHaveFocus());
+    expect(screen.getByText(/Their devices still wait/)).toBeInTheDocument();
   });
 
-  it('explains why somebody cannot be removed, and says that nothing changed', async () => {
+  it.each([
+    [409, 'no_active_owner', /no active owner can take them/],
+    [403, 'owner_only', /Only an owner can remove an owner/],
+    [403, undefined, /Your role does not allow this change/],
+    [404, undefined, /no longer in the network. The list now shows/]
+  ])('gives the reason of a refusal %s %s', async (status, code, text) => {
     const user = userEvent.setup();
-    answer = { status: 409, body: { error: 'x', code: 'no_active_owner' } };
+    answer = { status, body: { error: 'x', code } };
     show();
     await user.click(await remove('marco'));
     await user.click(await screen.findByRole('button', { name: 'Remove from the network' }));
-    expect(await screen.findByText(/no active owner can take them/)).toBeInTheDocument();
-    expect(screen.queryByText('marco is no longer in the network.')).not.toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
-  it('lets an owner change a role, and nobody their own', async () => {
+  it('asks before it saves a role, however the role was picked, and gives focus back', async () => {
     const user = userEvent.setup();
     show();
-    await user.click(await screen.findByRole('combobox', { name: 'Role of marco' }));
+    const list = await screen.findByRole('combobox', { name: 'Role of marco' });
+    // On a closed list one letter picks a role.
+    list.focus();
+    await user.keyboard('o');
+    const dialog = await screen.findByRole('dialog', { name: 'Change the role of marco?' });
+    expect(dialog).toHaveTextContent('From Member to Owner.');
+    expect(sent).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(list).toHaveFocus());
+    expect(sent).toEqual([]);
+
+    await user.click(list);
     await user.click(await screen.findByRole('option', { name: 'Auditor' }));
+    await user.click(await screen.findByRole('button', { name: 'Change the role' }));
     await waitFor(() =>
       expect(sent).toEqual([['PUT /api/organizations/org-1/members/usr-marco', { role: 'auditor' }]])
     );
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Role of marco' })).toHaveFocus());
     expect(screen.queryByRole('combobox', { name: 'Role of sara' })).not.toBeInTheDocument();
   });
 
