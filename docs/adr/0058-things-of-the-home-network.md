@@ -60,6 +60,7 @@ device's home network.
 - A web page of a thing that sends the browser to its own home address does not work from
   outside.
 - At most 64 things for a device and 128 connections to each, 16 of them from one device; one that is quiet for 30
-  minutes ends.
+  minutes ends, or for one minute when a side has said everything. A device that has all its
+  places loses the one that was quiet longest, if that is a minute or more, to a new one.
 - The device can be any `sovereign-node` that has the setting. The apps do not have it.
 - Tried with programs that stand in for the thing, not with a real printer or camera.

@@ -42,6 +42,10 @@ const (
 	lanCheckEvery = 5 * time.Minute
 	// lanIdle ends a connection nothing passed through: the device at the other end may be long gone.
 	lanIdle = 30 * time.Minute
+	// lanQuiet is how long a connection is quiet before its device may lose it to a new one of its own: a phone that
+	// switched the tunnel off says goodbye to nothing. It is also what is left to a connection when one side has
+	// said everything.
+	lanQuiet = time.Minute
 )
 
 // The states of a thing, as the console shows them.
@@ -216,7 +220,7 @@ func (l *lanShares) openLocked() {
 			l.state[s] = lanPortInUse
 			continue
 		}
-		share := &lanShare{ln: ln, conns: map[net.Conn]netip.Addr{}, admits: func(a netip.Addr) bool { return l.admits(a, s.Port) }}
+		share := &lanShare{ln: ln, conns: map[*lanConn]struct{}{}, admits: func(a netip.Addr) bool { return l.admits(a, s.Port) }}
 		l.open[s] = share
 		delete(l.state, s)
 		opened = true
@@ -324,8 +328,24 @@ type lanShare struct {
 
 	mu     sync.Mutex
 	closed bool
-	conns  map[net.Conn]netip.Addr // and the device each comes from
+	conns  map[*lanConn]struct{}
 }
+
+// lanConn is one connection through the port. Both its ends are closed together, by whoever takes it out of conns.
+type lanConn struct {
+	visitor net.Conn
+	thing   net.Conn // nil until the thing answered; the lock of the lanShare guards it
+	device  netip.Addr
+	last    atomic.Int64 // when something passed, in Unix nanoseconds
+}
+
+func newLANConn(visitor net.Conn, device netip.Addr) *lanConn {
+	c := &lanConn{visitor: visitor, device: device}
+	c.last.Store(time.Now().UnixNano())
+	return c
+}
+
+func (c *lanConn) quiet() time.Duration { return time.Since(time.Unix(0, c.last.Load())) }
 
 func (s *lanShare) close() {
 	_ = s.ln.Close()
@@ -333,33 +353,71 @@ func (s *lanShare) close() {
 	defer s.mu.Unlock()
 	s.closed = true
 	for c := range s.conns {
-		_ = c.Close()
+		s.endLocked(c)
 	}
 }
 
-// take counts a connection in, or says no. The policy is asked with the connection already counted or before a sweep
-// can run: one that a new policy refuses is ended here or there.
-func (s *lanShare) take(c net.Conn) bool {
-	from, err := netip.ParseAddrPort(c.RemoteAddr().String())
-	if err != nil {
-		return false
+// endLocked closes a connection and frees its place. Callers hold mu.
+func (s *lanShare) endLocked(c *lanConn) {
+	delete(s.conns, c)
+	_ = c.visitor.Close()
+	if c.thing != nil {
+		_ = c.thing.Close()
 	}
-	device := from.Addr().Unmap()
+}
+
+func (s *lanShare) end(c *lanConn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || len(s.conns) >= maxLANConns || !s.admits(device) {
-		return false
+	s.endLocked(c)
+}
+
+// take gives a connection a place, or returns nil. It asks the policy under the lock that sweep holds too: a connection
+// that a new policy refuses is ended by one of the two.
+func (s *lanShare) take(visitor net.Conn) *lanConn {
+	from, err := netip.ParseAddrPort(visitor.RemoteAddr().String())
+	if err != nil {
+		return nil
+	}
+	c := newLANConn(visitor, from.Addr().Unmap())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || !s.admits(c.device) {
+		return nil
 	}
 	held := 0
-	for _, d := range s.conns {
-		if d == device {
-			held++
+	var quietest *lanConn
+	for o := range s.conns {
+		if o.device != c.device {
+			continue
+		}
+		held++
+		if quietest == nil || o.last.Load() < quietest.last.Load() {
+			quietest = o
 		}
 	}
 	if held >= maxLANConnsFrom {
+		if quietest.quiet() < lanQuiet {
+			return nil
+		}
+		s.endLocked(quietest)
+	}
+	if len(s.conns) >= maxLANConns {
+		return nil
+	}
+	s.conns[c] = struct{}{}
+	return c
+}
+
+// joined adds the connection to the thing. It says no when the visitor's was ended meanwhile.
+func (s *lanShare) joined(c *lanConn, thing net.Conn) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conns[c]; !ok {
+		_ = thing.Close()
 		return false
 	}
-	s.conns[c] = device
+	c.thing = thing
 	return true
 }
 
@@ -367,23 +425,16 @@ func (s *lanShare) take(c net.Conn) bool {
 func (s *lanShare) sweep() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for c, device := range s.conns {
-		if !s.admits(device) {
-			_ = c.Close()
+	for c := range s.conns {
+		if !s.admits(c.device) {
+			s.endLocked(c)
 		}
 	}
 }
 
-func (s *lanShare) drop(c net.Conn) {
-	_ = c.Close()
-	s.mu.Lock()
-	delete(s.conns, c)
-	s.mu.Unlock()
-}
-
 func (s *lanShare) serve(reach func(context.Context) (net.Conn, error)) {
 	for {
-		c, err := s.ln.Accept()
+		visitor, err := s.ln.Accept()
 		if err != nil {
 			s.mu.Lock()
 			closed := s.closed
@@ -394,37 +445,38 @@ func (s *lanShare) serve(reach func(context.Context) (net.Conn, error)) {
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		if !s.take(c) {
-			_ = c.Close()
+		c := s.take(visitor)
+		if c == nil {
+			_ = visitor.Close()
 			continue
 		}
 		go func() {
-			defer s.drop(c)
+			defer s.end(c)
 			ctx, cancel := context.WithTimeout(context.Background(), lanDialTime)
 			thing, err := reach(ctx)
 			cancel()
-			if err != nil {
-				return
+			if err == nil && s.joined(c, thing) {
+				c.pass(thing, lanIdle, lanQuiet)
 			}
-			defer func() { _ = thing.Close() }()
-			join(c, thing, lanIdle)
 		}()
 	}
 }
 
-// join passes bytes both ways until both sides are done, one fails, or nothing passed for idle.
-func join(a, b net.Conn, idle time.Duration) {
-	var last atomic.Int64
-	last.Store(time.Now().UnixNano())
+// pass moves bytes both ways until both sides are done, one fails, or nothing passed for idle. Once one side has said
+// everything, half takes the place of idle.
+func (c *lanConn) pass(thing net.Conn, idle, half time.Duration) {
+	var limit atomic.Int64
+	limit.Store(int64(idle))
 	var wg sync.WaitGroup
 	one := func(dst, src net.Conn) {
 		buf := make([]byte, 32<<10)
 		for {
-			_ = src.SetReadDeadline(time.Now().Add(idle))
+			// A look at least every half, because the limit can become shorter meanwhile.
+			_ = src.SetReadDeadline(time.Now().Add(min(idle, half)))
 			n, err := src.Read(buf)
 			if n > 0 {
-				last.Store(time.Now().UnixNano())
-				_ = dst.SetWriteDeadline(time.Now().Add(idle))
+				c.last.Store(time.Now().UnixNano())
+				_ = dst.SetWriteDeadline(time.Now().Add(time.Duration(limit.Load())))
 				if _, werr := dst.Write(buf[:n]); werr != nil {
 					err = werr
 				}
@@ -434,21 +486,22 @@ func join(a, b net.Conn, idle time.Duration) {
 			case err == nil:
 			case errors.Is(err, io.EOF):
 				// This side has said everything, and may still be listening.
-				if half, ok := dst.(interface{ CloseWrite() error }); ok && half.CloseWrite() == nil {
+				limit.Store(int64(half))
+				if end, ok := dst.(interface{ CloseWrite() error }); ok && end.CloseWrite() == nil {
 					return
 				}
 				_ = dst.Close()
 				return
-			case errors.As(err, &late) && late.Timeout() && time.Since(time.Unix(0, last.Load())) < idle:
-				// Quiet in this direction only, as a long print job is.
+			case errors.As(err, &late) && late.Timeout() && c.quiet() < time.Duration(limit.Load()):
+				// Quiet in this direction only, as a long print job is, or not for long enough.
 			default:
-				_ = a.Close()
-				_ = b.Close()
+				_ = c.visitor.Close()
+				_ = thing.Close()
 				return
 			}
 		}
 	}
-	wg.Go(func() { one(a, b) })
-	wg.Go(func() { one(b, a) })
+	wg.Go(func() { one(c.visitor, thing) })
+	wg.Go(func() { one(thing, c.visitor) })
 	wg.Wait()
 }

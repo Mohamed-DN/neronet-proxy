@@ -190,7 +190,7 @@ func TestAQuietConnectionEnds(t *testing.T) {
 	b1, b2 := net.Pipe()
 	defer func() { _ = a1.Close(); _ = b2.Close() }()
 	ended := make(chan struct{})
-	go func() { join(a2, b1, 50*time.Millisecond); close(ended) }()
+	go func() { newLANConn(a2, netip.Addr{}).pass(b1, 50*time.Millisecond, time.Minute); close(ended) }()
 	select {
 	case <-ended:
 	case <-time.After(5 * time.Second):
@@ -278,7 +278,87 @@ func TestOneDeviceDoesNotTakeEveryPlace(t *testing.T) {
 	if heard(dial()) {
 		t.Error("one more than a device may hold")
 	}
+
+	// A phone that switched the tunnel off: its connections are quiet, and it comes back with new ones.
+	lan.mu.Lock()
+	port := lan.open[share]
+	lan.mu.Unlock()
+	port.mu.Lock()
+	var gone *lanConn
+	for c := range port.conns {
+		if gone == nil {
+			gone = c
+			c.last.Store(time.Now().Add(-2 * lanQuiet).UnixNano())
+		}
+	}
+	port.mu.Unlock()
+	if !heard(dial()) {
+		t.Fatal("a device whose old connections are quiet is locked out")
+	}
+	port.mu.Lock()
+	_, stays := port.conns[gone]
+	held := len(port.conns)
+	port.mu.Unlock()
+	if stays || held != maxLANConnsFrom {
+		t.Errorf("%d connections, the quiet one among them: %v", held, stays)
+	}
+	if heard(dial()) {
+		t.Error("a connection in use made room")
+	}
 }
+
+// A visitor that has said everything still waits for the thing, and the thing's side must end with the service too.
+func TestTheThingsSideEndsWithTheService(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = silent.Close() }()
+	lan, share, dial := lanHere(t, everybody)
+	lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, silent.Addr().String())
+	}
+	lan.add([]control.LANShare{share})
+	c := dial()
+	_, _ = c.Write([]byte("x"))
+	_ = c.(*net.TCPConn).CloseWrite()
+	thing, err := silent.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = thing.Close() }()
+	_ = thing.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if got, err := io.ReadAll(thing); err != nil || string(got) != "x" {
+		t.Fatalf("%q, %v", got, err)
+	}
+	lan.keep(nil)
+	eventually(t, "the end of the connection to the thing", func() bool {
+		_, err := thing.Write([]byte("y"))
+		return err != nil
+	})
+}
+
+func TestAConnectionHalfDoneEndsSooner(t *testing.T) {
+	a1, a2 := net.Pipe()
+	b1, b2 := net.Pipe()
+	defer func() { _ = b2.Close() }()
+	ended := make(chan struct{})
+	go func() {
+		newLANConn(a2, netip.Addr{}).pass(halfCloser{b1}, time.Hour, 50*time.Millisecond)
+		close(ended)
+	}()
+	_ = a1.Close()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it waits as long as one that both sides still use")
+	}
+}
+
+// halfCloser takes the end of what is said and stays open, as a thing that does not answer does.
+type halfCloser struct{ net.Conn }
+
+func (halfCloser) CloseWrite() error { return nil }
 
 // The look every few minutes opens again what was in use, and must not bring back what a document took away.
 func TestTheRegularLookOpensNothingThatWasTakenAway(t *testing.T) {
