@@ -41,7 +41,7 @@ Documentation is just as important as code! You can help by:
 - **Languages:** Go (1.27.5 or later) for the nodes, Node.js 22 for the control plane, React for the console.
 - **Architecture:** Read `docs/HANDBOOK.md` and the decision records in `docs/adr/` first. A change that departs from a decision needs a new record.
 - **Security First:** Any PR modifying cryptographic code, the node protocol, or user authentication will require a strict review process and potentially an external audit before merge.
-- **Auto-Scaling & Cloud:** If modifying `docs/AUTOSCALING.md` or Helm charts, ensure backwards compatibility with local bare-metal deployments.
+- **Auto-Scaling & Cloud:** If modifying the Helm charts, ensure backwards compatibility with local bare-metal deployments.
 
 ## Licensing
 By contributing to NeroNet, you agree that your contributions will be licensed under its **AGPL-3.0 License**.

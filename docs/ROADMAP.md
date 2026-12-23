@@ -461,13 +461,13 @@ the shredding achieved nothing.
 Decision: no paid features, no tiers, no quotas
 ([ADR 0004](adr/0004-remove-monetisation.md)). Done: the columns, the quota checks and the
 frontend components are removed (migration `011_remove_tiering`), and so are the business
-chapters of `BUSINESS_AND_ROADMAP.md`. What was removed:
+chapters of [BUSINESS_AND_ROADMAP.md](archive/BUSINESS_AND_ROADMAP.md). What was removed:
 
 - `users.tier` and the values `cloud_managed`, `managed_cloud`, `hybrid_byos`,
   `free_core`.
 - `bandwidth_quota_gb`, `max_nodes`, and the quota checks in `routes/nodes.js`.
 - `app_bundles.tier`.
-- `BUSINESS_AND_ROADMAP.md` chapter 6 (subscription matrix, unit economics, Stripe
+- [BUSINESS_AND_ROADMAP.md](archive/BUSINESS_AND_ROADMAP.md) chapter 6 (subscription matrix, unit economics, Stripe
   and BTCPay, billing lifecycle) and § 5.5 (Ed25519 licensing).
 - Frontend components displaying tier and quota.
 
@@ -548,8 +548,7 @@ The development stack runs on Podman or Docker. The order of deployment targets 
 - On Proxmox: one VM for the control plane, one for PostgreSQL, and the third etcd
   voter **outside** the Proxmox cluster. Losing the host otherwise takes quorum and
   data together.
-- `charts/`, `k8s/` and `terraform/` exist and have never been applied to a real cluster
-  or account. Treat them as untested.
+- `charts/`, `k8s/` and `helm/` exist and have never been applied to a real cluster. Treat them as untested.
 - The PostgreSQL password is written into the volume at first initialisation.
   Changing the environment variable does not rotate it; use `ALTER USER ... PASSWORD`.
 - Migrating from a root container to the unprivileged image leaves volume files owned
@@ -568,7 +567,6 @@ is available today.
 | Feature | Where it was offered | What exists | Plan |
 |---|---|---|---|
 | OpenVPN transport | API accepted `openvpn` as transport and link mode; admin guides | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the transports of section 14. A gateway on exit bridges only for third-party clients |
-| VLESS / VLESS + REALITY | Repository description; API accepted `vless`; Settings page | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the REALITY-style transport of section 14. Off in the strict profile |
 | ShadowTLS, port hopping | Settings page switches, never sent to a node | Nothing | Part of the transports of section 14 |
 | AmneziaWG obfuscation | Organisation transport `amneziawg` is accepted | `pkg/dataplane/stealth` wraps and unwraps packets and is tested. No node uses it | Wire it into the data plane with junk-packet parameters chosen per organisation by the control plane and sent in the netmap |
 | Onion routing, three-hop circuits | Node toggle "onion routing", circuit command | Cell sealing in `pkg/routing` and path selection in the control plane. No circuit is ever built; the toggle is a label | Circuits over the WireGuard overlay, after an external review of `pkg/routing` |
@@ -579,8 +577,6 @@ is available today.
 | pgBackRest backups | Admin guides | A restore verification service and a manual script | Scheduled backups with a restore test in CI |
 | Patroni failover in three seconds | Admin guides | `docker/docker-compose.ha.yml`, never tested | Failover test in CI, then measured figures |
 | Kernel packet acceleration (eBPF/XDP) | Earlier README | A simulation, removed | Only after the userspace data plane has measured limits |
-| Mobile clients | Earlier plans | Nothing | One platform first (section 7) |
-| Release signing and SLSA provenance | Earlier README | SHA-256 checksums | Signed releases with provenance from CI |
 | Cloud PC streaming | Console module | Rows pointing at a host that does not exist; off by default | Revisit after the network product is released |
 | NeroDrop, App Bundles | Console modules | Removed | No plan |
 
