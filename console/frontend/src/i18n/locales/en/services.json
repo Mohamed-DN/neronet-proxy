@@ -17,7 +17,8 @@
     "ssh": "Terminal (SSH)",
     "printer": "Printer",
     "camera": "Camera",
-    "other": "Something else"
+    "other": "Something else",
+    "network": "Whole network"
   },
   "length": {
     "hour": "1 hour",
@@ -95,7 +96,8 @@
     "namedRule": "Kept out by the rule “{{rule}}”.",
     "rule": "Kept out by an access rule.",
     "subnet": "Kept out because the device is in another sub-network.",
-    "blocked": "Kept out because the device is blocked."
+    "blocked": "Kept out because the device is blocked.",
+    "outdated": "Update NeroNet on {{devices}} first: that version does not know whole networks yet."
   },
   "requests": {
     "title_one": "{{count}} person is asking for access",
@@ -110,7 +112,8 @@
     "title": "Remove {{name}}?",
     "body": "The program keeps running. Its list of people is gone, and from now on only your access rules decide who reaches it: on an open network, that is everyone.",
     "confirm": "Remove",
-    "lanBody": "The thing keeps working at home. From outside nobody reaches it any more."
+    "lanBody": "The thing keeps working at home. From outside nobody reaches it any more.",
+    "networkBody": "At home nothing changes. From outside nobody reaches this network any more, also if they are using it now."
   },
   "withdraw": {
     "title": "Take {{who}} off {{name}}?",
@@ -138,7 +141,8 @@
     "askLength": "For how long?",
     "askReason": "Why? (optional)",
     "send": "Send the request",
-    "sent": "Request sent."
+    "sent": "Request sent.",
+    "home": "From outside, {{network}} is {{mapped}}."
   },
   "errors": {
     "failed": "Nothing was changed. Try again in a moment.",
@@ -159,6 +163,51 @@
     "too_many_requests": "You have too many requests waiting. Wait for an answer first.",
     "invalid_address": "The address has four numbers, for example 192.168.1.50.",
     "no_home_network": "This device does not open its home network.",
-    "outside_home_network": "This address is not in the home network of the device."
+    "outside_home_network": "This address is not in the home network of the device.",
+    "network_not_offered": "This device does not open its whole network, or no longer. Switch it on there first.",
+    "network_has_service": "This device already opens this network.",
+    "network_name_taken": "Another place already has this name.",
+    "invalid_names": "Give each thing a name with a letter or a number, a different one for each.",
+    "no_range_left": "There are too many networks open. Remove one first.",
+    "too_many_devices": "This place already has enough devices that stand by.",
+    "last_device": "It is the only device that opens this network. Remove the network instead."
+  },
+  "home": {
+    "title": "Homes and offices, whole",
+    "body": "Choose for each device: only the device, or everything in the network it is in as well.",
+    "none": "A device can open the whole network it is in: the NAS, the printer, the router. None offers it yet, because whoever runs the device has to agree first: for your NeroNet server in the guide of the server, under “The whole network at home”; for another server when you add it, under Devices.",
+    "isOpen": "{{network}}, open as “{{name}}”",
+    "isClosed": "{{network}}, only this device",
+    "openWhole": "Open the whole network",
+    "openNamed": "Open the whole network {{network}} of {{device}}",
+    "addTitle": "Open the whole network of {{device}}",
+    "addBody": "{{network}}: everything there, not only the device.",
+    "place": "Where is this device?",
+    "placeHint": "A network with these addresses is already open. That is normal, most routers use the same ones. Both can stay open.",
+    "placeNear": "Both devices reach the Internet from the same address, so they are probably in the same place.",
+    "another": "In another place",
+    "same": "In the same place as {{name}}",
+    "join": "Let it help",
+    "joinBody": "{{device}} stands by for {{name}}: within about a minute it takes over when {{carrier}} is off. The people and the addresses stay the same.",
+    "open": "Open",
+    "name": "What do you call this place?",
+    "nameHint": "It is also the end of the names of the things there.",
+    "namePlaceholder": "Home",
+    "things": "Names for the things there (optional)",
+    "thingsHint": "A name is easier to remember than an address. The rest stays reachable by address.",
+    "thingName": "Name {{number}}",
+    "thingAddress": "Address at home {{number}}",
+    "addThing": "Add a name",
+    "dropThing": "Remove the name {{name}}",
+    "opens": "The people you choose reach everything in this network: the router's page, cameras, printers and computers, also those without a password. To open one thing only, use “Add a service”.",
+    "keeps": "{{device}} itself stays closed, and nothing at home can start a connection to you. Ping does not work, and lists that fill by themselves, such as AirPrint, stay empty: write the address or the name.",
+    "where": "From outside, {{network}} is {{mapped}}.",
+    "carrier": {
+      "active": "{{device}} opens it.",
+      "ready": "{{device}} stands by.",
+      "offline": "{{device}} does not answer.",
+      "notOffered": "{{device}} no longer agrees to open its network. Switch it on there again."
+    },
+    "leave": "{{device}} no longer opens {{name}}"
   }
 }

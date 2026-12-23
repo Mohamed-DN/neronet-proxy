@@ -44,7 +44,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [written, setPort] = useState(service ? String(service.lan_port ?? service.port) : null);
   const [behind, setBehind] = useState(Boolean(service?.lan_host));
   const [address, setAddress] = useState(service?.lan_host ?? '');
-  const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol ?? 'TCP');
+  const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol === 'UDP' ? 'UDP' : 'TCP');
   const [requestable, setRequestable] = useState(service?.requestable ?? false);
   const [access, setAccess] = useState(NO_ACCESS);
 

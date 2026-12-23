@@ -12,6 +12,7 @@ export const USUAL_PORT: Record<ServiceKind, number | null> = {
   ssh: 22,
   printer: 631,
   camera: 554,
+  network: null,
   other: null
 };
 
@@ -43,7 +44,14 @@ const KNOWN_REFUSALS = [
   'no_such_access',
   'no_such_request',
   'already_asked',
-  'too_many_requests'
+  'too_many_requests',
+  'network_not_offered',
+  'network_has_service',
+  'network_name_taken',
+  'invalid_names',
+  'no_range_left',
+  'too_many_devices',
+  'last_device'
 ] as const;
 
 /** The key of the sentence for a refused change; `failed` when the server gave no reason we have words for. */

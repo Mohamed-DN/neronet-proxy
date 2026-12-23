@@ -15,7 +15,8 @@ export const SERVICE_KINDS = [
   'camera',
   'other'
 ] as const;
-export type ServiceKind = (typeof SERVICE_KINDS)[number];
+/** `network` is a whole home network (ADR 0061). It has a form of its own, so it is not in the list to choose from. */
+export type ServiceKind = (typeof SERVICE_KINDS)[number] | 'network';
 
 export type AccessSubject = 'user' | 'device' | 'everyone';
 
@@ -33,6 +34,32 @@ export interface ServiceAccess {
   devices_open: number;
   kept_out_by_rule: { id: string; description: string | null } | null;
   other_subnet: boolean;
+  /** For a whole network: the devices whose version of NeroNet does not know it yet. */
+  outdated?: string[];
+}
+
+/** Something in a home network that has a name. */
+export interface HomeThing {
+  name: string;
+  host: string;
+}
+
+/** A device of a home that can carry its network. One does; another takes over when it is gone. */
+export interface HomeCarrier {
+  node_id: string;
+  name: string;
+  active: boolean;
+  /** Whether its machine still agrees. */
+  offers: boolean;
+  online: boolean;
+}
+
+export interface HomeNetwork {
+  /** The network at home, and the range of the mesh that stands for it address by address. */
+  lan_network: string;
+  mapped_network: string;
+  lan_names: HomeThing[];
+  carriers: HomeCarrier[];
 }
 
 export interface ServiceRequest {
@@ -46,14 +73,15 @@ export interface ServiceRequest {
   devices: number;
 }
 
-export interface NetworkService {
+export interface NetworkService extends Partial<HomeNetwork> {
   id: string;
   node_id: string;
   name: string;
   description: string;
   kind: ServiceKind;
-  protocol: 'TCP' | 'UDP';
-  port: number;
+  protocol: 'TCP' | 'UDP' | 'ALL';
+  /** Null for a whole network. */
+  port: number | null;
   requestable: boolean;
   device_name: string;
   address: string | null;
@@ -75,6 +103,9 @@ export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind'
     | { lan_host: string; lan_port: number }
   );
 
+/** What can be said of a whole network when it is opened, and changed later. */
+export type HomeFields = Pick<NetworkService, 'name' | 'description' | 'requestable'> & { lan_names: HomeThing[] };
+
 export interface AccessToGive {
   subject: AccessSubject;
   id?: string;
@@ -87,11 +118,17 @@ export type MyService = { id: string; name: string; description: string; kind: S
   | { granted: false; asked: boolean }
   | {
       granted: true;
-      protocol: 'TCP' | 'UDP';
-      port: number;
+      protocol: 'TCP' | 'UDP' | 'ALL';
+      port: number | null;
       device_name: string;
       /** The device only leads to it: what answers is beside it, in the home network. */
       at_home?: boolean;
+      /** Set for a whole network. */
+      home?: {
+        network: string;
+        mapped: string;
+        things: { name: string; host: string; home_address: string; address: string }[];
+      };
       host: string;
       address: string;
       available: boolean;
@@ -143,16 +180,28 @@ function useServiceMutation<T>(request: (input: T) => Promise<unknown>) {
 const pathOf = (id: string) => `/services/${encodeURIComponent(id)}`;
 
 export const useCreateService = () =>
-  useServiceMutation((body: ServiceFields & { access: AccessToGive[] }) =>
-    apiRequest('/services', { method: 'POST', body })
+  useServiceMutation(
+    (
+      body: (ServiceFields | (HomeFields & { node_id: string; kind: 'network'; lan_network: string })) & {
+        access: AccessToGive[];
+      }
+    ) => apiRequest('/services', { method: 'POST', body })
   );
 
 export const useUpdateService = () =>
-  useServiceMutation(({ id, ...body }: Omit<ServiceFields, 'node_id'> & { id: string }) =>
+  useServiceMutation(({ id, ...body }: (Omit<ServiceFields, 'node_id'> | HomeFields) & { id: string }) =>
     apiRequest(pathOf(id), { method: 'PUT', body })
   );
 
 export const useDeleteService = () => useServiceMutation((id: string) => apiRequest(pathOf(id), { method: 'DELETE' }));
+
+/** Adds a device to the ones that can carry a home network, or takes it out. */
+export const useChangeCarrier = () =>
+  useServiceMutation(({ service, node, add }: { service: string; node: string; add: boolean }) =>
+    add
+      ? apiRequest(`${pathOf(service)}/devices`, { method: 'POST', body: { node_id: node } })
+      : apiRequest(`${pathOf(service)}/devices/${encodeURIComponent(node)}`, { method: 'DELETE' })
+  );
 
 export const useGiveAccess = () =>
   useServiceMutation(({ service, ...body }: AccessToGive & { service: string }) =>

@@ -73,6 +73,8 @@ export interface MeshNode {
   /** 'profile' for a phone or computer that made its own keys; 'mesh' for an enrolled node. */
   /** The home networks whose printers, cameras and the like it can open for others (ADR 0058). */
   lan_networks?: string[];
+  /** Whoever runs it agreed that a whole one of those networks may be opened (ADR 0061). */
+  lan_whole?: boolean;
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
   only_me?: boolean | null;

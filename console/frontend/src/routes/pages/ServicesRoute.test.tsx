@@ -15,6 +15,20 @@ const NODES = [
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
   { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'] }
 ];
+const seenAt = (address: string) => [{ ip_address: address, port: 51820, is_stun_discovered: true }];
+/** Three devices that agreed to open their whole network. The first two are in one place, all three have the same addresses. */
+const WHOLE = [
+  { name: 'casa-server', at: '198.51.100.7' },
+  { name: 'casa-mini', at: '198.51.100.7' },
+  { name: 'nonni', at: '203.0.113.9' }
+].map(({ name, at }, i) => ({
+  id: `n-${name}`,
+  name,
+  overlay_ipv4: `100.64.0.${10 + i}`,
+  lan_networks: ['192.168.1.0/24'],
+  lan_whole: true,
+  endpoints: seenAt(at)
+}));
 const MEMBERS = [{ user_id: 'u-anna', username: 'anna', role: 'member' }];
 
 const access = (extra: Partial<ServiceAccess>): ServiceAccess => ({
@@ -48,6 +62,22 @@ const PHOTOS: NetworkService = {
   requests: []
 };
 
+const CASA: NetworkService = {
+  ...PHOTOS,
+  id: 'svc-casa',
+  node_id: 'n-casa-server',
+  name: 'Casa',
+  kind: 'network',
+  protocol: 'ALL',
+  port: null,
+  device_name: 'casa-server',
+  lan_network: '192.168.1.0/24',
+  mapped_network: '100.112.1.0/24',
+  lan_names: [{ name: 'nas', host: '192.168.1.50' }],
+  carriers: [{ node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, online: true }]
+};
+
+let nodes: unknown[];
 let services: NetworkService[];
 let refuse: { status: number; body: unknown } | null;
 let sent: Array<{ method: string; path: string; body: unknown }>;
@@ -57,6 +87,7 @@ const json = (body: unknown, status = 200) =>
 
 beforeEach(() => {
   services = [];
+  nodes = NODES;
   refuse = null;
   sent = [];
   vi.stubGlobal(
@@ -69,7 +100,7 @@ beforeEach(() => {
         return refuse ? json(refuse.body, refuse.status) : json({});
       }
       if (path === '/services') return json({ services });
-      if (path.startsWith('/nodes')) return json({ nodes: NODES, total: NODES.length });
+      if (path.startsWith('/nodes')) return json({ nodes, total: nodes.length });
       // As the server does: the accounts are a platform administrator's, the members their organisation's.
       if (path.startsWith('/users')) return json({ error: 'Forbidden' }, 403);
       if (path === '/organizations/org-1/members') return json({ members: MEMBERS });
@@ -244,5 +275,110 @@ describe('ServicesRoute', () => {
     renderPage('auditor');
     expect(await screen.findByRole('heading', { name: 'Photos' })).toBeInTheDocument();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  describe('whole home networks', () => {
+    const row = (name: string) => screen.findByRole('button', { name: new RegExp(`whole network .* of ${name}`) });
+
+    it('says how to agree to it while no device has', async () => {
+      renderPage();
+      expect(await screen.findByText(/None offers it yet/)).toBeInTheDocument();
+    });
+
+    it('opens the whole network of a device to a person, with a name for a thing in it', async () => {
+      nodes = [...NODES, ...WHOLE];
+      const { container } = renderPage();
+      await userEvent.click(await row('casa-server'));
+      expect(screen.getByText(/also those without a password/)).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /Where is this device/ })).toBeNull();
+      await userEvent.type(screen.getByRole('textbox', { name: /What do you call this place/ }), 'Casa');
+      await choose(/Who may use it/, 'anna (person)');
+      await choose(/For how long/, '1 week');
+      await userEvent.click(screen.getByRole('button', { name: 'Add a name' }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Name 1' }), 'nas');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Address at home 1' }), '192.168.1.50');
+      await userEvent.click(screen.getByRole('button', { name: 'Add a name' })); // left empty: no name
+      await expectNoAxeViolations(container);
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sent).toEqual([
+        {
+          method: 'POST',
+          path: '/services',
+          body: {
+            node_id: 'n-casa-server',
+            kind: 'network',
+            lan_network: '192.168.1.0/24',
+            name: 'Casa',
+            description: '',
+            requestable: false,
+            lan_names: [{ name: 'nas', host: '192.168.1.50' }],
+            access: [{ subject: 'user', id: 'u-anna', minutes: 10080 }]
+          }
+        }
+      ]);
+    });
+
+    it('takes a device seen at the same address for the same place, and lets it stand by', async () => {
+      nodes = [...NODES, ...WHOLE];
+      services = [CASA];
+      renderPage();
+      await userEvent.click(await row('casa-mini'));
+      expect(screen.getByRole('combobox', { name: /Where is this device/ })).toHaveTextContent(
+        'In the same place as Casa'
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Let it help' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sent).toEqual([{ method: 'POST', path: '/services/svc-casa/devices', body: { node_id: 'n-casa-mini' } }]);
+    });
+
+    it('takes equal addresses elsewhere for another place', async () => {
+      nodes = [...NODES, ...WHOLE];
+      services = [CASA];
+      renderPage();
+      await userEvent.click(await row('nonni'));
+      expect(screen.getByRole('combobox', { name: /Where is this device/ })).toHaveTextContent('In another place');
+      expect(screen.getByRole('button', { name: 'Open' })).toBeDisabled();
+    });
+
+    it('shows where the addresses are, what is wrong with a device, and who has to update', async () => {
+      nodes = [...NODES, ...WHOLE];
+      services = [
+        {
+          ...CASA,
+          carriers: [
+            { node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, online: false },
+            { node_id: 'n-casa-mini', name: 'casa-mini', active: false, offers: true, online: true },
+            { node_id: 'n-old', name: 'old-pc', active: false, offers: false, online: true }
+          ],
+          access: [access({ devices_open: 0, outdated: ['cloud-gateway'] })]
+        }
+      ];
+      const { container } = renderPage();
+      const card = within(await screen.findByTestId('service-svc-casa'));
+      expect(card.getByText('From outside, 192.168.1.x is 100.112.1.x.')).toBeInTheDocument();
+      expect(card.getByText('100.112.1.50')).toBeInTheDocument();
+      expect(card.getByText('casa-server does not answer.')).toBeInTheDocument();
+      expect(card.getByText('casa-mini stands by.')).toBeInTheDocument();
+      expect(card.getByText(/old-pc no longer agrees/)).toBeInTheDocument();
+      expect(card.getByText(/Update NeroNet on cloud-gateway first/)).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+      await userEvent.click(card.getByRole('button', { name: 'old-pc no longer opens Casa' }));
+      expect(sent).toEqual([{ method: 'DELETE', path: '/services/svc-casa/devices/n-old', body: undefined }]);
+    });
+
+    it('changes the name of a place and of its things', async () => {
+      services = [CASA];
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Change Casa' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Remove the name nas' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toEqual({
+        method: 'PUT',
+        path: '/services/svc-casa',
+        body: { name: 'Casa', description: '', requestable: true, lan_names: [] }
+      });
+    });
   });
 });

@@ -21,7 +21,7 @@ const BUILD =
  * NET_ADMIN, because the tunnel is a network interface; no local proxies, which a server
  * does not need and whose ports it often has in use.
  */
-const runCommand = (origin: string, key: string) =>
+const runCommand = (origin: string, key: string, wholeNetwork: boolean) =>
   [
     'sudo docker run -d --name neronet-node --restart unless-stopped',
     '--network host --user 0 --cap-add NET_ADMIN --device /dev/net/tun',
@@ -29,6 +29,7 @@ const runCommand = (origin: string, key: string) =>
     '-e SOVEREIGN_DATAPLANE=tun',
     `-e SOVEREIGN_CONTROL_PLANE_URL=${origin}`,
     `-e SOVEREIGN_ENROLMENT_KEY=${key}`,
+    ...(wholeNetwork ? ['-e SOVEREIGN_LAN_NETWORKS=auto -e SOVEREIGN_LAN_WHOLE=true'] : []),
     'neronet-node -http-addr= -socks-addr='
   ].join(' \\\n  ');
 
@@ -52,6 +53,7 @@ export function AgentSetup() {
   const { user } = useAuth();
   const [name, setName] = useState('');
   const [preApproved, setPreApproved] = useState(false);
+  const [wholeNetwork, setWholeNetwork] = useState(false);
   const [asked, setAsked] = useState<{ name: string; known: ReadonlySet<string> } | null>(null);
   const key = createKey.data?.enrolment_string;
   const fleet = useNodes({ refetchIntervalMs: key ? 3000 : undefined });
@@ -92,6 +94,14 @@ export function AgentSetup() {
             onChange={(event) => setPreApproved(event.target.checked)}
           />
         )}
+        <div>
+          <Checkbox
+            label={t('devices.agent.wholeNetwork')}
+            checked={wholeNetwork}
+            onChange={(event) => setWholeNetwork(event.target.checked)}
+          />
+          {wholeNetwork && <p className="mt-1 text-caption text-muted">{t('devices.agent.wholeNetworkHint')}</p>}
+        </div>
         <Button
           type="submit"
           variant="primary"
@@ -120,7 +130,7 @@ export function AgentSetup() {
             <li className="space-y-2">
               <p className="text-body font-medium text-content">{t('devices.agent.step2')}</p>
               <CommandBlock label={t('devices.agent.step2')} data-testid="agent-run-command">
-                {runCommand(window.location.origin, key)}
+                {runCommand(window.location.origin, key, wholeNetwork)}
               </CommandBlock>
               <p className="text-caption text-muted">{t('devices.agent.expiry')}</p>
             </li>
