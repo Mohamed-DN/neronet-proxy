@@ -72,8 +72,18 @@ def xdotool(*args):
     return subprocess.run(['xdotool', *map(str, args)], env=SCREEN, capture_output=True, text=True)
 
 
+def search(*args):
+    """The windows found. xdotool gives up with an X error when any window closes during its search: that is not 'none'."""
+    for _ in range(20):
+        found = xdotool('search', *args)
+        if 'X Error' not in found.stderr:
+            return found.stdout.split()
+        time.sleep(0.05)
+    raise RuntimeError(f'the windows could not be listed: {found.stderr}')
+
+
 def window():
-    return xdotool('search', '--onlyvisible', '--name', '^NeroNet$').stdout.split()
+    return search('--onlyvisible', '--name', '^NeroNet$')
 
 
 def press_in_window(*keys):
@@ -110,7 +120,7 @@ def screen_up(lab):
     lab.start('openbox', ['openbox'], env=SCREEN)
     lab.start('xterm', ['xterm', '-geometry', '100x30+40+40', '-fa', 'Monospace', '-fs', '14', '-title', 'typing',
                         '-e', 'sh', '-c', f"cat > {lab.work / 'typed.txt'}"], env=SCREEN)
-    if until(lambda: xdotool('search', '--name', '^typing$').stdout, 15) is None:
+    if until(lambda: search('--name', '^typing$'), 15) is None:
         raise RuntimeError('the program to type in did not start')
 
 
@@ -133,7 +143,7 @@ def typed(lab):
 
 
 def focus_typing():
-    xdotool('windowactivate', '--sync', xdotool('search', '--name', '^typing$').stdout.split()[0])
+    xdotool('windowactivate', '--sync', search('--name', '^typing$')[0])
 
 
 def visits(lab):
