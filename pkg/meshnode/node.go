@@ -79,6 +79,12 @@ type Params struct {
 	ExitDNS   netip.AddrPort
 	AWGParams *dataplane.AWGParams
 	MeshDNS   bool
+	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
+	PostQuantum PostQuantumMode
+	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
+	// "required". Their handshake is classical, and which peers they are is the control plane's
+	// word, so by default such a node has none unless the owner's signed device list names them.
+	PostQuantumProfiles bool
 	// OnNames, when set, is given the names of every netmap the node applies (see NamesSink).
 	OnNames                   NamesSink
 	ProxyUsername             string
@@ -311,6 +317,16 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	log.Printf("[SOVEREIGN-NODE] Initializing SovereignMesh client daemon (%s)...", ClientVersion)
 
+	postQuantum, err := ParsePostQuantumMode(string(p.PostQuantum))
+	if err != nil {
+		return fail(err)
+	}
+	if err := postQuantum.checkMethods(p); err != nil {
+		return fail(err)
+	}
+	p.PostQuantum = postQuantum
+	log.Printf("[SOVEREIGN-NODE] Hybrid post-quantum handshakes between nodes: %s", postQuantum)
+
 	location := p.Location
 
 	metrics := p.Metrics
@@ -320,7 +336,6 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 	// Load, or create once, this node's identity keypair.
 	keypair := p.Keypair
-	var err error
 	if keypair == nil {
 		finishReplacement(p.IdentityPath)
 		keypair, err = loadOrCreateIdentity(p.IdentityPath)
@@ -420,6 +435,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	// up after it, because it needs the overlay addresses registration returned. This
 	// is where the loop finds the netmap manager once it exists.
 	netmaps := &netmapHolder{}
+	countSessions := netmaps.tunnelSessions
+	metrics.sessions.Store(&countSessions)
 	ctrlClient.SetTelemetrySource(newTelemetrySampler(netmaps).snapshot)
 
 	declaredCountry, countryErr := normaliseCountry(p.CountryCode)
@@ -443,13 +460,15 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		return fail(fmt.Errorf("Invalid -awg-listen: %v", awgErr))
 	}
 	vlessAdvert := vlessAdvertisedPort(p.VLESSPort, p.VLESSSocksListen, p.VLESSSocksAddr, p.XrayConfig)
+	// What the node says it can do, the same at enrolment and whenever it enrols again.
+	declared := withMembership(withRotation(withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
 	if p.RequireRegistration {
 		// A refusal is an answer, not an outage: waiting half a minute for it to change helps nobody.
 		attempts, stopOnRefusal = 3, true
 	}
-	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, withMembership(withRotation(withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership), attempts, stopOnRefusal)
+	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, attempts, stopOnRefusal)
 	if p.rotator.recover(err) {
 		return fail(errIdentityReplaced)
 	}
@@ -554,7 +573,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						// credential check: it expired while the node was cut off, or the
 						// control plane lost the registration it belonged to.
 						if errors.Is(hbErr, control.ErrNodeUnknown) || errors.Is(hbErr, control.ErrUnauthorized) {
-							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, withMembership(withRotation(withVless(withAWG(withDrop(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership), netmaps.endpoints())
+							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, declared, netmaps.endpoints())
 							if p.rotator.recover(reErr) {
 								return
 							}
@@ -1068,9 +1087,13 @@ func (p Params) operatorOptions() dataplaneOptions {
 		ExitDNS:      p.ExitDNS,
 		AWGParams:    p.AWGParams,
 		MeshDNS:      p.MeshDNS,
-		OnNames:      p.OnNames,
-		ExternalTUN:  p.ExternalTUN,
-		Membership:   p.Membership,
+		PostQuantum:  p.PostQuantum,
+
+		PostQuantumProfiles: p.PostQuantumProfiles,
+
+		OnNames:     p.OnNames,
+		ExternalTUN: p.ExternalTUN,
+		Membership:  p.Membership,
 
 		VLESSSocksListen: p.VLESSSocksListen,
 		VLESSSocksAddr:   p.VLESSSocksAddr,

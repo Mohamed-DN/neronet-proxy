@@ -42,13 +42,14 @@ This section describes the code as it is. Where something is missing, it says so
 
 - Between nodes: WireGuard through `wireguard-go` (`pkg/dataplane`). Each peer's
   pre-shared key is rotated from the static X25519 keys (`pkg/crypto/pskepoch`); that
-  is classical and adds no post-quantum protection. A post-quantum pre-shared key
-  (Rosenpass) is planned, not built.
-- Console and API: the containers serve plain HTTP. TLS has to be terminated in front
-  of them by the operator. The backend sends HSTS, which browsers only honour over
-  HTTPS.
-- Nodes to control plane: plain HTTP unless the operator puts TLS in front. An
-  internal CA service exists (`InternalCAService`) but nothing serves TLS with it yet.
+  is classical and adds no post-quantum protection. The handshake itself is hybrid
+  (X25519 and ML-KEM-768) between two nodes that both can, and `SOVEREIGN_POST_QUANTUM=required`
+  refuses the others, and stock WireGuard devices unless the operator allows them ([ADR 0050](docs/adr/0050-hybrid-post-quantum-handshake.md)). It protects
+  recorded traffic, not identity: that stays X25519.
+- Console and API: the compose stack serves HTTPS with the certificate the operator mounts, and
+  agrees on X25519MLKEM768 with clients that can.
+  An internal CA service exists (`InternalCAService`) but nothing serves TLS with it yet.
+- Nodes to control plane: HTTPS, required for a control plane on another machine.
 
 ### Authentication and authorisation
 

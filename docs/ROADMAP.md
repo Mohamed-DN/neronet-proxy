@@ -344,7 +344,7 @@ this model, respect their licences.
 | Feature | Reference | Effort | Benefit | Decision |
 |---|---|---|---|---|
 | SSO / OIDC | NetBird, Headscale | medium | Unblocks organisational adoption | Take |
-| Rosenpass for tunnel PQ | NetBird | low | Post-quantum without writing crypto | Take |
+| Hybrid handshake for the tunnel | Tailscale | medium | Post-quantum without writing crypto | Taken instead of Rosenpass ([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md)) |
 | DERP-style relay fallback | Tailscale | medium | Connectivity where P2P fails | Take — partial in `pkg/derp` |
 | Internal DNS | Tailscale | medium | Names over addresses | Take |
 | Declarative ACL language | Tailscale (HuJSON) | medium | Reviewable, version-controlled policy | Take, adapt |
@@ -359,7 +359,8 @@ A nonce reuse defect was found in the onion layer on 2026-09-12 that removed bot
 confidentiality and integrity. The Noise implementation in `pkg/crypto` is correct.
 Same codebase, same week, opposite outcomes.
 
-**Decision: WireGuard as transport, Rosenpass for post-quantum**
+**Decision: WireGuard as transport**, with a hybrid post-quantum handshake between nodes
+([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md)) in place of the Rosenpass first planned
 ([ADR 0008](adr/0008-wireguard-data-plane-transport.md); design and measurements in
 [ADR 0020](adr/0020-data-plane.md)). Gains:
 existing formal audits, kernel performance, and the ability to state that the
@@ -374,15 +375,17 @@ where the differentiation is, and where external audit effort belongs.
 
 | Layer | Status | Next |
 |---|---|---|
-| Node to control plane TLS | Go's defaults negotiate hybrid X25519MLKEM768 (`949e441`) and a test guards it. The compose stack serves the control plane over plain HTTP, so no node negotiates it yet | TLS at the edge |
-| nginx edge | `ssl_ecdh_curve` set | Requires OpenSSL 3.5+ |
+| Node to control plane TLS | Go's defaults negotiate hybrid X25519MLKEM768 (`949e441`) and a test guards it. The compose stack's nginx prefers the same group and `smoke.sh` checks it. Nodes require HTTPS for a control plane on another machine | Refuse TLS 1.2, which cannot do it |
+| nginx edge | `ssl_ecdh_curve` set in the console image (nginx 1.30, OpenSSL 3.5) and in `configs/nginx/nginx.conf` | An own nginx or reverse proxy needs OpenSSL 3.5+ too |
 | Data at rest | ChaCha20-Poly1305 / AES-256 | None. Grover halves 256 to 128 effective bits |
-| Tunnel KEX | X25519 only | Rosenpass via PSK |
+| Tunnel KEX between nodes | X25519 + ML-KEM-768 when both nodes can; `SOVEREIGN_POST_QUANTUM=required` refuses the rest, stock WireGuard devices included unless the operator or the signed device list allows them | Update every node, then `required` |
+| Tunnel KEX, stock WireGuard clients | X25519 with a random static 256-bit pre-shared key | The owner's signed device list on every gateway |
+| VLESS + REALITY | X25519 only | Off where recorded traffic matters |
 | Per-hop onion KEX | X25519 only | Hybrid, after external audit |
 | Tenant key wrapping | not designed | Argon2id-derived KEK, no public key |
 | Client-side E2EE | not designed | PQXDH structure |
 | JWT / node signatures | Ed25519 | Low priority — a 2040 forgery does not break a 2026 session |
-| Internal CA signatures | Ed25519 | Medium-high — keys live 10+ years |
+| Internal CA signatures | ECDSA P-256 | Medium-high — keys live 10+ years |
 
 **Hybrid only, never pure PQ.** ML-KEM is young. Concatenating the classical and
 post-quantum secrets in the HKDF keeps the session protected if either holds. Chrome,
@@ -427,7 +430,7 @@ The migration was written after every code reference was removed, not before.
 | 0b | — | Peering signature verification, tenant isolation, unprivileged containers | done — `460eb6f`, `e71296b` |
 | 0c | — | The four missing control plane endpoints: discovery, ACL delivery, subnet routes, onion circuits | done — `9a13e20`, `9228211`, `8bc7870`, `0b9315c` |
 | 1 | 1–2 months | State out of process, HA with quorum and fencing, one database backend | in progress |
-| 2 | 2–3 months | Rosenpass, external audit, reproducible builds, threat model | open |
+| 2 | 2–3 months | Post-quantum handshake (built, ADR 0050), external audit, reproducible builds, threat model | open |
 | 3 | 3–4 months | OIDC, one-command install, one mobile client, internal DNS, federation revocation | open |
 | 4 | ongoing | Governance, release cadence, security policy | open |
 
@@ -512,7 +515,7 @@ is available today.
 | Onion routing, three-hop circuits | Node toggle "onion routing", circuit command | Cell sealing in `pkg/routing` and path selection in the control plane. No circuit is ever built; the toggle is a label | Circuits over the WireGuard overlay, after an external review of `pkg/routing` |
 | Tor as an exit | Discussed as an exit option | Nothing | Opt-in egress through Tor on exit bridges. Off for regulated profiles |
 | 3proxy | Early plans | Not present. The node's own SOCKS5 and HTTP CONNECT proxies do this job | Only if a feature the built-in proxies lack is needed |
-| Post-quantum tunnel | Earlier README and marketing text | The tunnel is classical X25519 with rotating pre-shared keys | Hybrid pre-shared key from ML-KEM-768 exchanged through the control plane, activated by epoch (section 8) |
+| Post-quantum tunnel | Earlier README and marketing text | Hybrid X25519 + ML-KEM-768 handshake between nodes that both can ([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md)). Identity and most signatures are classical | Section 8 |
 | MTU and cipher suite settings | Settings page | The netmap carries an MTU of 1380 for every node | MTU per organisation. Cipher selection will not be offered: WireGuard has one fixed suite |
 | pgBackRest backups | Admin guides | A restore verification service and a manual script | Scheduled backups with a restore test in CI |
 | Patroni failover in three seconds | Admin guides | `docker/docker-compose.ha.yml`, never tested | Failover test in CI, then measured figures |

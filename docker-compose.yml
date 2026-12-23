@@ -51,6 +51,8 @@ x-node: &node
     # (NERONET_CONTROL_PLANE_CA_FILE): the console's certificate then comes from a CA
     # the system roots already trust. `-` and not `:-`, so that empty stays empty.
     - SOVEREIGN_CONTROL_PLANE_CA=${NERONET_NODE_CA-/run/secrets/control_plane_ca}
+    # Hybrid post-quantum handshakes: preferred, required or off (ADR 0050).
+    - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}
   secrets:
     - control_plane_ca
   depends_on:

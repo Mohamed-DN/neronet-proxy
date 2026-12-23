@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"crypto/subtle"
 	"encoding/binary"
 
 	"golang.org/x/crypto/blake2s"
@@ -8,28 +9,52 @@ import (
 
 // The only thing the Mux knows about WireGuard's wire format: the sizes and type tags of
 // the three handshake messages, which it reads (never alters) to race an initiation over
-// several transports and to learn which one answered. The values are fixed by the
-// protocol (WireGuard whitepaper, section 5.4); wireguard-go's own constants are
-// unexported.
+// several transports and to learn which one answered. The classical values are fixed by the
+// protocol (WireGuard whitepaper, section 5.4). The hybrid ones are the same messages with an
+// ML-KEM-768 key or ciphertext, and its authentication tag, between the ephemeral key and the
+// rest (ADR 0050). wire_test.go checks them against messages the engine really wrote.
 const (
 	msgInitiation = 1
 	msgResponse   = 2
 	msgCookie     = 3
 
-	sizeInitiation = 148
-	sizeResponse   = 92
-	sizeCookie     = 64
+	sizeInitiation       = 148
+	sizeResponse         = 92
+	sizeCookie           = 64
+	sizeHybridInitiation = sizeInitiation + 1184 + 16
+	sizeHybridResponse   = sizeResponse + 1088 + 16
 
 	// Offsets inside an initiation.
 	initSenderOffset = 4
-	initMAC1Offset   = 116
-	initMAC1Size     = 16
+
+	// Every initiation and response ends with MAC1 and MAC2, 16 bytes each.
+	macSize = 16
+
+	// retryFlag is set by the engine in the type field of a hybrid handshake message that is
+	// not a first attempt. Classical messages never carry it.
+	retryFlag = 1 << 31
 )
 
-// isInitiation reports whether a packet is a handshake initiation. Anything else,
-// including a data packet that happens to be 148 bytes long, differs in its type tag.
+// isInitiation reports whether a packet is a handshake initiation, classical or hybrid.
+// Anything else, including a data packet that happens to have the same length, differs in
+// its type tag.
 func isInitiation(b []byte) bool {
-	return len(b) == sizeInitiation && binary.LittleEndian.Uint32(b) == msgInitiation
+	return isHandshake(b, msgInitiation, sizeInitiation, sizeHybridInitiation)
+}
+
+// isResponse reports whether a packet is a handshake response, classical or hybrid.
+func isResponse(b []byte) bool {
+	return isHandshake(b, msgResponse, sizeResponse, sizeHybridResponse)
+}
+
+func isHandshake(b []byte, tag uint32, classical, hybrid int) bool {
+	switch len(b) {
+	case classical:
+		return binary.LittleEndian.Uint32(b) == tag
+	case hybrid:
+		return binary.LittleEndian.Uint32(b)&^retryFlag == tag
+	}
+	return false
 }
 
 // initiationIndex is the sender index of an initiation, which the answering response
@@ -46,15 +71,11 @@ func answerIndex(b []byte) (uint32, bool) {
 	if len(b) < 12 {
 		return 0, false
 	}
-	switch binary.LittleEndian.Uint32(b) {
-	case msgResponse:
-		if len(b) == sizeResponse {
-			return binary.LittleEndian.Uint32(b[8:]), true
-		}
-	case msgCookie:
-		if len(b) == sizeCookie {
-			return binary.LittleEndian.Uint32(b[4:]), true
-		}
+	if isResponse(b) {
+		return binary.LittleEndian.Uint32(b[8:]), true
+	}
+	if len(b) == sizeCookie && binary.LittleEndian.Uint32(b) == msgCookie {
+		return binary.LittleEndian.Uint32(b[4:]), true
 	}
 	return 0, false
 }
@@ -72,52 +93,20 @@ func mac1Key(responderPub [32]byte) [32]byte {
 	return key
 }
 
-// responseMAC1Offset is where a handshake response carries its MAC1: after type (4),
-// sender (4), receiver (4), ephemeral (32) and the encrypted empty payload (16).
-const responseMAC1Offset = 60
-
 // handshakeIsFor reports whether a handshake initiation or response is addressed to the
 // peer whose MAC1 key is given. Both messages carry a MAC1 keyed with the recipient's
 // public key, so the sender's choice of recipient is readable without any secret.
 func handshakeIsFor(b []byte, key [32]byte) bool {
-	switch {
-	case isInitiation(b):
-		return initiationIsFor(b, key)
-	case len(b) == sizeResponse && binary.LittleEndian.Uint32(b) == msgResponse:
-		return macMatches(b, responseMAC1Offset, key)
+	if !isInitiation(b) && !isResponse(b) {
+		return false
 	}
-	return false
-}
-
-func macMatches(b []byte, at int, key [32]byte) bool {
+	at := len(b) - 2*macSize
 	h, err := blake2s.New128(key[:])
 	if err != nil {
 		return false
 	}
 	h.Write(b[:at])
-	var sum [16]byte
+	var sum [macSize]byte
 	h.Sum(sum[:0])
-	var diff byte
-	for i := 0; i < initMAC1Size; i++ {
-		diff |= sum[i] ^ b[at+i]
-	}
-	return diff == 0
-}
-
-// initiationIsFor reports whether an initiation's MAC1 verifies under the key derived
-// from the given responder public key.
-func initiationIsFor(init []byte, key [32]byte) bool {
-	h, err := blake2s.New128(key[:])
-	if err != nil {
-		return false
-	}
-	h.Write(init[:initMAC1Offset])
-	var sum [16]byte
-	h.Sum(sum[:0])
-
-	var diff byte
-	for i := 0; i < initMAC1Size; i++ {
-		diff |= sum[i] ^ init[initMAC1Offset+i]
-	}
-	return diff == 0
+	return subtle.ConstantTimeCompare(sum[:], b[at:at+macSize]) == 1
 }

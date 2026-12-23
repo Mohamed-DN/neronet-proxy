@@ -21,15 +21,32 @@ var (
 	meshPub = [32]byte{0xa1, 0xa2, 0xa3}
 )
 
-// handshakeTo is a handshake message of the given type whose MAC1 verifies for the
+// handshakeTo is a classical handshake message of the given type whose MAC1 verifies for the
 // recipient key, as wireguard-go writes it: BLAKE2s-128 keyed with
 // HASH("mac1----" || recipient public key) over the bytes before the MAC1 field.
 func handshakeTo(typ uint32, recipient [32]byte) []byte {
-	size, macAt := sizeResponse, 60
+	size := 92
 	if typ == msgInitiation {
-		size, macAt = sizeInitiation, initMAC1Offset
+		size = 148
 	}
+	return sealedHandshake(typ, size, recipient)
+}
+
+// hybridTo is the hybrid message of the same type; retry sets the engine's retry flag.
+func hybridTo(typ uint32, recipient [32]byte, retry bool) []byte {
+	size := 1196
+	if typ == msgInitiation {
+		size = 1348
+	}
+	if retry {
+		typ |= 1 << 31
+	}
+	return sealedHandshake(typ, size, recipient)
+}
+
+func sealedHandshake(typ uint32, size int, recipient [32]byte) []byte {
 	b := make([]byte, size)
+	macAt := size - 32
 	binary.LittleEndian.PutUint32(b, typ)
 	for i := 4; i < macAt; i++ {
 		b[i] = byte(i * 7)

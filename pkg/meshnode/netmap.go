@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +60,11 @@ type netmapManager struct {
 	// setPeers is dev.SetPeers. A field so a test can make the data plane refuse a
 	// change and check the manager neither believes it happened nor stops trying.
 	setPeers func([]dataplane.Peer) error
+	// postQuantum settles which kind of handshake each peer gets (postquantum.go). Set once,
+	// before the first document; the zero value follows the document.
+	postQuantum PostQuantumMode
+	// pqProfiles: the operator vouches for the profile devices (Params.PostQuantumProfiles).
+	pqProfiles bool
 	// setForwarding is dev.SetForwarding, a field for the same reason as setPeers.
 	setForwarding func(*dataplane.ForwardTable)
 	// setEgress is dev.SetEgress (ADR 0032), a field for the same reason.
@@ -441,6 +447,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 		}
 	}
 
+	peers, dropped = m.settleHandshakes(peers, dropped)
 	if err := m.setPeers(peers); err != nil {
 		return err
 	}
@@ -467,8 +474,8 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.mu.Unlock()
 	m.publishWhois()
 
-	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, policy %s, routes %d, staleness bound %ds",
-		netmap.Version, len(peers), droppedNote(dropped), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
+	log.Printf("[SOVEREIGN-NODE] Netmap version %d applied: %d peer(s)%s, %s, policy %s, routes %d, staleness bound %ds",
+		netmap.Version, len(peers), droppedNote(dropped), handshakeNote(peers), policyNote(netmap.ACL), len(netmap.Routes), netmap.MaxStalenessSeconds)
 
 	// Propagate fresh relay URLs to the DERP fallback manager so peers that
 	// lose their UDP direct path get the latest relay selection.
@@ -542,6 +549,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.enforceable(peers, dropped, doc)
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
+	peers, dropped = m.settleHandshakes(peers, dropped)
 	if err := m.setPeers(peers); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
@@ -830,10 +838,11 @@ func (m *netmapManager) syncPSKPeers(applied []dataplane.Peer) {
 	}
 }
 
-// staticPSK is a profile device's PSK, or "" when the entry carries none usable.
+// staticPSK is a profile device's PSK, or "" when the entry carries none usable. All zeros is how
+// WireGuard writes "no pre-shared key".
 func staticPSK(p control.NetmapPeer) string {
 	k := strings.ToLower(strings.TrimSpace(p.PresharedKeyHex))
-	if raw, err := hex.DecodeString(k); err != nil || len(raw) != 32 {
+	if raw, err := hex.DecodeString(k); err != nil || len(raw) != 32 || !slices.ContainsFunc(raw, func(b byte) bool { return b != 0 }) {
 		return ""
 	}
 	return k
@@ -906,6 +915,7 @@ func netmapPeers(in []control.NetmapPeer, revoked map[string]uint64, documents .
 			PresharedKey:        presharedKey,
 			Profile:             p.Profile,
 			AWG:                 accessMethodAWG(p),
+			Hybrid:              p.HybridHandshake && !p.Profile,
 		})
 	}
 

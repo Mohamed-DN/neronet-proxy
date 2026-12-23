@@ -158,6 +158,75 @@ describe('Transport policy authority', () => {
     await AclEngine.bumpNetmap();
   });
 
+  // ADR 0050: an end told "hybrid" refuses classical handshakes, so the two documents of a
+  // pair must never disagree.
+  describe('hybrid handshakes', () => {
+    const HYBRID = { transports: ['udp'], capabilities: ['derp-v2', 'hybrid-kex-v1'] };
+    let one;
+    let two;
+
+    before(async () => {
+      one = await registerNode(app, HYBRID);
+      two = await registerNode(app, HYBRID);
+    });
+
+    after(async () => {
+      await db.pool.query('DELETE FROM nodes WHERE id = ANY($1)', [[one.id, two.id]]);
+      await AclEngine.bumpNetmap();
+    });
+
+    it('are announced to both ends of a pair that can do them, and to no other pair', async () => {
+      const ofOne = await netmap(app, one.id);
+      const ofTwo = await netmap(app, two.id);
+      assert.strictEqual(peer(ofOne, two.id).hybrid_handshake, true);
+      assert.strictEqual(peer(ofTwo, one.id).hybrid_handshake, true);
+
+      for (const older of [a, legacy]) {
+        const seenByOne = peer(ofOne, older.id);
+        const seenByOlder = peer(await netmap(app, older.id), one.id);
+        assert.ok(seenByOne && seenByOlder, 'the pair is not connected: the test proves nothing');
+        // Absent, not false: an older node gets the document it always got.
+        assert.ok(!('hybrid_handshake' in seenByOne), 'an older peer was announced as hybrid');
+        assert.ok(!('hybrid_handshake' in seenByOlder), 'an older node was told to use hybrid');
+      }
+    });
+
+    it('stop on both ends when one node goes back to an older binary, and the version moves', async () => {
+      const before = await netmap(app, one.id);
+      const again = await register(
+        app,
+        {
+          public_key_hex: two.key,
+          role: 'CLIENT_ORIGIN',
+          endpoints: [{ ip_address: '203.0.113.7', port: 51820, protocol: 'udp' }],
+          capability: { country_code: 'IT', transports: ['udp'], capabilities: ['derp-v2'] }
+        },
+        { token: REGISTRATION_TOKEN }
+      );
+      assert.strictEqual(again.status, 200, JSON.stringify(again.body));
+      if (again.body.credential) credentials.set(two.id, again.body.credential);
+      const ofOne = await netmap(app, one.id);
+      const ofTwo = await netmap(app, two.id);
+      assert.ok(ofOne.version > before.version, 'the peers would not fetch the change');
+      assert.ok(!('hybrid_handshake' in peer(ofOne, two.id)));
+      assert.ok(!('hybrid_handshake' in peer(ofTwo, one.id)));
+    });
+
+    it('are never offered for a profile device, whatever its row says', () => {
+      const node = { device_kind: 'mesh', node_capabilities: ['hybrid-kex-v1'] };
+      assert.strictEqual(TransportPolicyService.pairIsHybrid(node, node), true);
+      for (const other of [
+        { device_kind: 'profile', node_capabilities: ['hybrid-kex-v1'] },
+        { device_kind: 'mesh', node_capabilities: [] },
+        { device_kind: 'mesh', node_capabilities: null },
+        { device_kind: 'mesh', node_capabilities: 'hybrid-kex-v1' }
+      ]) {
+        assert.strictEqual(TransportPolicyService.pairIsHybrid(node, other), false, JSON.stringify(other));
+        assert.strictEqual(TransportPolicyService.pairIsHybrid(other, node), false, JSON.stringify(other));
+      }
+    });
+  });
+
   describe('relay administration', () => {
     it('lets only the platform super-admin create a relay, and shows the credential once', async () => {
       for (const t of [adminToken, otherAdminToken, auditorToken]) {

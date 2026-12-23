@@ -106,7 +106,8 @@ sh scripts/dev/stack.sh status
             <tr><td>NAT traversal (<code>pkg/nat</code>), relay client (<code>pkg/derp</code>)</td><td>Implemented and tested, not used by a node</td></tr>
             <tr><td>Active-defence daemon</td><td>Implemented and tested, not started by the compose stack</td></tr>
             <tr><td>Per-node credentials, single sign-on, cryptographic erasure, tamper-evident audit</td><td>Not implemented</td></tr>
-            <tr><td>Post-quantum handshake, release signing</td><td>Not implemented</td></tr>
+            <tr><td>Hybrid post-quantum handshake between nodes</td><td>Implemented; identity and most signatures are classical</td></tr>
+            <tr><td>Release signing</td><td>Not implemented</td></tr>
             <tr><td>Cloud PC</td><td>Frozen behind a feature flag; cannot stream</td></tr>
           </tbody>
         </table>
@@ -133,7 +134,7 @@ sh scripts/dev/stack.sh status
           <li>Secrets are never committed. The backend refuses to start in production on a missing or previously committed secret.</li>
           <li>Nodes authenticate with one enrolment token shared by the fleet. Per-node credentials are not implemented.</li>
           <li>The cryptographic code has had no external review.</li>
-          <li>The edge of the compose stack serves plain HTTP; TLS is not configured there.</li>
+          <li>The edge of the compose stack serves HTTPS with the certificate you give it.</li>
         </ul>
       </main>
     </div>

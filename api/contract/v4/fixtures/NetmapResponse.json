@@ -29,7 +29,8 @@
           "relay_id": "relay-a",
           "observed_at_unix": 1726939990
         }
-      ]
+      ],
+      "hybrid_handshake": true
     }
   ],
   "acl": {

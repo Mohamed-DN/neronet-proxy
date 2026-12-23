@@ -76,6 +76,7 @@ func (d *Device) SampleAuthenticatedPaths() []PathStatus {
 		if fresh && d.mux != nil && d.mux.ConfirmAuthenticated(peer.PublicKey, peer.Endpoint) {
 			observed = time.Now()
 		}
+		d.noteSession(prior.PeerStatus, peer)
 		status := PathStatus{peer, observed}
 		current[peer.PublicKey] = status
 		out = append(out, status)

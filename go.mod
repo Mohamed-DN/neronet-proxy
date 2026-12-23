@@ -16,6 +16,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0
 	github.com/jsimonetti/rtnetlink v1.4.2
 	github.com/mdlayher/netlink v1.11.2
+	github.com/tailscale/wireguard-go v0.0.0-20261216212208-037db92a21ff
 	go4.org/mem v0.0.0-20240501181205-ae6ca9944745
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb
 	golang.org/x/crypto v0.60.0
@@ -25,7 +26,7 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/time v0.16.0
-	golang.zx2c4.com/wireguard v0.0.0-20260522210424-ecfc5a8d5446
+	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	golang.zx2c4.com/wireguard/windows v1.0.1
 	gopkg.in/yaml.v3 v3.0.1
 	gvisor.dev/gvisor v0.0.0-20260224225140-573d5e7127a8
@@ -58,3 +59,6 @@ require (
 
 // The AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).
 replace github.com/amnezia-vpn/amneziawg-go => ./third_party/amneziawg-go
+
+// Tailscale's wireguard-go with upstream's roaming restored (third_party/tailscale-wireguard-go/PATCHES.md).
+replace github.com/tailscale/wireguard-go => ./third_party/tailscale-wireguard-go

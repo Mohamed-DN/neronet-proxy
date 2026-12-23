@@ -95,6 +95,11 @@ type dataplaneOptions struct {
 	// MeshDNS is whether the node answers mesh names for profile devices.
 	MeshDNS bool
 
+	// PostQuantum is which kind of handshake this node accepts from other nodes (postquantum.go).
+	PostQuantum PostQuantumMode
+	// PostQuantumProfiles: see Params.PostQuantumProfiles.
+	PostQuantumProfiles bool
+
 	// ExternalTUN is a device the host app made (Android); see Params.ExternalTUN.
 	ExternalTUN tun.Device
 
@@ -251,6 +256,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
+	manager.postQuantum, manager.pqProfiles = opts.PostQuantum, opts.PostQuantumProfiles
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()
 		manager.SetExit(true, dns)
@@ -307,7 +313,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	// that has no control plane at all. It is never combined with a netmap: a document
 	// from the control plane is the authority whenever there is one.
 	if fetched == nil && len(spike.Peers) > 0 {
-		if err := dev.SetPeers(spike.Peers); err != nil {
+		if err := dev.SetPeers(opts.PostQuantum.apply(spike.Peers)); err != nil {
 			return nil, err
 		}
 		if spike.Policy != nil {

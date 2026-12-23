@@ -235,6 +235,8 @@ that every packet on the wire is the same size, and no such claim is made anywhe
 
 ### 7. Post-quantum (Rosenpass)
 
+Replaced by [ADR 0050](0050-hybrid-post-quantum-handshake.md); kept as written.
+
 WireGuard's preshared key slot is the injection point. `dataplane.Peer` already
 carries `PresharedKey` and `SetPeers` applies it, so the transport side is done and
 untested. What is missing is the Rosenpass exchange itself and the rotation: the

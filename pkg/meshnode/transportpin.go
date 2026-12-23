@@ -154,7 +154,8 @@ func (m *netmapManager) reapplyPaths() {
 	}
 	peers = m.pin.filterPeers(peers)
 	peers, dropped = m.enforceable(peers, dropped, doc)
-	peers, _ = m.withoutUnservedAWG(peers, dropped, current)
+	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
+	peers, _ = m.settleHandshakes(peers, dropped)
 	if err := m.setPeers(peers); err != nil {
 		return
 	}

@@ -7,6 +7,7 @@ FROM golang:1.27.5 AS builder
 WORKDIR /build
 COPY go.mod go.sum ./
 COPY third_party/amneziawg-go ./third_party/amneziawg-go
+COPY third_party/tailscale-wireguard-go ./third_party/tailscale-wireguard-go
 RUN go mod download
 
 COPY internal ./internal

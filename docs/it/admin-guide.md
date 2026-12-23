@@ -167,7 +167,17 @@ risposto; su un computer lo dice `neronet-appctl status`, in inglese.
 ## Trasporti
 
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
-ogni coppia ruota ogni due minuti; è crittografia classica, non post-quantum. I nodi
+ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
+due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano. Quando
+tutti i nodi sono aggiornati, imposta `SOVEREIGN_POST_QUANTUM=required` su ciascuno per
+rifiutare i tunnel senza questa protezione. Aggiorna la console prima dei nodi, oppure riavviali
+dopo. Con `required` un gateway rifiuta anche i dispositivi con WireGuard standard, il cui
+handshake è classico con una chiave pre-condivisa: per servirli imposta
+`SOVEREIGN_POST_QUANTUM_PROFILES=true` solo sul gateway, oppure fai controllare al nodo la tua lista
+firmata dei dispositivi. Nello stack compose entrambe si possono mettere in `.env`. Le app non
+hanno questa impostazione: usano l'handshake ibrido con ogni nodo che lo supporta. Se metti un tuo
+reverse proxy davanti alla console, serve OpenSSL 3.5 o un'altra libreria TLS con
+X25519MLKEM768 perché anche quel collegamento sia ibrido. I nodi
 usano i relay DERP solo in ingresso: non c'è ancora il ripiego via relay per una coppia
 che non si raggiunge direttamente. L'offuscamento stile AmneziaWG esiste nel codice e il
 nodo non lo attiva. Non esistono trasporti OpenVPN o VLESS.

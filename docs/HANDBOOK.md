@@ -109,8 +109,8 @@ measurements is [ADR 0020](adr/0020-data-plane.md).
 
 `docker-compose.yml` starts four services: `postgres`, `valkey`, `backend`, `frontend`.
 The Go nodes and two DERP relays are in the same file under the `nodes` profile. The
-nodes reach the control plane through nginx. The edge serves plain HTTP; TLS is not
-configured in the stack.
+nodes reach the control plane through nginx. The edge serves HTTPS with the
+certificate the operator mounts.
 
 ### 2.2 Go packages
 
@@ -547,8 +547,7 @@ remain separate work.
   gateway (per domain and per address).
 - Security headers. nginx gives the console document a content security policy with
   `frame-ancestors 'none'`. The API sets its own headers, and sends HSTS when
-  `NODE_ENV=production`. The nginx edge of the compose stack does not send HSTS, because
-  it serves plain HTTP.
+  `NODE_ENV=production`. The nginx edge of the compose stack sends HSTS only with an ACME certificate.
 - Tenant isolation enforced centrally and probed by a test that enumerates
   node-addressed routes as the wrong tenant. On the overlay a node's peers and rules are
   its own organisation's (and the platform's rules); with no rule, the organisation's
@@ -731,7 +730,8 @@ organisation so an organisation's auditors can verify their own part.
 
 Per-node credentials with proof of key possession; posture measurement on the node;
 removal of the Go control plane server ([ADR 0007](adr/0007-remove-go-control-plane-server.md));
-PostgreSQL only ([ADR 0009](adr/0009-postgresql-only.md)); Rosenpass for the tunnel;
+PostgreSQL only ([ADR 0009](adr/0009-postgresql-only.md)); a hybrid post-quantum
+handshake for the tunnel, built since ([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md));
 OIDC; high availability ([`ROADMAP.md`](ROADMAP.md) section 1).
 
 ---
