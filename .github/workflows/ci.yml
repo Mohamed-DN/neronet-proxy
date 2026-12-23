@@ -408,7 +408,7 @@ jobs:
       - name: Screen server, windows and browser
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot
+          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot sway foot wayvnc wtype wlrctl wl-clipboard dbus-daemon
           npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
           sudo env "PATH=$PATH" npx playwright install --with-deps chromium
 
@@ -525,6 +525,11 @@ jobs:
 
       - name: Run it under systemd, update to it and go back
         run: sudo env "PATH=$PATH" sh scripts/dev/test-neronet-gateway-systemd.sh "$RUNNER_TEMP/older.deb"
+
+      # The pinned Xray of this test is the one for amd64.
+      - name: Share port 443 with another service and give it back
+        if: matrix.os == 'ubuntu-24.04'
+        run: sudo sh scripts/dev/test-remote-gateway.sh
 
       - name: Keep the package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

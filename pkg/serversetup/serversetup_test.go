@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -353,7 +354,7 @@ func TestTheGuideAnswersOnlyToItsKey(t *testing.T) {
 	if code, page := ask("GET", "/", "", ""); code != 200 || strings.Contains(page, g.key) {
 		t.Errorf("the page: %d, or it holds the key", code)
 	}
-	for _, path := range []string{"GET /api/status", "GET /api/recovery", "POST /api/look", "POST /api/install"} {
+	for _, path := range []string{"GET /api/status", "GET /api/recovery", "POST /api/look", "POST /api/install", "POST /api/home-network"} {
 		method, p, _ := strings.Cut(path, " ")
 		for _, key := range []string{"", "x", g.key[1:]} {
 			if code, _ := ask(method, p, key, "{}"); code != http.StatusUnauthorized {
@@ -438,7 +439,7 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 	it, _, _ = strings.Cut(it, "\n};")
 	for _, code := range []string{"no_engine", "engine_stopped", "engine_denied", "windows_containers", "no_compose", "old_compose", "bad_name", "bad_address", "name_unknown",
 		"behind_router", "port_taken", "not_this_machine", "no_certificate", "waits_certificate", "bad_username", "bad_password", "busy", "already_there",
-		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection"} {
+		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)
 		}
@@ -713,6 +714,60 @@ func TestAPasswordTheServerWouldRefuseIsRefusedAtOnce(t *testing.T) {
 	} {
 		if err := (Account{Username: "mira", Password: password}).check(); (err == nil) != ok {
 			t.Errorf("%d bytes: %v", len(password), err)
+		}
+	}
+}
+
+func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
+	dir := t.TempDir()
+	if got := code(open(t, dir, &fakeEngine{}).OpenHomeNetwork(context.Background(), false)); got != "no_server" {
+		t.Errorf("without a server: %q", got)
+	}
+	ready(t, dir)
+	e := &fakeEngine{}
+	i := open(t, dir, e)
+	before, _ := readEnv(dir)
+	if before[lanSetting] != "" {
+		t.Fatalf("open from the start: %q", before[lanSetting])
+	}
+	turn := func(on bool) (string, map[string]string) {
+		t.Helper()
+		if err := i.OpenHomeNetwork(context.Background(), on); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); s.Phase != "ready" {
+			t.Fatalf("status %+v", s)
+		}
+		_, isOpen := i.HomeNetwork()
+		env, _ := readEnv(dir)
+		return isOpen, env
+	}
+	if found, _ := i.HomeNetwork(); found == "" {
+		if got := code(i.OpenHomeNetwork(context.Background(), true)); got != "no_home_network" {
+			t.Errorf("on a machine in no home network: %q", got)
+		}
+	} else if now, env := turn(true); now != found || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
+		t.Errorf("opened %q for %q, commands %q", now, found, e.calls)
+	}
+	if now, _ := turn(false); now != "" {
+		t.Errorf("still open: %q", now)
+	}
+	older, err := Open(dir, "v1.3.0", Images{}, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := code(older.OpenHomeNetwork(context.Background(), true)); got != "update_first" {
+		t.Errorf("before the update: %q", got)
+	}
+}
+
+func TestTheNetworkOfAnAddress(t *testing.T) {
+	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("10.1.2.3/8"), netip.MustParsePrefix("172.20.0.5/8"), netip.MustParsePrefix("203.0.113.9/24")}
+	for address, want := range map[string]string{
+		"192.168.1.20": "192.168.1.0/24", "10.1.2.3": "10.0.0.0/8", "172.20.0.5": "172.16.0.0/12", "203.0.113.9": "", "192.168.9.9": "", "": "",
+	} {
+		if got := networkOf(address, mine); got != want {
+			t.Errorf("%q: %q, want %q", address, got, want)
 		}
 	}
 }

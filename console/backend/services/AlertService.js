@@ -22,6 +22,8 @@ const FORGOTTEN_DAYS = 7;
 const QUIET_MINUTES = 60;
 /** What the private half of the identity is sealed for. No organisation has this id. */
 const SEALED_FOR = 'server:push';
+/** An alert still on its way after this long was cut off: the retries of one take less than a minute. */
+const CUT_OFF_MINUTES = 2;
 const RETRY_MS = [0, 3_000, 15_000];
 
 /**
@@ -201,21 +203,33 @@ async function sweep({ settled = true } = {}) {
                          WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
                            AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
                            AND ($1 OR a.subject NOT LIKE 'silent:%')),
-          -- New, or back after an end and not told within the hour.
+          -- New, back after an end and not told within the hour, or cut off once by a stop of the server.
           told AS (INSERT INTO alerts_told AS a (subject, organization_id) SELECT subject, organization_id FROM open
-                   ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL
-                     WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
+                   ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL,
+                       tries = CASE WHEN a.finished_at IS NULL THEN a.tries + 1 ELSE 1 END
+                     WHERE (a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes')
+                        OR (a.finished_at IS NULL AND a.tries < 2
+                            AND a.told_at < NOW() - INTERVAL '${CUT_OFF_MINUTES} minutes')
                    RETURNING subject)
-     SELECT open.organization_id, open.kind, COUNT(*)::int AS count FROM open JOIN told USING (subject)
+     SELECT open.organization_id, open.kind, COUNT(*)::int AS count, ARRAY_AGG(subject) AS subjects
+       FROM open JOIN told USING (subject)
       GROUP BY open.organization_id, open.kind`,
     [settled, EXIT_ROLES]
   );
-  if (fresh.length === 0 || !server) return 0;
-  const { rows: browsers } = await pool.query(
+  if (fresh.length === 0) return 0;
+  const told = server ? await tellAll(fresh, server) : 0;
+  await pool.query('UPDATE alerts_told SET finished_at = NOW() WHERE subject = ANY($1)', [
+    fresh.flatMap((f) => f.subjects)
+  ]);
+  return told;
+}
+
+/** Tells everybody who may hear it. Answers with how many alerts were delivered. */
+async function tellAll(fresh, server) {
+  const { rows: browsers } = await getPgPool().query(
     `SELECT b.* FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE b.organization_id = ANY($1) AND ${MAY_HEAR}`,
     [fresh.map((f) => f.organization_id)]
   );
-  if (browsers.length === 0) return 0;
   const outcomes = await Promise.all(
     browsers.flatMap((browser) =>
       fresh

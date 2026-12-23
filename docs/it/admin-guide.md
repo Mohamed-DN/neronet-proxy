@@ -261,6 +261,22 @@ fino a quando.
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
 aprirlo.
 
+#### Stampanti e telecamere di casa
+
+Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volta.
+
+1. Apri la guida del tuo server NeroNet e premi **Attiva** sotto «Stampanti e telecamere di
+   casa». Finché non lo fai è spento. Su un altro nodo imposta `SOVEREIGN_LAN_NETWORKS`, per
+   esempio a `192.168.1.0/24`.
+2. Nel router dai alla stampante o alla telecamera un indirizzo fisso.
+3. In **Accesso > Servizi** aggiungi un servizio, scegli il dispositivo, poi «Altrove nella
+   sua rete di casa», e scrivi quell'indirizzo.
+
+Si apre solo quella cosa, solo per le persone che scegli. Prima cambia la password con cui la
+telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il telefono non
+trova la stampante da solo attraverso NeroNet: aggiungila una volta con l'indirizzo che vedi
+in **I miei dispositivi**.
+
 ### Trappole
 
 **Sicurezza > Trappole** mette una porta finta su un dispositivo: una cartella condivisa, un

@@ -195,7 +195,9 @@ export async function fetchCurrentUser(): Promise<ConsoleUser | null> {
  * this browser by, for the sign-out request to name. If that never arrives, the push service tells it at the next alert.
  */
 async function endAlertsHere(): Promise<{ alert_browser?: string }> {
-  const hash = await currentAlertHash().catch(() => null);
+  // A browser that does not answer must not keep the server from ending the session.
+  const late = new Promise<null>((resolve) => setTimeout(resolve, 1000, null));
+  const hash = await Promise.race([currentAlertHash().catch(() => null), late]);
   if (!hash) return {};
   void unsubscribeBrowser();
   return { alert_browser: hash };
