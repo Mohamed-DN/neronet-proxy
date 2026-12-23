@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -113,6 +114,64 @@ describe('deciding about a device', () => {
     await user.click(await screen.findByRole('option', { name: 'Never' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent).toEqual([['PUT /api/nodes/new/key-expiry', { expires_at: null }]]));
+  });
+
+  const replaceable = (part: Partial<MeshNode> = {}) =>
+    held({ admission_hold: null, key_rotation_supported: true, key_rotation_requested: false, ...part });
+
+  it('asks a device for a new key, and says when one was asked for', async () => {
+    const { unmount } = show(
+      <DeviceKeyCard device={replaceable({ key_rotated_at: '2026-11-02T12:00:00Z' })} mayChange />
+    );
+    expect(screen.getByText(/Replaced on November 2, 2026/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/rotate-key', {}]]));
+    unmount();
+    show(<DeviceKeyCard device={replaceable({ key_rotation_requested: true })} mayChange />);
+    expect(screen.getByText(/A new key was asked for/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+  });
+
+  it('moves focus to the text that takes the place of the button', async () => {
+    function Page() {
+      const [asked, setAsked] = useState(false);
+      return (
+        <>
+          <DeviceKeyCard device={replaceable({ key_rotation_requested: asked })} mayChange />
+          <button onClick={() => setAsked(true)}>the list was read again</button>
+        </>
+      );
+    }
+    show(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'the list was read again' }));
+    await waitFor(() => expect(screen.getByText(/A new key was asked for/)).toHaveFocus());
+  });
+
+  it('warns before it replaces a key on the signed list', async () => {
+    answer = { status: 409, body: { error: 'x', code: 'signed_list_in_use' } };
+    show(<DeviceKeyCard device={replaceable()} mayChange />);
+    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await screen.findByText(/refused until the owner signs a new list/);
+    answer = { status: 202, body: {} };
+    await userEvent.click(screen.getByRole('button', { name: 'Replace the key' }));
+    await waitFor(() => expect(sent[1]).toEqual(['POST /api/nodes/new/rotate-key', { sign_again: true }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('offers no new key where the server would refuse it or the role may not ask', () => {
+    const { unmount } = show(<DeviceKeyCard device={replaceable()} mayChange={false} />);
+    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+    unmount();
+    show(
+      <DeviceKeyCard
+        device={replaceable({ key_rotation_supported: false, profile_gateway_endpoint: '203.0.113.7:51820' })}
+        mayChange
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+    expect(screen.getByText(/written in the profiles of the phones it serves/)).toBeInTheDocument();
   });
 
   it('shows no key card for a control plane that sends none of it', () => {

@@ -1,8 +1,4 @@
 {
-  "brand": {
-    "name": "NeroNet",
-    "tagline": "Rete privata"
-  },
   "nav": {
     "landmark": "Principale",
     "groups": {
@@ -64,18 +60,11 @@
     "throughput": "Traffico totale della rete",
     "rx": "Ricevuto",
     "tx": "Inviato",
-    "nodesUp": "Dispositivi online",
-    "markAllRead": "Segna tutte come lette",
-    "account": "Account",
     "signOut": "Esci dalla console",
     "accountMenu": "Menu dell’account",
-    "signedInAs": "Accesso come {{name}}",
     "glossary": "Cosa significano queste parole?"
   },
   "connection": {
-    "label": "Piano di controllo",
-    "unknown": "Verifica del piano di controllo",
-    "online": "Connesso",
     "degraded": "Aggiornamenti in tempo reale interrotti",
     "offline": "Piano di controllo irraggiungibile",
     "degradedBody": "Le richieste passano ancora, ma il canale in tempo reale e fermo. I valori cambiano solo quando una pagina li ricarica.",
@@ -101,14 +90,9 @@
   },
   "page": {
     "title": "{{page}} - NeroNet",
-    "loading": "Caricamento della pagina",
-    "announce": "{{page}}"
-  },
-  "nodeDetail": {
-    "title": "Nodo"
+    "loading": "Caricamento della pagina"
   },
   "login": {
-    "title": "NeroNet",
     "brandLabel": "NeroNet",
     "subtitle": "Accedi",
     "username": "Nome utente o email",

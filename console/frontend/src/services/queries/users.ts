@@ -13,10 +13,12 @@ import type {
 import { queryKeys } from './keys';
 
 /**
- * Fetch all registered users in the organization or global fleet.
+ * Every account of the installation. The server gives them to a platform administrator only; others read the people
+ * of their organisation (services/queries/members.ts).
  */
-export function useUsers(): UseQueryResult<UserAccount[], Error> {
+export function useUsers({ enabled = true } = {}): UseQueryResult<UserAccount[], Error> {
   return useQuery({
+    enabled,
     queryKey: queryKeys.users,
     queryFn: async ({ signal }) => {
       const res = await apiRequest<{ users?: UserAccount[] } | UserAccount[]>('/users', { signal });

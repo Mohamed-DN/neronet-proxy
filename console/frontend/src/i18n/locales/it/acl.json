@@ -21,27 +21,15 @@
   "rowEdit": "Modifica la regola: {{name}}",
   "rowDelete": "Elimina la regola: {{name}}",
   "stats": {
-    "activeRules": "Regole in vigore",
-    "defaultPolicy": "Regola per il resto del traffico",
-    "policyEpoch": "Versione delle regole",
-    "epochHint": "Sale a ogni modifica. I dispositivi la prendono al controllo successivo.",
-    "enforcingNodes": "Dispositivi che applicano le regole",
-    "hintPermissive": "Nessuna regola limita ancora qualcosa",
-    "hintZeroTrust": "Controllate in ordine, dal numero più basso",
-    "hintStrict": "Ciò che nessuna regola permette è bloccato",
-    "hintPermissiveAllow": "Ciò che nessuna regola copre è permesso",
     "valueOpen": "Tutto consentito",
     "valueDeny": "Tutto bloccato",
-    "hintEnforcing": "Ogni dispositivo filtra il proprio traffico",
-    "hintAllowList": "C'è una regola che permette, quindi il resto è bloccato",
     "switchedOff_one": "Un'altra è disattivata",
     "switchedOff_other": "Altre {{count}} sono disattivate"
   },
   "statusBanner": {
     "openTitle": "La rete è aperta: i dispositivi senza una regola che li riguarda si raggiungono tutti",
     "openDesc": "La prima regola che permette qualcosa chiude tutto quello che non permette. Per chiudere un solo dispositivo e lasciare il resto com'è, usa \"Proteggi un dispositivo\".",
-    "enforcedTitle": "Regole attive sui dispositivi",
-    "enforcedDesc": "Le regole vengono tradotte in un filtro per ogni dispositivo e applicate dal dispositivo stesso."
+    "enforcedTitle": "Regole attive sui dispositivi"
   },
   "columns": {
     "priority": "Ordine",
@@ -51,15 +39,10 @@
     "action": "Decisione",
     "description": "Descrizione",
     "status": "Stato",
-    "actions": "Azioni",
-    "allPorts": "Tutte le porte"
+    "actions": "Azioni"
   },
   "defaultPolicyCard": {
-    "title": "Cosa succede al traffico che nessuna regola copre",
-    "description": "Vale per tutti i dispositivi dell'organizzazione. Scegli se il traffico senza regola è permesso o bloccato.",
-    "openLabel": "Permetti tutto il resto",
     "openExpl": "Il traffico senza regola tra dispositivi non in quarantena è permesso.",
-    "denyLabel": "Blocca tutto il resto",
     "denyExpl": "Il traffico senza regola viene scartato senza avviso. Ogni collegamento va permesso con una regola.",
     "toggleToOpen": "Permetti il traffico senza regola",
     "toggleToDeny": "Blocca il traffico senza regola",
@@ -164,7 +147,6 @@
     "deleteNamed": "Elimina la verifica {{packet}}",
     "deleteTitle": "Eliminare questa verifica? Le future regole non dovranno più rispettarla.",
     "deleteConfirm": "Elimina la verifica",
-    "delete": "Elimina la verifica",
     "saveFromSimulator": "Salva come verifica",
     "savedFromSimulator": "Salvata come verifica. Ogni futura regola dovrà rispettare questo risultato.",
     "refusedTitle": "Non salvata: violerebbe queste verifiche. Cambia la regola oppure elimina la verifica.",

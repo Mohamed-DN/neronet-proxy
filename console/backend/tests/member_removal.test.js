@@ -265,6 +265,64 @@ describe('Removing a member', () => {
     assert.strictEqual((await as(token, 'get', '/api/nodes')).status, 200, 'still signed in at the other organisation');
   });
 
+  it('lets only an owner remove an owner, and changes nothing for an administrator who tries', async () => {
+    const admin = await person('rm-ambitious', 'admin');
+    const second = await person('rm-second', 'owner');
+    const exit = await device('rm-second', 'org-rm', 'EXIT_BRIDGE');
+    const refused = await remove('rm-second', admin);
+    assert.deepStrictEqual([refused.status, refused.body.code], [403, 'owner_only']);
+    const role = async (id) =>
+      (await pool.query("SELECT role FROM memberships WHERE user_id = $1 AND organization_id = 'org-rm'", [id])).rows[0]
+        ?.role;
+    assert.strictEqual(await role('rm-second'), 'owner');
+    assert.strictEqual((await user('rm-second')).status, 'active');
+    const { user_id: keeper } = (await pool.query('SELECT user_id FROM nodes WHERE id = $1', [exit.id])).rows[0];
+    assert.strictEqual(keeper, 'rm-second');
+    assert.strictEqual(await beat(exit), 200);
+
+    // Both at once: the second to get the lock is no owner any more, or is the last one.
+    const both = await Promise.all([remove('rm-second'), remove('rm-owner', second)]);
+    assert.strictEqual(both.filter((res) => res.status === 200).length, 1, JSON.stringify(both.map((r) => r.body)));
+    const owners = await pool.query(
+      "SELECT user_id FROM memberships WHERE organization_id = 'org-rm' AND role = 'owner'"
+    );
+    assert.strictEqual(owners.rowCount, 1);
+    if (owners.rows[0].user_id !== 'rm-owner') {
+      const back = await as(second, 'post', '/api/organizations/org-rm/members', {
+        user_id: 'rm-owner',
+        role: 'owner'
+      });
+      assert.strictEqual(back.status, 201, JSON.stringify(back.body));
+      owner = issueConsoleTestToken(
+        { id: 'rm-owner', username: 'rm-owner', role: 'user', organization_id: 'org-rm', org_role: 'owner' },
+        { expiresIn: '15m' }
+      );
+      assert.strictEqual((await remove('rm-second')).status, 200);
+    }
+  });
+
+  it('tells apart what waits and what was blocked, and nothing of a hidden group', async () => {
+    await person('rm-mixed', 'member');
+    const waits = await device('rm-mixed');
+    const blocked = await device('rm-mixed');
+    const hidden = await device('rm-mixed');
+    const hiddenExit = await device('rm-mixed', 'org-rm', 'EXIT_BRIDGE');
+    await pool.query("UPDATE nodes SET is_quarantined = TRUE, quarantine_reason = 'Stolen' WHERE id = $1", [
+      blocked.id
+    ]);
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, subnet_cidr, is_hidden)
+       VALUES ('cmp-rm-hidden', 'org-rm', 'Hidden', 'rm-hidden', '100.90.0.0/24', TRUE)`
+    );
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-rm-hidden' WHERE id = ANY($1::text[])", [
+      [hidden.id, hiddenExit.id]
+    ]);
+    const res = await remove('rm-mixed');
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.deepStrictEqual([res.body.held, res.body.kept], [[waits.id], []]);
+    assert.strictEqual(await beat(hidden), 403, 'it stops all the same');
+  });
+
   it('does not remove the last owner, nor half of anything', async () => {
     const node = await device('rm-owner');
     assert.strictEqual((await remove('rm-owner')).status, 400);

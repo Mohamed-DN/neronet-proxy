@@ -30,6 +30,8 @@ export interface ConfirmDialogProps {
   busy?: boolean;
   /** Holds the confirmation back while what it would do is still being worked out. */
   disabled?: boolean;
+  /** See Dialog. */
+  returnFocus?: () => HTMLElement | null | undefined;
   children?: React.ReactNode;
 }
 
@@ -55,6 +57,7 @@ export function ConfirmDialog({
   onConfirm,
   busy = false,
   disabled = false,
+  returnFocus,
   children
 }: ConfirmDialogProps) {
   const { t } = useTranslation('ui');
@@ -77,6 +80,7 @@ export function ConfirmDialog({
       title={title}
       description={description}
       size="sm"
+      returnFocus={returnFocus}
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>{cancelLabel ?? t('dialog.cancel')}</Button>

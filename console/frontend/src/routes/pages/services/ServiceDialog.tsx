@@ -9,7 +9,8 @@ import {
   type NetworkService,
   type ServiceKind
 } from '../../../services/queries/services';
-import type { MeshNode, UserAccount } from '../../../services/types';
+import type { MeshNode } from '../../../services/types';
+import type { Person } from '../../../services/queries/members';
 import { Button, Checkbox, Dialog, FormField, Input, Select } from '../../../ui';
 import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
@@ -20,7 +21,7 @@ import { USUAL_PORT } from './serviceModel';
 export interface ServiceDialogProps {
   /** The service to change; without one the dialog adds a new one. */
   service?: NetworkService;
-  people: readonly UserAccount[];
+  people: readonly Person[];
   nodes: readonly MeshNode[];
   onClose: () => void;
   onSaved: (name: string) => void;

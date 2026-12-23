@@ -1,28 +1,37 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../../services/apiClient';
-import { useSetKeyExpiry } from '../../../services/queries/nodes';
+import { useRotateKey, useSetKeyExpiry } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
-import { Button, Card, CardHeader, CodeText, FormField, Select } from '../../../ui';
+import { Button, Card, CardHeader, CodeText, ConfirmDialog, FormField, Select } from '../../../ui';
 
 const LIFETIMES = [30, 90, 180, 365] as const;
 const NEVER = 'never';
 
-/** Until when the device's key is good, and how long it lasts without being heard from. */
+/** Until when the device's key is good, how long it lasts without being heard from, and a new one on request. */
 export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChange: boolean }) {
   const { t, i18n } = useTranslation('nodes');
   const save = useSetKeyExpiry();
+  const rotate = useRotateKey();
+  const askedText = useRef<HTMLParagraphElement>(null);
+  const justAsked = rotate.isSuccess && Boolean(device.key_rotation_requested);
+  // The text takes the place of the button that was pressed, and with it the focus.
+  useEffect(() => {
+    if (!justAsked) return;
+    const later = setTimeout(() => askedText.current?.focus());
+    return () => clearTimeout(later);
+  }, [justAsked]);
   const current = device.key_lifetime_days ?? null;
   const [picked, setPicked] = useState<string | null>(null);
   const value = picked ?? (current ? String(current) : device.key_expires_at ? '' : NEVER);
 
   // While a device is held, the card above shows the fingerprint and the decision comes first.
   if (device.admission_hold !== null) return null;
-  const until = device.key_expires_at
-    ? new Date(device.key_expires_at).toLocaleDateString(i18n.language, { dateStyle: 'long' })
-    : null;
+  const day = (at: string) => new Date(at).toLocaleDateString(i18n.language, { dateStyle: 'long' });
+  const until = device.key_expires_at ? day(device.key_expires_at) : null;
   const days = [...new Set([...LIFETIMES, ...(current ? [current] : [])])].sort((a, b) => a - b);
+  const signed = rotate.error instanceof ApiError && rotate.error.code === 'signed_list_in_use';
   const inUse = save.error instanceof ApiError && save.error.code === 'profile_gateway_in_use';
 
   return (
@@ -35,6 +44,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
             : device.key_auto_renew
               ? t('key.renews', { date: until })
               : t('key.fixed', { date: until })}
+          {device.key_rotated_at && ` ${t('key.changed', { date: day(device.key_rotated_at) })}`}
         </p>
         {device.key_fingerprint && (
           <div>
@@ -85,6 +95,38 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
             {t(inUse ? 'key.gatewayInUse' : 'actionFailed')}
           </p>
         )}
+        {mayChange && device.key_rotation_supported && (
+          <div className="space-y-2 border-t border-border-subtle pt-3">
+            {device.key_rotation_requested ? (
+              <p ref={askedText} tabIndex={-1} role="status">
+                {t('key.asked')}
+              </p>
+            ) : (
+              <>
+                <p className="text-ink-muted">{t('key.replaceHint')}</p>
+                <Button loading={rotate.isPending} onClick={() => rotate.mutate({ id: device.id })}>
+                  {t('key.replace')}
+                </Button>
+              </>
+            )}
+            {rotate.isError && !signed && (
+              <p role="alert" className="text-danger">
+                {t('actionFailed')}
+              </p>
+            )}
+          </div>
+        )}
+        {mayChange && device.key_rotation_supported === false && device.profile_gateway_endpoint && (
+          <p className="text-ink-muted">{t('key.gateway')}</p>
+        )}
+        <ConfirmDialog
+          open={signed}
+          onOpenChange={(open) => !open && rotate.reset()}
+          title={t('key.signedTitle')}
+          description={t('key.signedBody')}
+          confirmLabel={t('key.signedConfirm')}
+          onConfirm={() => rotate.mutate({ id: device.id, signAgain: true })}
+        />
       </div>
     </Card>
   );

@@ -141,7 +141,9 @@
     "lifetimeHint": "A device in use never expires. Gateways and exits never expire on their own.",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
-    "never": "Never"
+    "never": "Never",
+    "rotation": "Replace the key of each device every",
+    "rotationHint": "Devices do it by themselves, each at its own time of day. Phones with a store app and gateways that serve them keep their key."
   },
   "sections": "Settings sections"
 }
