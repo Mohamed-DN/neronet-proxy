@@ -16,7 +16,9 @@ ENV VITE_BROWSER_PROTOCOL=$VITE_BROWSER_PROTOCOL
 RUN npm run build
 
 # Stage 2: Production Nginx Server
-FROM nginx:1.27-alpine AS runner
+# 1.30 is the stable branch and its image has OpenSSL 3.5, the first with X25519MLKEM768, which
+# nginx.conf.template asks for. With an older image nginx does not start.
+FROM nginx:1.30.9-alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html
 # Rendered at start by the image's envsubst step into /etc/nginx/conf.d/default.conf.
 # Only variables defined in the environment are substituted, so nginx's own
