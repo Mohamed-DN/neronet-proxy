@@ -1,6 +1,7 @@
 # ADR 0010: Cloud PC is frozen behind a server-side feature flag
 
-- Status: Accepted (reviewer's recommendation under delegated authority, 2026-09-19)
+- Status: Accepted (reviewer's recommendation under delegated authority, 2026-09-19); the plan for Guacamole is
+  superseded by [ADR 0057](0057-remote-desktop.md)
 - Date: 2026-09-19
 - Decision label: D4
 

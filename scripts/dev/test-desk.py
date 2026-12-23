@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Share a real screen through a real NeroNet mesh and use it from a real browser (ADR 0057).
+
+The network is that of test-nerofs-joint.py: a control plane and three hosts in network namespaces. The first has an X
+server and neronet-desk; on the second a browser runs; the third is a device that stands for nobody.
+
+  nobody      a device without a person, and a person who was not named, get no picture and raise no question
+  no          Enter on the question, pressed by somebody who was typing, refuses; so does a quick second try
+  watch       the screen is seen, what the viewer types does not arrive
+  control     what is typed in the browser arrives in a program on the shared computer
+  phone       so does what a phone's keyboard gives, which says what was typed and not which key
+  clipboard   what is copied on the shared computer does not go out
+  end         the window on the shared screen ends the visit when it is told to, and not by a key the visitor types
+  other way   the port is closed beside the overlay
+  cut-off     a rule taken away and a person taken back each end an open visit within CUT_LIMIT seconds
+  wire        what was typed never crosses the wire in the clear
+
+Run as root on a disposable machine with an empty database, like the other test. Needs what that one needs without the
+NFS client, and tigervnc (Xtigervnc, vncpasswd), openbox, xterm, zenity, xdotool, xclip, x11vnc and playwright for node.
+
+  DATABASE_URL=... VALKEY_URL=... scripts/dev/test-desk.py --node ./sovereign-node --desk ./neronet-desk
+"""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location('joint', HERE / 'test-nerofs-joint.py')
+joint = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(joint)
+check, until, inside, CUT_LIMIT = joint.check, joint.until, joint.inside, joint.CUT_LIMIT
+
+PORT = 7610
+DISPLAY = ':77'
+SCREEN = {**os.environ, 'DISPLAY': DISPLAY, 'LC_ALL': 'C.UTF-8'}
+# Where the buttons of the question are, counted with Tab from the one that has the focus, "Refuse".
+TO_ALLOW, TO_WATCH = 1, 2
+
+
+class Browser:
+    """desk-browser.mjs in the network namespace of a host: one line of JSON for a command, one for its answer."""
+    def __init__(self, lab, host):
+        self.process = subprocess.Popen(
+            inside(host, 'node', HERE / 'desk-browser.mjs', f"http://{lab.address['server']}:{PORT}/"),
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            env={k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')})
+
+    def do(self, command, **values):
+        self.process.stdin.write(json.dumps({'do': command, **values}) + '\n')
+        self.process.stdin.flush()
+        line = self.process.stdout.readline()
+        if not line:
+            raise RuntimeError(f'the browser died at {command}')
+        answer = json.loads(line)
+        if 'error' in answer:
+            raise RuntimeError(f"browser, {command}: {answer['error']}")
+        return answer.get('value')
+
+    def close(self):
+        self.process.stdin.close()
+        self.process.wait(20)
+
+
+def xdotool(*args):
+    return subprocess.run(['xdotool', *map(str, args)], env=SCREEN, capture_output=True, text=True)
+
+
+def window():
+    return xdotool('search', '--onlyvisible', '--name', '^NeroNet$').stdout.split()
+
+
+def press_in_window(*keys):
+    if until(window, 10) is None:
+        raise RuntimeError('no window came up on the shared screen')
+    time.sleep(1)
+    xdotool('windowactivate', '--sync', window()[-1])
+    for key in keys:
+        xdotool('key', key)
+        time.sleep(0.2)
+
+
+def answer(tabs):
+    press_in_window(*['Tab'] * tabs, 'space')
+
+
+def end_from_the_screen():
+    """Click the box and then the button of the window that shows the visit."""
+    if until(window, 10) is None:
+        raise RuntimeError('no window shows the visit')
+    time.sleep(1)
+    xdotool('windowactivate', '--sync', window()[-1])
+    size = dict(line.split('=') for line in xdotool('getwindowgeometry', '--shell', window()[-1]).stdout.split())
+    for x, y in ((50, int(size['HEIGHT']) - 87), (int(size['WIDTH']) * 3 // 4, int(size['HEIGHT']) - 27)):
+        xdotool('mousemove', '--window', window()[-1], x, y, 'click', 1)
+        time.sleep(0.4)
+
+
+def screen_up(lab):
+    password = lab.work / 'vnc.txt'
+    password.write_text('k3y4test')
+    password.chmod(0o600)
+    with open(lab.work / 'vnc.bin', 'wb') as out:
+        subprocess.run(['vncpasswd', '-f'], input=b'k3y4test\n', stdout=out, check=True)
+    (lab.work / 'vnc.bin').chmod(0o600)
+    lab.start('screen', inside('server', 'Xtigervnc', DISPLAY, '-geometry', '1280x800', '-depth', '24',
+                               '-SecurityTypes', 'VncAuth', '-PasswordFile', lab.work / 'vnc.bin', '-localhost',
+                               '-rfbport', '5900'))
+    if until(lambda: xdotool('getdisplaygeometry').returncode == 0, 15) is None:
+        raise RuntimeError('the X server did not start')
+    lab.start('openbox', ['openbox'], env=SCREEN)
+    lab.start('xterm', ['xterm', '-geometry', '100x30+40+40', '-fa', 'Monospace', '-fs', '14', '-title', 'typing',
+                        '-e', 'sh', '-c', f"cat > {lab.work / 'typed.txt'}"], env=SCREEN)
+    if until(lambda: xdotool('search', '--name', '^typing$').stdout, 15) is None:
+        raise RuntimeError('the program to type in did not start')
+
+
+def desk_up(lab, *arguments):
+    if '-screen' not in arguments:
+        arguments = ('-password-file', lab.work / 'vnc.txt', *arguments)
+    lab.start('desk', inside(
+        'server', lab.options.desk, '-port', PORT, '-whois-socket', lab.work / 'server.sock', *arguments), env=SCREEN)
+    if until(lambda: lab.opens('allowed', PORT), 30) is None:
+        raise RuntimeError('neronet-desk did not listen within 30 s')
+
+
+def restart_desk(lab, *arguments):
+    lab.stop('desk')
+    desk_up(lab, *arguments)
+
+
+def typed(lab):
+    return (lab.work / 'typed.txt').read_text(encoding='utf-8')
+
+
+def focus_typing():
+    xdotool('windowactivate', '--sync', xdotool('search', '--name', '^typing$').stdout.split()[0])
+
+
+def visits(lab):
+    return [json.loads(line) for line in (lab.work / 'desk.log').read_text().splitlines() if line.startswith('{')]
+
+
+def test(lab):
+    pictures = lab.options.pictures
+    who = lab.api('GET', '/auth/me')
+    who = who.get('user', who)['id']
+    person = f"/nodes/{lab.node_id['allowed']}/person"
+    rule = lab.api('POST', '/acl/rules', {
+        'source_cidr': '100.64.0.0/10', 'destination_cidr': f"{lab.address['server']}/32", 'protocol': 'TCP',
+        'port_start': PORT, 'port_end': PORT, 'action': 'ACCEPT', 'priority': 10, 'description': 'desk'})['rule']['id']
+    screen_up(lab)
+    anna = ('-ask', f'{who}=Anna')
+    desk_up(lab, '-ask', 'usr-somebody-else=Bo')
+
+    def page(host):
+        return subprocess.run(inside(host, 'curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '5',
+                                     '--noproxy', '*', f"http://{lab.address['server']}:{PORT}/"),
+                              capture_output=True, text=True).stdout
+
+    check('a device without a person gets nothing', page('allowed') == '403', page('allowed'))
+    lab.api('PUT', person, {'user_id': who})
+    check('it gets the page once it has one', until(lambda: page('allowed') == '200', CUT_LIMIT) is not None)
+    check('and the other device still nothing', page('other') == '403', page('other'))
+    beside = subprocess.run(inside('allowed', 'curl', '-s', '--max-time', '3', '--noproxy', '*',
+                                   f"http://{joint.HOSTS['server']}:{PORT}/"), capture_output=True).returncode
+    check('beside the overlay the port is closed', beside == 7, f'curl {beside}')
+
+    browser = Browser(lab, 'allowed')
+    try:
+        said = browser.do('connect')
+        check('a person who was not named is told so', 'not shared with you' in said, said)
+        check('and no question comes up', not window())
+
+        restart_desk(lab, *anna)
+        browser.do('reload')
+        browser.do('connect', wait='Somebody there has to say yes')
+        if pictures:
+            until(window, 10)
+            time.sleep(1)
+            subprocess.run(['scrot', '-o', pictures / 'question.png'], env=SCREEN, check=True)
+            browser.do('picture', path=str(pictures / 'waiting.png'))
+        press_in_window('Return')
+        said = browser.do('ended')
+        check('Enter refuses', 'Nobody there said yes' in said, said)
+        said = browser.do('connect')
+        check('a second try at once does not ask again', 'Wait a minute' in said and not window(), said)
+
+        restart_desk(lab, *anna)
+        browser.do('connect', wait='Somebody there has to say yes')
+        answer(TO_WATCH)
+        check('watching: the picture arrives', browser.do('seen') > 20)
+        check('the page says that this is only watching', 'only watching' in browser.do('mode'))
+        focus_typing()
+        browser.do('type', text='from-a-watcher\n', force=True)
+        time.sleep(1.5)
+        check('what a watcher types does not arrive, even around the page', typed(lab) == '', repr(typed(lab)))
+        check('the shared screen says who is there', len(window()) == 1)
+        end_from_the_screen()
+        said = browser.do('ended')
+        check('the button on the shared screen ends the visit', 'ended the visit' in said, said)
+
+        with lab.captured('desk') as wire:
+            browser.do('connect', wait='Somebody there has to say yes')
+            answer(TO_ALLOW)
+            browser.do('seen')
+            until(window, 10)
+            time.sleep(1)
+            browser.do('type', text='typed into the window \n')
+            browser.do('press', key='Escape')
+            time.sleep(1.5)
+            check('typing into the window that shows the visit neither ends the visit nor hides it',
+                  len(window()) == 1 and visits(lab)[-1]['event'] == 'opened')
+            focus_typing()
+            browser.do('type', text='Hello from the browser 123\n')
+            arrived = until(lambda: typed(lab) == 'Hello from the browser 123\n', 5)
+            check('control: what is typed arrives', arrived is not None, repr(typed(lab)))
+            subprocess.run(['xclip', '-selection', 'clipboard'], input=b'copied-secret-42', env=SCREEN, check=True)
+            subprocess.run(['xclip', '-selection', 'primary'], input=b'copied-secret-42', env=SCREEN, check=True)
+            time.sleep(1.5)
+            check('what is copied there does not come here', not browser.do('received', text='copied-secret-42'))
+        check('nothing of the page crosses the wire in the clear',
+              wire.stat().st_size > 20_000 and not joint.contains(wire, b'RFB 003.008')
+              and not joint.contains(wire, b'GET /screen'), f'{wire.stat().st_size >> 10} KiB')
+        if pictures:
+            browser.do('picture', path=str(pictures / 'control.png'))
+        browser.do('phone')
+        browser.do('type like a phone', text='perch\u00e9x')
+        if pictures:
+            browser.do('picture', path=str(pictures / 'control-phone.png'))
+        browser.do('computer')
+        arrived = until(lambda: typed(lab).endswith('123\nperch\u00e9\n'), 5)
+        check('what a phone types arrives, the delete key too', arrived is not None, repr(typed(lab)))
+
+        start = time.monotonic()
+        lab.api('PUT', person, {'user_id': None})
+        said = browser.do('ended')
+        took = time.monotonic() - start
+        check('a person taken back loses the open visit', 'access' in said and took <= CUT_LIMIT, f'{took:.1f} s: {said}')
+
+        lab.api('PUT', person, {'user_id': who})
+        restart_desk(lab, '-owner', f'{who}=Anna')
+        until(lambda: page('allowed') == '200', CUT_LIMIT)
+        browser.do('connect', wait=None)
+        check('the owner is not asked', browser.do('seen') > 20 and visits(lab)[-1]['without_asking'])
+
+        # The way of the guide for a screen that is already there: x11vnc on a socket only this account can open.
+        socket = lab.work / 'screen.sock'
+        lab.start('x11vnc', inside('server', 'x11vnc', '-display', DISPLAY, '-unixsock', socket, '-rfbport', '0', '-nopw',
+                                   '-forever', '-shared', '-noxdamage'), env=SCREEN)
+        if until(socket.exists, 15) is None:
+            raise RuntimeError('x11vnc did not start')
+        restart_desk(lab, '-owner', f'{who}=Anna', '-screen', socket)
+        said = browser.do('ended')
+        check('the page says that the computer stopped sharing', 'stopped sharing' in said, said)
+        until(lambda: page('allowed') == '200', CUT_LIMIT)
+        browser.do('connect', wait=None)
+        check('x11vnc on a socket: the picture arrives', browser.do('seen') > 20)
+        focus_typing()
+        browser.do('type', text='again\n')
+        arrived = until(lambda: typed(lab).endswith('\nagain\n'), 5)
+        check('x11vnc on a socket: what is typed arrives', arrived is not None, repr(typed(lab)))
+        subprocess.run(['xclip', '-selection', 'clipboard'], input=b'copied-secret-43', env=SCREEN, check=True)
+        time.sleep(2)
+        check('x11vnc on a socket: the clipboard stays', not browser.do('received', text='copied-secret-43'))
+
+        lab.api('PUT', f'/acl/rules/{rule}', {'source_cidr': f"{lab.address['other']}/32"})
+        start = time.monotonic()
+        # A move of the pointer makes the picture change; when none comes any more, the access is gone.
+        cut = until(lambda: not browser.do('alive'), CUT_LIMIT + 10)
+        check('a rule taken away stops the picture', cut is not None and time.monotonic() - start <= CUT_LIMIT + 2,
+              f'{cut and round(cut, 1)} s')
+        freed = until(lambda: visits(lab)[-1]['event'] == 'ended', 60)
+        check('and the visit is closed on the shared computer', freed is not None, f'{freed and round(freed, 1)} s')
+    finally:
+        browser.close()
+    print('    the record:', *(f"{v['event']} {v.get('reason', '')}".strip() for v in visits(lab)), sep='\n      ')
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Remote desktop through the mesh')
+    parser.add_argument('--node', type=Path, required=True, help='sovereign-node binary')
+    parser.add_argument('--desk', type=Path, required=True, help='neronet-desk binary')
+    parser.add_argument('--pictures', type=Path, help='directory for pictures of both screens (needs scrot)')
+    options = parser.parse_args()
+    options.node, options.desk = options.node.resolve(), options.desk.resolve()
+    if os.geteuid() != 0:
+        sys.exit('run as root on a disposable machine: it creates interfaces and namespaces')
+    for tool in ('Xtigervnc', 'vncpasswd', 'openbox', 'xterm', 'zenity', 'xdotool', 'xclip', 'x11vnc', 'tcpdump', 'curl'):
+        if not shutil.which(tool):
+            sys.exit(f'{tool} is missing')
+    for variable in ('DATABASE_URL', 'VALKEY_URL'):
+        if variable not in os.environ:
+            sys.exit(f'{variable} is not set')
+    with tempfile.TemporaryDirectory(prefix='desk-') as directory:
+        lab = joint.Lab(options, Path(directory))
+        done = False
+        try:
+            lab.network_up()
+            lab.control_plane_up()
+            lab.nodes_up()
+            test(lab)
+            done = True
+        finally:
+            if not done or joint.failures:
+                for log in sorted(lab.work.glob('*.log')):
+                    print(f'--- {log.name}\n' + '\n'.join(log.read_text(errors='replace').splitlines()[-25:]))
+            for name in reversed(list(lab.processes)):
+                lab.stop(name)
+            lab.network_down()
+    if joint.failures:
+        sys.exit(f'{len(joint.failures)} failed: ' + '; '.join(joint.failures))
+
+
+if __name__ == '__main__':
+    main()

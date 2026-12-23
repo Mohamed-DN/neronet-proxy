@@ -1,0 +1,95 @@
+package desk
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// Answer is what the person at the screen said.
+type Answer int
+
+const (
+	No Answer = iota
+	Watch
+	Control
+)
+
+// Desk is the person in front of the computer.
+type Desk interface {
+	// Ask puts the question on the screen and waits. An error, and the end of ctx, mean no.
+	Ask(ctx context.Context, name, device string) (Answer, error)
+	// Show keeps a window up for as long as somebody is connected, and returns when it is closed: that ends the
+	// session. A session whose window cannot be shown ends as well.
+	Show(ctx context.Context, name string, control bool) error
+	// Tell says in passing that somebody came in who need not ask.
+	Tell(name string)
+}
+
+// Dialogs asks with zenity, which GNOME has and the other desktops have as a package.
+type Dialogs struct{ Italian bool }
+
+func (d Dialogs) say(en, it string) string {
+	if d.Italian {
+		return it
+	}
+	return en
+}
+
+func (d Dialogs) Ask(ctx context.Context, name, device string) (Answer, error) {
+	watch := d.say("Watch only", "Solo guardare")
+	text := d.say("%s wants to see and use this computer.\nDevice: %s\n\nWithout an answer, nobody comes in.",
+		"%s vuole vedere e usare questo computer.\nDispositivo: %s\n\nSenza risposta non entra nessuno.")
+	// --default-cancel: Enter, pressed by somebody who was typing when the window came up, must not mean yes.
+	out, err := exec.CommandContext(ctx, "zenity", "--question", "--no-markup", "--default-cancel", "--modal",
+		"--title=NeroNet", "--width=420", "--text="+fmt.Sprintf(text, name, device),
+		"--ok-label="+d.say("Allow", "Consenti"), "--cancel-label="+d.say("Refuse", "Rifiuta"),
+		"--extra-button="+watch).Output()
+	var exit *exec.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return No, ctx.Err()
+	case err == nil:
+		return Control, nil
+	case strings.TrimSpace(string(out)) == watch:
+		return Watch, nil
+	case errors.As(err, &exit) && exit.ExitCode() == 1 && !strings.Contains(string(exit.Stderr), "display"):
+		return No, nil // GTK warns on stderr about many things that do not matter here
+	case errors.As(err, &exit):
+		return No, fmt.Errorf("the question could not be shown: %w: %s", err, strings.TrimSpace(string(exit.Stderr)))
+	}
+	return No, fmt.Errorf("the question could not be shown: %w", err)
+}
+
+func (d Dialogs) Show(ctx context.Context, name string, control bool) error {
+	text := d.say("%s is looking at this screen.", "%s sta guardando questo schermo.")
+	if control {
+		text = d.say("%s is using this computer.", "%s sta usando questo computer.")
+	}
+	// The window comes up with the keyboard's focus, and the first space or Enter that the visitor types goes to it. So
+	// the focus is on a text, and the button works only after a click on the box. Escape closes it: it comes back.
+	for {
+		shown := time.Now()
+		cmd := exec.CommandContext(ctx, "zenity", "--text-info", "--title=NeroNet", "--width=360", "--height=200",
+			"--checkbox="+d.say("End the visit", "Chiudi la visita"), "--ok-label="+d.say("End now", "Chiudi ora"),
+			"--cancel-label="+d.say("Keep it open", "Lascia aperta"))
+		cmd.Stdin = strings.NewReader(fmt.Sprintf(text, name))
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1 && time.Since(shown) > 300*time.Millisecond {
+			continue
+		}
+		return err
+	}
+}
+
+func (d Dialogs) Tell(name string) {
+	cmd := exec.Command("zenity", "--notification", "--text="+
+		fmt.Sprintf(d.say("%s is using this computer through NeroNet.", "%s sta usando questo computer con NeroNet."), name))
+	if cmd.Start() == nil {
+		go func() { _ = cmd.Wait() }()
+	}
+}

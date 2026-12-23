@@ -1,0 +1,72 @@
+# ADR 0057: A computer's screen in the browser, with nobody in the middle
+
+- Status: Accepted
+- Date: 2026-12-23
+
+## Context
+
+Using a computer at home from a phone or another computer is one of the first things people want from a private network.
+[ADR 0010](0010-freeze-cloud-pc.md) froze the old Cloud PC code, which never showed a screen, and named Apache Guacamole
+as the way to do it once the overlay existed. The overlay exists now. What was considered, from the projects' own
+documentation and, for TailRemote, its source at `f35f252`:
+
+| | Where the picture is decrypted | Who gets in | In the browser |
+|---|---|---|---|
+| Apache Guacamole | On a central gateway, which also parses RDP, VNC and SSH in C | Guacamole's own accounts or a sign-in server | Yes |
+| TailRemote 2.4 (AGPL-3.0) | On the two ends | Every device the tailnet lets through, by design without a question at the screen; in its LAN mode, a code of six characters over http | Yes, fast hardware video |
+| RustDesk | On the two ends | An id and a password | Not in the free server |
+| Sunshine and Moonlight | On the two ends | A PIN at pairing | Only with another project |
+| NetBird's own (0.84) | On the two ends | NetBird users, with a question at the screen | Only from its dashboard |
+
+NeroNet already knows what the others have to ask for: which device is calling and whose it is ([WHOIS.md](../WHOIS.md)).
+
+## Decision
+
+`neronet-desk` is a small program of its own on the computer whose screen is shared. It opens one TCP port on the overlay
+address and nowhere else, serves the page, and passes the screen on from a screen server (VNC) that listens on the same
+computer only. The viewer needs a browser and a device on the network.
+
+1. **No third computer.** The page and the picture come from the shared computer. The control plane never sees them.
+2. **Four locks.** The access rules decide which devices reach the port. The node says whose device it is; a device
+   without a person is refused. The person must be named on this computer. Then somebody at the screen says yes, to use
+   the computer or only to watch it. Owners who are named as such come in without the question. Enter, Escape and a
+   minute without an answer all mean no, and after a no the same person waits a minute.
+3. **What passes is checked here, not in the page.** Every message of the screen protocol is read in both directions, and
+   only the known ones go on. So "watch only" holds for a viewer who changes the page, and the clipboard, which screen
+   servers send without being asked, stays on the computer.
+4. **It ends when the access ends.** The program follows the node's table, and closes the visit within about a second of
+   the person or the device losing their place in it. A window on the shared screen shows the visit and can end it.
+5. **A record without content.** Who, which device, when, how it ended. No picture, no keys.
+6. **Its own process and account.** The node runs with the rights to change the network; the parser of a screen protocol
+   does not belong in it.
+
+The viewer is [noVNC](https://github.com/novnc/noVNC) 1.7.0, unchanged, inside the program: nothing is loaded from
+elsewhere. Guacamole is rejected because one machine would see every screen. Running TailRemote unchanged beside NeroNet
+is possible and is the user's choice, but it has no notion of who the person is, and needs every UDP port open.
+A screen capturer of our own is not started: it is a native program for each system, and new work on apps comes later.
+TailRemote has the licence NeroNet has, so parts of it could be used then.
+
+## Consequences
+
+- Works today: Linux with X11, tested with TigerVNC. `scripts/dev/test-desk.py` runs it in CI through a real mesh with a
+  real browser.
+- Not yet: Windows and macOS, GNOME and KDE on Wayland (they speak RDP), sound, files, the clipboard as a deliberate
+  choice, several screens, a guided set-up. Today it is set up with a command, which is not how people will get it.
+- The picture is VNC: good for work and help, not for films and games.
+- The page is plain http inside the overlay's encryption, so the browser says "not secure" and withholds some functions.
+  HTTPS names for services will change that.
+- A phone that joins with a store app reaches the mesh through a gateway. That gateway decrypts and encrypts again, so
+  for those phones it could see the picture. A device with NeroNet's own app has no such middle.
+- The caller is the device. Another program on that device can open the page too; the question at the screen is the lock
+  against that, and an owner who comes in without it gives that lock up.
+- Somebody in control can do what the person at the computer can, moving the window that shows the visit out of the way
+  included.
+
+## Next steps
+
+1. RDP beside VNC, with the same locks: Windows Pro, GNOME and KDE have it built in. The viewer can be IronRDP
+   (MIT or Apache-2.0).
+2. A switch "Share this screen" with the names from the console, in the app and as a ready-made service
+   (ADR 0053, on its way to main), and a button that opens it.
+3. Clipboard and files, each with its own yes.
+4. Hardware video, when the measurements ask for it.
