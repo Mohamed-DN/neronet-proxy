@@ -70,9 +70,10 @@ export function useCreateUser() {
 export function useDeleteUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (userId: string) => {
+    mutationFn: async ({ userId, password }: { userId: string; password?: string }) => {
       await apiRequest(`/users/${encodeURIComponent(userId)}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        body: password ? { current_password: password } : undefined
       });
       return userId;
     },

@@ -157,7 +157,7 @@ describe('Passwords, codes and keys', () => {
     await person('cc-enrol');
     const token = (await login('cc-enrol', PASSWORD)).body.token;
     const as = (call) => call.set('Authorization', `Bearer ${token}`);
-    const { secret } = (await as(request(app).post('/api/auth/mfa/setup')).send({})).body;
+    const { secret } = (await as(request(app).post('/api/auth/mfa/setup')).send({ current_password: PASSWORD })).body;
     // Left behind by an authenticator that is being replaced: it must not hold the new one back.
     await db.pool.query("UPDATE users SET totp_last_used_step = 99999999999 WHERE id = 'cc-enrol'");
     const code = TotpService.generateTotp(secret);

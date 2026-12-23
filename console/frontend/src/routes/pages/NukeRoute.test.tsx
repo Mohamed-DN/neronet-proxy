@@ -210,6 +210,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     const confirmInput = screen.getByPlaceholderText('CONFIRM DESTRUCTION');
     await user.type(confirmInput, 'CONFIRM DESTRUCTION');
+    await user.type(screen.getByLabelText(/your own password/i), 'mine');
 
     // Submit
     const submitBtn = screen.getByRole('button', { name: /Send the erasure request/i });
@@ -223,6 +224,8 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
   it('3. Approves and executes dual-auth destruction as second administrator', async () => {
     const user = userEvent.setup();
+    const sent: unknown[] = [];
+    let accepts = false;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input);
@@ -231,6 +234,8 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       if (url.includes('/nuke/status')) return jsonResponse(mockOverview);
       if (url.includes('/nuke/legal-hold')) return jsonResponse({ legal_holds: holdsState });
       if (url.includes('/nuke/dual-auth/approve/auth-101') && method === 'POST') {
+        sent.push(JSON.parse(String(init?.body)));
+        if (!accepts) return jsonResponse({ error: 'no', code: 'authority_too_recent' }, 403);
         const item = authState.find((r) => r.id === 'auth-101');
         if (item) {
           item.status = 'executed';
@@ -259,8 +264,14 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     const checkbox = screen.getByRole('checkbox');
     await user.click(checkbox);
 
-    // Execute button
+    // What the server does not accept is said at the password, and the dialog stays.
     const executeBtn = screen.getByRole('button', { name: /Erase the data for good/i });
+    await user.type(screen.getByLabelText(/your own password/i), 'mine');
+    await user.click(executeBtn);
+    expect(await screen.findByText(/must have been administrators/i)).toBeInTheDocument();
+    expect(sent).toEqual([{ comment: '', current_password: 'mine' }]);
+
+    accepts = true;
     await user.click(executeBtn);
 
     // Modal closes and status changes to Executed

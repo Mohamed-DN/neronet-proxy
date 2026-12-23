@@ -202,7 +202,17 @@ impostato. Per impostarlo serve la password dell'amministratore stesso, e il tem
 amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
 scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Ogni sessione ha cinque
 tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
-chiesta anche prima di creare un altro amministratore di piattaforma e di cambiare la password a qualcuno.
+chiesta anche prima di creare o eliminare un altro amministratore di piattaforma, di cambiare la password a qualcuno e di
+impostare le password nascoste.
+
+### Per cancellare un'organizzazione servono due persone
+
+Un owner o un amministratore lo chiede e un altro approva, ognuno con la propria password. Entrambi devono avere
+l'account e quel ruolo da almeno 24 ore prima della richiesta, e una password che nessun altro ha scelto in quel tempo:
+così una persona con due account non vale per due. Chi entra con l'accesso dell'azienda qui non ha una password: esce,
+accede di nuovo e lo fa entro 5 minuti. Anche il modo in cui accede non deve essere cambiato in quelle 24 ore.
+
+Allo stesso modo la propria password viene chiesta a chiunque prima di eliminare il proprio account.
 
 Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
 [Backup e ripristino](backup-restore.md).

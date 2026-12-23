@@ -120,5 +120,14 @@
       "waiting": "Waiting for the exit",
       "active": "Not checked yet"
     }
+  },
+  "ownPassword": {
+    "label": "Your own password, to confirm",
+    "hint": "If you sign in through your company, leave it empty.",
+    "own_password_needed": "Enter your own password.",
+    "own_password_wrong": "Your own password is not right.",
+    "sign_in_again": "Sign out, sign in again and repeat this within 5 minutes.",
+    "authority_too_recent": "Both people must have been administrators, with the same password, for 24 hours before the request.",
+    "too_many": "Too many tries. Wait 15 minutes."
   }
 }

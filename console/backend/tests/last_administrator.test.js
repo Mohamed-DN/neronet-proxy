@@ -29,7 +29,8 @@ describe('Accounts that end by their own hand', () => {
   const destroyMyself = (token) =>
     as(token, 'post', '/api/nuke/user/self-destruct', {
       confirmation_text: 'DELETE MY ACCOUNT',
-      disclaimer_accepted: true
+      disclaimer_accepted: true,
+      current_password: 'Standard-Pass-1!'
     });
   const isRevoked = async (key) =>
     Boolean(await one('SELECT 1 AS yes FROM revoked_keys WHERE public_key_hex = $1', [key]));

@@ -143,7 +143,10 @@ describe('Final administrative actions', () => {
     });
 
     it('refuses the last administrator of the platform, and the last owner others still need', async () => {
-      const last = await as(root, 'delete', '/api/users/fa-root');
+      await pool.query("UPDATE users SET password_hash = $1 WHERE id = 'fa-root'", [
+        bcrypt.hashSync('root-Password', 4)
+      ]);
+      const last = await as(root, 'delete', '/api/users/fa-root', { current_password: 'root-Password' });
       assert.strictEqual(last.status, 409);
       assert.strictEqual(last.body.code, 'last_administrator');
 

@@ -3,6 +3,16 @@ const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
 
+const MEMBER_ROLES = ['owner', 'admin', 'network_admin', 'auditor', 'member'];
+
+function requireKnownRole(role) {
+  if (MEMBER_ROLES.includes(role)) return;
+  throw Object.assign(new Error(`role must be one of ${MEMBER_ROLES.join(', ')}`), {
+    status: 400,
+    code: 'unknown_role'
+  });
+}
+
 class OrgService {
   /**
    * List all organizations (super-admin view or member filtered)
@@ -267,9 +277,7 @@ class OrgService {
    * Add or invite member to an organization
    */
   static async addMember(orgId, userId, role = 'member', actor) {
-    if (!['owner', 'admin', 'network_admin', 'auditor', 'member'].includes(role)) {
-      throw new Error(`Invalid role: ${role}`);
-    }
+    requireKnownRole(role);
 
     const pool = getPgPool();
     const memId = `mem-${uuidv4().substring(0, 8)}`;
@@ -342,9 +350,7 @@ class OrgService {
    * Update member role in organization
    */
   static async updateMemberRole(orgId, userId, newRole, actor) {
-    if (!['owner', 'admin', 'network_admin', 'auditor', 'member'].includes(newRole)) {
-      throw new Error(`Invalid role: ${newRole}`);
-    }
+    requireKnownRole(newRole);
 
     // The owners are locked, so that two of them stepping down at the same moment cannot leave none.
     const res = await require('./EnrollmentService').transaction(async (client) => {

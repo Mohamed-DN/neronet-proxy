@@ -69,7 +69,7 @@ export function RootLayout() {
   const { notify } = useToast();
   const [wipeOpen, setWipeOpen] = useState(false);
   const [wipeBusy, setWipeBusy] = useState(false);
-  const [wipeFailed, setWipeFailed] = useState(false);
+  const [wipeFailed, setWipeFailed] = useState<unknown>(null);
 
   usePageTitle();
   // One socket for the whole console, held for as long as there is a session.
@@ -83,14 +83,14 @@ export function RootLayout() {
    * console reports only what it confirmed. A failure stays on screen, inside
    * the dialog, so the operator knows nothing was removed.
    */
-  const handleWipe = async () => {
+  const handleWipe = async (password: string) => {
     setWipeBusy(true);
-    setWipeFailed(false);
+    setWipeFailed(null);
     try {
-      await api.nuke.userSelfDestruct(WIPE_PHRASE, true);
-    } catch {
+      await api.nuke.userSelfDestruct(WIPE_PHRASE, true, password);
+    } catch (err) {
       setWipeBusy(false);
-      setWipeFailed(true);
+      setWipeFailed(err);
       return;
     }
     setWipeBusy(false);
@@ -170,9 +170,11 @@ export function RootLayout() {
         confirmLabel={t('wipe.confirm')}
         tone="danger"
         busy={wipeBusy}
-        onConfirm={() => void handleWipe()}
+        askPassword
+        passwordError={wipeFailed}
+        onConfirm={(password) => void handleWipe(password)}
       >
-        {wipeFailed && (
+        {Boolean(wipeFailed) && (
           <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
             {t('wipe.failed')}
           </p>

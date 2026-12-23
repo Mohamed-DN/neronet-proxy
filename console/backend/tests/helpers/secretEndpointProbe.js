@@ -67,14 +67,15 @@ const scenarios = {
       request(app).post(`/api/${route}`).set('Authorization', `Bearer ${as}`).send(body);
     const guess = { password: 'a wrong guess', confirmation_phrase: 'DESTROY EVERYTHING PERMANENTLY' };
     const account = { username: 'second', role: 'super-admin', password: 'chosen-by-me', current_password: 'a guess' };
+    const hidden = { pwd_root: 'chosen-by-me', current_password: 'a guess' };
     const guesses = [];
     for (const [route, body] of [
       ['nuke/owner-dms/setup', guess],
       ['nuke/owner-dms/trigger', guess],
       ['users', account],
-      ['users', account],
+      ['auth/setup-passwords', hidden],
       ['nuke/owner-dms/setup', guess],
-      ['users', account],
+      ['auth/setup-passwords', hidden],
       ['nuke/owner-dms/setup', guess],
       ['nuke/owner-dms/trigger', guess]
     ]) {

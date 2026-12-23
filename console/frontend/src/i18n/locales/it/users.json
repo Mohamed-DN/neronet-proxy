@@ -34,8 +34,6 @@
     "email": "Indirizzo email",
     "password": "Password di partenza",
     "role": "Ruolo",
-    "ownPassword": "La tua password, per conferma",
-    "ownWrong": "La tua password non è giusta.",
     "org": "Organizzazione",
     "submit": "Crea l'utente",
     "cancel": "Annulla",
