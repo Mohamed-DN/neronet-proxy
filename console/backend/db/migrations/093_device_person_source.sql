@@ -16,8 +16,9 @@ CREATE CONSTRAINT TRIGGER trg_node_person_source_netmap
                        AND OLD.person_user_id IS NOT DISTINCT FROM NEW.person_user_id)
     EXECUTE FUNCTION bump_netmap_for_person();
 
--- A program from before this column names a person without a source. That is always an administrator. A person whose
--- account was deleted leaves nothing behind.
+-- A program from before this column names a person without a source. That counts as an administrator's word, also where
+-- it only removes the person of a member who left: the device then belongs to nobody until an administrator says so.
+-- Where the database itself removes a deleted account, nothing is left behind.
 CREATE OR REPLACE FUNCTION source_of_named_person() RETURNS trigger AS $$
 BEGIN
     IF NEW.person_user_id IS NULL AND OLD.person_source = 'declared'

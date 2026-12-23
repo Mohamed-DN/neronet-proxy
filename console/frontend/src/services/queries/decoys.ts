@@ -29,6 +29,8 @@ export interface DecoyTouch {
   source_node_id: string | null;
   source_name: string | null;
   source_address: string;
+  /** The last of several addresses in one line, where no device is named. */
+  last_address: string | null;
   source_blocked: boolean;
   person: string | null;
   opened: number;

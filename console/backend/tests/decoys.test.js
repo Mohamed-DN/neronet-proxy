@@ -273,12 +273,13 @@ describe('decoys', () => {
     assert.strictEqual((await say(nas, { active: [445], touches: [...touches, touch({ spoke: 1 })] })).status, 200);
     const said = (await alarms()).map((a) => a.message).sort();
     assert.deepStrictEqual(said, [
-      'An address that is no device of the network tried to use a decoy on nas, port 445',
+      'An unknown address tried to use a decoy on nas, port 445',
       'laptop tried to use a decoy on nas, port 445'
     ]);
     const list = await request(app).get('/api/decoys').set(as.admin);
     assert.strictEqual(list.status, 200);
     assert.deepStrictEqual(list.body.touches.map((t) => t.opened).sort(), [1, 2147483647]);
+    assert.deepStrictEqual(list.body.touches.map((t) => t.last_address).sort(), ['203.0.0.0', null]);
     // A device of the network that the holder never hears from is not named either.
     await rule({ source_cidr: `${laptop.v4}/32`, destination_cidr: `${nas.v4}/32`, port_start: 80, port_end: 80 });
     const tv = await enrol('tv');
@@ -290,6 +291,11 @@ describe('decoys', () => {
       await say(nas, { active: [445], touches: [touch({ spoke: 1 })] });
     }
     assert.strictEqual((await alarms()).length, 20);
+    // What came when the hour had none left is an alarm with the next attempt after it.
+    await pool.query("UPDATE decoy_touches SET alarmed_at = alarmed_at - INTERVAL '61 minutes'");
+    await say(nas, { active: [445], touches: [touch()] });
+    await say(nas, { active: [445], touches: [touch({ spoke: 1 })] });
+    assert.strictEqual((await alarms()).length, 21);
   });
 
   it('and a service never get the same port, however close they come', async () => {
@@ -343,6 +349,10 @@ describe('decoys', () => {
     await pool.query("UPDATE nodes SET compartment_id = 'cmp-dcy-hidden' WHERE id = $1", [laptop.id]);
     const seen = await listed();
     assert.deepStrictEqual([seen.touches.length, seen.devices.some((d) => d.id === laptop.id)], [0, false]);
+    // Nor by its address, when the one with the decoy no longer had to do with it.
+    await pool.query("UPDATE decoy_touches SET source_node_id = NULL, source_name = NULL, source_address = ''");
+    const [without] = (await listed()).touches;
+    assert.deepStrictEqual([without.source_address, without.last_address], ['', null]);
   });
 
   it('forgets after three months', async () => {
