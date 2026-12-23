@@ -56,7 +56,11 @@ function parseSubscription(value) {
 function newIdentity() {
   const ecdh = crypto.createECDH(CURVE);
   ecdh.generateKeys();
-  return { publicKey: b64(ecdh.getPublicKey()), privateKey: b64(ecdh.getPrivateKey()) };
+  // Node leaves out leading zero bytes, which about one key in 256 has; a JWK holds all 32 (RFC 7518, section 6.2.2.1).
+  const secret = Buffer.alloc(32);
+  const short = ecdh.getPrivateKey();
+  short.copy(secret, secret.length - short.length);
+  return { publicKey: b64(ecdh.getPublicKey()), privateKey: b64(secret) };
 }
 
 /** Encrypts to one browser. `once` holds the key and salt of this message; given only by the test of RFC 8291. */
