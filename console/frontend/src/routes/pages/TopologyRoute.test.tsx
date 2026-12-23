@@ -215,7 +215,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
       ],
       [
         { source: 'me', target: 'nas', transport: 'direct' },
-        { source: 'far', target: 'me', transport: 'derp', relay_id: 'relay-fra' },
+        { source: 'far', target: 'me', transport: 'relayed', transport_relay_id: 'relay-fra' },
         { source: 'me', target: 'gw' },
         { source: 'me', target: 'phone' },
         { source: 'me', target: 'cam', is_visible: false },

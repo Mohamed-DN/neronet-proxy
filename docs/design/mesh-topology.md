@@ -28,8 +28,8 @@ Each has its own drawing and its own words, so none depends on colour. A branch
 lists six devices and then offers the others.
 
 `mesh/routes.ts` decides the branches. A path is direct or relayed only when a
-device measured it; a configured preference (`mode`, or a `relay_id` with nothing
-measured) is never shown as a path. A device that uses the WireGuard app always
+device reported it (`transport`, with the relay in `transport_relay_id`); a configured
+preference (`mode`, `relay_id`) is never shown as a path. A device that uses the WireGuard app always
 passes through the gateway that serves it, so it is drawn behind that gateway.
 No other device is ever drawn as a step on the way, because ordinary devices do
 not forward traffic for each other. While no measurement arrives, the counts of

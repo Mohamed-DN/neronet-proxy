@@ -35,10 +35,10 @@ const ORDER: Array<RouteBranch['kind']> = [
 /**
  * The gateway or relay between two devices, when something says there is one: a measured relayed
  * path names its relay, and a device that uses the WireGuard app always passes through its
- * gateway. A configured preference (`mode`, or `relay_id` with nothing measured) is not a path.
+ * gateway. A configured preference (`mode`, `relay_id`) is not a path.
  */
 function through(from: TopologyNode, to: TopologyNode, link: TopologyLink, state: LinkState): string | null {
-  if (state === 'relayed') return link.relay_id || '';
+  if (state === 'relayed') return link.transport_relay_id || '';
   if (state !== 'direct' && state !== 'unmeasured') return null;
   for (const end of [from, to]) {
     const gateway = end.device_kind === 'profile' ? end.gateway_node_id : null;

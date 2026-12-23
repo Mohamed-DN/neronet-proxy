@@ -47,9 +47,9 @@ describe('routesFrom: the lines that leave one device', () => {
         'a',
         ['a', 'b', 'c', 'd'].map((id) => node(id)),
         [
-          { source: 'a', target: 'b', transport: 'derp', relay_id: 'r1' },
-          { source: 'a', target: 'c', transport: 'derp' },
-          { source: 'a', target: 'd', relay_id: 'r1', mode: 'derp' }
+          { source: 'a', target: 'b', transport: 'relayed', transport_relay_id: 'r1', relay_id: 'r9' },
+          { source: 'a', target: 'c', transport: 'relayed', transport_relay_id: null, relay_id: 'r9' },
+          { source: 'a', target: 'd', transport: null, relay_id: 'r9', mode: 'derp' }
         ]
       )
     ).toEqual([
