@@ -35,6 +35,8 @@ export const ROUTES = {
 
 export type RouteId = keyof typeof ROUTES;
 
+/** The privacy page in the portal, for people who have no console: to read, not to change. */
+export const PORTAL_PRIVACY_PATH = '/me/privacy';
 export const LOGIN_PATH = '/login';
 /**
  * Where an invitation link opens: `/invito#<token>`. Public, like the sign-in. The

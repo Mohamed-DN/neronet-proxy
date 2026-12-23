@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,7 @@ import { Select } from '../ui/Select';
 import { Switch } from '../ui/Switch';
 import { AddResult, type AddResultData } from './AddResult';
 import { AccessMethodPicker } from './AccessMethodPicker';
+import { ChoiceRow } from './ChoiceRow';
 import { detectPlatform, isMobilePlatform, type Platform } from './platform';
 import { PlatformPicker } from './PlatformPicker';
 
@@ -83,10 +84,15 @@ export default function AddDeviceRoute() {
   const detected = useMemo(() => detectPlatform(), []);
   const [platform, setPlatform] = useState<Platform | null>(detected);
   const [platformError, setPlatformError] = useState(false);
-  // "Rifai l'accesso" arrives here with the old name, so the new access keeps it.
-  const carriedName = (location.state as { name?: unknown } | null)?.name;
+  // "Rifai l'accesso" arrives here with the old name, and who uses the device, so the new access keeps both.
+  const carried = location.state as { name?: unknown; onlyMe?: unknown } | null;
+  const carriedName = carried?.name;
   const [customName, setCustomName] = useState<string | null>(typeof carriedName === 'string' ? carriedName : null);
   const [nameError, setNameError] = useState<string | null>(null);
+  // Nobody can guess this one, so nothing is chosen for the person: a wrong answer opens or closes things by name.
+  const [onlyMe, setOnlyMe] = useState<boolean | null>(typeof carried?.onlyMe === 'boolean' ? carried.onlyMe : null);
+  const [whoError, setWhoError] = useState(false);
+  const whoGroup = useId();
   const [fullTunnel, setFullTunnel] = useState(false);
   const [exitId, setExitId] = useState<string | undefined>(undefined);
   const [chosenMethod, setChosenMethod] = useState<AccessMethod | null>(null);
@@ -135,6 +141,10 @@ export default function AddDeviceRoute() {
       return;
     }
     setNameError(null);
+    if (onlyMe === null) {
+      setWhoError(true);
+      return;
+    }
     setAlert(null);
     setBusy(true);
     try {
@@ -144,6 +154,7 @@ export default function AddDeviceRoute() {
         name: trimmed,
         public_key: keys.publicKey,
         preshared_key: keys.presharedKey,
+        only_me: onlyMe,
         ...(exitNodeId ? { exit_node_id: exitNodeId } : {}),
         ...(method !== 'wireguard' ? { access_method: method } : {})
       });
@@ -227,6 +238,33 @@ export default function AddDeviceRoute() {
           {platformError && (
             <p role="alert" className="mt-2 text-body text-danger">
               {t('add.platform.required')}
+            </p>
+          )}
+          {/* What an app from the store does not do, said before the person picks one. */}
+          <p className="mt-3 text-body text-muted">{t('add.platform.limits')}</p>
+        </fieldset>
+
+        <fieldset>
+          <legend className="text-heading font-medium text-content">{t('add.who.legend')}</legend>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {([true, false] as const).map((mine) => (
+              <ChoiceRow
+                key={String(mine)}
+                group={whoGroup}
+                value={mine ? 'me' : 'others'}
+                checked={onlyMe === mine}
+                onChoose={() => {
+                  setOnlyMe(mine);
+                  setWhoError(false);
+                }}
+                title={t(mine ? 'add.who.me' : 'add.who.others')}
+                body={t(mine ? 'add.who.meBody' : 'add.who.othersBody')}
+              />
+            ))}
+          </div>
+          {whoError && (
+            <p role="alert" className="mt-2 text-body text-danger">
+              {t('add.who.required')}
             </p>
           )}
         </fieldset>

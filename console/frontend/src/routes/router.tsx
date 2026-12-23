@@ -10,7 +10,7 @@ import { RequireAuth } from './RequireAuth';
 import { RequireRole, RoleLanding } from './RequireRole';
 import { RootLayout } from './RootLayout';
 import { RouteError } from './RouteError';
-import { APP_CONNECT_PATH, INVITE_PATH, LOGIN_PATH, ROUTES } from './paths';
+import { APP_CONNECT_PATH, PORTAL_PRIVACY_PATH, INVITE_PATH, LOGIN_PATH, ROUTES } from './paths';
 import { ShellProvider } from './shell';
 
 /*
@@ -125,6 +125,7 @@ export const routes: RouteObject[] = [
         children: [
           portalPage(ROUTES.me, <MeRoute />, 'nav.items.me'),
           portalPage(ROUTES.meAdd, <AddDeviceRoute />, 'nav.items.me'),
+          portalPage(PORTAL_PRIVACY_PATH, <PrivacyRoute readOnly />, 'nav.items.privacy'),
           portalPage(ROUTES.drop, <DropRoute />, 'nav.items.drop'),
           portalPage(APP_CONNECT_PATH, <AppConnectRoute />, 'nav.items.me')
         ]

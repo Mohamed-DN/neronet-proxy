@@ -49,6 +49,15 @@ describe('deviceStatus', () => {
     expect(deviceStatus(device({ ...held, quarantine_reason: 'Stolen' } as never), NOW)).toBe('blocked');
   });
 
+  it('has expired when the key of a store-app device ended; any other device waits for an administrator', () => {
+    const ended = { is_quarantined: 1, admission_hold: 'key_expired', quarantine_reason: 'admission:key_expired' };
+    expect(deviceStatus(device({ ...ended, device_kind: 'profile' } as never), NOW)).toBe('expired');
+    expect(deviceStatus(device(ended as never), NOW)).toBe('waiting');
+    expect(deviceStatus(device({ ...ended, device_kind: 'profile', quarantine_reason: 'Stolen' } as never), NOW)).toBe(
+      'blocked'
+    );
+  });
+
   it('blocked wins over profile', () => {
     expect(deviceStatus(device({ device_kind: 'profile', is_quarantined: 1 }), NOW)).toBe('blocked');
   });

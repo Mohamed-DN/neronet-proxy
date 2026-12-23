@@ -54,8 +54,8 @@ const LUCA_LAPTOP = {
 
 /** Stands in for the Add page and shows what the rebuild carried over. */
 function AddProbe() {
-  const { state } = useLocation() as { state: { name?: string } | null };
-  return <p>{`Add page: ${state?.name ?? ''}`}</p>;
+  const { state } = useLocation() as { state: { name?: string; onlyMe?: boolean } | null };
+  return <p>{`Add page: ${state?.name ?? ''}, only me: ${String(state?.onlyMe)}`}</p>;
 }
 
 function json(body: unknown, status = 200) {
@@ -358,9 +358,59 @@ describe('MeRoute', () => {
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, set it up again' }));
 
-    expect(await screen.findByText('Add page: Anna phone')).toBeInTheDocument();
+    expect(await screen.findByText('Add page: Anna phone, only me: undefined')).toBeInTheDocument();
     const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
     expect(String(call?.[0])).toBe('/api/nodes/a1');
+  });
+
+  it('says who uses a store-app device and lets its owner change it', async () => {
+    auth.user = { id: 'u1', username: 'anna', role: 'user' };
+    let phone = { ...ANNA_PHONE, only_me: false };
+    const fetchMock = stubApi(() => json({ nodes: [phone, ANNA_LAPTOP] }));
+    const list = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith('/only-me')) return (list as NonNullable<typeof list>)(input, init);
+      phone = { ...phone, only_me: JSON.parse(String(init?.body)).only_me };
+      return json({ device_id: 'a1', only_me: phone.only_me });
+    });
+    await renderMe();
+
+    // Only on the device added with a store app.
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    const toggle = screen.getByRole('switch', { name: 'Only I use Anna phone' });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/Others use it too/)).toBeInTheDocument();
+
+    await userEvent.setup().click(toggle);
+    expect(await screen.findByText(/Only you use it/)).toBeInTheDocument();
+    const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT') ?? [];
+    expect(String(url)).toMatch(/\/devices\/a1\/only-me$/);
+    expect(JSON.parse(String(init?.body))).toEqual({ only_me: true });
+  });
+
+  it('offers no switch once an administrator said who uses the device', async () => {
+    auth.user = { id: 'u1', username: 'anna', role: 'user' };
+    stubApi(() => json({ nodes: [{ ...ANNA_PHONE, only_me: null }] }));
+    await renderMe();
+
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText(/use it/)).toBeNull();
+  });
+
+  it('says so when an administrator decided meanwhile', async () => {
+    auth.user = { id: 'u1', username: 'anna', role: 'user' };
+    const fetchMock = stubApi(() => json({ nodes: [{ ...ANNA_PHONE, only_me: false }] }));
+    const list = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input).endsWith('/only-me')
+        ? json({ error: 'person_named_by_admin', code: 'person_named_by_admin' }, 409)
+        : (list as NonNullable<typeof list>)(input, init)
+    );
+    await renderMe();
+
+    await userEvent.setup().click(screen.getByRole('switch', { name: 'Only I use Anna phone' }));
+    expect(await screen.findByText(/An administrator said who uses it/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Only I use Anna phone' })).not.toBeChecked();
   });
 
   it('primary action links to /me/add', async () => {

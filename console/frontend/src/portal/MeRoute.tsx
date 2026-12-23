@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
+import { useSetOnlyMe } from '../services/queries/devices';
 import { isProfileGateway, useDeleteOwnDevice, useNodes } from '../services/queries/nodes';
 import type { MeshNode } from '../services/types';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -37,6 +38,7 @@ export default function MeRoute() {
   const now = Date.now();
   const { notify } = useToast();
   const removeDevice = useDeleteOwnDevice();
+  const setOnlyMe = useSetOnlyMe();
   const navigate = useNavigate();
   // The same confirmation serves both actions: removing a device, and making its access again.
   const [removing, setRemoving] = useState<{ node: MeshNode; rebuild: boolean } | null>(null);
@@ -53,8 +55,8 @@ export default function MeRoute() {
       onSuccess: () => {
         setRemoving(null);
         // There is no way to issue a new access for an existing device yet, so making it again
-        // is removing it and adding it with the same name; the old access is gone either way.
-        if (rebuild) navigate('/me/add', { state: { name } });
+        // is removing it and adding it with the same name and answer; the old access is gone either way.
+        if (rebuild) navigate('/me/add', { state: { name, onlyMe: removingNode.only_me } });
         else notify(t('me.remove.done', { name }), { tone: 'success' });
       },
       onError: (error) =>
@@ -67,6 +69,22 @@ export default function MeRoute() {
         )
     });
   };
+
+  const saveOnlyMe = (node: MeshNode, onlyMe: boolean) =>
+    setOnlyMe.mutate(
+      { id: node.id, onlyMe },
+      {
+        onError: (error) =>
+          notify(
+            t(
+              error instanceof ApiError && error.code === 'person_named_by_admin'
+                ? 'me.onlyMe.namedByAdmin'
+                : 'me.onlyMe.failed'
+            ),
+            { tone: 'danger' }
+          )
+      }
+    );
 
   // The gateway that serves the organisation's WireGuard profiles is infrastructure, not
   // a personal device: removing it would cut every profile device, so it is not listed here.
@@ -120,6 +138,8 @@ export default function MeRoute() {
           <DeviceList
             devices={mine}
             now={now}
+            onOnlyMe={saveOnlyMe}
+            savingId={setOnlyMe.isPending ? setOnlyMe.variables.id : null}
             onRemove={(node) => {
               setRemoveFailed(null);
               setRemoving({ node, rebuild: false });
@@ -163,24 +183,21 @@ export default function MeRoute() {
 
       <DownloadApps />
 
-      {/* The fixed bar repeats the empty state's own call to action, so it exists only with a list. */}
+      {/* The fixed bar repeats the empty state's own call to action, so it exists only with a list. On a
+          phone PortalLayout leaves room for it under its footer. */}
       {hasList && (
-        <>
-          {/* Room for the fixed bar on a phone, so it never covers the last thing on the page. */}
-          <div aria-hidden="true" className="h-20 sm:hidden" />
-          <div
-            className={cn(
-              'fixed inset-x-0 bottom-0 z-sticky border-t border-border-subtle bg-surface-raised p-4',
-              'pb-[max(1rem,env(safe-area-inset-bottom))] sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:pt-8'
-            )}
-          >
-            <div className="mx-auto flex w-full max-w-[640px] sm:justify-end">
-              <Link to="/me/add" className={cn(PRIMARY_LARGE, 'w-full sm:w-auto')}>
-                {t('me.add')}
-              </Link>
-            </div>
+        <div
+          className={cn(
+            'fixed inset-x-0 bottom-0 z-sticky border-t border-border-subtle bg-surface-raised p-4',
+            'pb-[max(1rem,env(safe-area-inset-bottom))] sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:pt-8'
+          )}
+        >
+          <div className="mx-auto flex w-full max-w-[640px] sm:justify-end">
+            <Link to="/me/add" className={cn(PRIMARY_LARGE, 'w-full sm:w-auto')}>
+              {t('me.add')}
+            </Link>
           </div>
-        </>
+        </div>
       )}
     </>
   );
