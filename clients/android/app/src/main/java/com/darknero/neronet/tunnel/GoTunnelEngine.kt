@@ -91,14 +91,18 @@ class GoTunnelEngine(
         )
     }
 
-    /** Takes the running tunnel down, tells the listener, and returns it; null when none runs. */
-    private fun takeDown(): Running? {
+    /**
+     * Takes the running tunnel down, tells the listener, and returns it; null when none runs. [replaced] when a newer
+     * interface of the engine's is already up.
+     */
+    private fun takeDown(replaced: Boolean = false): Running? {
         val was = synchronized(lock) {
             running.also {
                 running = null
                 it?.profile?.stop()
             }
         } ?: return null
+        if (!replaced) VpnTurn.ended(VpnTurn.Owner.PROFILE)
         listener?.invoke(was.id, false)
         return was
     }
@@ -122,13 +126,14 @@ class GoTunnelEngine(
             throw BackendException(Reason.UNABLE_TO_START_VPN).initCause(e)
         }
         val settings = withAddresses(config).toWgUserspaceString()
-        val tun = VpnTurn.take(VpnTurn.Owner.PROFILE) { service.interfaceFor("nn_$profileId", config).establish() }
+        val tun = VpnTurn.take(context, VpnTurn.Owner.PROFILE) { service.interfaceFor("nn_$profileId", config).establish() }
             ?: throw BackendException(Reason.TUN_CREATION_ERROR)
-        val before = takeDown()
+        val before = takeDown(replaced = true)
         val profile = try {
             // The descriptor is the library's from here, also when it cannot start.
             Mobile.startProfile(tun.detachFd().toLong(), settings, Protector { fd -> service.protect(fd.toInt()) })
         } catch (e: Exception) {
+            VpnTurn.ended(VpnTurn.Owner.PROFILE)
             val failure = BackendException(Reason.GO_ACTIVATION_ERROR_CODE, -1).initCause(e)
             // The interface went with it. What ran before comes back: it can be the one that blocks traffic.
             try {

@@ -264,6 +264,7 @@ peer_probe() { # target text -> 0 when the peer echoed the text back
   out=$(e2e probe target "$1" port $ECHO_PORT text "$2") || return 1
   [ "$(echo "$out" | jget ok)" = true ] && [ "$(echo "$out" | jget echo)" = "$2" ] && return 0
   echo "  no echo of '$2' at $(date -u +%T): $out" >&2
+  adb shell "ip -o addr | grep tun; ip rule | grep tun; ip route show table all | grep tun" | tr -d '\r' | sed 's/^/    /' >&2
   return 1
 }
 
