@@ -60,8 +60,8 @@ A spike of one exists behind the node's `-dataplane` flag; see
 - **Go 1.27.5 or later** (`go version`), only to build or run the binaries on the host.
 - **Python 3**, only for `scripts/dev/check-links.py` and the legacy tool tests.
 - `curl`, `git`, `make`, `openssl`.
-- OpenTofu or Terraform, Helm and kubectl are needed only for the deployment manifests,
-  which are unsupported (sections 6 and 7).
+- Helm and kubectl are needed only for the Kubernetes manifests, which are unsupported
+  (section 7).
 
 ---
 

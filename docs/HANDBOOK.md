@@ -306,6 +306,10 @@ sh scripts/dev/stack.sh status
   the environment variable does not rotate it; use `ALTER USER`.
 - Rootless Podman starts nothing after a reboot: see [HEALTH.md](../scripts/ops/HEALTH.md).
 - Update the console before the nodes.
+- The backup runs only with `NERONET_BACKUP=on` in `.env` ([backup and restore](en/backup-restore.md)). A server
+  installed with `neronet-server` starts it by itself.
+- `.env` is **not** in the backup. Keep a copy somewhere else: without the `SOVEREIGN_SHRED_KEK_SECRET` in it nobody can
+  open the sealed secrets of a restored database, and without its restic password nobody can open the backup.
 - Two machines with a copy of one identity file end each other's credential in turn.
 
 ---
