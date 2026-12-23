@@ -2,14 +2,15 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useGiveAccess, type NetworkService } from '../../../services/queries/services';
-import type { MeshNode, UserAccount } from '../../../services/types';
+import type { MeshNode } from '../../../services/types';
+import type { Person } from '../../../services/queries/members';
 import { Button, Dialog } from '../../../ui';
 import { AccessFields, accessOf, type AccessChoice } from './AccessFields';
 import { Refusal } from './Refusal';
 
 export interface GiveAccessDialogProps {
   service: NetworkService;
-  people: readonly UserAccount[];
+  people: readonly Person[];
   nodes: readonly MeshNode[];
   onClose: () => void;
 }

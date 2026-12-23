@@ -41,6 +41,10 @@ export interface MeshNode {
   /** True when being heard from moves the expiry forward. */
   key_auto_renew?: boolean;
   key_lifetime_days?: number | null;
+  /** ADR 0046; absent from an older control plane. */
+  key_rotated_at?: string | null;
+  key_rotation_requested?: boolean;
+  key_rotation_supported?: boolean;
   /** Eight groups of four hex digits; the device prints the same text when it starts. */
   key_fingerprint?: string | null;
   /** null when the node has never been scored. */
@@ -613,6 +617,7 @@ export interface Organization {
   /** ADR 0045; absent from an older control plane. */
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
+  device_key_rotation_days?: number | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -627,6 +632,7 @@ export interface OrganizationSettingsUpdate {
   max_netmap_staleness_seconds?: number;
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
+  device_key_rotation_days?: number | null;
 }
 
 export interface QrOnboardingData {

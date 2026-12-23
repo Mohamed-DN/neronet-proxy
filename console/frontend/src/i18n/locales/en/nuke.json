@@ -153,8 +153,6 @@
     }
   },
   "dms": {
-    "title": "Automatic erasure if the owner disappears",
-    "description": "If the owner does not confirm they are still there within the set time, all network data is erased automatically. This cannot be undone.",
     "heartbeatReset": "I'm here: stop the countdown",
     "heartbeatDesc": "Enter the owner's main password to restart the countdown.",
     "passphraseLabel": "Owner's main password",

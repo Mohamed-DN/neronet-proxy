@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import AuthContext from '../../context/AuthContext';
 import { effectiveRole, invitableRoles } from '../../services/roles';
 import { InvitationsPanel } from './invitations/InvitationsPanel';
+import { MembersPanel } from './members/MembersPanel';
 import {
   Building2,
   Lock,
@@ -16,6 +17,7 @@ import {
   Shield,
   Sliders,
   Trash2,
+  UserCheck,
   UserPlus,
   Users
 } from 'lucide-react';
@@ -68,7 +70,15 @@ export default function UsersRoute() {
   const { t } = useTranslation(['users', 'ui', 'glossary', 'invitations']);
 
   // Queries
-  const { data: users = [], isLoading: isLoadingUsers, isError: isUsersError, refetch: refetchUsers } = useUsers();
+  // Which roles the server accepts: the accounts of every organisation are the platform administrator's (routes/users.js).
+  const auth = useContext(AuthContext);
+  const canAddUsers = effectiveRole(auth?.user ?? null) === 'super-admin';
+  const {
+    data: users = [],
+    isLoading: isLoadingUsers,
+    isError: isUsersError,
+    refetch: refetchUsers
+  } = useUsers({ enabled: canAddUsers });
   const { data: orgs = [], isLoading: isLoadingOrgs, refetch: refetchOrgs } = useOrganizations();
 
   // Mutations
@@ -88,7 +98,9 @@ export default function UsersRoute() {
   const [moreOpen, setMoreOpen] = useState(false);
 
   // Local State
-  const [activeTab, setActiveTab] = useState<'directory' | 'invitations' | 'organizations' | 'sso'>('directory');
+  const [activeTab, setActiveTab] = useState<'members' | 'directory' | 'invitations' | 'organizations' | 'sso'>(
+    canAddUsers ? 'directory' : 'members'
+  );
   const [inviteOpen, setInviteOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -100,9 +112,6 @@ export default function UsersRoute() {
   const [newRole, setNewRole] = useState<'super-admin' | 'user'>('user');
   const [newOrgId, setNewOrgId] = useState('');
 
-  // Which roles the server accepts for these actions (routes/users.js: create and delete are super-admin only).
-  const auth = useContext(AuthContext);
-  const canAddUsers = effectiveRole(auth?.user ?? null) === 'super-admin';
   // Owners and admins cannot create accounts, but they can invite people, who then choose their own password.
   const canInvite = invitableRoles(effectiveRole(auth?.user ?? null)).length > 0;
   const [actionError, setActionError] = useState<string | null>(null);
@@ -448,29 +457,43 @@ export default function UsersRoute() {
   );
 
   const tabItems: TabItem[] = [
+    ...(canAddUsers
+      ? [
+          {
+            value: 'directory',
+            label: (
+              <span className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                <span>{t('tabDirectory')}</span>
+              </span>
+            ),
+            badge: <span className="text-caption tabular-nums text-ink-muted">{users.length}</span>,
+            content:
+              size === 'tablet' ? (
+                <ResponsiveDetail
+                  open={Boolean(selectedPerson)}
+                  onClose={closePerson}
+                  title={selectedPerson?.username ?? ''}
+                  list={directoryCard}
+                  placeholder={t('pickPerson')}
+                >
+                  {personDetail}
+                </ResponsiveDetail>
+              ) : (
+                directoryCard
+              )
+          }
+        ]
+      : []),
     {
-      value: 'directory',
+      value: 'members',
       label: (
         <span className="flex items-center gap-2">
-          <Users className="h-4 w-4" />
-          <span>{t('tabDirectory')}</span>
+          <UserCheck className="h-4 w-4" />
+          <span>{t('members.title')}</span>
         </span>
       ),
-      badge: <span className="text-caption tabular-nums text-ink-muted">{users.length}</span>,
-      content:
-        size === 'tablet' ? (
-          <ResponsiveDetail
-            open={Boolean(selectedPerson)}
-            onClose={closePerson}
-            title={selectedPerson?.username ?? ''}
-            list={directoryCard}
-            placeholder={t('pickPerson')}
-          >
-            {personDetail}
-          </ResponsiveDetail>
-        ) : (
-          directoryCard
-        )
+      content: <MembersPanel />
     },
     {
       value: 'invitations',
@@ -577,7 +600,7 @@ export default function UsersRoute() {
                   icon={RefreshCw}
                   label={t('common.refresh', { ns: 'ui' })}
                   onClick={() => {
-                    refetchUsers();
+                    if (canAddUsers) refetchUsers();
                     refetchOrgs();
                   }}
                 />

@@ -1,8 +1,4 @@
 {
-  "brand": {
-    "name": "NeroNet",
-    "tagline": "Private network"
-  },
   "nav": {
     "landmark": "Main",
     "groups": {
@@ -64,18 +60,11 @@
     "throughput": "Total network traffic",
     "rx": "Received",
     "tx": "Sent",
-    "nodesUp": "Devices online",
-    "markAllRead": "Mark all read",
-    "account": "Account",
     "signOut": "Sign out of the console",
     "accountMenu": "Account menu",
-    "signedInAs": "Signed in as {{name}}",
     "glossary": "What do these words mean?"
   },
   "connection": {
-    "label": "Control plane",
-    "unknown": "Checking the control plane",
-    "online": "Connected",
     "degraded": "Live updates interrupted",
     "offline": "Control plane unreachable",
     "degradedBody": "Requests still get through, but the live channel is down. Figures change only when a page refreshes them.",
@@ -101,14 +90,9 @@
   },
   "page": {
     "title": "{{page}} - NeroNet",
-    "loading": "Loading the page",
-    "announce": "{{page}}"
-  },
-  "nodeDetail": {
-    "title": "Node"
+    "loading": "Loading the page"
   },
   "login": {
-    "title": "NeroNet",
     "brandLabel": "NeroNet",
     "subtitle": "Sign in",
     "username": "Username or email",
