@@ -13,6 +13,8 @@ server and neronet-desk; on the second a browser runs; the third is a device tha
   end         the window on the shared screen ends the visit when it is told to, and not by a key the visitor types
   other way   the port is closed beside the overlay
   cut-off     a rule taken away and a person taken back each end an open visit within CUT_LIMIT seconds
+  easy        without a flag: the console names who may ask, the program starts the screen server itself on a socket and
+              no port, taking the name back ends the visit, and closing its window ends all of it
   wire        what was typed never crosses the wire in the clear
   wayland     the question, watching, typing, the clipboard and the end again on a Wayland desktop (sway), with wayvnc
               and, where it is installed, with TigerVNC's w0vncserver
@@ -127,8 +129,10 @@ def screen_up(lab):
         raise RuntimeError('the program to type in did not start')
 
 
-def desk_up(lab, *arguments):
-    if '-screen' not in arguments:
+def desk_up(lab, *arguments, alone=False):
+    if not alone and '-screen' not in arguments:
+        arguments = ('-screen', '127.0.0.1:5900', *arguments)
+    if '127.0.0.1:5900' in arguments:
         arguments = ('-password-file', lab.work / 'vnc.txt', *arguments)
     lab.start('desk', inside(
         'server', lab.options.desk, '-port', PORT, '-whois-socket', lab.work / 'server.sock', *arguments), env=SCREEN)
@@ -295,6 +299,15 @@ def test(lab):
         time.sleep(2)
         check('x11vnc on a socket: the clipboard stays', not browser.do('received', text='copied-secret-43'))
 
+        lab.stop('desk')
+        lab.stop('x11vnc')
+        easy(lab, browser, who, page)
+        desk_up(lab, '-owner', f'{who}=Anna')
+        until(lambda: page('allowed') == '200', CUT_LIMIT)
+        browser.do('reload')
+        browser.do('connect', wait=None)
+        browser.do('seen')
+
         lab.api('PUT', f'/acl/rules/{rule}', {'source_cidr': f"{lab.address['other']}/32"})
         start = time.monotonic()
         # A move of the pointer makes the picture change; when none comes any more, the access is gone.
@@ -309,6 +322,67 @@ def test(lab):
     finally:
         browser.close()
     print('    the record:', *(f"{v['event']} {v.get('reason', '')}".strip() for v in visits(lab)), sep='\n      ')
+
+
+def easy(lab, browser, who, page):
+    """What somebody does who has no terminal: choose the person in the console, open the program from the menu."""
+    runtime = lab.work / 'session'
+    runtime.mkdir(mode=0o700)
+    environment = {**SCREEN, 'XDG_RUNTIME_DIR': str(runtime), 'XDG_SESSION_TYPE': 'x11'}
+    program = inside('server', lab.options.desk, '-whois-socket', lab.work / 'server.sock')
+
+    def ports():
+        listening = subprocess.run(inside('server', 'ss', '-Hltn'), capture_output=True, text=True, check=True).stdout
+        return {line.split()[3].replace('%nero0', '') for line in listening.splitlines()}
+
+    def home():
+        return search('--onlyvisible', '--name', '^NeroNet - this screen$')
+
+    def picture(name):
+        if lab.options.pictures:
+            subprocess.run(['scrot', '-o', lab.options.pictures / name], env=SCREEN, check=False)
+
+    service = lab.api('POST', '/services', {'node_id': lab.node_id['server'], 'name': 'Studio', 'kind': 'desktop',
+                                            'port': PORT, 'access': []})['service']['id']
+    before = ports()
+    lab.start('desk', program, env=environment)
+    check('easy: a window says how things stand', until(home, 15) is not None)
+    check('easy: nobody was chosen, so nobody gets the page', page('allowed') == '000', page('allowed'))
+    picture('easy-nobody.png')
+    chosen = lab.api('POST', f'/services/{service}/access', {'subject': 'user', 'id': who, 'minutes': None})
+    check('easy: the person chosen in the console gets it', until(lambda: page('allowed') == '200', CUT_LIMIT) is not None)
+    browser.do('reload')
+    browser.do('connect', wait='Somebody there has to say yes')
+    until(window, 10)
+    picture('easy-question.png')
+    answer(TO_ALLOW)
+    check('easy: the picture arrives after a yes', browser.do('seen') > 20)
+    opened = sorted(ports() - before)
+    check('easy: no port but the one on the overlay', opened == [f"{lab.address['server']}:{PORT}"], str(opened))
+    again = subprocess.Popen([str(c) for c in program], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    said = again.stderr.readline()
+    check('easy: a second start says that the screen is shared already', 'shared already' in said, said)
+    again.kill()
+    again.wait()
+
+    access = chosen['access']['id'] if 'access' in chosen else chosen['id']
+    start = time.monotonic()
+    lab.api('DELETE', f'/services/{service}/access/{access}')
+    over = until(lambda: visits(lab)[-1]['event'] == 'ended', CUT_LIMIT + 5)
+    check('easy: taking the person back in the console ends the visit',
+          over is not None and visits(lab)[-1]['reason'] == 'access-ended' and time.monotonic() - start <= CUT_LIMIT,
+          f"{over and round(over, 1)} s: {visits(lab)[-1]}")
+    time.sleep(10)  # the window is replaced once the change has lasted, and a key in its first moment does not count
+    picture('easy-taken-back.png')
+    xdotool('windowactivate', '--sync', home()[-1])
+    xdotool('key', 'space')
+    process = lab.processes['desk']
+    ended = until(lambda: process.poll() is not None, 10)
+    check('easy: closing the window ends the sharing', ended is not None and process.returncode == 0, str(process.returncode))
+    check('easy: and nothing of it is left', ports() == before and not list(runtime.glob('neronet-desk/*.sock')),
+          str([*runtime.glob('neronet-desk/*')]))
+    lab.stop('desk')
+    lab.api('DELETE', f'/services/{service}')
 
 
 def wayland(lab, browser, anna):
@@ -404,6 +478,17 @@ def wayland(lab, browser, anna):
         said = browser.do('ended')
         check(f'Wayland, {name}: the page says that the screen went away', 'stopped showing' in said, said)
         lab.stop('desk')
+
+    desk_up(lab, *anna, alone=True)
+    check('Wayland, without a flag: a window says how things stand',
+          until(lambda: windows('NeroNet - this screen'), 15) is not None)
+    browser.do('reload')
+    browser.do('connect', wait='Somebody there has to say yes')
+    press('Tab', 'space')
+    check('Wayland, without a flag: the picture arrives', browser.do('seen') > 20)
+    lab.stop('desk')
+    left = subprocess.run(['pgrep', '-a', 'wayvnc'], capture_output=True, text=True).stdout
+    check('Wayland, without a flag: the screen server is gone', not left, left)
 
 
 def main():

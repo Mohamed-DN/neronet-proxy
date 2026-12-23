@@ -28,7 +28,11 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := desk.Run(ctx, config); err != nil {
+	run := desk.Run
+	if config.Screen == "" {
+		run = share
+	}
+	if err := run(ctx, config); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -38,8 +42,8 @@ func parse(args []string) (desk.Config, error) {
 	flags := flag.NewFlagSet("neronet-desk", flag.ContinueOnError)
 	flags.StringVar(&c.Interface, "interface", "nero0", "The overlay interface of the node")
 	port := flags.Uint("port", 7610, "The port to open on the overlay address")
-	flags.StringVar(&c.Whois, "whois-socket", "/run/neronet/whois.sock", "The socket on which the node says who is calling (its -whois-socket)")
-	flags.StringVar(&c.Screen, "screen", "127.0.0.1:5900", "The screen server on this computer: an address, or the path of a unix socket")
+	flags.StringVar(&c.Whois, "whois-socket", "", "The socket on which the node says who is calling (its -whois-socket); empty looks for the one of NeroNet's app and then for /run/neronet/whois.sock")
+	flags.StringVar(&c.Screen, "screen", "", "A screen server that runs on this computer already: 127.0.0.1:5900, or the path of a unix socket. Empty starts one, and shows a window that says who may ask and stops the sharing")
 	password := flags.String("password-file", "", "File with the screen server's password; empty when it has none")
 	flags.BoolVar(&c.WatchOnly, "watch-only", false, "Let nobody use the keyboard and the mouse")
 	flags.Func("name", "A name of this computer that people type in the browser instead of its address; may be repeated", func(v string) error {
@@ -59,7 +63,7 @@ func parse(args []string) (desk.Config, error) {
 			return nil
 		}
 	}
-	flags.Func("ask", "account-id=Name of a person who may come in when somebody at the screen says yes; may be repeated", person(false))
+	flags.Func("ask", "account-id=Name of a person who may come in when somebody at the screen says yes, besides those named in the console; may be repeated", person(false))
 	flags.Func("owner", "account-id=Name of a person who comes in without the question; may be repeated", person(true))
 	if err := flags.Parse(args); err != nil {
 		return c, err
@@ -71,6 +75,16 @@ func parse(args []string) (desk.Config, error) {
 		return c, fmt.Errorf("%d is not a port", *port)
 	}
 	c.Port = uint16(*port)
+	if c.Screen == "" && *password != "" {
+		return c, errors.New("-password-file is for a screen server of your own: give -screen as well")
+	}
+	if c.Whois == "" {
+		// The service of the app runs for one person, and gives this socket to that person (cmd/neronet-appd).
+		c.Whois = fmt.Sprintf("/run/neronet/whois-%d.sock", os.Getuid())
+		if _, err := os.Stat(c.Whois); err != nil {
+			c.Whois = "/run/neronet/whois.sock"
+		}
+	}
 	if *password != "" {
 		info, err := os.Stat(*password)
 		if err != nil {

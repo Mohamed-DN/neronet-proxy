@@ -15,6 +15,8 @@ const ALLOW_ORDER = -2;
 const BLOCK_ORDER = -1;
 
 const KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'other'];
+/** Where neronet-desk shows a screen (ADR 0057). A desktop on another port is somebody else's program. */
+const SCREEN_PORT = 7610;
 const MIN_MINUTES = 15;
 const MAX_MINUTES = 366 * 24 * 60;
 const MAX_REQUEST_MINUTES = 30 * 24 * 60;
@@ -113,6 +115,35 @@ function dropFor(stored, { destination_cidr: destination, protocol, port_start: 
     const first = deciding.find((rule) => cidrContains(rule.source_cidr, source));
     return first && first.action === 'DROP' ? first : null;
   };
+}
+
+/**
+ * Who may ask for the screen of a device, with the names its owner reads in the question, and the name that stands in
+ * their browser's address bar; null when it shares none. Only that device is told, and only about these people and
+ * their devices.
+ */
+async function screenOf(node, client = getPgPool()) {
+  if (!isPostgres()) return null;
+  const { ACTIVE_MEMBER } = require('./DevicePersonService');
+  const { rows } = await client.query(
+    `SELECT DISTINCT u.id, u.username AS name
+       FROM services s
+       LEFT JOIN service_grants g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
+       LEFT JOIN users u ON (g.subject = 'everyone' OR u.id = g.user_id) AND g.id IS NOT NULL AND ${ACTIVE_MEMBER}
+      WHERE s.organization_id = $1 AND s.node_id = $2 AND s.kind = 'desktop' AND s.protocol = 'TCP' AND s.port = $3
+      ORDER BY u.id`,
+    [node.organization_id || DEFAULT_ORG, node.id, SCREEN_PORT]
+  );
+  if (rows.length === 0) return null;
+  const name = require('./NetmapService').meshNameOf(node);
+  const people = rows.filter((r) => r.id);
+  const known = new Set(people.map((p) => p.id));
+  // The question also says which device is asking, by the name its owner gave it.
+  const theirs = [...(await require('./DevicePersonService').peopleOf(node.organization_id, client))]
+    .filter(([, p]) => known.has(p.person_id))
+    .map(([id]) => id);
+  const { rows: devices } = await client.query('SELECT id, name FROM nodes WHERE id = ANY($1) ORDER BY id', [theirs]);
+  return { ...(name && { name }), people, devices };
 }
 
 async function allAddresses(organizationId, client) {
@@ -585,6 +616,7 @@ module.exports = {
   MAX_REQUEST_MINUTES,
   MAX_GRANTS,
   blocksOf,
+  screenOf,
   admit,
   dropFor,
   create,

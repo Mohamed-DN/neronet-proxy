@@ -1,3 +1,4 @@
+import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
 import type { ServiceKind } from '../../../services/queries/services';
 
@@ -7,7 +8,7 @@ export const USUAL_PORT: Record<ServiceKind, number | null> = {
   web_secure: 443,
   files_smb: 445,
   files_nfs: 2049,
-  desktop: 3389,
+  desktop: SCREEN_PORT,
   ssh: 22,
   other: null
 };

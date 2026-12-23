@@ -463,6 +463,9 @@
           "type": "array",
           "maxItems": 16
         },
+        "shared_screen": {
+          "$ref": "#/$defs/SharedScreen"
+        },
         "dns_name": {
           "type": "string"
         },
@@ -622,6 +625,47 @@
         "last_probe_at",
         "latency_rtt_ms",
         "fail_count"
+      ]
+    },
+    "ScreenGuest": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "SharedScreen": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "people": {
+          "items": {
+            "$ref": "#/$defs/ScreenGuest"
+          },
+          "type": "array"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/ScreenGuest"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "people",
+        "devices"
       ]
     },
     "StealthConfig": {

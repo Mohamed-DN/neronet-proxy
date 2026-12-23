@@ -14,6 +14,7 @@ import { Button, Checkbox, Dialog, FormField, Input, Select } from '../../../ui'
 import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
 import { Refusal } from './Refusal';
+import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { USUAL_PORT } from './serviceModel';
 
 export interface ServiceDialogProps {
@@ -141,6 +142,11 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
         </FormField>
 
+        {kind === 'desktop' && (
+          <p className="text-body text-ink-muted">
+            {t(port === String(SCREEN_PORT) ? 'form.desktopHere' : 'form.desktopOther')}
+          </p>
+        )}
         {kind && (
           <details className="group" open={kind === 'other' || Boolean(service)}>
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body text-ink-muted hover:text-ink xl:min-h-8">

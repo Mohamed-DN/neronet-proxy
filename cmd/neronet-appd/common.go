@@ -29,6 +29,10 @@ type common struct {
 	controlURL, controlCA, stateDir, deviceName, dataplane, socks *string
 	udpWait, retryInitial, retryMax                               *time.Duration
 	noEndpoints, useTPM                                           *bool
+
+	// Linux: where the programs of the app's owner ask who is calling, and that owner.
+	whoisSocket string
+	whoisUID    int
 }
 
 // bindCommon registers the flags every platform has. The defaults that differ (the state directory, the
@@ -89,6 +93,7 @@ func (c *common) build() (*clientcore.Core, *clientcore.MeshTunnel, error) {
 	tunnel, err := clientcore.NewMeshTunnel(clientcore.MeshConfig{
 		ControlURL: *c.controlURL, ControlCAPath: *c.controlCA, StateDir: *c.stateDir, DataplaneMode: *c.dataplane, SocksAddr: *c.socks,
 		UDPWait: *c.udpWait, RetryInitial: *c.retryInitial, RetryMax: *c.retryMax, NoEndpoints: *c.noEndpoints,
+		WhoisSocket: c.whoisSocket, WhoisUID: c.whoisUID,
 	})
 	if err != nil {
 		return nil, nil, err

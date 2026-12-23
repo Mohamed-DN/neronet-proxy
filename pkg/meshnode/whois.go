@@ -73,7 +73,9 @@ type whoisLine struct {
 	AgeMS   int64         `json:"age_ms"`
 	Stale   bool          `json:"stale"`
 	Devices []whoisDevice `json:"devices,omitempty"`
-	Error   string        `json:"error,omitempty"`
+	// Screen is there when the console shares this computer's screen: who may ask for it (ADR 0057).
+	Screen *control.SharedScreen `json:"screen,omitempty"`
+	Error  string                `json:"error,omitempty"`
 }
 
 // whoisState is the table as last published and the way to wait for the next one.
@@ -82,6 +84,7 @@ type whoisState struct {
 	seq     uint64
 	raw     string
 	devices []whoisDevice
+	screen  *control.SharedScreen
 	current time.Time
 	changed chan struct{}
 }
@@ -103,8 +106,8 @@ func (w *whoisState) confirm() {
 }
 
 // publish installs a table and wakes every watcher when it differs from the one before.
-func (w *whoisState) publish(devices []whoisDevice) {
-	raw, err := json.Marshal(devices)
+func (w *whoisState) publish(devices []whoisDevice, screen *control.SharedScreen) {
+	raw, err := json.Marshal([]any{devices, screen})
 	if err != nil {
 		return
 	}
@@ -114,7 +117,7 @@ func (w *whoisState) publish(devices []whoisDevice) {
 		return
 	}
 	w.seq++
-	w.raw, w.devices = string(raw), devices
+	w.raw, w.devices, w.screen = string(raw), devices, screen
 	w.wake()
 }
 
@@ -128,7 +131,7 @@ func (w *whoisState) wake() {
 func (w *whoisState) line(boot string, now time.Time) (whoisLine, <-chan struct{}) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	out := whoisLine{V: 1, Type: "table", Boot: boot, Seq: w.seq, AgeMS: -1, Stale: true, Devices: w.devices}
+	out := whoisLine{V: 1, Type: "table", Boot: boot, Seq: w.seq, AgeMS: -1, Stale: true, Devices: w.devices, Screen: w.screen}
 	if !w.current.IsZero() {
 		age := max(now.Sub(w.current), 0)
 		out.AgeMS, out.Stale = age.Milliseconds(), age > whoisStale
@@ -199,13 +202,17 @@ func (m *netmapManager) publishWhois() {
 	if failClosed {
 		doc = nil
 	}
-	m.whois.publish(whoisDevices(doc, revoked))
+	var screen *control.SharedScreen
+	if doc != nil {
+		screen = doc.Self.SharedScreen
+	}
+	m.whois.publish(whoisDevices(doc, revoked), screen)
 }
 
 // serveWhois answers on a unix socket until ctx ends. The socket is the access control: only the node's own account
-// may open it, and the group the operator names, if any. What it tells is who uses the mesh, so it is not for every account of the computer.
-func serveWhois(ctx context.Context, state *whoisState, path, group string) error {
-	ln, err := listenWhois(path, group)
+// may open it, and the group and the user (uid, not 0) the operator names, if any. What it tells is who uses the mesh, so it is not for every account of the computer.
+func serveWhois(ctx context.Context, state *whoisState, path, group string, uid int) error {
+	ln, err := listenWhois(path, group, uid)
 	if err != nil {
 		return fmt.Errorf("whois socket %s: %w", path, err)
 	}
@@ -284,7 +291,7 @@ func serveWhoisConn(ctx context.Context, state *whoisState, boot string, conn ne
 	for {
 		line, changed := state.line(boot, time.Now())
 		if !first && line.Seq == has {
-			line.Type, line.Devices = "alive", nil
+			line.Type, line.Devices, line.Screen = "alive", nil, nil
 		}
 		if send(line) != nil {
 			return
@@ -302,7 +309,7 @@ func serveWhoisConn(ctx context.Context, state *whoisState, boot string, conn ne
 // listenWhois makes the socket in a directory only this process can enter, gives it its mode and group there, and
 // moves it into place. Made in place, it would be open to whatever the umask allows until the mode was set. The move
 // also replaces the socket an earlier run left; anything there that is not a socket is not ours to replace.
-func listenWhois(path, group string) (net.Listener, error) {
+func listenWhois(path, group string, uid int) (net.Listener, error) {
 	if runtime.GOOS == "windows" {
 		return nil, errors.New("not available on Windows")
 	}
@@ -332,6 +339,9 @@ func listenWhois(path, group string) (net.Listener, error) {
 	}
 	if err == nil {
 		err = os.Chmod(made, mode)
+	}
+	if err == nil && uid > 0 {
+		err = os.Chown(made, uid, -1) // last: the right to change the mode goes with the file
 	}
 	if err == nil {
 		err = os.Rename(made, path)

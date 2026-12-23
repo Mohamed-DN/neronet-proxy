@@ -33,6 +33,8 @@ func TestEveryOperatorSettingReachesTheDataPlane(t *testing.T) {
 			v.SetString("set-" + f.Name)
 		case f.Type.Kind() == reflect.Bool:
 			v.SetBool(true)
+		case f.Type.Kind() == reflect.Int:
+			v.SetInt(4242)
 		case f.Type.Kind() == reflect.Uint16:
 			v.SetUint(4242)
 		case f.Type == reflect.TypeOf((*tun.Device)(nil)).Elem():

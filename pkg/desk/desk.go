@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,10 +41,11 @@ type Config struct {
 	Whois     string            // the node's whois socket
 	Screen    string            // the screen server: 127.0.0.1:5900, or the path of a unix socket
 	Password  string            // the screen server's password, if it has one
-	People    map[string]Person // by account id; nobody else gets as far as the question
+	People    map[string]Person // by account id: named here, besides those the console names; nobody else gets as far as the question
 	WatchOnly bool              // nobody uses the keyboard and the mouse, whatever is answered
 	Desk      Desk
-	Record    io.Writer // one line of JSON for each thing that happened
+	Watch     func(State) // told how things stand, once a second; may be nil
+	Record    io.Writer   // one line of JSON for each thing that happened
 	Logf      func(string, ...any)
 }
 
@@ -93,9 +95,6 @@ func (c *Config) check() error {
 	if c.Interface == "" || c.Port == 0 || c.Whois == "" || c.Desk == nil {
 		return errors.New("an interface, a port, the node's whois socket and somebody to ask are needed")
 	}
-	if len(c.People) == 0 {
-		return errors.New("nobody may come in: name at least one person")
-	}
 	if !strings.HasPrefix(c.Screen, "/") {
 		at, err := netip.ParseAddrPort(c.Screen)
 		if err != nil || !at.Addr().IsLoopback() {
@@ -103,6 +102,44 @@ func (c *Config) check() error {
 		}
 	}
 	return nil
+}
+
+// State is how things stand, for the window that shows it.
+type State struct {
+	Connected bool     // the node answers and is connected
+	Visited   bool     // somebody is here or at the question
+	Ask, Free []string // the names of those who may ask, and of those who need not, sorted
+}
+
+func (s *server) report(ctx context.Context) {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for ctx.Err() == nil {
+		named, connected := s.whois.guests()
+		now := State{Connected: connected}
+		for _, p := range s.People {
+			if p.Free {
+				now.Free = append(now.Free, p.Name)
+			} else {
+				now.Ask = append(now.Ask, p.Name)
+			}
+		}
+		for id, name := range named {
+			if _, here := s.People[id]; !here {
+				now.Ask = append(now.Ask, name)
+			}
+		}
+		slices.Sort(now.Ask)
+		slices.Sort(now.Free)
+		s.mu.Lock()
+		now.Visited = s.taken
+		s.mu.Unlock()
+		s.Watch(now)
+		select {
+		case <-ctx.Done():
+		case <-tick.C:
+		}
+	}
 }
 
 // Run shares the screen until ctx ends. It waits for the overlay interface, and follows it when the node restarts.
@@ -113,6 +150,9 @@ func Run(ctx context.Context, c Config) error {
 	s := &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
 	defer s.out.flush()
 	go s.whois.watch(ctx, c.Whois, s.out.Logf)
+	if c.Watch != nil {
+		go s.report(ctx)
+	}
 	said := ""
 	for ctx.Err() == nil {
 		ln, index, err := listen(ctx, c.Interface, c.Port)
@@ -190,7 +230,8 @@ func (s *server) handler(at string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The caller's address is their pass, so a page of some other site must not borrow it: neither under a name
 		// of its own that points here, nor (in screen) from its own origin.
-		if !hosts[strings.ToLower(r.Host)] {
+		name, at, _ := net.SplitHostPort(r.Host)
+		if !hosts[strings.ToLower(r.Host)] && (at != port || !s.whois.calls(name)) {
 			http.Error(w, "This is not an address of this computer.", http.StatusMisdirectedRequest)
 			return
 		}
@@ -216,21 +257,32 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin:      func(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+r.Host },
 }
 
+// person is who an account is to this computer. Being named here counts first: only that can spare the question.
+func (s *server) person(id string) (Person, bool) {
+	if p, ok := s.People[id]; ok {
+		return p, true
+	}
+	named, _ := s.whois.guests()
+	name, ok := named[id]
+	return Person{Name: name}, ok
+}
+
 // enter takes the one place there is, or says why not.
-func (s *server) enter(person string) string {
+func (s *server) enter(id string) (Person, string) {
+	person, ok := s.person(id)
+	if !ok {
+		return person, refusedNobody
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.People[person]; !ok {
-		return refusedNobody
-	}
-	if left := time.Until(s.pauses[person].until); left > 0 {
-		return fmt.Sprintf("%s %d", refusedWait, int(math.Ceil(left.Minutes())))
+	if left := time.Until(s.pauses[id].until); left > 0 {
+		return person, fmt.Sprintf("%s %d", refusedWait, int(math.Ceil(left.Minutes())))
 	}
 	if s.taken {
-		return refusedBusy
+		return person, refusedBusy
 	}
 	s.taken = true
-	return ""
+	return person, ""
 }
 
 // pause keeps a person from raising the question again for a while, longer each time. A window that comes back at once
@@ -265,12 +317,12 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	defer ws.Close()
 	event := event{Person: caller.Person, Device: caller.Device, Address: from.String()}
 
-	if why := s.enter(caller.Person); why != "" {
-		s.end(ws, "refused", why, event)
+	person, refusal := s.enter(caller.Person)
+	if refusal != "" {
+		s.end(ws, "refused", refusal, event)
 		return
 	}
 	defer s.leave()
-	person := s.People[caller.Person]
 
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
@@ -287,7 +339,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		}
 		s.out.Record("asked", "", event)
 		asking, stop := context.WithTimeout(ctx, answerTime)
-		answer, err := s.Desk.Ask(asking, person.Name, caller.Device)
+		answer, err := s.Desk.Ask(asking, person.Name, s.whois.device(caller.Device))
 		stop()
 		if err != nil && ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
 			s.out.Logf("%v", err)
@@ -375,8 +427,12 @@ func (s *server) guard(ctx context.Context, cancel context.CancelCauseFunc, from
 			return
 		case <-tick.C:
 		}
-		if why := s.whois.still(from, c); why != "" {
-			cancel(errors.New(why))
+		over := s.whois.still(from, c)
+		if _, named := s.person(c.Person); over == "" && !named {
+			over = endedAccess
+		}
+		if over != "" {
+			cancel(errors.New(over))
 			return
 		}
 	}

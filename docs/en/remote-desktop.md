@@ -3,49 +3,53 @@
 Shares the screen of a Linux computer with people you name, over NeroNet. They need a browser and a device on the
 network, nothing else. Why it is built this way: [ADR 0057](../adr/0057-remote-desktop.md).
 
-This is the first step, for people who are at home with a terminal: a guided set-up comes later. It works with X11 and
-with Wayland. Windows and macOS are not covered yet.
+It works on Linux, with X11 and with Wayland. Windows and macOS are not covered yet.
 
-## Set it up
+## Share a screen
 
-On the computer to be shared, which already runs a NeroNet node:
+1. In the console, open Services and add one: "Remote desktop", on that computer. Choose who may use it.
+2. On that computer, open "Share this screen" from the menu. A window says who may ask. Leave it open.
+3. They open it with "Open" under their services, on any of their devices, and somebody at the shared computer says yes.
 
-1. Install the screen server and the program that asks: `sudo apt install x11vnc zenity`.
-2. Let the node tell your account who is calling. Create a group (`sudo groupadd neronet-desk`), put yourself in it
-   (`sudo usermod -aG neronet-desk "$USER"`, then sign in again), and start the node with
-   `-whois-socket /run/neronet/whois.sock -whois-group neronet-desk`. Whoever is in that group can see which devices and
-   accounts the network has.
-3. Build the program: `go build ./cmd/neronet-desk`.
-4. In your desktop session, not as root, start both:
+Closing the window ends the sharing. Taking somebody off the service ends their visit within seconds. The service also
+closes port 7610 of that computer to everybody who is not on it, so no access rule is needed. Giving it to a device
+instead of a person does not work: the question has to say who is asking.
 
-   ```sh
-   x11vnc -unixsock "$XDG_RUNTIME_DIR/screen.sock" -rfbport 0 -nopw -forever -shared &
-   ./neronet-desk -screen "$XDG_RUNTIME_DIR/screen.sock" -ask 'usr-1234=Anna' -owner 'usr-1=Me'
-   ```
+## Install it
 
-   The first command offers the screen on a socket in a directory only your account can enter, and opens no port.
-   The numbers are the account ids of the console. `-ask` names somebody who comes in after a yes at the screen;
-   `-owner` somebody who comes in without it, for your own computer when nobody is there.
+"Share this screen" is the package `neronet-desk`. No release has it yet: build it with
+`scripts/dev/build-neronet-desk-deb.sh 0.0.1` and install it with `sudo apt install ./dist/desk-deb/neronet-desk_0.0.1_amd64.deb`,
+which brings the screen servers for X11 and Sway too. The computer has to be in the network already:
 
-On Wayland another program takes the place of `x11vnc`. `echo $XDG_SESSION_TYPE` says which of the two you have.
+- **With NeroNet's app for Linux** (`neronet-app`, whole-computer mode) nothing else is needed.
+- **With a node of its own** (`sovereign-node`), the node has to tell your account who is calling. Create a group
+  (`sudo groupadd neronet-desk`), put yourself in it (`sudo usermod -aG neronet-desk "$USER"`, then sign in again), and
+  start the node with `-whois-socket /run/neronet/whois.sock -whois-group neronet-desk`. Whoever is in that group can see
+  which devices and accounts the network has.
 
-- **Sway and other desktops built on wlroots:** `sudo apt install wayvnc zenity`, then
-  `rm -f "$XDG_RUNTIME_DIR/screen.sock"; wayvnc -u "$XDG_RUNTIME_DIR/screen.sock" &`.
-  Without the first part a socket left from last time keeps it from starting.
-- **GNOME and KDE:** TigerVNC 1.16 or newer, which some distributions pack as `tigervnc-wayland-server` and Ubuntu 26.04
-  does not have yet. Then `w0vncserver -rfbport -1 -rfbunixpath "$XDG_RUNTIME_DIR/screen.sock" -SecurityTypes None &`.
-  The desktop asks which screen to share the first time somebody comes in. We have tried `w0vncserver` on Sway only, not
-  on GNOME or KDE: please say how it goes.
+**GNOME and KDE on Wayland** need TigerVNC 1.16 or newer, which some distributions pack as `tigervnc-wayland-server` and
+Ubuntu 26.04 does not have yet. The desktop asks which screen to share the first time somebody comes in. We have tried it
+on Sway only, not on GNOME or KDE: please say how it goes. On X11 every desktop works.
 
-It prints the address. Open it on the other device. If your network has access rules, allow port 7610 of this computer
-for the devices that should reach it.
+## Without the console
+
+`neronet-desk` also takes the people as flags, besides those of the console. `-ask 'usr-1234=Anna'` names somebody who
+comes in after a yes at the screen; `-owner 'usr-1=Me'` somebody who comes in without it, for your own computer when
+nobody is there. The numbers are the account ids of the console. The console cannot name such an owner: whoever controls
+it could then look at your screen without a question. If your network has access rules and no service for this screen,
+allow port 7610 of this computer for the devices that should reach it.
+
+With `-screen` it uses a screen server that is already there and shows no window of its own:
+`-screen "$XDG_RUNTIME_DIR/screen.sock"` for a socket, or `-screen 127.0.0.1:5900` with `-password-file`. It has to be on
+the same computer; anything else is refused. Prefer the socket: a port can be reached by every account of the computer.
+With a password file, a server that does not ask for the password is refused.
 
 ## What to know
 
 - The device has to belong to a person: signed in with NeroNet's app, or assigned in the console. Others get nothing.
 - One visitor at a time. Without an answer within a minute, and with Enter or Escape, the answer is no. After a question
   without a yes, that person waits a minute before the next one, then two, four, up to an hour. To stop the questions
-  altogether, stop `neronet-desk` or start it without that person.
+  altogether, take that person off the service, or close the window.
 - The visit is closed when the node cannot tell for sure that the visitor still has access, for example when the console
   has been away for about 45 seconds.
 - "Watch only" is enforced on the shared computer, and `-watch-only` makes it so for everybody.
@@ -54,10 +58,8 @@ for the devices that should reach it.
 - The browser says "not secure" because the page is http. The traffic is encrypted by NeroNet. A phone that joined with a
   WireGuard app goes through your gateway, which could see the picture; one with NeroNet's app does not.
 - Each visit leaves a line on standard output: who, which device, when, how it ended.
-- The page does not open at all? Either the console does not say whose device it is, or the access rules close port 7610.
-- Another screen server works too: `-screen 127.0.0.1:5900` with `-password-file`. It has to be on the same computer;
-  anything else is refused. Prefer the socket: a port can be reached by every account of the computer. With a password
-  file, a server that does not ask for the password is refused.
+- The page does not open at all? The window on the shared computer has to be open, the console has to say whose device it
+  is, and the person has to be on the service.
 
 ## Test it
 

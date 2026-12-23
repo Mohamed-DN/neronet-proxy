@@ -2,14 +2,17 @@ package desk
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // Caller is who stands behind an overlay address, as the node beside this program says (docs/WHOIS.md).
@@ -29,8 +32,16 @@ const (
 type whois struct {
 	mu      sync.Mutex
 	callers map[netip.Addr]Caller
+	name    string            // of this computer in the mesh, as the console links to it
+	named   map[string]string // by account id: whom the console lets ask for this screen, and their names
+	devices map[string]string // by device id: the names of their devices
 	heard   time.Time
 	stale   bool
+}
+
+type guest struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type whoisLine struct {
@@ -48,6 +59,11 @@ type whoisLine struct {
 		PersonID  string       `json:"person_id"`
 		Forwards  bool         `json:"forwards"`
 	} `json:"devices"`
+	Screen struct {
+		Name    string  `json:"name"`
+		People  []guest `json:"people"`
+		Devices []guest `json:"devices"`
+	} `json:"screen"`
 }
 
 // lookup answers for a new caller: only from a table the node still calls current.
@@ -78,7 +94,7 @@ func (w *whois) still(addr netip.Addr, c Caller) string {
 func (w *whois) forget() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.callers, w.heard = nil, time.Time{}
+	w.callers, w.named, w.devices, w.heard = nil, nil, nil, time.Time{}
 }
 
 // watch follows the node's socket until ctx ends, and connects again when it is lost.
@@ -140,6 +156,47 @@ func (w *whois) follow(ctx context.Context, socket string, connected func()) err
 	}
 }
 
+// calls says whether the console links to this computer under a name.
+func (w *whois) calls(name string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.name != "" && w.name == strings.ToLower(name)
+}
+
+// guests are the people the console names, by account id, and whether the node answers and calls that current.
+func (w *whois) guests() (map[string]string, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.named, !w.stale && time.Since(w.heard) <= whoisSilence
+}
+
+// plain makes a name that came from the console fit for the question: one short line, without the characters that turn
+// text around or hide it.
+func plain(name string) string {
+	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsGraphic(r) || unicode.IsSpace(r) }), " ")
+	if r := []rune(name); len(r) > 64 {
+		name = string(r[:64]) + "…"
+	}
+	return name
+}
+
+func names(of []guest) map[string]string {
+	named := make(map[string]string)
+	for _, g := range of {
+		if g.ID != "" {
+			named[g.ID] = cmp.Or(plain(g.Name), plain(g.ID))
+		}
+	}
+	return named
+}
+
+// device is what the question calls a device.
+func (w *whois) device(id string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return cmp.Or(w.devices[id], id)
+}
+
 func (w *whois) learn(line whoisLine) {
 	callers := make(map[netip.Addr]Caller)
 	for _, d := range line.Devices {
@@ -153,5 +210,6 @@ func (w *whois) learn(line whoisLine) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.callers, w.heard, w.stale = callers, time.Now(), line.Stale
+	w.name = strings.ToLower(line.Screen.Name)
+	w.callers, w.named, w.devices, w.heard, w.stale = callers, names(line.Screen.People), names(line.Screen.Devices), time.Now(), line.Stale
 }

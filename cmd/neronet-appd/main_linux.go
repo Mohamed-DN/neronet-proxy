@@ -8,9 +8,11 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/sovereign/proxy/v4/pkg/clientcore"
@@ -33,6 +35,10 @@ func main() {
 	owner := uint32(os.Geteuid())
 	if *ownerUID >= 0 {
 		owner = uint32(*ownerUID)
+	}
+	if *c.dataplane == "tun" {
+		// Beside the owner's directory and not in it: root makes this file, so nobody else may be able to swap the way to it.
+		c.whoisSocket, c.whoisUID = filepath.Join(*runDir, fmt.Sprintf("whois-%d.sock", owner)), int(owner)
 	}
 	core, tunnel, err := c.build()
 	if err != nil {

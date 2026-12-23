@@ -48,6 +48,17 @@ computer only. The viewer needs a browser and a device on the network.
 7. **Its own process and account.** The node runs with the rights to change the network; the parser of a screen protocol
    does not belong in it.
 
+8. **The console names who may ask, never who need not.** A service of the kind "desktop" on port 7610
+   ([ADR 0053](0053-services.md)) is the list. The node of that computer, and no other, gets the names of these people
+   and of their devices with its netmap, and passes them on with the table of point 2. So the person at the screen reads
+   a name, and taking somebody off the list ends the visit. An access given to everybody counts for each account; one
+   given to a device does not, because the question could not say who asks. Coming in without the question is set on the
+   computer itself: otherwise whoever takes the console over could look at every screen unseen.
+9. **One thing to open.** Without a screen server given to it, the program starts the one this desktop needs, on a
+   socket only this account can enter and on no port, and keeps a window up that says who may ask. While the window is
+   open the screen is shared, and closing it ends everything. NeroNet's app for Linux gives its owner the socket that
+   says who is calling, so nothing has to be set up; that owner can see which devices and accounts reach the computer.
+
 The viewer is [noVNC](https://github.com/novnc/noVNC) 1.7.0, unchanged, inside the program: nothing is loaded from
 elsewhere. Guacamole is rejected because one machine would see every screen. Running TailRemote unchanged beside NeroNet
 is possible and is the user's choice, but it has no notion of who the person is, and needs every UDP port open.
@@ -62,7 +73,8 @@ TailRemote has the licence NeroNet has, so parts of it could be used then.
 - GNOME and KDE on Wayland should work with `w0vncserver`, which asks them for the screen through the desktop portal. That
   way in has not been tried.
 - Not yet: Windows and macOS, sound, files, the clipboard as a deliberate
-  choice, several screens, a guided set-up. Today it is set up with a command, which is not how people will get it.
+  choice, several screens. The package is built by a script and is in no release, and the app for Linux still has to be
+  signed in with a command.
 - The picture is VNC: good for work and help, not for films and games.
 - The page is plain http inside the overlay's encryption, so the browser says "not secure" and withholds some functions.
   HTTPS names for services will change that.
@@ -83,7 +95,6 @@ TailRemote has the licence NeroNet has, so parts of it could be used then.
    1.16 changed that. Against it: a connection to Windows Pro takes the session over and locks the screen in front of
    the person, so there is nobody to ask and nothing to watch together; and "watch only" and the clipboard would need a
    second filter, for a protocol many times larger than this one.
-2. A switch "Share this screen" with the names from the console, in the app and as a ready-made service
-   (ADR 0053, on its way to main), and a button that opens it.
+2. The package in the releases and in the installer.
 3. Clipboard and files, each with its own yes.
 4. Hardware video, when the measurements ask for it.

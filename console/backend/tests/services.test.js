@@ -399,6 +399,46 @@ describe('services', () => {
     assert.strictEqual((await request(app).put(`/api/services/${id}`).set(as.admin).send({ port: null })).status, 400);
   });
 
+  it('tells the device whose screen is shared who may ask, and no other device', async () => {
+    const screenOf = async (node) => (await NetmapService.buildNetmap(`node-${node}`)).self.shared_screen;
+    assert.strictEqual(await screenOf('nas'), undefined);
+    // A desktop of another kind, and something else on the port, are not a screen of ours.
+    await make({ name: 'Windows', kind: 'desktop', port: 3389, access: [person('anna')] });
+    const other = await make({ name: 'Page', kind: 'web', port: 7610, access: [person('anna')] });
+    assert.strictEqual(await screenOf('nas'), undefined);
+    await request(app).delete(`/api/services/${other}`).set(as.admin);
+
+    const id = await make({ name: 'Screen', kind: 'desktop', port: 7610 });
+    const link = async () =>
+      (await request(app).get('/api/services/mine').set(as.anna)).body.services.find((s) => s.id === id).host;
+    const nobody = await screenOf('nas');
+    assert.deepStrictEqual([nobody.people, nobody.devices], [[], []]);
+    const before = await NetmapService.getVersion();
+    assert.strictEqual((await post(`/${id}/access`, person('anna'))).status, 201);
+    assert.ok((await NetmapService.getVersion()) > before);
+    // The device of somebody is not a person: the question could not say who is asking.
+    assert.strictEqual((await post(`/${id}/access`, { subject: 'device', id: 'node-tv', minutes: null })).status, 201);
+    assert.deepStrictEqual(await screenOf('nas'), {
+      name: await link(),
+      people: [{ id: 'usr-svc-anna', name: 'anna' }],
+      devices: [{ id: 'node-anna-phone', name: 'anna-phone' }]
+    });
+    for (const node of ['anna-phone', 'tv', 'foreign']) assert.strictEqual(await screenOf(node), undefined);
+
+    await pool.query(`UPDATE users SET status = 'suspended' WHERE id = 'usr-svc-anna'`);
+    try {
+      assert.deepStrictEqual((await screenOf('nas')).people, []);
+    } finally {
+      await pool.query(`UPDATE users SET status = 'active' WHERE id = 'usr-svc-anna'`);
+    }
+    assert.strictEqual((await post(`/${id}/access`, { subject: 'everyone', minutes: null })).status, 201);
+    const everyone = (await screenOf('nas')).people.map((p) => p.id);
+    assert.deepStrictEqual(
+      everyone,
+      ['admin', 'anna', 'auditor', 'bruno'].map((n) => `usr-svc-${n}`)
+    );
+  });
+
   it('counts its rules in the preview of a rule change', async () => {
     await make({ access: [person('anna')] });
     const res = await request(app)
