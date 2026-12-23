@@ -183,15 +183,14 @@ async function initDatabase() {
       heartbeatIntervalMs: Number(process.env.SOVEREIGN_LEADER_HEARTBEAT_MS || 5000)
     });
 
-    const { getControlPlaneKeypair } = require('./services/ControlPlaneKeyService');
-    getControlPlaneKeypair();
+    await require('./services/ControlPlaneKeyService').prepareControlPlaneKey(pool);
 
     const { ensureBootstrapKey, retireBootstrapKey } = require('./services/PreAuthKeyService');
     if (!process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY) {
       await retireBootstrapKey();
     } else {
       const adminRes = await pool.query(
-        "SELECT id FROM users WHERE role = 'super-admin' ORDER BY created_at ASC LIMIT 1"
+        "SELECT id FROM users WHERE role = 'super-admin' ORDER BY (status = 'active') DESC, created_at, id LIMIT 1"
       );
       if (adminRes.rows.length > 0) {
         await ensureBootstrapKey(process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY, adminRes.rows[0].id);

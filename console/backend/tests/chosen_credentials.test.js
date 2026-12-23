@@ -135,11 +135,113 @@ describe('Passwords, codes and keys', () => {
     assert.strictEqual((await login('cc-enrol', PASSWORD, { totp_code: next })).status, 200);
   });
 
+  it('spends the code that allows another authenticator', async () => {
+    const secret = TotpService.generateSecret(20);
+    await person('cc-replace', { totp_enabled: true, totp_secret: secret });
+    const code = TotpService.generateTotp(secret);
+    const { token } = (await login('cc-replace', PASSWORD, { totp_code: code })).body;
+    const setup = (value) =>
+      request(app).post('/api/auth/mfa/setup').set('Authorization', `Bearer ${token}`).send({ current_code: value });
+    assert.strictEqual((await setup(code)).status, 401, 'whoever saw the code typed and has the session gets nothing');
+    assert.strictEqual((await setup(TotpService.generateTotp(secret, { time: Date.now() + 30_000 }))).status, 200);
+  });
+
+  it('a clock that was ahead does not lock people out once it is right', async () => {
+    const secret = TotpService.generateSecret(20);
+    const ahead = Math.floor(Date.now() / 30_000) + 1000;
+    await person('cc-clock', { totp_enabled: true, totp_secret: secret, totp_last_used_step: ahead });
+    const code = TotpService.generateTotp(secret);
+    assert.strictEqual((await login('cc-clock', PASSWORD, { totp_code: code })).status, 200);
+    assert.strictEqual((await login('cc-clock', PASSWORD, { totp_code: code })).status, 401, 'and is still good once');
+  });
+
+  it('limits the sign-ins of an address, whatever names it tries', () => {
+    const script = `
+      const request = require('supertest');
+      const { loginAddressLimiter } = require('./middleware/rateLimit');
+      const app = require('express')().use(loginAddressLimiter, (req, res) => res.end());
+      (async () => {
+        const seen = [];
+        for (let i = 0; i < 101; i += 1) seen.push((await request(app).post('/').send({ username: 'n' + i })).status);
+        console.log('SEEN ' + seen.lastIndexOf(200) + ' ' + seen[100]);
+        process.exit(0);
+      })();`;
+    const env = {
+      ...process.env,
+      SOVEREIGN_RATE_LIMIT_DISABLED: 'false',
+      SOVEREIGN_VALKEY_NAMESPACE: `cc-${Date.now()}`
+    };
+    const out = execFileSync(process.execPath, ['-e', script], {
+      cwd: path.join(__dirname, '..'),
+      env,
+      encoding: 'utf8'
+    });
+    assert.match(out, /SEEN 99 429/);
+  });
+
+  describe('the control plane key', () => {
+    const keyDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-key-'));
+    const start = (dir, enrolled, more = {}) =>
+      execFileSync(
+        process.execPath,
+        [
+          '-e',
+          `require('./services/ControlPlaneKeyService')
+             .prepareControlPlaneKey({ query: async () => ({ rowCount: ${enrolled ? 1 : 0} }) })
+             .then((k) => console.log('KEY ' + k.privateKeyHex), (e) => { console.error(e.message); process.exit(1); });`
+        ],
+        {
+          cwd: path.join(__dirname, '..'),
+          env: {
+            ...process.env,
+            SOVEREIGN_DATA_DIR: dir,
+            SOVEREIGN_CONTROL_PLANE_KEY: '',
+            SOVEREIGN_CONTROL_PLANE_PRIVATE_KEY: '',
+            ...more
+          },
+          stdio: 'pipe',
+          encoding: 'utf8'
+        }
+      ).match(/KEY ([0-9a-f]{64})/)[1];
+    const says = (pattern) => (err) => pattern.test(String(err.stderr));
+
+    it('is made once, whole, and kept', () => {
+      const dir = keyDir();
+      const key = start(dir, false);
+      assert.deepStrictEqual(fs.readdirSync(dir), ['control_plane_x25519.key']);
+      assert.strictEqual(fs.readFileSync(path.join(dir, 'control_plane_x25519.key'), 'utf8'), key);
+      assert.strictEqual(start(dir, true), key);
+    });
+
+    it('is not made again in silence when it is missing and nodes know the old one', () => {
+      const dir = keyDir();
+      assert.throws(() => start(dir, true), says(/is missing.*backend_data/));
+      assert.deepStrictEqual(fs.readdirSync(dir), []);
+      const given = 'ab'.repeat(32);
+      assert.strictEqual(start(dir, true, { SOVEREIGN_CONTROL_PLANE_KEY: given }), given);
+    });
+
+    it('stops the start when it cannot be saved, read or understood', () => {
+      const dir = keyDir();
+      const notAFolder = path.join(dir, 'file');
+      fs.writeFileSync(notAFolder, '');
+      assert.throws(() => start(notAFolder, false), says(/cannot be read|could not be saved/));
+      assert.throws(() => start(dir, false, { SOVEREIGN_CONTROL_PLANE_KEY: 'abc' }), says(/64 hexadecimal digits/));
+      fs.mkdirSync(path.join(dir, 'control_plane_x25519.key'));
+      assert.throws(() => start(dir, false), says(/cannot be read/));
+    });
+  });
+
   it('does not replace a control plane key it cannot read', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-key-'));
     const file = path.join(dir, 'control_plane_x25519.key');
     fs.writeFileSync(file, 'half a key');
-    const env = { ...process.env, SOVEREIGN_DATA_DIR: dir, SOVEREIGN_CONTROL_PLANE_PRIVATE_KEY: '' };
+    const env = {
+      ...process.env,
+      SOVEREIGN_DATA_DIR: dir,
+      SOVEREIGN_CONTROL_PLANE_KEY: '',
+      SOVEREIGN_CONTROL_PLANE_PRIVATE_KEY: ''
+    };
     const load = () =>
       execFileSync(process.execPath, ['-e', "require('./services/ControlPlaneKeyService').getControlPlaneKeypair()"], {
         cwd: path.join(__dirname, '..'),

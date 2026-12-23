@@ -65,100 +65,116 @@ function rawPublicToKeyObject(rawBuffer) {
   });
 }
 
+function dataDirectory() {
+  return process.env.SOVEREIGN_DATA_DIR || path.resolve(__dirname, '../../data');
+}
+
+const keyFile = () => path.join(dataDirectory(), 'control_plane_x25519.key');
+
+function keypairFrom(rawPrivate) {
+  const privateKeyObject = rawPrivateToKeyObject(rawPrivate);
+  const publicKeyObject = crypto.createPublicKey(privateKeyObject);
+  const rawPublic = Buffer.from(publicKeyObject.export({ type: 'spki', format: 'der' }).subarray(-32));
+  return {
+    privateKeyObject,
+    publicKeyObject,
+    rawPrivate,
+    rawPublic,
+    privateKeyHex: rawPrivate.toString('hex'),
+    publicKeyHex: rawPublic.toString('hex'),
+    fingerprint: crypto.createHash('sha256').update(rawPublic).digest('hex')
+  };
+}
+
+const WAY_OUT =
+  'Restore control_plane_x25519.key from the backup of the data volume (backend_data), or set ' +
+  'SOVEREIGN_CONTROL_PLANE_KEY to its 64 hexadecimal digits';
+
 /**
- * Loads or initializes the static Control Plane X25519 keypair.
+ * The key kept for this server, or null when there is none yet. Every node checks it against the fingerprint it
+ * enrolled with: with another key this is another server to all of them. So whatever cannot be read stops the start.
  */
-function getControlPlaneKeypair() {
-  if (cachedKeypair) {
-    return cachedKeypair;
-  }
-
-  const envKey = process.env.SOVEREIGN_CONTROL_PLANE_KEY || process.env.SOVEREIGN_CONTROL_PLANE_PRIVATE_KEY;
-  if (envKey && /^[0-9a-f]{64}$/i.test(envKey.trim())) {
-    const rawPriv = Buffer.from(envKey.trim(), 'hex');
-    const privObj = rawPrivateToKeyObject(rawPriv);
-    const pubObj = crypto.createPublicKey(privObj);
-    const pubDer = pubObj.export({ type: 'spki', format: 'der' });
-    const rawPub = Buffer.from(pubDer.subarray(pubDer.length - 32));
-
-    const fingerprint = crypto.createHash('sha256').update(rawPub).digest('hex');
-    cachedKeypair = {
-      privateKeyObject: privObj,
-      publicKeyObject: pubObj,
-      rawPrivate: rawPriv,
-      rawPublic: rawPub,
-      privateKeyHex: rawPriv.toString('hex'),
-      publicKeyHex: rawPub.toString('hex'),
-      fingerprint
-    };
-    return cachedKeypair;
-  }
-
-  // Resolve file location
-  const dataDir = process.env.SOVEREIGN_DATA_DIR || path.resolve(__dirname, '../../data');
-  if (!fs.existsSync(dataDir)) {
-    try {
-      fs.mkdirSync(dataDir, { recursive: true });
-    } catch (e) {
-      // Ignore if exists
+function storedKey() {
+  const setting = (
+    process.env.SOVEREIGN_CONTROL_PLANE_KEY ||
+    process.env.SOVEREIGN_CONTROL_PLANE_PRIVATE_KEY ||
+    ''
+  ).trim();
+  if (setting) {
+    if (!/^[0-9a-f]{64}$/i.test(setting)) {
+      throw new Error('SOVEREIGN_CONTROL_PLANE_KEY is not a key: it takes 64 hexadecimal digits');
     }
+    return Buffer.from(setting, 'hex');
   }
 
-  const keyFilePath = path.join(dataDir, 'control_plane_x25519.key');
+  const file = keyFile();
+  let content;
+  try {
+    content = fs.readFileSync(file, 'utf8').trim();
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw new Error(
+      `The control plane key at ${file} cannot be read (${err.code}). Give the file to the user the server runs as, ` +
+        `with mode 0600. It was not replaced`,
+      { cause: err }
+    );
+  }
+  if (!/^[0-9a-f]{64}$/i.test(content)) {
+    throw new Error(
+      `The control plane key at ${file} is damaged and was not replaced. ${WAY_OUT}. ` +
+        `An empty file on a server where no node ever enrolled can be deleted`
+    );
+  }
+  return Buffer.from(content, 'hex');
+}
 
-  if (fs.existsSync(keyFilePath)) {
-    // Every node checks this key against the fingerprint it enrolled with. A file that is there and cannot be used is
-    // for the operator to put back; a new key in its place would look like another server to all of them.
-    const content = fs.readFileSync(keyFilePath, 'utf8').trim();
-    if (!/^[0-9a-f]{64}$/i.test(content)) {
+/** Writes a new key whole or not at all: half a file would stop every later start. */
+function keepKey(rawPrivate) {
+  const file = keyFile();
+  const unfinished = `${file}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(dataDirectory(), { recursive: true });
+    const fd = fs.openSync(unfinished, 'w', 0o600);
+    try {
+      fs.writeFileSync(fd, rawPrivate.toString('hex'));
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(unfinished, file);
+  } catch (err) {
+    fs.rmSync(unfinished, { force: true });
+    throw new Error(`The control plane key could not be saved to ${file} (${err.message}): no node could rely on it`, {
+      cause: err
+    });
+  }
+}
+
+/** The static X25519 keypair of the control plane, made on first use. */
+function getControlPlaneKeypair() {
+  if (cachedKeypair) return cachedKeypair;
+  let rawPrivate = storedKey();
+  if (!rawPrivate) {
+    const { privateKey } = crypto.generateKeyPairSync('x25519');
+    rawPrivate = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'der' }).subarray(-32));
+    keepKey(rawPrivate);
+  }
+  cachedKeypair = keypairFrom(rawPrivate);
+  return cachedKeypair;
+}
+
+/** At the start of the server: a missing key is made, unless nodes have already enrolled with the one that is missing. */
+async function prepareControlPlaneKey(pool) {
+  if (!cachedKeypair && !storedKey()) {
+    const { rowCount } = await pool.query('SELECT 1 FROM node_credentials LIMIT 1');
+    if (rowCount > 0) {
       throw new Error(
-        `The control plane key at ${keyFilePath} is damaged. Restore it from a backup; it was not replaced`
+        `The control plane key is missing from ${keyFile()}, and nodes have enrolled with it. Is the data volume ` +
+          `mounted? ${WAY_OUT}. If it is lost, set a new one there (openssl rand -hex 32): every node must then enrol again`
       );
     }
-    const rawPriv = Buffer.from(content, 'hex');
-    const privObj = rawPrivateToKeyObject(rawPriv);
-    const pubObj = crypto.createPublicKey(privObj);
-    const pubDer = pubObj.export({ type: 'spki', format: 'der' });
-    const rawPub = Buffer.from(pubDer.subarray(pubDer.length - 32));
-
-    cachedKeypair = {
-      privateKeyObject: privObj,
-      publicKeyObject: pubObj,
-      rawPrivate: rawPriv,
-      rawPublic: rawPub,
-      privateKeyHex: rawPriv.toString('hex'),
-      publicKeyHex: rawPub.toString('hex'),
-      fingerprint: crypto.createHash('sha256').update(rawPub).digest('hex')
-    };
-    return cachedKeypair;
   }
-
-  // Generate a fresh static X25519 keypair
-  const { privateKey, publicKey } = crypto.generateKeyPairSync('x25519');
-  const privDer = privateKey.export({ type: 'pkcs8', format: 'der' });
-  const pubDer = publicKey.export({ type: 'spki', format: 'der' });
-
-  const rawPriv = Buffer.from(privDer.subarray(privDer.length - 32));
-  const rawPub = Buffer.from(pubDer.subarray(pubDer.length - 32));
-  const fingerprint = crypto.createHash('sha256').update(rawPub).digest('hex');
-
-  try {
-    fs.writeFileSync(keyFilePath, rawPriv.toString('hex'), { mode: 0o600 });
-  } catch (err) {
-    logger.warn(`Could not persist control plane key to ${keyFilePath}: ${err.message}`);
-  }
-
-  cachedKeypair = {
-    privateKeyObject: privateKey,
-    publicKeyObject: publicKey,
-    rawPrivate: rawPriv,
-    rawPublic: rawPub,
-    privateKeyHex: rawPriv.toString('hex'),
-    publicKeyHex: rawPub.toString('hex'),
-    fingerprint
-  };
-
-  return cachedKeypair;
+  return getControlPlaneKeypair();
 }
 
 function getControlPlanePublicKey() {
@@ -320,6 +336,7 @@ function computeClientProof(nodePrivateKeyHex, cpPublicKeyHex, nonceHex, role = 
 
 module.exports = {
   getControlPlaneKeypair,
+  prepareControlPlaneKey,
   getControlPlanePublicKey,
   getControlPlaneFingerprint,
   createChallenge,

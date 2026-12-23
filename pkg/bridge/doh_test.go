@@ -28,6 +28,8 @@ func TestEncryptedDNSFallsBackOnlyWhenItDoesNotAnswer(t *testing.T) {
 		{"a failing resolver", "d.example.com", `{"Status":2}`, 200, "", true, true},
 		{"a blocked resolver", "e.example.com", ``, 503, "", true, true},
 		{"a blocked resolver, encryption required", "f.example.com", ``, 503, "true", false, false},
+		{"encryption required, in other words", "g.example.com", ``, 503, " Yes ", false, false},
+		{"encryption not required, in other words", "h.example.com", ``, 503, "off", true, true},
 		{"a local name", "nas.lan", `{"Status":3}`, 200, "true", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

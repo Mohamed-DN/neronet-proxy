@@ -4,7 +4,13 @@ const RegistrationPolicy = require('../services/RegistrationPolicy');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 
-const { loginLimiter, oidcStartLimiter, registerLimiter, mfaChallengeLimiter } = require('../middleware/rateLimit');
+const {
+  loginLimiter,
+  loginAddressLimiter,
+  oidcStartLimiter,
+  registerLimiter,
+  mfaChallengeLimiter
+} = require('../middleware/rateLimit');
 const router = express.Router();
 const { getPgPool } = require('../db/index');
 const { authenticateToken, verifyRefreshToken } = require('../middleware/auth');
@@ -133,7 +139,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 });
 
 // 2. Login User (Public - Strict bcrypt + constant-time dummy verification + MFA challenge)
-router.post('/login', loginLimiter, async (req, res, next) => {
+router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) => {
   try {
     const { username, password, totp_code, code } = req.body || {};
     const browser = browserOperation(req);

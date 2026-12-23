@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -152,13 +151,22 @@ func (r *DoHResolver) ResolveIPs(ctx context.Context, domain string) ([]net.IP, 
 	}
 
 	// Some networks block encrypted DNS. The name is then asked in the clear, unless the operator said never to.
-	if required, _ := strconv.ParseBool(os.Getenv("SOVEREIGN_REQUIRE_DOH")); required {
+	if encryptedOnly(os.Getenv("SOVEREIGN_REQUIRE_DOH")) {
 		return nil, fmt.Errorf("%w: %v", ErrDNSLookupFailed, lastErr)
 	}
 	r.warnOnce.Do(func() {
 		log.Printf("[Bridge] encrypted DNS does not answer (%v): names are looked up with the system resolver", lastErr)
 	})
 	return r.resolveSystem(ctx, domain, lastErr)
+}
+
+// encryptedOnly reads SOVEREIGN_REQUIRE_DOH. Whoever wrote anything but a clear no wanted it on.
+func encryptedOnly(setting string) bool {
+	switch strings.ToLower(strings.TrimSpace(setting)) {
+	case "", "0", "f", "false", "n", "no", "off":
+		return false
+	}
+	return true
 }
 
 // localName reports a name only the local network can know; a public resolver must not even be told it.

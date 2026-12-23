@@ -305,7 +305,7 @@ describe('Durable MFA password steps and recovery consumption', () => {
       const setup = await request(app)
         .post('/api/auth/mfa/setup')
         .auth(token, { type: 'bearer' })
-        .send({ current_code: TotpService.generateTotp(user.secret) });
+        .send({ current_code: TotpService.generateTotp(user.secret, { time: Date.now() + 30_000 }) });
       assert.equal(setup.status, 200);
       const confirm = () =>
         request(app)

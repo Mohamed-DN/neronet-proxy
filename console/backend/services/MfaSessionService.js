@@ -209,6 +209,7 @@ async function setup(caller, currentCode, { returnAuditContext = false } = {}) {
         !TotpService.verifyTotp(String(currentCode), priorSecret)
       )
         deny('A current code from the enrolled authenticator is required');
+      await spendLoginStep(client, user.id, priorSecret, currentCode);
     }
     const proofId = caller.passwordStepOnly ? decoded.jti : decoded.sid;
     const proofType = caller.passwordStepOnly ? 'challenge' : 'session';
@@ -347,15 +348,25 @@ function totpStepOf(secret, code) {
 }
 
 /**
+ * A code is good once: its step must be later than the last one accepted for this account. A last step that lies in the
+ * future was stored while the clock of the server was ahead, and would keep the person out until then: it does not count.
+ */
+async function spendStep(client, userId, step) {
+  const spent = await client.query(
+    `UPDATE users SET totp_last_used_step=$2 WHERE id=$1
+        AND (totp_last_used_step IS NULL OR totp_last_used_step < $2 OR totp_last_used_step > $3)`,
+    [userId, step, Math.floor(Date.now() / TOTP_STEP_MS) + 1]
+  );
+  return spent.rowCount === 1;
+}
+
+/**
  * A code signs in once (RFC 6238, section 5.2), and cannot then approve an app either: somebody who saw it typed has
  * nothing. The account is locked, so of two sign-ins with one code the second waits and is refused.
  */
 async function spendLoginStep(client, userId, secret, code) {
-  const spent = await client.query(
-    'UPDATE users SET totp_last_used_step=$2 WHERE id=$1 AND (totp_last_used_step IS NULL OR totp_last_used_step < $2)',
-    [userId, totpStepOf(secret, code)]
-  );
-  if (spent.rowCount !== 1) deny('This code was already used. Wait for the next one');
+  if (!(await spendStep(client, userId, totpStepOf(secret, code))))
+    deny('This code was already used. Wait for the next one');
 }
 
 async function applyFreshProof(client, userId, prepared, { code, recovery_code } = {}) {
@@ -379,12 +390,7 @@ async function applyFreshProof(client, userId, prepared, { code, recovery_code }
   }
   const matched = totpStepOf(prepared.secret, code);
   if (matched === null) return 'invalid';
-  // A code is good once: the step must be later than the last one accepted for this account.
-  const spent = await client.query(
-    'UPDATE users SET totp_last_used_step=$2 WHERE id=$1 AND (totp_last_used_step IS NULL OR totp_last_used_step < $2)',
-    [userId, matched]
-  );
-  return spent.rowCount === 1 ? 'ok' : 'invalid';
+  return (await spendStep(client, userId, matched)) ? 'ok' : 'invalid';
 }
 
 module.exports = { signIn, resolveCaller, setup, complete, prepareFreshProof, applyFreshProof };

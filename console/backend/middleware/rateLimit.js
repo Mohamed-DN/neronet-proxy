@@ -179,6 +179,17 @@ const loginLimiter = rateLimit({
   }
 });
 
+// Every attempt costs the server a quarter of a second of computing, also for a name nobody has, and changing the name
+// starts a new budget above. This one is per address, wide enough for a household or an office behind one.
+const loginAddressLimiter = rateLimit({
+  name: 'login-address',
+  limit: 100,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
 // Starting a sign-in at an identity provider makes this server call that provider.
 const oidcStartLimiter = rateLimit({
   name: 'oidc-start',
@@ -458,6 +469,7 @@ module.exports = {
   rateLimit,
   LIMITING_DISABLED,
   loginLimiter,
+  loginAddressLimiter,
   oidcStartLimiter,
   mfaChallengeLimiter,
   registerLimiter,
