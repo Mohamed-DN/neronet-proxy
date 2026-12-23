@@ -488,32 +488,38 @@ router.post('/topology/reconnect-all', requireSuperAdmin, async (req, res, next)
 const ISOLATION = 'Node explicit isolation';
 
 /**
- * Cuts two devices apart with one rule per direction, ahead of every rule that allows something:
- * the first match decides, so behind one of those the cut would be a claim and not a fact. A
- * disabled rule counts too, because it can be switched on later. False, and nothing written, when
- * an allowing rule already has the first order number.
+ * Cuts two devices apart, or takes that cut away: one rule per direction, ahead of every rule
+ * that allows something, because the first match decides and behind one of those the cut would be
+ * a claim and not a fact. A disabled rule counts too: it can be switched on later.
+ *
+ * Only the organisation's own rules are touched. The platform's administrator also clears the
+ * ones without an organisation, which older versions wrote for devices that name none.
+ *
+ * False, and nothing written, when an allowing rule already has the first order number. Throws
+ * the policy guard's refusal when the change would break a saved assertion.
  */
-async function isolatePair(aVip, bVip, organizationId) {
+async function setIsolation(aVip, bVip, { organizationId, cut, platformWide }) {
   return AclPolicyGuard.withPolicyLock(async () => {
-    const client = await getPgPool().connect();
-    try {
-      await client.query('BEGIN');
-      const { rows } = await client.query(
+    const pool = getPgPool();
+    const old = await pool.query(
+      `SELECT id, organization_id FROM acl_rules
+        WHERE description = $3 AND (organization_id = $4 OR ($5::boolean AND organization_id IS NULL))
+          AND ((source_cidr = $1 AND destination_cidr = $2) OR (source_cidr = $2 AND destination_cidr = $1))`,
+      [`${aVip}/32`, `${bVip}/32`, ISOLATION, organizationId, platformWide]
+    );
+    const removedIds = old.rows.map((r) => r.id);
+
+    let rules = [];
+    if (cut) {
+      const { rows } = await pool.query(
         `SELECT MIN(priority) AS first FROM acl_rules
           WHERE UPPER(action) <> 'DROP' AND (organization_id = $1 OR organization_id IS NULL)`,
         [organizationId]
       );
       const priority = rows[0].first === null ? 5 : Math.min(5, Number(rows[0].first) - 1);
-      if (priority < 1) {
-        await client.query('ROLLBACK');
-        return false;
-      }
-      await removeIsolation(client, aVip, bVip);
-      for (const [from, to] of [
-        [aVip, bVip],
-        [bVip, aVip]
-      ]) {
-        await AclEngine.createRule(
+      if (priority < 1) return false;
+      const drop = (from, to) =>
+        AclPolicyGuard.normalizeRule(
           {
             id: `acl-iso-${crypto.randomBytes(6).toString('hex')}`,
             priority,
@@ -522,28 +528,34 @@ async function isolatePair(aVip, bVip, organizationId) {
             action: 'DROP',
             description: ISOLATION
           },
-          { organizationId, client, bump: false }
+          organizationId
         );
-      }
+      rules = [drop(aVip, bVip), drop(bVip, aVip)];
+    }
+    if (removedIds.length === 0 && rules.length === 0) return true;
+
+    await AclPolicyGuard.assertChangeAllowed({
+      kind: 'replace',
+      removedIds,
+      rules,
+      // Null reaches every organisation, as a rule of the whole platform does.
+      organizationId: old.rows.some((r) => r.organization_id === null) ? null : organizationId
+    });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM acl_rules WHERE id = ANY($1::varchar[])', [removedIds]);
+      for (const rule of rules) await AclEngine.createRule(rule, { organizationId, client, bump: false });
       await client.query('COMMIT');
-      return true;
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
     } finally {
       client.release();
     }
+    return true;
   });
 }
-
-const removeIsolation = (db, aVip, bVip) =>
-  db.query(
-    `DELETE FROM acl_rules WHERE description = $3 AND (
-       (source_cidr = $1 AND destination_cidr = $2) OR
-       (source_cidr = $2 AND destination_cidr = $1)
-     )`,
-    [`${aVip}/32`, `${bVip}/32`, ISOLATION]
-  );
 
 router.post('/topology/link', async (req, res, next) => {
   try {
@@ -582,7 +594,8 @@ router.post('/topology/link', async (req, res, next) => {
     } else if (!bothExist) {
       return res.status(404).json({ error: 'Node not found' });
     }
-    const linkOrgId = ends[0].organization_id || null;
+    // A device that names no organisation is in the default one, as everywhere else.
+    const linkOrgId = ends[0].organization_id || 'org-default';
     // A link's mode is a label for the topology view; it does not change how the two
     // nodes reach each other. 'openvpn' is gone: there is no OpenVPN transport.
     const validModes = ['direct', 'derp', 'onion'];
@@ -592,8 +605,12 @@ router.post('/topology/link', async (req, res, next) => {
     const vipOf = (id) => ends.find((n) => n.id === String(id))?.overlay_ipv4;
     const [aVip, bVip] = [vipOf(source_node_id), vipOf(target_node_id)];
     if (aVip && bVip) {
-      if (visible) await removeIsolation(pool, aVip, bVip);
-      else if (!(await isolatePair(aVip, bVip, linkOrgId))) {
+      const written = await setIsolation(aVip, bVip, {
+        organizationId: linkOrgId,
+        cut: !visible,
+        platformWide: req.user.role === 'super-admin'
+      });
+      if (!written) {
         return res.status(409).json({
           error: 'no_free_order',
           code: 'no_free_order',
@@ -647,6 +664,8 @@ router.post('/topology/link', async (req, res, next) => {
       }
     });
   } catch (err) {
+    // The same answer the rules API gives for a save that breaks a saved assertion.
+    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
     next(err);
   }
 });

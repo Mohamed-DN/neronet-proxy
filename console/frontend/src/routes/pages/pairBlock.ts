@@ -9,6 +9,9 @@ import { LAST_PORT, destinationOf, singleAddress, sourceOf, trafficOf } from './
 const FIRST_ORDER = 1;
 /** Where a block goes on a network with no allowing rule: early, with room left before it. */
 const USUAL_ORDER = 50;
+/** What marks a rule as written by blocking a pair: by the map, or by the server's own link call. */
+const FROM_THE_MAP = 'mesh-canvas-cut';
+const MARKS = new Set([FROM_THE_MAP, 'Node explicit isolation']);
 
 const actionOf = (rule: AclRule) => String(rule.action).toUpperCase();
 
@@ -27,17 +30,19 @@ export function planPairBlock(a: string, b: string, rules: readonly AclRule[]): 
     destination_cidr: `${destination}/32`,
     protocol: 'ALL',
     action: 'DROP',
-    description: 'mesh-canvas-cut'
+    description: FROM_THE_MAP
   });
   return [drop(a, b), drop(b, a)];
 }
 
 /**
  * The rules an unblock takes away: the ones in force that stop everything between exactly these
- * two devices. One for a single port or protocol says something else and stays.
+ * two devices. One for a single port or protocol says something else and stays. So does a rule
+ * somebody wrote by hand, as long as the pair also has the ones a block put there: an unblock
+ * undoes the block and not more.
  */
 export function pairBlocks(a: string, b: string, rules: readonly AclRule[]): AclRule[] {
-  return rules.filter((rule) => {
+  const blocks = rules.filter((rule) => {
     if (rule.enabled === false || actionOf(rule) !== 'DROP') return false;
     const { protocol, port_start, port_end } = trafficOf(rule);
     if (protocol !== 'ALL' || port_start !== 0 || port_end !== LAST_PORT) return false;
@@ -45,4 +50,6 @@ export function pairBlocks(a: string, b: string, rules: readonly AclRule[]): Acl
     const destination = singleAddress(destinationOf(rule));
     return (source === a && destination === b) || (source === b && destination === a);
   });
+  const marked = blocks.filter((rule) => MARKS.has(rule.description ?? ''));
+  return marked.length > 0 ? marked : blocks;
 }
