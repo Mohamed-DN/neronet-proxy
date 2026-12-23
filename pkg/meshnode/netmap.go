@@ -61,15 +61,25 @@ type persistedNetmap struct {
 
 // trueAt is the last time the document is known to have been true. A clock that was ahead when it was stored would keep
 // it fresh until that time comes round again, so no time counts that has not come yet.
+//
+// A confirmation further ahead than the bound was made under a wrong clock and says nothing. A smaller lead counts: a
+// machine without a hardware clock starts a little in the past.
 func (p *persistedNetmap) trueAt(now time.Time) time.Time {
 	at := documentTime(p.Netmap, earliest(time.Unix(p.FetchedAtUnix, 0), now))
-	return latest(at, earliest(time.Unix(p.ConfirmedAtUnix, 0), now))
+	confirmed := time.Unix(p.ConfirmedAtUnix, 0)
+	if confirmed.Sub(now) > p.bound() {
+		return at
+	}
+	return latest(at, earliest(confirmed, now))
+}
+
+func (p *persistedNetmap) bound() time.Duration {
+	return time.Duration(p.Netmap.MaxStalenessSeconds) * time.Second
 }
 
 // fresh reports whether the document is still inside its staleness bound.
 func (p *persistedNetmap) fresh(now time.Time) bool {
-	bound := time.Duration(p.Netmap.MaxStalenessSeconds) * time.Second
-	return bound <= 0 || now.Sub(p.trueAt(now)) < bound
+	return p.bound() <= 0 || now.Sub(p.trueAt(now)) < p.bound()
 }
 
 // netmapManager owns the peer set and the policy the filter enforces.
@@ -183,8 +193,10 @@ type netmapManager struct {
 	// older document says nothing about it.
 	revoked map[string]uint64
 
-	// stored is what is on disk, nil when nothing is. Guarded by applyMu.
-	stored *persistedNetmap
+	// stored is what belongs on disk, nil when nothing does. unsaved: the last write failed, so an older one may be
+	// there, and every heartbeat tries again. Guarded by applyMu.
+	stored  *persistedNetmap
+	unsaved bool
 }
 
 // netmapHolder lets the heartbeat loop reach a manager that is constructed after it.
@@ -395,8 +407,8 @@ func (m *netmapManager) StillCurrent(now time.Time) {
 	if m.stored == nil || m.stored.Netmap.MaxStalenessSeconds <= 0 || m.FailedClosed() {
 		return
 	}
-	bound := time.Duration(m.stored.Netmap.MaxStalenessSeconds) * time.Second
-	if now.Sub(m.stored.trueAt(now)) < bound/24 {
+	ahead := m.stored.ConfirmedAtUnix > now.Unix() // the clock was, and has been put right
+	if !m.unsaved && !ahead && now.Sub(m.stored.trueAt(now)) < m.stored.bound()/24 {
 		return
 	}
 	next := *m.stored
@@ -619,7 +631,8 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 		// A restart before the next document must not bring them back.
 		next := *m.stored
 		next.Revoked = revoked
-		m.persist(next)
+		// After the peers are gone: a slow disk must not keep them.
+		defer m.persist(next)
 	}
 
 	peers, dropped, err := netmapPeers(current, revoked, doc)
@@ -707,7 +720,7 @@ func (m *netmapManager) Exclude() {
 	defer m.applyMu.Unlock()
 
 	forgetStoredNetmap(m.path)
-	m.stored = nil
+	m.stored, m.unsaved = nil, false
 	if m.Version() == 0 || m.FailedClosed() {
 		return
 	}
@@ -838,7 +851,8 @@ func (m *netmapManager) LoadPersisted(now time.Time) (bool, error) {
 	m.applyMu.Unlock()
 	m.mu.Lock()
 	for key, learnedAt := range stored.Revoked {
-		m.revoked[key] = learnedAt
+		// It came after this document, also where both carry the same version: only a later one may withdraw it.
+		m.revoked[key] = max(learnedAt, stored.Netmap.Version+1)
 	}
 	m.mu.Unlock()
 	if err := m.Apply(stored.Netmap, earliest(time.Unix(stored.FetchedAtUnix, 0), now)); err != nil {
@@ -863,11 +877,10 @@ func (m *netmapManager) persist(next persistedNetmap) {
 	if err == nil {
 		err = writeFileWhole(m.path, raw)
 	}
-	if err != nil {
-		log.Printf("[SOVEREIGN-NODE] Could not persist the netmap to %s: %v", m.path, err)
-		return
+	if err != nil && !m.unsaved {
+		log.Printf("[SOVEREIGN-NODE] Could not persist the netmap to %s, trying again at every heartbeat: %v", m.path, err)
 	}
-	m.stored = &next
+	m.stored, m.unsaved = &next, err != nil
 }
 
 // port is the UDP port peers reach this node at: the one that was opened, which may not be the one asked for.

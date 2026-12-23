@@ -147,3 +147,102 @@ func TestARevocationOutlivesARestart(t *testing.T) {
 		t.Fatalf("%d peers after the restart, want only the one that was not revoked", got)
 	}
 }
+
+// loadsAt reports whether a node restarted at now, without the control plane, runs on the document at path.
+func loadsAt(t *testing.T, path string, now time.Time) (*netmapManager, bool) {
+	t.Helper()
+	m := managerFor(t, newOverlayNode(t, "100.64.0.60/10"))
+	m.path = path
+	loaded, err := m.LoadPersisted(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, loaded
+}
+
+// The document on disk is the older one after a write that failed. Heartbeats speak of the running one.
+func TestAFailedWriteIsMadeUpForAndConfirmsNothingOlder(t *testing.T) {
+	a, b := newOverlayNode(t, "100.64.0.61/10"), newOverlayNode(t, "100.64.0.62/10")
+	m := managerFor(t, a)
+	now := time.Now()
+	doc := func(version uint64, peers ...control.NetmapPeer) *control.NetmapResponse {
+		d := netmapFor(version, a.addr, allowAllPolicy("a", a.addr, b.addr), peers...)
+		d.MaxStalenessSeconds, d.GeneratedAtUnix = 86400, now.Unix()
+		return d
+	}
+	if err := m.Apply(doc(3, b.peerEntry("b")), now); err != nil {
+		t.Fatal(err)
+	}
+	path := m.path
+	m.path = filepath.Join(t.TempDir(), "missing", netmapFileName)
+	if err := m.Apply(doc(4), now); err != nil {
+		t.Fatal(err)
+	}
+	m.StillCurrent(now.Add(2 * time.Hour))
+	m.path = path
+	if stored, _ := readPersistedNetmap(path); stored.Netmap.Version != 3 || stored.ConfirmedAtUnix != 0 {
+		t.Fatalf("version %d confirmed at %d", stored.Netmap.Version, stored.ConfirmedAtUnix)
+	}
+	// Room again: the next heartbeat is enough.
+	m.StillCurrent(now.Add(2*time.Hour + time.Second))
+	if stored, _ := readPersistedNetmap(path); stored.Netmap.Version != 4 {
+		t.Fatalf("version %d is still on disk", stored.Netmap.Version)
+	}
+}
+
+func TestAConfirmationUnderAWrongClockDoesNotKeepTheDocument(t *testing.T) {
+	a, b := newOverlayNode(t, "100.64.0.63/10"), newOverlayNode(t, "100.64.0.64/10")
+	m := managerFor(t, a)
+	now, day := time.Now(), 24*time.Hour
+	doc := netmapFor(3, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b"))
+	doc.MaxStalenessSeconds, doc.GeneratedAtUnix = 86400, now.Unix()
+	if err := m.Apply(doc, now); err != nil {
+		t.Fatal(err)
+	}
+	m.StillCurrent(now.Add(30 * day))
+	if _, loaded := loadsAt(t, m.path, now.Add(2*day)); loaded {
+		t.Fatal("a beat dated 30 days ahead keeps the document")
+	}
+	m.StillCurrent(now.Add(30 * day))
+	m.StillCurrent(now.Add(time.Minute))
+	if stored, _ := readPersistedNetmap(m.path); stored.ConfirmedAtUnix != now.Add(time.Minute).Unix() {
+		t.Fatal("the clock was put right and the file was not")
+	}
+	// A machine without a hardware clock starts a little in the past.
+	if _, loaded := loadsAt(t, m.path, now.Add(-time.Hour)); !loaded {
+		t.Fatal("a small lead lost the document")
+	}
+}
+
+func TestARevocationAtTheDocumentsOwnVersionOutlivesARestart(t *testing.T) {
+	a, b := newOverlayNode(t, "100.64.0.65/10"), newOverlayNode(t, "100.64.0.66/10")
+	m := managerFor(t, a)
+	entry := b.peerEntry("b")
+	doc := netmapFor(3, a.addr, allowAllPolicy("a", a.addr, b.addr), entry)
+	if err := m.Apply(doc, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m.setPeers = func(set func([]dataplane.Peer) error) func([]dataplane.Peer) error {
+		return func(peers []dataplane.Peer) error {
+			if stored, _ := readPersistedNetmap(m.path); len(stored.Revoked) != 0 {
+				t.Error("the disk came before the removal")
+			}
+			return set(peers)
+		}
+	}(m.setPeers)
+	m.ApplyRevocations([]string{entry.PublicKeyHex}, 3)
+
+	restarted, _ := loadsAt(t, m.path, time.Now())
+	if got := peerCount(t, restarted.dev); got != 0 {
+		t.Fatalf("%d revoked peer(s) back after a restart", got)
+	}
+	// Lifted by the next document.
+	next := *doc
+	next.Version = 4
+	if err := restarted.Apply(&next, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := peerCount(t, restarted.dev); got != 1 {
+		t.Fatal("a withdrawn revocation still holds")
+	}
+}
