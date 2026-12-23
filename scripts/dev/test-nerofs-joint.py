@@ -187,13 +187,13 @@ class Lab:
         self.token = self.api('POST', '/auth/login', {
             'username': 'admin', 'password': self.secrets['SOVEREIGN_ADMIN_PASS']})['token']
 
-    def node_up(self, host):
+    def node_up(self, host, dataplane='tun', **settings):
         clean = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
         self.start(f'node-{host}', inside(
-            host, self.options.node, '-control-url', f'http://{CONTROL}:8081', '-dataplane', 'tun',
+            host, self.options.node, '-control-url', f'http://{CONTROL}:8081', '-dataplane', dataplane,
             '-identity', self.work / f'{host}.key', '-whois-socket', self.work / f'{host}.sock'),
             # The bridge between the namespaces is the whole network of this test, so plain http is accepted here.
-            env={**clean, 'SOVEREIGN_ALLOW_INSECURE_CONTROL': 'true', 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
+            env={**clean, **settings, 'SOVEREIGN_ALLOW_INSECURE_CONTROL': 'true', 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
 
     def nodes_up(self):
         for host in HOSTS:
