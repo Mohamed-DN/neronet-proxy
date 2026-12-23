@@ -26,6 +26,7 @@ weeks, L is more.
 | Alerts outside the console ([ADR 0056](adr/0056-alerts-outside-the-console.md)) | A phone or computer rings when a gateway is down, a decoy was touched or somebody waits, with the console closed | S | What the message reveals to the channel | - |
 | Working while the server is off ([ADR 0020](adr/0020-data-plane.md)) | A restarted node reconnects with the last map it held, and hears from the server again by itself. The apps come later | M | A withdrawn access must not come back | - |
 | Things of the home network ([ADR 0058](adr/0058-things-of-the-home-network.md)) | The printer and the cameras at home from anywhere, one at a time, for the people chosen | M | What a camera itself lets a visitor do | Services |
+| A whole home network ([ADR 0061](adr/0061-whole-home-networks.md)) | Everything in a home, or in five homes with the same addresses at once, also from a phone with the WireGuard app | L | It opens what has no password too: off until the machine at home agrees | Services |
 | Alerts of the storage server ([ADR 0059](adr/0059-alerts-of-the-storage-server.md)) | A failing disk or a late backup of NeroFS rings on the same phone, with words on what to do | S | False alarms | The NeroFS side |
 
 ### Next

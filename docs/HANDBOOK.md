@@ -87,7 +87,7 @@ files added to it. `neronet-server` installs all this for somebody who does not 
 
 | Package | Purpose |
 |---|---|
-| `meshnode` | A node: enrolment, heartbeat, netmap, services, decoys, things of the home network ([ADR 0058](adr/0058-things-of-the-home-network.md)), alerts of a storage server ([ADR 0059](adr/0059-alerts-of-the-storage-server.md)), gateway. `cmd/sovereign-node` is a thin shell around it |
+| `meshnode` | A node: enrolment, heartbeat, netmap, services, decoys, things of the home network ([ADR 0058](adr/0058-things-of-the-home-network.md)) and all of it ([ADR 0061](adr/0061-whole-home-networks.md)), alerts of a storage server ([ADR 0059](adr/0059-alerts-of-the-storage-server.md)), gateway. `cmd/sovereign-node` is a thin shell around it |
 | `clientcore` | What every app shares: sign-in by device, the tunnel, exits ([ADR 0040](adr/0040-one-app-every-device.md)) |
 | `control` | The wire format and the client of the control plane. Its structs define the contract in `api/contract/v4` |
 | `dataplane`, `acl`, `flowtable` | WireGuard, and the filter on its packets |
