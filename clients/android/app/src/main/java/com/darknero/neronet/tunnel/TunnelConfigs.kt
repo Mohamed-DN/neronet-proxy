@@ -1,9 +1,11 @@
 package com.darknero.neronet.tunnel
 
 import com.wireguard.config.Config
+import com.wireguard.config.InetAddresses
 import com.wireguard.config.InetEndpoint
 import com.wireguard.config.InetNetwork
 import com.wireguard.config.Interface
+import com.wireguard.config.ParseException
 import com.wireguard.config.Peer
 import com.wireguard.crypto.KeyPair
 import java.net.Inet4Address
@@ -69,6 +71,8 @@ object TunnelConfigs {
         val peers = config.peers.map { peer ->
             val endpoint = peer.endpoint.orElse(null) ?: return@map peer
             val host = endpoint.host.removePrefix("[").removeSuffix("]")
+            // An address needs no network to be known: such a profile starts without one and waits.
+            if (isAddress(host)) return@map peer
             val found = lookUp(host)
             val address = found.firstOrNull { it is Inet4Address } ?: found.firstOrNull() ?: throw UnknownHostException(host)
             val text = address.hostAddress.orEmpty().substringBefore('%')
@@ -81,6 +85,13 @@ object TunnelConfigs {
             builder.build()
         }
         return Config.Builder().setInterface(config.`interface`).addPeers(peers).build()
+    }
+
+    private fun isAddress(host: String): Boolean = try {
+        InetAddresses.parse(host)
+        true
+    } catch (e: ParseException) {
+        false
     }
 
     /** The prefixes the interface of [config] routes into the tunnel, as written in the config. */

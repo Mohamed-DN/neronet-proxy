@@ -78,6 +78,8 @@ class GoTunnelEngine(
         }
     }
 
+    override fun running(): String? = synchronized(lock) { running?.id }
+
     override suspend fun stats(profileId: String): TunnelStats? = withContext(backendThread) {
         val peers = synchronized(lock) {
             val now = running?.takeIf { it.id == profileId } ?: return@withContext null
@@ -111,7 +113,7 @@ class GoTunnelEngine(
      * Whatever runs keeps running until the new interface is there, so that a drop that is being blocked stays blocked
      * while the gateway's name is looked up, however long that takes.
      */
-    private suspend fun start(profileId: String, config: Config) {
+    private suspend fun start(profileId: String, config: Config, since: Int = VpnTurn.turns()) {
         // Loads the Go library; the VPN permission and the interface are not worth asking for without it.
         try {
             Mobile.touch()
@@ -126,8 +128,12 @@ class GoTunnelEngine(
             throw BackendException(Reason.UNABLE_TO_START_VPN).initCause(e)
         }
         val settings = withAddresses(config).toWgUserspaceString()
-        val tun = VpnTurn.take(context, VpnTurn.Owner.PROFILE) { service.interfaceFor("nn_$profileId", config).establish() }
-            ?: throw BackendException(Reason.TUN_CREATION_ERROR)
+        val tun = VpnTurn.take(context, VpnTurn.Owner.PROFILE, since) { service.interfaceFor("nn_$profileId", config).establish() }
+        if (tun == null) {
+            // The node was started in the meantime: what ran here has lost its interface to it.
+            if (!VpnTurn.isOf(VpnTurn.Owner.PROFILE)) takeDown()
+            throw BackendException(Reason.TUN_CREATION_ERROR)
+        }
         val before = takeDown(replaced = true)
         val profile = try {
             // The descriptor is the library's from here, also when it cannot start.
@@ -137,7 +143,7 @@ class GoTunnelEngine(
             val failure = BackendException(Reason.GO_ACTIVATION_ERROR_CODE, -1).initCause(e)
             // The interface went with it. What ran before comes back: it can be the one that blocks traffic.
             try {
-                if (before != null) start(before.id, before.config)
+                if (before != null) start(before.id, before.config, since)
             } catch (again: Exception) {
                 failure.addSuppressed(again)
             }

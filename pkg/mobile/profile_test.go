@@ -42,20 +42,16 @@ func TestAProfileCarriesTrafficAndCountsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	free, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := free.LocalAddr().(*net.UDPAddr).Port
-	_ = free.Close()
 	gw := device.NewDevice(gwTUN, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	defer gw.Close()
-	if err := gw.IpcSet(fmt.Sprintf("private_key=%x\nlisten_port=%d\npublic_key=%x\nallowed_ip=10.9.0.2/32\n", gateway.PrivateKey[:], port, phone.PublicKey[:])); err != nil {
+	if err := gw.IpcSet(fmt.Sprintf("private_key=%x\npublic_key=%x\nallowed_ip=10.9.0.2/32\n", gateway.PrivateKey[:], phone.PublicKey[:])); err != nil {
 		t.Fatal(err)
 	}
 	if err := gw.Up(); err != nil {
 		t.Fatal(err)
 	}
+	port := listenOnFreePort(t, gw)
+
 	ln, err := gwNet.ListenTCP(&net.TCPAddr{Port: 7})
 	if err != nil {
 		t.Fatal(err)
@@ -158,4 +154,24 @@ func TestAProfileThatCannotStartSaysNoSecretAndLeavesNothing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// listenOnFreePort gives dev a port that was free a moment ago, and another one when somebody took it in between. The
+// engine cannot be asked for the port it picks itself: without IPv6 on the machine it does not know.
+func listenOnFreePort(t *testing.T, dev *device.Device) int {
+	t.Helper()
+	var err error
+	for range 10 {
+		free, listenErr := net.ListenPacket("udp4", "127.0.0.1:0")
+		if listenErr != nil {
+			t.Fatal(listenErr)
+		}
+		port := free.LocalAddr().(*net.UDPAddr).Port
+		_ = free.Close()
+		if err = dev.IpcSet(fmt.Sprintf("listen_port=%d\n", port)); err == nil {
+			return port
+		}
+	}
+	t.Fatal(err)
+	return 0
 }

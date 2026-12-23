@@ -43,6 +43,14 @@ class TunnelConfigsTest {
         assertEquals(real.peers[0].allowedIps, six.peers[0].allowedIps)
         assertEquals(25, six.peers[0].persistentKeepalive.get().toInt())
         assertThrows(UnknownHostException::class.java) { with() }
+        // An address is known without a network.
+        for (address in listOf("192.0.2.9:51820", "[2001:db8::9]:51820")) {
+            val numeric = NeroNetProfile.parse(
+                "[Interface]\nPrivateKey = ${fakeKey(1)}\nAddress = 100.64.12.34/32\n" +
+                    "[Peer]\nPublicKey = ${fakeKey(50)}\nEndpoint = $address\nAllowedIPs = 100.64.0.0/10\n",
+            ).config
+            assertEquals(numeric, TunnelConfigs.withAddresses(numeric) { throw AssertionError("looked up $it") })
+        }
         // The blocking interface has no gateway, so nothing is looked up for it.
         TunnelConfigs.withAddresses(TunnelConfigs.blocking(real)) { throw AssertionError("looked up $it") }
     }

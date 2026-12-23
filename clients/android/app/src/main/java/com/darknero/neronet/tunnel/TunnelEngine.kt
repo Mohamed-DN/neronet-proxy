@@ -16,5 +16,8 @@ interface TunnelEngine {
     /** Brings up [config] (see [TunnelConfigs.blocking]) in place of the tunnel, so traffic cannot leave outside it. */
     suspend fun block(profileId: String, config: Config)
     suspend fun down(profileId: String)
+
+    /** The profile whose tunnel, or whose blocking interface, is up; null when none is. */
+    fun running(): String?
     suspend fun stats(profileId: String): TunnelStats?
 }

@@ -26,6 +26,7 @@ fun underlyingDnsServers(context: Context): List<String> {
  * the system lets the app that owns the VPN use the networks beneath it. Throws UnknownHostException.
  */
 fun lookUpOutsideVpn(context: Context, host: String): List<InetAddress> {
+    lookUpInTest?.let { return it(host) }
     val networks = context.getSystemService(ConnectivityManager::class.java)?.networksOutsideVpn().orEmpty()
     for (network in networks) {
         try {
@@ -37,7 +38,21 @@ fun lookUpOutsideVpn(context: Context, host: String): List<InetAddress> {
     throw UnknownHostException(host)
 }
 
-private fun ConnectivityManager.networksOutsideVpn(): List<Network> = allNetworks.filter {
-    val caps = getNetworkCapabilities(it)
-    caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-}
+/** For the end-to-end test, which needs a name that takes long to look up. */
+@Volatile
+internal var lookUpInTest: ((String) -> List<InetAddress>)? = null
+
+/** The one the phone uses first, then those the system found to reach the internet, then the rest. */
+private fun ConnectivityManager.networksOutsideVpn(): List<Network> = allNetworks
+    .mapNotNull { network -> getNetworkCapabilities(network)?.let { network to it } }
+    .filter { (_, caps) ->
+        !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+    .sortedByDescending { (network, caps) ->
+        when {
+            network == activeNetwork -> 2
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> 1
+            else -> 0
+        }
+    }
+    .map { it.first }

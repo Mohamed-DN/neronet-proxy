@@ -777,7 +777,12 @@ thread-local slot (Android gives apps one, `TLS_SLOT_APP`), so the signal handle
   replaces it, and names are looked up on the network beneath the VPN. GoBackend took it down first, so while the name
   was looked up, for some seconds, traffic could leave outside the VPN.
 - **Both at once.** Android does not tell a service that another one of the same app replaced its interface. `VpnTurn`
-  remembers which made one last, and the other ends.
+  remembers which made one last, and the other ends. A start reads the count of interfaces first and is refused when
+  the other one has made one since: a profile can wait seconds for its gateway's name, and a node that came up meanwhile
+  would be taken over just as it is ending the profile, which left neither.
+- **What the app shows** follows what is up. After a switch to a profile that cannot start, the one from before is still
+  up and is shown again, blocking interface included; "off" ends whatever is up.
+- **Gateways given as an address** are not looked up, so such a profile starts without a network and waits for one.
 - **The test.** `android-app-e2e.sh` brings a real profile up against a stock WireGuard gateway (`scripts/ci/wgecho`),
   before, after and in turn with the node, and fails when the app has had more than one process or left a core file.
   At the end it ends the app with a signal and checks that this is noticed.

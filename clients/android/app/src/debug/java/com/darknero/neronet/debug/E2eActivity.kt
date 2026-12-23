@@ -8,6 +8,7 @@ import android.os.Bundle
 import com.darknero.neronet.NeroNetApplication
 import com.darknero.neronet.node.NodePhase
 import com.darknero.neronet.system.NeroNetVpnService
+import com.darknero.neronet.system.lookUpInTest
 import com.darknero.neronet.tunnel.TunnelPhase
 import java.io.File
 import java.net.InetAddress
@@ -142,11 +143,42 @@ class E2eActivity : Activity() {
                     app.tunnels.state.value.phase is TunnelPhase.Error
                 }
                 val reason = app.tunnels.state.value.phase.toString()
+                // The one that stayed up is shown again, without being asked for.
+                val kept = !upBefore || waitFor(30) { app.tunnels.state.value.phase.let { it is TunnelPhase.Connected && it.profileId == good } }
                 app.tunnels.connect(good)
                 val up = profileSettled(good)
                 app.profiles.delete(bad)
-                json(refused && up).put("refused", reason).put("without_vpn", without)
+                json(refused && kept && up).put("refused", reason).put("without_vpn", without)
                     .put("phase", app.tunnels.state.value.phase.toString()).put("routed_ms", if (up) routedAfterMs() else -1)
+            }
+            // The node, while a profile still waits for its gateway's name: the node was asked for last and stays.
+            "node_during_lookup" -> {
+                val lookedUp = java.util.concurrent.atomic.AtomicBoolean()
+                val conf = File(filesDir, "e2e/profile.conf").readText()
+                val gateway = Regex("Endpoint = (.*):").find(conf)!!.groupValues[1]
+                val named = app.profiles.add(conf.replace("Endpoint = $gateway:", "Endpoint = slow-gateway.invalid:"))
+                // The answer comes a second after the node is up.
+                lookUpInTest = {
+                    waitFor(60) { nodes.state.value.status.connected }
+                    Thread.sleep(1000)
+                    lookedUp.set(true)
+                    listOf(java.net.InetAddress.getByName(gateway))
+                }
+                try {
+                    app.tunnels.connect(named)
+                    Thread.sleep(500)
+                    NeroNetVpnService.start(this)
+                    val connected = waitFor(60) { nodes.state.value.status.connected }
+                    val passed = waitFor(20) { lookedUp.get() && app.tunnels.state.value.phase.let { it is TunnelPhase.Error || it is TunnelPhase.Disconnected } }
+                    Thread.sleep(3000)
+                    nodes.refresh()
+                    Thread.sleep(500)
+                    json(connected && passed).put("node", nodes.state.value.status.connected)
+                        .put("profile", app.tunnels.state.value.phase.toString())
+                } finally {
+                    lookUpInTest = null
+                    app.profiles.delete(named)
+                }
             }
             // The node and the profile in the same moment: one of them must be left, and carry the traffic.
             "both" -> {

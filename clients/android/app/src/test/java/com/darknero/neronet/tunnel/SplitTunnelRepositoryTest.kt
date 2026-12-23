@@ -59,7 +59,7 @@ class SplitTunnelRepositoryTest {
         repo.connect("p1")
         advance(10)
 
-        engine.emit("p1", false)
+        engine.drop("p1")
         advance(10)
         assertEquals(setOf("org.example.bank"), engine.blockConfigs.single().`interface`.excludedApplications)
 

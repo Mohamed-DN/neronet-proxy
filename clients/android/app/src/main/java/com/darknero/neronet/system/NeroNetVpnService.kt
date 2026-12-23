@@ -7,6 +7,7 @@ import android.net.VpnService
 import com.darknero.neronet.MainActivity
 import com.darknero.neronet.NeroNetApplication
 import com.darknero.neronet.R
+import com.darknero.neronet.node.NodeException
 import com.darknero.neronet.node.NodeRepository
 import com.darknero.neronet.node.VpnPermissionMissing
 import com.darknero.neronet.node.VpnPlan
@@ -37,7 +38,8 @@ class NeroNetVpnService : VpnService() {
                 stopSelf()
             }
             else -> scope.launch {
-                nodes.connect(establish = ::establishFor, protect = { fd -> protect(fd) })
+                val since = VpnTurn.turns()
+                nodes.connect(establish = { establishFor(it, since) }, protect = { fd -> protect(fd) })
                 // A profile made its interface in the meantime, and the node's carries nothing any more.
                 if (!VpnTurn.isOf(VpnTurn.Owner.NODE)) nodes.endNode()
                 // A connection that did not come up leaves nothing running.
@@ -51,7 +53,7 @@ class NeroNetVpnService : VpnService() {
     }
 
     /** The interface for [plan]; the descriptor is detached, so that the node owns it and closing it ends the VPN. */
-    private fun establishFor(plan: VpnPlan): Int {
+    private fun establishFor(plan: VpnPlan, since: Int): Int {
         // The node was stopped before it asked for this one, if it ran.
         VpnTurn.ended(VpnTurn.Owner.NODE)
         // The permission is the system's to give: it is asked for in the app (or by the tile) before this runs.
@@ -70,7 +72,8 @@ class NeroNetVpnService : VpnService() {
         plan.routes.forEach { builder.addRoute(it.address, it.bits) }
         plan.dnsServers.forEach { builder.addDnsServer(it) }
         plan.searchDomains.forEach { builder.addSearchDomain(it) }
-        val pfd = VpnTurn.take(this, VpnTurn.Owner.NODE) { builder.establish() } ?: throw VpnPermissionMissing()
+        val pfd = VpnTurn.take(this, VpnTurn.Owner.NODE, since) { builder.establish() ?: throw VpnPermissionMissing() }
+            ?: throw NodeException("a WireGuard profile was started in the meantime")
         // As if the person had turned the profile off, so that its kill switch does not take the interface back.
         NeroNetApplication.from(this).tunnels.disconnect()
         return pfd.detachFd()

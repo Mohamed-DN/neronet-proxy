@@ -17,6 +17,7 @@ class FakeTunnelEngine : TunnelEngine {
     var upFailures = 0
     var blockFailure: Throwable? = null
     var statsResult: TunnelStats? = null
+    var up: String? = null
 
     private var listener: ((String, Boolean) -> Unit)? = null
 
@@ -36,6 +37,7 @@ class FakeTunnelEngine : TunnelEngine {
         }
         ups += profileId
         upConfigs += config
+        up = profileId
         emit(profileId, true)
     }
 
@@ -46,6 +48,7 @@ class FakeTunnelEngine : TunnelEngine {
         }
         blocks += profileId
         blockConfigs += config
+        up = profileId
         // The real backend reports the replaced interface going down and the blocking one coming up.
         emit(profileId, false)
         emit(profileId, true)
@@ -53,10 +56,19 @@ class FakeTunnelEngine : TunnelEngine {
 
     override suspend fun down(profileId: String) {
         downs += profileId
+        if (up == profileId) up = null
         emit(profileId, false)
     }
 
+    override fun running(): String? = up
+
     override suspend fun stats(profileId: String): TunnelStats? = statsResult
+
+    /** The tunnel goes down without having been asked to. */
+    fun drop(profileId: String) {
+        up = null
+        emit(profileId, false)
+    }
 
     fun emit(profileId: String, up: Boolean) {
         listener?.invoke(profileId, up)

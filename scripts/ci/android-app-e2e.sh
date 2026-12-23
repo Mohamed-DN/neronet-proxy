@@ -482,6 +482,14 @@ o=$(e2e profile_unknown_name) || o=
 if [ "$(echo "$o" | jget ok)" = true ] && peer_probe "$WG_ADDR" after-retry; then pass "an unknown name with nothing up, then the retry: $o"; else fail "the retry after an unknown name: $o"; fi
 o=$(e2e profile_down) || o=
 no_vpn || fail "a VPN is left"
+o=$(e2e node_during_lookup) || o=
+if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget node)" = true ] && [ "$(vpn_count)" = 1 ] && peer_probe "$PEER_ADDR" during-lookup; then
+  pass "a node started while a profile looks up its gateway stays: $o"
+else
+  fail "a node started while a profile looks up its gateway: $o"
+fi
+o=$(e2e disconnect) || o=
+no_vpn || fail "a VPN is left"
 for first in node profile node profile; do
   o=$(e2e both first $first) || o=
   n=$(echo "$o" | jget node) p=$(echo "$o" | jget profile)
