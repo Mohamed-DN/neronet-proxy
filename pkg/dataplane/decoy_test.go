@@ -73,6 +73,10 @@ func TestADecoyTellsAKnockFromAConversation(t *testing.T) {
 			if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, context.DeadlineExceeded) || isTimeout(err) {
 				t.Fatalf("the conversation was not ended: %v", err)
 			}
+			// The filter must not take the answers for a connection of this node's: that would let the visitor back in.
+			if n := closed.ConntrackCount(); n != 0 {
+				t.Fatalf("the filter remembers %d flows of a decoy", n)
+			}
 
 			// Another port of the node is as closed as before.
 			quick, stop := context.WithTimeout(context.Background(), 1500*time.Millisecond)

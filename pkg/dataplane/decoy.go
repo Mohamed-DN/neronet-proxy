@@ -196,8 +196,8 @@ func tcpSegment(raw []byte, version uint8) ([]byte, bool) {
 		seg = raw[int(raw[0]&0x0f)*4 : binary.BigEndian.Uint16(raw[2:4])]
 	} else {
 		end := ipv6HeaderLen + int(binary.BigEndian.Uint16(raw[4:6]))
-		_, payload, first, ok := skipIPv6Extensions(raw[6], raw[ipv6HeaderLen:end])
-		if !ok || !first {
+		_, payload, piece, ok := skipIPv6Extensions(raw[6], raw[ipv6HeaderLen:end])
+		if !ok || piece == laterPiece {
 			return nil, false
 		}
 		seg = payload
