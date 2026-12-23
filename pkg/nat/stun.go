@@ -253,7 +253,7 @@ func QuerySTUN(serverAddr string, timeout time.Duration, existingConn *net.UDPCo
 			return nil, ErrSTUNTimeout
 		}
 
-		if from.IP.Equal(raddr.IP) || from.Port == raddr.Port {
+		if from.IP.Equal(raddr.IP) && from.Port == raddr.Port {
 			resp, err := DecodeSTUN(buf[:n])
 			if err != nil {
 				continue

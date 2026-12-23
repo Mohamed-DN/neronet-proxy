@@ -5,14 +5,26 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
 var (
 	ErrDNSLookupFailed = errors.New("DoH DNS query failed on all upstream resolvers")
+)
+
+// DNS answer codes (RFC 1035, section 4.1.1).
+const (
+	dnsNoError    = 0
+	dnsNoSuchName = 3
 )
 
 type dohResponse struct {
@@ -36,6 +48,8 @@ type DoHResolver struct {
 	upstreams  []string
 	httpClient *http.Client
 	cache      map[string]*dnsCacheEntry
+	system     func(ctx context.Context, network, host string) ([]net.IP, error)
+	warnOnce   sync.Once
 }
 
 // NewDoHResolver creates a new DoH resolver with Cloudflare and Quad9 default endpoints
@@ -49,6 +63,7 @@ func NewDoHResolver(upstreams []string) *DoHResolver {
 
 	return &DoHResolver{
 		upstreams: upstreams,
+		system:    net.DefaultResolver.LookupIP,
 		cache:     make(map[string]*dnsCacheEntry),
 		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
@@ -73,9 +88,13 @@ func (r *DoHResolver) ResolveIPs(ctx context.Context, domain string) ([]net.IP, 
 	}
 	r.mu.RUnlock()
 
+	if localName(domain) {
+		return r.resolveSystem(ctx, domain, nil)
+	}
+
 	var lastErr error
 	for _, upstream := range r.upstreams {
-		reqURL := fmt.Sprintf("%s?name=%s&type=A", upstream, domain)
+		reqURL := fmt.Sprintf("%s?name=%s&type=A", upstream, url.QueryEscape(domain))
 		req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 		if err != nil {
 			lastErr = err
@@ -96,7 +115,7 @@ func (r *DoHResolver) ResolveIPs(ctx context.Context, domain string) ([]net.IP, 
 		}
 
 		var dohResp dohResponse
-		err = json.NewDecoder(resp.Body).Decode(&dohResp)
+		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&dohResp)
 		resp.Body.Close()
 		if err != nil {
 			lastErr = err
@@ -125,10 +144,39 @@ func (r *DoHResolver) ResolveIPs(ctx context.Context, domain string) ([]net.IP, 
 			r.mu.Unlock()
 			return ips, nil
 		}
+		if dohResp.Status == dnsNoError || dohResp.Status == dnsNoSuchName {
+			// A complete answer. Asking again in the clear would only show the name to the network.
+			return nil, fmt.Errorf("%w: no address for this name", ErrDNSLookupFailed)
+		}
+		lastErr = fmt.Errorf("upstream answered with DNS status %d", dohResp.Status)
 	}
 
-	// Fallback to standard Go net.DefaultResolver if DoH unavailable in test/local environments
-	addrs, err := net.DefaultResolver.LookupIP(ctx, "ip4", domain)
+	// Some networks block encrypted DNS. The name is then asked in the clear, unless the operator said never to.
+	if required, _ := strconv.ParseBool(os.Getenv("SOVEREIGN_REQUIRE_DOH")); required {
+		return nil, fmt.Errorf("%w: %v", ErrDNSLookupFailed, lastErr)
+	}
+	r.warnOnce.Do(func() {
+		log.Printf("[Bridge] encrypted DNS does not answer (%v): names are looked up with the system resolver", lastErr)
+	})
+	return r.resolveSystem(ctx, domain, lastErr)
+}
+
+// localName reports a name only the local network can know; a public resolver must not even be told it.
+func localName(domain string) bool {
+	name := strings.ToLower(strings.TrimSuffix(domain, "."))
+	if !strings.Contains(name, ".") {
+		return true
+	}
+	for _, suffix := range []string{".local", ".localhost", ".lan", ".internal", ".home.arpa"} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *DoHResolver) resolveSystem(ctx context.Context, domain string, lastErr error) ([]net.IP, error) {
+	addrs, err := r.system(ctx, "ip4", domain)
 	if err == nil && len(addrs) > 0 {
 		return addrs, nil
 	}

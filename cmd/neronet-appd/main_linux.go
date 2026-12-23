@@ -18,7 +18,8 @@ import (
 )
 
 func main() {
-	_ = config.LoadDotEnv()
+	// Not from the folder it is started in: this runs as root, and that folder may belong to anybody.
+	_ = config.LoadDotEnv("/etc/sovereign/sovereign.env", "/opt/sovereign/config/node.env")
 	c := bindCommon(flag.CommandLine, "/var/lib/neronet-app", "netstack", "127.0.0.1:1080")
 	runDir := config.BindStringFlag(flag.CommandLine, "run-dir", "NERONET_APP_RUN_DIR", "/run/neronet", "Existing directory, owned by this user and not writable by others, that holds the owner socket directory")
 	ownerUID := config.BindIntFlag(flag.CommandLine, "owner-uid", "NERONET_APP_OWNER_UID", -1, "The user the installation belongs to; only that user may control it. Default: the user running this service")

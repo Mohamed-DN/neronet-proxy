@@ -62,6 +62,8 @@ x-node: &node
     - SOVEREIGN_CONTROL_PLANE_CA=${NERONET_NODE_CA-/run/secrets/control_plane_ca}
     # Hybrid post-quantum handshakes: preferred, required or off (ADR 0050).
     - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}
+    # true: names are never looked up in the clear, also when encrypted DNS is blocked.
+    - SOVEREIGN_REQUIRE_DOH=${SOVEREIGN_REQUIRE_DOH:-false}
   secrets:
     - control_plane_ca
   depends_on:

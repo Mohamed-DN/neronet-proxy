@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 )
 
@@ -37,7 +38,7 @@ func (c *Client) Netmap(ctx context.Context, nodeID string, version uint64) (*Ne
 	}
 
 	var netmap NetmapResponse
-	if err := json.NewDecoder(resp.Body).Decode(&netmap); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&netmap); err != nil {
 		return nil, err
 	}
 

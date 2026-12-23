@@ -35,6 +35,9 @@ import (
 // ClientVersion is reported to the control plane on registration.
 const ClientVersion = "v4.0.0"
 
+// maxAnswerBytes is far above the largest network map; past it an answer is cut and does not parse.
+const maxAnswerBytes = 64 << 20
+
 // ErrNodeUnknown is returned when the control plane has no record of this node.
 // It is recoverable: the node still holds its identity and can enrol again.
 var ErrNodeUnknown = errors.New("control plane has no record of this node")
@@ -398,7 +401,7 @@ func (c *Client) SendHeartbeatWithPosture(
 	}
 
 	var hbResp HeartbeatResponse
-	if err := json.NewDecoder(resp.Body).Decode(&hbResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&hbResp); err != nil {
 		return nil, err
 	}
 
@@ -427,7 +430,7 @@ func (c *Client) GetChallenge(ctx context.Context) (*ChallengeResponse, error) {
 	}
 
 	var chResp ChallengeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&chResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&chResp); err != nil {
 		return nil, err
 	}
 
@@ -570,7 +573,7 @@ func (c *Client) RegisterWithProof(
 	}
 
 	var regResp RegisterResponse
-	if err := json.NewDecoder(resp.Body).Decode(&regResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&regResp); err != nil {
 		return nil, err
 	}
 
@@ -612,7 +615,7 @@ func (c *Client) DiscoverExitBridges(
 	defer resp.Body.Close()
 
 	var discResp DiscoverResponse
-	if err := json.NewDecoder(resp.Body).Decode(&discResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&discResp); err != nil {
 		return nil, err
 	}
 
@@ -642,7 +645,7 @@ func (c *Client) RequestCircuitPath(ctx context.Context, country string) (*Circu
 	}
 
 	var circResp CircuitResponse
-	if err := json.NewDecoder(resp.Body).Decode(&circResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&circResp); err != nil {
 		return nil, err
 	}
 
@@ -769,7 +772,7 @@ func (c *Client) SyncACLs(ctx context.Context, nodeID string, currentEpoch uint6
 	}
 
 	var syncResp ACLSyncResponse
-	if err := json.NewDecoder(resp.Body).Decode(&syncResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&syncResp); err != nil {
 		return nil, 0, err
 	}
 
@@ -799,7 +802,7 @@ func (c *Client) SyncRoutes(ctx context.Context, nodeID string, currentEpoch uin
 	}
 
 	var syncResp RouteSyncResponse
-	if err := json.NewDecoder(resp.Body).Decode(&syncResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&syncResp); err != nil {
 		return nil, 0, err
 	}
 
