@@ -60,7 +60,9 @@ This section describes the code as it is. Where something is missing, it says so
 - Roles: a platform role (`super-admin` or `user`) and a role within an organisation
   (`owner`, `admin`, `network_admin`, `auditor`, `member`).
 - OIDC single sign-on: authorization code flow with PKCE and a nonce, ID tokens
-  verified against the provider's published keys. There is no API or console page to
+  verified against the provider's published keys. A sign-in can be finished only by the
+  browser that started it, and the second factor this server requires is still asked for.
+  There is no API or console page to
   configure it yet.
 - Nodes: enrolment with a shared registration token or a pre-auth key, and a
   challenge that proves possession of the node's key. A node refuses a control plane

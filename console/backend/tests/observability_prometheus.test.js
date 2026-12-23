@@ -7,9 +7,16 @@ const logger = require('../utils/logger');
 
 describe('WP-305: Observability — Prometheus Metrics & Structured Logging', () => {
   let app;
+  const TOKEN = 'collector-token-for-this-test';
+  const scrape = (path = '/metrics') => request(app).get(path).set('Authorization', `Bearer ${TOKEN}`);
 
   before(async () => {
+    process.env.SOVEREIGN_METRICS_TOKEN = TOKEN;
     app = createApp();
+  });
+
+  after(() => {
+    delete process.env.SOVEREIGN_METRICS_TOKEN;
   });
 
   beforeEach(() => {
@@ -17,21 +24,38 @@ describe('WP-305: Observability — Prometheus Metrics & Structured Logging', ()
   });
 
   describe('Prometheus Metrics HTTP Endpoint', () => {
+    it('0. answers nobody without the token, nor anybody when no token is set', async () => {
+      for (const path of ['/metrics', '/api/metrics']) {
+        const bare = await request(app).get(path);
+        assert.strictEqual(bare.statusCode, 401);
+        assert.ok(!bare.text.includes('sovereign_'));
+        const wrong = await request(app).get(path).set('Authorization', 'Bearer something-else');
+        assert.ok([401, 503].includes(wrong.statusCode), String(wrong.statusCode));
+      }
+      delete process.env.SOVEREIGN_METRICS_TOKEN;
+      try {
+        assert.notStrictEqual((await scrape()).statusCode, 200);
+        assert.notStrictEqual((await request(app).get('/metrics').set('Authorization', 'Bearer ')).statusCode, 200);
+      } finally {
+        process.env.SOVEREIGN_METRICS_TOKEN = TOKEN;
+      }
+    });
+
     it('1. GET /metrics returns 200 with text/plain OpenMetrics content-type', async () => {
-      const res = await request(app).get('/metrics');
+      const res = await scrape();
       assert.strictEqual(res.statusCode, 200);
       assert.match(res.headers['content-type'], /text\/plain/);
       assert.match(res.headers['content-type'], /version=0\.0\.4/);
     });
 
     it('2. GET /api/metrics also serves the exact same telemetry', async () => {
-      const res = await request(app).get('/api/metrics');
+      const res = await scrape('/api/metrics');
       assert.strictEqual(res.statusCode, 200);
       assert.match(res.headers['content-type'], /text\/plain/);
     });
 
     it('3. Output conforms to Prometheus exposition format with HELP and TYPE descriptors', async () => {
-      const res = await request(app).get('/metrics');
+      const res = await scrape();
       const body = res.text;
 
       const expectedDescriptors = [
@@ -77,7 +101,7 @@ describe('WP-305: Observability — Prometheus Metrics & Structured Logging', ()
       await request(app).get('/api/health');
       await request(app).get('/api/health');
 
-      const res = await request(app).get('/metrics');
+      const res = await scrape();
       const body = res.text;
 
       assert.match(
@@ -102,7 +126,7 @@ describe('WP-305: Observability — Prometheus Metrics & Structured Logging', ()
       PrometheusService.recordAclDrop(14);
       PrometheusService.recordDerpFallback(3);
 
-      const res = await request(app).get('/metrics');
+      const res = await scrape();
       const body = res.text;
 
       assert.ok(

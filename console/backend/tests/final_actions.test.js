@@ -120,6 +120,28 @@ describe('Final administrative actions', () => {
       assert.strictEqual(await beat(exit), 200);
     });
 
+    it('is undone when it cannot be written in the audit trail', async () => {
+      await person('fa-unrecorded', 'org-default');
+      const node = await device('fa-unrecorded', 'org-default');
+      await pool.query(
+        "ALTER TABLE audit_events ADD CONSTRAINT refuse_deletes CHECK (event_type <> 'USER_DELETE') NOT VALID"
+      );
+      try {
+        assert.strictEqual((await as(root, 'delete', '/api/users/fa-unrecorded')).status, 500);
+      } finally {
+        await pool.query('ALTER TABLE audit_events DROP CONSTRAINT refuse_deletes');
+      }
+      assert.ok(await one("SELECT 1 AS yes FROM users WHERE id = 'fa-unrecorded'"));
+      assert.strictEqual(await isRevoked(node.key), false);
+
+      assert.strictEqual((await as(root, 'delete', '/api/users/fa-unrecorded')).status, 200);
+      // No waiting: the record is there as soon as the answer is.
+      const kept = await one(
+        "SELECT metadata_json FROM audit_events WHERE event_type = 'USER_DELETE' AND target_id = 'fa-unrecorded'"
+      );
+      assert.deepStrictEqual(kept.metadata_json.removed, [node.id]);
+    });
+
     it('refuses the last administrator of the platform, and the last owner others still need', async () => {
       const last = await as(root, 'delete', '/api/users/fa-root');
       assert.strictEqual(last.status, 409);

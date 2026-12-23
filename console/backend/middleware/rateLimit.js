@@ -179,6 +179,16 @@ const loginLimiter = rateLimit({
   }
 });
 
+// Starting a sign-in at an identity provider makes this server call that provider.
+const oidcStartLimiter = rateLimit({
+  name: 'oidc-start',
+  limit: 30,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
 // Second-factor completion is metered per password-step challenge (its jti), not
 // per claimed username: the username in the body is ignored on this path, so the
 // login limiter alone let a password holder spray TOTP codes across fresh buckets.
@@ -438,6 +448,7 @@ module.exports = {
   rateLimit,
   LIMITING_DISABLED,
   loginLimiter,
+  oidcStartLimiter,
   mfaChallengeLimiter,
   registerLimiter,
   invitationAcceptLimiter,

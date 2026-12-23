@@ -248,7 +248,7 @@ router.delete('/:id', requireOrgRole('owner'), async (req, res, next) => {
       return res.status(404).json({ error: 'Organization not found' });
     }
 
-    const success = await OrgService.deleteOrganization(req.params.id, req.user);
+    const success = await OrgService.deleteOrganization(req.params.id, req.user, { ipAddress: req.ip });
     if (!success) {
       return res.status(404).json({ error: 'Organization not found' });
     }

@@ -238,29 +238,12 @@ class OrgService {
   /**
    * Delete an organization (cannot delete org-default)
    */
-  static async deleteOrganization(orgId, actor) {
+  static async deleteOrganization(orgId, actor, { ipAddress } = {}) {
     if (orgId === 'org-default') {
       throw new Error('Cannot delete default organization');
     }
 
-    const deleted = await require('./AccountRemoval').deleteOrganization(orgId, actor);
-    if (!deleted) return false;
-
-    logAuditEvent({
-      eventType: 'ORG_DELETE',
-      organizationId: deleted.id,
-      severity: 'warn',
-      actorUserId: actor?.id,
-      actorUsername: actor?.username,
-      targetId: orgId,
-      targetType: 'organization',
-      message:
-        `Organization ${deleted.name} (${orgId}) deleted: ${deleted.removed.length} devices revoked, ` +
-        `${deleted.suspended.length} accounts without another organisation suspended`,
-      metadata: { removed: deleted.removed, suspended: deleted.suspended }
-    });
-
-    return true;
+    return Boolean(await require('./AccountRemoval').deleteOrganization(orgId, actor, { ipAddress }));
   }
 
   /**

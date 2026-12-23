@@ -1,7 +1,8 @@
 /**
  * Deleting an account or an organisation. The database would remove the rows by itself, and that is not enough:
  * the other devices keep a tunnel to a device until they are told its key is revoked, and an account left without an
- * organisation counts as a member of the default one. So both are done here, each in one transaction.
+ * organisation counts as a member of the default one. So both are done here, each in one transaction that also holds
+ * its record in the audit trail.
  */
 
 const AclEngine = require('./AclEngine');
@@ -10,6 +11,7 @@ const EnrollmentService = require('./EnrollmentService');
 const RevocationEngine = require('./RevocationEngine');
 const { INFRASTRUCTURE_ROLES } = require('./DeviceAdmission');
 const { RemovalError, heirOf } = require('./MemberRemoval');
+const { recordAuditEvent, forwardAuditEvent } = require('../utils/audit');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 
 const DEFAULT_ORG = 'org-default';
@@ -35,8 +37,8 @@ async function removeDevices(client, ids, { reason, actorId }) {
  * Deletes an account with its sessions, apps and devices. Machines the network depends on pass to an owner of their
  * organisation, as when a member is removed. Returns null when there is no such account.
  */
-async function deleteAccount(userId, actor) {
-  return retryDeadlock(() =>
+async function deleteAccount(userId, actor, { ipAddress } = {}) {
+  const done = await retryDeadlock(() =>
     EnrollmentService.transaction(async (client) => {
       const nodes = await client.query(
         `SELECT id, COALESCE(organization_id, $2) AS organization_id,
@@ -88,9 +90,25 @@ async function deleteAccount(userId, actor) {
 
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);
-      return { user, removed, kept };
+      const record = await recordAuditEvent(client, {
+        eventType: 'USER_DELETE',
+        organizationId: user.organization_id,
+        severity: 'warn',
+        actorUserId: actor?.id,
+        actorUsername: actor?.username,
+        targetId: userId,
+        targetType: 'user',
+        message:
+          `User ${user.username} (${userId}) deleted by ${actor?.username}: ` +
+          `${removed.length} devices revoked, ${kept.length} machines others depend on passed to an owner`,
+        ipAddress,
+        metadata: { removed, kept }
+      });
+      return { user, removed, kept, record };
     })
   );
+  if (done) forwardAuditEvent(done.record);
+  return done;
 }
 
 /**
@@ -98,8 +116,8 @@ async function deleteAccount(userId, actor) {
  * is suspended, as when they are removed from their last one, and can be added to another. Returns null when there is
  * no such organisation.
  */
-async function deleteOrganization(orgId, actor) {
-  return retryDeadlock(() =>
+async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
+  const done = await retryDeadlock(() =>
     EnrollmentService.transaction(async (client) => {
       const org = (await client.query('SELECT id, name FROM organizations WHERE id = $1 FOR UPDATE', [orgId])).rows[0];
       if (!org) return null;
@@ -136,9 +154,25 @@ async function deleteOrganization(orgId, actor) {
 
       await client.query('DELETE FROM organizations WHERE id = $1', [orgId]);
       await AclEngine.bumpEpoch('acl', client);
-      return { ...org, removed, suspended };
+      const record = await recordAuditEvent(client, {
+        eventType: 'ORG_DELETE',
+        organizationId: orgId,
+        severity: 'warn',
+        actorUserId: actor?.id,
+        actorUsername: actor?.username,
+        targetId: orgId,
+        targetType: 'organization',
+        message:
+          `Organization ${org.name} (${orgId}) deleted: ${removed.length} devices revoked, ` +
+          `${suspended.length} accounts without another organisation suspended`,
+        ipAddress,
+        metadata: { removed, suspended }
+      });
+      return { ...org, removed, suspended, record };
     })
   );
+  if (done) forwardAuditEvent(done.record);
+  return done;
 }
 
 module.exports = { deleteAccount, deleteOrganization, requireAnotherAdministrator };

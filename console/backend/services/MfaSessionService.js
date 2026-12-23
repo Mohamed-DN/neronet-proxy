@@ -86,13 +86,31 @@ async function openSecret(user, value) {
 
 // browser: optional { proof, operationId } of a browser-v2 login. Its context is locked
 // after the account and before any family/token row, in this same transaction.
-async function signIn({ verifiedUser, passwordColumn, accessTier, providedOtp, ipAddress, browser = null }) {
+// identityProvider: the first step was a sign-in at the organisation's identity provider
+// instead of a password. What the provider asked for is not known here, so the second factor
+// this server requires is still asked for.
+async function signIn({
+  verifiedUser,
+  passwordColumn,
+  identityProvider = false,
+  accessTier,
+  providedOtp,
+  ipAddress,
+  browser = null
+}) {
   const secret =
     verifiedUser.totp_enabled && providedOtp ? await openSecret(verifiedUser, verifiedUser.totp_secret) : null;
   return Sessions.transaction(async (client) => {
     const user = await lockedUser(client, verifiedUser.id);
     requireSnapshot(user, verifiedUser);
-    if (!passwordColumn || !verifiedUser[passwordColumn] || verifiedUser[passwordColumn] !== user[passwordColumn])
+    if (identityProvider) {
+      if (!user.oidc_sub || user.oidc_sub !== verifiedUser.oidc_sub || user.oidc_idp_id !== verifiedUser.oidc_idp_id)
+        deny();
+    } else if (
+      !passwordColumn ||
+      !verifiedUser[passwordColumn] ||
+      verifiedUser[passwordColumn] !== user[passwordColumn]
+    )
       deny();
     const admitted = browser
       ? await Browser.admitOperation(client, browser.proof, browser.operationId, ['login', 'register'])

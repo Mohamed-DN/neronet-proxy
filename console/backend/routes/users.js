@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
 const { authenticateToken, requireRole, requireSelfOrAdmin } = require('../middleware/auth');
-const { logAuditEvent } = require('../utils/audit');
+const { logAuditEvent, recordAuditEvent, forwardAuditEvent } = require('../utils/audit');
 const { revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
@@ -176,7 +176,7 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
       const suspends = req.user.role === 'super-admin' && req.body.status && req.body.status !== 'active';
       updates.push('updated_at = NOW()');
       params.push(req.params.id);
-      await retryDeadlock(() =>
+      const record = await retryDeadlock(() =>
         EnrollmentService.transaction(async (client) => {
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
@@ -187,21 +187,21 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
               keepSessionId: own && !suspends ? req.sessionAuthority.sessionId : null
             });
           }
+          if (!req.body.password) return null;
+          return recordAuditEvent(client, {
+            eventType: 'USER_PASSWORD_CHANGE',
+            organizationId: existingRes.rows[0].organization_id,
+            severity: 'warn',
+            actorUserId: req.user.id,
+            actorUsername: req.user.username,
+            targetId: req.params.id,
+            targetType: 'user',
+            message: `Password of ${existingRes.rows[0].username} changed by ${req.user.username}; other sessions ended`,
+            ipAddress: req.ip
+          });
         })
       );
-      if (req.body.password) {
-        logAuditEvent({
-          eventType: 'USER_PASSWORD_CHANGE',
-          organizationId: existingRes.rows[0].organization_id,
-          severity: 'warn',
-          actorUserId: req.user.id,
-          actorUsername: req.user.username,
-          targetId: req.params.id,
-          targetType: 'user',
-          message: `Password of ${existingRes.rows[0].username} changed by ${req.user.username}; other sessions ended`,
-          ipAddress: req.ip
-        });
-      }
+      if (record) forwardAuditEvent(record);
     }
 
     const updatedRes = await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id]);
@@ -215,26 +215,10 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
 // 5. Delete User (Super-Admin only)
 router.delete('/:id', requireRole('super-admin'), async (req, res, next) => {
   try {
-    const deleted = await AccountRemoval.deleteAccount(req.params.id, req.user);
+    const deleted = await AccountRemoval.deleteAccount(req.params.id, req.user, { ipAddress: req.ip });
     if (!deleted) {
       return res.status(404).json({ error: 'User not found' });
     }
-    const existing = deleted.user;
-
-    logAuditEvent({
-      eventType: 'USER_DELETE',
-      organizationId: existing.organization_id,
-      severity: 'warn',
-      actorUserId: req.user.id,
-      actorUsername: req.user.username,
-      targetId: req.params.id,
-      targetType: 'user',
-      message:
-        `User ${existing.username} (${req.params.id}) deleted by ${req.user.username}: ` +
-        `${deleted.removed.length} devices revoked, ${deleted.kept.length} machines others depend on passed to an owner`,
-      ipAddress: req.ip,
-      metadata: { removed: deleted.removed, kept: deleted.kept }
-    });
 
     return res.status(200).json({ success: true, message: 'User deleted successfully' });
   } catch (err) {

@@ -3,8 +3,10 @@
  *
  * Authorization code flow with PKCE (RFC 7636) and a nonce:
  *
- *   1. generateAuthorizationUrl() discovers the provider, stores state, nonce and
- *      code verifier server side, and returns the provider's authorization URL.
+ *   1. generateAuthorizationUrl() discovers the provider and returns its authorization
+ *      URL, with state, nonce and code verifier sealed for a cookie of this browser. Only
+ *      the browser that started a sign-in can finish it, on any control plane instance,
+ *      and a public endpoint makes the server remember nothing.
  *   2. The provider redirects the browser back with a code. exchangeCodeAndAuthenticate()
  *      redeems it at the provider's token endpoint with the client credentials and
  *      the code verifier, then verifies the returned ID token: signature against the
@@ -12,6 +14,9 @@
  *   3. The account is found by (provider, subject). It is never linked by e-mail: the
  *      provider is configured by the organisation, and an e-mail claim from it says
  *      nothing about accounts in other organisations.
+ *
+ * Somebody removed from the organisation stays out until they are added again here: the
+ * provider does not know about the removal. An owner stays owner whatever the groups say.
  *
  * Group claims map to organisation roles only. A provider configured by one tenant
  * cannot grant a platform role such as super-admin.
@@ -31,6 +36,7 @@
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
+const env = require('../config/env');
 const { getPgPool } = require('../db/index');
 const logger = require('../utils/logger');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
@@ -44,16 +50,16 @@ const ROLE_HIERARCHY = ['super-admin', 'admin', 'network_admin', 'auditor', 'mem
 const ORG_ROLES = new Set(['admin', 'network_admin', 'auditor', 'member']);
 
 const STATE_TTL_MS = 10 * 60 * 1000;
-const MAX_PENDING_STATES = 10000;
 const DISCOVERY_TTL_MS = 60 * 60 * 1000;
 const HTTP_TIMEOUT_MS = 5000;
 const CLOCK_TOLERANCE_S = 60;
 const ID_TOKEN_ALGORITHMS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512'];
 
-// state -> { organizationId, codeVerifier, nonce, redirectUri, expiresAt }
-const pendingStates = new Map();
 // issuer -> { doc, jwks, fetchedAt }
 const providerCache = new Map();
+
+/** A refusal whose message may be shown to whoever is signing in. */
+class OidcError extends Error {}
 
 function base64UrlEncode(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -61,6 +67,29 @@ function base64UrlEncode(buf) {
 
 function randomToken() {
   return base64UrlEncode(crypto.randomBytes(32));
+}
+
+function pendingKey() {
+  return Buffer.from(crypto.hkdfSync('sha256', env.JWT_SECRET, Buffer.alloc(0), 'neronet/oidc-pending/v1', 32));
+}
+
+function sealPending(pending) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', pendingKey(), iv);
+  const body = Buffer.concat([cipher.update(JSON.stringify(pending), 'utf8'), cipher.final()]);
+  return base64UrlEncode(Buffer.concat([iv, cipher.getAuthTag(), body]));
+}
+
+/** The sign-in this browser started, or null for anything this server did not seal. */
+function openPending(sealed) {
+  try {
+    const raw = Buffer.from(String(sealed), 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', pendingKey(), raw.subarray(0, 12), { authTagLength: 16 });
+    decipher.setAuthTag(raw.subarray(12, 28));
+    return JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8'));
+  } catch {
+    return null;
+  }
 }
 
 function generatePkcePair() {
@@ -112,17 +141,18 @@ function assertProviderUrl(value, what) {
   try {
     url = new URL(value);
   } catch (err) {
-    throw new Error(`OIDC ${what} is not a valid URL`);
+    throw new OidcError(`OIDC ${what} is not a valid URL`);
   }
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
-    throw new Error(`OIDC ${what} must use https`);
+    throw new OidcError(`OIDC ${what} must use https`);
   }
   return url;
 }
 
 async function httpJson(url, options = {}) {
-  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
+  // A redirect would carry the client's credentials to an address nobody checked.
+  const res = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
   let body = null;
   try {
     body = await res.json();
@@ -143,22 +173,22 @@ async function getProvider(issuer, { refreshKeys = false } = {}) {
   const discoveryUrl = `${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`;
   const discovery = await httpJson(discoveryUrl);
   if (!discovery.ok || !discovery.body) {
-    throw new Error(`OIDC discovery failed (${discovery.status})`);
+    throw new OidcError(`OIDC discovery failed (${discovery.status})`);
   }
 
   const doc = discovery.body;
   // OpenID Connect Discovery 1.0, section 4.3: the issuer must match exactly.
   if (doc.issuer !== issuer) {
-    throw new Error('OIDC discovery returned a different issuer');
+    throw new OidcError('OIDC discovery returned a different issuer');
   }
   for (const field of ['authorization_endpoint', 'token_endpoint', 'jwks_uri']) {
-    if (!doc[field]) throw new Error(`OIDC discovery document lacks ${field}`);
+    if (!doc[field]) throw new OidcError(`OIDC discovery document lacks ${field}`);
     assertProviderUrl(doc[field], field);
   }
 
   const keys = await httpJson(doc.jwks_uri);
   if (!keys.ok || !keys.body || !Array.isArray(keys.body.keys)) {
-    throw new Error(`OIDC key set could not be fetched (${keys.status})`);
+    throw new OidcError(`OIDC key set could not be fetched (${keys.status})`);
   }
 
   const entry = { doc, jwks: keys.body.keys, fetchedAt: Date.now() };
@@ -178,7 +208,7 @@ function findSigningKey(jwks, kid) {
 async function verifyIdToken(idToken, { issuer, clientId, nonce }) {
   const decoded = jwt.decode(idToken, { complete: true });
   if (!decoded || !decoded.header || !ID_TOKEN_ALGORITHMS.includes(decoded.header.alg)) {
-    throw new Error('ID token is malformed or uses an unaccepted algorithm');
+    throw new OidcError('ID token is malformed or uses an unaccepted algorithm');
   }
 
   let provider = await getProvider(issuer);
@@ -189,7 +219,7 @@ async function verifyIdToken(idToken, { issuer, clientId, nonce }) {
     jwk = findSigningKey(provider.jwks, decoded.header.kid);
   }
   if (!jwk) {
-    throw new Error('ID token is signed with an unknown key');
+    throw new OidcError('ID token is signed with an unknown key');
   }
 
   let claims;
@@ -202,17 +232,17 @@ async function verifyIdToken(idToken, { issuer, clientId, nonce }) {
       clockTolerance: CLOCK_TOLERANCE_S
     });
   } catch (err) {
-    throw new Error(`ID token rejected: ${err.message}`);
+    throw new OidcError(`ID token rejected: ${err.message}`);
   }
 
   if (Array.isArray(claims.aud) && claims.aud.length > 1 && claims.azp !== clientId) {
-    throw new Error('ID token rejected: authorized party mismatch');
+    throw new OidcError('ID token rejected: authorized party mismatch');
   }
   if (nonce !== undefined && claims.nonce !== nonce) {
-    throw new Error('ID token rejected: nonce mismatch');
+    throw new OidcError('ID token rejected: nonce mismatch');
   }
   if (!claims.sub || typeof claims.sub !== 'string') {
-    throw new Error('ID token rejected: no subject');
+    throw new OidcError('ID token rejected: no subject');
   }
 
   return claims;
@@ -280,44 +310,33 @@ async function getOidcConfig(organizationId) {
   return openConfig(res.rows[0]);
 }
 
-function prunePendingStates() {
-  const now = Date.now();
-  for (const [state, data] of pendingStates) {
-    if (data.expiresAt < now) pendingStates.delete(state);
-  }
-  // The authorize endpoint is public; keep what it can make us hold bounded.
-  while (pendingStates.size >= MAX_PENDING_STATES) {
-    pendingStates.delete(pendingStates.keys().next().value);
-  }
-}
-
 /**
- * Start a sign-in. The code verifier and nonce stay on the server; only the state
- * travels with the browser.
+ * Start a sign-in. `pending` goes into an HttpOnly cookie: sealed, so the browser can
+ * neither read nor change what is in it.
  */
 async function generateAuthorizationUrl(organizationId, redirectUri) {
   const config = await getOidcConfig(organizationId);
   if (!config || !config.enabled) {
-    throw new Error('OIDC SSO is not enabled for this organization');
+    throw new OidcError('OIDC SSO is not enabled for this organization');
   }
 
   let redirect;
   try {
     redirect = new URL(redirectUri);
   } catch (err) {
-    throw new Error('redirect_uri must be an absolute URL');
+    throw new OidcError('redirect_uri must be an absolute URL');
   }
   if (!['https:', 'http:'].includes(redirect.protocol)) {
-    throw new Error('redirect_uri must be an http(s) URL');
+    throw new OidcError('redirect_uri must be an http(s) URL');
   }
 
   const provider = await getProvider(config.issuer_url);
 
-  prunePendingStates();
   const state = randomToken();
   const nonce = randomToken();
   const { codeVerifier, codeChallenge } = generatePkcePair();
-  pendingStates.set(state, {
+  const pending = sealPending({
+    state,
     organizationId,
     codeVerifier,
     nonce,
@@ -335,7 +354,7 @@ async function generateAuthorizationUrl(organizationId, redirectUri) {
   authUrl.searchParams.set('code_challenge', codeChallenge);
   authUrl.searchParams.set('code_challenge_method', 'S256');
 
-  return { authUrl: authUrl.toString(), state };
+  return { authUrl: authUrl.toString(), state, pending };
 }
 
 function fallbackEmail(configId, sub) {
@@ -347,27 +366,24 @@ function fallbackEmail(configId, sub) {
  * Redeem an authorization code and sign the user in, provisioning the account on
  * first use.
  */
-async function exchangeCodeAndAuthenticate(organizationId, code, state, redirectUri) {
-  const stateData = pendingStates.get(state);
-  // Single use, whatever happens next.
-  pendingStates.delete(state);
-
-  if (!stateData) {
-    throw new Error('Invalid or expired OIDC state parameter');
+async function exchangeCodeAndAuthenticate(organizationId, code, state, redirectUri, pending) {
+  const stateData = openPending(pending);
+  if (!stateData || stateData.state !== state) {
+    throw new OidcError('Invalid or expired OIDC state parameter');
   }
   if (stateData.expiresAt < Date.now()) {
-    throw new Error('OIDC authorization request timed out');
+    throw new OidcError('OIDC authorization request timed out');
   }
   if (stateData.organizationId !== organizationId) {
-    throw new Error('OIDC state was issued for another organization');
+    throw new OidcError('OIDC state was issued for another organization');
   }
   if (redirectUri && redirectUri !== stateData.redirectUri) {
-    throw new Error('OIDC redirect_uri does not match the authorization request');
+    throw new OidcError('OIDC redirect_uri does not match the authorization request');
   }
 
   const config = await getOidcConfig(organizationId);
   if (!config || !config.enabled) {
-    throw new Error('OIDC is not enabled for this organization');
+    throw new OidcError('OIDC is not enabled for this organization');
   }
 
   const provider = await getProvider(config.issuer_url);
@@ -379,7 +395,7 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
   });
   if (!tokenRes.ok || !tokenRes.body || !tokenRes.body.id_token) {
     const reason = tokenRes.body && tokenRes.body.error ? tokenRes.body.error : `status ${tokenRes.status}`;
-    throw new Error(`Identity provider refused the authorization code (${reason})`);
+    throw new OidcError(`Identity provider refused the authorization code (${reason})`);
   }
 
   const claims = await verifyIdToken(tokenRes.body.id_token, {
@@ -392,70 +408,121 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
   const mappedRole = mapGroupsToOrgRole(groups, config.group_mappings, config.default_role);
   const idpRefreshToken = tokenRes.body.refresh_token || null;
 
-  const pool = getPgPool();
-  const existingRes = await pool.query('SELECT * FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2', [
-    config.id,
-    claims.sub
+  const known = (
+    await getPgPool().query('SELECT organization_id FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2', [
+      config.id,
+      claims.sub
+    ])
+  ).rows[0];
+  // Sealing may create the organisation's key, so it ends before any account is locked.
+  const sealedRefresh = await CryptoShreddingService.sealForOrg(
+    known ? known.organization_id : organizationId,
+    idpRefreshToken
+  );
+  const signedIn = { config, claims, organizationId, mappedRole, sealedRefresh };
+  try {
+    const result = await inTransaction((client) =>
+      known ? welcomeBack(client, signedIn) : provision(client, signedIn)
+    );
+    return { ...result, claims };
+  } catch (err) {
+    // Two first sign-ins at once, or an address taken in between.
+    if (err.code === '23505') throw new OidcError('This account was just created; sign in again');
+    throw err;
+  }
+}
+
+async function inTransaction(work) {
+  const client = await getPgPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function welcomeBack(client, { config, claims, organizationId, mappedRole, sealedRefresh }) {
+  const current = (
+    await client.query('SELECT * FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2 FOR UPDATE', [
+      config.id,
+      claims.sub
+    ])
+  ).rows[0];
+  // A local suspension outranks the provider: signing in there does not undo it.
+  if (!current || current.status !== 'active') {
+    throw new OidcError('Account is suspended or revoked');
+  }
+  const membership = (
+    await client.query('SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2 FOR UPDATE', [
+      current.id,
+      organizationId
+    ])
+  ).rows[0];
+  // So does a removal from the organisation.
+  if (!membership) {
+    throw new OidcError('This account no longer belongs to the organization');
+  }
+  const role = membership.role === 'owner' ? 'owner' : mappedRole;
+  await client.query('UPDATE memberships SET role = $3 WHERE user_id = $1 AND organization_id = $2', [
+    current.id,
+    organizationId,
+    role
   ]);
+  const updated = await client.query(
+    `UPDATE users SET oidc_refresh_token = COALESCE($1, oidc_refresh_token), updated_at = NOW()
+      WHERE id = $2 RETURNING *`,
+    [sealedRefresh, current.id]
+  );
+  return { user: updated.rows[0], mappedRole: role };
+}
 
-  let user;
-  if (existingRes.rows.length > 0) {
-    user = existingRes.rows[0];
-    // A local suspension outranks the provider: signing in there does not undo it.
-    if (user.status !== 'active') {
-      throw new Error('Account is suspended or revoked');
-    }
-    const updateRes = await pool.query(
-      `UPDATE users SET oidc_refresh_token = COALESCE($1, oidc_refresh_token), updated_at = NOW()
-        WHERE id = $2 RETURNING *`,
-      [await CryptoShreddingService.sealForOrg(user.organization_id, idpRefreshToken), user.id]
+async function provision(client, { config, claims, organizationId, mappedRole, sealedRefresh }) {
+  const email = claims.email || fallbackEmail(config.id, claims.sub);
+  const clash = await client.query('SELECT id FROM users WHERE lower(email) = lower($1)', [email]);
+  if (clash.rows.length > 0) {
+    // Linking here would let any organisation's provider take over the account
+    // that owns this address, in whichever organisation it lives.
+    throw new OidcError(
+      'An account with this e-mail address already exists and is not linked to this identity provider'
     );
-    user = updateRes.rows[0];
-  } else {
-    const email = claims.email || fallbackEmail(config.id, claims.sub);
-    const clash = await pool.query('SELECT id FROM users WHERE lower(email) = lower($1)', [email]);
-    if (clash.rows.length > 0) {
-      // Linking here would let any organisation's provider take over the account
-      // that owns this address, in whichever organisation it lives.
-      throw new Error('An account with this e-mail address already exists and is not linked to this identity provider');
-    }
-
-    const newUserId = `usr-${uuidv4().substring(0, 8)}`;
-    const localPart =
-      email
-        .split('@')[0]
-        .replace(/[^a-zA-Z0-9._-]/g, '')
-        .slice(0, 40) || 'sso';
-    const username = `${localPart}-${uuidv4().substring(0, 4)}`;
-
-    const insertRes = await pool.query(
-      `INSERT INTO users
-         (id, username, email, password_hash, role, organization_id, status, oidc_sub, oidc_idp_id,
-          oidc_refresh_token, created_at, updated_at)
-       VALUES
-         ($1, $2, $3, 'SSO_MANAGED_ACCOUNT', 'user', $4, 'active', $5, $6, $7, NOW(), NOW())
-       RETURNING *`,
-      [
-        newUserId,
-        username,
-        email,
-        organizationId,
-        claims.sub,
-        config.id,
-        await CryptoShreddingService.sealForOrg(organizationId, idpRefreshToken)
-      ]
-    );
-    user = insertRes.rows[0];
   }
 
-  await pool.query(
-    `INSERT INTO memberships (id, user_id, organization_id, role)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (user_id, organization_id) DO UPDATE SET role = EXCLUDED.role`,
-    [`mem-${uuidv4().substring(0, 8)}`, user.id, organizationId, mappedRole]
+  const localPart =
+    email
+      .split('@')[0]
+      .replace(/[^a-zA-Z0-9._-]/g, '')
+      .slice(0, 40) || 'sso';
+  const inserted = await client.query(
+    `INSERT INTO users
+       (id, username, email, password_hash, role, organization_id, status, oidc_sub, oidc_idp_id,
+        oidc_refresh_token, created_at, updated_at)
+     VALUES
+       ($1, $2, $3, 'SSO_MANAGED_ACCOUNT', 'user', $4, 'active', $5, $6, $7, NOW(), NOW())
+     RETURNING *`,
+    [
+      `usr-${uuidv4().substring(0, 8)}`,
+      `${localPart}-${uuidv4().substring(0, 4)}`,
+      email,
+      organizationId,
+      claims.sub,
+      config.id,
+      sealedRefresh
+    ]
   );
-
-  return { user, claims, mappedRole };
+  const user = inserted.rows[0];
+  await client.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
+    `mem-${uuidv4().substring(0, 8)}`,
+    user.id,
+    organizationId,
+    mappedRole
+  ]);
+  return { user, mappedRole };
 }
 
 /**
@@ -521,13 +588,14 @@ async function verifyUserActiveOnIdP(userId) {
   return { active: false, reason: 'Identity provider refused the session refresh' };
 }
 
-/** Forget cached provider metadata and pending sign-ins. For tests. */
+/** Forget cached provider metadata. For tests. */
 function resetCaches() {
-  pendingStates.clear();
   providerCache.clear();
 }
 
 module.exports = {
+  OidcError,
+  STATE_TTL_MS,
   ROLE_HIERARCHY,
   mapGroupsToRole,
   mapGroupsToOrgRole,

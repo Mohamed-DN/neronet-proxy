@@ -111,7 +111,8 @@ restituita dalla console (`key_fingerprint`).
 | La scelta dell'organizzazione | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
 
 Non restano in attesa: i dispositivi già iscritti prima di questa versione, un'app a cui il
-proprietario ha fatto l'accesso approvandola, il fleet token e `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Le pre-auth key
+proprietario ha fatto l'accesso approvandola, il fleet token e `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY` (un valore nuovo
+sostituisce la chiave vecchia al riavvio; togliere l'impostazione la fa finire). Le pre-auth key
 emesse prima dell'aggiornamento e non ancora usate richiedono l'approvazione.
 
 Un telefono con l'app WireGuard conta come usato quando il suo gateway lo vede collegarsi. Alla scadenza il gateway lo

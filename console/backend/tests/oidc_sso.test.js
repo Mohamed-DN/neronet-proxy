@@ -197,15 +197,19 @@ describe('OIDC sign-in', () => {
       .get('/api/auth/oidc/authorize')
       .query({ organization_id: orgId, redirect_uri: REDIRECT_URI });
     assert.strictEqual(res.status, 200);
-    return res.body;
+    return { ...res.body, setCookie: res.headers['set-cookie'][0] };
+  }
+
+  /** The callback as the browser holding `cookie` sends it; null is a browser that started nothing. */
+  function finish({ code, state }, setCookie) {
+    const call = request(app).post('/api/auth/oidc/callback');
+    if (setCookie) call.set('Cookie', setCookie.split(';')[0]);
+    return call.send({ organization_id: orgId, code, state, redirect_uri: REDIRECT_URI });
   }
 
   async function signIn(claims, tamper) {
-    const { authUrl } = await startSignIn();
-    const { code, state } = idp.authorize(authUrl, claims, tamper);
-    return request(app)
-      .post('/api/auth/oidc/callback')
-      .send({ organization_id: orgId, code, state, redirect_uri: REDIRECT_URI });
+    const { authUrl, setCookie } = await startSignIn();
+    return finish(idp.authorize(authUrl, claims, tamper), setCookie);
   }
 
   async function membershipRole(sub) {
@@ -281,12 +285,10 @@ describe('OIDC sign-in', () => {
   });
 
   it('refuses a code the provider never issued', async () => {
-    const { state } = await startSignIn();
+    const { state, setCookie } = await startSignIn();
     const usersBefore = (await pool.query('SELECT count(*) AS n FROM users')).rows[0].n;
 
-    const res = await request(app)
-      .post('/api/auth/oidc/callback')
-      .send({ organization_id: orgId, code: 'made-up-code', state, redirect_uri: REDIRECT_URI });
+    const res = await finish({ code: 'made-up-code', state }, setCookie);
 
     assert.strictEqual(res.status, 401);
     assert.strictEqual(res.body.token, undefined);
@@ -310,21 +312,85 @@ describe('OIDC sign-in', () => {
   });
 
   it('refuses a state it did not issue, and a state used twice', async () => {
-    const forged = await request(app)
-      .post('/api/auth/oidc/callback')
-      .send({ organization_id: orgId, code: 'any', state: 'forged-state', redirect_uri: REDIRECT_URI });
-    assert.strictEqual(forged.status, 401);
+    const { authUrl, setCookie } = await startSignIn();
+    assert.strictEqual((await finish({ code: 'any', state: 'forged-state' }, setCookie)).status, 401);
 
-    const { authUrl } = await startSignIn();
-    const { code, state } = idp.authorize(authUrl, { sub: 'idp-sub-once', email: 'once@enterprise.test' });
-    const first = await request(app)
-      .post('/api/auth/oidc/callback')
-      .send({ organization_id: orgId, code, state, redirect_uri: REDIRECT_URI });
+    const answer = idp.authorize(authUrl, { sub: 'idp-sub-once', email: 'once@enterprise.test' });
+    assert.strictEqual((await finish(answer, setCookie)).status, 200);
+    assert.strictEqual((await finish(answer, setCookie)).status, 401);
+  });
+
+  it('finishes a sign-in only in the browser that started it', async () => {
+    const mine = await startSignIn();
+    const other = await startSignIn();
+    assert.match(mine.setCookie, /HttpOnly/i);
+    assert.match(mine.setCookie, /SameSite=Strict/i);
+    assert.strictEqual(mine.pending, undefined);
+    assert.ok(!mine.setCookie.includes(mine.state), 'the cookie is sealed');
+
+    const answer = idp.authorize(mine.authUrl, { sub: 'idp-sub-browser', email: 'browser@enterprise.test' });
+    assert.strictEqual((await finish(answer, null)).status, 401);
+    assert.strictEqual((await finish(answer, other.setCookie)).status, 401);
+    assert.strictEqual((await finish(answer, mine.setCookie.replace(/=./, '=_'))).status, 401);
+    assert.strictEqual((await finish(answer, mine.setCookie)).status, 200);
+  });
+
+  it('finishes a sign-in after a restart of the server', async () => {
+    const { authUrl, setCookie } = await startSignIn();
+    OidcService.resetCaches();
+    const answer = idp.authorize(authUrl, { sub: 'idp-sub-restart', email: 'restart@enterprise.test' });
+    assert.strictEqual((await finish(answer, setCookie)).status, 200);
+  });
+
+  it('asks for the second factor this server requires, and opens no session before it', async () => {
+    const claims = { sub: 'idp-sub-mfa', email: 'mfa@enterprise.test', groups: [] };
+    assert.strictEqual((await signIn(claims)).status, 200);
+    const TotpService = require('../services/TotpService');
+    const { CryptoShreddingService } = require('../services/CryptoShreddingService');
+    const secret = TotpService.generateSecret(20);
+    await pool.query('UPDATE users SET totp_enabled = TRUE, totp_secret = $1 WHERE oidc_sub = $2', [
+      await CryptoShreddingService.sealForOrg(orgId, secret),
+      claims.sub
+    ]);
+
+    const first = await signIn(claims);
     assert.strictEqual(first.status, 200);
+    assert.strictEqual(first.body.mfa_required, true);
+    assert.strictEqual(first.body.token, undefined);
+    assert.ok(!(first.headers['set-cookie'] || []).some((c) => /^(token|refreshToken)=[^;]/.test(c)));
+
     const second = await request(app)
-      .post('/api/auth/oidc/callback')
-      .send({ organization_id: orgId, code, state, redirect_uri: REDIRECT_URI });
-    assert.strictEqual(second.status, 401);
+      .post('/api/auth/mfa/verify')
+      .send({ mfa_token: first.body.mfa_token, code: TotpService.generateTotp(secret) });
+    assert.strictEqual(second.status, 200, JSON.stringify(second.body));
+    assert.ok(second.body.token);
+  });
+
+  it('keeps out somebody removed from the organisation who still has an account elsewhere', async () => {
+    const claims = { sub: 'idp-sub-removed', email: 'removed@enterprise.test', groups: ['idp-org-admins'] };
+    assert.strictEqual((await signIn(claims)).status, 200);
+    await pool.query(
+      `DELETE FROM memberships WHERE organization_id = $1 AND user_id = (SELECT id FROM users WHERE oidc_sub = $2)`,
+      [orgId, claims.sub]
+    );
+    await pool.query("UPDATE users SET organization_id = 'org-default' WHERE oidc_sub = $1", [claims.sub]);
+
+    assert.strictEqual((await signIn(claims)).status, 401);
+    assert.strictEqual(await membershipRole(claims.sub), null);
+  });
+
+  it('leaves an owner the owner, whatever the groups say', async () => {
+    const claims = { sub: 'idp-sub-owner', email: 'owner@enterprise.test', groups: ['idp-general'] };
+    assert.strictEqual((await signIn(claims)).status, 200);
+    await pool.query(
+      `UPDATE memberships SET role = 'owner' WHERE organization_id = $1
+          AND user_id = (SELECT id FROM users WHERE oidc_sub = $2)`,
+      [orgId, claims.sub]
+    );
+    const res = await signIn(claims);
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.mappedRole, 'owner');
+    assert.strictEqual(await membershipRole(claims.sub), 'owner');
   });
 
   it('never takes over an existing account by e-mail address', async () => {

@@ -231,7 +231,8 @@ describe('Live truth: location, round trip, connection test', () => {
       assert.ok(!JSON.stringify(list.body).includes(id), 'a colleague member must not list it');
       assert.equal((await request(app).get(`/api/nodes/${id}`)).status, 401);
       assert.equal((await request(app).get('/api/nodes')).status, 401);
-      const metrics = await request(app).get('/metrics');
+      const metrics = await request(app).get('/metrics').set(bearer(fx.tokens.superAdmin));
+      assert.equal(metrics.status, 200);
       assert.ok(!/country|city|Roma|203\.0\.113/i.test(metrics.text), 'metrics carry no location');
     });
 

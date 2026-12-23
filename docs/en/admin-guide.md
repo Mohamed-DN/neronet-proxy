@@ -110,7 +110,8 @@ it. Compare the fingerprint the device prints at start with the one the console 
 | The organisation's choice | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
 
 Not held: devices enrolled before this existed, an app whose owner signed in and approved it, the
-fleet token and `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Pre-auth keys issued before the update and not used yet
+fleet token and `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY` (a new value replaces the old key at the next start; removing the
+setting ends it). Pre-auth keys issued before the update and not used yet
 do need approval.
 
 A phone with the WireGuard app counts as used when its gateway sees it connect. When it expires, the gateway drops it.

@@ -9,7 +9,8 @@ const { cookieParser } = require('./utils/cookies');
 
 const { getPgPool, closeDatabase } = require('./db/index');
 const { runMigrations } = require('./db/migrator');
-const { seedDatabase, bootstrapPostgresAdmin } = require('./db/seed');
+const { bootstrapPostgresAdmin } = require('./db/seed');
+const { finishAuditWrites } = require('./utils/audit');
 const goBridgeRoutes = require('./routes/goBridge');
 const ChangeWatch = require('./services/ChangeWatch');
 const HeartbeatBuffer = require('./services/HeartbeatBuffer');
@@ -76,10 +77,6 @@ function createApp() {
   app.use(requestLogger);
   app.use(requestMetrics);
 
-  // Prometheus Metrics Endpoints (Root /metrics and /api/metrics)
-  app.use('/metrics', metricsRoutes);
-  app.use('/api/metrics', metricsRoutes);
-
   // Mount API Sub-Routers
 
   // Go mesh data-plane bridge. See routes/goBridge.js for the wire contract.
@@ -93,6 +90,10 @@ function createApp() {
   // Baseline budget for every API caller. Endpoint-specific limiters (sign-in,
   // registration) are mounted inside their routers and apply on top of this.
   app.use('/api', apiLimiter);
+
+  // Prometheus metrics, with a token of their own (routes/metrics.js)
+  app.use('/metrics', apiLimiter, metricsRoutes);
+  app.use('/api/metrics', metricsRoutes);
 
   app.use('/api', healthRoutes);
   app.use('/api/auth/browser', browserSessionRoutes);
@@ -185,8 +186,10 @@ async function initDatabase() {
     const { getControlPlaneKeypair } = require('./services/ControlPlaneKeyService');
     getControlPlaneKeypair();
 
-    if (process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY) {
-      const { ensureBootstrapKey } = require('./services/PreAuthKeyService');
+    const { ensureBootstrapKey, retireBootstrapKey } = require('./services/PreAuthKeyService');
+    if (!process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY) {
+      await retireBootstrapKey();
+    } else {
       const adminRes = await pool.query(
         "SELECT id FROM users WHERE role = 'super-admin' ORDER BY created_at ASC LIMIT 1"
       );
@@ -244,11 +247,14 @@ if (require.main === module) {
         closeTopologyWebSocket();
       }, 5000).unref();
       server.close(async () => {
+        // What was done must be in the audit trail before the database goes.
+        await finishAuditWrites();
         await closeDatabase();
         closeValkey();
         process.exit(0);
       });
     } else {
+      await finishAuditWrites();
       await closeDatabase();
       closeValkey();
       process.exit(0);
