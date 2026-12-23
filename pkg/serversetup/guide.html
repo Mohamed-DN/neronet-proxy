@@ -96,6 +96,7 @@ en: {
     behind_router:["Your router has to let visitors through","{d} is the address the name leads to. In the router, forward these ports to this computer: TCP 80, TCP 443 and UDP 51820. If you have done it, continue."],
     port_taken:["Port {d} is in use","Another program on this computer uses it, often a web server. Stop it, or choose another computer."],
     not_this_machine:["{d} is not an address of this computer","Go back and correct it."],
+    waits_certificate:["Waiting for the certificate for {d}","Let's Encrypt could not reach this computer yet. It is asked again by itself, for about ten minutes. Meanwhile check that the name leads here and that the router forwards TCP port 80."],
     no_certificate:["The certificate for {d} did not come","Let's Encrypt has to reach this computer on TCP port 80. Check the name and the router, then try again."],
     bad_username:["The user name cannot be used","Take 3 or more letters or numbers, without spaces."],
     bad_password:["The password is too short or too long","Take 12 to 72 characters, fewer if there are accents or emoji."],
@@ -155,6 +156,7 @@ it: {
     behind_router:["Il router deve lasciar passare chi arriva","{d} è l'indirizzo a cui porta il nome. Nel router inoltra a questo computer le porte TCP 80, TCP 443 e UDP 51820. Se l'hai già fatto, continua."],
     port_taken:["La porta {d} è occupata","La usa un altro programma di questo computer, spesso un server web. Fermalo, o scegli un altro computer."],
     not_this_machine:["{d} non è un indirizzo di questo computer","Torna indietro e correggilo."],
+    waits_certificate:["Aspetto il certificato per {d}","Let's Encrypt non è ancora riuscito a raggiungere questo computer. Riprovo da solo, per circa dieci minuti. Intanto controlla che il nome porti qui e che il router inoltri la porta TCP 80."],
     no_certificate:["Il certificato per {d} non è arrivato","Let's Encrypt deve raggiungere questo computer sulla porta TCP 80. Controlla il nome e il router, poi riprova."],
     bad_username:["Il nome utente non va bene","Usa almeno 3 lettere o numeri, senza spazi."],
     bad_password:["La password è troppo corta o troppo lunga","Usa da 12 a 72 caratteri, meno se ci sono accenti o emoji."],
@@ -285,10 +287,10 @@ let shown = "", saving = false;
 async function follow() {
   let s;
   try { s = await call("GET", "/api/status"); } catch (e) { return lost(e); }
-  const now = s.phase + s.step;
+  const now = s.phase + s.step + (s.waiting ? s.waiting.code : "");
   if (now !== shown) {
     shown = now;
-    if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s)));
+    if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s), s.waiting && note(s.waiting, false)));
   }
   if (s.phase === "working") return setTimeout(follow, 1000);
   shown = "";

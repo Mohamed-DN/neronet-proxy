@@ -16,7 +16,8 @@ services:
         aliases:
           - ${NERONET_PUBLIC_DOMAIN:?set NERONET_PUBLIC_DOMAIN}
     healthcheck:
-      start_period: 120s
+      # Healthy as soon as there is a certificate. Until then this leaves time for five attempts at it.
+      start_period: 600s
   backend:
     environment:
       CORS_ORIGIN: ${NERONET_CONSOLE_ORIGIN:-https://${NERONET_PUBLIC_DOMAIN}}
@@ -40,7 +41,7 @@ services:
       NERONET_ACME_EMAIL: ${NERONET_ACME_EMAIL:-}
       NERONET_ACME_PROFILE: ${NERONET_ACME_PROFILE:-}
       NERONET_ACME_CHECK_INTERVAL: ${NERONET_ACME_CHECK_INTERVAL:-43200}
-      NERONET_ACME_RETRY_INTERVAL: ${NERONET_ACME_RETRY_INTERVAL:-300}
+      NERONET_ACME_RETRY_INTERVAL: ${NERONET_ACME_RETRY_INTERVAL:-30}
       LEGO_CA_CERTIFICATES: ${NERONET_ACME_CA_CERTIFICATES:-}
     secrets:
       - acme_directory_ca
