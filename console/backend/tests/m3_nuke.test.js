@@ -160,6 +160,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .post('/api/nuke/user/schedule')
         .set('Authorization', `Bearer ${victimToken}`)
         .send({
+          current_password: 'Password123!',
           scheduled_deletion_at: futureDate
         });
 
@@ -179,13 +180,13 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
       const resPast = await request(app)
         .post('/api/nuke/user/schedule')
         .set('Authorization', `Bearer ${victimToken}`)
-        .send({ scheduled_deletion_at: 'PAST_DATE' });
+        .send({ current_password: 'Password123!', scheduled_deletion_at: 'PAST_DATE' });
       assert.strictEqual(resPast.status, 400);
 
       const resInvalid = await request(app)
         .post('/api/nuke/user/schedule')
         .set('Authorization', `Bearer ${victimToken}`)
-        .send({ scheduled_deletion_at: '1999-01-01T00:00:00Z' });
+        .send({ current_password: 'Password123!', scheduled_deletion_at: '1999-01-01T00:00:00Z' });
       assert.strictEqual(resInvalid.status, 400);
     });
 
@@ -259,13 +260,13 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
       const res1 = await request(app)
         .post('/api/nuke/personal-dms/setup')
         .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ passphrase: 'secret_passphrase' }); // missing interval
+        .send({ current_password: 'Password123!', passphrase: 'secret_passphrase' }); // missing interval
       assert.strictEqual(res1.status, 400);
 
       const res2 = await request(app)
         .post('/api/nuke/personal-dms/setup')
         .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ passphrase: 'secret_passphrase', heartbeat_interval_seconds: -50 });
+        .send({ current_password: 'Password123!', passphrase: 'secret_passphrase', heartbeat_interval_seconds: -50 });
       assert.strictEqual(res2.status, 400);
       assert.strictEqual(res2.body.error, 'heartbeat_interval_seconds must be positive');
     });
@@ -285,6 +286,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .post('/api/nuke/personal-dms/setup')
         .set('Authorization', `Bearer ${dmsUserToken}`)
         .send({
+          current_password: 'Password123!',
           passphrase: 'mypassword123',
           heartbeat_interval_seconds: 86400 * 7,
           steganography_mode: 'reverse_password'
@@ -329,6 +331,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
     it('should support shadow_password steganography mode', async () => {
       await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
+        current_password: 'Password123!',
         passphrase: 'normal_passphrase',
         heartbeat_interval_seconds: 3600,
         steganography_mode: 'shadow_password',
@@ -350,6 +353,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .post('/api/nuke/personal-dms/setup')
         .set('Authorization', `Bearer ${dmsUserToken}`)
         .send({
+          current_password: 'Password123!',
           passphrase: crypto.randomBytes(9).toString('hex'),
           heartbeat_interval_seconds: 3600,
           steganography_mode: 'shadow_password',
@@ -372,6 +376,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
     it('should support mobile_otp steganography mode', async () => {
       await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
+        current_password: 'Password123!',
         passphrase: 'otp_passphrase',
         heartbeat_interval_seconds: 7200,
         steganography_mode: 'mobile_otp',
@@ -389,6 +394,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
     it('should support split_reverse steganography mode', async () => {
       await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
+        current_password: 'Password123!',
         passphrase: 'mypassword',
         heartbeat_interval_seconds: 7200,
         steganography_mode: 'split_reverse'
@@ -406,6 +412,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
     it('should support hardware_key steganography mode', async () => {
       await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
+        current_password: 'Password123!',
         passphrase: 'hw_passphrase',
         heartbeat_interval_seconds: 7200,
         steganography_mode: 'hardware_key',

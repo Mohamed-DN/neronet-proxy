@@ -82,6 +82,7 @@ function requireDeletionPhrase(req, res, next) {
   return next();
 }
 
+// Also before a timer or a switch that would do it later: whoever holds a session must not leave one running.
 const confirmSelfDestruct = requireOwnPassword({
   field: 'current_password',
   eventType: 'USER_SELF_DESTRUCT_REJECTED',
@@ -117,7 +118,7 @@ async function withTimerWarning(result, userId) {
 }
 
 // 2. Scheduled Kill
-router.post('/user/schedule', authenticateToken, async (req, res, next) => {
+router.post('/user/schedule', authenticateToken, confirmSelfDestruct, async (req, res, next) => {
   try {
     const { scheduled_deletion_at } = req.body || {};
 
@@ -166,7 +167,7 @@ router.get('/user/status', authenticateToken, async (req, res, next) => {
 // =============================================================================
 
 // 1. Setup Personal DMS
-router.post('/personal-dms/setup', authenticateToken, async (req, res, next) => {
+router.post('/personal-dms/setup', authenticateToken, confirmSelfDestruct, async (req, res, next) => {
   try {
     const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body || {});
     return res.status(200).json(await withTimerWarning(result, req.user.id));

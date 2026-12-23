@@ -3,13 +3,16 @@ const express = require('express');
 const router = express.Router();
 const AlertService = require('../services/AlertService');
 const WebPush = require('../services/WebPush');
-const { authenticateToken, requireRole } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
-router.use(requireRole('super-admin', 'admin'));
+router.use((req, res, next) => {
+  if (['super-admin', 'admin'].includes(req.user.role) || ['owner', 'admin'].includes(req.user.org_role)) return next();
+  return res.status(403).json({ error: 'Forbidden: only administrators are told' });
+});
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const audit = (req, eventType, targetId, message) =>

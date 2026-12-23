@@ -5,6 +5,7 @@ const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = requi
 const { getPgPool } = require('../db/index');
 const { nodeVisibility } = require('../services/FleetVisibility');
 const { RemovalError } = require('../services/MemberRemoval');
+const { requireOwnPassword } = require('../middleware/ownPassword');
 const SignedDeviceList = require('../services/SignedDeviceList');
 const OidcService = require('../services/OidcService');
 const OrgService = require('../services/OrgService');
@@ -245,12 +246,20 @@ router.post('/:id/access-methods/regenerate', requireOrgRole('owner', 'admin'), 
 });
 
 // 5. Delete Organization (super-admin or org owner)
-router.delete('/:id', requireOrgRole('owner'), async (req, res, next) => {
+const confirmClosing = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'ORG_DELETE_REJECTED',
+  what: 'Organisation not deleted',
+  freshSignIn: true
+});
+function requireOwnOrganization(req, res, next) {
+  if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
+    return res.status(404).json({ error: 'Organization not found' });
+  }
+  return next();
+}
+router.delete('/:id', requireOrgRole('owner'), requireOwnOrganization, confirmClosing, async (req, res, next) => {
   try {
-    if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
-      return res.status(404).json({ error: 'Organization not found' });
-    }
-
     const success = await OrgService.deleteOrganization(req.params.id, req.user, { ipAddress: req.ip });
     if (!success) {
       return res.status(404).json({ error: 'Organization not found' });
@@ -258,6 +267,7 @@ router.delete('/:id', requireOrgRole('owner'), async (req, res, next) => {
 
     return res.status(200).json({ success: true, message: 'Organization deleted' });
   } catch (err) {
+    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });

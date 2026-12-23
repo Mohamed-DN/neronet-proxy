@@ -7,6 +7,7 @@
 
 const AclEngine = require('./AclEngine');
 const ConsoleSessionService = require('./ConsoleSessionService');
+const { CryptoShreddingService } = require('./CryptoShreddingService');
 const EnrollmentService = require('./EnrollmentService');
 const RevocationEngine = require('./RevocationEngine');
 const { INFRASTRUCTURE_ROLES } = require('./DeviceAdmission');
@@ -187,6 +188,10 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
     EnrollmentService.transaction(async (client) => {
       const org = (await client.query('SELECT id, name FROM organizations WHERE id = $1 FOR UPDATE', [orgId])).rows[0];
       if (!org) return null;
+      // Whoever imposes one locks this row too, so none can come in between.
+      if (await CryptoShreddingService.hasActiveLegalHold(orgId, client)) {
+        throw new RemovalError('legal_hold', 'A legal hold is active on this organisation: release it first');
+      }
       const nodes = await client.query('SELECT id FROM nodes WHERE organization_id = $1 ORDER BY id FOR UPDATE', [
         orgId
       ]);

@@ -566,6 +566,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The engine of a Windows machine is not always running yet when the job begins.
+      - name: Start the engine
+        if: runner.os == 'Windows'
+        run: Start-Service docker
+
       - name: Test the setup of a server
         env:
           NERONET_TEST_ENGINE_PROBLEM: ${{ matrix.problem }}
