@@ -36,7 +36,8 @@ func newOutput(record io.Writer, logf func(string, ...any)) *output {
 	return o
 }
 
-func (o *output) add(write func()) {
+// add queues something to be written that stands for so many lines.
+func (o *output) add(lines int, write func()) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.lost > 0 {
@@ -53,13 +54,13 @@ func (o *output) add(write func()) {
 	select {
 	case o.queue <- write:
 	default:
-		o.lost++
+		o.lost += lines
 	}
 }
 
 func (o *output) Logf(format string, args ...any) {
 	text := fmt.Sprintf(format, args...)
-	o.add(func() { o.logf("%s", text) })
+	o.add(1, func() { o.logf("%s", text) })
 }
 
 // flush waits until everything is written, but not for long.
@@ -74,7 +75,7 @@ func (o *output) flush() {
 		o.count(key)
 	}
 	done := make(chan struct{})
-	o.add(func() { close(done) })
+	o.add(0, func() { close(done) })
 	select {
 	case <-done:
 	case <-time.After(time.Second):
@@ -114,7 +115,7 @@ func (o *output) Record(what, why string, e event) {
 			return
 		}
 	}
-	o.add(func() { o.write(e) })
+	o.add(1, func() { o.write(e) })
 }
 
 // count ends the minute of some refusals and says how many were not written.
@@ -125,7 +126,7 @@ func (o *output) count(key string) {
 	o.mu.Unlock()
 	if r != nil && r.skipped > 0 {
 		r.last.Skipped = r.skipped
-		o.add(func() { o.write(r.last) })
+		o.add(r.skipped, func() { o.write(r.last) })
 	}
 }
 

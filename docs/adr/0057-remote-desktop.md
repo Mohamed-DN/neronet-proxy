@@ -75,8 +75,9 @@ TailRemote has the licence NeroNet has, so parts of it could be used then.
 
 ## Next steps
 
-1. Windows, with a VNC server that listens on the computer itself only (TightVNC is maintained and can do that), and
-   with a question and a visit window of our own in place of zenity.
+1. Windows, with a VNC server that listens on the computer itself only (TightVNC is maintained and can do that) and
+   asks for a password, because every account of that computer reaches a port there, and with a question and a visit
+   window of our own in place of zenity.
 
    This replaces the first idea, RDP. What spoke for it was that GNOME and KDE on Wayland had nothing else; TigerVNC
    1.16 changed that. Against it: a connection to Windows Pro takes the session over and locks the screen in front of

@@ -698,6 +698,10 @@ func TestMissingLinesAreInTheRecord(t *testing.T) {
 	for range 2000 {
 		o.Record("opened", "", event{Person: "a"})
 	}
+	for range 8 { // the first is a line of its own, and then one line for seven
+		o.Record("refused", refusedBusy, event{Person: "a"})
+	}
+	o.count("a  busy")
 	close(paused)
 	for len(o.queue) > 0 {
 		time.Sleep(time.Millisecond)
@@ -705,7 +709,7 @@ func TestMissingLinesAreInTheRecord(t *testing.T) {
 	o.Record("ended", "", event{Person: "a"})
 	o.flush()
 	written := len(lines) - 2
-	if gap := lines[written]; gap.Event != "lines-missing" || gap.Skipped != 2000-written || lines[written+1].Event != "ended" {
+	if gap := lines[written]; gap.Event != "lines-missing" || gap.Skipped != 2008-written || lines[written+1].Event != "ended" {
 		t.Errorf("%d written, then %+v", written, lines[written:])
 	}
 }

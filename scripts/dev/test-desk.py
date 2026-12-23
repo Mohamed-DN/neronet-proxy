@@ -220,6 +220,8 @@ def test(lab):
         answer(TO_WATCH)
         check('watching: the picture arrives', browser.do('seen') > 20)
         check('the page says that this is only watching', 'only watching' in browser.do('mode'))
+        until(window, 10)  # it takes the focus when it comes up, and would swallow what is typed
+        time.sleep(1)
         focus_typing()
         browser.do('type', text='from-a-watcher\n', force=True)
         time.sleep(1.5)
@@ -363,6 +365,8 @@ def wayland(lab, browser, anna):
         browser.do('connect', wait='Somebody there has to say yes')
         press('Tab', 'Tab', 'space')
         check(f'Wayland, {name}: the picture arrives', browser.do('seen') > 20)
+        until(lambda: windows('NeroNet'), 10)
+        time.sleep(1)
         run('swaymsg', '[title="^typing$"]', 'focus')
         browser.do('type', text='from-a-watcher\n', force=True)
         time.sleep(1.5)

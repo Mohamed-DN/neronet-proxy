@@ -30,7 +30,8 @@ On the computer to be shared, which already runs a NeroNet node:
 On Wayland another program takes the place of `x11vnc`. `echo $XDG_SESSION_TYPE` says which of the two you have.
 
 - **Sway and other desktops built on wlroots:** `sudo apt install wayvnc zenity`, then
-  `wayvnc -u "$XDG_RUNTIME_DIR/screen.sock" &`
+  `rm -f "$XDG_RUNTIME_DIR/screen.sock"; wayvnc -u "$XDG_RUNTIME_DIR/screen.sock" &`.
+  Without the first part a socket left from last time keeps it from starting.
 - **GNOME and KDE:** TigerVNC 1.16 or newer, which some distributions pack as `tigervnc-wayland-server` and Ubuntu 26.04
   does not have yet. Then `w0vncserver -rfbport -1 -rfbunixpath "$XDG_RUNTIME_DIR/screen.sock" -SecurityTypes None &`.
   The desktop asks which screen to share the first time somebody comes in. We have tried `w0vncserver` on Sway only, not
