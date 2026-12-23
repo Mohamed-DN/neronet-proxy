@@ -42,8 +42,10 @@ async function removeMember(orgId, userId, actor) {
   return retryDeadlock(() =>
     EnrollmentService.transaction(async (client, afterCommit) => {
       const owners = await client.query(
-        "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id FOR UPDATE",
-        [orgId]
+        `SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id
+          WHERE m.organization_id = $1 AND m.role = 'owner' AND (u.status = 'active' OR u.id = $2)
+          ORDER BY m.created_at, m.id FOR UPDATE OF m`,
+        [orgId, userId]
       );
       const others = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
       if (owners.rows.length > others.length && others.length === 0) {

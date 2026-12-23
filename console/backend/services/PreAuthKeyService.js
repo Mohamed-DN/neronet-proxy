@@ -255,6 +255,7 @@ async function ensureBootstrapKey(bootstrapSecret, adminUserId) {
        VALUES ($1, $2, $3, $4, NULL, TRUE, 0, NULL, NULL, NOW(), TRUE)
        ON CONFLICT (id) DO UPDATE SET
          pre_approved = TRUE,
+         owner_id = EXCLUDED.owner_id,
          expires_at = NULL,
          created_at = CASE WHEN k.key_hash = EXCLUDED.key_hash THEN k.created_at ELSE NOW() END,
          used_count = CASE WHEN k.key_hash = EXCLUDED.key_hash THEN k.used_count ELSE 0 END,

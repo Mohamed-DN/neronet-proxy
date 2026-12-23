@@ -275,6 +275,19 @@ describe('Final administrative actions', () => {
     assert.strictEqual(n, 1);
   });
 
+  it('an owner who is suspended does not count as the one who is left', async () => {
+    await organisation('fa-paused');
+    await person('fa-paused-a', 'fa-paused', 'owner');
+    await person('fa-paused-b', 'fa-paused', 'owner');
+    await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'fa-paused-b'");
+    const member = '/api/organizations/fa-paused/members/fa-paused-a';
+    assert.notStrictEqual((await as(root, 'put', member, { role: 'member' })).status, 200);
+    assert.notStrictEqual((await as(root, 'delete', member)).status, 200);
+    assert.strictEqual((await as(root, 'delete', '/api/users/fa-paused-a')).body.code, 'last_owner');
+    await pool.query("UPDATE users SET status = 'active' WHERE id = 'fa-paused-b'");
+    assert.strictEqual((await as(root, 'put', member, { role: 'member' })).status, 200);
+  });
+
   it('a registration token published in this repository enrols nobody in production', async () => {
     const config = require('../config/env');
     const published = 'sovereign_sec_token_replace_with_random_secret_' + 'hex_32';

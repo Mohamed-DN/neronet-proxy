@@ -453,6 +453,17 @@ describe('Invitations', () => {
       assert.strictEqual((await row(created.body.invitation.id)).used_at, null);
     });
 
+    it('nor does one of an administrator who is suspended', async () => {
+      tokens.paused = await addUser('usr-inv-paused', { orgRole: 'admin' });
+      const created = await invite('paused', ORG_A, { role: 'member' });
+      assert.strictEqual(created.status, 201);
+      await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'usr-inv-paused'");
+      const answer = () => accept({ token: created.body.token, username: freshName(), password: 'Password123!' });
+      assert.strictEqual((await answer()).status, 400);
+      await pool.query("UPDATE users SET status = 'active' WHERE id = 'usr-inv-paused'");
+      assert.strictEqual((await answer()).status, 201);
+    });
+
     it('a username already in use is refused and the invitation stays usable', async () => {
       const created = await invite('owner', ORG_A);
       const res = await accept({ token: created.body.token, username: 'usr-inv-member', password: 'Password123!' });

@@ -161,6 +161,30 @@ new device is refused. If something goes wrong, remove the setting on the node a
 `scripts/dev/scenarios/overlay.sh quarantine` and `revoke` show both on a running
 stack with real traffic.
 
+### After removing a person or a device
+
+A removal ends the account, its sessions and apps, and the keys of its devices, for good. What it cannot end is a secret
+the person may have copied: with one of these a **new** device can still ask to join. Change those they could have seen.
+
+| Secret | What to do |
+|---|---|
+| Reusable pre-auth keys of other people | Revoke them and create new ones |
+| `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY` | Set a new value and restart the backend; the old one ends |
+| `SOVEREIGN_REGISTRATION_TOKEN` (fleet token) | Set a new value on the server and on the machines that enrol with it |
+
+Somebody whose account was deleted cannot sign in again through the organisation's identity provider. An owner lifts
+this for everybody deleted so far with `DELETE /api/organizations/{id}/removed-sign-ins`.
+
+### When the last administrator is locked
+
+The only active platform administrator cannot be deleted or suspended. If their duress password is used, the account is
+locked and its devices are gone ([ADR 0060](../adr/0060-the-last-administrator.md)). Whoever runs the server opens it
+again there; the command prints a new password, to be changed after signing in. The authenticator stays the same.
+
+```
+docker compose exec backend node scripts/unlock-administrator.js <user name>
+```
+
 ## Access policy
 
 Nodes of one organisation only ever peer with each other. Within an organisation, ACL

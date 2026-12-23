@@ -3,6 +3,7 @@ const router = express.Router();
 const { authenticateToken, requireRole } = require('../../middleware/auth');
 const NukeEngine = require('./NukeEngine');
 const CanaryService = require('../../services/CanaryService');
+const { RemovalError } = require('../../services/MemberRemoval');
 const bcrypt = require('bcryptjs');
 const { isPostgres, getPgPool, getDatabase } = require('../../db/index');
 const { logAuditEvent } = require('../../utils/audit');
@@ -83,6 +84,7 @@ router.post('/user/self-destruct', authenticateToken, async (req, res, next) => 
 
     return res.status(200).json(result);
   } catch (err) {
+    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });

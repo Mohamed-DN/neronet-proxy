@@ -131,7 +131,7 @@ async function issuerRank(client, actorId, orgId) {
             EXISTS (SELECT 1 FROM organizations o WHERE o.id = $2) AS org_exists
        FROM users u
        LEFT JOIN memberships m ON m.user_id = u.id AND m.organization_id = $2
-      WHERE u.id = $1`,
+      WHERE u.id = $1 AND u.status = 'active'`,
     [actorId, orgId]
   );
   const row = res.rows[0];

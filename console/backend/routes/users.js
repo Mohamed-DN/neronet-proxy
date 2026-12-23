@@ -151,7 +151,7 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
       params.push(req.body.email);
     }
     if (req.body.status && req.user.role === 'super-admin') {
-      updates.push(`status = $${pIdx++}`, 'removed_from_organization_id = NULL');
+      updates.push(`status = $${pIdx++}`, 'removed_from_organization_id = NULL', 'suspended_before_removal = FALSE');
       params.push(req.body.status);
     }
     if (req.body.bypass_apps !== undefined) {
@@ -181,6 +181,7 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
       params.push(req.params.id);
       const record = await retryDeadlock(() =>
         EnrollmentService.transaction(async (client) => {
+          if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A

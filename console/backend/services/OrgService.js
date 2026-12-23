@@ -298,7 +298,9 @@ class OrgService {
     // or if they belonged to none since they were removed from their last one: that also suspended the account.
     await pool.query(
       `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
-              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended' THEN 'active' ELSE status END
+              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended'
+                                 AND NOT suspended_before_removal THEN 'active' ELSE status END,
+              suspended_before_removal = FALSE
         WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
       [orgId, userId]
     );
@@ -347,10 +349,14 @@ class OrgService {
     // The owners are locked, so that two of them stepping down at the same moment cannot leave none.
     const res = await require('./EnrollmentService').transaction(async (client) => {
       const owners = await client.query(
-        "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id FOR UPDATE",
+        `SELECT m.user_id, u.status FROM memberships m JOIN users u ON u.id = m.user_id
+          WHERE m.organization_id = $1 AND m.role = 'owner' ORDER BY m.created_at, m.id FOR UPDATE OF m`,
         [orgId]
       );
-      if (newRole !== 'owner' && owners.rows.length === 1 && owners.rows[0].user_id === userId) {
+      const isOwner = owners.rows.some((o) => o.user_id === userId);
+      // One who is suspended cannot run the organisation.
+      const another = owners.rows.some((o) => o.user_id !== userId && o.status === 'active');
+      if (newRole !== 'owner' && isOwner && !another) {
         throw new Error('Cannot demote the last owner of the organization');
       }
       return client.query(

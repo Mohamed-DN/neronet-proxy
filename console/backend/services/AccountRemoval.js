@@ -16,14 +16,49 @@ const { retryDeadlock } = require('../utils/retryDeadlock');
 
 const DEFAULT_ORG = 'org-default';
 
-/** Throws when the platform would be left without an administrator who can sign in. The caller holds the lifecycle lock. */
-async function requireAnotherAdministrator(client, userId) {
+/** Whether nobody else could sign in as administrator of the platform. The caller holds the lifecycle lock. */
+async function isLastAdministrator(client, userId) {
   const { rows } = await client.query(
     "SELECT id FROM users WHERE role = 'super-admin' AND status = 'active' ORDER BY id FOR UPDATE"
   );
-  if (rows.some((r) => r.id === userId) && rows.length === 1) {
+  return rows.length === 1 && rows[0].id === userId;
+}
+
+async function requireAnotherAdministrator(client, userId) {
+  if (await isLastAdministrator(client, userId)) {
     throw new RemovalError('last_administrator', 'This is the only active administrator of the platform');
   }
+}
+
+/** Throws for an account whose organisation is gone: active, it would count as a member of the default one. */
+async function requireOrganisation(client, userId) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM users u WHERE u.id = $1 AND u.role <> 'super-admin' AND u.organization_id IS NULL
+        AND u.removed_from_organization_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id) FOR UPDATE`,
+    [userId]
+  );
+  if (rowCount > 0) {
+    throw new RemovalError('no_organisation', 'The organisation of this person was deleted: add them to another one');
+  }
+}
+
+/** Whether anybody else uses this organisation. Accounts without one count as members of the default one. */
+async function hasOthers(client, orgId, userId) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM users u WHERE u.id <> $2 AND (COALESCE(u.organization_id, '${DEFAULT_ORG}') = $1
+        OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)) LIMIT 1`,
+    [orgId, userId]
+  );
+  return rowCount > 0;
+}
+
+async function anAdministrator(client, exceptId) {
+  const { rows } = await client.query(
+    "SELECT id FROM users WHERE role = 'super-admin' AND status = 'active' AND id <> $1 ORDER BY created_at, id LIMIT 1",
+    [exceptId]
+  );
+  return rows[0]?.id ?? null;
 }
 
 /** Removes devices for good: their keys go on the list every other device obeys, then the rows go. */
@@ -35,9 +70,10 @@ async function removeDevices(client, ids, { reason, actorId }) {
 
 /**
  * Deletes an account with its sessions, apps and devices. Machines the network depends on pass to an owner of their
- * organisation, as when a member is removed. Returns null when there is no such account.
+ * organisation, as when a member is removed; where nobody else is left in it, they go too. event replaces the record in
+ * the audit trail. Returns null when there is no such account.
  */
-async function deleteAccount(userId, actor, { ipAddress } = {}) {
+async function deleteAccount(userId, actor, { ipAddress, reason = 'account_deleted', event } = {}) {
   const done = await retryDeadlock(() =>
     EnrollmentService.transaction(async (client) => {
       const nodes = await client.query(
@@ -55,8 +91,8 @@ async function deleteAccount(userId, actor, { ipAddress } = {}) {
       const alone = await client.query(
         `SELECT m.organization_id FROM memberships m
           WHERE m.user_id = $1 AND m.role = 'owner' AND m.organization_id <> $2
-            AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.organization_id = m.organization_id
-                              AND o.role = 'owner' AND o.user_id <> $1)
+            AND NOT EXISTS (SELECT 1 FROM memberships o JOIN users u ON u.id = o.user_id AND u.status = 'active'
+                             WHERE o.organization_id = m.organization_id AND o.role = 'owner' AND o.user_id <> $1)
             AND EXISTS (SELECT 1 FROM memberships o WHERE o.organization_id = m.organization_id AND o.user_id <> $1)
           LIMIT 1`,
         [userId, DEFAULT_ORG]
@@ -69,24 +105,32 @@ async function deleteAccount(userId, actor, { ipAddress } = {}) {
       }
 
       const kept = [];
+      const unused = [];
       for (const node of nodes.rows.filter((n) => n.depended_on)) {
         const owners = await client.query(
           "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id",
           [node.organization_id]
         );
-        const heir = await heirOf(
+        let heir = await heirOf(
           client,
           owners.rows.map((r) => r.user_id).filter((id) => id !== userId),
           actor,
           userId
         );
+        if (!heir && actor?.id === userId) {
+          if (!(await hasOthers(client, node.organization_id, userId))) {
+            unused.push(node.id);
+            continue;
+          }
+          heir = await anAdministrator(client, userId);
+        }
         if (!heir)
           throw new RemovalError('no_active_owner', 'No active owner is left to take the machines they installed');
         await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = $1', [node.id, heir]);
         kept.push(node.id);
       }
-      const removed = nodes.rows.filter((n) => !n.depended_on).map((n) => n.id);
-      await removeDevices(client, removed, { reason: 'account_deleted', actorId: actor?.id || null });
+      const removed = [...nodes.rows.filter((n) => !n.depended_on).map((n) => n.id), ...unused];
+      await removeDevices(client, removed, { reason, actorId: actor?.id === userId ? null : actor?.id || null });
 
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);
@@ -102,7 +146,8 @@ async function deleteAccount(userId, actor, { ipAddress } = {}) {
           `User ${user.username} (${userId}) deleted by ${actor?.username}: ` +
           `${removed.length} devices revoked, ${kept.length} machines others depend on passed to an owner`,
         ipAddress,
-        metadata: { removed, kept }
+        metadata: { removed, kept },
+        ...event
       });
       return { user, removed, kept, record };
     })
@@ -142,12 +187,13 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
         ).rows[0];
         if (other) {
           await client.query('UPDATE users SET organization_id = $2 WHERE id = $1', [person.id, other.organization_id]);
-        } else if (person.role !== 'super-admin' && person.status === 'active') {
-          await client.query("UPDATE users SET status = 'suspended', removed_from_organization_id = $2 WHERE id = $1", [
-            person.id,
-            orgId
-          ]);
-          suspended.push(person.id);
+        } else if (person.role !== 'super-admin') {
+          await client.query(
+            `UPDATE users SET removed_from_organization_id = $2, suspended_before_removal = (status <> 'active'),
+                    status = CASE WHEN status = 'active' THEN 'suspended' ELSE status END WHERE id = $1`,
+            [person.id, orgId]
+          );
+          if (person.status === 'active') suspended.push(person.id);
         }
         await ConsoleSessionService.revokeUserSessionsWithClient(client, person.id);
       }
@@ -175,4 +221,10 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
   return done;
 }
 
-module.exports = { deleteAccount, deleteOrganization, requireAnotherAdministrator };
+module.exports = {
+  deleteAccount,
+  deleteOrganization,
+  isLastAdministrator,
+  requireAnotherAdministrator,
+  requireOrganisation
+};

@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const { setupTestDatabase } = require('./helpers/db');
 const { settleAuditWrites } = require('../utils/audit');
 const NukeEngine = require('../modules/nuke/NukeEngine');
-const RevocationEngine = require('../services/RevocationEngine');
+const AclEngine = require('../services/AclEngine');
 
 // ARCH-REVIEW, finding 5: the dead man's switch check-in swallowed a failed database
 // write, answered success and updated its in-memory copy, so the user was told the
@@ -80,14 +80,14 @@ describe("The dead man's switch fails loudly and destroys once", () => {
   it('keeps the account and retries when the destruction fails', async () => {
     await addUserWithSwitch('usr-dms-retry', { expired: true });
 
-    const real = RevocationEngine.revokeUserNodes;
-    RevocationEngine.revokeUserNodes = async () => {
+    const real = AclEngine.bumpEpoch;
+    AclEngine.bumpEpoch = async () => {
       throw new Error('revocation unavailable');
     };
     try {
       await NukeEngine.checkExpiredDeadManSwitches();
     } finally {
-      RevocationEngine.revokeUserNodes = real;
+      AclEngine.bumpEpoch = real;
     }
 
     assert.strictEqual((await pool.query("SELECT 1 FROM users WHERE id = 'usr-dms-retry'")).rows.length, 1);

@@ -5,7 +5,9 @@ const crypto = require('node:crypto');
 const request = require('supertest');
 const { refreshCookie } = require('./helpers/refreshCookie');
 const jwt = require('jsonwebtoken');
+const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { setupTestDatabase } = require('./helpers/db');
+const AccountRemoval = require('../services/AccountRemoval');
 const { createApp } = require('../server');
 
 /**
@@ -377,6 +379,49 @@ describe('OIDC sign-in', () => {
 
     assert.strictEqual((await signIn(claims)).status, 401);
     assert.strictEqual(await membershipRole(claims.sub), null);
+  });
+
+  it('opens no session in the organisation somebody works in now', async () => {
+    const claims = { sub: 'idp-sub-moved', email: 'moved@enterprise.test', groups: ['idp-general'] };
+    assert.strictEqual((await signIn(claims)).status, 200);
+    await pool.query("INSERT INTO organizations (id, name, slug) VALUES ('org-moved-to', 'Moved to', 'org-moved-to')");
+    await pool.query("UPDATE users SET organization_id = 'org-moved-to' WHERE oidc_sub = $1", [claims.sub]);
+    assert.strictEqual((await signIn(claims)).status, 401, 'still a member of the first, whose provider this is');
+    await pool.query('UPDATE users SET organization_id = $2 WHERE oidc_sub = $1', [claims.sub, orgId]);
+    assert.strictEqual((await signIn(claims)).status, 200);
+  });
+
+  it('does not bring back an account that was deleted, until an owner says so', async () => {
+    const claims = { sub: 'idp-sub-deleted', email: 'deleted@enterprise.test', groups: ['idp-org-admins'] };
+    assert.strictEqual((await signIn(claims)).status, 200);
+    const { id } = (await pool.query('SELECT id FROM users WHERE oidc_sub = $1', [claims.sub])).rows[0];
+    await AccountRemoval.deleteAccount(id, { id: null, username: 'an administrator' });
+    assert.strictEqual((await signIn(claims)).status, 401);
+    assert.strictEqual(await membershipRole(claims.sub), null);
+
+    const forget = async (role) => {
+      const user = `usr-forget-${role}`;
+      await pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+         VALUES ($1::text, $1::text, $1::text || '@enterprise.test', 'x', 'user', $2)`,
+        [user, orgId]
+      );
+      await pool.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
+        `mem-${user}`,
+        user,
+        orgId,
+        role
+      ]);
+      const token = await issueConsoleTestToken({ id: user, username: user, role: 'user', organization_id: orgId });
+      return request(app)
+        .delete(`/api/organizations/${orgId}/removed-sign-ins`)
+        .set('Authorization', `Bearer ${token}`);
+    };
+    assert.strictEqual((await forget('admin')).status, 403);
+    assert.strictEqual((await signIn(claims)).status, 401);
+    const done = await forget('owner');
+    assert.deepStrictEqual([done.status, done.body], [200, { forgotten: 1 }]);
+    assert.strictEqual((await signIn(claims)).status, 200);
   });
 
   it('leaves an owner the owner, whatever the groups say', async () => {

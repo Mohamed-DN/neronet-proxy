@@ -38,6 +38,7 @@ const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const env = require('../config/env');
 const { getPgPool } = require('../db/index');
+const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 
@@ -458,6 +459,10 @@ async function welcomeBack(client, { config, claims, organizationId, mappedRole,
   if (!current || current.status !== 'active') {
     throw new OidcError('Account is suspended or revoked');
   }
+  // The session opens in the organisation the person works in, and this provider speaks for its own only.
+  if (current.organization_id !== organizationId) {
+    throw new OidcError('This account works in another organization now');
+  }
   const membership = (
     await client.query('SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2 FOR UPDATE', [
       current.id,
@@ -482,7 +487,37 @@ async function welcomeBack(client, { config, claims, organizationId, mappedRole,
   return { user: updated.rows[0], mappedRole: role };
 }
 
+/** Lets people whose account was deleted sign in through the organisation's provider again. Returns how many. */
+async function forgetRemovedSignIns(organizationId, actor, { ipAddress } = {}) {
+  const { rowCount } = await getPgPool().query(
+    `DELETE FROM removed_sign_ins WHERE oidc_idp_id IN
+        (SELECT id FROM organization_oidc_configs WHERE organization_id = $1)`,
+    [organizationId]
+  );
+  logAuditEvent({
+    eventType: 'OIDC_REMOVED_SIGN_INS_FORGOTTEN',
+    organizationId,
+    severity: 'warn',
+    actorUserId: actor?.id,
+    actorUsername: actor?.username,
+    targetId: organizationId,
+    targetType: 'organization',
+    message: `The identity provider may give ${rowCount} deleted people a new account`,
+    ipAddress
+  });
+  return rowCount;
+}
+
 async function provision(client, { config, claims, organizationId, mappedRole, sealedRefresh }) {
+  // The deletion of an account outranks the provider too, until an administrator says otherwise.
+  const removed = await client.query('SELECT 1 FROM removed_sign_ins WHERE oidc_idp_id = $1 AND sub_hash = $2', [
+    config.id,
+    crypto.createHash('sha256').update(String(claims.sub), 'utf8').digest('hex')
+  ]);
+  if (removed.rowCount > 0) {
+    throw new OidcError('This account was deleted; an administrator of the organization can let it back in');
+  }
+
   const email = claims.email || fallbackEmail(config.id, claims.sub);
   const clash = await client.query('SELECT id FROM users WHERE lower(email) = lower($1)', [email]);
   if (clash.rows.length > 0) {
@@ -603,6 +638,7 @@ module.exports = {
   getOidcConfig,
   generateAuthorizationUrl,
   exchangeCodeAndAuthenticate,
+  forgetRemovedSignIns,
   verifyIdToken,
   verifyUserActiveOnIdP,
   resetCaches

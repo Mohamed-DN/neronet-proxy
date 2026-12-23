@@ -170,17 +170,18 @@ async function liftQuarantineRevocation(nodeId) {
 }
 
 /** Revoke every node belonging to a user. Used when a user is destroyed. */
-async function revokeUserNodes(userId, { reason = 'user_destroyed', actorId = null } = {}) {
+async function revokeUserNodes(userId, { reason = 'user_destroyed', actorId = null, client = null } = {}) {
   const rows = await query(
     'SELECT id FROM nodes WHERE user_id = $1',
     [userId],
     'SELECT id FROM nodes WHERE user_id = ?',
-    [userId]
+    [userId],
+    client
   );
 
   return revokeNodeKeys(
     rows.map((r) => r.id),
-    { reason, actorId }
+    { reason, actorId, client }
   );
 }
 

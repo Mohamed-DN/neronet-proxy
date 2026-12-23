@@ -165,6 +165,32 @@ riavvialo.
 `scripts/dev/scenarios/overlay.sh quarantine` e `revoke` le mostrano su uno stack
 avviato, con traffico vero.
 
+### Dopo aver tolto una persona o un dispositivo
+
+La rimozione chiude per sempre l'account, le sue sessioni e app e le chiavi dei suoi dispositivi. Non può chiudere un
+segreto che la persona ha copiato: con uno di questi un dispositivo **nuovo** può ancora chiedere di entrare. Cambia
+quelli che poteva conoscere.
+
+| Segreto | Che cosa fare |
+|---|---|
+| Pre-auth key riutilizzabili di altre persone | Revocale e creane di nuove |
+| `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY` | Metti un valore nuovo e riavvia il backend; quello vecchio finisce |
+| `SOVEREIGN_REGISTRATION_TOKEN` (fleet token) | Metti un valore nuovo sul server e sulle macchine che lo usano per iscriversi |
+
+Chi ha avuto l'account eliminato non può rientrare dal provider di identità dell'organizzazione. Un owner toglie il
+blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/organizations/{id}/removed-sign-ins`.
+
+### Quando l'ultimo amministratore è bloccato
+
+L'unico amministratore di piattaforma attivo non si può eliminare né sospendere. Se viene usata la sua password sotto
+costrizione, l'account resta bloccato e i suoi dispositivi spariscono
+([ADR 0060](../adr/0060-the-last-administrator.md), in inglese). Lo riapre chi gestisce il server, da lì; il comando
+stampa una password nuova, da cambiare dopo l'accesso. L'app di autenticazione resta la stessa.
+
+```
+docker compose exec backend node scripts/unlock-administrator.js <nome utente>
+```
+
 ## Policy di accesso
 
 I nodi di un'organizzazione si collegano solo fra loro. Dentro l'organizzazione decidono
