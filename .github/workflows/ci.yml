@@ -382,6 +382,31 @@ jobs:
           NERONET_FLEET_FILE: docker/backup/docker-compose.test.yml
         run: sh scripts/dev/stack.sh down -v
 
+  # What somebody without a terminal does: install, update, save a backup, move to another machine.
+  server-setup:
+    name: server-setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NERONET_TEST_VERSION: 0.0.0-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the images of a release
+        run: |
+          docker build -q -t "ghcr.io/mohamed-dn/sovereign-node:$NERONET_TEST_VERSION" -f docker/Dockerfile.node .
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-backend:$NERONET_TEST_VERSION" console/backend
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-frontend:$NERONET_TEST_VERSION" console/frontend
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-backup:$NERONET_TEST_VERSION" docker/backup
+          docker build -q -t "ghcr.io/mohamed-dn/neronet-acme:$NERONET_TEST_VERSION" docker/acme
+
+      - name: Install, update, back up and move a server
+        run: go test -tags engine -count=1 -timeout 20m -v -run TestEngine ./pkg/serversetup
+
   tls-acme:
     name: tls-acme
     runs-on: ubuntu-latest

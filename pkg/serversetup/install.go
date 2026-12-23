@@ -1,18 +1,19 @@
 package serversetup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/mod/semver"
 )
 
 // Account is the first person of the server. It is handed to the server and not kept.
@@ -36,8 +37,13 @@ func (a Account) check() error {
 	return nil
 }
 
-// Steps are what an installation goes through, in order. The guide shows them as they pass.
-var Steps = []string{"files", "download", "start", "account", "phones", "backup"}
+// Steps are what each task goes through, in order. The guide shows them as they pass.
+var Steps = map[string][]string{
+	"install": {"files", "download", "start", "account", "phones", "backup"},
+	"restore": {"files", "download", "data", "start", "phones", "backup"},
+	"update":  {"copy", "files", "download", "start", "backup"},
+	"copy":    {"copy"},
+}
 
 // Status is what the guide shows.
 type Status struct {
@@ -49,6 +55,7 @@ type Status struct {
 	URL     string   `json:"url,omitempty"`
 	Record  *Record  `json:"server,omitempty"`
 	Version string   `json:"version"`
+	Update  bool     `json:"update"` // this program is newer than the server
 }
 
 // Installer looks after the server in one folder.
@@ -61,6 +68,7 @@ type Installer struct {
 	mu     sync.Mutex
 	status Status
 	busy   bool
+	more   []string      // further Compose files, for a test
 	wait   time.Duration // between two looks at the gateway; a test shortens it
 }
 
@@ -74,6 +82,7 @@ func Open(dir, version string, img Images, engine Engine) (*Installer, error) {
 	i.status = Status{Phase: "new", Version: version, Record: rec}
 	if rec != nil && rec.Ready {
 		i.status.Phase, i.status.URL = "ready", rec.URL()
+		i.status.Update = semver.Compare(version, rec.Version) > 0
 	}
 	return i, nil
 }
@@ -130,8 +139,12 @@ type failure struct {
 func (f *failure) Error() string { return f.err.Error() }
 func (f *failure) Unwrap() error { return f.err }
 
-func (i *Installer) compose(ctx context.Context, s Settings, stdin string, args ...string) (string, error) {
-	out, err := i.Engine.Compose(ctx, i.Dir, composeFiles(s), stdin, args...)
+func (i *Installer) compose(ctx context.Context, s Settings, args ...string) (string, error) {
+	return i.piped(ctx, s, Pipes{}, args...)
+}
+
+func (i *Installer) piped(ctx context.Context, s Settings, pipes Pipes, args ...string) (string, error) {
+	out, err := i.Engine.Compose(ctx, i.Dir, append(composeFiles(s), i.more...), pipes, args...)
 	if err != nil {
 		return out, &failure{err: err, output: shorten(out)}
 	}
@@ -157,29 +170,26 @@ func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
 	if err := a.check(); err != nil {
 		return err
 	}
-	if err := i.Engine.Check(ctx); err != nil {
-		return err
-	}
 	if rec := i.Status().Record; rec != nil && rec.Ready {
 		return &Problem{Code: "already_there"}
 	}
-	if err := i.begin("install"); err != nil {
+	return i.run(ctx, "install", func(ctx context.Context) error { return i.install(ctx, s, a) })
+}
+
+// run does a task in the background, one at a time. The task outlives the page that asked for it.
+func (i *Installer) run(ctx context.Context, task string, do func(context.Context) error) error {
+	if err := i.Engine.Check(ctx); err != nil {
 		return err
 	}
-	go func() { i.end(i.install(context.WithoutCancel(ctx), s, a)) }()
+	if err := i.begin(task); err != nil {
+		return err
+	}
+	go func() { i.end(do(context.WithoutCancel(ctx))) }()
 	return nil
 }
 
 func (i *Installer) install(ctx context.Context, s Settings, a Account) error {
-	i.step("files")
-	rec := Record{Settings: s, Version: i.Version}
-	if err := os.MkdirAll(i.Dir, 0o700); err != nil {
-		return err
-	}
-	if err := writeFiles(i.Dir, s, i.Images); err != nil {
-		return err
-	}
-	if err := i.remember(rec); err != nil {
+	if err := i.prepare(ctx, s, nil); err != nil {
 		return err
 	}
 	if err := i.start(ctx, s); err != nil {
@@ -190,16 +200,41 @@ func (i *Installer) install(ctx context.Context, s Settings, a Account) error {
 	if _, err := i.firstSetup(ctx, s, map[string]any{"username": a.Username, "password": a.Password}); err != nil {
 		return err
 	}
+	return i.finish(ctx, s)
+}
+
+// prepare writes the server's files and downloads what they name. The secrets are those given, then those there are,
+// then new ones.
+func (i *Installer) prepare(ctx context.Context, s Settings, given map[string]string) error {
+	i.step("files")
+	if err := os.MkdirAll(i.Dir, 0o700); err != nil {
+		return err
+	}
+	if err := writeFiles(i.Dir, s, i.Images, given); err != nil {
+		return err
+	}
+	if err := i.remember(Record{Settings: s, Version: i.Version}); err != nil {
+		return err
+	}
+	return i.download(ctx, s)
+}
+
+// finish opens the way for phones, turns the backups on and remembers that the server is complete.
+func (i *Installer) finish(ctx context.Context, s Settings) error {
 	i.step("phones")
 	if err := i.nameGateway(ctx, s); err != nil {
 		return err
 	}
-	i.step("backup")
-	if _, err := i.compose(ctx, s, "", "--profile", "backup", "up", "--detach", "--no-build", "backup"); err != nil {
+	if err := i.backups(ctx, s); err != nil {
 		return err
 	}
-	rec.Ready = true
-	return i.remember(rec)
+	return i.remember(Record{Settings: s, Version: i.Version, Ready: true})
+}
+
+func (i *Installer) backups(ctx context.Context, s Settings) error {
+	i.step("backup")
+	_, err := i.compose(ctx, s, "--profile", "backup", "up", "--detach", "--no-build", "backup")
+	return err
 }
 
 func (i *Installer) step(name string) { i.set(func(s *Status) { s.Step = name }) }
@@ -208,25 +243,27 @@ func (i *Installer) remember(r Record) error {
 	if err := r.save(i.Dir); err != nil {
 		return err
 	}
-	i.set(func(s *Status) { s.Record, s.URL = &r, r.URL() })
+	i.set(func(s *Status) { s.Record, s.URL, s.Update = &r, r.URL(), false })
 	return nil
 }
 
-// start downloads what is missing and brings the server up, with the gateway for phones.
-func (i *Installer) start(ctx context.Context, s Settings) error {
+func (i *Installer) download(ctx context.Context, s Settings) error {
 	i.step("download")
-	down, cancel := context.WithTimeout(ctx, time.Hour)
+	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
-	if _, err := i.compose(down, s, "", "--profile", "backup", "pull", "--quiet", "--policy", "missing"); err != nil {
-		return err
-	}
+	_, err := i.compose(ctx, s, "--profile", "backup", "pull", "--quiet", "--policy", "missing")
+	return err
+}
+
+// start brings the server up, with the gateway for phones.
+func (i *Installer) start(ctx context.Context, s Settings, more ...string) error {
 	i.step("start")
 	up, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	_, err := i.compose(up, s, "", "up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans")
+	_, err := i.compose(up, s, append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)...)
 	if err != nil && s.Reach == Anywhere {
 		// The usual reason on a public server, and one that no log line says in words a person can use.
-		if log, e := i.compose(ctx, s, "", "logs", "--no-log-prefix", "--tail", "40", "acme"); e == nil && !strings.Contains(log, "acme: published ") {
+		if log, e := i.compose(ctx, s, "logs", "--no-log-prefix", "--tail", "40", "acme"); e == nil && !strings.Contains(log, "acme: published ") {
 			return errors.Join(&Problem{Code: "no_certificate", Detail: s.Address}, &failure{err: err, output: shorten(log)})
 		}
 	}
@@ -244,7 +281,7 @@ func (i *Installer) firstSetup(ctx context.Context, s Settings, what map[string]
 	if err != nil {
 		return nil, err
 	}
-	out, err := i.compose(ctx, s, string(in), "exec", "--no-TTY", "backend", "node", "scripts/first-setup.js")
+	out, err := i.piped(ctx, s, Pipes{In: bytes.NewReader(in)}, "exec", "--no-TTY", "backend", "node", "scripts/first-setup.js")
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +304,7 @@ func (i *Installer) nameGateway(ctx context.Context, s Settings) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	for {
-		log, err := i.compose(ctx, s, "", "logs", "--no-log-prefix", "gateway")
+		log, err := i.compose(ctx, s, "logs", "--no-log-prefix", "gateway")
 		if err != nil {
 			return err
 		}
@@ -391,18 +428,4 @@ func HomeAddress() string {
 		return ""
 	}
 	return ip.String()
-}
-
-// Recovery is what opens the server's data on another machine. It is every secret there is.
-func (i *Installer) Recovery() ([]byte, error) {
-	env, err := os.ReadFile(filepath.Join(i.Dir, envFile))
-	if err != nil {
-		return nil, err
-	}
-	rec := i.Status().Record
-	if rec == nil {
-		return nil, os.ErrNotExist
-	}
-	return fmt.Appendf(nil, "NeroNet recovery sheet for %s, %s\n\nKeep it apart from the server, where nobody else reads it. Without it the backups cannot be opened.\n\n%s",
-		rec.URL(), time.Now().Format(time.DateOnly), env), nil
 }

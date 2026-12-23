@@ -13,12 +13,14 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -152,11 +154,16 @@ func writeFile(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(f.Name(), path)
 }
 
-// secrets are made once and never replaced: a new database password would not open the database there is.
-var secrets = []struct {
+type secret struct {
 	name  string
 	bytes int
-}{
+}
+
+// ownNames are the settings that follow the person's choice: one of them that is not written any more is left out.
+var ownNames = []string{"NERONET_PUBLIC_DOMAIN", "NERONET_CONSOLE_ORIGIN", "NERONET_ACME_AGREE_TOS", "NERONET_CONSOLE_PUBLIC_PORT", "NERONET_GATEWAY_BIND"}
+
+// secrets are made once and never replaced: a new database password would not open the database there is.
+var secrets = []secret{
 	{"POSTGRES_PASSWORD", 24},
 	{"SOVEREIGN_JWT_SECRET", 32},
 	{"SOVEREIGN_REFRESH_SECRET", 32},
@@ -171,27 +178,29 @@ var secrets = []struct {
 
 func readEnv(dir string) (map[string]string, error) {
 	b, err := os.ReadFile(filepath.Join(dir, envFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]string{}, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	return parseEnv(string(b)), nil
+}
+
+func parseEnv(text string) map[string]string {
 	env := map[string]string{}
-	for line := range strings.Lines(string(b)) {
+	for line := range strings.Lines(text) {
 		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok && !strings.HasPrefix(k, "#") {
 			env[k] = v
 		}
 	}
-	return env, nil
+	return env
 }
 
-func writeEnv(dir string, s Settings) error {
+func writeEnv(dir string, s Settings, given map[string]string) error {
 	have, err := readEnv(dir)
 	if err != nil {
 		return err
 	}
-	var b strings.Builder
+	maps.Copy(have, given)
+	var b, own strings.Builder
 	b.WriteString("# Written by neronet-server. The secrets open your data and your backups: keep a copy elsewhere.\n")
 	for _, secret := range secrets {
 		v := have[secret.name]
@@ -204,13 +213,21 @@ func writeEnv(dir string, s Settings) error {
 		}
 		fmt.Fprintf(&b, "%s=%s\n", secret.name, v)
 	}
-	b.WriteString("SOVEREIGN_MFA_MANDATORY=admins\n")
+	own.WriteString("SOVEREIGN_MFA_MANDATORY=admins\n")
 	if s.Reach == Anywhere {
-		fmt.Fprintf(&b, "NERONET_PUBLIC_DOMAIN=%s\nNERONET_CONSOLE_ORIGIN=%s\n", s.Address, s.URL())
+		fmt.Fprintf(&own, "NERONET_PUBLIC_DOMAIN=%s\nNERONET_CONSOLE_ORIGIN=%s\n", s.Address, s.URL())
 		// The guide asks for this before it installs anything.
-		b.WriteString("NERONET_ACME_AGREE_TOS=true\nNERONET_CONSOLE_PUBLIC_PORT=443\n")
+		own.WriteString("NERONET_ACME_AGREE_TOS=true\nNERONET_CONSOLE_PUBLIC_PORT=443\n")
 	} else {
-		fmt.Fprintf(&b, "NERONET_GATEWAY_BIND=%s\n", s.Address)
+		fmt.Fprintf(&own, "NERONET_GATEWAY_BIND=%s\n", s.Address)
+	}
+	b.WriteString(own.String())
+	// What somebody who knows the settings added stays.
+	mine := parseEnv(own.String())
+	for _, name := range slices.Sorted(maps.Keys(have)) {
+		if _, ok := mine[name]; !ok && !slices.Contains(ownNames, name) && !slices.ContainsFunc(secrets, func(s secret) bool { return s.name == name }) {
+			fmt.Fprintf(&b, "%s=%s\n", name, have[name])
+		}
 	}
 	return writeFile(filepath.Join(dir, envFile), []byte(b.String()), 0o600)
 }
@@ -250,11 +267,12 @@ func overlayFor(s Settings, img Images) string {
 		b.WriteString("    command: [\"-control-url\", \"https://frontend:8443\"]\n")
 	}
 	image("backup", img.Backup)
+	image("backup-restore", img.Backup)
 	return b.String()
 }
 
 // writeFiles makes the folder of the server complete for these choices and images.
-func writeFiles(dir string, s Settings, img Images) error {
+func writeFiles(dir string, s Settings, img Images, given map[string]string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "certs"), 0o755); err != nil {
 		return err
 	}
@@ -270,22 +288,24 @@ func writeFiles(dir string, s Settings, img Images) error {
 			return err
 		}
 	}
-	if err := writeEnv(dir, s); err != nil {
+	if err := writeEnv(dir, s, given); err != nil {
 		return err
 	}
 	return writeCerts(filepath.Join(dir, "certs"), s, time.Now())
 }
 
 const (
-	certLife  = 397 * 24 * time.Hour // the longest a browser accepts
-	certRenew = 60 * 24 * time.Hour
+	// Nothing renews the certificate of a server at home by itself; every update of the server does, from a year before
+	// the end. 825 days is the longest that Apple's systems accept from a certificate authority of one's own.
+	certLife  = 825 * 24 * time.Hour
+	certRenew = 365 * 24 * time.Hour
 	caLife    = 10 * 365 * 24 * time.Hour
 )
 
 // writeCerts keeps the certificate of a server at home: a CA of its own, made once, and a certificate for the
 // address, made again when the address changes or the end comes near. A public server has them too, unused: Compose
 // wants the files to be there.
-func writeCerts(dir string, s Settings, now time.Time) error {
+func writeCerts(dir string, s Settings, now time.Time, names ...string) error {
 	path := func(name string) string { return filepath.Join(dir, name) }
 	ca, caKey, err := readPair(path("ca.crt"), path("ca.key"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -311,7 +331,7 @@ func writeCerts(dir string, s Settings, now time.Time) error {
 		return err
 	}
 	tmpl.KeyUsage, tmpl.ExtKeyUsage = x509.KeyUsageDigitalSignature, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-	tmpl.DNSNames, tmpl.IPAddresses = []string{"frontend", "localhost"}, ips
+	tmpl.DNSNames, tmpl.IPAddresses = append([]string{"frontend", "localhost"}, names...), ips
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
 	if err != nil {
 		return err

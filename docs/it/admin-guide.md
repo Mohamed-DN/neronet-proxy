@@ -21,6 +21,30 @@ piattaforma e ogni owner e admin di organizzazione accedono con un codice TOTP. 
 account senza app di autenticazione viene guidato all'attivazione al primo accesso, e
 vede i codici di recupero una volta sola.
 
+## Un server senza terminale
+
+`neronet-server` installa un server e se ne prende cura ([ADR 0054](../adr/0054-a-server-without-a-terminal.md), in
+inglese). Esce con ogni versione, per Windows, macOS e Linux. Fino alla prima versione si compila con
+`go build ./cmd/neronet-server`; anche le immagini che gli servono escono con la versione.
+
+1. Installa [Docker](https://docs.docker.com/get-started/get-docker/) e aprilo una volta.
+2. Apri `neronet-server`. Nel browser si apre una guida.
+3. Di' da dove si usa la rete. **Da ovunque** richiede un nome che porti alla tua linea, e le porte TCP 80, TCP 443 e
+   UDP 51820 inoltrate al computer. **Solo in casa** non apre nulla verso Internet.
+4. Scegli nome utente e password. Quando la guida dice che il server è pronto, salva il foglio di recupero.
+
+Riapri il programma per:
+
+- **salvare un backup** su un altro disco. Il server fa backup anche da solo, ma soltanto sul proprio disco;
+- **aggiornare**: fa un backup, poi porta il server alla versione del programma. "Cerca una nuova versione" scarica e
+  controlla un programma più recente quando lo chiedi, mai da solo;
+- **spostare il server**: sul nuovo computer spunta "Ho il backup di un altro server" e dagli il backup e il foglio di
+  recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo.
+
+Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono
+in `/var/lib/neronet-server` su Linux come root, altrimenti nella cartella `NeroNet/server` delle impostazioni
+dell'utente. Un'impostazione che aggiungi a quel `.env` resta.
+
 ## Nodi
 
 ### Iscrivere un nodo

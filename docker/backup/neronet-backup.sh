@@ -9,6 +9,7 @@
 #   sets             list the backup sets of a repository
 #   restore-db       restore the database of a set
 #   restore-volume   restore the backend data directory of a set
+#   restore-gateway  restore the phone gateway's identity of a set, when the set has one
 #   verify-volume    compare the backend data directory of a set with the live one
 #   digest           print row counts and checksums of the database the PG* variables name
 #
@@ -23,6 +24,9 @@ set -eu
 PRIMARY=${NERONET_BACKUP_PRIMARY:-/repo}
 SECONDARY=${NERONET_BACKUP_SECONDARY:-}
 SOURCE=${NERONET_BACKUP_SOURCE:-/source/backend_data}
+# The identity key of the gateway for phones, where the stack runs one (docker-compose.gateway.yml). Without it every
+# phone would need a new profile after a restore on another machine.
+GATEWAY=${NERONET_BACKUP_GATEWAY:-/source/gateway}
 STATE=${NERONET_BACKUP_STATE:-/tmp/neronet-backup.state}
 SHARE=${NERONET_BACKUP_SHARE:-/usr/local/share/neronet-backup}
 LOCK=/work/neronet-backup.lock
@@ -183,6 +187,14 @@ backup_volume() {
   primary backup --host "$TAG" --tag "$TAG" --tag volume --tag "set:$SET" "$SOURCE"
 }
 
+backup_gateway() {
+  [ -n "$(ls -A "$GATEWAY" 2>/dev/null)" ] || {
+    echo "this stack has no gateway for phones"
+    return 0
+  }
+  primary backup --host "$TAG" --tag "$TAG" --tag gateway --tag "set:$SET" "$GATEWAY"
+}
+
 backup_database() {
   # Compute the manifest from this dump, not from a source that keeps changing.
   # A private local PostgreSQL also proves the dump can actually be restored.
@@ -272,6 +284,7 @@ cycle() {
 
   if ensure_repo primary &&
     step "backend data snapshot" backup_volume &&
+    step "gateway identity snapshot" backup_gateway &&
     step "database dump snapshot" backup_database &&
     step "dump read back" check_dump; then
     state_put primary_ok_epoch "$(date +%s)"
@@ -492,7 +505,7 @@ cmd_sets() {
   _which=${1:-primary}
   _prog=$(
     cat <<EOF
-map({set: ($SET_TAG_JQ), kind: (if (.tags | index("db")) then "db" else "volume" end), id: .short_id, time: .time})
+map({set: ($SET_TAG_JQ), kind: (if (.tags | index("db")) then "db" elif (.tags | index("volume")) then "volume" else "other" end), id: .short_id, time: .time})
 | map(select(.set != "")) | group_by(.set)
 | map({set: .[0].set, time: (map(.time) | max),
        db: ([.[] | select(.kind == "db") | .id] | first // "-"),
@@ -565,6 +578,24 @@ cmd_restore_volume() {
   info "backend data restored from set $OPT_SET"
 }
 
+cmd_restore_gateway() {
+  require_password
+  require_project
+  parse_restore_args "$@"
+  [ -d "$GATEWAY" ] || die "$GATEWAY is not mounted: add docker-compose.gateway.yml"
+  _snap=$(snapshot_of "$OPT_REPO" "$OPT_SET" gateway 2>/dev/null) || {
+    warn "set $OPT_SET has no gateway identity: phones need a new profile once the gateway has started"
+    return 0
+  }
+  if [ -n "$(ls -A "$GATEWAY")" ]; then
+    [ "$OPT_REPLACE" = true ] ||
+      die "$GATEWAY is not empty. A restore into it replaces the gateway's identity: pass --replace if that is what you want"
+    find "$GATEWAY" -mindepth 1 -delete
+  fi
+  repo "$OPT_REPO" restore --verify "$_snap:$GATEWAY" --target "$GATEWAY"
+  info "gateway identity restored from set $OPT_SET"
+}
+
 cmd_verify_volume() {
   require_password
   parse_restore_args "$@"
@@ -627,11 +658,12 @@ case $cmd in
   resolve-set) require_password; resolve_set "${2:-latest}" "${1:-primary}" ;;
   restore-db) cmd_restore_db "$@" ;;
   restore-volume) cmd_restore_volume "$@" ;;
+  restore-gateway) cmd_restore_gateway "$@" ;;
   verify-volume) cmd_verify_volume "$@" ;;
   verify-db) cmd_verify_db "$@" ;;
   digest) cmd_digest "$@" ;;
   *)
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

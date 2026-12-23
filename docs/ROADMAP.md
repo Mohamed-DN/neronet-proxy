@@ -22,7 +22,7 @@ weeks, L is more.
 | Reliable reconnection | Moving from Wi-Fi to mobile, the network comes back by itself | M | Data plane | - |
 | Privacy page and retention ([ADR 0052](adr/0052-the-history-has-an-end.md)) | What the server keeps about people and devices, for how long, and a choice of when the log ends | M | The chained trail has to stay verifiable | - |
 | Decoys inside the network ([ADR 0051](adr/0051-decoys.md)) | A door nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
-| A server without a terminal | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
+| A server without a terminal ([ADR 0054](adr/0054-a-server-without-a-terminal.md)) | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
 | Alerts outside the console | Knowing that a device is down or a decoy was touched, through a channel the owner chooses | S | What the message reveals to the channel | - |
 | Working while the server is off | A restarted node reconnects with the last map it held | M | A withdrawn access must not come back | Signed device list |
 | Home network page | Printer and cameras from outside; the engine exists, the page does not | M | Overlapping addresses | - |

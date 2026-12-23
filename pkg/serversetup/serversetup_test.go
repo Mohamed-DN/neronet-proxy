@@ -15,6 +15,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/release"
+	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
 
 const password = `a long "pass$word"`
@@ -30,7 +33,12 @@ type fakeEngine struct {
 
 func (f *fakeEngine) Check(context.Context) error { return f.absent }
 
-func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, stdin string, args ...string) (string, error) {
+func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
+	var stdin string
+	if pipes.In != nil {
+		b, _ := io.ReadAll(pipes.In)
+		stdin = string(b)
+	}
 	line := strings.Join(args, " ")
 	f.calls = append(f.calls, line)
 	for _, name := range append(slices.Clone(files), envFile) {
@@ -42,6 +50,11 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, stdi
 		return "the reason", errors.New("exit status 1")
 	}
 	switch {
+	case strings.Contains(line, "resolve-set"):
+		return "20260101T000000Z INFO x\n20261223T025032Z\n", nil
+	case strings.Contains(line, "tar -C /repo -cf"):
+		_, err := io.WriteString(pipes.Out, "encrypted")
+		return "", err
 	case strings.HasPrefix(line, "logs") && strings.HasSuffix(line, "gateway"):
 		return "x Node ID: pk_0123\n", nil
 	case strings.HasPrefix(line, "exec"):
@@ -142,6 +155,13 @@ func TestAFailedInstallationGoesOnWithTheSameSecrets(t *testing.T) {
 	before, _ := readEnv(dir)
 	ca, _ := os.ReadFile(filepath.Join(dir, "certs", "ca.crt"))
 
+	added, err := os.OpenFile(filepath.Join(dir, envFile), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = added.WriteString("NERONET_BACKUP_INTERVAL=1h\nNERONET_PUBLIC_DOMAIN=old.example.org\n")
+	_ = added.Close()
+
 	e.fail = ""
 	i = open(t, dir, e)
 	if s := i.Status(); s.Phase != "new" || s.Record.Address != home.Address {
@@ -158,6 +178,9 @@ func TestAFailedInstallationGoesOnWithTheSameSecrets(t *testing.T) {
 		if before[secret.name] == "" || before[secret.name] != after[secret.name] {
 			t.Errorf("%s changed", secret.name)
 		}
+	}
+	if after["NERONET_BACKUP_INTERVAL"] != "1h" || after["NERONET_PUBLIC_DOMAIN"] != "" {
+		t.Errorf("a setting that was added is gone, or one of another choice stayed: %v", after)
 	}
 	if now, _ := os.ReadFile(filepath.Join(dir, "certs", "ca.crt")); !bytes.Equal(ca, now) {
 		t.Error("the certificate authority changed: devices that trust it would be cut off")
@@ -227,12 +250,12 @@ func TestTheCertificateFollowsTheAddressAndTheClock(t *testing.T) {
 	if write(home, now.Add(24*time.Hour)) != first {
 		t.Error("made again without a reason")
 	}
-	late := write(home, now.Add(380*24*time.Hour))
+	late := write(home, now.Add(500*24*time.Hour))
 	if late == first {
 		t.Error("not renewed before its end")
 	}
 	moved := Settings{Reach: Home, Address: "192.168.1.30"}
-	if write(moved, now.Add(380*24*time.Hour)) == late {
+	if write(moved, now.Add(500*24*time.Hour)) == late {
 		t.Error("not made for the new address")
 	}
 	cert, _, err := readPair(filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key"))
@@ -303,14 +326,225 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 	}
 	it, _, _ = strings.Cut(it, "\n};")
 	for _, code := range []string{"no_engine", "engine_stopped", "engine_denied", "no_compose", "old_compose", "bad_name", "bad_address", "name_unknown",
-		"behind_router", "port_taken", "not_this_machine", "no_certificate", "bad_username", "bad_password", "busy", "already_there"} {
+		"behind_router", "port_taken", "not_this_machine", "no_certificate", "bad_username", "bad_password", "busy", "already_there",
+		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)
 		}
 	}
-	for _, step := range Steps {
-		if !strings.Contains(en, step+":\"") || !strings.Contains(it, step+":\"") {
-			t.Errorf("the step %s has no words", step)
+	for task, steps := range Steps {
+		if !strings.Contains(page, task+`: ["`+strings.Join(steps, `","`)+`"]`) {
+			t.Errorf("the page shows other steps for %s", task)
 		}
+		for _, step := range steps {
+			if !strings.Contains(en, step+":\"") || !strings.Contains(it, step+":\"") {
+				t.Errorf("the step %s has no words", step)
+			}
+		}
+	}
+}
+
+// at gives the place of the first command that holds text, or -1.
+func (f *fakeEngine) at(text string) int {
+	return slices.IndexFunc(f.calls, func(c string) bool { return strings.Contains(c, text) })
+}
+
+func code(err error) string {
+	var p *Problem
+	if errors.As(err, &p) {
+		return p.Code
+	}
+	return ""
+}
+
+func ready(t *testing.T, dir string) {
+	t.Helper()
+	i := open(t, dir, &fakeEngine{})
+	if err := i.Install(context.Background(), public, me); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" {
+		t.Fatalf("status %+v", s)
+	}
+}
+
+func TestAServerMovesToAnotherMachine(t *testing.T) {
+	old, dir := t.TempDir(), t.TempDir()
+	ready(t, old)
+	from := open(t, old, &fakeEngine{})
+	var saved bytes.Buffer
+	if err := from.WriteCopy(context.Background(), &saved); err != nil || saved.String() != "encrypted" {
+		t.Fatalf("copy %q, %v", saved.String(), err)
+	}
+	sheet, err := from.Recovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Something was begun on the new machine, with other secrets.
+	broken := open(t, dir, &fakeEngine{fail: "--wait"})
+	if err := broken.Install(context.Background(), public, me); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, broken)
+
+	e := &fakeEngine{}
+	i := open(t, dir, e)
+	if got := code(i.Restore(context.Background(), public, string(sheet), true)); got != "bad_copy" {
+		t.Errorf("without a copy: %q", got)
+	}
+	if got := code(i.TakeCopy(strings.NewReader(""))); got != "bad_copy" {
+		t.Errorf("an empty copy: %q", got)
+	}
+	if err := i.TakeCopy(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if got := code(i.Restore(context.Background(), public, strings.Replace(string(sheet), "RESTIC_PASSWORD=", "RESTIC_PASSWORD=$(x)", 1), true)); got != "bad_sheet" {
+		t.Errorf("a sheet with something else in it: %q", got)
+	}
+	if got := code(i.Restore(context.Background(), public, string(sheet), false)); got != "begun_here" || len(e.calls) != 0 {
+		t.Errorf("what is there goes without a yes: %q, %q", got, e.calls)
+	}
+	if err := i.Restore(context.Background(), public, string(sheet), true); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" {
+		t.Fatalf("status %+v, problem %+v", s, s.Problem)
+	}
+	for _, secret := range secrets {
+		a, _ := readEnv(old)
+		b, _ := readEnv(dir)
+		if a[secret.name] != b[secret.name] {
+			t.Errorf("%s is not the old server's", secret.name)
+		}
+	}
+	order := []int{e.at("down --volumes"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("UPDATE mesh_epochs"), e.at("up --detach --no-build --wait --wait-timeout")}
+	if order[0] < 0 || !slices.IsSorted(order) {
+		t.Errorf("order %v of %q", order, e.calls)
+	}
+	if e.at("first-setup.js") >= 0 && strings.Contains(strings.Join(e.stdin, ""), "username") {
+		t.Error("the account of the backup was changed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, copyFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the copy was left behind")
+	}
+}
+
+func TestAnUpdateBeginsWithABackup(t *testing.T) {
+	dir := t.TempDir()
+	ready(t, dir)
+	newer := func(version string, e *fakeEngine) *Installer {
+		i, err := Open(dir, version, Images{Backend: "b@sha256:2"}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return i
+	}
+	for _, v := range []string{"v1.2.3", "v1.2.2"} {
+		i := newer(v, &fakeEngine{})
+		if got := code(i.Update(context.Background())); got != "not_newer" || i.Status().Update {
+			t.Errorf("%s over v1.2.3: %q", v, got)
+		}
+	}
+	before, _ := os.ReadFile(filepath.Join(dir, overlay))
+
+	e := &fakeEngine{fail: "neronet-backup once"}
+	i := newer("v1.3.0", e)
+	if !i.Status().Update {
+		t.Error("the update is not offered")
+	}
+	if err := i.Update(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	now, _ := os.ReadFile(filepath.Join(dir, overlay))
+	if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "failed_copy" || len(e.calls) != 1 || !bytes.Equal(before, now) {
+		t.Errorf("without a backup it went on: %+v, %q", s, e.calls)
+	}
+
+	e.fail = ""
+	if err := i.Update(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" || s.Update || s.Record.Version != "v1.3.0" {
+		t.Errorf("status %+v", s)
+	}
+	if now, _ := os.ReadFile(filepath.Join(dir, overlay)); !bytes.Contains(now, []byte("b@sha256:2")) {
+		t.Error("the images are the old ones")
+	}
+}
+
+func TestTheProgramIsReplacedOnlyByASignedOne(t *testing.T) {
+	key, err := sigbundle.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "neronet-server-v1.3.0-" + runtime.GOOS + "-" + runtime.GOARCH
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	built, self := filepath.Join(t.TempDir(), name), filepath.Join(t.TempDir(), "neronet-server")
+	for path, body := range map[string]string{built: "new", self: "old"} {
+		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := release.Sign(key, "v1.3.0", strings.Repeat("a", 40), time.Now(), []string{built})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := "bad"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, release.ManifestName) {
+			_, _ = w.Write(list)
+			return
+		}
+		_, _ = io.WriteString(w, file)
+	}))
+	defer srv.Close()
+	from := release.Source{Page: srv.URL, Client: srv.Client(), Trusted: []sigbundle.Signer{key.Signer("owner")}}
+	m, err := from.Newer(context.Background(), "v1.2.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ served, want string }{{"bad", "old"}, {"new", "new"}} {
+		file = c.served
+		_, err := replaceAt(context.Background(), from, m, self)
+		if got, _ := os.ReadFile(self); string(got) != c.want || (err == nil) != (c.want == "new") {
+			t.Errorf("served %q: the program is %q, %v", c.served, got, err)
+		}
+	}
+	if left, _ := os.ReadDir(filepath.Dir(self)); len(left) != 2 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestTheLinkToACopyOpensOnce(t *testing.T) {
+	dir := t.TempDir()
+	ready(t, dir)
+	g, err := NewGuide(open(t, dir, &fakeEngine{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	if w := get("/copy/"); w.Code != http.StatusUnauthorized {
+		t.Errorf("without a ticket: %d", w.Code)
+	}
+	req := httptest.NewRequest("POST", "/api/ticket", nil)
+	req.Header.Set("X-Guide-Key", g.key)
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, req)
+	var a struct{ Path string }
+	if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if w := get(a.Path); w.Code != 200 || w.Body.String() != "encrypted" {
+		t.Errorf("the copy: %d %q", w.Code, w.Body)
+	}
+	if w := get(a.Path); w.Code != http.StatusUnauthorized {
+		t.Errorf("a second time: %d", w.Code)
 	}
 }

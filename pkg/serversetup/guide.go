@@ -10,6 +10,10 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/release"
 )
 
 //go:embed guide.html
@@ -20,6 +24,13 @@ var guidePage []byte
 type Guide struct {
 	installer *Installer
 	key       string
+	releases  release.Source
+
+	mu     sync.Mutex
+	ticket string // opens the download of a copy once; a link cannot carry the key in a header
+
+	// Reopen starts the program that an update put in place of this one.
+	Reopen func(path string) error
 }
 
 // NewGuide makes a guide with a key of its own.
@@ -44,6 +55,10 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/" && r.Method == http.MethodGet {
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(guidePage)
+		return
+	}
+	if ticket, ok := strings.CutPrefix(r.URL.Path, "/copy/"); ok && r.Method == http.MethodGet {
+		g.copy(w, r, ticket)
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Guide-Key")), []byte(g.key)) != 1 {
@@ -71,6 +86,34 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]bool{"started": true}, g.installer.Install(r.Context(), in.Settings, in.Account))
+	case "POST /api/upload":
+		if r.Header.Get("Content-Type") != "application/octet-stream" {
+			answer(w, http.StatusUnsupportedMediaType, &Problem{Code: "bad_request"})
+			return
+		}
+		reply(w, map[string]bool{"taken": true}, g.installer.TakeCopy(r.Body))
+	case "POST /api/restore":
+		var in struct {
+			Settings
+			Sheet   string `json:"sheet"`
+			Replace bool   `json:"replace"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.Restore(r.Context(), in.Settings, in.Sheet, in.Replace))
+	case "POST /api/copy":
+		reply(w, map[string]bool{"started": true}, g.installer.Copy(r.Context()))
+	case "POST /api/ticket":
+		g.mu.Lock()
+		g.ticket = rand.Text()
+		t := g.ticket
+		g.mu.Unlock()
+		answer(w, http.StatusOK, map[string]string{"path": "/copy/" + t})
+	case "POST /api/update":
+		reply(w, map[string]bool{"started": true}, g.installer.Update(r.Context()))
+	case "POST /api/newer":
+		g.newer(w, r)
 	case "GET /api/recovery":
 		sheet, err := g.installer.Recovery()
 		if err != nil {
@@ -82,6 +125,49 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		answer(w, http.StatusNotFound, &Problem{Code: "not_found"})
 	}
+}
+
+// copy hands over the backups. The page made them a moment ago (POST /api/copy).
+func (g *Guide) copy(w http.ResponseWriter, r *http.Request, ticket string) {
+	g.mu.Lock()
+	ok := g.ticket != "" && subtle.ConstantTimeCompare([]byte(ticket), []byte(g.ticket)) == 1
+	if ok {
+		g.ticket = ""
+	}
+	g.mu.Unlock()
+	if !ok {
+		answer(w, http.StatusUnauthorized, &Problem{Code: "no_key"})
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="neronet-backup-`+time.Now().Format(time.DateOnly)+`.tar"`)
+	if err := g.installer.WriteCopy(r.Context(), w); err != nil {
+		log.Printf("The copy of the backups is not complete: %v", err)
+		panic(http.ErrAbortHandler) // so that the browser does not take half a file for a whole one
+	}
+}
+
+// newer looks for a newer version of this program, only when the person asks: the request tells the download page that
+// somebody has a NeroNet server. A version found is put in place of this one and started; it then offers to update the
+// server.
+func (g *Guide) newer(w http.ResponseWriter, r *http.Request) {
+	m, err := g.releases.Newer(r.Context(), g.installer.Version)
+	switch {
+	case errors.Is(err, release.ErrNotNewer), errors.Is(err, release.ErrNoRelease), errors.Is(err, release.ErrNoReleaseKey):
+		answer(w, http.StatusOK, map[string]string{"newer": ""})
+		return
+	case errors.Is(err, release.ErrNoConnection):
+		reply(w, nil, &Problem{Code: "no_connection"})
+		return
+	case err != nil:
+		reply(w, nil, err)
+		return
+	}
+	path, err := replaceProgram(r.Context(), g.releases, m)
+	if err == nil && g.Reopen != nil {
+		err = g.Reopen(path)
+	}
+	reply(w, map[string]string{"newer": m.Version}, err)
 }
 
 func read(w http.ResponseWriter, r *http.Request, into any) bool {

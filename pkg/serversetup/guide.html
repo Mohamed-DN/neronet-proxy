@@ -23,7 +23,7 @@ legend { padding:0; font-weight:600; margin-bottom:.5rem }
 .choice span { display:block }
 label.field { display:block; font-weight:600; margin-top:1.1rem }
 .field small, small { display:block; font-weight:400; font-size:.875rem; color:var(--muted) }
-input[type=text], input[type=password] { width:100%; font:inherit; color:inherit; background:var(--sheet); border:1px solid var(--strong); border-radius:6px; padding:.65rem .75rem; margin-top:.35rem }
+input[type=text], input[type=password], input[type=file] { width:100%; font:inherit; color:inherit; background:var(--sheet); border:1px solid var(--strong); border-radius:6px; padding:.65rem .75rem; margin-top:.35rem }
 .tick { display:flex; gap:.6rem; margin-top:1.1rem }
 .tick input { margin-top:.3rem; accent-color:var(--ink) }
 button, a.button { font:inherit; font-weight:600; min-height:2.75rem; padding:.5rem 1.1rem; border-radius:6px; border:1px solid var(--strong); background:none; color:var(--ink); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center }
@@ -67,12 +67,20 @@ en: {
   look: "Before we start", lookGood: "This computer is ready.",
   account: "Your account", accountBody: "You will manage the network with it. At the first sign-in you also connect an authenticator app on your phone.",
   user: "User name", userHelp: "3 or more letters or numbers, without spaces.", pass: "Password", passHelp: "At least 12 characters. Nobody can read it back, us included.", pass2: "The same password again", differ: "The two passwords are not the same.",
-  install: "Install", working: "Installing", workingBody: "It takes a few minutes, mostly for the download. Leave this page and the program open.",
-  steps: { files:"Preparing the files", download:"Downloading NeroNet", start:"Starting the server", account:"Making your account", phones:"Opening the way for phones", backup:"Turning on daily backups" },
-  failed: "Something stopped the installation", failedBody: "What was done is kept. Put it right and try again.", retry: "Try again", unknown: "Try again. If it stops here a second time, the technical details say why.", details: "Technical details",
+  install: "Install", workingBody: "It takes a few minutes, mostly for the download. Leave this page and the program open.",
+  steps: { files:"Preparing the files", download:"Downloading NeroNet", start:"Starting the server", account:"Making your account", phones:"Opening the way for phones", backup:"Turning on automatic backups", data:"Putting your data back", copy:"Making a backup" },
+  haveBackup: "I have a backup of another server", restore: "Bring your server here", restoreBody: "This computer takes the place of the old one: same accounts, same devices, same rules. Switch the old one off first.",
+  copyFile: "The backup", copyFileHelp: "The file that ends in .tar.", sheetFile: "The recovery sheet", sheetFileHelp: "The file neronet-recovery.txt.", bring: "Bring it here", uploading: "Reading the backup…", replace: "Delete it and continue",
+  sameName: "Use the same name or address as before, or phones that use the WireGuard app will need a new profile.",
+  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup" },
+  copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
+  updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
+  newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
+  still: "Go back",
+  failed: "Something went wrong", failedBody: "What was done is kept. Put it right and try again.", retry: "Try again", unknown: "Try again. If it stops here a second time, the technical details say why.", details: "Technical details",
   ready: "Your server is ready", readyBody: "Sign in with the account you made, then add your devices from the site.", open: "Open NeroNet",
   homeCert: "At first the browser will warn about the certificate: your server made it itself. Continue only on this address.",
-  sheet: "Save the recovery sheet", sheetBody: "If this computer breaks, the sheet is what opens your backups. Keep it somewhere else, where only you can read it.", save: "Save the sheet",
+  sheet: "Save the recovery sheet", sheetBody: "It opens your backups if this computer breaks. Print it or keep it somewhere else, apart from the backups, where only you can read it.", save: "Save the sheet",
   close: "You can close this page and the program. The server keeps running and starts again with the computer.",
   lost: "This page no longer reaches the program. Open the program again.",
   p: {
@@ -92,6 +100,12 @@ en: {
     bad_password:["The password is too short","Take at least 12 characters."],
     busy:["Already at work","Wait for it to finish."],
     already_there:["There is a server here already",""],
+    begun_here:["A server was begun on this computer and never finished","If you continue, it is deleted with everything in it, and your backup takes its place."],
+    bad_sheet:["This is not a recovery sheet","Choose the file neronet-recovery.txt that you saved from the old server."],
+    wrong_sheet:["The sheet does not open this backup","They come from two different servers. Choose the ones that belong together."],
+    bad_copy:["This is not a complete backup","Choose the .tar file that you saved from the old server, or save it again."],
+    no_connection:["The download page cannot be reached","Check that this computer is on the Internet."],
+    failed_copy:["The backup was not made","Nothing has been changed."],
     failed_download:["The download did not finish","Check that this computer is on the Internet."],
     failed_start:["The server did not start",""],
     other:["That did not work","{d}"]
@@ -109,12 +123,20 @@ it: {
   look: "Prima di cominciare", lookGood: "Questo computer è pronto.",
   account: "Il tuo account", accountBody: "Lo userai per gestire la rete. Al primo accesso colleghi anche un'app di autenticazione sul telefono.",
   user: "Nome utente", userHelp: "Almeno 3 lettere o numeri, senza spazi.", pass: "Password", passHelp: "Almeno 12 caratteri. Nessuno può rileggerla, nemmeno noi.", pass2: "Ripeti la password", differ: "Le due password non sono uguali.",
-  install: "Installa", working: "Installazione in corso", workingBody: "Servono alcuni minuti, soprattutto per scaricare. Lascia aperti questa pagina e il programma.",
-  steps: { files:"Preparo i file", download:"Scarico NeroNet", start:"Avvio il server", account:"Creo il tuo account", phones:"Apro la strada ai telefoni", backup:"Attivo i backup automatici" },
-  failed: "Qualcosa ha fermato l'installazione", failedBody: "Quello che è stato fatto resta. Sistema il problema e riprova.", retry: "Riprova", unknown: "Riprova. Se si ferma di nuovo qui, i dettagli tecnici dicono perché.", details: "Dettagli tecnici",
+  install: "Installa", workingBody: "Servono alcuni minuti, soprattutto per scaricare. Lascia aperti questa pagina e il programma.",
+  steps: { files:"Preparo i file", download:"Scarico NeroNet", start:"Avvio il server", account:"Creo il tuo account", phones:"Apro la strada ai telefoni", backup:"Attivo i backup automatici", data:"Rimetto i tuoi dati", copy:"Faccio un backup" },
+  haveBackup: "Ho il backup di un altro server", restore: "Porta qui il tuo server", restoreBody: "Questo computer prende il posto del vecchio: stessi account, stessi dispositivi, stesse regole. Prima spegni il vecchio.",
+  copyFile: "Il backup", copyFileHelp: "Il file che finisce con .tar.", sheetFile: "Il foglio di recupero", sheetFileHelp: "Il file neronet-recovery.txt.", bring: "Portalo qui", uploading: "Leggo il backup…", replace: "Cancellalo e continua",
+  sameName: "Usa lo stesso nome o indirizzo di prima, altrimenti i telefoni che usano l'app WireGuard avranno bisogno di un nuovo profilo.",
+  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup" },
+  copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
+  updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
+  newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
+  still: "Torna indietro",
+  failed: "Qualcosa è andato storto", failedBody: "Quello che è stato fatto resta. Sistema il problema e riprova.", retry: "Riprova", unknown: "Riprova. Se si ferma di nuovo qui, i dettagli tecnici dicono perché.", details: "Dettagli tecnici",
   ready: "Il tuo server è pronto", readyBody: "Entra con l'account che hai creato, poi aggiungi i tuoi dispositivi dal sito.", open: "Apri NeroNet",
   homeCert: "All'inizio il browser avviserà del certificato: l'ha creato il tuo server. Continua solo su questo indirizzo.",
-  sheet: "Salva il foglio di recupero", sheetBody: "Se questo computer si rompe, il foglio serve ad aprire i tuoi backup. Tienilo altrove, dove puoi leggerlo solo tu.", save: "Salva il foglio",
+  sheet: "Salva il foglio di recupero", sheetBody: "Apre i tuoi backup se questo computer si rompe. Stampalo o tienilo da un'altra parte, lontano dai backup, dove puoi leggerlo solo tu.", save: "Salva il foglio",
   close: "Puoi chiudere questa pagina e il programma. Il server continua a funzionare e riparte con il computer.",
   lost: "Questa pagina non raggiunge più il programma. Apri di nuovo il programma.",
   p: {
@@ -134,6 +156,12 @@ it: {
     bad_password:["La password è troppo corta","Usa almeno 12 caratteri."],
     busy:["Sto già lavorando","Aspetta che finisca."],
     already_there:["Qui c'è già un server",""],
+    begun_here:["Su questo computer è stato iniziato un server, mai finito","Se continui viene cancellato con tutto quello che contiene, e al suo posto va il tuo backup."],
+    bad_sheet:["Questo non è un foglio di recupero","Scegli il file neronet-recovery.txt che hai salvato dal vecchio server."],
+    wrong_sheet:["Il foglio non apre questo backup","Vengono da due server diversi. Scegli quelli che vanno insieme."],
+    bad_copy:["Questo non è un backup completo","Scegli il file .tar che hai salvato dal vecchio server, o salvalo di nuovo."],
+    no_connection:["La pagina dei download non risponde","Controlla che questo computer sia collegato a Internet."],
+    failed_copy:["Il backup non è stato fatto","Non è stato cambiato nulla."],
     failed_download:["Il download non è finito","Controlla che questo computer sia collegato a Internet."],
     failed_start:["Il server non è partito",""],
     other:["Non ha funzionato","{d}"]
@@ -145,7 +173,8 @@ document.documentElement.lang = LANG;
 const T = TEXT[LANG];
 const KEY = location.hash.slice(1);
 const view = document.getElementById("view");
-const choice = { reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
+const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"] };
+const choice = { restore: false, copy: null, sheet: null, reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
 
 // el builds an element; text always goes in as text.
 function el(tag, props, ...children) {
@@ -189,8 +218,9 @@ function where(problem) {
           el("details", {}, el("summary", {}, T.noName), el("p", { className: "muted" }, T.noNameBody)),
           el("label", { className: "tick" }, el("input", { type: "checkbox", checked: choice.terms, onchange: (e) => { choice.terms = e.target.checked; go.disabled = !choice.terms; } }),
             el("span", {}, T.terms + " ", el("a", { href: "https://letsencrypt.org/repository/", target: "_blank", rel: "noreferrer" }, T.termsLink)))],
-      problem && note(problem),
-      el("div", { className: "row" }, go)));
+      problem && note(problem), choice.restore && el("p", { className: "muted" }, T.sameName),
+      el("div", { className: "row" }, go)),
+    el("p", {}, el("label", { className: "tick" }, el("input", { type: "checkbox", checked: choice.restore, onchange: (e) => { choice.restore = e.target.checked; where(); } }), T.haveBackup)));
 }
 async function look() {
   show(el("h1", {}, T.look), el("p", { className: "muted" }, T.checking));
@@ -198,10 +228,33 @@ async function look() {
   try { ({ findings } = await call("POST", "/api/look", settings())); }
   catch (e) { return e.code ? where(e) : lost(); }
   const stops = findings.some((f) => f.stops);
-  if (!findings.length) return account();
+  if (!findings.length) return choice.restore ? files() : account();
   show(el("h1", {}, T.look), el("div", { className: "plate" }, findings.map((f) => note(f, f.stops)),
-    el("div", { className: "row" }, !stops && el("button", { className: "main", onclick: () => account() }, T.next),
+    el("div", { className: "row" }, !stops && el("button", { className: "main", onclick: () => (choice.restore ? files() : account()) }, T.next),
       el("button", { className: stops ? "main" : "", onclick: look }, T.again), el("button", { onclick: () => where() }, T.back))));
+}
+function files(problem) {
+  const pick = (key, accept, label, help) => el("label", { className: "field" }, label,
+    el("input", { type: "file", accept, required: true, onchange: (e) => { choice[key] = e.target.files[0]; } }), el("small", {}, help));
+  const bring = async (replace) => {
+    show(el("h1", {}, T.restore), el("p", { className: "muted" }, T.uploading));
+    try {
+      const sheet = choice.sheet.size < 9000 ? await choice.sheet.text() : "";
+      if (!replace) {
+        const r = await fetch("/api/upload", { method: "POST", headers: { "X-Guide-Key": KEY, "Content-Type": "application/octet-stream" }, body: choice.copy });
+        if (!r.ok) throw await r.json();
+      }
+      await call("POST", "/api/restore", { ...settings(), sheet, replace });
+      follow();
+    } catch (err) { err.code && typeof err.code === "string" ? files(err) : lost(); }
+  };
+  show(el("h1", {}, T.restore), el("p", { className: "muted" }, T.restoreBody),
+    el("form", { className: "plate", onsubmit: (e) => { e.preventDefault(); bring(false); } },
+      pick("copy", ".tar", T.copyFile, T.copyFileHelp), pick("sheet", ".txt", T.sheetFile, T.sheetFileHelp),
+      problem && note(problem),
+      el("div", { className: "row" }, el("button", { className: problem && problem.code === "begun_here" ? "" : "main" }, T.bring),
+        problem && problem.code === "begun_here" && el("button", { type: "button", onclick: () => bring(true) }, T.replace),
+        el("button", { type: "button", onclick: () => where() }, T.back))));
 }
 function account(problem) {
   const input = (key, type, label, help, auto) => el("label", { className: "field" }, label,
@@ -219,36 +272,57 @@ function account(problem) {
       el("div", { className: "row" }, el("button", { className: "main" }, T.install), el("button", { type: "button", onclick: () => where() }, T.back))));
 }
 function stops(status) {
-  const names = Object.keys(T.steps), at = names.indexOf(status.step);
+  const names = STEPS[status.task], at = names.indexOf(status.step);
   return el("ol", { className: "stops" }, names.map((n, i) => el("li", { className: i < at ? "done" : i === at ? (status.phase === "failed" ? "bad" : "now") : "", ...(i === at && { "aria-current": "step" }) }, T.steps[n])));
 }
-let shown = "";
+let shown = "", saving = false;
 async function follow() {
   let s;
   try { s = await call("GET", "/api/status"); } catch (e) { return lost(e); }
   const now = s.phase + s.step;
   if (now !== shown) {
     shown = now;
-    if (s.phase === "working") show(el("h1", {}, T.working), el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s)));
+    if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s)));
   }
   if (s.phase === "working") return setTimeout(follow, 1000);
   shown = "";
   if (s.phase === "failed") return failed(s);
-  if (s.phase === "ready") return ready(s);
+  if (s.phase === "ready") { if (s.task === "copy" && saving) { saving = false; await saveCopy(); } return ready(s); }
   start(s);
 }
 function failed(s) {
   show(el("h1", {}, T.failed), el("p", { className: "muted" }, T.failedBody),
     el("div", { className: "plate" }, stops(s), s.problem && note(s.problem), s.log && el("details", {}, el("summary", {}, T.details), el("pre", {}, s.log)),
-      el("div", { className: "row" }, el("button", { className: "main", onclick: () => (choice.password ? look() : start(s)) }, T.retry))));
+      el("div", { className: "row" }, el("button", { className: "main", onclick: () => again(s) }, T.retry), s.server && s.server.ready && el("button", { onclick: () => ready(s) }, T.still))));
+}
+function again(s) {
+  if (s.task === "update") return run("/api/update");
+  if (s.task === "copy") return copyNow();
+  if (s.task === "restore") return choice.copy ? files() : start(s);
+  return choice.password ? look() : start(s);
+}
+async function run(path) { try { await call("POST", path); follow(); } catch (err) { typeof err.code === "string" ? failed({ task: "copy", problem: err }) : lost(); } }
+function copyNow() { saving = true; run("/api/copy"); }
+async function saveCopy() { const { path } = await call("POST", "/api/ticket"); el("a", { href: path, download: "" }).click(); }
+async function newer(box) {
+  box.replaceChildren(T.looking);
+  try { const { newer: v } = await call("POST", "/api/newer"); v ? show(el("h1", {}, "NeroNet"), el("p", {}, T.moved)) : box.replaceChildren(T.none); }
+  catch (err) { typeof err.code === "string" ? box.replaceChildren(note(err)) : lost(); }
 }
 function ready(s) {
+  const box = el("div", { role: "status" });
   choice.password = choice.again = "";
   show(el("h1", {}, T.ready), el("p", { className: "muted" }, T.readyBody),
     el("div", { className: "plate" }, el("p", {}, el("b", {}, s.url)), s.server.reach === "home" && el("p", { className: "muted" }, T.homeCert),
       el("div", { className: "row" }, el("a", { className: "button main", href: s.url, target: "_blank", rel: "noreferrer" }, T.open))),
+    s.update && el("div", { className: "plate" }, el("b", {}, T.updateTitle.replace("{d}", s.version)), el("p", { className: "muted" }, T.updateBody),
+      el("div", { className: "row" }, el("button", { className: "main", onclick: () => run("/api/update") }, T.update))),
+    el("div", { className: "plate" }, el("b", {}, T.copyTitle), el("p", { className: "muted" }, T.copyBody),
+      el("div", { className: "row" }, el("button", { onclick: copyNow }, T.copyNow))),
     el("div", { className: "plate" }, el("b", {}, T.sheet), el("p", { className: "muted" }, T.sheetBody),
       el("div", { className: "row" }, el("button", { onclick: saveSheet }, T.save))),
+    !s.update && el("div", { className: "plate" }, el("b", {}, T.newer), el("p", { className: "muted" }, T.newerBody), box,
+      el("div", { className: "row" }, el("button", { onclick: () => newer(box) }, T.newer))),
     el("p", { className: "muted" }, T.close));
 }
 async function saveSheet() {

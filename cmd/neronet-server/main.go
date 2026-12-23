@@ -24,6 +24,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -50,6 +51,7 @@ func run() error {
 	dir := flag.String("dir", defaultDir(), "folder of the server's files")
 	remote := flag.Bool("from-another-computer", false, "let a browser on another computer open the guide, with the address printed here")
 	noBrowser := flag.Bool("no-browser", false, "print the address of the guide instead of opening it")
+	project := flag.String("project", serversetup.Project, "name of the server in the container engine, to try one out beside another")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		return fmt.Errorf("neronet-server takes no %q: open it without anything and follow the guide", flag.Arg(0))
@@ -59,7 +61,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	installer, err := serversetup.Open(*dir, version, img, serversetup.FindEngine())
+	installer, err := serversetup.Open(*dir, version, img, serversetup.FindEngine(*project))
 	if err != nil {
 		return err
 	}
@@ -74,6 +76,22 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var next *exec.Cmd
+	guide.Reopen = func(path string) error {
+		args := os.Args[1:]
+		if *remote {
+			args = append(slices.Clone(args), "-from-another-computer", "-no-browser") // answered already
+		}
+		c := exec.Command(path, args...)
+		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := c.Start(); err != nil {
+			return err
+		}
+		next = c
+		// This page gets its answer first; the new program opens a page of its own.
+		time.AfterFunc(time.Second, stop)
+		return nil
+	}
 	srv := &http.Server{Handler: guide, ReadHeaderTimeout: 10 * time.Second, ErrorLog: log.New(quiet{}, "", 0)}
 	address, listener, err := listen(*remote)
 	if err != nil {
@@ -95,6 +113,10 @@ func run() error {
 	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	if next != nil {
+		// Whoever started this program waits for it: it ends with the new one.
+		return next.Wait()
+	}
 	if installer.Status().Phase == "working" {
 		fmt.Println("The installation was stopped halfway. Open the program again and it goes on from there.")
 	}
@@ -115,6 +137,10 @@ func listen(remote bool) (string, net.Listener, error) {
 		return "", nil, err
 	}
 	l, err := net.Listen("tcp", ":7443")
+	for tries := 0; err != nil && tries < 10; tries++ {
+		time.Sleep(500 * time.Millisecond) // after an update the program before this one may still hold it
+		l, err = net.Listen("tcp", ":7443")
+	}
 	if err != nil {
 		return "", nil, fmt.Errorf("the guide cannot be opened to other computers: %w", err)
 	}

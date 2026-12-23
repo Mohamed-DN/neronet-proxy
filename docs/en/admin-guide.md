@@ -21,6 +21,30 @@ super-admin and every organisation owner and admin sign in with a TOTP code. An 
 without an authenticator is taken through enrolment at its next sign-in, and shown its
 recovery codes once.
 
+## A server without a terminal
+
+`neronet-server` installs a server and looks after it ([ADR 0054](../adr/0054-a-server-without-a-terminal.md)).
+It comes with every release, for Windows, macOS and Linux. Until the first release, build it with
+`go build ./cmd/neronet-server`; the images it needs are published by the release too.
+
+1. Install [Docker](https://docs.docker.com/get-started/get-docker/) and open it once.
+2. Open `neronet-server`. A guide opens in the browser.
+3. Say where the network is used from. **From anywhere** needs a name that leads to your line, and TCP 80, TCP 443
+   and UDP 51820 forwarded to the computer. **Only at home** opens nothing to the Internet.
+4. Choose user name and password. When the guide says that the server is ready, save the recovery sheet.
+
+Open the program again to:
+
+- **save a backup** on another disk. The server also makes backups by itself, on its own disk only;
+- **update**: it makes a backup, then brings the server to the version of the program. "Look for a new version"
+  downloads and checks a newer program when you ask, never by itself;
+- **move the server**: on the new computer tick "I have a backup of another server" and give it the backup and the
+  recovery sheet. Switch the old server off first. With the same name, phones keep their profiles.
+
+On a machine without a screen, start it with `-from-another-computer` and open the printed address elsewhere. The
+files are in `/var/lib/neronet-server` on Linux as root, otherwise in the `NeroNet/server` folder of the user's
+settings. A setting you add to `.env` there is kept.
+
 ## Nodes
 
 ### Enrolling a node

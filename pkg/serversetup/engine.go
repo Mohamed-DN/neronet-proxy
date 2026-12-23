@@ -13,9 +13,9 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// project is the name of everything the server owns in the container engine. Not "neronet": a server somebody
+// Project is the name of everything the server owns in the container engine. Not "neronet": a server somebody
 // started from the repository may have that one, and the two must never touch each other's data.
-const project = "neronet-server"
+const Project = "neronet-server"
 
 // minCompose is the first Compose with `!reset` and `!override`.
 const minCompose = "v2.24.4"
@@ -25,17 +25,23 @@ type Engine interface {
 	// Check says what keeps the engine from being used, as a *Problem, or nil.
 	Check(ctx context.Context) error
 	// Compose runs one Compose command in dir on these files and returns what it printed.
-	Compose(ctx context.Context, dir string, files []string, stdin string, args ...string) (string, error)
+	Compose(ctx context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error)
+}
+
+// Pipes are what a command reads and where its output goes. Without Out, the output is part of what Compose returns.
+type Pipes struct {
+	In  io.Reader
+	Out io.Writer
 }
 
 // commandLine is the Engine that runs docker, or podman where there is no docker.
-type commandLine struct{ program string }
+type commandLine struct{ program, project string }
 
-// FindEngine picks the engine of this machine.
-func FindEngine() Engine {
+// FindEngine picks the engine of this machine. Everything the server owns there is under the name project.
+func FindEngine(project string) Engine {
 	for _, program := range []string{"docker", "podman"} {
 		if _, err := exec.LookPath(program); err == nil {
-			return commandLine{program}
+			return commandLine{program, project}
 		}
 	}
 	return commandLine{}
@@ -47,13 +53,13 @@ func (c commandLine) Check(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	if out, err := c.run(ctx, "", "", "version", "--format", "{{.Server.Version}}"); err != nil {
+	if out, err := c.run(ctx, "", Pipes{}, "version", "--format", "{{.Server.Version}}"); err != nil {
 		if strings.Contains(strings.ToLower(out), "permission denied") {
 			return &Problem{Code: "engine_denied"}
 		}
 		return &Problem{Code: "engine_stopped", Detail: lastLine(out)}
 	}
-	out, err := c.run(ctx, "", "", "compose", "version", "--short")
+	out, err := c.run(ctx, "", Pipes{}, "compose", "version", "--short")
 	if err != nil {
 		return &Problem{Code: "no_compose"}
 	}
@@ -64,23 +70,26 @@ func (c commandLine) Check(ctx context.Context) error {
 	return nil
 }
 
-func (c commandLine) Compose(ctx context.Context, dir string, files []string, stdin string, args ...string) (string, error) {
-	all := []string{"compose", "--project-name", project, "--ansi", "never", "--env-file", envFile}
+func (c commandLine) Compose(ctx context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
+	all := []string{"compose", "--project-name", c.project, "--ansi", "never", "--env-file", envFile}
 	for _, f := range files {
 		all = append(all, "--file", f)
 	}
-	return c.run(ctx, dir, stdin, append(all, args...)...)
+	return c.run(ctx, dir, pipes, append(all, args...)...)
 }
 
-func (c commandLine) run(ctx context.Context, dir, stdin string, args ...string) (string, error) {
+func (c commandLine) run(ctx context.Context, dir string, pipes Pipes, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, c.program, args...)
 	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Stdin = pipes.In
 	cmd.Env = cleanEnv(os.Environ())
 	cmd.WaitDelay = 5 * time.Second
 	hideWindow(cmd)
 	out := &tail{max: 256 << 10}
 	cmd.Stdout, cmd.Stderr = out, out
+	if pipes.Out != nil {
+		cmd.Stdout = pipes.Out
+	}
 	err := cmd.Run()
 	if ctx.Err() != nil {
 		err = ctx.Err()
@@ -122,5 +131,3 @@ func lastLine(s string) string {
 }
 
 var errNoAnswer = errors.New("the server gave no answer")
-
-var _ io.Writer = (*tail)(nil)

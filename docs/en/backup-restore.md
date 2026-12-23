@@ -40,7 +40,9 @@ secrets, and retry a known good set. Schema/data must match before writers resta
 Online PostgreSQL dumps are transactionally consistent; backend files are a separate
 snapshot. Freeze writers and key rotation for a coordinated recovery point. Cluster
 roles/grants, application schemas other than public, and node identity volumes are
-outside this backup. Recover node identities on their respective nodes.
+outside this backup. Recover node identities on their respective nodes. The exception is the
+gateway for phones of `docker-compose.gateway.yml`: its identity is in the backup, and
+`neronet-backup restore-gateway` puts it back. A server installed with `neronet-server` does this by itself.
 
 Keep `.env` in a separate access-controlled recovery store. Restic does not copy it.
 Preserve restic/secondary passwords, PostgreSQL credentials, JWT/refresh secrets,

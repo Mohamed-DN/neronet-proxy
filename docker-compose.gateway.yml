@@ -70,6 +70,14 @@ services:
     environment:
       - SOVEREIGN_DROP_MAX_MIB=${NERONET_DROP_MAX_MIB:-256}
 
+  # The identity goes into every backup, so that phones keep working after a restore on another host.
+  backup:
+    volumes:
+      - identity-gateway:/source/gateway:ro
+  backup-restore:
+    volumes:
+      - identity-gateway:/source/gateway
+
 volumes:
   identity-gateway:
   drop-gateway:
