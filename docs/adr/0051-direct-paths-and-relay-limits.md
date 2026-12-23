@@ -20,14 +20,18 @@ a relay had no limit on what one device may use.
    gets the traffic. The present path always carries everything, so a failed try costs nothing.
 2. **The relay tells a node its outside address.** It answers STUN on UDP at the port of its HTTPS
    address (`-stun-addr`, `off` to disable), never with more bytes than it received. The node asks from
-   the socket WireGuard uses. No third party's server is involved.
+   the socket WireGuard uses. No third party's server is involved. Behind a router that uses another port for every
+   destination it keeps declaring the first one, so that the fleet does not get a new map every minute.
 3. **A new network is noticed, not waited for.** The node looks at its source addresses every 2 s. When
    they change, or it slept, it drops the old relay and control connections and speaks to every peer.
 4. **The overlay MTU is 1280.** A full packet then fits a line of 1360 bytes. With 1380, a line of 1420
    lost most of its speed, and all of it where fragments are dropped.
-5. **A relay has limits.** 200 Mbit/s per connected device, 256 connections per address (a /64 of IPv6)
-   and 8192 in all: `-device-mbit`, `-connections-per-address`, `-connections`, or
-   `SOVEREIGN_RELAY_DEVICE_MBIT`, `_CONNECTIONS_PER_ADDRESS`, `_CONNECTIONS`; 0 is no limit.
+5. **A relay has limits.** 200 Mbit/s per device, over all its connections; 256 connections per address (a /64 of
+   IPv6); 8192 connections of admitted devices in all: `-device-mbit`, `-connections-per-address`, `-connections`, or
+   `SOVEREIGN_RELAY_DEVICE_MBIT`, `_CONNECTIONS_PER_ADDRESS`, `_CONNECTIONS`; 0 is no limit. A device keeps its four
+   newest connections. Those that no admitted device has proved to be its own are counted apart, and beyond 1024 a new
+   one replaces the oldest. Connections from the relay's own computer have no limit per address, because a proxy there
+   brings everybody; for a proxy on another computer set it to 0. A frame larger than 2 KiB ends the connection.
 6. **The tunnel engine stays in Go.** See below.
 
 **The gateway lowers the segment size of a profile device's TCP connections** (`pkg/dataplane/mss.go`), so that a full
@@ -77,8 +81,9 @@ A relay that cannot be reached is tried again after half a second and then less 
 | A router that picks a port per destination, with any router | relay | relay |
 | Change of network, peer behind a router | over 60 s | 1.4 to 3.3 s |
 
-Part of the gain on a local line comes from the engine of ADR 0045, and the machine was somewhat faster
-in the later run (the line alone: 4.7 and 6.6 Gbit/s).
+The local line is no gain of this work: the engine of ADR 0045 came in between, the machine was somewhat faster in the
+later run (the line alone: 4.7 and 6.6 Gbit/s), and with the same engine on both sides a second comparison found 2.6 before
+and 2.4 after with one stream, 1.5 and 2.1 with eight.
 
 ## The tunnel engine
 
@@ -104,6 +109,8 @@ packages, and the packet filter; that is where more speed is to be found, not in
 
 - The rotating pre-shared key changes every two minutes by the clock. A handshake that falls on the change, or between two
   devices whose clocks differ, can still fail and is repeated after 5 s; a session already open is not interrupted.
-- While a device sends at its relay limit, its small calls wait 50 to 150 ms where the system allows
-  receive buffers of 1.3 MB (`net.core.rmem_max`), and up to 300 ms elsewhere.
+- While a device sends at its relay limit, its small calls share the connection with the transfer and wait for it. On a
+  line where a call takes 43 ms, they took about 120 ms, at worst 130 to 250, where the system allows receive buffers of 1.3 MB
+  (`net.core.rmem_max`), and 100 to 250 ms, at worst 400 to 650, elsewhere. Losing packets instead of reading more
+  slowly brought the usual call back to 43 ms, but one stream then got 30 to 66 Mbit/s of the 180.
 - Battery use was not measured. The node wakes less while idle, which is not the same thing.

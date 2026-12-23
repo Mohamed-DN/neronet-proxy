@@ -13,59 +13,93 @@ import (
 	"tailscale.com/types/key"
 )
 
-func TestOneAddressCannotTakeEveryConnection(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
+// arrivals is a listener whose connections come from wherever the test says.
+type arrivals chan net.Conn
+
+func (a arrivals) Accept() (net.Conn, error) {
+	c, ok := <-a
+	if !ok {
+		return nil, net.ErrClosed
+	}
+	return c, nil
+}
+func (a arrivals) Close() error   { return nil }
+func (a arrivals) Addr() net.Addr { return &net.TCPAddr{} }
+
+type arrival struct {
+	net.Conn
+	from   net.Addr
+	closed atomic.Bool
+}
+
+func (a *arrival) RemoteAddr() net.Addr { return a.from }
+func (a *arrival) Close() error         { a.closed.Store(true); return nil }
+
+func TestConnectionLimits(t *testing.T) {
+	in := make(arrivals, 1)
+	limited := Limits{PerAddress: 2, Total: 3}.Listen(in)
+	last := arrival{from: &net.TCPAddr{IP: net.IPv4(203, 0, 113, 99)}}
+	// from returns the relay's end of a connection from an address, nil when the relay refused it.
+	from := func(ip string) (*limitedConn, *arrival) {
+		t.Helper()
+		a := &arrival{from: &net.TCPAddr{IP: net.ParseIP(ip), Port: 1}}
+		in <- a
+		got := make(chan net.Conn, 1)
+		go func() { c, _ := limited.Accept(); got <- c }()
+		select {
+		case c := <-got:
+			return c.(*limitedConn), a
+		case <-time.After(100 * time.Millisecond):
+			if !a.closed.Load() {
+				t.Fatal("a refused connection stays open")
+			}
+			in <- &last // lets the Accept above end
+			c := <-got
+			_ = c.Close()
+			return nil, a
+		}
+	}
+	first, _ := from("192.0.2.1")
+	if second, _ := from("192.0.2.1"); first == nil || second == nil {
+		t.Fatal("a connection within the limits was refused")
+	}
+	if c, _ := from("192.0.2.1"); c != nil {
+		t.Fatal("one address got more connections than its limit")
+	}
+	// Closing twice frees one place, not two.
+	_, _ = first.Close(), first.Close()
+	if c, _ := from("192.0.2.1"); c == nil {
+		t.Fatal("a closed connection still counts")
+	}
+	if c, _ := from("192.0.2.1"); c != nil {
+		t.Fatal("closing one connection twice made room for two")
+	}
+
+	// Everybody behind a proxy comes from this computer. Silent strangers push out only each other.
+	device, _ := from("127.0.0.1")
+	if err := device.admit(); err != nil {
 		t.Fatal(err)
 	}
-	limited := Limits{PerAddress: 2, Total: 3}.Listen(ln)
-	t.Cleanup(func() { _ = limited.Close() })
-	accepted := make(chan net.Conn, 8)
-	go func() {
-		for {
-			c, err := limited.Accept()
-			if err != nil {
-				return
-			}
-			accepted <- c
+	var strangers []*arrival
+	for range mostWaiting + 5 {
+		c, a := from("127.0.0.1")
+		if c == nil {
+			t.Fatal("a stranger's connections keep others out")
 		}
-	}()
-	dial := func(from string) {
-		t.Helper()
-		d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(from)}}
-		c, err := d.Dial("tcp", ln.Addr().String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = c.Close() })
+		strangers = append(strangers, a)
 	}
-	admitted := func() net.Conn {
-		t.Helper()
-		select {
-		case c := <-accepted:
-			return c
-		case <-time.After(2 * time.Second):
-			t.Fatal("a connection within the limits was refused")
-			return nil
+	if !strangers[0].closed.Load() || strangers[len(strangers)-1].closed.Load() {
+		t.Fatal("not the oldest waiting connections were closed")
+	}
+	if device.closed {
+		t.Fatal("an admitted device lost its connection to strangers")
+	}
+	for i := range 3 {
+		c, _ := from("::1")
+		if err := c.admit(); (err == nil) != (i < 2) {
+			t.Fatalf("admitted connection %d of 3: %v", i+2, err)
 		}
 	}
-	dial("127.0.0.1")
-	first := admitted()
-	dial("127.0.0.1")
-	admitted()
-	dial("127.0.0.1")
-	eventually(t, func() bool { return limited.Refused() == 1 })
-	dial("127.0.0.2") // another address still gets in, and fills the relay
-	admitted()
-	dial("127.0.0.3")
-	eventually(t, func() bool { return limited.Refused() == 2 })
-	// Closing twice frees one place, not two.
-	_ = first.Close()
-	_ = first.Close()
-	dial("127.0.0.1")
-	admitted()
-	dial("127.0.0.1")
-	eventually(t, func() bool { return limited.Refused() == 3 })
 }
 
 func TestIPv6AddressesOfOneSubscriberCountTogether(t *testing.T) {
@@ -81,20 +115,22 @@ func TestIPv6AddressesOfOneSubscriberCountTogether(t *testing.T) {
 	}
 }
 
-func TestADeviceOverItsRateIsSlowedDownNotDisconnected(t *testing.T) {
-	a, b := key.NewNode(), key.NewNode()
-	const rate = 1_000_000
-	r, err := NewRelay(key.NewNode().Raw32(), func([32]byte) bool { return true }, Limits{BytesPerSecond: rate}, t.Logf)
+// testRelay is a relay that admits everybody, and pools of connections to it.
+func testRelay(t *testing.T, limits Limits) (pool func(key.NodePrivate, Handler) *Pool, relay *RelayServer) {
+	t.Helper()
+	r, err := NewRelay(key.NewNode().Raw32(), func([32]byte) bool { return true }, limits, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = r.Close() })
-	s := httptest.NewTLSServer(r)
+	s := httptest.NewUnstartedServer(r)
+	s.Listener = limits.Listen(s.Listener)
+	s.StartTLS()
 	t.Cleanup(s.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(s.Certificate())
-	var received atomic.Int64
-	pool := func(k key.NodePrivate, f func(string, [32]byte, []byte)) *Pool {
+	return func(k key.NodePrivate, f Handler) *Pool {
+		t.Helper()
 		p, err := NewPool(k.Raw32(), &tls.Config{RootCAs: roots}, f, t.Logf)
 		if err != nil {
 			t.Fatal(err)
@@ -103,28 +139,102 @@ func TestADeviceOverItsRateIsSlowedDownNotDisconnected(t *testing.T) {
 		if err := p.Configure([]Relay{{"r", s.URL + "/derp"}}); err != nil {
 			t.Fatal(err)
 		}
+		eventually(t, func() bool { return len(p.Homes()) == 1 })
 		return p
-	}
-	pa := pool(a, nil)
-	pb := pool(b, func(_ string, _ [32]byte, p []byte) { received.Add(int64(len(p))) })
-	eventually(t, func() bool { return len(pa.Homes()) == 1 && len(pb.Homes()) == 1 })
-	// Three times the limit for two seconds, as a device that does not adapt would send.
-	stop := time.Now().Add(2 * time.Second)
-	for time.Now().Before(stop) {
-		for range 30 {
-			packet := make([]byte, 1000)
-			packet[0] = wireGuardData
-			if err := pa.Send("r", b.Public().Raw32(), packet); err != nil {
-				t.Fatal(err)
+	}, r
+}
+
+func TestADeviceOverItsRateIsSlowedDownNotDisconnected(t *testing.T) {
+	const rate = 1_000_000
+	for name, connections := range map[string]int{"one connection": 1, "three connections": 3} {
+		t.Run(name, func(t *testing.T) {
+			pool, _ := testRelay(t, Limits{BytesPerSecond: rate})
+			a, b := key.NewNode(), key.NewNode()
+			var received atomic.Int64
+			pool(b, func(_ string, _ [32]byte, p []byte) { received.Add(int64(len(p))) })
+			var from []*Pool
+			for range connections {
+				from = append(from, pool(a, nil))
 			}
+			// Three times the limit for two seconds, as a device that does not adapt would send.
+			stop := time.Now().Add(2 * time.Second)
+			for i := 0; time.Now().Before(stop); {
+				for range 30 {
+					packet := make([]byte, 1000)
+					packet[0] = wireGuardData
+					if err := from[i%connections].Send("r", b.Public().Raw32(), packet); err != nil {
+						t.Fatal(err)
+					}
+					i++
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			// Half a second's worth goes at once, then the limit.
+			if got := received.Load(); got < 3*rate/2 || got > 3*rate {
+				t.Fatalf("%d bytes passed in 2 s with a limit of %d a second", got, rate)
+			}
+			for _, p := range from {
+				if len(p.Homes()) != 1 {
+					t.Fatal("the device was disconnected")
+				}
+			}
+		})
+	}
+}
+
+func TestADeviceKeepsItsNewestConnections(t *testing.T) {
+	pool, relay := testRelay(t, Limits{})
+	k := key.NewNode()
+	open := func() int {
+		relay.gate.mu.Lock()
+		defer relay.gate.mu.Unlock()
+		if d := relay.gate.devices[k.Public().Raw32()]; d != nil {
+			return len(d.open)
 		}
-		time.Sleep(10 * time.Millisecond)
+		return 0
 	}
-	// Half a second's worth goes at once, then the limit.
-	if got := received.Load(); got < 3*rate/2 || got > 3*rate {
-		t.Fatalf("%d bytes passed in 2 s with a limit of %d a second", got, rate)
+	var pools []*Pool
+	for range connectionsPerKey {
+		pools = append(pools, pool(k, nil))
 	}
-	if len(pa.Homes()) != 1 {
-		t.Fatal("the device was disconnected")
+	eventually(t, func() bool { return open() == connectionsPerKey })
+	pool(k, nil)
+	eventually(t, func() bool { return len(pools[0].Homes()) == 0 })
+	for _, p := range pools[1:] {
+		if len(p.Homes()) != 1 {
+			t.Error("a newer connection was closed instead of the oldest")
+		}
+	}
+	for _, p := range pools {
+		_ = p.Close()
+	}
+	eventually(t, func() bool { return open() == 1 })
+}
+
+func TestAFrameNoPacketNeedsEndsTheConnection(t *testing.T) {
+	pool, _ := testRelay(t, Limits{})
+	a, b := key.NewNode(), key.NewNode()
+	got := make(chan int, 4)
+	pool(b, func(_ string, _ [32]byte, p []byte) { got <- len(p) })
+	p := pool(a, nil)
+	for _, size := range []int{1, 148, largestPacket} {
+		if err := p.Send("r", b.Public().Raw32(), make([]byte, size)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case n := <-got:
+			if n != size {
+				t.Fatalf("%d bytes arrived of %d", n, size)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("a packet of %d bytes did not arrive", size)
+		}
+	}
+	if err := p.Send("r", b.Public().Raw32(), make([]byte, largestPacket+1)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return len(p.Homes()) == 0 })
+	if len(got) != 0 {
+		t.Fatal("the large frame was passed on")
 	}
 }
