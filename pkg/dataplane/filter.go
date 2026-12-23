@@ -37,6 +37,10 @@ type Packet struct {
 	// Fragment is true for a non-first IP fragment, where the transport header is
 	// absent and the ports are therefore unknown.
 	Fragment bool
+	// Part is the number an IPv4 packet that was cut has in common with its other parts. First says that this is the
+	// one with the ports.
+	Part  uint16
+	First bool
 	// TCPFlags are the flags of a TCP packet, zero if its header is not all there.
 	TCPFlags acl.TCPFlags
 }
@@ -805,6 +809,10 @@ func parseIPv4(b []byte) (Packet, bool) {
 		Src:      src,
 		Dst:      dst,
 		Fragment: fragOffset != 0,
+		First:    fragOffset == 0 && b[6]&0x20 != 0,
+	}
+	if pkt.Fragment || pkt.First {
+		pkt.Part = binary.BigEndian.Uint16(b[4:6])
 	}
 	if pkt.Protocol == ProtoTCP && (fragOffset == 1 || !pkt.Fragment && b[6]&0x20 != 0 && totalLen-ihl < 14) {
 		// A fragment cut so that its flags are elsewhere (RFC 3128). No system makes one, only somebody who hides them.

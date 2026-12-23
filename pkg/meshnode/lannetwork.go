@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/netip"
 	"os"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
+	"github.com/sovereign/proxy/v4/pkg/homenet"
 )
 
 // Whole home networks, the node's side (ADR 0061). The document names the networks this node carries and who may use
@@ -73,22 +75,30 @@ func withLANNetworks(c control.CapabilityDesc, networks []netip.Prefix, whole LA
 type lanCarrier struct {
 	networks []netip.Prefix
 	except   []netip.Prefix
-	own      func() []netip.Addr
+	// local are the addresses of this machine, each with the size of its network.
+	local func() []netip.Prefix
 }
 
 func newLANCarrier(networks []netip.Prefix, whole LANWhole) *lanCarrier {
 	if !whole.Allowed || len(networks) == 0 {
 		return nil
 	}
-	return &lanCarrier{networks: networks, except: whole.Except, own: machineAddresses}
+	return &lanCarrier{networks: networks, except: whole.Except, local: homenet.Interfaces}
 }
 
 // refused says that an address is not to be reached: one of this machine, one that was named, or no single address.
 func (c *lanCarrier) refused(homes []dataplane.LANHome) func(netip.Addr) bool {
+	// What was offered or opened may be larger or smaller than the network that is really there.
+	networks := slices.Clone(c.networks)
+	for _, h := range homes {
+		networks = append(networks, h.Real)
+	}
 	return func(a netip.Addr) bool {
-		return slices.Contains(c.own(), a) ||
+		local := c.local()
+		everybody := func(n netip.Prefix) bool { return n.Masked().Contains(a) && namesMany(n.Masked(), a) }
+		return slices.ContainsFunc(local, func(p netip.Prefix) bool { return p.Addr().Unmap() == a }) ||
 			slices.ContainsFunc(c.except, func(p netip.Prefix) bool { return p.Contains(a) }) ||
-			slices.ContainsFunc(homes, func(h dataplane.LANHome) bool { return h.Real.Contains(a) && namesMany(h.Real, a) })
+			slices.ContainsFunc(slices.Concat(networks, local), everybody)
 	}
 }
 
@@ -133,6 +143,31 @@ func mappedRange(raw string) (netip.Prefix, error) {
 		return p, fmt.Errorf("%s is not a range for a home network", raw)
 	}
 	return p, nil
+}
+
+// withoutRevoked takes the devices whose key was revoked after the document off the lists of its networks. A phone behind
+// a gateway is no peer of the carrier, so the identities are asked too.
+func withoutRevoked(networks []control.LANNetwork, doc *control.NetmapResponse, revoked map[string]uint64) []control.LANNetwork {
+	gone := map[string]bool{}
+	note := func(id, key string) {
+		if _, is := revoked[normaliseKey(key)]; is {
+			gone[id] = true
+		}
+	}
+	for _, p := range doc.Peers {
+		note(p.NodeID, p.PublicKeyHex)
+	}
+	for _, id := range doc.Identities {
+		note(id.NodeID, id.PublicKeyHex)
+	}
+	if len(gone) == 0 {
+		return networks
+	}
+	out := slices.Clone(networks)
+	for i := range out {
+		out[i].Clients = slices.DeleteFunc(slices.Clone(out[i].Clients), func(c control.LANClient) bool { return gone[c.NodeID] })
+	}
+	return out
 }
 
 // lanTable turns a document into what the data plane enforces. kept are the peers in force.
@@ -182,6 +217,14 @@ func accessOf(in []control.LANAccess) []dataplane.LANAccess {
 func (m *netmapManager) installLAN(doc *control.NetmapResponse, kept []dataplane.Peer) {
 	if m.setLAN == nil {
 		return
+	}
+	if doc != nil && len(doc.Self.LANNetworks) > 0 {
+		m.mu.Lock()
+		revoked := maps.Clone(m.revoked)
+		m.mu.Unlock()
+		in := *doc
+		in.Self.LANNetworks = withoutRevoked(doc.Self.LANNetworks, doc, revoked)
+		doc = &in
 	}
 	table, refused := m.carrier.lanTable(doc, m.servedDevices(kept))
 	if err := m.setLAN(table); err != nil {

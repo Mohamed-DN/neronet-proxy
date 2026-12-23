@@ -52,7 +52,7 @@ func lanDocument(networks ...control.LANNetwork) *control.NetmapResponse {
 
 func TestACarrierKeepsToWhatItsMachineOffers(t *testing.T) {
 	c := newLANCarrier(prefixes("192.168.0.0/23"), LANWhole{Allowed: true, Except: prefixes("192.168.1.10/32")})
-	c.own = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.168.1.7")} }
+	c.local = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("192.168.1.7/24")} }
 	client := control.LANClient{NodeID: "phone", Addresses: []string{"100.64.0.9", "192.168.1.9"}}
 	nobody := func(control.NetmapPeer) bool { return false }
 
@@ -86,6 +86,49 @@ func TestACarrierKeepsToWhatItsMachineOffers(t *testing.T) {
 	var none *lanCarrier
 	if table, refused := none.lanTable(lanDocument(control.LANNetwork{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24"}), nobody); len(table.Homes) != 0 || len(refused) != 1 {
 		t.Error("a machine that offers nothing opened its network")
+	}
+}
+
+// The address of everybody at home is no thing at home, whatever size was offered or opened.
+func TestNobodyReachesEverybodyAtHome(t *testing.T) {
+	for _, c := range []struct{ offered, opened, local string }{
+		{"192.168.0.0/16", "192.168.0.0/16", "192.168.1.7/24"},
+		{"192.168.1.0/24", "192.168.1.254/31", "172.17.0.2/16"},
+		{"192.168.1.0/24", "192.168.1.255/32", "172.17.0.2/16"},
+	} {
+		carrier := newLANCarrier(prefixes(c.offered), LANWhole{Allowed: true})
+		carrier.local = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix(c.local)} }
+		opened := netip.MustParsePrefix(c.opened)
+		refused := carrier.refused([]dataplane.LANHome{{Real: opened}})
+		if !refused(netip.MustParseAddr("192.168.1.255")) {
+			t.Errorf("%s of %s opens 192.168.1.255", c.opened, c.offered)
+		}
+		if refused(netip.MustParseAddr("192.168.1.254")) {
+			t.Errorf("%s of %s keeps 192.168.1.254 closed", c.opened, c.offered)
+		}
+	}
+}
+
+func TestARevokedDeviceLosesTheHomeAtOnce(t *testing.T) {
+	m := managerFor(t, newOverlayNode(t, "100.64.0.81/10"))
+	m.carrier = newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true})
+	var got *dataplane.LANTable
+	m.setLAN = func(table *dataplane.LANTable) error { got = table; return nil }
+	doc := lanDocument(control.LANNetwork{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24", Clients: []control.LANClient{
+		{NodeID: "laptop", Addresses: []string{"100.64.0.9"}}, {NodeID: "phone", Addresses: []string{"100.64.0.10"}},
+		{NodeID: "tablet", Addresses: []string{"100.64.0.11"}},
+	}})
+	doc.Peers = []control.NetmapPeer{{NodeID: "laptop", PublicKeyHex: strings.Repeat("a", 64), AllowedIPs: []string{"100.64.0.9/32"}}}
+	// A phone behind a gateway is no peer here.
+	doc.Identities = []control.NetmapIdentity{{NodeID: "phone", PublicKeyHex: strings.Repeat("b", 64), Via: "gateway"}}
+	m.peers, m.transportDocument = doc.Peers, doc
+	m.installLAN(doc, nil)
+	if len(got.Homes) != 1 || len(got.Homes[0].Clients) != 3 {
+		t.Fatalf("%+v", got.Homes)
+	}
+	m.ApplyRevocations([]string{strings.Repeat("a", 64), strings.Repeat("b", 64)}, 8)
+	if clients := got.Homes[0].Clients; len(clients) != 1 {
+		t.Errorf("after the revocation: %v", clients)
 	}
 }
 

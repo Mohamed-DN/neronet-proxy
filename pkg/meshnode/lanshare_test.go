@@ -438,3 +438,15 @@ func TestOnlyThingsAreOffered(t *testing.T) {
 		}
 	}
 }
+
+func TestAContainerDoesNotOfferTheNetworkOfItsContainers(t *testing.T) {
+	t.Setenv("SOVEREIGN_LAN_NETWORKS", "auto")
+	t.Setenv("SOVEREIGN_LAN_AUTO", "false")
+	if got, err := LANNetworksFromEnv(); err != nil || len(got) != 0 {
+		t.Errorf("%v, %v", got, err)
+	}
+	t.Setenv("SOVEREIGN_LAN_NETWORKS", "192.168.1.0/24")
+	if got, err := LANNetworksFromEnv(); err != nil || len(got) != 1 {
+		t.Errorf("a network that is named: %v, %v", got, err)
+	}
+}
