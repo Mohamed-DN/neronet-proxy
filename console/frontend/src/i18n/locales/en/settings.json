@@ -80,6 +80,7 @@
     "wssHint": "For computers on hotel and office Wi-Fi that only let the web through. WireGuard inside a web connection.",
     "awg": "Networks that recognise VPNs (AmneziaWG)",
     "awgHint": "For networks that spot and stop VPNs. Needs a gateway with AmneziaWG running and the AmneziaWG app on the device.",
+    "awgUpgrade": "A newer AmneziaWG is ready, harder for censors to recognise. Make new parameters to use it, then set up again the devices that use AmneziaWG, with the app updated. Until then they keep working as they are.",
     "saved": "Ways to connect saved. Gateways get them at their next check.",
     "generated": "AmneziaWG is on. The secret parameters were created and reach the gateways at their next check.",
     "regenerateBody": "The AmneziaWG parameters are secret and are not shown here. You can make new ones if you think they were found out.",

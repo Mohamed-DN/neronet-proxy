@@ -272,6 +272,23 @@ describe('golden profiles per access method', () => {
     expect(peer).toContain('Endpoint = gw.example.net:51821');
   });
 
+  it('amneziawg 3 adds its two lines after the others, and an older set has neither', () => {
+    const params = {
+      ...awg.params,
+      h1: '1',
+      h2: '2',
+      h3: '3',
+      h4: '4',
+      header_protection_key: 'HPKEY=',
+      content_padding: '32-128'
+    };
+    const text = buildAmneziaConfig(goldenKeys, goldenDevice, { ...awg, params });
+    expect(text).toContain(
+      'H1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\nHeaderProtectionKey = HPKEY=\nContentPaddingAddition = 32-128\n\n[Peer]\n'
+    );
+    expect(goldenAmnezia).not.toMatch(/HeaderProtectionKey|ContentPaddingAddition/);
+  });
+
   it('keeps the NeroNet header lines in all three', () => {
     for (const text of [goldenWireguard, goldenWss, goldenAmnezia]) {
       expect(text.split('\n').slice(0, 4)).toEqual([

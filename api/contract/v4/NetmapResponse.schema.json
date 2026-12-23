@@ -51,6 +51,12 @@
         },
         "h4": {
           "type": "string"
+        },
+        "header_protection_key": {
+          "type": "string"
+        },
+        "content_padding": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

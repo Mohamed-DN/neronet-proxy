@@ -534,7 +534,10 @@ type VlessConfig struct {
 }
 
 // AwgParams are the obfuscation values: jc, jmin, jmax and s1-s4 integers, h1-h4 "low-high"
-// strings (four disjoint ranges inside 5..2147483647).
+// strings (four disjoint ranges inside 5..2147483647). A set with header_protection_key is
+// AmneziaWG 3 (ADR 0063): 32 bytes in base64, with h1-h4 at WireGuard's own 1 to 4, and
+// content_padding a range of bytes. The console sends one only to a gateway that reports
+// "awg-v3"; an older gateway would not know the key and no device could connect.
 type AwgParams struct {
 	Jc   int    `json:"jc"`
 	Jmin int    `json:"jmin"`
@@ -547,6 +550,9 @@ type AwgParams struct {
 	H2   string `json:"h2"`
 	H3   string `json:"h3"`
 	H4   string `json:"h4"`
+
+	HeaderProtectionKey string `json:"header_protection_key,omitempty"`
+	ContentPadding      string `json:"content_padding,omitempty"`
 }
 
 // StealthConfig is the retired sketch of AmneziaWG parameters: fixed 32-bit headers, one

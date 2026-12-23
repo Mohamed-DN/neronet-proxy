@@ -588,7 +588,7 @@ async function compileNetmap(nodeId) {
     if (
       params &&
       AccessMethodService.allowedOf(org).includes('amneziawg') &&
-      AccessMethodService.gatewayRunsAmneziaWg(self)
+      AccessMethodService.gatewayServesAwg(self, params)
     ) {
       awg = { listen_port: self.awg_port, params };
     }

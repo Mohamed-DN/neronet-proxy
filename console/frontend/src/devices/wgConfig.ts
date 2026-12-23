@@ -58,7 +58,8 @@ export interface VlessInfo {
 /**
  * The organisation's AmneziaWG obfuscation parameters, as the console generated them. They
  * are a secret of the same kind as a key: they are written into the profile and nowhere else.
- * H1 to H4 are ranges ("low-high"), as AmneziaWG 2.0 reads them.
+ * H1 to H4 are ranges ("low-high"), as AmneziaWG 2.0 reads them. A set with a header protection
+ * key is for AmneziaWG 3: the app has to be recent enough to know it.
  */
 export interface AwgParams {
   jc: number;
@@ -72,6 +73,10 @@ export interface AwgParams {
   h2: string;
   h3: string;
   h4: string;
+  /** 32 bytes in base64. */
+  header_protection_key?: string;
+  /** "low-high", in bytes. */
+  content_padding?: string;
 }
 
 export interface AmneziaWgInfo {
@@ -125,7 +130,8 @@ export function buildStrictNetworkConfig(
 /**
  * The profile for a network that recognises VPNs: AmneziaWG. Same keys and address as the
  * plain profile; the [Interface] section also carries the obfuscation parameters, under the
- * names the official AmneziaWG apps read (Jc, Jmin, Jmax, S1 to S4, H1 to H4), and the
+ * names the official AmneziaWG apps read (Jc, Jmin, Jmax, S1 to S4, H1 to H4 and, for AmneziaWG 3,
+ * HeaderProtectionKey and ContentPaddingAddition), and the
  * Endpoint is the gateway's AmneziaWG listener. Import it into the AmneziaWG app, not the
  * WireGuard one: a stock WireGuard app does not know these keys.
  */
@@ -151,7 +157,9 @@ export function buildAmneziaConfig(
     `H1 = ${p.h1}`,
     `H2 = ${p.h2}`,
     `H3 = ${p.h3}`,
-    `H4 = ${p.h4}`
+    `H4 = ${p.h4}`,
+    ...(p.header_protection_key ? [`HeaderProtectionKey = ${p.header_protection_key}`] : []),
+    ...(p.content_padding ? [`ContentPaddingAddition = ${p.content_padding}`] : [])
   ]);
 }
 

@@ -1,6 +1,9 @@
 package dataplane
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -22,7 +25,11 @@ import (
 // set shared by every install would be a signature for a censor to match. For the same
 // reason this package has no default set and refuses to start a device without one.
 //
-// Sources of the rules in Validate: the amneziawg-go v0.2.19 README ("Configuration") and
+// Two generations (ADR 0063). A set without a header protection key is AmneziaWG 2.0. A set
+// with one is AmneziaWG 3: the fields a censor learned to read in 2.0 are encrypted under a
+// key only the gateway and its devices hold. The engine speaks both; one device speaks one.
+//
+// Sources of the rules in Validate: the amneziawg-go v3.1 README ("Configuration") and
 // its device package (device/uapi.go, device/magic-header.go) for what the engine accepts,
 // and the AmneziaWG documentation for the recommended ranges. Where the engine's own limit
 // is looser than a limit that matters on the wire, the stricter one is enforced and says
@@ -43,6 +50,13 @@ type AWGParams struct {
 	H2 string `json:"h2"`
 	H3 string `json:"h3"`
 	H4 string `json:"h4"`
+	// HeaderProtectionKey (AmneziaWG 3) is 32 bytes in base64, as profiles write it, or empty
+	// for the 2.0 format. With it the message type and the other low-entropy header fields are
+	// encrypted, so H1-H4 may be WireGuard's own values: nobody sees them on the wire.
+	HeaderProtectionKey string `json:"header_protection_key,omitempty"`
+	// ContentPadding (AmneziaWG 3) is a range of bytes ("32-128") added inside the encrypted
+	// part of data messages. Each side pads what it sends; the two need not agree.
+	ContentPadding string `json:"content_padding,omitempty"`
 }
 
 // AWGConfig configures the gateway's AmneziaWG device.
@@ -86,11 +100,15 @@ const (
 	// The console generates inside 5..2147483647, and so does every profile; a header above
 	// that is not one the official apps' generator would produce.
 	awgHeaderCap = 2147483647
+	// The first 12 bytes of each message's padding are the nonce of header protection.
+	awgProtectedPaddingMin = 12
+	// Content padding above this costs more throughput than it hides.
+	awgContentPaddingMax = 256
 )
 
 type awgHeaderRange struct{ lo, hi uint32 }
 
-func parseAWGHeader(spec string) (awgHeaderRange, error) {
+func parseAWGHeader(spec string, floor uint64) (awgHeaderRange, error) {
 	spec = strings.TrimSpace(spec)
 	if spec == "" {
 		return awgHeaderRange{}, errors.New("missing")
@@ -115,7 +133,10 @@ func parseAWGHeader(spec string) (awgHeaderRange, error) {
 	if hi > awgHeaderCap {
 		return awgHeaderRange{}, errors.New("above 2147483647")
 	}
-	if lo < awgHeaderFloor {
+	if lo < floor {
+		if floor < awgHeaderFloor {
+			return awgHeaderRange{}, errors.New("must be at least 1")
+		}
 		return awgHeaderRange{}, errors.New("overlaps WireGuard's own message types 1-4")
 	}
 	return awgHeaderRange{uint32(lo), uint32(hi)}, nil
@@ -155,12 +176,39 @@ func (p AWGParams) Validate() error {
 	if p.S4 < 0 || p.S4 > awgS4Max {
 		return fail("S4", fmt.Sprintf("must be 0 to %d", awgS4Max))
 	}
+	floor := uint64(awgHeaderFloor)
+	if p.HeaderProtectionKey != "" {
+		if _, err := p.headerKey(); err != nil {
+			return fail("HeaderProtectionKey", err.Error())
+		}
+		for _, s := range []struct {
+			name string
+			size int
+		}{{"S1", p.S1}, {"S2", p.S2}, {"S3", p.S3}, {"S4", p.S4}} {
+			if s.size < awgProtectedPaddingMin {
+				return fail(s.name, fmt.Sprintf("must be at least %d with a header protection key", awgProtectedPaddingMin))
+			}
+		}
+		floor = 1
+	}
+	if p.ContentPadding != "" {
+		if p.HeaderProtectionKey == "" {
+			return fail("ContentPadding", "needs a header protection key")
+		}
+		r, err := parseAWGHeader(p.ContentPadding, 1)
+		if err != nil {
+			return fail("ContentPadding", err.Error())
+		}
+		if r.hi > awgContentPaddingMax {
+			return fail("ContentPadding", fmt.Sprintf("must be at most %d", awgContentPaddingMax))
+		}
+	}
 	headers := []struct {
 		name, spec string
 	}{{"H1", p.H1}, {"H2", p.H2}, {"H3", p.H3}, {"H4", p.H4}}
 	parsed := make([]awgHeaderRange, len(headers))
 	for i, h := range headers {
-		r, err := parseAWGHeader(h.spec)
+		r, err := parseAWGHeader(h.spec, floor)
 		if err != nil {
 			return fail(h.name, err.Error())
 		}
@@ -176,9 +224,28 @@ func (p AWGParams) Validate() error {
 
 // uapi renders the parameters as amneziawg-go UAPI lines. Callers validate first.
 func (p AWGParams) uapi() string {
-	return fmt.Sprintf("jc=%d\njmin=%d\njmax=%d\ns1=%d\ns2=%d\ns3=%d\ns4=%d\nh1=%s\nh2=%s\nh3=%s\nh4=%s\n",
+	out := fmt.Sprintf("jc=%d\njmin=%d\njmax=%d\ns1=%d\ns2=%d\ns3=%d\ns4=%d\nh1=%s\nh2=%s\nh3=%s\nh4=%s\n",
 		p.Jc, p.Jmin, p.Jmax, p.S1, p.S2, p.S3, p.S4,
 		strings.TrimSpace(p.H1), strings.TrimSpace(p.H2), strings.TrimSpace(p.H3), strings.TrimSpace(p.H4))
+	if key, err := p.headerKey(); err == nil {
+		out += "header_protection_key=" + hex.EncodeToString(key) + "\n"
+	}
+	if pad := strings.TrimSpace(p.ContentPadding); pad != "" {
+		out += "content_padding_addition=" + pad + "\n"
+	}
+	return out
+}
+
+// headerKey decodes the header protection key. Its errors never carry the value.
+func (p AWGParams) headerKey() ([]byte, error) {
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(p.HeaderProtectionKey))
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("is not 32 bytes in base64")
+	}
+	if bytes.Equal(key, make([]byte, 32)) {
+		return nil, errors.New("is all zeros, which switches the protection off")
+	}
+	return key, nil
 }
 
 // String and GoString keep the values out of logs: they are treated like keys.

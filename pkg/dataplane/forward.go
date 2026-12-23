@@ -167,18 +167,11 @@ func (d *Device) SetForwarding(t *ForwardTable) {
 	if closed {
 		return
 	}
-	// Both wrappers get the same table, so a profile device's policy and conntrack are the
-	// same objects on whichever device carries it (awg.go).
-	d.fwdMu.Lock()
 	installed := t
 	if t.Len() == 0 {
 		installed = nil
 	}
 	d.filter.forward.Store(installed)
-	if r := d.filter.route.Load(); r != nil {
-		r.awg.forward.Store(installed)
-	}
-	d.fwdMu.Unlock()
 	if installed == nil {
 		return
 	}
@@ -209,7 +202,7 @@ func (t *ForwardTable) CanOpen(src, dst netip.Addr) bool {
 }
 
 // relayRoute joins the gateway's two tun wrappers (ADR 0036). Policy is decided in the
-// wrapper that decrypted a packet; the packet then has to be encrypted by the WireGuard
+// first one, whichever device decrypted a packet (awg.go); the packet then has to be encrypted by the WireGuard
 // device that holds the destination peer, which may be the other one. forDestination
 // names the wrapper whose queue the packet goes to: the AmneziaWG one for an address
 // that is one of its peers, the first one for everything else.

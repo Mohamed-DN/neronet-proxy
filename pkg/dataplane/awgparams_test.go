@@ -1,6 +1,8 @@
 package dataplane
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -112,4 +114,58 @@ func TestAWGParamsRenderAsAnUAPIRequest(t *testing.T) {
 			t.Fatalf("UAPI request lacks %q:\n%s", want, got)
 		}
 	}
+}
+
+func validAWG3Params() AWGParams {
+	return AWGParams{
+		Jc: 5, Jmin: 40, Jmax: 120,
+		S1: 37, S2: 71, S3: 23, S4: 12,
+		H1: "1", H2: "2", H3: "3", H4: "4",
+		HeaderProtectionKey: testHeaderKey(1),
+		ContentPadding:      "32-128",
+	}
+}
+
+func TestAWG3ParamsAcceptAValidSet(t *testing.T) {
+	if err := validAWG3Params().Validate(); err != nil {
+		t.Fatalf("a valid set was refused: %v", err)
+	}
+}
+
+func TestAWG3ParamsRefuseWhatWouldNotProtect(t *testing.T) {
+	cases := map[string]func(*AWGParams){
+		"key not base64":               func(p *AWGParams) { p.HeaderProtectionKey = "not a key" },
+		"key too short":                func(p *AWGParams) { p.HeaderProtectionKey = "AQIDBA==" },
+		"key all zeros":                func(p *AWGParams) { p.HeaderProtectionKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" },
+		"no key, WireGuard's headers":  func(p *AWGParams) { p.HeaderProtectionKey, p.ContentPadding = "", "" },
+		"content padding with no key":  func(p *AWGParams) { *p = validAWGParams(); p.ContentPadding = "32-128" },
+		"S1 below the nonce":           func(p *AWGParams) { p.S1 = 11 },
+		"S2 below the nonce":           func(p *AWGParams) { p.S2 = 11 },
+		"S3 below the nonce":           func(p *AWGParams) { p.S3 = 11 },
+		"S4 below the nonce":           func(p *AWGParams) { p.S4 = 11 },
+		"H1 zero":                      func(p *AWGParams) { p.H1 = "0" },
+		"content padding too large":    func(p *AWGParams) { p.ContentPadding = "32-257" },
+		"content padding not a range":  func(p *AWGParams) { p.ContentPadding = "much" },
+		"a line break in the padding":  func(p *AWGParams) { p.ContentPadding = "32\nprivate_key=0" },
+		"a line break in the key text": func(p *AWGParams) { p.HeaderProtectionKey += "\nlisten_port=1" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := validAWG3Params()
+			mutate(&p)
+			err := p.Validate()
+			if !errors.Is(err, ErrAWGParams) {
+				t.Fatalf("accepted: %v", err)
+			}
+			if p.HeaderProtectionKey != "" && strings.Contains(err.Error(), p.HeaderProtectionKey) {
+				t.Fatal("the error carries the key")
+			}
+		})
+	}
+}
+
+// testHeaderKey is a header protection key made of one repeated byte: built here rather than
+// written out, so that nothing in the repository looks like a secret.
+func testHeaderKey(b byte) string {
+	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32))
 }

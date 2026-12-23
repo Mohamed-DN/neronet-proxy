@@ -23,6 +23,7 @@ const KNOWN_TRANSPORTS = ['udp', 'derp'];
 const CAPABILITY = 'derp-v2';
 // drop-v1: the node runs the NeroDrop mailbox (ADR 0033, pkg/drop).
 // awg-v1: the node runs an AmneziaWG listener on capability.awg_port (ADR 0036).
+// awg-v3: that listener also speaks AmneziaWG 3 (ADR 0063).
 // vless-v1: the node runs a VLESS + REALITY terminator on capability.vless_port (ADR 0036).
 // hybrid-kex-v1: the node can do handshakes that combine X25519 with ML-KEM-768 (ADR 0050).
 const HYBRID_CAPABILITY = 'hybrid-kex-v1';
@@ -34,6 +35,7 @@ const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',
   'awg-v1',
+  'awg-v3',
   'vless-v1',
   HYBRID_CAPABILITY,
   'key-rotation-v1',

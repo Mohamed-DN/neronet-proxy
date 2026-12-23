@@ -143,7 +143,9 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
           />
           {data.amneziawg && (
             <div className="space-y-2 border-t border-border-subtle pt-4">
-              <p className="text-caption text-subtle">{t('accessMethods.regenerateBody')}</p>
+              <p className="text-caption text-subtle">
+                {t(data.amneziawg_upgrade ? 'accessMethods.awgUpgrade' : 'accessMethods.regenerateBody')}
+              </p>
               {mayManage && (
                 <Button variant="secondary" onClick={() => setConfirming(true)}>
                   {t('accessMethods.regenerate')}
