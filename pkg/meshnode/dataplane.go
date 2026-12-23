@@ -31,7 +31,8 @@ type dataplaneOptions struct {
 	EchoPort uint16
 
 	// WGListenPort, when non-zero, is the WireGuard UDP port this node binds instead of the one the console
-	// names for every node. Two nodes on one computer (the Windows end-to-end test) cannot share a port.
+	// names for every node. Two nodes on one computer (the Windows end-to-end test) cannot share a port, and
+	// a node in a rootless container must not use the one that is published for it.
 	WGListenPort uint16
 	AnyWGPort    bool // Params.AnyWGPort
 

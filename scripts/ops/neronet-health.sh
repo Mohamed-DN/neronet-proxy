@@ -91,7 +91,7 @@ check_gateway() {
 # 3. Gateway publishes UDP 51820.
 check_wireguard_port() {
   ports=$(podman port "$GATEWAY" 2>/dev/null)
-  if printf '%s\n' "$ports" | grep -Eq '^51820/udp[[:space:]]'; then
+  if printf '%s\n' "$ports" | grep -Eq '^[0-9]+/udp -> .*:51820$'; then
     ok wireguard-port
   else
     fail wireguard-port "UDP 51820 not published by ${GATEWAY}"
