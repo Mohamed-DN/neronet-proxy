@@ -73,6 +73,11 @@ func main() {
 		log.Fatal(err)
 	}
 
+	lanNetworks, err := meshnode.LANNetworksFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	meshnode.Run(meshnode.Params{
 		Membership: membership,
 
@@ -116,6 +121,7 @@ func main() {
 		ExitDNS:                   meshnode.ExitDNSFromEnv(),
 		AWGParams:                 awgParams,
 		MeshDNS:                   meshnode.MeshDNSFromEnv(),
+		LANNetworks:               lanNetworks,
 		ProxyUsername:             os.Getenv("SOVEREIGN_PROXY_USERNAME"),
 		ProxyPassword:             os.Getenv("SOVEREIGN_PROXY_PASSWORD"),
 		ProxyAllowUnauthenticated: os.Getenv("SOVEREIGN_PROXY_ALLOW_UNAUTHENTICATED") == "true",

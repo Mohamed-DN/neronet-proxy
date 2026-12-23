@@ -208,7 +208,11 @@ describe('Final administrative actions', () => {
 
     it('ends all of them when an administrator sets it', async () => {
       const token = await person('fa-reset', 'org-default', 'member', { password: 'old-Password-1' });
-      assert.strictEqual((await as(root, 'put', '/api/users/fa-reset', { password: 'new-Password-1' })).status, 200);
+      await pool.query("UPDATE users SET password_hash = $1 WHERE id = 'fa-root'", [
+        await bcrypt.hash('root-Password', 4)
+      ]);
+      const change = { password: 'new-Password-1', current_password: 'root-Password' };
+      assert.strictEqual((await as(root, 'put', '/api/users/fa-reset', change)).status, 200);
       assert.strictEqual((await as(token, 'get', '/api/users/fa-reset')).status, 401);
     });
 

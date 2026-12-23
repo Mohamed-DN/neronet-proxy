@@ -15,6 +15,8 @@
     "files_nfs": "Cartella condivisa (NFS)",
     "desktop": "Desktop remoto",
     "ssh": "Terminale (SSH)",
+    "printer": "Stampante",
+    "camera": "Telecamera",
     "other": "Altro"
   },
   "length": {
@@ -46,7 +48,14 @@
     "add": "Aggiungi",
     "save": "Salva",
     "saving": "Salvataggio…",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "where": "Dove si trova?",
+    "onDevice": "Sul dispositivo stesso",
+    "behind": "Altrove nella sua rete di casa, per esempio una stampante",
+    "address": "Il suo indirizzo nella rete di casa",
+    "addressHint": "Lo mostra il router o la cosa stessa. Dalle un indirizzo fisso nel router, altrimenti può cambiare.",
+    "noHomeNetwork": "Questo dispositivo non apre la sua rete di casa, quindi funziona solo quello che gira sul dispositivo stesso. Sul tuo server NeroNet attiva «Stampanti e telecamere di casa» nella guida del server.",
+    "opens": "Il dispositivo apre solo questa cosa della rete di casa, e solo per le persone che scegli."
   },
   "access": {
     "give": "Fai entrare qualcuno",
@@ -72,7 +81,13 @@
     "nobody": "Nessuno, per ora.",
     "until": "fino al {{when}}",
     "noEnd": "senza scadenza",
-    "withdraw": "Togli {{who}} da {{name}}"
+    "withdraw": "Togli {{who}} da {{name}}",
+    "behind": "{{address}}, tramite {{device}}",
+    "lan": {
+      "no_answer": "Non risponde. È accesa, e ha ancora questo indirizzo?",
+      "port_in_use": "{{device}} usa già questa porta per altro. Premi Modifica e poi Salva, e ne riceve un'altra.",
+      "not_offered": "{{device}} non apre questo indirizzo. La sua rete di casa è disattivata, oppure l'indirizzo è il suo o è fuori da quella rete."
+    }
   },
   "trouble": {
     "noDevice": "Non sappiamo quale dispositivo sia suo, quindi per ora non si apre nulla. Fai entrare direttamente il suo dispositivo.",
@@ -94,7 +109,8 @@
   "remove": {
     "title": "Rimuovere {{name}}?",
     "body": "Il programma continua a funzionare. L'elenco delle persone sparisce e da quel momento decidono solo le tue regole di accesso: in una rete aperta, entrano tutti.",
-    "confirm": "Rimuovi"
+    "confirm": "Rimuovi",
+    "lanBody": "In casa continua a funzionare. Da fuori non la raggiunge più nessuno."
   },
   "withdraw": {
     "title": "Togliere {{who}} da {{name}}?",
@@ -140,6 +156,9 @@
     "no_such_access": "Quell'accesso era già finito.",
     "no_such_request": "Qualcuno ha già risposto a quella richiesta.",
     "already_asked": "L'hai già chiesto. Deve rispondere un amministratore.",
-    "too_many_requests": "Hai troppe richieste in attesa. Aspetta prima una risposta."
+    "too_many_requests": "Hai troppe richieste in attesa. Aspetta prima una risposta.",
+    "invalid_address": "L'indirizzo è fatto di quattro numeri, per esempio 192.168.1.50.",
+    "no_home_network": "Questo dispositivo non apre la sua rete di casa.",
+    "outside_home_network": "Questo indirizzo non è nella rete di casa del dispositivo."
   }
 }

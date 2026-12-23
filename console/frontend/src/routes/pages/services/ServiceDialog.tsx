@@ -38,17 +38,27 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [kind, setKind] = useState<ServiceKind | ''>(service?.kind ?? '');
   const [name, setName] = useState(service?.name ?? '');
   const [description, setDescription] = useState(service?.description ?? '');
-  const [port, setPort] = useState(service ? String(service.port) : '');
+  // What somebody wrote; until then the usual port of the kind. For a thing of the home network it is the port of the
+  // thing, and the server chooses the one of the device.
+  const [written, setPort] = useState(service ? String(service.lan_port ?? service.port) : null);
+  const [behind, setBehind] = useState(Boolean(service?.lan_host));
+  const [address, setAddress] = useState(service?.lan_host ?? '');
   const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol ?? 'TCP');
   const [requestable, setRequestable] = useState(service?.requestable ?? false);
   const [access, setAccess] = useState(NO_ACCESS);
 
+  const networks = nodes.find((n) => n.id === host)?.lan_networks ?? [];
+  const lan = service ? Boolean(service.lan_host) : behind && networks.length > 0;
+  const seldomOnDevice = kind === 'printer' || kind === 'camera';
+
+  // neronet-desk runs on a device of the network; a computer beside it shows its screen the way Windows does.
+  const usual = kind && (lan && kind === 'desktop' ? 3389 : USUAL_PORT[kind]);
+  const port = written ?? String(usual || '');
+
   const chooseKind = (next: string) => {
     if (!next) return;
-    // The usual port follows the kind until somebody writes another one.
-    const untouched = port === '' || (kind !== '' && port === String(USUAL_PORT[kind] ?? ''));
+    if (next === 'printer' || next === 'camera') setBehind(true);
     setKind(next as ServiceKind);
-    if (untouched) setPort(String(USUAL_PORT[next as ServiceKind] ?? ''));
     if (next !== 'other') setProtocol('TCP');
   };
 
@@ -65,9 +75,9 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       name: name.trim(),
       description: description.trim(),
       kind,
-      protocol,
-      port: Number(port),
-      requestable
+      protocol: lan ? ('TCP' as const) : protocol,
+      requestable,
+      ...(lan ? { lan_host: address.trim(), lan_port: Number(port) } : { port: Number(port) })
     };
     try {
       if (service) await update.mutateAsync({ id: service.id, ...fields });
@@ -98,7 +108,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             variant="primary"
             loading={saving}
             loadingLabel={t('form.saving')}
-            disabled={!host || !kind || !name.trim() || !port}
+            disabled={!host || !kind || !name.trim() || !port || (lan && !address.trim())}
           >
             {service ? t('form.save') : t('form.add')}
           </Button>
@@ -130,6 +140,32 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             />
           </FormField>
         </div>
+        {!service && networks.length > 0 && (
+          <FormField label={t('form.where')} required>
+            <Select
+              value={behind ? 'behind' : 'device'}
+              onValueChange={(next) => next && setBehind(next === 'behind')}
+              options={[
+                { value: 'device', label: t('form.onDevice') },
+                { value: 'behind', label: t('form.behind') }
+              ]}
+            />
+          </FormField>
+        )}
+        {!service && host && seldomOnDevice && networks.length === 0 && (
+          <p className="text-body text-ink-muted">{t('form.noHomeNetwork')}</p>
+        )}
+        {lan && (
+          <FormField label={t('form.address')} hint={t('form.addressHint')} required>
+            <Input
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder={networks[0]?.replace(/\.\d+\/\d+$/, '.50')}
+              maxLength={15}
+              autoComplete="off"
+            />
+          </FormField>
+        )}
         <FormField label={t('form.name')} required>
           <Input
             value={name}
@@ -144,7 +180,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
 
         {kind === 'desktop' && (
           <p className="text-body text-ink-muted">
-            {t(port === String(SCREEN_PORT) ? 'form.desktopHere' : 'form.desktopOther')}
+            {t(!lan && port === String(SCREEN_PORT) ? 'form.desktopHere' : 'form.desktopOther')}
           </p>
         )}
         {kind && (
@@ -157,7 +193,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
               <FormField label={t('form.portNumber')} hint={t('form.portHint')} required>
                 <Input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(e.target.value)} />
               </FormField>
-              {kind === 'other' && (
+              {kind === 'other' && !lan && (
                 <FormField label={t('form.protocol')} hint={t('form.protocolHint')} required>
                   <Select
                     value={protocol}
@@ -183,7 +219,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
         />
         {!service && (
           <p className="rounded-control border border-warning/40 bg-warning-subtle p-3 text-body text-content">
-            {t('form.closes')}
+            {t(lan ? 'form.opens' : 'form.closes')}
           </p>
         )}
         <Refusal error={create.error ?? update.error} />

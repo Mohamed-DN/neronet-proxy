@@ -877,7 +877,7 @@ export default function AclsRoute() {
                 <Skeleton className="h-40 w-full rounded-plate" />
               ) : compiledPolicy ? (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between text-caption font-mono p-2 rounded-control bg-surface border border-border">
+                  <div className="flex items-center justify-between gap-4 text-body">
                     <span className="text-muted">
                       {t('preview.nodeVip', {
                         ip: compiledPolicy.overlay_ipv4
@@ -888,15 +888,15 @@ export default function AclsRoute() {
 
                   {/* Inbound Rules */}
                   <div className="space-y-2">
-                    <h4 className="text-caption font-bold font-mono text-muted">{t('preview.inboundTitle')}</h4>
+                    <h3 className="text-body font-bold text-ink">{t('preview.inboundTitle')}</h3>
                     {compiledPolicy.inbound_rules.length === 0 ? (
-                      <p className="text-caption text-muted font-mono">{t('preview.noRulesCompiled')}</p>
+                      <p className="text-body text-ink-muted">{t('preview.noRulesCompiled')}</p>
                     ) : (
-                      <div className="max-h-40 overflow-y-auto space-y-1">
+                      <div className="max-h-40 overflow-y-auto">
                         {compiledPolicy.inbound_rules.map((ir, i) => (
                           <div
                             key={i}
-                            className="p-2 rounded-control bg-surface text-caption font-mono flex items-center justify-between border border-border/50"
+                            className="flex items-center justify-between gap-4 border-t border-border-subtle py-2 text-body"
                           >
                             <span>
                               {t('preview.peerVip')}: <CodeText>{ir.allowed_peer_vip}</CodeText> • {ir.protocol}
@@ -910,15 +910,15 @@ export default function AclsRoute() {
 
                   {/* Outbound Rules */}
                   <div className="space-y-2">
-                    <h4 className="text-caption font-bold font-mono text-muted">{t('preview.outboundTitle')}</h4>
+                    <h3 className="text-body font-bold text-ink">{t('preview.outboundTitle')}</h3>
                     {compiledPolicy.outbound_rules.length === 0 ? (
-                      <p className="text-caption text-muted font-mono">{t('preview.noRulesCompiled')}</p>
+                      <p className="text-body text-ink-muted">{t('preview.noRulesCompiled')}</p>
                     ) : (
-                      <div className="max-h-40 overflow-y-auto space-y-1">
+                      <div className="max-h-40 overflow-y-auto">
                         {compiledPolicy.outbound_rules.map((orRule, i) => (
                           <div
                             key={i}
-                            className="p-2 rounded-control bg-surface text-caption font-mono flex items-center justify-between border border-border/50"
+                            className="flex items-center justify-between gap-4 border-t border-border-subtle py-2 text-body"
                           >
                             <span>
                               {t('preview.peerVip')}: <CodeText>{orRule.allowed_peer_vip}</CodeText> • {orRule.protocol}
@@ -988,7 +988,7 @@ export default function AclsRoute() {
 
               {simResult && (
                 <div
-                  className={`p-4 rounded-plate border text-caption font-mono space-y-2 ${
+                  className={`space-y-2 rounded-control border p-4 text-body ${
                     simResult.verdict === 'ACCEPT' ? 'border-success/40 bg-success/10' : 'border-danger/40 bg-danger/10'
                   }`}
                   data-testid="simulation-result-card"

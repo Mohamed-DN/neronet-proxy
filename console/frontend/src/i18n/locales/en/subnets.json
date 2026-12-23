@@ -2,11 +2,6 @@
   "title": "Sub-networks",
   "description": "Groups of devices that can reach each other; two sub-networks talk only after you connect them.",
   "create": "New sub-network",
-  "stats": {
-    "subnets": "Sub-networks",
-    "connections": "Links between networks",
-    "outsideDefault": "Devices outside the default network"
-  },
   "defaultBadge": "Default",
   "hiddenBadge": "Hidden",
   "devices_one": "{{count}} device",

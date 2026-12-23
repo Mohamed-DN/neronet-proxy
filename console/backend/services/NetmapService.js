@@ -921,8 +921,10 @@ async function compileNetmap(nodeId) {
   }
   const decoyPorts = await require('./DecoyService').portsOf(self);
   if (decoyPorts.length > 0) selfObj.decoy_ports = decoyPorts;
-  const sharedScreen = await require('./ServiceAccess').screenOf(self);
+  const sharedScreen = await require('./ServiceAccess').screenOf(self, identities);
   if (sharedScreen) selfObj.shared_screen = sharedScreen;
+  const lanShares = await require('./HomeNetwork').sharesOf(self);
+  if (lanShares.length > 0) selfObj.lan_shares = lanShares;
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;
 

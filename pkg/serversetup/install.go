@@ -46,6 +46,7 @@ var Steps = map[string][]string{
 	"restore": {"files", "download", "data", "start", "phones", "backup"},
 	"update":  {"copy", "files", "download", "start", "backup"},
 	"copy":    {"copy"},
+	"network": {"start"},
 }
 
 // Status is what the guide shows.

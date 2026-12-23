@@ -413,6 +413,10 @@ describe('services', () => {
       (await request(app).get('/api/services/mine').set(as.anna)).body.services.find((s) => s.id === id).host;
     const nobody = await screenOf('nas');
     assert.deepStrictEqual([nobody.people, nobody.devices], [[], []]);
+    // Real keys: a device without one is in no table of who is who.
+    for (const [i, name] of ['anna-phone', 'bruno-pc', 'tv'].entries()) {
+      await pool.query('UPDATE nodes SET public_key = $2 WHERE id = $1', [`node-${name}`, `a${i}`.repeat(32)]);
+    }
     const before = await NetmapService.getVersion();
     assert.strictEqual((await post(`/${id}/access`, person('anna'))).status, 201);
     assert.ok((await NetmapService.getVersion()) > before);
@@ -437,6 +441,20 @@ describe('services', () => {
       everyone,
       ['admin', 'anna', 'auditor', 'bruno'].map((n) => `usr-svc-${n}`)
     );
+
+    // What the shared computer may not know of, it does not learn this way.
+    const devices = async () => (await screenOf('nas')).devices.map((d) => d.name);
+    assert.deepStrictEqual(await devices(), ['anna-phone', 'bruno-pc']);
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-svc-vault', $1, 'Vault', 'vault', TRUE)`,
+      [ORG]
+    );
+    await pool.query(`UPDATE nodes SET compartment_id = 'cmp-svc-vault' WHERE id = 'node-bruno-pc'`);
+    assert.deepStrictEqual(await devices(), ['anna-phone']);
+    await pool.query(`UPDATE nodes SET is_quarantined = TRUE WHERE id = 'node-anna-phone'`);
+    assert.deepStrictEqual(await devices(), []);
+    await pool.query(`UPDATE nodes SET is_quarantined = TRUE WHERE id = 'node-nas'`);
+    assert.strictEqual(await screenOf('nas'), undefined);
   });
 
   it('counts its rules in the preview of a rule change', async () => {

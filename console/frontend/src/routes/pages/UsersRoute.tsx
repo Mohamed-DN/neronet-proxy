@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
+import type { ApiError } from '../../services/apiClient';
 import { effectiveRole, invitableRoles } from '../../services/roles';
 import { InvitationsPanel } from './invitations/InvitationsPanel';
 import {
@@ -48,7 +49,6 @@ import {
   Select,
   StationRow,
   StationRowList,
-  Stat,
   StatusBadge,
   Table,
   type TableColumn,
@@ -98,6 +98,7 @@ export default function UsersRoute() {
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [ownPassword, setOwnPassword] = useState('');
   const [newRole, setNewRole] = useState<'super-admin' | 'user'>('user');
   const [newOrgId, setNewOrgId] = useState('');
 
@@ -143,12 +144,6 @@ export default function UsersRoute() {
     );
   }, [users, searchQuery]);
 
-  // Stats calculation
-  const privilegedCount = useMemo(
-    () => users.filter((u) => u.role === 'super-admin' || u.role === 'admin').length,
-    [users]
-  );
-
   // Handlers
   const handleOpenProvision = () => {
     setNewUsername('');
@@ -156,6 +151,8 @@ export default function UsersRoute() {
     setNewPassword('');
     setNewRole('user');
     setNewOrgId(orgs[0]?.id || '');
+    setOwnPassword('');
+    createUserMutation.reset();
     setIsProvisionOpen(true);
   };
 
@@ -168,12 +165,17 @@ export default function UsersRoute() {
       email: newEmail.trim() || undefined,
       password: newPassword,
       role: newRole,
+      current_password: newRole === 'super-admin' ? ownPassword : undefined,
       organization_id: newOrgId || undefined,
       bypass_apps: ['com.apple.Music', 'com.spotify.client']
     };
 
-    await createUserMutation.mutateAsync(payload);
-    setIsProvisionOpen(false);
+    try {
+      await createUserMutation.mutateAsync(payload);
+      setIsProvisionOpen(false);
+    } catch {
+      // Said in the dialog, which stays open.
+    }
   };
 
   const handleOpenSplit = (user: UserAccount) => {
@@ -240,8 +242,7 @@ export default function UsersRoute() {
     const payload: CreateOrgPayload = {
       name: newOrgName.trim(),
       slug: newOrgSlug.trim() || newOrgName.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-      default_policy: newOrgPolicy,
-      max_netmap_staleness_seconds: 60
+      default_policy: newOrgPolicy
     };
 
     await createOrgMutation.mutateAsync(payload);
@@ -388,12 +389,7 @@ export default function UsersRoute() {
       {
         id: 'name',
         header: t('organizations.colName'),
-        cell: (o) => (
-          <div className="flex items-center gap-2 font-semibold text-content">
-            <Building2 className="h-4 w-4 text-accent" />
-            <span>{o.name}</span>
-          </div>
-        )
+        cell: (o) => <span className="text-lead font-bold text-ink">{o.name}</span>
       },
       {
         id: 'slug',
@@ -404,16 +400,10 @@ export default function UsersRoute() {
         id: 'policy',
         header: t('organizations.colPolicy'),
         cell: (o) => (
-          <Badge tone={o.default_policy === 'deny' ? 'warning' : 'success'}>
+          <span className="text-body text-ink">
             {o.default_policy === 'deny' ? t('organizations.policyDeny') : t('organizations.policyOpen')}
-          </Badge>
+          </span>
         )
-      },
-      {
-        id: 'staleness',
-        header: t('organizations.colStaleness'),
-        numeric: true,
-        cell: (o) => <span className="text-muted font-mono">{o.max_netmap_staleness_seconds ?? 60}s</span>
       }
     ],
     [t]
@@ -434,7 +424,7 @@ export default function UsersRoute() {
             aria-label={t('searchPlaceholder')}
           />
         </div>
-        <div className="text-caption text-muted font-mono">
+        <div className="text-caption tabular-nums text-ink-muted">
           {filteredUsers.length} / {users.length} {t('tableTitle')}
         </div>
       </div>
@@ -475,11 +465,7 @@ export default function UsersRoute() {
           <span>{t('tabDirectory')}</span>
         </span>
       ),
-      badge: (
-        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-surface border border-border text-muted">
-          {users.length}
-        </span>
-      ),
+      badge: <span className="text-caption tabular-nums text-ink-muted">{users.length}</span>,
       content:
         size === 'tablet' ? (
           <ResponsiveDetail
@@ -513,17 +499,13 @@ export default function UsersRoute() {
           <span>{t('tabOrganizations')}</span>
         </span>
       ),
-      badge: (
-        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-surface border border-border text-muted">
-          {orgs.length}
-        </span>
-      ),
+      badge: <span className="text-caption tabular-nums text-ink-muted">{orgs.length}</span>,
       content: (
         <Card className="space-y-4">
-          <div className="flex items-center justify-between pb-4 border-b border-border">
-            <div>
-              <h3 className="text-base font-bold text-content">{t('organizations.tableTitle')}</h3>
-              <p className="text-caption text-muted">{t('organizations.subtitle')}</p>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-prose space-y-1">
+              <h2 className="text-title font-bold text-ink">{t('organizations.title')}</h2>
+              <p className="text-body text-ink-muted">{t('organizations.subtitle')}</p>
             </div>
             <Button
               variant="secondary"
@@ -541,7 +523,7 @@ export default function UsersRoute() {
           </div>
 
           <Table<Organization>
-            caption={t('organizations.tableTitle')}
+            caption={t('organizations.title')}
             columns={orgColumns}
             rows={orgs}
             rowKey={(o) => o.id}
@@ -561,24 +543,22 @@ export default function UsersRoute() {
       ),
       content: (
         <Card className="space-y-4">
-          <div className="flex items-center gap-3">
-            <Shield className="h-5 w-5 text-accent" />
-            <div>
-              <h3 className="text-base font-bold text-content">{t('sso.title')}</h3>
-              <p className="text-caption text-muted">{t('sso.body')}</p>
-            </div>
+          <div className="max-w-prose space-y-1">
+            <h2 className="text-title font-bold text-ink">{t('sso.title')}</h2>
+            <p className="text-body text-ink-muted">{t('sso.body')}</p>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-surface border border-border space-y-2">
-              <div className="text-caption font-bold text-muted">{t('sso.status')}</div>
-              <NotMeasured />
+          <dl className="grid gap-6 border-t border-border-subtle pt-4 md:grid-cols-2">
+            <div className="space-y-1">
+              <dt className="text-body font-bold text-ink">{t('sso.status')}</dt>
+              <dd>
+                <NotMeasured />
+              </dd>
             </div>
-            <div className="p-4 rounded-xl bg-surface border border-border space-y-2">
-              <div className="text-caption font-bold text-muted">{t('sso.groupsTitle')}</div>
-              <p className="text-caption text-muted">{t('sso.groupsBody')}</p>
+            <div className="space-y-1">
+              <dt className="text-body font-bold text-ink">{t('sso.groupsTitle')}</dt>
+              <dd className="max-w-prose text-body text-ink-muted">{t('sso.groupsBody')}</dd>
             </div>
-          </div>
+          </dl>
         </Card>
       )
     }
@@ -639,25 +619,6 @@ export default function UsersRoute() {
               {actionError}
             </p>
           )}
-
-          {/* Top Stats Cards */}
-          <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
-            <Stat
-              label={t('statTotalUsers')}
-              value={isLoadingUsers ? '...' : String(users.length)}
-              hint={t('statTotalUsersHint')}
-            />
-            <Stat
-              label={t('statPrivileged')}
-              value={isLoadingUsers ? '...' : String(privilegedCount)}
-              hint={t('statPrivilegedHint')}
-            />
-            <Stat
-              label={t('statOrgs')}
-              value={isLoadingOrgs ? '...' : String(Math.max(orgs.length, 1))}
-              hint={t('statOrgsHint')}
-            />
-          </div>
 
           {/* Tabs */}
           <Tabs
@@ -743,6 +704,24 @@ export default function UsersRoute() {
             />
           </FormField>
 
+          {newRole === 'super-admin' && (
+            <FormField label={t('provisionDialog.ownPassword')} required>
+              <Input
+                type="password"
+                autoComplete="current-password"
+                value={ownPassword}
+                onChange={(e) => setOwnPassword(e.target.value)}
+              />
+            </FormField>
+          )}
+          {createUserMutation.error && (
+            <p role="alert" className="text-caption text-danger">
+              {(createUserMutation.error as ApiError).code === 'own_password_wrong'
+                ? t('provisionDialog.ownWrong')
+                : createUserMutation.error.message}
+            </p>
+          )}
+
           {orgs.length > 0 && (
             <FormField label={t('provisionDialog.org')}>
               <Select
@@ -760,7 +739,12 @@ export default function UsersRoute() {
             <Button
               type="submit"
               variant="primary"
-              disabled={createUserMutation.isPending || !newUsername.trim() || !newPassword}
+              disabled={
+                createUserMutation.isPending ||
+                !newUsername.trim() ||
+                !newPassword ||
+                (newRole === 'super-admin' && !ownPassword)
+              }
             >
               {createUserMutation.isPending ? t('creating') : t('provisionDialog.submit')}
             </Button>
@@ -807,7 +791,7 @@ export default function UsersRoute() {
                   key={preset}
                   type="button"
                   onClick={() => handleAddPresetApp(preset)}
-                  className="px-2.5 py-1 rounded-full text-caption font-mono bg-surface border border-border hover:border-accent text-content transition-all"
+                  className="min-h-8 rounded-control border border-border-strong px-2.5 font-mono text-caption text-ink hover:bg-surface-hover focus-visible:outline-focus"
                 >
                   + {preset}
                 </button>
@@ -820,15 +804,13 @@ export default function UsersRoute() {
               {t('splitDialog.activeApps')} ({bypassApps.length})
             </div>
             {bypassApps.length === 0 ? (
-              <div className="p-4 text-center text-caption text-muted border border-dashed border-border rounded-xl">
-                {t('splitDialog.noApps')}
-              </div>
+              <div className="text-body text-ink-muted">{t('splitDialog.noApps')}</div>
             ) : (
-              <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-2 rounded-xl bg-surface border border-border">
+              <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
                 {bypassApps.map((app) => (
                   <span
                     key={app}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-caption font-mono bg-surface-raised border border-border text-content"
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-control bg-surface-sunken px-2.5 font-mono text-caption text-ink"
                   >
                     <span>{app}</span>
                     <button
@@ -875,7 +857,11 @@ export default function UsersRoute() {
         title={t('deleteDialog.title', {
           name: selectedUserForDelete?.username ?? ''
         })}
-        description={t('deleteDialog.desc')}
+        description={
+          selectedUserForDelete?.role === 'super-admin'
+            ? `${t('deleteDialog.desc')} ${t('deleteDialog.switch')}`
+            : t('deleteDialog.desc')
+        }
         confirmLabel={t('deleteDialog.confirm')}
         tone="danger"
         busy={deleteUserMutation.isPending}

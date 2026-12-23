@@ -24,6 +24,13 @@
         "vless_port": {
           "type": "integer"
         },
+        "lan_networks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 16
+        },
         "country_code": {
           "type": "string"
         },

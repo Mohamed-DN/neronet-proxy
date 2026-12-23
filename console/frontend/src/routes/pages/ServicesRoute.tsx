@@ -101,7 +101,7 @@ export default function ServicesRoute() {
         open={open?.what === 'remove'}
         onOpenChange={(next) => !next && !remove.isPending && close()}
         title={open?.what === 'remove' ? t('remove.title', { name: open.service.name }) : ''}
-        description={t('remove.body')}
+        description={t(open?.what === 'remove' && open.service.lan_host ? 'remove.lanBody' : 'remove.body')}
         confirmLabel={t('remove.confirm')}
         tone="danger"
         busy={remove.isPending}

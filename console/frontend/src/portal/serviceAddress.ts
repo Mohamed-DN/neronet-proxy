@@ -7,10 +7,10 @@ export const SCREEN_PORT = 7610;
 type Granted = Extract<MyService, { granted: true }>;
 
 /** The page a service opens in the browser, or null when it is not a page. */
-export function pageOf({ kind, host, port }: Granted): string | null {
+export function pageOf({ kind, host, port, at_home: atHome }: Granted): string | null {
   if (kind === 'web') return `http://${host}${port === 80 ? '' : `:${port}`}/`;
   if (kind === 'web_secure') return `https://${host}${port === 443 ? '' : `:${port}`}/`;
-  if (kind === 'desktop' && port === SCREEN_PORT) return `http://${host}:${port}/`;
+  if (kind === 'desktop' && port === SCREEN_PORT && !atHome) return `http://${host}:${port}/`;
   return null;
 }
 

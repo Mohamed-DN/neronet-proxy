@@ -186,9 +186,9 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 			return err
 		}
 	}
-	// As scripts/ops/restore.sh does, and for the reason it gives: devices know higher version numbers than the backup.
-	if _, err := i.compose(ctx, s, "exec", "--no-TTY", "postgres", "psql", "-qv", "ON_ERROR_STOP=1", "-U", "neronet", "-d", "neronet_db", "-c",
-		"UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint)"); err != nil {
+	// As scripts/ops/restore.sh does: devices know higher version numbers than the backup, and nobody could check in to a
+	// dead man's switch meanwhile.
+	if _, err := tool(Pipes{}, "backup-restore", "settle-db"); err != nil {
 		return err
 	}
 	if err := i.start(ctx, s); err != nil {

@@ -39,6 +39,11 @@ describe('web push', () => {
     );
   });
 
+  it('writes every private key in full, also one that begins with a zero byte', () => {
+    const lengths = new Set(Array.from({ length: 3000 }, () => bytes(WebPush.newIdentity().privateKey).length));
+    assert.deepStrictEqual([...lengths], [32]);
+  });
+
   it('signs for one push service only, without naming the server or its owner', () => {
     const identity = WebPush.newIdentity();
     const header = WebPush.authorization('https://web.push.apple.com/abc', identity, 1_800_000_000_000);
@@ -332,6 +337,22 @@ describe('alerts', () => {
     // It stayed silent: nothing new, however long.
     await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '61 minutes'");
     assert.deepStrictEqual(await told(), []);
+  });
+
+  it('tells once more what a stop of the server cut off', async () => {
+    await turnOn('admin');
+    await touch('t1');
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+    const cutOff = (minutes) =>
+      pool.query('UPDATE alerts_told SET finished_at = NULL, told_at = NOW() - make_interval(mins => $1)', [minutes]);
+    await cutOff(1);
+    assert.deepStrictEqual(await told(), [], 'it may still be on its way');
+    await cutOff(3);
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '3 minutes'");
+    assert.deepStrictEqual(await told(), [], 'that one arrived');
+    await cutOff(3);
+    assert.deepStrictEqual(await told(), [], 'a server that keeps stopping does not keep ringing');
   });
 
   it('does not depend on the key of any organisation, and loses no alert without its own', async () => {

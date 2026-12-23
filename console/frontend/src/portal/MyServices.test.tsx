@@ -93,5 +93,6 @@ describe('the address of a service', () => {
     expect(pageOf({ ...PHOTOS, kind: 'web_secure', port: 443 })).toBe('https://nas.home.internal/');
     expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 7610 })).toBe('http://nas.home.internal:7610/');
     expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 3389 })).toBeNull();
+    expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 7610, at_home: true })).toBeNull();
   });
 });

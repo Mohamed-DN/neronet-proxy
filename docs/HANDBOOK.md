@@ -217,7 +217,9 @@ What a real node does with them, verified with the node binary:
   a rule changing. The policy is loaded into a filter that no traffic passes through,
   unless the data plane is on.
 - **Subnet routes.** The node logs `Subnet routes synced (epoch: E, count: C)`. The
-  routes are received and not installed anywhere.
+  routes are received and not installed anywhere. What a home needs from them, a printer
+  or a camera from outside, is a service that leads there
+  ([ADR 0058](adr/0058-things-of-the-home-network.md)).
 - **Circuits.** `sovereign-cli circuit US` prints a three-hop path. It is a selection.
   No handshake runs and no cell is sent.
 

@@ -1,3 +1,4 @@
+import type { MapWay } from '../../../charts/ways';
 import type { TopologyLink, TopologyNode } from '../../../services/types';
 import { linkState, type LinkState } from '../topologyGraph';
 
@@ -37,7 +38,7 @@ const ORDER: Array<RouteBranch['kind']> = [
  * path names its relay, and a device that uses the WireGuard app always passes through its
  * gateway. A configured preference (`mode`, `relay_id`) is not a path.
  */
-function through(from: TopologyNode, to: TopologyNode, link: TopologyLink, state: LinkState): string | null {
+export function through(from: TopologyNode, to: TopologyNode, link: TopologyLink, state: LinkState): string | null {
   if (state === 'relayed') return link.transport_relay_id || '';
   if (state !== 'direct' && state !== 'unmeasured') return null;
   for (const end of [from, to]) {
@@ -79,6 +80,35 @@ export function routesFrom(
   return [...branches.values()].sort(
     (a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (viaName(a) < viaName(b) ? -1 : 1)
   );
+}
+
+/** The id of a connection, the same whichever end the server names first. */
+export const wayId = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/** The connections between the stops of a small network, as the map draws them. */
+export function waysToDraw(
+  drawn: ReadonlyMap<string, TopologyNode>,
+  links: readonly TopologyLink[],
+  now: number,
+  describe: (from: TopologyNode, to: TopologyNode, state: LinkState) => string
+): MapWay[] {
+  return links.flatMap((link): MapWay[] => {
+    const from = drawn.get(link.source);
+    const to = drawn.get(link.target);
+    if (!from || !to || from === to) return [];
+    const kind = linkState(link, from, to, now);
+    return [
+      {
+        id: wayId(from.id, to.id),
+        from: from.id,
+        to: to.id,
+        kind,
+        through: through(from, to, link, kind) !== null,
+        isolated: [from, to].filter((node) => node.is_quarantined).map((node) => node.id),
+        description: describe(from, to, kind)
+      }
+    ];
+  });
 }
 
 /** Whether a pair is stopped: by a rule, or because one of the two devices is blocked. */

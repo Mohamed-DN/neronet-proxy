@@ -61,6 +61,26 @@
         }
       ]
     },
+    "LANShareState": {
+      "properties": {
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z_]+$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "port",
+        "state"
+      ]
+    },
     "NativeTelemetry": {
       "properties": {
         "version": {
@@ -306,6 +326,13 @@
     },
     "client_transport": {
       "$ref": "#/$defs/ClientTransport"
+    },
+    "lan_shares": {
+      "items": {
+        "$ref": "#/$defs/LANShareState"
+      },
+      "type": "array",
+      "maxItems": 64
     }
   },
   "additionalProperties": false,

@@ -15,6 +15,7 @@ class FakeTunnelEngine : TunnelEngine {
 
     /** How many of the next [up] calls fail with a plain exception. */
     var upFailures = 0
+    var blockDelayMs = 0L
     var blockFailure: Throwable? = null
     var statsResult: TunnelStats? = null
     var up: String? = null
@@ -37,11 +38,15 @@ class FakeTunnelEngine : TunnelEngine {
         }
         ups += profileId
         upConfigs += config
+        val replaced = up
         up = profileId
+        // As the real engine does, also when it is the same profile's blocking interface.
+        if (replaced != null) emit(replaced, false)
         emit(profileId, true)
     }
 
     override suspend fun block(profileId: String, config: Config) {
+        delay(blockDelayMs)
         blockFailure?.let {
             blockFailure = null
             throw it

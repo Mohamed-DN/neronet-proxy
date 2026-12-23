@@ -10,6 +10,7 @@
 #   restore-db       restore the database of a set
 #   restore-volume   restore the backend data directory of a set
 #   restore-gateway  restore the phone gateway's identity of a set, when the set has one
+#   settle-db        after a restore, or a long time switched off: give the dead man's switches their time again
 #   verify-volume    compare the backend data directory of a set with the live one
 #   digest           print row counts and checksums of the database the PG* variables name
 #
@@ -187,7 +188,7 @@ backup_volume() {
   if [ -z "$(ls -A "$SOURCE" 2>/dev/null)" ]; then
     warn "$SOURCE is empty: the backend has not written its keys yet, or this is not its volume"
   fi
-  primary backup --host "$TAG" --tag "$TAG" --tag volume --tag "set:$SET" "$SOURCE"
+  primary backup --host "$TAG" --tag "$TAG" --tag unchecked --tag volume --tag "set:$SET" "$SOURCE"
 }
 
 backup_gateway() {
@@ -195,7 +196,7 @@ backup_gateway() {
     echo "this stack has no gateway for phones"
     return 0
   }
-  primary backup --host "$TAG" --tag "$TAG" --tag gateway --tag "set:$SET" "$GATEWAY"
+  primary backup --host "$TAG" --tag "$TAG" --tag unchecked --tag gateway --tag "set:$SET" "$GATEWAY"
 }
 
 backup_database() {
@@ -213,9 +214,9 @@ backup_database() {
     env PGHOST="$work" PGPORT=5544 PGDATABASE=postgres psql -X -q -v ON_ERROR_STOP=1 \
       -f "$SHARE/digest-all.sql" >"$work/$MANIFEST"
     pg_ctl -D "$work/pg" -m fast -w stop >/dev/null
-    primary backup --host "$TAG" --tag "$TAG" --tag db --tag "set:$SET" \
+    primary backup --host "$TAG" --tag "$TAG" --tag unchecked --tag db --tag "set:$SET" \
       --stdin-from-command --stdin-filename "$DUMP" -- cat "$work/$DUMP"
-    primary backup --host "$TAG" --tag "$TAG" --tag manifest --tag "set:$SET" \
+    primary backup --host "$TAG" --tag "$TAG" --tag unchecked --tag manifest --tag "set:$SET" \
       --stdin-from-command --stdin-filename "$MANIFEST" -- cat "$work/$MANIFEST"
   )
 }
@@ -251,6 +252,11 @@ check_dump() {
   echo "dump snapshot $_id lists $_entries objects, including public.nodes"
 }
 
+# Every snapshot is written as unchecked. A cycle that is killed, or a machine that loses power, leaves it so.
+mark_checked() {
+  primary tag --retry-lock 10m --remove unchecked --tag "$TAG,set:$SET"
+}
+
 # Remove what one cycle wrote, and what no snapshot uses: an attempt that broke off leaves such data behind.
 discard_set() { # set
   _ids=$(primary snapshots --tag "$TAG,set:$1" --json | jq -r '.[].id') || return 1
@@ -264,13 +270,15 @@ discard_set() { # set
 # a restore knows it too, and a container that replaces this one.
 clear_failed_sets() { # ok|failed
   _cleared=0
-  # Locks of processes that are gone, no others: a restic that was killed leaves one.
+  # What failed may have left a lock too.
   primary unlock || return 1
-  _marked=$(primary snapshots --tag "$TAG,failed" --json | jq -r "map($SET_TAG_JQ) | unique | .[]") || return 1
+  _marked=$(primary snapshots --tag "$TAG,failed" --tag "$TAG,unchecked" --json |
+    jq -r "map($SET_TAG_JQ) | unique | .[] | select(. != \"$SET\")") || return 1
   if [ "$1" = failed ]; then
     if snapshot_of primary "$SET" manifest >/dev/null 2>&1; then
-      step "set $SET marked as failed" primary tag --add failed --tag "$TAG,set:$SET" || return 1
+      step "set $SET marked as failed" primary tag --retry-lock 10m --add failed --tag "$TAG,set:$SET" || return 1
     else
+      # Not worth more than the one before it: that stays.
       _marked=$SET
     fi
   fi
@@ -326,10 +334,14 @@ cycle() {
 
   if ! ensure_repo primary; then
     _failed=1
-  elif step "backend data snapshot" backup_volume &&
+  # Locks of processes that are gone, no others: a restic that was killed leaves one, and marking a set needs the
+  # repository for itself.
+  elif step "stale locks removed" primary unlock &&
+    step "backend data snapshot" backup_volume &&
     step "gateway identity snapshot" backup_gateway &&
     step "database dump snapshot" backup_database &&
-    step "dump read back" check_dump; then
+    step "dump read back" check_dump &&
+    step "set $SET marked as checked" mark_checked; then
     state_put primary_ok_epoch "$(date +%s)"
     state_put last_set "$SET"
     if clear_failed_sets ok; then _written=true; else _failed=1; fi
@@ -497,7 +509,7 @@ resolve_set() {
   case $_spec in
     latest)
       _set=$(repo "$_spec_repo" snapshots --tag "$TAG,manifest" --json |
-        jq -r "map(select(.tags | index(\"failed\") | not)) | sort_by(.time) | last | $SET_TAG_JQ") || return 1
+        jq -r "map(select(.tags | any(. == \"failed\" or . == \"unchecked\") | not)) | sort_by(.time) | last | $SET_TAG_JQ") || return 1
       [ -n "$_set" ] || {
         err "the $_spec_repo repository has no backup set that passed its check"
         return 1
@@ -553,12 +565,12 @@ cmd_sets() {
   _which=${1:-primary}
   _prog=$(
     cat <<EOF
-map({set: ($SET_TAG_JQ), failed: (.tags | index("failed") != null), kind: (if (.tags | index("db")) then "db" elif (.tags | index("volume")) then "volume" else "other" end), id: .short_id, time: .time})
+map({set: ($SET_TAG_JQ), failed: (.tags | index("failed") != null), unchecked: (.tags | index("unchecked") != null), kind: (if (.tags | index("db")) then "db" elif (.tags | index("volume")) then "volume" else "other" end), id: .short_id, time: .time})
 | map(select(.set != "")) | group_by(.set)
 | map({set: .[0].set, time: (map(.time) | max),
        db: ([.[] | select(.kind == "db") | .id] | first // "-"),
        volume: ([.[] | select(.kind == "volume") | .id] | first // "-"),
-       check: (if any(.failed) then "FAILED" else "" end)})
+       check: (if any(.failed) then "FAILED" elif any(.unchecked) then "UNCHECKED" else "" end)})
 | sort_by(.set) | reverse
 | ["SET", "TIME (UTC)", "DB SNAPSHOT", "VOLUME SNAPSHOT", "CHECK"], (.[] | [.set, (.time | .[0:19] | sub("T"; " ")), .db, .volume, .check])
 | @tsv
@@ -681,6 +693,11 @@ cmd_verify_db() {
   return "$_rc"
 }
 
+# With the backend stopped: it acts on overdue switches a minute after it starts.
+cmd_settle_db() {
+  psql -X -q -1 -v ON_ERROR_STOP=1 -f "$SHARE/settle-db.sql"
+}
+
 cmd_digest() {
   _scope=key
   _upto=-1
@@ -710,9 +727,10 @@ case $cmd in
   restore-gateway) cmd_restore_gateway "$@" ;;
   verify-volume) cmd_verify_volume "$@" ;;
   verify-db) cmd_verify_db "$@" ;;
+  settle-db) cmd_settle_db ;;
   digest) cmd_digest "$@" ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

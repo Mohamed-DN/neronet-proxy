@@ -15,6 +15,8 @@
     "files_nfs": "Shared folder (NFS)",
     "desktop": "Remote desktop",
     "ssh": "Terminal (SSH)",
+    "printer": "Printer",
+    "camera": "Camera",
     "other": "Something else"
   },
   "length": {
@@ -46,7 +48,14 @@
     "add": "Add",
     "save": "Save",
     "saving": "Saving…",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "where": "Where is it?",
+    "onDevice": "On the device itself",
+    "behind": "Elsewhere in its home network, such as a printer",
+    "address": "Its address in the home network",
+    "addressHint": "The router or the thing itself shows it. Give it a fixed address in the router, or it may change.",
+    "noHomeNetwork": "This device does not open its home network, so only what runs on the device itself works. On your NeroNet server, switch on “Printers and cameras at home” in the guide of the server.",
+    "opens": "The device opens only this one thing of the home network, and only for the people you choose."
   },
   "access": {
     "give": "Let someone in",
@@ -72,7 +81,13 @@
     "nobody": "Nobody, for now.",
     "until": "until {{when}}",
     "noEnd": "no end",
-    "withdraw": "Take {{who}} off {{name}}"
+    "withdraw": "Take {{who}} off {{name}}",
+    "behind": "{{address}}, through {{device}}",
+    "lan": {
+      "no_answer": "It does not answer. Is it on, and still at this address?",
+      "port_in_use": "{{device}} already uses this port for something else. Press Change and then Save, and it gets another one.",
+      "not_offered": "{{device}} does not open this address. Its home network is switched off, or the address is its own or outside that network."
+    }
   },
   "trouble": {
     "noDevice": "No device is known to be theirs, so this opens nothing yet. Let their device in instead.",
@@ -94,7 +109,8 @@
   "remove": {
     "title": "Remove {{name}}?",
     "body": "The program keeps running. Its list of people is gone, and from now on only your access rules decide who reaches it: on an open network, that is everyone.",
-    "confirm": "Remove"
+    "confirm": "Remove",
+    "lanBody": "The thing keeps working at home. From outside nobody reaches it any more."
   },
   "withdraw": {
     "title": "Take {{who}} off {{name}}?",
@@ -140,6 +156,9 @@
     "no_such_access": "That access had already ended.",
     "no_such_request": "Somebody has already answered that request.",
     "already_asked": "You have already asked. An administrator has to answer.",
-    "too_many_requests": "You have too many requests waiting. Wait for an answer first."
+    "too_many_requests": "You have too many requests waiting. Wait for an answer first.",
+    "invalid_address": "The address has four numbers, for example 192.168.1.50.",
+    "no_home_network": "This device does not open its home network.",
+    "outside_home_network": "This address is not in the home network of the device."
   }
 }

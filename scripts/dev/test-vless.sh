@@ -20,7 +20,7 @@ exec $ENGINE run --rm \
   -v "$(HOST_PATH "$REPO_ROOT"):/src" \
   -v neronet-gomod:/go/pkg/mod \
   -v neronet-gocache:/root/.cache/go-build \
-  -w /src docker.io/library/golang:1.26 sh -c '
+  -w /src docker.io/library/golang:1.27.5 sh -c '
     set -eu
     mkdir -p /opt/xray
     curl -fsSL -o /opt/xray/x.zip "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-64.zip"

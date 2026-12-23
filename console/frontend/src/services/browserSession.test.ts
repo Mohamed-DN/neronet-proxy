@@ -128,6 +128,21 @@ describe('Browser-v2 console session', () => {
     expect(token.readAccessToken()).toBeNull();
   });
 
+  it('signs out on the server also when the browser does not say whether it gets alerts', async () => {
+    const { session } = await loadV2();
+    routes['/api/auth/login'] = (body) =>
+      json(200, { candidate: { sid: 's', issuance_id: 'i-' + String(body.operation_id) }, user: { id: 'm' } });
+    routes['/api/auth/logout'] = () => json(200, { success: true });
+    await session.signIn('m', 'pw');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistration: () => new Promise(() => undefined) }
+    });
+    await session.signOut();
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+    expect(calls.find((call) => call.url === '/api/auth/logout')!.body.alert_browser).toBeUndefined();
+  });
+
   it('resumes after a reload by rotating the server selection, never by trusting a possibly expired cookie', async () => {
     routes['/api/auth/browser/context'] = () =>
       json(200, { context_id: 'ctx', latest_intent: '7', selected: { sid: 's', issuance_id: 'S1' } });

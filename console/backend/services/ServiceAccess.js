@@ -14,7 +14,7 @@ const DEFAULT_ORG = 'org-default';
 const ALLOW_ORDER = -2;
 const BLOCK_ORDER = -1;
 
-const KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'other'];
+const KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'printer', 'camera', 'other'];
 /** Where neronet-desk shows a screen (ADR 0057). A desktop on another port is somebody else's program. */
 const SCREEN_PORT = 7610;
 const MIN_MINUTES = 15;
@@ -119,11 +119,12 @@ function dropFor(stored, { destination_cidr: destination, protocol, port_start: 
 
 /**
  * Who may ask for the screen of a device, with the names its owner reads in the question, and the name that stands in
- * their browser's address bar; null when it shares none. Only that device is told, and only about these people and
- * their devices.
+ * their browser's address bar; null when it shares none. Only that device is told, and only about these people and those
+ * of their devices that its netmap names already (`identities`).
  */
-async function screenOf(node, client = getPgPool()) {
-  if (!isPostgres()) return null;
+async function screenOf(node, identities) {
+  if (!isPostgres() || node.is_quarantined) return null;
+  const client = getPgPool();
   const { ACTIVE_MEMBER } = require('./DevicePersonService');
   const { rows } = await client.query(
     `SELECT DISTINCT u.id, u.username AS name
@@ -131,6 +132,7 @@ async function screenOf(node, client = getPgPool()) {
        LEFT JOIN service_grants g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
        LEFT JOIN users u ON (g.subject = 'everyone' OR u.id = g.user_id) AND g.id IS NOT NULL AND ${ACTIVE_MEMBER}
       WHERE s.organization_id = $1 AND s.node_id = $2 AND s.kind = 'desktop' AND s.protocol = 'TCP' AND s.port = $3
+        AND s.lan_host IS NULL
       ORDER BY u.id`,
     [node.organization_id || DEFAULT_ORG, node.id, SCREEN_PORT]
   );
@@ -139,9 +141,7 @@ async function screenOf(node, client = getPgPool()) {
   const people = rows.filter((r) => r.id);
   const known = new Set(people.map((p) => p.id));
   // The question also says which device is asking, by the name its owner gave it.
-  const theirs = [...(await require('./DevicePersonService').peopleOf(node.organization_id, client))]
-    .filter(([, p]) => known.has(p.person_id))
-    .map(([id]) => id);
+  const theirs = identities.filter((i) => known.has(i.person_id)).map((i) => i.node_id);
   const { rows: devices } = await client.query('SELECT id, name FROM nodes WHERE id = ANY($1) ORDER BY id', [theirs]);
   return { ...(name && { name }), people, devices };
 }
@@ -242,9 +242,18 @@ const portTaken = (err) => {
   throw refuse(409, 'port_has_service', 'this port of the device already has a service');
 };
 
-async function create(organizationId, fields, grants, { actorId, seesHidden }) {
+/** The fields of a service with the port of the device settled, for one that is a thing of the home network. */
+async function placed(client, fields) {
+  if (!fields.lan_host) return { ...fields, lan_host: null, lan_port: null };
+  if (fields.protocol !== 'TCP')
+    throw refuse(400, 'invalid_request', 'a thing of the home network is reached over TCP');
+  return { ...fields, port: await require('./HomeNetwork').place(client, fields) };
+}
+
+async function create(organizationId, asked, grants, { actorId, seesHidden }) {
   return change(organizationId, async (client) => {
-    await requireDevice(client, organizationId, fields.node_id, seesHidden, { lock: true });
+    await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
+    const fields = await placed(client, asked);
     await requireNoDecoy(client, fields);
     // Counted under the policy lock, which every change of this kind holds.
     const count = await client.query('SELECT COUNT(*)::int AS n FROM services WHERE organization_id = $1', [
@@ -253,8 +262,9 @@ async function create(organizationId, fields, grants, { actorId, seesHidden }) {
     if (count.rows[0].n >= MAX_SERVICES) throw refuse(409, 'too_many_services', `at most ${MAX_SERVICES} services`);
     const { rows } = await client
       .query(
-        `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
+                               lan_host, lan_port)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
         [
           newId('svc'),
           organizationId,
@@ -265,7 +275,9 @@ async function create(organizationId, fields, grants, { actorId, seesHidden }) {
           fields.protocol,
           fields.port,
           fields.requestable,
-          actorId
+          actorId,
+          fields.lan_host,
+          fields.lan_port
         ]
       )
       .catch(portTaken);
@@ -277,14 +289,41 @@ async function create(organizationId, fields, grants, { actorId, seesHidden }) {
 async function update(organizationId, serviceId, fields, { seesHidden }) {
   return change(organizationId, async (client) => {
     const before = await requireService(client, organizationId, serviceId, seesHidden);
-    const next = { ...before, ...fields };
-    await requireDevice(client, organizationId, next.node_id, seesHidden, { lock: true });
+    if (!before.lan_host && (fields.lan_host || fields.lan_port)) {
+      throw refuse(400, 'invalid_request', 'a program of the device does not become a thing of its network');
+    }
+    await requireDevice(client, organizationId, before.node_id, seesHidden, { lock: true });
+    // What does not move needs no new consent: a service whose device closed its network can still be renamed.
+    const stays =
+      before.lan_host &&
+      before.lan_state !== 'port_in_use' &&
+      ['lan_host', 'lan_port', 'port', 'protocol'].every((k) => fields[k] === undefined || fields[k] === before[k]);
+    const moved = () =>
+      placed(client, {
+        ...before,
+        ...fields,
+        // The device said that something of its own holds the port, so saving again gives another one.
+        ...(before.lan_state === 'port_in_use' && !fields.port ? { port: null, not_port: before.port } : {})
+      });
+    const next = stays ? { ...before, ...fields } : await moved();
     await requireNoDecoy(client, next);
     const { rows } = await client
       .query(
         `UPDATE services SET name = $2, description = $3, kind = $4, protocol = $5, port = $6, requestable = $7,
-                updated_at = NOW() WHERE id = $1 RETURNING *`,
-        [serviceId, next.name, next.description, next.kind, next.protocol, next.port, next.requestable]
+                lan_state = CASE WHEN lan_host IS NOT DISTINCT FROM $8 AND lan_port IS NOT DISTINCT FROM $9 AND port = $6
+                                 THEN lan_state END,
+                lan_host = $8, lan_port = $9, updated_at = NOW() WHERE id = $1 RETURNING *`,
+        [
+          serviceId,
+          next.name,
+          next.description,
+          next.kind,
+          next.protocol,
+          next.port,
+          next.requestable,
+          next.lan_host,
+          next.lan_port
+        ]
       )
       .catch(portTaken);
     if (!next.requestable) {
@@ -366,6 +405,8 @@ async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
+            s.lan_host, s.lan_port,
+            CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
             n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
        FROM services s JOIN nodes n ON n.id = s.node_id
       WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})
@@ -453,7 +494,7 @@ async function listFor(organizationId, userId) {
   const people = await require('./DevicePersonService').peopleOf(organizationId);
   const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
   const { rows } = await pool.query(
-    `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable,
+    `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
             ${hiddenNode('n')} AS is_hidden,
@@ -492,6 +533,8 @@ async function listFor(organizationId, userId) {
           protocol: s.protocol,
           port: s.port,
           device_name: s.device_name,
+          // What answers is something beside the device, not a program on it.
+          at_home: Boolean(s.lan_host),
           host: meshNameOf({ ...s, name: s.device_name }) || s.address,
           address: s.address,
           available: available(s),

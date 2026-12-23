@@ -10,6 +10,8 @@ export const USUAL_PORT: Record<ServiceKind, number | null> = {
   files_nfs: 2049,
   desktop: SCREEN_PORT,
   ssh: 22,
+  printer: 631,
+  camera: 554,
   other: null
 };
 
@@ -27,6 +29,9 @@ export const lengthOf = (minutes: number): Length | null => LENGTH_KEYS.find((k)
 const KNOWN_REFUSALS = [
   'invalid_name',
   'invalid_port',
+  'invalid_address',
+  'no_home_network',
+  'outside_home_network',
   'port_has_service',
   'port_has_decoy',
   'too_many_services',

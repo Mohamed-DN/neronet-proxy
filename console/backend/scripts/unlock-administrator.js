@@ -33,12 +33,26 @@ async function unlock(username) {
   });
 }
 
+/** What to do next, where the switch of the platform is armed: it goes on running while its owner is locked out. */
+async function checkInReminder() {
+  const { rows } = await getPgPool().query(
+    "SELECT next_deadline_at FROM dead_man_switch WHERE switch_tier = 'owner_global' AND status = 'active'"
+  );
+  if (rows.length === 0) return null;
+  return (
+    "The dead man's switch of the platform is armed and erases everything on this server at " +
+    `${rows[0].next_deadline_at.toISOString()}. Sign in and check in to it now, or set it again.`
+  );
+}
+
 async function main() {
   const username = process.argv[2];
   if (!username) throw new Error('usage: node scripts/unlock-administrator.js <user name>');
   const password = await unlock(username);
   if (!password) throw new Error('no locked administrator has this name, or another administrator is at work');
   console.log(`New password of ${username}: ${password}`);
+  const reminder = await checkInReminder();
+  if (reminder) console.log(reminder);
 }
 
 if (require.main === module) {
@@ -50,4 +64,4 @@ if (require.main === module) {
     .finally(() => closeDatabase());
 }
 
-module.exports = { unlock };
+module.exports = { unlock, checkInReminder };

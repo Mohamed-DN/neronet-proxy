@@ -36,6 +36,9 @@ services:
       # address on this port answers, behind the same policy filter as everything else.
       - SOVEREIGN_OVERLAY_ECHO_PORT=${NERONET_OVERLAY_ECHO_PORT:-9999}
       - SOVEREIGN_CONTROL_PLANE_CA=/run/secrets/control_plane_ca
+      # Home networks whose printers, cameras and the like this node may open as services (ADR 0058), for example
+      # 192.168.1.0/24. Empty: none.
+      - SOVEREIGN_LAN_NETWORKS=${NERONET_LAN_NETWORKS:-}
       # Hybrid post-quantum handshakes (ADR 0050). With "required" this gateway serves stock
       # WireGuard devices only when SOVEREIGN_POST_QUANTUM_PROFILES is true.
       - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}

@@ -25,7 +25,7 @@ weeks, L is more.
 | A server without a terminal ([ADR 0054](adr/0054-a-server-without-a-terminal.md)) | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
 | Alerts outside the console ([ADR 0056](adr/0056-alerts-outside-the-console.md)) | A phone or computer rings when a gateway is down, a decoy was touched or somebody waits, with the console closed | S | What the message reveals to the channel | - |
 | Working while the server is off ([ADR 0020](adr/0020-data-plane.md)) | A restarted node reconnects with the last map it held, and hears from the server again by itself. The apps come later | M | A withdrawn access must not come back | - |
-| Home network page | Printer and cameras from outside; the engine exists, the page does not | M | Overlapping addresses | - |
+| Things of the home network ([ADR 0058](adr/0058-things-of-the-home-network.md)) | The printer and the cameras at home from anywhere, one at a time, for the people chosen | M | What a camera itself lets a visitor do | Services |
 
 ### Next
 
@@ -40,6 +40,8 @@ weeks, L is more.
 | API keys | Connecting other tools | M | A leaked key | - |
 
 ### Later
+
+A way to turn the dead man's switch of the platform off: today it can only be replaced by one with another deadline.
 
 New work on NeroNet's own apps and installers comes after everything above (owner,
 2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
-import { Boxes, Link2, Plus, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
+import { Link2, Plus, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 
 import { PageFrame } from '../PageFrame';
 import { PageHeader } from '../../ui/PageHeader';
@@ -18,7 +18,6 @@ import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
 import { EmptyState } from '../../ui/States';
 import { useShell } from '../shell';
-import { Stat } from '../../ui/Stat';
 import { useToast } from '../../ui/Toast';
 
 import {
@@ -200,11 +199,6 @@ export function SubnetsRoute() {
   const compartmentName = (id: string | null) =>
     (id && byId.get(id)?.name) || defaultCompartment?.name || t('unassigned');
 
-  const connectionCount = peerings.filter((p) => p.policy === 'allow').length;
-  const outsideDefault = nodes.filter(
-    (n) => n.compartment_id && defaultCompartment && n.compartment_id !== defaultCompartment.id
-  ).length;
-
   // A failed change closes the dialog it came from, so the message is not hidden behind it.
   const fail = (err: unknown) => {
     setFailure(errorMessage(err));
@@ -336,133 +330,127 @@ export function SubnetsRoute() {
         </div>
       )}
 
-      <div className="mb-6 mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
-        <Stat label={t('stats.subnets')} value={compartments.length} />
-        <Stat label={t('stats.connections')} value={connectionCount} />
-        <Stat label={t('stats.outsideDefault')} value={outsideDefault} />
-      </div>
+      <div className="mt-6">
+        {nodes.length === 0 && compartments.length <= 1 ? (
+          <Card>
+            <EmptyState
+              title={t('title')}
+              body={t('empty')}
+              action={
+                <Button variant="primary" onClick={shell.openEnroll}>
+                  {t('addFirst')}
+                </Button>
+              }
+            />
+          </Card>
+        ) : (
+          <RowList label={t('title')}>
+            {ordered.map((c) => {
+              const devices = devicesOf.get(c.id) ?? [];
+              const connections = connectionsOf.get(c.id) ?? [];
+              const canConnect = connectOptionsFor(c).length > 0;
+              return (
+                <Row
+                  key={c.id}
+                  className="items-start"
+                  title={
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <h2 className="truncate text-lead font-bold text-ink">{c.name}</h2>
+                      {isDefault(c) && <Badge tone="neutral">{t('defaultBadge')}</Badge>}
+                      {c.is_hidden && <Badge tone="warning">{t('hiddenBadge')}</Badge>}
+                    </div>
+                  }
+                  meta={
+                    <div className="flex flex-col gap-2">
+                      <span className="text-caption text-muted">{t('devices', { count: devices.length })}</span>
 
-      {nodes.length === 0 && compartments.length <= 1 ? (
-        <Card>
-          <EmptyState
-            title={t('title')}
-            body={t('empty')}
-            action={
-              <Button variant="primary" onClick={shell.openEnroll}>
-                {t('addFirst')}
-              </Button>
-            }
-          />
-        </Card>
-      ) : (
-        <RowList label={t('title')}>
-          {ordered.map((c) => {
-            const devices = devicesOf.get(c.id) ?? [];
-            const connections = connectionsOf.get(c.id) ?? [];
-            const canConnect = connectOptionsFor(c).length > 0;
-            return (
-              <Row
-                key={c.id}
-                className="items-start"
-                title={
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <Boxes aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" />
-                    <h2 className="truncate text-body font-semibold text-content">{c.name}</h2>
-                    {isDefault(c) && <Badge tone="neutral">{t('defaultBadge')}</Badge>}
-                    {c.is_hidden && <Badge tone="warning">{t('hiddenBadge')}</Badge>}
-                  </div>
-                }
-                meta={
-                  <div className="flex flex-col gap-2">
-                    <span className="text-caption text-muted">{t('devices', { count: devices.length })}</span>
-
-                    {devices.length === 0 ? (
-                      <p className="text-caption text-muted">{t('noDevices')}</p>
-                    ) : (
-                      <ul className="flex flex-wrap gap-1.5">
-                        {devices.slice(0, CHIP_LIMIT).map((node) => (
-                          <li
-                            key={node.id}
-                            className="flex items-center gap-1 rounded-control bg-surface-sunken px-2 py-0.5 text-caption"
-                          >
-                            <span className="text-content">{node.name || node.id}</span>
-                            {node.country && <span className="text-muted">{node.country}</span>}
-                            {!isDefault(c) && defaultCompartment && (
-                              <button
-                                type="button"
-                                className="ml-0.5 rounded-full text-muted hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-                                aria-label={t('moveOut', { name: node.name || node.id })}
-                                title={t('moveOut', { name: node.name || node.id })}
-                                onClick={() => moveOut(node)}
-                              >
-                                <X aria-hidden="true" className="h-3 w-3" />
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                        {devices.length > CHIP_LIMIT && (
-                          <li className="px-1 text-caption text-muted">
-                            {t('moreDevices', { count: devices.length - CHIP_LIMIT })}
-                          </li>
-                        )}
-                      </ul>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-caption">
-                      {connections.length === 0 ? (
-                        <span className="text-muted">{t('isolated')}</span>
+                      {devices.length === 0 ? (
+                        <p className="text-caption text-muted">{t('noDevices')}</p>
                       ) : (
-                        <>
-                          <span className="text-muted">{t('connectedTo')}:</span>
-                          {connections.map((conn) => (
-                            <span
-                              key={conn.peeringId}
-                              className="flex items-center gap-1 rounded-full border border-accent/40 bg-accent-subtle px-2 py-0.5"
+                        <ul className="flex flex-wrap gap-1.5">
+                          {devices.slice(0, CHIP_LIMIT).map((node) => (
+                            <li
+                              key={node.id}
+                              className="flex min-h-8 items-center gap-1.5 rounded-control bg-surface-sunken px-2.5 text-body"
                             >
-                              <Link2 aria-hidden="true" className="h-3 w-3 text-accent" />
-                              <span className="text-content">{conn.other.name}</span>
-                              <button
-                                type="button"
-                                className="ml-0.5 rounded-full text-muted hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-                                aria-label={t('disconnect', { name: conn.other.name })}
-                                title={t('disconnect', { name: conn.other.name })}
-                                onClick={() => removeConnection(conn.peeringId)}
-                              >
-                                <Unlink aria-hidden="true" className="h-3 w-3" />
-                              </button>
-                            </span>
+                              <span className="text-content">{node.name || node.id}</span>
+                              {!isDefault(c) && defaultCompartment && (
+                                <button
+                                  type="button"
+                                  className="-mr-1 flex h-6 w-6 items-center justify-center rounded-control text-ink-muted hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                                  aria-label={t('moveOut', { name: node.name || node.id })}
+                                  title={t('moveOut', { name: node.name || node.id })}
+                                  onClick={() => moveOut(node)}
+                                >
+                                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </li>
                           ))}
-                        </>
+                          {devices.length > CHIP_LIMIT && (
+                            <li className="px-1 text-caption text-muted">
+                              {t('moreDevices', { count: devices.length - CHIP_LIMIT })}
+                            </li>
+                          )}
+                        </ul>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-caption">
+                        {connections.length === 0 ? (
+                          <span className="text-muted">{t('isolated')}</span>
+                        ) : (
+                          <>
+                            <span className="text-muted">{t('connectedTo')}:</span>
+                            {connections.map((conn) => (
+                              <span
+                                key={conn.peeringId}
+                                className="flex min-h-8 items-center gap-1.5 rounded-control bg-surface-sunken px-2.5"
+                              >
+                                <Link2 aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
+                                <span className="text-content">{conn.other.name}</span>
+                                <button
+                                  type="button"
+                                  className="-mr-1 flex h-6 w-6 items-center justify-center rounded-control text-ink-muted hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                                  aria-label={t('disconnect', { name: conn.other.name })}
+                                  title={t('disconnect', { name: conn.other.name })}
+                                  onClick={() => removeConnection(conn.peeringId)}
+                                >
+                                  <Unlink aria-hidden="true" className="h-3.5 w-3.5" />
+                                </button>
+                              </span>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  }
+                  actions={
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="secondary" size="sm" icon={UserPlus} onClick={() => openAdd(c)}>
+                        {t('addDevices')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={Link2}
+                        onClick={() => openConnect(c)}
+                        disabled={!canConnect}
+                      >
+                        {t('connectTo')}
+                      </Button>
+                      {!isDefault(c) && (
+                        <Button variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(c)}>
+                          {t('remove')}
+                        </Button>
                       )}
                     </div>
-                  </div>
-                }
-                actions={
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" size="sm" icon={UserPlus} onClick={() => openAdd(c)}>
-                      {t('addDevices')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={Link2}
-                      onClick={() => openConnect(c)}
-                      disabled={!canConnect}
-                    >
-                      {t('connectTo')}
-                    </Button>
-                    {!isDefault(c) && (
-                      <Button variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(c)}>
-                        {t('remove')}
-                      </Button>
-                    )}
-                  </div>
-                }
-              />
-            );
-          })}
-        </RowList>
-      )}
+                  }
+                />
+              );
+            })}
+          </RowList>
+        )}
+      </div>
 
       <Dialog
         open={createOpen}
