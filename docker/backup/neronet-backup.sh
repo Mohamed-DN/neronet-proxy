@@ -226,7 +226,14 @@ check_dump() {
   primary dump "$_id" "/$DUMP" >"$_fifo" &
   _pid=$!
   _rc=0
-  _toc=$(pg_restore --list <"$_fifo") || _rc=$?
+  # The list is at the start of the dump. The rest has to be read as well: restic, stopped by a closed pipe, would
+  # report a good dump as a broken one, and only at the end does it say whether all of it could be read.
+  _toc=$({
+    _r=0
+    pg_restore --list || _r=$?
+    cat >/dev/null
+    exit "$_r"
+  } <"$_fifo") || _rc=$?
   wait "$_pid" || _rc=$?
   rm -f "$_fifo"
   [ "$_rc" -eq 0 ] || {
@@ -239,6 +246,32 @@ check_dump() {
   }
   _entries=$(printf '%s\n' "$_toc" | grep -vc '^;' || true)
   echo "dump snapshot $_id lists $_entries objects, including public.nodes"
+}
+
+# Remove what one cycle wrote, and what no snapshot uses: an attempt that broke off leaves such data behind.
+discard_set() { # set
+  # Locks of processes that are gone, no others: a restic that was killed leaves one.
+  primary unlock || return 1
+  _ids=$(primary snapshots --tag "$TAG,set:$1" --json | jq -r '.[].id') || return 1
+  # shellcheck disable=SC2086
+  [ -z "$_ids" ] || primary forget $_ids || return 1
+  primary prune
+}
+
+# Attempts that fail are repeated every NERONET_BACKUP_RETRY and must not fill the disk. The newest complete set among
+# them stays, in case the check was wrong and not the copy; everything else goes.
+clear_failed_sets() { # ok|failed
+  _previous=$(state_get failed_set)
+  if [ "$1" = failed ]; then
+    if snapshot_of primary "$SET" manifest >/dev/null 2>&1; then
+      state_put failed_set "$SET"
+    else
+      _previous=$SET
+    fi
+  else
+    state_put failed_set ''
+  fi
+  [ -z "$_previous" ] || step "failed set $_previous removed" discard_set "$_previous"
 }
 
 retention() { # primary|secondary
@@ -281,16 +314,21 @@ cycle() {
   _failed=0
   state_put last_attempt_epoch "$(date +%s)"
   info "backup cycle $SET starting"
+  # Whole copies of the database, left by a cycle that was killed. The lock says that no other cycle is running.
+  rm -rf /work/backup.*
 
-  if ensure_repo primary &&
-    step "backend data snapshot" backup_volume &&
+  if ! ensure_repo primary; then
+    _failed=1
+  elif step "backend data snapshot" backup_volume &&
     step "gateway identity snapshot" backup_gateway &&
     step "database dump snapshot" backup_database &&
     step "dump read back" check_dump; then
     state_put primary_ok_epoch "$(date +%s)"
     state_put last_set "$SET"
+    clear_failed_sets ok || _failed=1
   else
     _failed=1
+    clear_failed_sets failed || true
   fi
 
   # Retention and integrity checks run whether or not this cycle's backup succeeded:
