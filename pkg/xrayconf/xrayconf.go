@@ -136,11 +136,13 @@ func Render(s Spec) ([]byte, error) {
 		outbounds = append(outbounds, obj{
 			"tag":      tag,
 			"protocol": "socks",
-			"settings": obj{"servers": []any{obj{
+			// The flat form: Xray refuses the older nested "servers" list from v26.12.22 on.
+			"settings": obj{
 				"address": s.SocksHost,
 				"port":    int(s.SocksPort),
-				"users":   []any{obj{"user": c.DeviceID, "pass": c.SocksPassword}},
-			}}},
+				"user":    c.DeviceID,
+				"pass":    c.SocksPassword,
+			},
 		})
 		rules = append(rules, obj{"type": "field", "user": []string{c.DeviceID}, "outboundTag": tag})
 	}

@@ -65,9 +65,8 @@ func TestEachUUIDRoutesToItsOwnSocksOutboundWithItsOwnCredentials(t *testing.T) 
 		if m["protocol"] != "socks" {
 			continue
 		}
-		srv := m["settings"].(map[string]any)["servers"].([]any)[0].(map[string]any)
-		u := srv["users"].([]any)[0].(map[string]any)
-		creds[m["tag"].(string)] = [2]string{u["user"].(string), u["pass"].(string)}
+		srv := m["settings"].(map[string]any)
+		creds[m["tag"].(string)] = [2]string{srv["user"].(string), srv["pass"].(string)}
 		if srv["address"] != "gateway" || srv["port"].(float64) != 1081 {
 			t.Errorf("socks target %v:%v", srv["address"], srv["port"])
 		}
