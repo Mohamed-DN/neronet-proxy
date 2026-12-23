@@ -30,7 +30,7 @@ case "$1" in
   ps) printf '%s\n' "${FAKE_PS:-neronet-gw-gateway-1|running|Up 2 hours
 neronet-gw-console-1|running|Up 2 hours (healthy)
 neronet-gw-db-1|running|Up 2 hours (healthy)}" ;;
-  port) printf '%s\n' '51820/udp -> 0.0.0.0:51820' ;;
+  port) printf '%s\n' '51830/udp -> 0.0.0.0:51820' ;;
   *) exit 1 ;;
 esac
 EOF

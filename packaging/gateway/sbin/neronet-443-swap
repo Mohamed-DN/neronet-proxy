@@ -318,6 +318,10 @@ do_rollback() {
 	t0=$(now_ms)
 	say "rolling back:"
 	run_cmd ROUTER_STOP_CMD "$ROUTER_STOP_CMD" || say "  ROUTER_STOP_CMD failed (continuing)"
+	# An own ROUTER_STOP_CMD may only stop it: after a reboot it and the other service would fight for the port.
+	if [ "$ROUTER_KEEP_CMD" = "systemctl enable neronet-443-router.service" ]; then
+		systemctl disable neronet-443-router.service >/dev/null 2>&1 || true
+	fi
 	run_cmd RESTORE_CMD "$RESTORE_CMD" || {
 		say "  RESTORE_CMD failed: the other service may be down, fix it by hand"
 		rc=1

@@ -64,6 +64,11 @@ type Params struct {
 	// PublicEndpoint is where the operator says this node is reached over UDP, for a computer that sees only a private
 	// address of its own, like most rented servers. Without a port it is the node's own.
 	PublicEndpoint netip.AddrPort
+	// WGPublishedPort is the UDP port of this computer that leads to a node in a container; 0 where they are the same.
+	// Peers are told it beside the port the relays see, which nothing may let in.
+	WGPublishedPort uint16
+	// WGAlsoPort is a second UDP port whose packets are taken like those on the WireGuard port; 0 for none.
+	WGAlsoPort uint16
 	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
 	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
 	// node's own account. WhoisUID, when it is not 0, is the user the socket is given to: the desktop app runs as
@@ -1191,26 +1196,28 @@ func isLoopbackListen(addr string) bool {
 // is what happened to VLESS: options_test.go compares the two field by field.
 func (p Params) operatorOptions() dataplaneOptions {
 	return dataplaneOptions{
-		Mode:           p.DataplaneMode,
-		SpikeConfig:    p.SpikePeers,
-		EchoPort:       uint16(p.OverlayEchoPort),
-		WGListenPort:   p.WGListenPort,
-		AnyWGPort:      p.AnyWGPort,
-		StunServer:     p.StunServer,
-		PublicEndpoint: p.PublicEndpoint,
-		WhoisSocket:    p.WhoisSocket,
-		WhoisGroup:     p.WhoisGroup,
-		WhoisUID:       p.WhoisUID,
-		NoEndpoints:    p.NoEndpoints,
-		IdentityPath:   p.IdentityPath,
-		Keypair:        p.Keypair,
-		ExitEnabled:    p.EnableExit,
-		AWGListen:      p.AWGListen,
-		ExitDNS:        p.ExitDNS,
-		AWGParams:      p.AWGParams,
-		MeshDNS:        p.MeshDNS,
-		LANNetworks:    p.LANNetworks,
-		PostQuantum:    p.PostQuantum,
+		Mode:            p.DataplaneMode,
+		SpikeConfig:     p.SpikePeers,
+		EchoPort:        uint16(p.OverlayEchoPort),
+		WGListenPort:    p.WGListenPort,
+		AnyWGPort:       p.AnyWGPort,
+		StunServer:      p.StunServer,
+		PublicEndpoint:  p.PublicEndpoint,
+		WGPublishedPort: p.WGPublishedPort,
+		WGAlsoPort:      p.WGAlsoPort,
+		WhoisSocket:     p.WhoisSocket,
+		WhoisGroup:      p.WhoisGroup,
+		WhoisUID:        p.WhoisUID,
+		NoEndpoints:     p.NoEndpoints,
+		IdentityPath:    p.IdentityPath,
+		Keypair:         p.Keypair,
+		ExitEnabled:     p.EnableExit,
+		AWGListen:       p.AWGListen,
+		ExitDNS:         p.ExitDNS,
+		AWGParams:       p.AWGParams,
+		MeshDNS:         p.MeshDNS,
+		LANNetworks:     p.LANNetworks,
+		PostQuantum:     p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,
 

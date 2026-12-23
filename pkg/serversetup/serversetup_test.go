@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -114,6 +115,20 @@ var (
 	public = Settings{Reach: Anywhere, Address: "home.example.org"}
 	me     = Account{Username: "mira", Password: password}
 )
+
+// With rootless Podman a packet leaves the computer from the port it left the container from, and the published port is
+// taken there by the port forwarder: a gateway that listens on the same number inside can never open a direct path.
+func TestTheGatewayListensOnAnotherPortThanThePublishedOne(t *testing.T) {
+	b, err := os.ReadFile("../../docker-compose.gateway.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listens := regexp.MustCompile(`SOVEREIGN_NODE_WG_PORT=(\d+)`).FindStringSubmatch(string(b))
+	published := regexp.MustCompile(`:\$\{NERONET_GATEWAY_PORT:-(\d+)\}:(\d+)/udp`).FindStringSubmatch(string(b))
+	if listens == nil || published == nil || published[2] != listens[1] || published[1] == listens[1] {
+		t.Errorf("the gateway listens on %q, published is %q", listens, published)
+	}
+}
 
 func TestInstallGoesThroughAndLeavesNoPassword(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "server")
