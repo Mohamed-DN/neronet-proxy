@@ -9,6 +9,7 @@ const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const { vipFromOffset } = require('../utils/crypto');
 const AclEngine = require('../services/AclEngine');
+const AclPolicyGuard = require('../services/AclPolicyGuard');
 const AlertService = require('../services/AlertService');
 const NetmapService = require('../services/NetmapService');
 const ServiceAccess = require('../services/ServiceAccess');
@@ -424,6 +425,59 @@ describe('whole home networks', () => {
     await seen('home-3', '203.0.113.7');
     assert.deepStrictEqual(await beside(), [true, true]);
     assert.strictEqual((await WholeNetwork.takeOver()).length, 1);
+  });
+
+  it('goes on although a device reported an address that is none', async () => {
+    assert.deepStrictEqual(
+      NetmapService.validateEndpoints(
+        ['1:2', '::::', '1:2:3:4:5:6:7:8:9', '2001:DB8::7'].map((ip_address) => ({ ip_address, port: 5 }))
+      ).endpoints.map((e) => e.ip_address),
+      ['2001:db8::7']
+    );
+    // One stored before that was checked.
+    const bad = JSON.stringify([{ ip_address: '1:2', port: 5, protocol: 'udp', is_stun_discovered: true }]);
+    const broken = await opened('home-2', 'Casa rotta');
+    const service = await opened('home-4', 'Casa');
+    assert.strictEqual((await call('post', `/${broken.id}/devices`, { node_id: 'home-3' })).status, 201);
+    assert.strictEqual((await call('post', `/${service.id}/devices`, { node_id: 'home-5' })).status, 201);
+    await pool.query("UPDATE nodes SET endpoints = $1 WHERE id IN ('home-2', 'home-3')", [bad]);
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '5 minutes' WHERE id IN ('home-2', 'home-4')");
+    await WholeNetwork.takeOver();
+    const { rows } = await pool.query('SELECT node_id FROM services WHERE id = $1', [service.id]);
+    assert.strictEqual(rows[0].node_id, 'home-5');
+    assert.strictEqual((await call('get', '')).status, 200);
+    await pool.query("DELETE FROM nodes WHERE id = 'home-2'");
+  });
+
+  it('asks the policy tests about a home as it will be, so access can always be taken away', async () => {
+    const service = await opened('home-2', 'Casa', { access: [forEver('device', 'phone')] });
+    const t = {
+      source_ip: '100.64.50.101',
+      destination_ip: '100.112.1.50',
+      protocol: 'TCP',
+      port: 445,
+      expect: 'DROP'
+    };
+    const test = await AclPolicyGuard.createTest(ORG, t, 'usr-hm-admin');
+    const give = () => call('post', `/${service.id}/access`, forEver('device', 'laptop'));
+    const refused = await give();
+    assert.strictEqual(refused.status, 409, JSON.stringify(refused.body));
+    await AclPolicyGuard.deleteTest(ORG, test.id);
+    const given = await give();
+    assert.strictEqual(given.status, 201, JSON.stringify(given.body));
+    const { id: access } = given.body.access;
+    // Broken by a change that asked nobody: it can still be put right.
+    await pool.query(
+      `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect)
+       VALUES ('apt-home', $1, $2, $3, 'TCP', 445, 'DROP')`,
+      [ORG, t.source_ip, t.destination_ip]
+    );
+    try {
+      assert.ok((await call('delete', `/${service.id}/access/${access}`)).status < 300);
+      assert.ok((await call('delete', `/${service.id}`)).status < 300);
+    } finally {
+      await AclPolicyGuard.deleteTest(ORG, 'apt-home');
+    }
   });
 
   it('goes with its last device in the home, not to one elsewhere', async () => {

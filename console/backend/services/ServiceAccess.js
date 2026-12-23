@@ -209,7 +209,8 @@ async function change(organizationId, work, { opensOrCloses = true } = {}) {
           const failures = await AclPolicyGuard.failingTests({
             organizationId,
             rules: await AclEngine.listRules(organizationId, client),
-            defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId)
+            defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId),
+            client
           });
           if (failures.length > 0) throw AclPolicyGuard.refusal(failures);
           await AclEngine.bumpEpoch('acl', client);

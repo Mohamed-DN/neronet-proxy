@@ -558,7 +558,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	}
 	m.installForwarding(netmap.Peers, peers)
 	m.installEgress(netmap, peers)
-	m.installLAN(netmap, peers)
+	m.installLAN(netmap, peers, revoked)
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
 	m.lan.keep(netmap.Self.LANShares)
@@ -677,7 +677,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	m.syncPSKPeers(peers)
 	m.installForwarding(current, peers)
 	m.installEgress(doc, peers)
-	m.installLAN(doc, peers)
+	m.installLAN(doc, peers, revoked)
 	m.installMeshDNS(doc, peers)
 
 	log.Printf("[SOVEREIGN-NODE] %d peer key(s) revoked: %d peer(s) remain%s", newly, len(peers), droppedNote(dropped))
@@ -769,7 +769,7 @@ func forgetStoredNetmap(path string) {
 func (m *netmapManager) failClosedLocked() error {
 	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
 	m.lan.keep(nil)
-	m.installLAN(nil, nil)
+	m.installLAN(nil, nil, nil)
 	if err := m.setPeers(nil); err != nil {
 		return err
 	}

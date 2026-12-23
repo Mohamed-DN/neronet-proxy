@@ -601,7 +601,8 @@ async function simulatePacket({
   defaultPolicy = 'deny',
   organizationId,
   accessTier = 'standard',
-  rules: candidateRules = null
+  rules: candidateRules = null,
+  client
 }) {
   // A candidate set (already in evaluation order) is evaluated as given: the policy
   // guard asks what a save would do before anything is written (ADR 0028).
@@ -617,7 +618,8 @@ async function simulatePacket({
     protocol: proto,
     port: portNum,
     rules,
-    seesHidden: accessTier === 'root'
+    seesHidden: accessTier === 'root',
+    client
   });
   if (home) {
     return {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"net/netip"
 	"os"
 	"slices"
@@ -213,15 +212,13 @@ func accessOf(in []control.LANAccess) []dataplane.LANAccess {
 	return out
 }
 
-// installLAN gives the data plane the home networks of the document. Callers hold applyMu.
-func (m *netmapManager) installLAN(doc *control.NetmapResponse, kept []dataplane.Peer) {
+// installLAN gives the data plane the home networks of the document, without the revoked keys that hold with it: m.revoked
+// is the set before it. Callers hold applyMu.
+func (m *netmapManager) installLAN(doc *control.NetmapResponse, kept []dataplane.Peer, revoked map[string]uint64) {
 	if m.setLAN == nil {
 		return
 	}
 	if doc != nil && len(doc.Self.LANNetworks) > 0 {
-		m.mu.Lock()
-		revoked := maps.Clone(m.revoked)
-		m.mu.Unlock()
 		in := *doc
 		in.Self.LANNetworks = withoutRevoked(doc.Self.LANNetworks, doc, revoked)
 		doc = &in

@@ -398,11 +398,11 @@ const inPool = (address) => net.isIPv4(address) && toInt(address) >= POOL.first 
  * What becomes of a packet to or from an address of a home, for the simulator and the policy tests, or null when neither
  * end is one. The nodes ask the list of the home and what the rules say about it, never the rules between devices.
  */
-async function simulate({ organizationId, source, destination, protocol, port, rules, seesHidden }) {
+async function simulate({ organizationId, source, destination, protocol, port, rules, seesHidden, client: db }) {
   if (!isPostgres() || (!inPool(source) && !inPool(destination))) return null;
   const answer = (verdict, reason, rule = null) => ({ verdict, reason, rule });
   if (inPool(source)) return answer('DROP', 'Nothing in a home network opens a connection to a device');
-  const plan = await planOf(organizationId, getPgPool(), rules);
+  const plan = await planOf(organizationId, db, rules);
   const at = toInt(destination);
   const home = plan.find((n) => split(n.mapped).first <= at && at <= split(n.mapped).last);
   if (!home || (home.hidden && !seesHidden)) return answer('DROP', 'This address stands for no home network');
