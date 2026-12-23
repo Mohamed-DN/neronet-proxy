@@ -79,7 +79,7 @@ type server struct {
 	Config
 	out   *output
 	whois whois
-	known *owners
+	known owners
 	open  atomic.Bool // the port is open
 
 	mu     sync.Mutex
@@ -94,14 +94,21 @@ type pause struct {
 	length time.Duration
 }
 
+func (c *Config) hasOwner() bool {
+	for _, p := range c.People {
+		if p.Free {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Config) check() error {
 	if c.Interface == "" || c.Port == 0 || c.Whois == "" || c.Desk == nil {
 		return errors.New("an interface, a port, the node's whois socket and somebody to ask are needed")
 	}
-	for _, p := range c.People {
-		if p.Free && c.Owners == "" {
-			return errors.New("an owner needs a file in which their devices are remembered")
-		}
+	if c.hasOwner() && c.Owners == "" {
+		return errors.New("an owner needs a file in which their devices are remembered")
 	}
 	if !strings.HasPrefix(c.Screen, "/") {
 		at, err := netip.ParseAddrPort(c.Screen)
@@ -156,14 +163,11 @@ func Run(ctx context.Context, c Config) error {
 	if err := c.check(); err != nil {
 		return err
 	}
-	s := &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
+	s := &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause), known: owners{path: c.Owners}}
 	defer s.out.flush()
-	for _, p := range c.People {
-		if p.Free && s.known == nil {
-			var err error
-			if s.known, err = openOwners(c.Owners); err != nil {
-				return err
-			}
+	if c.hasOwner() {
+		if _, err := s.known.read(); err != nil {
+			return err
 		}
 	}
 	go s.whois.watch(ctx, c.Whois, s.out.Logf)
@@ -286,22 +290,29 @@ func (s *server) person(id string) (Person, bool) {
 	return Person{Name: name}, ok
 }
 
-// enter takes the one place there is, or says why not.
-func (s *server) enter(id string) (Person, string) {
-	person, ok := s.person(id)
+// enter takes the one place there is, or says why not. free is for an owner on a device that had a yes here: no question,
+// and so no pause after one that another device raised.
+func (s *server) enter(c Caller) (person Person, free bool, refusal string) {
+	person, ok := s.person(c.Person)
 	if !ok {
-		return person, refusedNobody
+		return person, false, refusedNobody
+	}
+	if person.Free {
+		var err error
+		if free, err = s.known.knows(c); err != nil {
+			s.out.Logf("the owner is asked about: %v", err)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if left := time.Until(s.pauses[id].until); left > 0 {
-		return person, fmt.Sprintf("%s %d", refusedWait, int(math.Ceil(left.Minutes())))
+	if left := time.Until(s.pauses[c.Person].until); left > 0 && !free {
+		return person, false, fmt.Sprintf("%s %d", refusedWait, int(math.Ceil(left.Minutes())))
 	}
 	if s.taken {
-		return person, refusedBusy
+		return person, false, refusedBusy
 	}
 	s.taken = true
-	return person, ""
+	return person, free, ""
 }
 
 // pause keeps a person from raising the question again for a while, longer each time. A window that comes back at once
@@ -336,7 +347,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	defer ws.Close()
 	event := event{Person: caller.Person, Device: caller.Device, Address: from.String()}
 
-	person, refusal := s.enter(caller.Person)
+	person, free, refusal := s.enter(caller)
 	if refusal != "" {
 		s.end(ws, "refused", refusal, event)
 		return
@@ -351,7 +362,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	go s.guard(ctx, cancel, from, caller)
 	go ping(ctx, ws)
 
-	control, free := true, person.Free && s.known.knows(caller)
+	control := true
 	if !free {
 		if viewer.tell("waiting", false) != nil {
 			return

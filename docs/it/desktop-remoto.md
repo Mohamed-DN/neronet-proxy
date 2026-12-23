@@ -40,8 +40,10 @@ nessuno. La prima visita da ogni dispositivo di un proprietario ha comunque biso
 mentre sei lì. "Solo guardare" non vale per la volta dopo. I codici sono quelli degli account nella console. La console
 non può nominare un proprietario così, e un dispositivo che assegna all'account del proprietario va consentito una volta
 come tutti gli altri: altrimenti chi la controllasse potrebbe guardare il tuo schermo senza chiedere. I dispositivi sono
-ricordati in `~/.local/state/neronet-desk/owner-devices.json`; cancella il file per tornare alla domanda. Un dispositivo a
-cui è stata cambiata la chiave conta come nuovo. Se la tua rete ha regole di accesso e nessun servizio per
+ricordati in `~/.local/state/neronet-desk/owner-devices.json`; cancella il file per tornare subito alla domanda. Un
+dispositivo a cui è stata cambiata la chiave conta come nuovo. Quindi, con la rotazione automatica delle chiavi, la domanda
+torna dopo ogni rotazione, e se non c'è nessuno davanti allo schermo il proprietario non entra: da lontano non contare su
+`-owner` per un dispositivo la cui chiave ruota. Se la tua rete ha regole di accesso e nessun servizio per
 questo schermo, consenti la porta 7610 di questo computer ai dispositivi che devono raggiungerla.
 
 Con `-screen` usa un server dello schermo che c'è già, e non mostra una finestra sua:

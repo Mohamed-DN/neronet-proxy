@@ -243,11 +243,8 @@ func start(t *testing.T, change func(*Config)) *lab {
 	l.addr = ln.Addr().String()
 	ctx, cancel := context.WithCancel(context.Background())
 	l.stop = cancel
-	l.server = &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
-	l.server.known, err = openOwners(cmp.Or(c.Owners, filepath.Join(t.TempDir(), "owners")))
-	if err != nil {
-		t.Fatal(err)
-	}
+	l.server = &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause),
+		known: owners{path: c.Owners}}
 	go l.server.whois.watch(ctx, c.Whois, t.Logf)
 	done := make(chan struct{})
 	go func() {
@@ -444,9 +441,43 @@ func TestOwnerIsAskedOnceForEachDevice(t *testing.T) {
 		c, _ := l.server.whois.lookup(netip.MustParseAddr("127.0.0.2"))
 		return c.Key == "k2"
 	})
+	// A refusal of the new one makes it wait, and not the one that is known.
+	l.desk.answer = No
+	if _, _, _, refused := l.visit(); refused != refusedNo {
+		t.Fatalf("%q", refused)
+	}
+	l.free()
+	if _, _, _, refused := l.visit(); !strings.HasPrefix(refused, refusedWait) {
+		t.Fatalf("%q", refused)
+	}
+	<-l.desk.asked
+	key := func(k string) {
+		l.node.say(strings.Replace(anna, "k1", k, 1), false)
+		l.until("the key is known", func() bool {
+			c, _ := l.server.whois.lookup(netip.MustParseAddr("127.0.0.2"))
+			return c.Key == k
+		})
+	}
+	key("k1")
+	visit(l, false)
+	l.server.mu.Lock()
+	clear(l.server.pauses)
+	l.server.mu.Unlock()
+	l.desk.answer = Control
+	key("k2")
 	visit(l, true)
 	l.stop()
-	visit(begin(), false) // k1, after a new start
+	l = begin()
+	visit(l, false) // k1, after a new start
+
+	// Forgotten while the program runs: the next yes does not bring the others back.
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	visit(l, true)
+	if raw, _ := os.ReadFile(file); strings.Contains(string(raw), "k2") {
+		t.Errorf("a forgotten key came back: %s", raw)
+	}
 	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("%v %v", info, err)
 	}
@@ -454,8 +485,22 @@ func TestOwnerIsAskedOnceForEachDevice(t *testing.T) {
 	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openOwners(file); err == nil {
+	if _, err := (&owners{path: file}).read(); err == nil {
 		t.Error("a damaged file was taken for an empty one")
+	}
+	if err := errors.Join(os.WriteFile(file, []byte(`{"usr-7":["k1"]}`), 0o600), os.Chmod(file, 0o620)); err != nil {
+		t.Fatal(err)
+	}
+	if known, err := (&owners{path: file}).knows(Caller{Person: "usr-7", Key: "k1"}); known || err == nil {
+		t.Errorf("a file that others can write was believed: %v %v", known, err)
+	}
+	// What could not be written is not remembered.
+	o := &owners{path: filepath.Join(file, "below-a-file")}
+	if err := o.remember(Caller{Person: "usr-7", Key: "k9"}); err == nil {
+		t.Error("written below a file")
+	}
+	if known, _ := o.knows(Caller{Person: "usr-7", Key: "k9"}); known {
+		t.Error("remembered without being written")
 	}
 }
 
