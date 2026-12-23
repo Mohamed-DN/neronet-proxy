@@ -39,8 +39,9 @@ nobody is there. The first visit from each of an owner's devices still needs a y
 are there; "Watch only" does not count for the next time. The numbers are the account ids of the console. The console
 cannot name such an owner, and a device it gives to the owner's account has to be allowed once like any other: whoever
 controls the console could otherwise look at your screen without a question. The devices are remembered in
-`~/.local/state/neronet-desk/owner-devices.json`; delete it to be asked again. A device whose key was changed counts as
-new. If your network has access rules and no service for this screen,
+`~/.local/state/neronet-desk/owner-devices.json`; delete it to be asked again, at once. A device
+whose key was changed counts as new. So with automatic key rotation the question comes back after each rotation, and with
+nobody at the screen the owner cannot get in: do not rely on `-owner` from far away for a device whose key rotates. If your network has access rules and no service for this screen,
 allow port 7610 of this computer for the devices that should reach it.
 
 With `-screen` it uses a screen server that is already there and shows no window of its own:
