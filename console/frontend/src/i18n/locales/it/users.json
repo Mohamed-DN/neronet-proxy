@@ -81,6 +81,7 @@
   "deleteDialog": {
     "title": "Eliminare l'account di {{name}}?",
     "desc": "L'account e le chiavi di tutti i suoi dispositivi vengono cancellati. Non si annulla: i dispositivi dell'utente smettono di funzionare.",
+    "switch": "Se è stato questo amministratore a impostare la cancellazione automatica della rete, sparisce anche quella.",
     "confirm": "Elimina definitivamente l'account",
     "cancel": "Annulla",
     "success": "Utente eliminato con successo.",

@@ -78,7 +78,7 @@ export default function NukeRoute() {
   const { data: overview, refetch: refetchOverview } = useNukeOverview();
   const { data: legalHolds = [], isLoading: holdsLoading, refetch: refetchHolds } = useLegalHolds();
   const { data: dualAuthRequests = [], isLoading: authLoading, refetch: refetchAuth } = useDualAuthRequests();
-  const { refetch: refetchDms } = useOwnerDmsStatus();
+  const { data: ownerSwitch, refetch: refetchDms } = useOwnerDmsStatus();
 
   // Mutations
   const imposeHoldMutation = useImposeLegalHold();
@@ -660,6 +660,18 @@ export default function NukeRoute() {
                     {/* Owner DMS Heartbeat */}
                     <Card>
                       <CardHeader title={t('dms.heartbeatReset')} description={t('dms.heartbeatDesc')} />
+                      {ownerSwitch?.set_by && (
+                        <p className="mb-4 text-caption text-muted">
+                          {t('dms.setBy', {
+                            name: ownerSwitch.set_by,
+                            date: new Date(ownerSwitch.set_at).toLocaleString(),
+                            deadline: new Date(ownerSwitch.next_deadline_at).toLocaleString()
+                          })}
+                        </p>
+                      )}
+                      {ownerSwitch?.ran_out_without_effect && (
+                        <p className="mb-4 text-caption text-danger">{t('dms.ranOut')}</p>
+                      )}
                       <form onSubmit={handleHeartbeatSubmit} className="flex flex-col gap-4">
                         <FormField label={t('dms.passphraseLabel')} required>
                           <Input

@@ -420,6 +420,8 @@ services:
   # NERONET_BACKUP_SECONDARY to somewhere else again.
   # ---------------------------------------------------------------------------
 
+  # No fixed `hostname` here or for backup-restore: restic takes a lock for a dead one when the host name is its own and
+  # the process is gone, and two containers of one name would remove each other's live locks.
   backup:
     <<: *backup
     profiles: ["backup"]

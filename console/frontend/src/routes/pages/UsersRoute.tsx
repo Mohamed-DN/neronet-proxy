@@ -825,7 +825,11 @@ export default function UsersRoute() {
         title={t('deleteDialog.title', {
           name: selectedUserForDelete?.username ?? ''
         })}
-        description={t('deleteDialog.desc')}
+        description={
+          selectedUserForDelete?.role === 'super-admin'
+            ? `${t('deleteDialog.desc')} ${t('deleteDialog.switch')}`
+            : t('deleteDialog.desc')
+        }
         confirmLabel={t('deleteDialog.confirm')}
         tone="danger"
         busy={deleteUserMutation.isPending}

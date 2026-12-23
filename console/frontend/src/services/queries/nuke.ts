@@ -183,7 +183,9 @@ export function useSetupOwnerDms() {
     mutationFn: async (payload: {
       passphrase: string;
       heartbeat_interval_seconds: number;
-      canary_webhook_url?: string;
+      webhook_url?: string;
+      // The administrator's own, asked again.
+      password: string;
     }) => {
       return apiRequest<any>('/nuke/owner-dms/setup', {
         method: 'POST',

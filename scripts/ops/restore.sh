@@ -71,11 +71,7 @@ else
   tool backup-restore restore-volume $replacement --repo "$repository" --set "$set_id"
   tool backup-restore verify-db --repo "$repository" --set "$set_id"
   tool backup-restore verify-volume --repo "$repository" --set "$set_id"
-  # Nodes compare version numbers with the ones they hold. A counter that went back could reach one of those again with
-  # other rules and people behind it, so it goes to the time in seconds: ahead of any count of changes, and of what an
-  # earlier restore set.
-  # shellcheck disable=SC2086,SC2016
-  $COMPOSE exec -T postgres sh -c \
-    'psql -qv ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint)"'
+  # The version counters go ahead, and the dead man's switches get their time again: see settle-db.sql.
+  tool backup-restore settle-db
   echo "restored set $set_id ($repository); restart backend and frontend after checking deployment secrets"
 fi

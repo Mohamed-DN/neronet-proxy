@@ -105,11 +105,13 @@ async function removeDevices(client, ids, { reason, actorId }) {
 /**
  * Deletes an account with its sessions, apps and devices. Machines the network depends on pass to an owner of their
  * organisation, as when a member is removed; where nobody else is left in it, they go too. event replaces the record in
- * the audit trail. Returns null when there is no such account.
+ * the audit trail. stillDue is asked first, in the same transaction, for a deletion that a timer asks for: somebody may
+ * just have taken it back. Returns null when that is so, and when there is no such account.
  */
-async function deleteAccount(userId, actor, { ipAddress, reason = 'account_deleted', event } = {}) {
+async function deleteAccount(userId, actor, { ipAddress, reason = 'account_deleted', event, stillDue } = {}) {
   const done = await retryDeadlock(() =>
     EnrollmentService.transaction(async (client) => {
+      if (stillDue && !(await stillDue(client))) return null;
       const nodes = await client.query(
         `SELECT id, COALESCE(organization_id, $2) AS organization_id,
                 (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL) AS depended_on

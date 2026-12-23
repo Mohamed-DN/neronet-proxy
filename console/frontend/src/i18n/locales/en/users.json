@@ -81,6 +81,7 @@
   "deleteDialog": {
     "title": "Delete the account of {{name}}?",
     "desc": "The account and the keys of all its devices are erased. This cannot be undone: the user's devices will stop working.",
+    "switch": "If this administrator set the automatic erasure of the network, that goes with them.",
     "confirm": "Permanently delete the account",
     "cancel": "Cancel",
     "success": "User deleted successfully.",

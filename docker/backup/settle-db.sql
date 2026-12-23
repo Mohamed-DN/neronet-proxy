@@ -1,0 +1,23 @@
+-- What time has done to a database that was away: restored from a backup, or on a server that was switched off for long.
+-- Run before the backend starts. A backup may come from an earlier version, so columns that came later are read as JSON.
+
+-- Nodes compare version numbers with the ones they hold. A counter that went back could reach one of those again with
+-- other rules and people behind it, so it goes to the time in seconds: ahead of any count of changes, and of what an
+-- earlier restore set.
+UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint);
+
+-- Nobody could check in to a dead man's switch meanwhile. Overdue, it would erase everything a minute after the start.
+-- It gets its whole time again, a day at least. So does one the backup caught while it was erasing.
+UPDATE dead_man_switch d
+   SET status = 'active',
+       next_deadline_at = NOW() + GREATEST(d.heartbeat_interval_seconds, 86400) * INTERVAL '1 second'
+  FROM users u
+ WHERE u.id = d.user_id
+   AND (d.status = 'active'
+        OR (d.status = 'triggered' AND (to_jsonb(d) ->> 'erase_started_at')::timestamptz > d.next_deadline_at))
+RETURNING CASE d.switch_tier WHEN 'owner_global' THEN 'the whole platform' ELSE 'the account' END AS "dead man's switch of",
+          u.username AS "set by", d.next_deadline_at AS "now runs out at";
+
+-- Asked for with a date, so these stay: whoever changed their mind since can only be asked.
+SELECT username AS "account to be deleted", scheduled_deletion_at AS "at, or at the start if past"
+  FROM users WHERE scheduled_deletion_at IS NOT NULL ORDER BY scheduled_deletion_at;

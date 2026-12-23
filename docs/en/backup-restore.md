@@ -23,8 +23,8 @@ Then write `NERONET_BACKUP=on` in `.env`. Only with it does `stack.sh up` start 
 rootless Podman starts nothing by itself. With Docker the service also comes back with the machine.
 
 A failed attempt is repeated every 15 minutes. Of failed attempts only the newest complete set is kept, so they do not
-fill the disk; the copies made before stay as they are until a new one succeeds. `sets` shows it as `FAILED`, `latest`
-passes over it, and the second repository gets nothing from a cycle that failed.
+fill the disk; the copies made before stay as they are until a new one succeeds. `sets` shows it as `FAILED`, or as
+`UNCHECKED` where a power cut came before the check. `latest` passes over both, and the second repository gets nothing from a cycle that failed.
 
 `--verify` restores into a separate temporary database, compares all public tables,
 schema and sequences with the snapshot manifest, and compares saved backend key
@@ -42,6 +42,19 @@ podman compose restart frontend
 
 A live restore also moves the version counters in `mesh_epochs` ahead, so that no node mistakes the restored
 rules for a version it already holds.
+
+It also gives every armed dead man's switch its whole time again, a day at least, and prints them: nobody could check in
+meanwhile, and an overdue one would erase the restored server a minute after it starts. It prints the accounts with a
+date for their deletion too. These are left as they are, and one whose date has passed is deleted at the start.
+
+The same goes for a server that was **switched off for longer than its dead man's switch allows**. If you do not want it
+erased, start the database alone and settle it before the backend:
+
+```sh
+podman compose up -d --wait postgres
+podman compose --profile restore run --rm --no-deps backup-restore settle-db
+podman compose up -d
+```
 
 On failure, leave writers stopped, check the error, repository, set and deployment
 secrets, and retry a known good set. Schema/data must match before writers restart.

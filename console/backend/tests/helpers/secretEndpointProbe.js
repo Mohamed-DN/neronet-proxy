@@ -59,6 +59,21 @@ async function anAccount() {
 }
 
 const scenarios = {
+  /** Setting, checking in to and pulling the switch of the platform: guesses at a password share one budget. */
+  async platformSwitch() {
+    const app = await freshApp();
+    const { token } = await anAccount();
+    const post = async (route, body) =>
+      (await request(app).post(`/api/nuke/owner-dms/${route}`).set('Authorization', `Bearer ${token}`).send(body))
+        .status;
+    const guess = { password: 'a guess', passphrase: 'a guess', confirmation_phrase: 'DESTROY EVERYTHING PERMANENTLY' };
+    const codes = [];
+    for (const route of ['setup', 'trigger', 'setup', 'trigger', 'setup', 'heartbeat', 'setup', 'trigger']) {
+      codes.push(await post(route, guess));
+    }
+    return { codes };
+  },
+
   /**
    * Five unlock attempts are allowed in the window and the sixth is refused, even
    * though every one of them carries the correct passphrase. The seventh arrives

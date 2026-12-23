@@ -354,6 +354,15 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
   });
 
+  it('says that the automatic erasure goes with the administrator who set it', async () => {
+    const user = userEvent.setup();
+    renderUsers();
+    await screen.findByText('secops_admin');
+    const deleteButtons = screen.getAllByRole('button', { name: /permanently delete the user/i });
+    await user.click(nth(deleteButtons, 0));
+    expect(await screen.findByText(/automatic erasure of the network, that goes with them/)).toBeInTheDocument();
+  });
+
   it('6. Deletes a user account', async () => {
     const user = userEvent.setup();
     renderUsers();
@@ -370,6 +379,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Delete the account of auditor_bob?')).toBeInTheDocument();
+    expect(screen.queryByText(/automatic erasure of the network/)).toBeNull();
 
     // Confirm delete
     const confirmBtn = screen.getByRole('button', {

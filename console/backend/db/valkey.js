@@ -238,6 +238,25 @@ async function reportValkeyState() {
   return health;
 }
 
+// Everything this backend writes, so a new kind of key belongs here too. The server may be shared: nothing else is touched.
+const KEY_KINDS = ['blacklist:token:', 'ratelimit:', 'challenge:', 'paths:node:', 'hb:'];
+
+/** Remove every key of this installation. */
+async function clearValkey() {
+  inMemoryBlacklist.clear();
+  const client = valkeyClient;
+  if (!client || !isConnected) throw new Error('not connected');
+  const literal = prefix.replace(/[\\*?[\]]/g, '\\$&');
+  for (const kind of KEY_KINDS) {
+    let cursor = '0';
+    do {
+      const [next, keys] = await client.scan(cursor, 'MATCH', `${literal}${kind}*`, 'COUNT', 500);
+      if (keys.length > 0) await client.unlink(...keys);
+      cursor = next;
+    } while (cursor !== '0');
+  }
+}
+
 function closeValkey() {
   if (valkeyClient) {
     try {
@@ -274,6 +293,7 @@ module.exports = {
   publishTopologyEvent,
   subscribeTopologyEvents,
   blacklistToken,
+  clearValkey,
   isTokenBlacklisted,
   checkValkeyHealth,
   closeValkey,
