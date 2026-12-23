@@ -2,11 +2,6 @@
   "title": "Sotto-reti",
   "description": "Gruppi di dispositivi che si raggiungono tra loro; due sotto-reti comunicano solo dopo che le colleghi.",
   "create": "Nuova sotto-rete",
-  "stats": {
-    "subnets": "Sotto-reti",
-    "connections": "Collegamenti tra reti",
-    "outsideDefault": "Dispositivi fuori dalla rete predefinita"
-  },
   "defaultBadge": "Predefinita",
   "hiddenBadge": "Nascosta",
   "devices_one": "{{count}} dispositivo",
