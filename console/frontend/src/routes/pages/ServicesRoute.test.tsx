@@ -14,7 +14,7 @@ const NODES = [
   { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2' },
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' }
 ];
-const USERS = [{ id: 'u-anna', username: 'anna' }];
+const MEMBERS = [{ user_id: 'u-anna', username: 'anna', role: 'member' }];
 
 const access = (extra: Partial<ServiceAccess>): ServiceAccess => ({
   id: 'acc-1',
@@ -69,7 +69,9 @@ beforeEach(() => {
       }
       if (path === '/services') return json({ services });
       if (path.startsWith('/nodes')) return json({ nodes: NODES, total: NODES.length });
-      if (path.startsWith('/users')) return json({ users: USERS });
+      // As the server does: the accounts are a platform administrator's, the members their organisation's.
+      if (path.startsWith('/users')) return json({ error: 'Forbidden' }, 403);
+      if (path === '/organizations/org-1/members') return json({ members: MEMBERS });
       return json({ error: 'not found' }, 404);
     })
   );
@@ -80,7 +82,9 @@ afterEach(() => vi.unstubAllGlobals());
 function renderPage(orgRole = 'admin') {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
-  const auth = { user: { id: 'u-me', username: 'me', role: 'user', org_role: orgRole } } as unknown as AuthValue;
+  const auth = {
+    user: { id: 'u-me', username: 'me', role: 'user', org_role: orgRole, organization_id: 'org-1' }
+  } as unknown as AuthValue;
   return renderUI(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={client}>

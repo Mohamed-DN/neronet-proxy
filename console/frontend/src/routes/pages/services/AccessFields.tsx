@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 
 import type { AccessToGive } from '../../../services/queries/services';
-import type { MeshNode, UserAccount } from '../../../services/types';
+import type { MeshNode } from '../../../services/types';
+import type { Person } from '../../../services/queries/members';
 import { FormField, Select } from '../../../ui';
 import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { LENGTHS, LENGTH_KEYS, type Length } from './serviceModel';
@@ -29,7 +30,7 @@ export function accessOf({ who, length }: AccessChoice): AccessToGive | null {
 export interface AccessFieldsProps {
   value: AccessChoice;
   onChange: (value: AccessChoice) => void;
-  people: readonly UserAccount[];
+  people: readonly Person[];
   nodes: readonly MeshNode[];
   /** The device the service runs on: it needs no access to itself. */
   host: string;
