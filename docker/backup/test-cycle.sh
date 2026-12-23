@@ -37,6 +37,7 @@ cat >"$work/bin/restic" <<EOF
 case " \$* " in
   *" dump "*)
     case \$(cat "$work/damage" 2>/dev/null) in
+      hang) : >"$work/reading"; exec sleep 5 ;;
       start) "$restic" "\$@" | tr 'P' 'Q'; exit 0 ;;
       list) "$restic" "\$@" | head -c 200; exit 0 ;;
       end) "$restic" "\$@" | head -c 1000000; exit 1 ;;
@@ -79,6 +80,29 @@ rm "$work/state"
 [ "$("$command" resolve-set primary latest)" = "$good_set" ] || fail 'the latest set to restore is one that failed'
 "$command" sets primary | grep "$(failed_set)" | grep -q FAILED || fail 'the list does not say which set failed'
 echo 'PASS: a restore of the latest set takes the last good one'
+
+# The power goes while the dump is read back: nothing after it runs, and the copy is there without anybody having
+# looked at it.
+echo hang >"$work/damage"
+sleep 1
+"$command" once >"$work/log" 2>&1 &
+killed=$!
+tries=0
+until [ -e "$work/reading" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || fail 'the cycle did not get to its check'
+  sleep 1
+done
+pkill -KILL -P "$killed" || true
+kill -KILL "$killed" 2>/dev/null || true
+wait "$killed" 2>/dev/null || true
+[ "$("$command" resolve-set primary latest)" = "$good_set" ] || fail 'the latest set to restore is one that nobody checked'
+"$command" sets primary | grep -q UNCHECKED || fail 'the list does not say which set was not checked'
+echo end >"$work/damage"
+sleep 1
+cycle && fail 'a damaged dump was accepted after a killed cycle'
+[ "$(snapshots)" -eq $((first * 2)) ] || fail 'the set of the killed cycle was left behind'
+echo 'PASS: a set that was never checked is not taken for a good one'
 
 # The database is away: nothing complete is written, so what was there stays.
 newest=$(failed_set)

@@ -23,8 +23,8 @@ Then write `NERONET_BACKUP=on` in `.env`. Only with it does `stack.sh up` start 
 rootless Podman starts nothing by itself. With Docker the service also comes back with the machine.
 
 A failed attempt is repeated every 15 minutes. Of failed attempts only the newest complete set is kept, so they do not
-fill the disk; the copies made before stay as they are until a new one succeeds. `sets` shows it as `FAILED`, `latest`
-passes over it, and the second repository gets nothing from a cycle that failed.
+fill the disk; the copies made before stay as they are until a new one succeeds. `sets` shows it as `FAILED`, or as
+`UNCHECKED` where a power cut came before the check. `latest` passes over both, and the second repository gets nothing from a cycle that failed.
 
 `--verify` restores into a separate temporary database, compares all public tables,
 schema and sequences with the snapshot manifest, and compares saved backend key
