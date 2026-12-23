@@ -174,7 +174,7 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
             </div>
           )}
           {blocked && (
-            <div role="alert" className="space-y-1 rounded-plate border border-danger/40 bg-danger/10 p-3 text-body">
+            <div role="alert" className="space-y-1 rounded-plate bg-danger/10 p-3 text-body">
               <p className="font-medium">{t('accessMethods.blockedTitle', { count: blocked.length })}</p>
               <p className="text-caption">{blocked.map((d) => d.name || d.id).join(', ')}</p>
               <p className="text-caption text-subtle">{t('accessMethods.blockedBody')}</p>

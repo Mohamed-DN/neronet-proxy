@@ -35,7 +35,7 @@ export function Tabs({ items, value, onValueChange, label, className }: TabsProp
             value={item.value}
             disabled={item.disabled}
             className={cn(
-              '-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-body font-medium max-xl:min-h-11',
+              '-mb-px inline-flex shrink-0 items-center gap-2 border-b-4 px-4 py-2.5 text-body font-semibold max-xl:min-h-11',
               'transition-colors focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50',
               'border-transparent text-muted hover:text-content',
               'data-[state=active]:border-accent data-[state=active]:text-accent'

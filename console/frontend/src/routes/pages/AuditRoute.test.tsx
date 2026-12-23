@@ -396,7 +396,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     vi.stubGlobal('fetch', setupFetchMock());
     renderAudit();
     await userEvent.setup().click(await screen.findByTestId('verify-chain-button'));
-    expect(await screen.findByTestId('verification-tamper-card')).toHaveClass('border-danger/40');
+    expect(await screen.findByTestId('verification-tamper-card')).toHaveClass('bg-danger/10');
     expect(screen.queryByTestId('verification-pass-card')).not.toBeInTheDocument();
   });
 
@@ -481,6 +481,32 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
 
     await expectNoAxeViolations(container);
   });
+  it('6b. Names an entry by its type and time when the server sends no number', async () => {
+    const fetchMock = setupFetchMock();
+    const plain = mockEvents.map(({ sequence_num: _n, prev_hash: _p, entry_hash: _h, ...event }) => event);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) =>
+        /\/api\/audit(\/events)?(\?|$)/.test(url) || url.includes('/audit-events')
+          ? new Response(JSON.stringify({ events: plain }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' }
+            })
+          : fetchMock(url, init)
+      )
+    );
+    const user = userEvent.setup();
+    renderAudit(['/audit'], 'user');
+    const inspect = await screen.findByRole('button', { name: /^Show details of event NODE_ENROLLED, / });
+    expect(screen.queryByRole('columnheader', { name: 'No.' })).not.toBeInTheDocument();
+    await user.type(screen.getByRole('textbox'), 'undefined');
+    expect(screen.queryByText('Sovereign node enrolled successfully')).not.toBeInTheDocument();
+    await user.clear(screen.getByRole('textbox'));
+    await user.click(screen.getByRole('button', { name: inspect.getAttribute('aria-label')! }));
+    expect(await screen.findByRole('heading', { name: /^Details of event NODE_ENROLLED, / })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('undefined');
+  });
+
   it('7. Shows an ordinary user their events without the platform-admin panels', async () => {
     const fetchMock = setupFetchMock();
     vi.stubGlobal('fetch', fetchMock);

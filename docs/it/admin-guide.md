@@ -55,6 +55,14 @@ dispositivi della stessa organizzazione non hanno mai lo stesso nome: un secondo
 `NAS ufficio` diventa `NAS ufficio 2`. Chi entra con una chiave senza nome, o con il token
 di flotta, si chiama `Go-Node-` più otto caratteri della chiave finché non lo rinomini.
 
+### Di chi è un dispositivo
+
+Un proprietario o un amministratore può dire, nella pagina del dispositivo, a quale persona
+appartiene. I servizi della rete che lo chiedono al proprio nodo, come NeroFS, danno al
+dispositivo i file di quella persona ([Whose device is calling](../WHOIS.md), in inglese).
+Un dispositivo da cui qualcuno ha fatto l'accesso con l'app è già suo; un server o un
+dispositivo condiviso non dovrebbe essere di nessuno.
+
 ### Approvare i dispositivi, e chiavi che scadono
 
 Un dispositivo che entra con una pre-auth key aspetta che un amministratore lo approvi
@@ -146,8 +154,10 @@ Cosa sapere prima di scrivere una regola:
   dispositivo.** Scrive le regole che fanno entrare i dispositivi scelti, quella che blocca
   tutti gli altri e, dove serve, quella che lascia il resto com'è, in un'unica modifica
   (`POST /api/acl/rules/batch`).
-- **Un blocco vale nei due sensi.** Bloccare tutte le porte da A a B ferma anche ciò che B
-  apre verso A, perché le risposte di A sono bloccate.
+- **Un blocco riguarda chi apre il collegamento.** Bloccare A verso B ferma ciò che A apre;
+  B può ancora aprire collegamenti verso A e riceverne le risposte. Per separare due
+  dispositivi blocca entrambe le direzioni, come fa la mappa. Un nodo non ancora aggiornato
+  scarta anche quelle risposte: blocca di più, mai di meno.
 - **Ordine.** Si controlla prima il numero più basso, da 1 a 65535; fra due regole con lo
   stesso numero, la più vecchia. ICMP non ha porte.
 - **Di chi è la regola.** Una regola appartiene all'organizzazione di chi la scrive. Solo il

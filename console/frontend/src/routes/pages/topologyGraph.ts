@@ -1,4 +1,6 @@
-import type { TopologyLink, TopologyNode } from '../../services/types';
+import { holdOf } from '../../services/admission';
+import { LIVENESS_WINDOW_MS, PROFILE_HANDSHAKE_WINDOW_MS } from '../../services/queries/nodes';
+import type { MeshNode, TopologyLink, TopologyNode } from '../../services/types';
 
 /*
  * The network map's model: where each device sits, what state it and each of its
@@ -41,8 +43,27 @@ export const SPACING = 44;
 export const FOLD_MIN = 24;
 /** Zoom at which a large group opens on its own. */
 export const UNFOLD_SCALE = 1.6;
-/** A device last heard from longer ago than this is shown as switched off. */
-export const OFFLINE_AFTER_MS = 3 * 60 * 1000;
+/** A device last heard from longer ago than this is shown as switched off: the limit the device list uses. */
+export const offlineAfter = (node: TopologyNode) =>
+  node.device_kind === 'profile' ? PROFILE_HANDSHAKE_WINDOW_MS : LIVENESS_WINDOW_MS;
+
+/**
+ * The map draws what the device list says. The map's own endpoint marks a device that waits for
+ * approval as blocked and knows nothing of the hold, so a page that has both reads the list: a held
+ * device is not in service, and it is not blocked either.
+ */
+export function withFleetFacts<T extends TopologyNode>(nodes: T[], fleet: readonly MeshNode[] | undefined): T[] {
+  if (!fleet?.length) return nodes;
+  const known = new Map(fleet.map((device) => [device.id, device]));
+  return nodes.map((node) => {
+    const device = known.get(node.id);
+    if (!device) return node;
+    if (holdOf(device)) return { ...node, is_quarantined: false, is_healthy: false, last_seen_at: null };
+    // A server or computer that never reported in was created "healthy" and has not been in service yet.
+    const neverSeen = device.device_kind !== 'profile' && !device.last_heartbeat && !node.last_seen_at;
+    return neverSeen ? { ...node, is_healthy: false } : node;
+  });
+}
 
 const GROUP_GAP = 40;
 const HULL_PAD = SPACING * 0.6;
@@ -379,7 +400,7 @@ export function lastSeenAge(node: TopologyNode, now: number): number | null {
 export function nodeState(node: TopologyNode, now: number): NodeState {
   if (node.is_quarantined) return 'quarantined';
   const age = lastSeenAge(node, now);
-  if (age !== null && age > OFFLINE_AFTER_MS) return 'offline';
+  if (age !== null && age > offlineAfter(node)) return 'offline';
   // A static profile peer never reports in. Its stored health flag is the value it
   // was created with, so without a sighting its state is unknown.
   if (age === null && node.device_kind === 'profile') return 'unmeasured';

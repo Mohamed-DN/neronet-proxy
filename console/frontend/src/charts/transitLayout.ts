@@ -85,7 +85,7 @@ export const STEP = 76;
 /** The most a sparse map spreads its stations, so two stops are never at opposite edges. */
 export const MAX_STEP = 160;
 /** Distance between two rows of one line. */
-export const ROW_GAP = 92;
+export const ROW_GAP = 100;
 /** Chamfer size at a wrap. */
 export const CHAMFER = 12;
 /** Line run past the last station of a row before it turns or ends. */
@@ -93,10 +93,10 @@ export const TAIL = 28;
 /** Half the length of the short line that draws a single device. */
 export const SOLO_HALF = 110;
 
-const HEADING_HEIGHT = 34;
+const HEADING_HEIGHT = 40;
 // Room for a label above the first row of a lane, and below the last.
-const LABEL_ABOVE = 26;
-const LABEL_BELOW = 30;
+const LABEL_ABOVE = 30;
+const LABEL_BELOW = 34;
 const LANE_GAP = 14;
 /** Width reserved under a lane's heading before the first interchange, unless the names need more. */
 export const HEADING_ROOM = 190;

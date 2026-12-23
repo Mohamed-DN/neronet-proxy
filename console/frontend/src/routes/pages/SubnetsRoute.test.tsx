@@ -144,7 +144,7 @@ describe('Sub-networks page', () => {
 
     await user.click(screen.getByRole('button', { name: 'New sub-network' }));
     await user.type(screen.getByPlaceholderText('E.g. Lab, Rome office, Guests'), 'Office');
-    await user.click(screen.getByLabelText('Rome · IT'));
+    await user.click(screen.getByLabelText('Rome, IT'));
     await user.click(screen.getByRole('button', { name: 'Create sub-network' }));
 
     await waitFor(() => expect(calls).toHaveLength(2));

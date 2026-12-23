@@ -266,8 +266,8 @@
       "body": "Un'organizzazione isolata all'interno della rete, con i propri dispositivi e utenti. In inglese: tenant."
     },
     "sso": {
-      "term": "Login unico aziendale (SSO / OIDC)",
-      "body": "Il login unico aziendale: l'utente accede con l'account di lavoro, senza una password separata per la console."
+      "term": "Login unico (SSO / OIDC)",
+      "body": "Il login unico: la persona accede con l'account di lavoro, senza una password separata per la console."
     },
     "pkce": {
       "term": "PKCE",

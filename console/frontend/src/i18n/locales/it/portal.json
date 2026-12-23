@@ -274,5 +274,13 @@
       },
       "scan": "Inquadra il codice con l'app sul telefono."
     }
+  },
+  "homeScreen": {
+    "title": "NeroNet come un'app",
+    "body": "Mettila sulla schermata Home: si apre a tutto schermo, con la sua icona.",
+    "ios": "In Safari tocca Condividi, poi \"Aggiungi alla schermata Home\".",
+    "android": "Apri il menu del browser e scegli \"Aggiungi a schermata Home\".",
+    "install": "Aggiungi alla schermata Home",
+    "dismiss": "Non mostrare più"
   }
 }

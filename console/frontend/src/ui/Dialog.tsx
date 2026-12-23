@@ -69,7 +69,7 @@ export function Dialog({
           }}
           className={cn(
             'fixed left-1/2 top-1/2 z-overlay w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2',
-            'rounded-card border border-border bg-surface-raised shadow-overlay',
+            'rounded-card bg-surface-raised shadow-overlay',
             'max-h-[calc(100vh-4rem)] overflow-y-auto',
             // A phone gets a full-screen sheet: the header and the actions stay
             // in reach while the body scrolls between them.
@@ -80,13 +80,11 @@ export function Dialog({
             className
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-border-subtle p-4 max-md:sticky max-md:top-0 max-md:z-sticky max-md:bg-surface-raised">
+          <div className="flex items-start justify-between gap-4 border-b border-border-subtle p-5 max-md:sticky max-md:top-0 max-md:z-sticky max-md:bg-surface-raised">
             <div className="min-w-0">
-              <RadixDialog.Title className="text-heading font-semibold text-content">{title}</RadixDialog.Title>
+              <RadixDialog.Title className="text-title font-bold text-content">{title}</RadixDialog.Title>
               {description ? (
-                <RadixDialog.Description className="mt-1 text-caption text-subtle">
-                  {description}
-                </RadixDialog.Description>
+                <RadixDialog.Description className="mt-1 text-body text-muted">{description}</RadixDialog.Description>
               ) : (
                 <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
               )}
@@ -99,10 +97,10 @@ export function Dialog({
             </RadixDialog.Close>
           </div>
 
-          {children && <div className="p-4 max-md:flex-1">{children}</div>}
+          {children && <div className="p-5 max-md:flex-1">{children}</div>}
 
           {footer && (
-            <div className="flex justify-end gap-2 border-t border-border-subtle p-4 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div className="flex justify-end gap-2 border-t border-border-subtle p-5 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
               {footer}
             </div>
           )}

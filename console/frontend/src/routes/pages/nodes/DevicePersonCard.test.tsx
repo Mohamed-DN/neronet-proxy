@@ -1,0 +1,76 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import '../../../i18n';
+import { createQueryClient } from '../../../services/queries/client';
+import type { DevicePerson } from '../../../services/types';
+import { expectNoAxeViolations, renderUI } from '../../../test/harness';
+import { DevicePersonCard } from './DevicePersonCard';
+
+const ANNA = { id: 'usr-1', username: 'anna' };
+const LUCA = { id: 'usr-2', username: 'luca' };
+const nobody: DevicePerson = { assigned: null, signed_in: [], person_id: null, members: [ANNA, LUCA] };
+
+function show(person: DevicePerson | null, sent: unknown[] = [], refusal = 404) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') sent.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify(person ?? { error: 'no' }), {
+        status: person ? 200 : refusal,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    })
+  );
+  return renderUI(
+    <QueryClientProvider client={createQueryClient()}>
+      <DevicePersonCard id="n1" />
+    </QueryClientProvider>
+  );
+}
+
+describe('whose device it is', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [nobody, /^Nobody: services/],
+    [{ ...nobody, assigned: ANNA, person_id: 'usr-1' }, /belongs to anna, chosen/],
+    [{ ...nobody, signed_in: [LUCA], person_id: 'usr-2' }, /belongs to luca, who signed in/],
+    [{ ...nobody, signed_in: [ANNA, LUCA] }, /anna, luca have signed in/],
+    [{ ...nobody, assigned: ANNA, signed_in: [LUCA] }, /anna was chosen, but luca signed in/],
+    [{ ...nobody, assigned: { id: 'gone', username: 'ugo' } }, /ugo was chosen, but is no longer active/]
+  ])('says it in a sentence (%#)', async (person, sentence) => {
+    show(person);
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+  });
+
+  it('names a person', async () => {
+    const sent: unknown[] = [];
+    const { container } = show(nobody, sent);
+    const save = await screen.findByRole('button', { name: 'Save the person' });
+    expect(save).toBeDisabled();
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('option', { name: 'luca' }));
+    await userEvent.click(save);
+    await waitFor(() => expect(sent).toEqual([{ user_id: 'usr-2' }]));
+    expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
+  });
+
+  it.each([404, 403])('stays away when the server has no such page for this account (%i)', async (status) => {
+    const { container } = show(null, [], status);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(container.querySelector('h2')).toBeNull();
+  });
+
+  it('says so when it cannot be read, and tries again', async () => {
+    show(null, [], 500);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    const before = vi.mocked(fetch).mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(before));
+  });
+});

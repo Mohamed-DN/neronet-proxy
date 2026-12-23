@@ -26,15 +26,17 @@ const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-accent text-accent-contrast hover:bg-accent-strong border border-transparent',
   secondary: 'bg-surface-raised text-content border border-border-strong hover:bg-surface-hover',
   ghost: 'bg-transparent text-content border border-transparent hover:bg-surface-hover',
-  danger: 'bg-danger text-danger-contrast hover:bg-danger-strong border border-transparent'
+  // A solid light red on a dark plate shouts louder than anything on the page: there it is the tint.
+  danger:
+    'bg-danger text-danger-contrast hover:bg-danger-strong border border-transparent dark:border-danger dark:bg-danger-subtle dark:text-danger dark:hover:bg-danger dark:hover:text-danger-contrast'
 };
 
 const SIZES: Record<ButtonSize, string> = {
   // Under 1280 px every size is a 44 px touch target.
-  sm: 'h-7 px-2.5 text-caption gap-1.5 max-xl:h-11 max-xl:px-3.5',
-  md: 'h-9 px-3.5 text-body gap-2 max-xl:h-11',
+  sm: 'h-8 px-3 text-caption gap-1.5 max-xl:h-11 max-xl:px-3.5',
+  md: 'h-10 px-4 text-body gap-2 max-xl:h-11',
   // 44 px: the touch target on /me and /me/add.
-  lg: 'h-11 px-4 text-body gap-2'
+  lg: 'h-12 px-5 text-lead gap-2'
 };
 
 /**
@@ -75,7 +77,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         onClick?.(event);
       }}
       className={cn(
-        'inline-flex items-center justify-center rounded-control font-medium',
+        'inline-flex items-center justify-center rounded-control font-semibold',
         'transition-colors focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50',
         'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
         VARIANTS[variant],
@@ -92,7 +94,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       )}
       {/* A flex row of its own: a caller that puts its own icon in the children
           (an svg is display:block) still sits on one line with the label. */}
-      <span className="inline-flex items-center gap-[inherit]">{children}</span>
+      <span className="inline-flex items-center gap-[inherit] whitespace-nowrap">{children}</span>
       {loading && loadingLabel && (
         <span role="status" className="sr-only">
           {loadingLabel}

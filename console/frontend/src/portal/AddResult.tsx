@@ -202,7 +202,7 @@ export function AddResult({ result }: { result: AddResultData }) {
             <>
               <li>
                 <p>{t(`add.vless.how.${platform}.scan`)}</p>
-                <div className="mt-3 flex justify-center rounded-card border border-border-subtle bg-surface-raised p-4 [&_img]:h-auto [&_img]:max-w-full">
+                <div className="mt-3 flex justify-center rounded-card bg-surface-raised p-4 [&_img]:h-auto [&_img]:max-w-full">
                   <QrCode value={result.config} label={t('add.vless.qrAlt', { name: result.name })} size={288} />
                 </div>
                 <p className="mt-2 text-center text-body font-medium text-content">{t('add.vless.scan')}</p>
@@ -253,7 +253,7 @@ export function AddResult({ result }: { result: AddResultData }) {
           <>
             <li>
               <p>{t(`${howKey}.${platform}.scan`)}</p>
-              <div className="mt-3 flex justify-center rounded-card border border-border-subtle bg-surface-raised p-4 [&_img]:h-auto [&_img]:max-w-full">
+              <div className="mt-3 flex justify-center rounded-card bg-surface-raised p-4 [&_img]:h-auto [&_img]:max-w-full">
                 <QrCode value={result.config} label={t('add.result.qrAlt', { name: result.name })} size={288} />
               </div>
               <p className="mt-2 text-center text-body font-medium text-content">{t('add.result.scan')}</p>
@@ -311,7 +311,7 @@ export function AddResult({ result }: { result: AddResultData }) {
       )}
 
       {result.exitName && (
-        <div className="mt-6 rounded-card border border-border-subtle bg-surface-raised p-3 text-body text-content">
+        <div className="mt-6 rounded-card bg-surface-raised p-3 text-body text-content">
           <p className="flex items-start gap-2">
             <Globe aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
             <span>{t('add.exit.resultNote', { name: result.name, place: result.exitName })}</span>
@@ -323,7 +323,7 @@ export function AddResult({ result }: { result: AddResultData }) {
       <div
         role="status"
         data-state={connected ? 'connected' : slow ? 'slow' : 'waiting'}
-        className="mt-8 rounded-card border border-border-subtle bg-surface-raised p-4"
+        className="mt-8 rounded-card bg-surface-raised p-4"
       >
         {connected ? (
           <>

@@ -127,7 +127,7 @@ function renderNodesAsAdmin(initialEntries: string[]) {
   return renderNodes(initialEntries, 'light', auth);
 }
 
-/** The fleet list only, so names in the open detail dialog do not match twice. */
+/** The fleet list only, so names in the open device page do not match twice. */
 function listTable(): HTMLElement {
   return screen.getByRole('table');
 }
@@ -294,8 +294,8 @@ describe('Devices page', () => {
 
     renderNodes(['/nodes/svrn-node-phone']);
 
-    const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Connects through Office Gateway at 203.0.113.9:51820')).toBeInTheDocument();
+    const page = await screen.findByTestId('device-page');
+    expect(await within(page).findByText('Connects through Office Gateway at 203.0.113.9:51820')).toBeInTheDocument();
   });
 
   it('will not revoke the profile gateway, and says what to do instead', async () => {
@@ -311,11 +311,11 @@ describe('Devices page', () => {
 
     renderNodes(['/nodes/svrn-node-rome']);
 
-    const dialog = await screen.findByRole('dialog');
-    const revoke = await within(dialog).findByRole('button', { name: 'Disconnect and revoke key' });
+    const page = await screen.findByTestId('device-page');
+    const revoke = await within(page).findByRole('button', { name: 'Disconnect and revoke key' });
     expect(revoke).toBeDisabled();
     expect(
-      within(dialog).getByText(
+      within(page).getByText(
         'This device is a gateway for WireGuard profiles. Revoking it would disconnect the devices it serves. Move them to another gateway and remove this one from the gateways in Settings first.'
       )
     ).toBeInTheDocument();
@@ -330,7 +330,7 @@ describe('Devices page', () => {
     const firstCell = row.querySelector('td') as HTMLElement;
     expect(firstCell.firstElementChild?.firstElementChild).toHaveAttribute('data-station', 'service');
     expect(within(firstCell).getByText('In service')).toBeInTheDocument();
-    expect(row).toHaveClass('h-[52px]');
+    expect(row).toHaveClass('h-[60px]');
     // 15 is a plain number, with its band beside it and no coloured box around either.
     const risk = within(row).getByText('15');
     expect(risk.parentElement).toHaveTextContent('15low');
@@ -356,7 +356,7 @@ describe('Devices page', () => {
     expect(within(listTable()).queryByText('Rome Gateway Alpha')).not.toBeInTheDocument();
 
     await user.clear(screen.getByRole('textbox'));
-    await user.click(screen.getByRole('radio', { name: 'Blocked' }));
+    await user.click(screen.getByRole('radio', { name: /^Blocked/ }));
     expect(within(listTable()).getByText('Paris Client Charlie')).toBeInTheDocument();
     expect(within(listTable()).queryByText('Berlin Relay Bravo')).not.toBeInTheDocument();
   });
@@ -397,8 +397,8 @@ describe('Devices page', () => {
     const user = userEvent.setup();
     renderNodes(['/nodes/svrn-node-rome']);
 
-    const dialog = await screen.findByRole('dialog');
-    await user.click(await within(dialog).findByRole('button', { name: 'Block device' }));
+    const page = await screen.findByTestId('device-page');
+    await user.click(await within(page).findByRole('button', { name: 'Block device' }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Block this device?' });
     await user.type(within(confirm).getByLabelText('Reason (optional)'), 'Testing security response');
@@ -424,8 +424,8 @@ describe('Devices page', () => {
     const user = userEvent.setup();
     renderNodes(['/nodes/svrn-node-rome']);
 
-    const dialog = await screen.findByRole('dialog');
-    await user.click(await within(dialog).findByRole('button', { name: 'Disconnect and revoke key' }));
+    const page = await screen.findByTestId('device-page');
+    await user.click(await within(page).findByRole('button', { name: 'Disconnect and revoke key' }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Revoke the key of Rome Gateway Alpha?' });
     await user.type(within(confirm).getByRole('textbox'), 'Rome Gateway Alpha');
@@ -452,9 +452,9 @@ describe('Devices page', () => {
     await setLanguage('it');
     renderNodes(['/nodes/svrn-node-rome']);
 
-    const dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(dialog.textContent).toContain('Sì'));
-    const text = dialog.textContent ?? '';
+    const page = await screen.findByTestId('device-page');
+    await waitFor(() => expect(page.textContent).toContain('Sì'));
+    const text = page.textContent ?? '';
     for (const english of ['Encrypted', 'Plaintext', 'Active', 'Inactive', 'Yes', 'Rootless']) {
       expect(text).not.toContain(english);
     }

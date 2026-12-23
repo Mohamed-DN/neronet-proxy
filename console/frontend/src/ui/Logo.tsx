@@ -22,12 +22,15 @@ export const SMALL_MARK_MAX_PX = 24;
 /** The wordmark's em, as a share of the mark's box. The mark is 1.3 x the cap height. */
 const WORD_EM_PER_MARK = 0.8;
 
+/** What the mark is drawn on; its hollow end is filled with it. */
+export type LogoGround = 'sheet' | 'plate' | 'enamel' | 'signal';
+
 export interface LogoProps {
   size?: LogoSize;
   /** Draws "NeroNet" beside the mark. */
   wordmark?: boolean;
   /** The surface the logo sits on, which fills the lower ring. */
-  ground?: 'sheet' | 'plate';
+  ground?: LogoGround;
   /** Hides the logo from assistive technology, for when a label beside it already says NeroNet. */
   decorative?: boolean;
   className?: string;
@@ -60,7 +63,7 @@ export function LogoMark({
   title
 }: {
   px: number;
-  ground?: 'sheet' | 'plate';
+  ground?: LogoGround;
   /** Set for a mark that stands alone; leave out when text beside it names the product. */
   title?: string;
 }) {
@@ -98,7 +101,7 @@ function AllaccioMark({
   speed
 }: {
   px: number;
-  ground: 'sheet' | 'plate';
+  ground: LogoGround;
   title?: string;
   runKey: number;
   speed: number;

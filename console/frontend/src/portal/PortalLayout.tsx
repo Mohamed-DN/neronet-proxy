@@ -14,9 +14,8 @@ import { SkipLink } from '../ui/SkipLink';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 const NAV_LINK = 'relative inline-flex min-h-11 items-center px-1 text-body text-ink focus-visible:outline-focus';
-// "You are here": the signal, outlined in ink so it holds 3:1 (the same mark as the console's top bar).
-const ACTIVE_MARK =
-  'font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-pill after:bg-signal after:shadow-[0_0_0_1px_rgb(var(--color-ink))]';
+// "You are here": an ink bar on the signal band, the same band as the console's.
+const ACTIVE_MARK = 'font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:bg-ink';
 
 /**
  * The frame around the member pages: one narrow column, the wordmark (a link
@@ -41,80 +40,84 @@ export default function PortalLayout() {
   return (
     <div className="min-h-dvh bg-surface text-content">
       <SkipLink />
-      <header className="border-b border-rule">
-        <div className="mx-auto flex w-full max-w-[640px] items-center justify-between gap-3 px-4 pt-3">
-          <Link
-            to={ROUTES.me}
-            aria-label={t('layout.home')}
-            className="inline-flex min-h-11 items-center gap-2 rounded-control text-body font-semibold text-content focus-visible:outline-focus"
-          >
-            <Logo wordmark size="md" decorative />
-          </Link>
+      <header>
+        <div className="ground-enamel bg-enamel text-ink">
+          <div className="mx-auto flex w-full max-w-[640px] min-h-14 items-center justify-between gap-3 px-4">
+            <Link
+              to={ROUTES.me}
+              aria-label={t('layout.home')}
+              className="inline-flex min-h-11 items-center gap-2 rounded-control text-body font-semibold text-content focus-visible:outline-focus"
+            >
+              <Logo wordmark size="md" ground="enamel" decorative />
+            </Link>
 
-          <Disclosure
-            align="end"
-            triggerLabel={`${t('layout.account')}: ${name}`}
-            trigger={
-              <>
-                <span aria-hidden="true" className="max-w-[9rem] truncate">
-                  {name}
-                </span>
-                <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
-              </>
-            }
-            triggerClassName="inline-flex h-11 items-center gap-2 rounded-control border border-border bg-surface-sunken px-3 text-body text-ink hover:bg-surface-hover focus-visible:outline-focus"
-            panelClassName={cn(MENU_CONTENT, 'w-64 max-w-[calc(100vw-2rem)]')}
-          >
-            <div className="px-3 py-2">
-              <p className="break-words text-body font-medium text-ink">{name}</p>
-            </div>
-            <hr className="my-1 border-rule" />
-            {/* Preferences change a setting and leave the menu open. */}
-            <div data-keep-open="" className="flex items-center justify-between gap-3 px-3 py-1.5">
-              <span className="text-caption text-muted">{tUi('language.label')}</span>
-              <LanguageSwitcher variant="buttons" />
-            </div>
-            <div data-keep-open="" className="flex items-center justify-between gap-3 px-3 py-1.5">
-              <span className="text-caption text-muted">{tUi('theme.label')}</span>
-              <ThemeToggle />
-            </div>
-          </Disclosure>
+            <Disclosure
+              align="end"
+              triggerLabel={`${t('layout.account')}: ${name}`}
+              trigger={
+                <>
+                  <span aria-hidden="true" className="max-w-[9rem] truncate">
+                    {name}
+                  </span>
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
+                </>
+              }
+              triggerClassName="inline-flex h-11 items-center gap-2 rounded-control px-3 text-body text-ink hover:bg-surface-hover focus-visible:outline-focus"
+              panelClassName={cn(MENU_CONTENT, 'w-64 max-w-[calc(100vw-2rem)]')}
+            >
+              <div className="px-3 py-2">
+                <p className="break-words text-body font-medium text-ink">{name}</p>
+              </div>
+              <hr className="my-1 border-rule" />
+              {/* Preferences change a setting and leave the menu open. */}
+              <div data-keep-open="" className="flex items-center justify-between gap-3 px-3 py-1.5">
+                <span className="text-caption text-muted">{tUi('language.label')}</span>
+                <LanguageSwitcher variant="buttons" />
+              </div>
+              <div data-keep-open="" className="flex items-center justify-between gap-3 px-3 py-1.5">
+                <span className="text-caption text-muted">{tUi('theme.label')}</span>
+                <ThemeToggle />
+              </div>
+            </Disclosure>
+          </div>
         </div>
 
-        <nav aria-label={t('layout.nav')} className="mx-auto w-full max-w-[640px] px-4">
-          <ul className="flex flex-wrap gap-x-6">
-            {[
-              { to: ROUTES.me, label: t('layout.navDevices') },
-              { to: ROUTES.drop, label: t('layout.navDrop') }
-            ].map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  // Without `end`, /me/add is still "my devices": the link stays marked there.
-                  className={({ isActive }) => cn(NAV_LINK, isActive && ACTIVE_MARK)}
-                >
-                  {item.label}
-                </NavLink>
+        <div className="ground-signal bg-signal text-ink">
+          <nav aria-label={t('layout.nav')} className="mx-auto w-full max-w-[640px] px-4">
+            <ul className="flex flex-wrap gap-x-6">
+              {[
+                { to: ROUTES.me, label: t('layout.navDevices') },
+                { to: ROUTES.drop, label: t('layout.navDrop') }
+              ].map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    // Without `end`, /me/add is still "my devices": the link stays marked there.
+                    className={({ isActive }) => cn(NAV_LINK, isActive && ACTIVE_MARK)}
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+              {!isSelf && (
+                <li>
+                  <Link to={ROUTES.overview} className={cn(NAV_LINK, 'gap-2')}>
+                    <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 " />
+                    {t('layout.adminConsole')}
+                  </Link>
+                </li>
+              )}
+              <li className="ms-auto">
+                <button type="button" onClick={() => void signOut()} className={cn(NAV_LINK, 'gap-2')}>
+                  <LogOut aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+                  {t('layout.signOut')}
+                </button>
               </li>
-            ))}
-            {!isSelf && (
-              <li>
-                <Link to={ROUTES.overview} className={cn(NAV_LINK, 'gap-2')}>
-                  <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
-                  {t('layout.adminConsole')}
-                </Link>
-              </li>
-            )}
-            <li className="ms-auto">
-              <button type="button" onClick={() => void signOut()} className={cn(NAV_LINK, 'gap-2')}>
-                <LogOut aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
-                {t('layout.signOut')}
-              </button>
-            </li>
-          </ul>
-        </nav>
+            </ul>
+          </nav>
+        </div>
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[640px] px-4 pb-8 pt-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[640px] px-4 pb-8 pt-8">
         <Outlet />
       </main>
     </div>

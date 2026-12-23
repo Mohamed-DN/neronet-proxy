@@ -326,7 +326,7 @@ function InvitationResult({ created, onDone }: { created: CreatedInvitation; onD
 
   return (
     <div className="space-y-5 pt-2">
-      <p className="flex items-start gap-2 rounded-control border border-warning/40 bg-warning-subtle p-3 text-body text-content">
+      <p className="flex items-start gap-2 rounded-control bg-warning-subtle p-3 text-body text-content">
         <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <span>{t('result.warning')}</span>
       </p>
@@ -336,7 +336,7 @@ function InvitationResult({ created, onDone }: { created: CreatedInvitation; onD
           {t('result.codeLabel')}
         </h3>
         {/* The one thing a person may read aloud over the phone: large, mono, grouped. */}
-        <p className="select-all font-mono text-2xl font-semibold tracking-[0.18em] text-content sm:text-3xl">
+        <p className="select-all font-mono text-page font-semibold tracking-[0.18em] text-content sm:text-3xl">
           {created.code}
         </p>
         <p className="text-caption text-subtle">{t('result.codeHint', { address })}</p>

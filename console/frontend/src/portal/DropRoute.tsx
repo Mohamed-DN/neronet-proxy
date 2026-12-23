@@ -31,7 +31,7 @@ import { useToast } from '../ui/Toast';
 
 const FIELD =
   'block w-full rounded-control border border-border-strong bg-surface-raised px-3 text-body text-content focus-visible:outline-focus';
-const ALERT = 'rounded-control border border-danger/40 bg-danger-subtle p-3 text-caption text-danger';
+const ALERT = 'rounded-control bg-danger-subtle p-3 text-caption text-danger';
 
 function percent(done: number, total: number): number {
   return total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0;
@@ -64,7 +64,7 @@ export default function DropRoute() {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader title={t('title')} description={t('description')} className="mb-7" />
 
       {opened && (
         <ReceivePanel
@@ -401,7 +401,7 @@ function SendResultView({
       </h2>
       <p className="mt-2 max-w-prose text-body text-muted">{t('result.body', { name: result.recipient })}</p>
 
-      <div className="mt-6 grid gap-6 rounded-card border border-border-subtle bg-surface-raised p-4 sm:grid-cols-[auto_1fr] sm:items-center">
+      <div className="mt-6 grid gap-6 rounded-card bg-surface-raised p-4 sm:grid-cols-[auto_1fr] sm:items-center">
         <div className="mx-auto rounded-control bg-white p-2 sm:mx-0">
           <QrCode value={result.link} label={t('result.qr', { name: result.recipient })} size={192} />
         </div>

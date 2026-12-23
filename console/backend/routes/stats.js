@@ -8,6 +8,7 @@ const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
 const { readFleetState, readPostureCounts, LIVENESS_WINDOW_SECONDS } = require('../services/MetricsCollector');
 const { COUNTRY_NAMES } = require('../utils/countries');
 const AclEngine = require('../services/AclEngine');
+const AclPolicyGuard = require('../services/AclPolicyGuard');
 const NetmapService = require('../services/NetmapService');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
@@ -484,6 +485,66 @@ router.post('/topology/reconnect-all', requireSuperAdmin, async (req, res, next)
   }
 });
 
+const ISOLATION = 'Node explicit isolation';
+
+/**
+ * Cuts two devices apart with one rule per direction, ahead of every rule that allows something:
+ * the first match decides, so behind one of those the cut would be a claim and not a fact. A
+ * disabled rule counts too, because it can be switched on later. False, and nothing written, when
+ * an allowing rule already has the first order number.
+ */
+async function isolatePair(aVip, bVip, organizationId) {
+  return AclPolicyGuard.withPolicyLock(async () => {
+    const client = await getPgPool().connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT MIN(priority) AS first FROM acl_rules
+          WHERE UPPER(action) <> 'DROP' AND (organization_id = $1 OR organization_id IS NULL)`,
+        [organizationId]
+      );
+      const priority = rows[0].first === null ? 5 : Math.min(5, Number(rows[0].first) - 1);
+      if (priority < 1) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+      await removeIsolation(client, aVip, bVip);
+      for (const [from, to] of [
+        [aVip, bVip],
+        [bVip, aVip]
+      ]) {
+        await AclEngine.createRule(
+          {
+            id: `acl-iso-${crypto.randomBytes(6).toString('hex')}`,
+            priority,
+            source_cidr: `${from}/32`,
+            destination_cidr: `${to}/32`,
+            action: 'DROP',
+            description: ISOLATION
+          },
+          { organizationId, client, bump: false }
+        );
+      }
+      await client.query('COMMIT');
+      return true;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+}
+
+const removeIsolation = (db, aVip, bVip) =>
+  db.query(
+    `DELETE FROM acl_rules WHERE description = $3 AND (
+       (source_cidr = $1 AND destination_cidr = $2) OR
+       (source_cidr = $2 AND destination_cidr = $1)
+     )`,
+    [`${aVip}/32`, `${bVip}/32`, ISOLATION]
+  );
+
 router.post('/topology/link', async (req, res, next) => {
   try {
     const source_node_id = req.body.source_node_id || req.body.sourceNode || req.body.source;
@@ -505,9 +566,10 @@ router.post('/topology/link', async (req, res, next) => {
     // Both ends must belong to the caller's organisation, and the caller must be one
     // of the roles that manage its network. Without this any user could cut traffic
     // between any two nodes on the platform.
-    const endsRes = await pool.query('SELECT id, organization_id FROM nodes WHERE id = ANY($1::varchar[])', [
-      [String(source_node_id), String(target_node_id)]
-    ]);
+    const endsRes = await pool.query(
+      'SELECT id, organization_id, overlay_ipv4 FROM nodes WHERE id = ANY($1::varchar[])',
+      [[String(source_node_id), String(target_node_id)]]
+    );
     const ends = endsRes.rows;
     const bothExist = ends.length === 2 || (ends.length === 1 && source_node_id === target_node_id);
     if (req.user.role !== 'super-admin') {
@@ -527,6 +589,19 @@ router.post('/topology/link', async (req, res, next) => {
     const chosenMode = validModes.includes(mode) ? mode : 'direct';
     const visible = Boolean(is_visible);
 
+    const vipOf = (id) => ends.find((n) => n.id === String(id))?.overlay_ipv4;
+    const [aVip, bVip] = [vipOf(source_node_id), vipOf(target_node_id)];
+    if (aVip && bVip) {
+      if (visible) await removeIsolation(pool, aVip, bVip);
+      else if (!(await isolatePair(aVip, bVip, linkOrgId))) {
+        return res.status(409).json({
+          error: 'no_free_order',
+          code: 'no_free_order',
+          message: 'A rule that allows has order 1, so nothing can come before it. Give it a higher number first.'
+        });
+      }
+    }
+
     const id1 = `lnk-${crypto.randomBytes(8).toString('hex')}`;
     const id2 = `lnk-${crypto.randomBytes(8).toString('hex')}`;
 
@@ -545,39 +620,6 @@ router.post('/topology/link', async (req, res, next) => {
        DO UPDATE SET mode = $4, relay_id = $5, is_visible = $6, updated_at = NOW()`,
       [id2, target_node_id, source_node_id, chosenMode, relay_id || null, visible]
     );
-
-    if (!visible) {
-      const sNode = (await pool.query('SELECT overlay_ipv4 FROM nodes WHERE id = $1', [source_node_id])).rows[0];
-      const tNode = (await pool.query('SELECT overlay_ipv4 FROM nodes WHERE id = $1', [target_node_id])).rows[0];
-      if (sNode?.overlay_ipv4 && tNode?.overlay_ipv4) {
-        const dropId1 = `acl-iso-${crypto.randomBytes(6).toString('hex')}`;
-        const dropId2 = `acl-iso-${crypto.randomBytes(6).toString('hex')}`;
-        await pool.query(
-          `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, enabled, organization_id)
-           VALUES ($1, 5, $2, $3, 'ALL', 0, 65535, 'DROP', 'Node explicit isolation', TRUE, $4)
-           ON CONFLICT DO NOTHING`,
-          [dropId1, `${sNode.overlay_ipv4}/32`, `${tNode.overlay_ipv4}/32`, linkOrgId]
-        );
-        await pool.query(
-          `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, enabled, organization_id)
-           VALUES ($1, 5, $2, $3, 'ALL', 0, 65535, 'DROP', 'Node explicit isolation', TRUE, $4)
-           ON CONFLICT DO NOTHING`,
-          [dropId2, `${tNode.overlay_ipv4}/32`, `${sNode.overlay_ipv4}/32`, linkOrgId]
-        );
-      }
-    } else {
-      const sNode = (await pool.query('SELECT overlay_ipv4 FROM nodes WHERE id = $1', [source_node_id])).rows[0];
-      const tNode = (await pool.query('SELECT overlay_ipv4 FROM nodes WHERE id = $1', [target_node_id])).rows[0];
-      if (sNode?.overlay_ipv4 && tNode?.overlay_ipv4) {
-        await pool.query(
-          `DELETE FROM acl_rules WHERE description = 'Node explicit isolation' AND (
-            (source_cidr = $1 AND destination_cidr = $2) OR
-            (source_cidr = $2 AND destination_cidr = $1)
-          )`,
-          [`${sNode.overlay_ipv4}/32`, `${tNode.overlay_ipv4}/32`]
-        );
-      }
-    }
 
     await pool.query("UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'acl'");
 
@@ -633,7 +675,15 @@ async function auditLogsHandler(req, res, next) {
       rows = qRes.rows;
     }
 
+    // The place in the chain and its fingerprint. Only for the platform's administrator: the
+    // numbering is shared, so it would tell one organisation how busy the others are.
+    const chain = (r) =>
+      req.user.role === 'super-admin' && r.sequence_num !== null && r.sequence_num !== undefined
+        ? { sequence_num: Number(r.sequence_num), prev_hash: r.prev_hash, entry_hash: r.entry_hash }
+        : {};
+
     const logs = rows.map((r) => ({
+      ...chain(r),
       id: `audit-${r.id.toString().padStart(4, '0')}`,
       timestamp: r.created_at,
       // The console reads created_at and actor_username, the column names. Both
