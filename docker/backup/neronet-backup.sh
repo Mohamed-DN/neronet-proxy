@@ -253,7 +253,7 @@ check_dump() {
 
 # Every snapshot is written as unchecked. A cycle that is killed, or a machine that loses power, leaves it so.
 mark_checked() {
-  primary tag --remove unchecked --tag "$TAG,set:$SET"
+  primary tag --retry-lock 10m --remove unchecked --tag "$TAG,set:$SET"
 }
 
 # Remove what one cycle wrote, and what no snapshot uses: an attempt that broke off leaves such data behind.
@@ -269,13 +269,13 @@ discard_set() { # set
 # a restore knows it too, and a container that replaces this one.
 clear_failed_sets() { # ok|failed
   _cleared=0
-  # Locks of processes that are gone, no others: a restic that was killed leaves one.
+  # What failed may have left a lock too.
   primary unlock || return 1
   _marked=$(primary snapshots --tag "$TAG,failed" --tag "$TAG,unchecked" --json |
     jq -r "map($SET_TAG_JQ) | unique | .[] | select(. != \"$SET\")") || return 1
   if [ "$1" = failed ]; then
     if snapshot_of primary "$SET" manifest >/dev/null 2>&1; then
-      step "set $SET marked as failed" primary tag --add failed --tag "$TAG,set:$SET" || return 1
+      step "set $SET marked as failed" primary tag --retry-lock 10m --add failed --tag "$TAG,set:$SET" || return 1
     else
       # Not worth more than the one before it: that stays.
       _marked=$SET
@@ -333,7 +333,10 @@ cycle() {
 
   if ! ensure_repo primary; then
     _failed=1
-  elif step "backend data snapshot" backup_volume &&
+  # Locks of processes that are gone, no others: a restic that was killed leaves one, and marking a set needs the
+  # repository for itself.
+  elif step "stale locks removed" primary unlock &&
+    step "backend data snapshot" backup_volume &&
     step "gateway identity snapshot" backup_gateway &&
     step "database dump snapshot" backup_database &&
     step "dump read back" check_dump &&

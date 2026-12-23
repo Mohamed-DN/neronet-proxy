@@ -112,7 +112,21 @@ PGPORT=1 cycle && fail 'a cycle without a database succeeded'
 [ "$(failed_set)" = "$newest" ] || fail 'the newest complete set was forgotten'
 echo 'PASS: an attempt that broke off leaves nothing'
 
+# A restic that is killed leaves its lock in the repository. Nothing may wait for it, or call the next copy a failed one.
 rm "$work/damage"
+mkfifo "$work/never"
+"$restic" -r "$work/repo" backup --stdin <"$work/never" >/dev/null 2>&1 &
+killed=$!
+exec 8>"$work/never"
+tries=0
+until [ -n "$(ls "$work/repo/locks")" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || fail 'restic did not lock the repository'
+  sleep 1
+done
+kill -KILL "$killed"
+exec 8>&-
+wait "$killed" 2>/dev/null || true
 sleep 1
 cycle || fail 'the cycle after the failures was refused'
 [ "$(snapshots)" -eq $((first * 2)) ] || fail 'the failed set is still there after a success'
@@ -121,5 +135,6 @@ for id in $good; do
   "$restic" -r "$work/repo" snapshots --json | jq -e --arg id "$id" 'any(.id == $id)' >/dev/null ||
     fail 'a good copy made before the failures is gone'
 done
+echo 'PASS: a lock left by a killed restic does not spoil the next copy'
 echo 'PASS: a success clears the failed set and keeps the good copies'
 echo 'backup cycle checks passed'
