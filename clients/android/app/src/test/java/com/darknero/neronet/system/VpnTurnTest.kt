@@ -92,6 +92,28 @@ class VpnTurnTest {
         assertEquals("tunnel", takeAndList(Owner.PROFILE, retryAsked, "tunnel"))
     }
 
+    // The node ends the profile when it takes over. A profile started while the node waits for Android is a newer one.
+    @Test
+    fun theOtherOneIsEndedBeforeTheWaitAndNotAfterARefusal() {
+        takeAndList(Owner.PROFILE, VpnTurn.turns(), "profile")
+        val ended = AtomicBoolean()
+        VpnTurn.ownVpns = {
+            if (VpnTurn.isOf(Owner.NODE)) {
+                assertTrue(ended.get())
+                setOf("network" to "tun0")
+            } else {
+                emptySet()
+            }
+        }
+        VpnTurn.take(context, Owner.NODE, VpnTurn.turns(), { ended.set(true) }) { "node" }
+        assertTrue(ended.get())
+
+        val asked = VpnTurn.turns()
+        VpnTurn.ownVpns = { listed }
+        takeAndList(Owner.PROFILE, asked, "profile again")
+        VpnTurn.take(context, Owner.NODE, asked, { throw AssertionError("ended the newer profile") }) { "node" }
+    }
+
     @Test
     fun aRefusedInterfaceIsNoTurn() {
         takeAndList(Owner.NODE, VpnTurn.turns(), "node")

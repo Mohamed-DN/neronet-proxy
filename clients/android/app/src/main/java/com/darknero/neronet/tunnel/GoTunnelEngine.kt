@@ -63,6 +63,8 @@ class GoTunnelEngine(
         try {
             start(profileId, config)
         } catch (e: Exception) {
+            // The node was started in the meantime: what ran here has lost its interface to it.
+            if (!VpnTurn.isOf(VpnTurn.Owner.PROFILE)) takeDown()
             if (synchronized(lock) { running } == null) ProfileVpnService.stop()
             throw e
         }
@@ -129,11 +131,7 @@ class GoTunnelEngine(
         }
         val settings = withAddresses(config).toWgUserspaceString()
         val tun = VpnTurn.take(context, VpnTurn.Owner.PROFILE, since) { service.interfaceFor("nn_$profileId", config).establish() }
-        if (tun == null) {
-            // The node was started in the meantime: what ran here has lost its interface to it.
-            if (!VpnTurn.isOf(VpnTurn.Owner.PROFILE)) takeDown()
-            throw BackendException(Reason.TUN_CREATION_ERROR)
-        }
+            ?: throw BackendException(Reason.TUN_CREATION_ERROR)
         val before = takeDown(replaced = true)
         val profile = try {
             // The descriptor is the library's from here, also when it cannot start.

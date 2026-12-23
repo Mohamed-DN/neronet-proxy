@@ -101,7 +101,8 @@ profile list: the menu of a profile row, then Options.
   or `::/0`), off otherwise. After an unexpected drop the app brings up a VPN interface that routes `0.0.0.0/0`
   and `::/0` to one peer with a random key and no endpoint, so traffic goes nowhere, and retries the real tunnel
   after 3, 6, 12, 24 and then every 30 seconds. Turning the tunnel off ends it. Android's "Block connections
-  without VPN" stays recommended: after a drop that took the interface away, a gap is
+  without VPN" stays recommended: Android moves the apps into a new VPN a moment after the start (under a second as a
+  rule, up to 3 s seen on a busy emulator), and after a drop that took the interface away, a gap is
   possible until the block starts. The block stays until the tunnel's own interface replaces it, also while the
   gateway's name is looked up.
 - **Split tunnelling per app.** All apps, only the picked apps, or all except the picked apps, through the

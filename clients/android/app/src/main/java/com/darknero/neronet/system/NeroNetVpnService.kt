@@ -72,10 +72,10 @@ class NeroNetVpnService : VpnService() {
         plan.routes.forEach { builder.addRoute(it.address, it.bits) }
         plan.dnsServers.forEach { builder.addDnsServer(it) }
         plan.searchDomains.forEach { builder.addSearchDomain(it) }
-        val pfd = VpnTurn.take(this, VpnTurn.Owner.NODE, since) { builder.establish() ?: throw VpnPermissionMissing() }
-            ?: throw NodeException("a WireGuard profile was started in the meantime")
         // As if the person had turned the profile off, so that its kill switch does not take the interface back.
-        NeroNetApplication.from(this).tunnels.disconnect()
+        val endProfile = { NeroNetApplication.from(this).tunnels.disconnect() }
+        val pfd = VpnTurn.take(this, VpnTurn.Owner.NODE, since, endProfile) { builder.establish() ?: throw VpnPermissionMissing() }
+            ?: throw NodeException("a WireGuard profile was started in the meantime")
         return pfd.detachFd()
     }
 

@@ -42,7 +42,10 @@ fun lookUpOutsideVpn(context: Context, host: String): List<InetAddress> {
 @Volatile
 internal var lookUpInTest: ((String) -> List<InetAddress>)? = null
 
-/** The one the phone uses first, then those the system found to reach the internet, then the rest. */
+/**
+ * The one the phone uses first, then those the system found to reach the internet, then the rest. With the app's VPN up
+ * the system names only that one, so Wi-Fi then comes before a mobile network, as it does for the system.
+ */
 private fun ConnectivityManager.networksOutsideVpn(): List<Network> = allNetworks
     .mapNotNull { network -> getNetworkCapabilities(network)?.let { network to it } }
     .filter { (_, caps) ->
@@ -50,7 +53,9 @@ private fun ConnectivityManager.networksOutsideVpn(): List<Network> = allNetwork
     }
     .sortedByDescending { (network, caps) ->
         when {
-            network == activeNetwork -> 2
+            network == activeNetwork -> 3
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> 2
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> 1
             else -> 0
         }

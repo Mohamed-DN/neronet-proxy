@@ -14,7 +14,10 @@ import android.os.Process
 object VpnTurn {
     enum class Owner { NODE, PROFILE }
 
-    /** Two of these stay below the seconds a start may take before the app calls it failed. */
+    /**
+     * The longest wait for Android, of which a start can have two. With the 2 s for the service a very slow phone can
+     * go past the 7 s after which the app calls a profile's start failed; it is then stopped again.
+     */
     private const val ANDROID_MS = 3_000L
 
     private var owner: Owner? = null
@@ -35,8 +38,11 @@ object VpnTurn {
      * down the ones from before while the last one runs: for seconds traffic goes beside a VPN that is called connected.
      * So this returns when Android has the new one in its list, and before one that replaces nothing the list must be
      * empty. Neither wait is longer than [ANDROID_MS].
+     *
+     * [onTurn] is for ending the other one. It runs at once and under the lock: after the wait the turn can be somebody
+     * else's, and ending that one would leave neither.
      */
-    fun <T : Any> take(context: Context, by: Owner, since: Int, establish: () -> T?): T? {
+    fun <T : Any> take(context: Context, by: Owner, since: Int, onTurn: () -> Unit = {}, establish: () -> T?): T? {
         if (!synchronized(this) { up }) waitUntil { ownVpns(context).isEmpty() }
         val before = ownVpns(context)
         val made = synchronized(this) {
@@ -45,6 +51,7 @@ object VpnTurn {
                 owner = by
                 turns++
                 up = true
+                onTurn()
             }
         } ?: return null
         waitUntil { (ownVpns(context) - before).isNotEmpty() }
