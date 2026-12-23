@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { FormField } from './FormField';
 import { Input } from './Input';
+import { OwnPasswordField } from './OwnPasswordField';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -21,7 +22,11 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   /** `danger` for destructive actions, which is what the phrase is for. */
   tone?: 'primary' | 'danger';
-  onConfirm: () => void;
+  /** Asks for the password of the person at the console too; onConfirm is given it. */
+  askPassword?: boolean;
+  /** What the last attempt failed with, shown at the password when it is about that. */
+  passwordError?: unknown;
+  onConfirm: (password: string) => void;
   busy?: boolean;
   /** Holds the confirmation back while what it would do is still being worked out. */
   disabled?: boolean;
@@ -45,6 +50,8 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   tone = 'primary',
+  askPassword = false,
+  passwordError,
   onConfirm,
   busy = false,
   disabled = false,
@@ -52,10 +59,13 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation('ui');
   const [typed, setTyped] = useState('');
+  const [password, setPassword] = useState('');
 
   // A phrase typed for one node must not carry over to the next dialog.
   useEffect(() => {
-    if (!open) setTyped('');
+    if (open) return;
+    setTyped('');
+    setPassword('');
   }, [open]);
 
   const satisfied = !disabled && (!confirmPhrase || typed === confirmPhrase);
@@ -74,7 +84,7 @@ export function ConfirmDialog({
             variant={tone === 'danger' ? 'danger' : 'primary'}
             disabled={!satisfied}
             loading={busy}
-            onClick={onConfirm}
+            onClick={() => onConfirm(password)}
           >
             {confirmLabel ?? t('dialog.confirm')}
           </Button>
@@ -101,6 +111,11 @@ export function ConfirmDialog({
               onChange={(event) => setTyped(event.target.value)}
             />
           </FormField>
+        </div>
+      )}
+      {askPassword && (
+        <div className="mt-3">
+          <OwnPasswordField value={password} onChange={setPassword} optional error={passwordError} />
         </div>
       )}
     </Dialog>

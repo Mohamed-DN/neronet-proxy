@@ -16,6 +16,13 @@ administrators can inspect all organizations. Global requests, approval and reje
 require platform administrators, including the initiating account at execution.
 Legal holds and the requirement for two distinct actors remain enforced.
 
+A request and an approval both need the caller's own password (`current_password`), or for an account of an identity
+provider a session opened within the last 5 minutes. Both people must have held their authority for 24 hours before the
+request; otherwise the answer is 403 `authority_too_recent`. `users.authority_since` starts again when somebody becomes a
+platform administrator or another person sets their password, `memberships.authority_since` when a member becomes owner or
+admin (migration `103_authority_since.sql`), and for an account of an identity provider the last change of its
+configuration counts too.
+
 Migration `033_governance_memberships.sql` converts legacy `users.role = owner/admin`
 accounts without a membership into members with the same role in their current
 organization (`NULL` maps to `org-default`). Existing memberships are preserved,

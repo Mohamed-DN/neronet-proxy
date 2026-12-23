@@ -29,15 +29,15 @@ describe('api', () => {
       })
     );
 
-    await expect(api.nuke.userSelfDestruct('DELETE MY ACCOUNT', true)).rejects.toThrow();
+    await expect(api.nuke.userSelfDestruct('DELETE MY ACCOUNT', true, 'mine')).rejects.toThrow();
   });
 
   it('still refuses a self-destruct without the exact confirmation', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
 
-    await expect(api.nuke.userSelfDestruct('delete my account', true)).rejects.toThrow();
-    await expect(api.nuke.userSelfDestruct('DELETE MY ACCOUNT', false)).rejects.toThrow();
+    await expect(api.nuke.userSelfDestruct('delete my account', true, 'mine')).rejects.toThrow();
+    await expect(api.nuke.userSelfDestruct('DELETE MY ACCOUNT', false, 'mine')).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

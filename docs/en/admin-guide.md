@@ -196,7 +196,16 @@ trail records who did it and whose it replaced, and every platform administrator
 It goes with the account of whoever set it. Once it has run out it cannot be stopped: a server that is switched off
 half way goes on when it starts again. A session has five attempts in 15 minutes to check
 in, and five with the administrator's password. That password is also asked before another platform administrator is
-created and before somebody's password is changed.
+created or deleted, before somebody's password is changed and before the hidden passwords are set.
+
+### Erasing an organisation takes two people
+
+One owner or administrator asks for it and another approves, each with their own password. Both must have had their
+account and that role for 24 hours before the request, and a password that nobody else has chosen in that time, so that one
+person with two accounts is not two. People who sign in through the company have no password here: they sign out, sign in
+again and do it within 5 minutes. The way they sign in must not have been changed in those 24 hours either.
+
+Everybody is asked for their own password in the same way before deleting their own account.
 
 A server that was switched off longer than that erases itself a minute after it starts: see
 [Backup and restore](backup-restore.md) before you start it.

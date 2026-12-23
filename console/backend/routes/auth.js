@@ -28,6 +28,7 @@ const Browser = require('../services/BrowserContextService');
 const { passwordProblem } = require('../utils/passwordRule');
 const { SessionAuthorityError, authenticateConsoleRequest } = require('../services/SessionAuthority');
 const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('../utils/browserCredentials');
+const { requireOwnPassword } = require('../middleware/ownPassword');
 const jwt = require('jsonwebtoken');
 const { RESERVED_EMAIL } = require('../services/InvitationService');
 
@@ -274,17 +275,41 @@ async function resolveMfaCaller(req) {
 //
 // From the password step only for an account with no authenticator yet: that is how
 // an account the policy requires MFA of enrols before its first session. Replacing an
-// enrolled authenticator needs a full session and a current code from it. Either way
+// enrolled authenticator needs a full session and a current code from it, and a first
+// one from a full session needs the password of the account. Either way
 // the new secret is held as pending; the one in use is untouched until /mfa/verify
 // confirms a code from the new one.
-router.post('/mfa/setup', loginLimiter, async (req, res, next) => {
+async function identifyMfaCaller(req, res, next) {
   try {
     const caller = await resolveMfaCaller(req);
     if (caller.error) {
       return res.status(caller.error.status).json({ error: caller.error.message });
     }
-    const { setup, auditUser: user } = await MfaSessionService.setup(caller, req.body && req.body.current_code, {
-      returnAuditContext: true
+    req.mfaCaller = caller;
+    if (!caller.passwordStepOnly) {
+      req.user = req.user || caller.user;
+      req.sessionAuthority = req.sessionAuthority || { sessionId: caller.decoded.sid };
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+const needsPasswordToEnrol = (req) => !req.mfaCaller.passwordStepOnly && !req.mfaCaller.user.totp_enabled;
+const confirmFirstAuthenticator = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'AUTH_MFA_SETUP_REJECTED',
+  what: 'Authenticator not enrolled',
+  freshSignIn: true,
+  when: needsPasswordToEnrol
+});
+
+router.post('/mfa/setup', loginLimiter, identifyMfaCaller, confirmFirstAuthenticator, async (req, res, next) => {
+  try {
+    const { setup, auditUser: user } = await MfaSessionService.setup(req.mfaCaller, req.body && req.body.current_code, {
+      returnAuditContext: true,
+      passwordConfirmed: needsPasswordToEnrol(req)
     });
 
     logAuditEvent({

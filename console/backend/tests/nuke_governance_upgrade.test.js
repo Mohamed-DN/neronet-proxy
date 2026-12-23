@@ -3,6 +3,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
+const { makeAccountsLongStanding, OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
 const { runPostgresMigrations } = require('../db/migrator');
 const { createApp } = require('../server');
 const config = require('../config/env');
@@ -14,11 +15,15 @@ describe('Legacy governance accounts upgrade once to revocable memberships', () 
   const migration = '033_governance_memberships.sql';
   const actors = {};
   const api = (method, path, id, body) =>
-    request(app)[method](`/api/nuke${path}`).set('Authorization', `Bearer ${actors[id]}`).send(body);
+    request(app)
+      [method](`/api/nuke${path}`)
+      .set('Authorization', `Bearer ${actors[id]}`)
+      .send(body && { current_password: OWN_PASSWORD, ...body });
 
   before(async () => {
     db = await setupTestDatabase();
     pool = db.pool;
+    await makeAccountsLongStanding(pool);
     assert.match(db.dbName, /^neronet_t_/);
     assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, db.dbName);
     // Model an installation immediately before this upgrade, using its real
@@ -36,8 +41,8 @@ describe('Legacy governance accounts upgrade once to revocable memberships', () 
       ['upgrade-null-org', null, 'admin']
     ]) {
       await pool.query(
-        "INSERT INTO users (id, username, email, password_hash, organization_id, role) VALUES ($1, $1, $2, 'fixture', $3, $4)",
-        [id, `${id}@test.invalid`, org, role]
+        'INSERT INTO users (id, username, email, password_hash, organization_id, role) VALUES ($1, $1, $2, $5, $3, $4)',
+        [id, `${id}@test.invalid`, org, role, OWN_PASSWORD_HASH]
       );
       actors[id] = await issueConsoleTestToken({ id, username: id, role, organization_id: org }, { expiresIn: '1h' });
     }

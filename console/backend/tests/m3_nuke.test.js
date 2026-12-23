@@ -211,7 +211,8 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .set('Authorization', `Bearer ${victimToken}`)
         .send({
           confirmation_text: 'DELETE MY ACCOUNT',
-          disclaimer_accepted: true
+          disclaimer_accepted: true,
+          current_password: 'Password123!'
         });
 
       assert.strictEqual(res.status, 200);

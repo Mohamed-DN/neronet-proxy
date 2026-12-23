@@ -44,6 +44,7 @@ import {
   IconButton,
   Input,
   NotMeasured,
+  OwnPasswordField,
   PageHeader,
   ResponsiveDetail,
   Select,
@@ -223,13 +224,15 @@ export default function UsersRoute() {
     }
   };
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = async (password: string) => {
     if (!selectedUserForDelete) return;
     setActionError(null);
     try {
-      await deleteUserMutation.mutateAsync(selectedUserForDelete.id);
+      await deleteUserMutation.mutateAsync({ userId: selectedUserForDelete.id, password });
       setSelectedUserForDelete(null);
     } catch {
+      // What is wrong with the password is said beside it, in the dialog.
+      if (selectedUserForDelete.role === 'super-admin') return;
       setSelectedUserForDelete(null);
       setActionError(t('deleteDialog.failed'));
     }
@@ -705,20 +708,11 @@ export default function UsersRoute() {
           </FormField>
 
           {newRole === 'super-admin' && (
-            <FormField label={t('provisionDialog.ownPassword')} required>
-              <Input
-                type="password"
-                autoComplete="current-password"
-                value={ownPassword}
-                onChange={(e) => setOwnPassword(e.target.value)}
-              />
-            </FormField>
+            <OwnPasswordField value={ownPassword} onChange={setOwnPassword} error={createUserMutation.error} />
           )}
-          {createUserMutation.error && (
+          {createUserMutation.error && (createUserMutation.error as ApiError).code !== 'own_password_wrong' && (
             <p role="alert" className="text-caption text-danger">
-              {(createUserMutation.error as ApiError).code === 'own_password_wrong'
-                ? t('provisionDialog.ownWrong')
-                : createUserMutation.error.message}
+              {createUserMutation.error.message}
             </p>
           )}
 
@@ -853,7 +847,11 @@ export default function UsersRoute() {
       {/* MODAL 5: Delete user */}
       <ConfirmDialog
         open={Boolean(selectedUserForDelete)}
-        onOpenChange={(open) => !open && setSelectedUserForDelete(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setSelectedUserForDelete(null);
+          deleteUserMutation.reset();
+        }}
         title={t('deleteDialog.title', {
           name: selectedUserForDelete?.username ?? ''
         })}
@@ -865,8 +863,16 @@ export default function UsersRoute() {
         confirmLabel={t('deleteDialog.confirm')}
         tone="danger"
         busy={deleteUserMutation.isPending}
+        askPassword={selectedUserForDelete?.role === 'super-admin'}
+        passwordError={deleteUserMutation.error}
         onConfirm={handleConfirmDelete}
-      />
+      >
+        {selectedUserForDelete?.role === 'super-admin' && deleteUserMutation.error && (
+          <p role="alert" className="text-caption text-danger">
+            {t('deleteDialog.failed')}
+          </p>
+        )}
+      </ConfirmDialog>
 
       {/* MODAL 6: Create Organization Dialog */}
       <Dialog

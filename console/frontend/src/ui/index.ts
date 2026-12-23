@@ -38,6 +38,7 @@ export { ResponsiveDetail, type ResponsiveDetailProps } from './ResponsiveDetail
 export { StickyActionBar, type StickyActionBarProps } from './StickyActionBar';
 export { StationRow, StationRowList, type StationRowProps, type StationRowListProps } from './StationRow';
 export { useLayoutSize, PHONE_QUERY, TABLET_QUERY, type LayoutSize } from './useLayoutSize';
+export { OwnPasswordField } from './OwnPasswordField';
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { Tooltip, TooltipProvider, type TooltipProps } from './Tooltip';
 export { ToastProvider, useToast, type Toast, type ToastTone } from './Toast';

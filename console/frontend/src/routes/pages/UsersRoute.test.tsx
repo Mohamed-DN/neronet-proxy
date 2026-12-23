@@ -422,6 +422,29 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
   });
 
+  it('asks for the own password before it deletes an administrator, and stays open when it is wrong', async () => {
+    const user = userEvent.setup();
+    renderUsers();
+    await screen.findByText('secops_admin');
+    const served = globalThis.fetch;
+    const sent: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (init?.method !== 'DELETE') return served(input, init);
+      sent.push(JSON.parse(String(init.body)));
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'Incorrect current password', code: 'own_password_wrong' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      );
+    });
+    await user.click(nth(screen.getAllByRole('button', { name: /permanently delete the user/i }), 0));
+    await user.type(await screen.findByLabelText(/your own password/i), 'mine');
+    await user.click(screen.getByRole('button', { name: /permanently delete the account/i }));
+    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    expect(sent).toEqual([{ current_password: 'mine' }]);
+  });
+
   it('7. Renders organizations tab and creates a new organization', async () => {
     const user = userEvent.setup();
     renderUsers();
