@@ -132,19 +132,20 @@ class TunnelRepository(
     }
 
     /**
-     * True for a start that was turned off, or given up as too slow, after it was asked for. What becomes of it is not an
-     * answer to a newer start of the same profile, which waits behind it.
+     * True for a start, the kill switch's own included, that was turned off, or given up as too slow, after it was asked
+     * for. What becomes of it does not turn the tunnel on again, and is no answer to a newer start of the same profile,
+     * which waits behind it.
      */
     private fun startAbandoned(): Boolean = synchronized(lock) {
-        current?.let { it.effect is TunnelEffect.StartTunnel && it.number < lastStop } ?: false
+        current?.let { it.effect !is TunnelEffect.StopTunnel && it.number < lastStop } ?: false
     }
 
     private suspend fun run(effect: TunnelEffect) {
+        // Its stop is already in the queue: started now it could take over from the node, only to go down again.
+        if (startAbandoned()) return
         when (effect) {
             TunnelEffect.None -> Unit
             is TunnelEffect.StartTunnel -> {
-                // Its stop is already in the queue: started now it could take over from the node, only to go down again.
-                if (startAbandoned()) return
                 val profile = profileLookup(effect.profileId)
                 if (profile == null) {
                     dispatch(TunnelEvent.BackendFailed(effect.profileId, TunnelError.PROFILE_MISSING, starting = true))
