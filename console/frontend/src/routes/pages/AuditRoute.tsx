@@ -567,20 +567,17 @@ export default function AuditRoute() {
               {checkpointError}
             </p>
           )}
-          <h4 className="text-caption font-bold font-mono text-muted">
+          <h3 className="text-body font-bold text-ink">
             {t('checkpointModal.listTitle')} ({checkpoints.length})
-          </h4>
+          </h3>
           {checkpoints.length === 0 ? (
-            <p className="text-caption text-muted font-mono">{t('checkpointModal.empty')}</p>
+            <p className="text-body text-ink-muted">{t('checkpointModal.empty')}</p>
           ) : (
             <div className="max-h-56 overflow-y-auto space-y-2">
               {checkpoints.map((cp) => (
-                <div
-                  key={cp.id}
-                  className="p-3 rounded-plate bg-surface border border-border text-caption font-mono space-y-1"
-                >
+                <div key={cp.id} className="space-y-1 border-t border-border-subtle py-3 text-body">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-accent">Checkpoint #{cp.sequence_num}</span>
+                    <span className="font-bold text-accent">#{cp.sequence_num}</span>
                     <span className="text-muted tabular-nums">{new Date(cp.created_at).toLocaleString()}</span>
                   </div>
                   <div className="text-caption text-muted truncate">
@@ -608,8 +605,8 @@ export default function AuditRoute() {
       >
         <div className="py-2 space-y-6">
           {/* Add SIEM Target Form */}
-          <form onSubmit={handleAddSiem} className="p-4 rounded-plate bg-surface border border-border space-y-3">
-            <h4 className="text-caption font-bold font-mono text-content">{t('siemModal.addTitle')}</h4>
+          <form onSubmit={handleAddSiem} className="space-y-3">
+            <h3 className="text-body font-bold text-ink">{t('siemModal.addTitle')}</h3>
             {siemError && <div className="p-2 rounded-control bg-danger/10 text-danger text-caption">{siemError}</div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField label={t('siemModal.nameLabel')} required>
@@ -667,17 +664,17 @@ export default function AuditRoute() {
 
           {/* Active Targets List */}
           <div className="space-y-2">
-            <h4 className="text-caption font-bold font-mono text-muted">
+            <h3 className="text-body font-bold text-ink">
               {t('siemModal.activeTargets')} ({siemDestinations.length})
-            </h4>
+            </h3>
             {siemDestinations.length === 0 ? (
-              <p className="text-caption text-muted font-mono">{t('siemModal.noTargets')}</p>
+              <p className="text-body text-ink-muted">{t('siemModal.noTargets')}</p>
             ) : (
               <div className="space-y-2">
                 {siemDestinations.map((dest) => (
                   <div
                     key={dest.id}
-                    className="p-3 rounded-plate bg-surface border border-border flex items-center justify-between text-caption font-mono"
+                    className="flex items-center justify-between gap-4 border-t border-border-subtle py-3 text-body"
                   >
                     <div>
                       <div className="font-bold text-content">{dest.name}</div>
@@ -753,7 +750,7 @@ export default function AuditRoute() {
             </Button>
           }
         >
-          <div className="py-2 space-y-4 text-caption font-mono">
+          <div className="space-y-4 py-2 text-body">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <span className="text-muted block text-caption">{t('columns.timestamp')}</span>
@@ -769,14 +766,14 @@ export default function AuditRoute() {
 
             <div>
               <span className="text-muted block text-caption">{t('columns.message')}</span>
-              <p className="text-content font-sans text-caption mt-0.5">{detailEvent.message}</p>
+              <p className="mt-0.5 text-body text-ink">{detailEvent.message}</p>
             </div>
 
-            <div className="space-y-2 p-3 rounded-plate bg-surface border border-border">
+            <div className="space-y-3 border-y border-border-subtle py-3">
               <div>
                 <span className="text-muted block text-caption">{t('detailModal.entryHash')}</span>
                 <div className="flex items-center justify-between gap-2 mt-0.5">
-                  <span className="truncate text-accent font-bold">
+                  <span className="min-w-0 break-all font-mono text-caption text-ink">
                     {detailEvent.entry_hash || detailEvent.chain_hash || '—'}
                   </span>
                   <Button
@@ -792,7 +789,9 @@ export default function AuditRoute() {
               {detailEvent.prev_hash && (
                 <div>
                   <span className="text-muted block text-caption">{t('detailModal.prevHash')}</span>
-                  <span className="truncate text-muted block mt-0.5">{detailEvent.prev_hash}</span>
+                  <span className="mt-0.5 block break-all font-mono text-caption text-ink-muted">
+                    {detailEvent.prev_hash}
+                  </span>
                 </div>
               )}
             </div>
@@ -811,7 +810,7 @@ export default function AuditRoute() {
             {detailEvent.metadata_json && (
               <div>
                 <span className="text-muted block text-caption mb-1">{t('detailModal.metadata')}</span>
-                <pre className="p-3 rounded-plate bg-surface border border-border overflow-x-auto text-caption text-muted">
+                <pre className="overflow-x-auto rounded-control bg-surface-sunken p-3 font-mono text-caption text-ink">
                   {JSON.stringify(detailEvent.metadata_json, null, 2)}
                 </pre>
               </div>

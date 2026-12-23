@@ -246,7 +246,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect(screen.getByRole('complementary')).toHaveFocus();
   });
 
-  const drawnWays = (container: HTMLElement) =>
+  const drawnWays = (container: HTMLElement): Record<string, string> =>
     Object.fromEntries(
       [...container.querySelectorAll<SVGElement>('[data-way]')].map((way) => [
         way.dataset.way,
