@@ -305,7 +305,23 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		go func() { defer close(watching); i.watchCertificate(watch, s) }()
 		defer func() { stop(); <-watching }()
 	}
-	_, err := i.compose(up, s, append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)...)
+	args := append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)
+	out, err := i.compose(up, s, args...)
+	// A port that was free a moment ago: something that has just ended can hold it for a few seconds more.
+	for range 2 {
+		if err == nil || portTaken(out) == "" {
+			break
+		}
+		select {
+		case <-up.Done():
+			return err
+		case <-time.After(5 * i.wait):
+		}
+		out, err = i.compose(up, s, args...)
+	}
+	if port := portTaken(out); err != nil && port != "" {
+		return errors.Join(&Problem{Code: "port_taken", Detail: port}, err)
+	}
 	if err != nil && s.Reach == Anywhere {
 		// The usual reason on a public server, and one that no log line says in words a person can use.
 		if log, refused := i.certificateRefused(ctx, s); refused {
@@ -313,6 +329,17 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		}
 	}
 	return err
+}
+
+// How Docker, older Dockers and Podman say that another program has a port.
+var portTakenRE = regexp.MustCompile(`(?:host port(?: for)?|Bind for|listen (?:tcp|udp)4?) (?:\[[^\]]*\]|[^\s:]*):(\d+).* (?:address already in use|port is already allocated)`)
+
+// portTaken is the port the engine could not open because another program has it, or nothing.
+func portTaken(output string) string {
+	if found := portTakenRE.FindStringSubmatch(output); found != nil {
+		return found[1]
+	}
+	return ""
 }
 
 // certificateRefused tells whether an attempt at the certificate failed and none has worked since. A log without one

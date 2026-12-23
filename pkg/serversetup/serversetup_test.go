@@ -36,6 +36,7 @@ type fakeEngine struct {
 	absent error
 	there  []string // the folders of the containers there are; not nil means that there is data
 	early  int      // how often the gateway has not enrolled yet
+	taken  int      // how often the engine finds a port in use at the start
 }
 
 func (f *fakeEngine) Check(context.Context) error { return f.absent }
@@ -61,6 +62,10 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			return "", err
 		}
+	}
+	if f.taken > 0 && strings.HasPrefix(line, "up") {
+		f.taken--
+		return "Error response from daemon: failed to bind host port 0.0.0.0:443/tcp: address already in use", errors.New("exit status 1")
 	}
 	if f.fail != "" && strings.Contains(line, f.fail) {
 		return "the reason", errors.New("exit status 1")
@@ -169,6 +174,37 @@ func TestInstallGoesThroughAndLeavesNoPassword(t *testing.T) {
 	var p *Problem
 	if err := again.Install(context.Background(), public, me); !errors.As(err, &p) || p.Code != "already_there" {
 		t.Errorf("a second installation: %v", err)
+	}
+}
+
+func TestAPortInUse(t *testing.T) {
+	for _, c := range []struct {
+		taken int
+		phase string
+	}{{2, "ready"}, {3, "failed"}} {
+		i := open(t, t.TempDir(), &fakeEngine{taken: c.taken})
+		if err := i.Install(context.Background(), public, me); err != nil {
+			t.Fatal(err)
+		}
+		s := finish(t, i)
+		if s.Phase != c.phase {
+			t.Errorf("in use %d times: %+v, problem %+v", c.taken, s, s.Problem)
+		}
+		if c.phase == "failed" && (s.Problem == nil || s.Problem.Code != "port_taken" || s.Problem.Detail != "443" || s.Log == "") {
+			t.Errorf("the port is not named: %+v, log %q", s.Problem, s.Log)
+		}
+	}
+	for said, port := range map[string]string{
+		"failed to bind host port 0.0.0.0:443/tcp: address already in use":                     "443",
+		"Bind for 0.0.0.0:80 failed: port is already allocated":                                "80",
+		"rootlessport listen tcp 0.0.0.0:8443: bind: address already in use":                   "8443",
+		"failed to bind host port for 0.0.0.0:443:172.18.0.5:8443/tcp: address already in use": "443",
+		"failed to bind host port [::]:443/tcp: address already in use":                        "443",
+		"dial tcp 127.0.0.1:443: connect: connection refused":                                  "",
+	} {
+		if got := portTaken(said); got != port {
+			t.Errorf("%q: %q", said, got)
+		}
 	}
 }
 
