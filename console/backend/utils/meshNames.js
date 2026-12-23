@@ -29,6 +29,42 @@ function effectiveSearchDomain(searchDomain, orgSlug) {
   return searchDomain || (orgSlug ? `${orgSlug}.neronet` : 'mesh');
 }
 
+/** Endings that no public site has. .local is not one of them: devices ask each other for it and never this resolver. */
+const PRIVATE_ENDING = /(^|\.)(internal|home\.arpa|neronet|mesh)$/;
+
+/**
+ * What an administrator wrote as the ending of the names, checked. The resolver answers for everything under it, so the
+ * whole of darknero.com would hide the site and the mail of that name from every phone: of a public domain it takes a
+ * part, such as casa.darknero.com. `hosts` are the names the network needs from outside, which must stay out of it.
+ */
+function parseEnding(value, hosts = []) {
+  if (value === null || value === '') return null;
+  const refuse = (code, message) => Object.assign(new Error(message), { status: 400, code });
+  const ending =
+    typeof value === 'string'
+      ? value
+          .trim()
+          .toLowerCase()
+          .replace(/^\.|\.$/g, '')
+      : '';
+  const labels = ending.split('.');
+  if (
+    ending.length > 180 ||
+    !labels.every((l) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l)) ||
+    /^\d+$/.test(labels.at(-1)) ||
+    ['local', 'localhost'].includes(labels.at(-1))
+  ) {
+    throw refuse('invalid_ending', 'the ending is a domain such as casa.internal or casa.example.com');
+  }
+  if (labels.length < 3 && !PRIVATE_ENDING.test(ending)) {
+    throw refuse('whole_domain', `use a part of the domain, such as casa.${ending}`);
+  }
+  if (hosts.some((h) => h === ending || h.endsWith(`.${ending}`))) {
+    throw refuse('ending_covers_server', `${ending} is needed to reach NeroNet itself`);
+  }
+  return ending;
+}
+
 const LABEL_MAX = 63;
 
 /**
@@ -49,6 +85,12 @@ function slugLabel(name) {
     .replace(/-$/, '');
 }
 
+/**
+ * Names that computers ask for by themselves, with the ending of the network behind them: whoever had `wpad` would be
+ * the proxy of every PC. One of only digits reads as part of an address.
+ */
+const isReservedLabel = (label) => ['wpad', 'isatap', 'localhost', 'local'].includes(label) || /^\d+$/.test(label);
+
 /** The label with a collision suffix: n 1 is the bare label, n 2 gives "<label>-2". */
 function labelWithSuffix(label, n) {
   if (n <= 1) return label;
@@ -56,4 +98,12 @@ function labelWithSuffix(label, n) {
   return `${label.slice(0, LABEL_MAX - suffix.length).replace(/-$/, '')}${suffix}`;
 }
 
-module.exports = { MESH_DNS, meshDnsEnabled, effectiveSearchDomain, slugLabel, labelWithSuffix };
+module.exports = {
+  MESH_DNS,
+  meshDnsEnabled,
+  effectiveSearchDomain,
+  parseEnding,
+  slugLabel,
+  isReservedLabel,
+  labelWithSuffix
+};

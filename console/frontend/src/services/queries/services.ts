@@ -87,6 +87,11 @@ export interface NetworkService extends Partial<HomeNetwork> {
   requestable: boolean;
   device_name: string;
   address: string | null;
+  /** The first part of its name in the network, and the whole of it (ADR 0062). Null for a whole network. */
+  dns_label?: string | null;
+  host?: string | null;
+  /** The gateways of the phones that do not answer such names yet, by name. */
+  outdated?: string[];
   device_blocked: boolean;
   /** Set for a thing of the home network, such as a printer: the port of the device leads there (ADR 0058). */
   lan_host?: string | null;
@@ -99,6 +104,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
 
 export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {
   node_id: string;
+  /** Left out, the server makes one from the name. */
+  dns_label?: string;
 } & (
     | { port: number }
     // The server chooses the port of the device.

@@ -15,6 +15,7 @@ const crypto = require('node:crypto');
 const { getPgPool } = require('../db');
 const HomeNetwork = require('./HomeNetwork');
 const WholeNetwork = require('./WholeNetwork');
+const ServiceNames = require('./ServiceNames');
 const StorageAlerts = require('./StorageAlerts');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
@@ -42,6 +43,7 @@ const KNOWN_CAPABILITIES = [
   'decoy-v1',
   HomeNetwork.CAPABILITY,
   WholeNetwork.CAPABILITY,
+  ServiceNames.CAPABILITY,
   StorageAlerts.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates

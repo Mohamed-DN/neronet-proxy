@@ -11,7 +11,7 @@ import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import ServicesRoute from './ServicesRoute';
 
 const NODES = [
-  { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2' },
+  { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2', dns_name: 'nas.casa.neronet' },
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
   { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'] }
 ];
@@ -198,6 +198,38 @@ describe('ServicesRoute', () => {
     expect(screen.getByText('Port 7610')).toBeInTheDocument();
     await choose(/Where is it/, 'Elsewhere in its home network, such as a printer');
     expect(screen.getByText('Port 3389')).toBeInTheDocument();
+  });
+
+  it('makes the name in the network from the name, until somebody writes another', async () => {
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+    await choose(/What is it/, 'Web page');
+    await choose(/On which device/, 'nas');
+    const label = screen.getByRole('textbox', { name: /name in the network/ });
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Foto di papà');
+    expect(label).toHaveValue('foto-di-papa');
+    expect(screen.getByText(/People open it with foto-di-papa\.casa\.neronet,/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    await userEvent.clear(label);
+    await userEvent.type(label, 'foto');
+    refuse = { status: 409, body: { error: 'refused', code: 'dns_name_in_use' } };
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText(/already has this name in the network/)).toHaveAttribute('role', 'alert');
+    expect(sent[0]?.body).toMatchObject({ name: 'Foto di papà', dns_label: 'foto' });
+  });
+
+  it('shows the name of a service to copy, keeps it when the service is renamed, and says who does not know it', async () => {
+    services = [{ ...PHOTOS, dns_label: 'photos', host: 'photos.casa.neronet', outdated: ['gate'] }];
+    renderPage();
+    expect(await screen.findByText('photos.casa.neronet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /photos\.casa\.neronet|^Copy/ })).toBeInTheDocument();
+    expect(screen.getByText(/update NeroNet on gate/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change Photos' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), ' of us');
+    expect(screen.getByRole('textbox', { name: /name in the network/ })).toHaveValue('photos');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).not.toHaveProperty('dns_label');
   });
 
   it('says where a thing of the home network is, and when it does not answer', async () => {

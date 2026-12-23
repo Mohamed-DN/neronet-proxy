@@ -268,6 +268,19 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 
 People find what they may use under **My devices**, with a button that opens it.
 
+**Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
+place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It
+is made from the name you give the service, and you can write another.
+
+- It works on every device of the network, also on a phone with the WireGuard app, with the
+  profile it has. The gateway of the phones needs this version; until it is updated the card
+  says so, and **My devices** goes on showing the name of the device.
+- Only who may use the service learns the name. For anybody else it does not exist.
+- It goes when you remove the service. Nothing else can take it for 30 days, so that nobody who
+  still has it saved ends up in the wrong place; the same program can have it back at once.
+- The ending is the domain of the network, set in **Settings**. A web page opened by name still
+  shows the browser's warning when its certificate is for another name.
+
 #### Printers and cameras at home
 
 They cannot run NeroNet, but a device beside them can open them, one at a time.

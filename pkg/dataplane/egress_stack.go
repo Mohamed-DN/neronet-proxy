@@ -24,6 +24,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/sovereign/proxy/v4/pkg/dns"
 )
 
 // egressStack is the userspace exit: a gVisor stack of its own, separate from the one
@@ -49,7 +51,7 @@ type egressStack struct {
 	meshSlots  chan struct{}
 	exitClient func(netip.Addr) (EgressVia, bool)
 	// visibility returns, for a source device, the filter for the mesh names it may learn.
-	visibility func(src netip.Addr) func(target netip.Addr) bool
+	visibility func(src netip.Addr) dns.Visible
 
 	// lan is set on the stack of a carrier of home networks (lan.go), and then takes every flow.
 	lan *lanFlows

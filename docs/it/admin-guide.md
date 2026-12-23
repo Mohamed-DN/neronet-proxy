@@ -280,6 +280,19 @@ fino a quando.
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
 aprirlo.
 
+**Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
+un indirizzo: `smb://nerofs.casa.neronet` nell'app File di un iPhone, per esempio. Nasce dal nome
+che dai al servizio, e puoi scriverne un altro.
+
+- Funziona su ogni dispositivo della rete, anche su un telefono con l'app WireGuard, con il
+  profilo che ha già. Il gateway dei telefoni deve avere questa versione: finché non è aggiornato
+  la scheda lo dice, e **I miei dispositivi** continua a mostrare il nome del dispositivo.
+- Conosce il nome solo chi può usare il servizio. Per tutti gli altri non esiste.
+- Sparisce quando rimuovi il servizio. Per 30 giorni nient'altro può prenderlo, così chi lo ha
+  ancora salvato non finisce nel posto sbagliato; lo stesso programma può riaverlo subito.
+- La parte finale è il dominio della rete, che scegli nelle **Impostazioni**. Una pagina web
+  aperta con il nome mostra ancora l'avviso del browser se il suo certificato è per un altro nome.
+
 #### Stampanti e telecamere di casa
 
 Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volta.

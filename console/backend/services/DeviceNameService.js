@@ -24,10 +24,12 @@ function exhausted() {
 async function firstFree(client, organizationId, label, searchDomain, from) {
   for (let n = from; n < from + MAX_ATTEMPTS; n++) {
     const candidate = `${labelWithSuffix(label, n)}.${searchDomain}`;
-    const taken = await client.query('SELECT 1 FROM nodes WHERE organization_id = $1 AND dns_name = $2 LIMIT 1', [
-      organizationId,
-      candidate
-    ]);
+    const taken = await client.query(
+      `SELECT 1 FROM nodes WHERE organization_id = $1 AND dns_name = $2
+        UNION ALL SELECT 1 FROM services WHERE organization_id = $1 AND dns_label = $3 
+        UNION ALL SELECT 1 FROM resting_service_names WHERE organization_id = $1 AND dns_label = $3 AND until > NOW() LIMIT 1`,
+      [organizationId, candidate, candidate.split('.')[0]]
+    );
     if (taken.rows.length === 0) return { n, dnsName: candidate };
   }
   throw exhausted();

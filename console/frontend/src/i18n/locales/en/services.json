@@ -56,7 +56,9 @@
     "address": "Its address in the home network",
     "addressHint": "The router or the thing itself shows it. Give it a fixed address in the router, or it may change.",
     "noHomeNetwork": "This device does not open its home network, so only what runs on the device itself works. On your NeroNet server, switch on “Printers and cameras at home” in the guide of the server.",
-    "opens": "The device opens only this one thing of the home network, and only for the people you choose."
+    "opens": "The device opens only this one thing of the home network, and only for the people you choose.",
+    "label": "Its name in the network",
+    "labelHint": "People open it with {{host}}, in place of an address. If you remove the service, the name goes too."
   },
   "access": {
     "give": "Let someone in",
@@ -88,7 +90,8 @@
       "no_answer": "It does not answer. Is it on, and still at this address?",
       "port_in_use": "{{device}} already uses this port for something else. Press Change and then Save, and it gets another one.",
       "not_offered": "{{device}} does not open this address. Its home network is switched off, or the address is its own or outside that network."
-    }
+    },
+    "nameWaits": "Phones do not know this name yet: update NeroNet on {{devices}}. Until then the address works."
   },
   "trouble": {
     "noDevice": "No device is known to be theirs, so this opens nothing yet. Let their device in instead.",
@@ -171,7 +174,11 @@
     "no_range_left": "There are too many networks open. Remove one first.",
     "too_many_devices": "This place already has enough devices that stand by.",
     "last_device": "It is the only device that opens this network. Remove the network instead.",
-    "other_place": "The other devices are in another place now. Remove them first, or the network."
+    "other_place": "The other devices are in another place now. Remove them first, or the network.",
+    "invalid_dns_name": "The name in the network needs a letter from a to z or a number.",
+    "reserved_dns_name": "Computers use this name for something else. Choose another.",
+    "dns_name_in_use": "A device or another service already has this name in the network. Choose another.",
+    "dns_name_resting": "This was the name of another service until a short time ago. It is free again 30 days after that one went, so nobody ends up in the wrong place. Choose another."
   },
   "home": {
     "title": "Homes and offices, whole",

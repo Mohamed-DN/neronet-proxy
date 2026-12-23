@@ -27,6 +27,7 @@
 
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const { normalisePublicKeyHex } = require('../utils/crypto');
+const ServiceNames = require('./ServiceNames');
 const { effectiveSearchDomain, slugLabel } = require('../utils/meshNames');
 const TransportPolicyService = require('./TransportPolicyService');
 const AclEngine = require('./AclEngine');
@@ -965,6 +966,10 @@ async function compileNetmap(nodeId) {
     ? await SignedDeviceList.forNode(self.organization_id || 'org-default', parseJsonColumn(self.node_capabilities, []))
     : null;
 
+  const asking = new Set([self.overlay_ipv4]);
+  for (const row of sorted) if (devicePolicies.has(row.id)) asking.add(row.overlay_ipv4);
+  const serviceNames = await ServiceNames.namesFor(self, asking, new Set(peers.map((p) => p.node_id)));
+
   const selfDNS = computeDNSName(self.name, self.dns_name, searchDomain);
   if (selfDNS) {
     selfObj.dns_name = selfDNS;
@@ -984,7 +989,8 @@ async function compileNetmap(nodeId) {
     dns: {
       magic_dns: true,
       search_domains: [searchDomain, 'mesh', 'neronet'],
-      nameservers: ['100.64.0.1']
+      nameservers: ['100.64.0.1'],
+      ...(serviceNames.length > 0 ? { services: serviceNames } : {})
     },
     ...(exitClients.length > 0 ? { exit_clients: exitClients } : {}),
     ...(appExitId ? { use_exit: appExitId } : {}),

@@ -622,6 +622,8 @@ export interface Organization {
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
   device_key_rotation_days?: number | null;
+  /** The ending an administrator chose for the names (ADR 0062); null is <slug>.neronet. */
+  search_domain?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -632,6 +634,7 @@ export interface OrganizationModule {
 }
 
 export interface OrganizationSettingsUpdate {
+  search_domain?: string | null;
   default_policy?: 'open' | 'deny';
   max_netmap_staleness_seconds?: number;
   require_device_approval?: boolean;

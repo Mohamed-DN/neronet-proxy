@@ -1,5 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
+const { parseEnding } = require('../utils/meshNames');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
 
@@ -111,6 +112,18 @@ class OrgService {
     return org;
   }
 
+  /** The host names devices need before they are in the network: of the console, and of the gateways. */
+  static async outsideHosts(orgId) {
+    const { rows } = await getPgPool().query(
+      'SELECT profile_gateway_endpoint AS at FROM nodes WHERE organization_id = $1 AND profile_gateway_endpoint IS NOT NULL',
+      [orgId]
+    );
+    const written = [process.env.CORS_ORIGIN, process.env.SOVEREIGN_CONTROL_PLANE_URL].join(',').split(',');
+    return [...written, ...rows.map((r) => `udp://${r.at}`)]
+      .map((text) => /^\w+:\/\/([^/:]+)/.exec(text.trim())?.[1].toLowerCase())
+      .filter(Boolean);
+  }
+
   /**
    * Update an organization
    */
@@ -191,7 +204,7 @@ class OrgService {
     }
     if (search_domain !== undefined) {
       updates.push(`search_domain = $${idx++}`);
-      params.push(search_domain ? search_domain.toLowerCase().trim() : null);
+      params.push(parseEnding(search_domain, await OrgService.outsideHosts(orgId)));
     }
 
     if (require_device_approval !== undefined) {
@@ -230,6 +243,7 @@ class OrgService {
     if (default_policy) {
       await require('./AclEngine').bumpEpoch('acl');
     }
+    if (search_domain !== undefined) await require('./AclEngine').bumpNetmap();
 
     logAuditEvent({
       eventType: 'ORG_UPDATE',

@@ -10,7 +10,8 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
   closed     before anybody is let in, nothing at any home answers
   five       the phone reads the right page at all five homes, over TCP and UDP, with the profile it had before
   not that   the node's own computer and everybody who is not on the list stay out
-  names      the phone finds a thing by its name
+  names      the phone finds a thing by its name, and a service by its own (ADR 0062): from when it may open it, until
+             the service is removed
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
   large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
@@ -315,6 +316,9 @@ def main(lab):
     waited = until(lambda: lab.ask('laptop', third) == 'nas3 hello', 60)
     check('once on the list it does, through its own node', waited is not None)
 
+    lab.start('files', inside('laptop', sys.executable, '-c', THING, 'laptop', OWN))
+    service_names(lab, laptop)
+
     second, fourth = (there(services[h]['mapped_network'], 50) for h in (2, 4))
     for label, address in (('second', second), ('fourth', fourth)):
         lab.start(f'talk-{label}', inside('phone', sys.executable, '-c', TALK, address))
@@ -345,6 +349,25 @@ def main(lab):
           f'after {round(waited)} s' if waited is not None else '')
     first = there(services[1]['mapped_network'], 50)
     check('and the other homes never noticed', lab.ask('phone', first) == 'nas1 hello')
+
+
+def service_names(lab, node):
+    """Two services on one device, of which the phone may open one."""
+    files, other = (lab.api('POST', '/services', {
+        'node_id': node['id'], 'name': name, 'kind': 'other', 'protocol': 'TCP', 'port': port, 'access': []})['service']
+        for name, port in (('Nero Files', OWN), ('Not for the phone', OWN + 1)))
+    name = f'nero-files.{lab.search}'
+    time.sleep(5)
+    check('the name of a service is unknown to who may not open it', look_up_quiet(lab, 'phone', name) is None)
+    lab.api('POST', f"/services/{files['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
+    waited = until(lambda: look_up_quiet(lab, 'phone', name) == node['overlay_ipv4'], 60)
+    check(f'once it may, {name} leads to its device', waited is not None)
+    check('which opens it', (got := lab.ask('phone', node['overlay_ipv4'], OWN)) == 'laptop hello', got)
+    got = look_up_quiet(lab, 'phone', f"{other['dns_label']}.{lab.search}")
+    check('and not the other service of that device', got is None, got)
+    lab.api('DELETE', f"/services/{files['id']}")
+    check('the name goes with the service', until(lambda: look_up_quiet(lab, 'phone', name) is None, 60) is not None)
+    lab.api('DELETE', f"/services/{other['id']}")
 
 
 def joint_overlay(lab, place):

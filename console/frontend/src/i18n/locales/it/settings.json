@@ -146,5 +146,15 @@
     "rotation": "Sostituisci la chiave di ogni dispositivo ogni",
     "rotationHint": "I dispositivi lo fanno da soli, ciascuno a un'ora sua. I telefoni con un'app dello store e i gateway che li servono tengono la loro chiave."
   },
-  "sections": "Sezioni delle impostazioni"
+  "sections": "Sezioni delle impostazioni",
+  "ending": {
+    "title": "Nomi nella rete",
+    "body": "Ogni dispositivo e ogni servizio ha un nome da aprire al posto di un indirizzo. Tu scegli come finiscono questi nomi.",
+    "field": "Finale",
+    "hint": "Per esempio {{example}}. Usa un finale privato come casa.internal, oppure una parte di un dominio tuo. Lascialo vuoto per quello abituale.",
+    "change": "I nomi vecchi smettono di funzionare entro un minuto. Chi ne ha salvato uno deve scrivere quello nuovo.",
+    "invalid_ending": "Scrivi un dominio come casa.internal. I finali in .local non funzionano: telefoni e computer li tengono per sé.",
+    "whole_domain": "Tutto {{ending}} nasconderebbe il suo sito e la sua posta ai dispositivi della rete. Usa una sua parte, per esempio casa.{{ending}}.",
+    "ending_covers_server": "Ai dispositivi serve un indirizzo sotto {{ending}} per raggiungere NeroNet stesso. Usa un'altra parte, per esempio casa.{{ending}}."
+  }
 }

@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -518,6 +519,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			carried = nil
 		}
 		declared = withLANNetworks(declared, carried, p.LANWhole)
+	}
+	if mode != dataplane.ModeOff && p.MeshDNS {
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceNamesCapability)
 	}
 	storage := p.listenForStorage(ctx)
 	declared = withStorage(declared, storage != nil)

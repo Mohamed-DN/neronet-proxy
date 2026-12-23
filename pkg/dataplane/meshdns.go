@@ -14,6 +14,9 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/sovereign/proxy/v4/pkg/acl"
+	"github.com/sovereign/proxy/v4/pkg/dns"
 )
 
 // Mesh names for profile devices (ADR 0034).
@@ -52,18 +55,18 @@ type MeshDNS struct {
 	// whether the asker's policy lets it learn that an address exists; a name whose
 	// addresses are all hidden is answered NXDOMAIN like an unknown one (see
 	// nameVisibility). dns.Server.AnswerFor has this shape.
-	Answer func(query []byte, visible func(target netip.Addr) bool) (reply []byte, forward bool)
+	Answer func(query []byte, visible dns.Visible) (reply []byte, forward bool)
 	// AnswerExit is Answer for a device that has an exit: it also forwards a single-label
 	// name that is not the mesh's, so the exit's resolver can answer a LAN name such as
 	// `printer`. Nil means Answer is used for those devices too. dns.Server.AnswerForExit.
-	AnswerExit func(query []byte, visible func(target netip.Addr) bool) (reply []byte, forward bool)
+	AnswerExit func(query []byte, visible dns.Visible) (reply []byte, forward bool)
 	// Upstream is the resolver for names outside the mesh. Invalid means none: the
 	// device then gets SERVFAIL for them.
 	Upstream netip.AddrPort
 }
 
 // answerer picks the function that decides a query for a device that has (or has not) an exit.
-func (m *MeshDNS) answerer(hasExit bool) func([]byte, func(netip.Addr) bool) ([]byte, bool) {
+func (m *MeshDNS) answerer(hasExit bool) func([]byte, dns.Visible) ([]byte, bool) {
 	if hasExit && m.AnswerExit != nil {
 		return m.AnswerExit
 	}
@@ -117,12 +120,16 @@ func (d *Device) SetMeshDNS(m *MeshDNS) error {
 // target is visible when the forwarding policy would let the device open a connection
 // to it on some protocol and port (ForwardTable.CanOpen, the check Decide builds on),
 // and always when it is the device's own address. The gateway's own address is
-// exempted in pkg/dns, which knows it. A thing in a home network is visible to who may use it. The table is read at each query, so a netmap
-// that changes the policy changes the answer to the next query.
-func (f *filteredTUN) nameVisibility(src netip.Addr) func(netip.Addr) bool {
+// exempted in pkg/dns, which knows it. A thing in a home network is visible to
+// who may use it, and a service (ADR 0062) to who may open its own port: another one on the same device is not enough. The
+// table is read at each query, so a netmap that changes the policy changes the answer to the next query.
+func (f *filteredTUN) nameVisibility(src netip.Addr) dns.Visible {
 	src = src.Unmap()
-	return func(target netip.Addr) bool {
+	return func(target netip.Addr, door *dns.Door) bool {
 		target = target.Unmap()
+		if door != nil {
+			return target == src || f.forward.Load().CanOpenPort(src, target, acl.Protocol(door.Protocol), door.Port)
+		}
 		return target == src || f.forward.Load().CanOpen(src, target) || f.lanTable().shows(src, target)
 	}
 }
@@ -238,9 +245,9 @@ func (e *egressStack) exitOf(id stack.TransportEndpointID) (EgressVia, bool) {
 
 // visibleTo is the name filter for a flow's source. With no policy source it fails
 // closed: nothing is visible.
-func (e *egressStack) visibleTo(src netip.Addr) func(netip.Addr) bool {
+func (e *egressStack) visibleTo(src netip.Addr) dns.Visible {
 	if e.visibility == nil {
-		return func(netip.Addr) bool { return false }
+		return func(netip.Addr, *dns.Door) bool { return false }
 	}
 	return e.visibility(src)
 }

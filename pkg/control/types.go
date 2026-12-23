@@ -602,6 +602,16 @@ type DNSConfig struct {
 	MagicDNS      bool     `json:"magic_dns"`
 	SearchDomains []string `json:"search_domains,omitempty"`
 	Nameservers   []string `json:"nameservers,omitempty"`
+	// Services are the names of what runs in the mesh (ADR 0062), of those this node or a device it serves may open.
+	Services []ServiceName `json:"services,omitempty"`
+}
+
+// ServiceName is one service: its full name and where it answers. Who may open that port may learn the name.
+type ServiceName struct {
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Protocol string `json:"protocol"`
+	Port     uint16 `json:"port"`
 }
 
 // NetmapSelf is how this node is addressed inside the overlay.

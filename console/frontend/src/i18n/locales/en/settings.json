@@ -146,5 +146,15 @@
     "rotation": "Replace the key of each device every",
     "rotationHint": "Devices do it by themselves, each at its own time of day. Phones with a store app and gateways that serve them keep their key."
   },
-  "sections": "Settings sections"
+  "sections": "Settings sections",
+  "ending": {
+    "title": "Names in the network",
+    "body": "Every device and service has a name to open in place of an address. You choose how these names end.",
+    "field": "Ending",
+    "hint": "For example {{example}}. Use a private ending such as casa.internal, or a part of a domain of yours. Leave it empty for the usual one.",
+    "change": "The old names stop working within a minute. Whoever saved one has to write the new one.",
+    "invalid_ending": "Write a domain such as casa.internal. Endings in .local do not work: phones and computers keep them for themselves.",
+    "whole_domain": "The whole of {{ending}} would hide its site and mail from the devices of the network. Use a part of it, such as casa.{{ending}}.",
+    "ending_covers_server": "Devices need an address under {{ending}} to reach NeroNet itself. Use another part, such as casa.{{ending}}."
+  }
 }

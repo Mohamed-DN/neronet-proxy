@@ -56,7 +56,9 @@
     "address": "Il suo indirizzo nella rete di casa",
     "addressHint": "Lo mostra il router o la cosa stessa. Dalle un indirizzo fisso nel router, altrimenti può cambiare.",
     "noHomeNetwork": "Questo dispositivo non apre la sua rete di casa, quindi funziona solo quello che gira sul dispositivo stesso. Sul tuo server NeroNet attiva «Stampanti e telecamere di casa» nella guida del server.",
-    "opens": "Il dispositivo apre solo questa cosa della rete di casa, e solo per le persone che scegli."
+    "opens": "Il dispositivo apre solo questa cosa della rete di casa, e solo per le persone che scegli.",
+    "label": "Il suo nome nella rete",
+    "labelHint": "Si apre con {{host}}, al posto di un indirizzo. Se rimuovi il servizio, sparisce anche il nome."
   },
   "access": {
     "give": "Fai entrare qualcuno",
@@ -88,7 +90,8 @@
       "no_answer": "Non risponde. È accesa, e ha ancora questo indirizzo?",
       "port_in_use": "{{device}} usa già questa porta per altro. Premi Modifica e poi Salva, e ne riceve un'altra.",
       "not_offered": "{{device}} non apre questo indirizzo. La sua rete di casa è disattivata, oppure l'indirizzo è il suo o è fuori da quella rete."
-    }
+    },
+    "nameWaits": "I telefoni non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo."
   },
   "trouble": {
     "noDevice": "Non sappiamo quale dispositivo sia suo, quindi per ora non si apre nulla. Fai entrare direttamente il suo dispositivo.",
@@ -171,7 +174,11 @@
     "no_range_left": "Ci sono troppe reti aperte. Rimuovine una prima.",
     "too_many_devices": "Questo posto ha già abbastanza dispositivi di riserva.",
     "last_device": "È l'unico dispositivo che apre questa rete. Rimuovi la rete, se non serve più.",
-    "other_place": "Gli altri dispositivi ora sono in un altro posto. Togli prima loro, oppure la rete."
+    "other_place": "Gli altri dispositivi ora sono in un altro posto. Togli prima loro, oppure la rete.",
+    "invalid_dns_name": "Il nome nella rete deve avere una lettera dalla a alla z o un numero.",
+    "reserved_dns_name": "I computer usano questo nome per altro. Scegline un altro.",
+    "dns_name_in_use": "Un dispositivo o un altro servizio ha già questo nome nella rete. Scegline un altro.",
+    "dns_name_resting": "Era il nome di un altro servizio fino a poco fa. Torna libero dopo 30 giorni, così nessuno finisce nel posto sbagliato. Scegline un altro."
   },
   "home": {
     "title": "Case e uffici, tutto intero",

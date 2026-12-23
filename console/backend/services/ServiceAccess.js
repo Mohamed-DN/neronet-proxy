@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
+const ServiceNames = require('./ServiceNames');
 
 const DEFAULT_ORG = 'org-default';
 /** Before every stored rule, whose lowest order number is 0. */
@@ -140,7 +141,7 @@ async function screenOf(node, identities) {
   const client = getPgPool();
   const { ACTIVE_MEMBER } = require('./DevicePersonService');
   const { rows } = await client.query(
-    `SELECT DISTINCT u.id, u.username AS name
+    `SELECT DISTINCT u.id, u.username AS name, s.dns_label
        FROM services s
        LEFT JOIN service_grants g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
        LEFT JOIN users u ON (g.subject = 'everyone' OR u.id = g.user_id) AND g.id IS NOT NULL AND ${ACTIVE_MEMBER}
@@ -150,8 +151,10 @@ async function screenOf(node, identities) {
     [node.organization_id || DEFAULT_ORG, node.id, SCREEN_PORT]
   );
   if (rows.length === 0) return null;
-  const name = require('./NetmapService').meshNameOf(node);
-  const people = rows.filter((r) => r.id);
+  // The one the pages link to, or the browser would ask under a name the screen does not know.
+  const named = (await ServiceNames.waitingFor(node.organization_id || DEFAULT_ORG)).length === 0;
+  const name = (named && ServiceNames.fullName(rows[0].dns_label, node)) || require('./NetmapService').meshNameOf(node);
+  const people = rows.filter((r) => r.id).map(({ id, name: username }) => ({ id, name: username }));
   const known = new Set(people.map((p) => p.id));
   // The question also says which device is asking, by the name its owner gave it.
   const theirs = identities.filter((i) => known.has(i.person_id)).map((i) => i.node_id);
@@ -275,6 +278,10 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
     await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
     const fields = await placed(client, organizationId, asked);
     await requireNoDecoy(client, fields);
+    const label =
+      fields.kind === NETWORK
+        ? null
+        : await ServiceNames.choose(client, organizationId, { ...fields, wanted: fields.dns_label });
     // Counted under the policy lock, which every change of this kind holds.
     const count = await client.query('SELECT COUNT(*)::int AS n FROM services WHERE organization_id = $1', [
       organizationId
@@ -283,8 +290,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
     const { rows } = await client
       .query(
         `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
-                               lan_host, lan_port, lan_network, mapped_network, lan_names)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+                               lan_host, lan_port, lan_network, mapped_network, lan_names, dns_label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
         [
           newId('svc'),
           organizationId,
@@ -300,7 +307,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
           fields.lan_port,
           fields.lan_network,
           fields.mapped_network,
-          JSON.stringify(fields.lan_names || [])
+          JSON.stringify(fields.lan_names || []),
+          label
         ]
       )
       .catch(portTaken);
@@ -335,12 +343,20 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
       });
     const next = stays ? { ...before, ...fields } : await moved();
     await requireNoDecoy(client, next);
+    // A new name in the console leaves the one people type alone, unless it is changed too.
+    if (fields.dns_label !== undefined && fields.dns_label !== before.dns_label) {
+      next.dns_label = await ServiceNames.choose(client, organizationId, {
+        ...next,
+        wanted: fields.dns_label,
+        exceptId: serviceId
+      });
+    }
     const { rows } = await client
       .query(
         `UPDATE services SET name = $2, description = $3, kind = $4, protocol = $5, port = $6, requestable = $7,
                 lan_state = CASE WHEN lan_host IS NOT DISTINCT FROM $8 AND lan_port IS NOT DISTINCT FROM $9 AND port = $6
                                  THEN lan_state END,
-                lan_host = $8, lan_port = $9, updated_at = NOW() WHERE id = $1 RETURNING *`,
+                lan_host = $8, lan_port = $9, dns_label = $10, updated_at = NOW() WHERE id = $1 RETURNING *`,
         [
           serviceId,
           next.name,
@@ -350,7 +366,8 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
           next.port,
           next.requestable,
           next.lan_host,
-          next.lan_port
+          next.lan_port,
+          next.dns_label
         ]
       )
       .catch(portTaken);
@@ -365,7 +382,7 @@ const dropRequests = (client, serviceId) =>
 /** A home keeps its network and its range for good; what it is called, and what is called what in it, can change. */
 async function changeNetwork(client, before, fields) {
   const WholeNetwork = require('./WholeNetwork');
-  const fixed = ['kind', 'protocol', 'port', 'lan_host', 'lan_port', 'lan_network'];
+  const fixed = ['kind', 'protocol', 'port', 'lan_host', 'lan_port', 'lan_network', 'dns_label'];
   if (fixed.some((k) => fields[k] !== undefined && fields[k] !== before[k])) {
     throw refuse(400, 'invalid_request', 'a whole network stays what it is: remove it and add another');
   }
@@ -466,10 +483,11 @@ async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
-            s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names,
+            s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
+            o.search_domain, o.slug AS org_slug,
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
             n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
-       FROM services s JOIN nodes n ON n.id = s.node_id
+       FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})
       ORDER BY LOWER(s.name), s.id`,
     [organizationId, seesHidden]
@@ -490,8 +508,10 @@ async function list(organizationId, { seesHidden }) {
   );
   const reach = await reachOf(organizationId, services.rows);
   const homes = await homesOf(services.rows, seesHidden);
-  return services.rows.map(({ lan_network, mapped_network, lan_names, ...service }) => ({
+  const outdated = await ServiceNames.waitingFor(organizationId);
+  return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...service }) => ({
     ...service,
+    ...(service.dns_label && { host: ServiceNames.fullName(service.dns_label, { search_domain, org_slug }), outdated }),
     ...(lan_network && { lan_network, mapped_network, lan_names, carriers: homes.get(service.id) || [] }),
     access: grants.rows
       .filter((g) => g.service_id === service.id)
@@ -611,7 +631,7 @@ async function listFor(organizationId, userId) {
   const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
   const { rows } = await pool.query(
     `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host,
-            s.lan_network, s.mapped_network, s.lan_names,
+            s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
             ${hiddenNode('n')} AS is_hidden,
@@ -631,6 +651,7 @@ async function listFor(organizationId, userId) {
     [organizationId, userId, own]
   );
   const reach = await reachOf(organizationId, rows);
+  const named = (await ServiceNames.waitingFor(organizationId)).length === 0;
   // Whether one of the person's devices gets through. With no known device of theirs, an access for everybody is all
   // there is to go by.
   const available = (s) => {
@@ -653,7 +674,8 @@ async function listFor(organizationId, userId) {
           // What answers is something beside the device, not a program on it.
           at_home: Boolean(s.lan_host),
           ...(s.lan_network && { home: homeFor(s) }),
-          host: meshNameOf({ ...s, name: s.device_name }) || s.address,
+          host:
+            (named && ServiceNames.fullName(s.dns_label, s)) || meshNameOf({ ...s, name: s.device_name }) || s.address,
           address: s.address,
           available: available(s),
           // A person's access opens the devices known to be theirs, and nothing when none is.

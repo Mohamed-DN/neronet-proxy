@@ -25,7 +25,24 @@ const DefaultTTL = 60
 type RecordEntry struct {
 	IPv4 []net.IP
 	IPv6 []net.IP
+
+	// door is where a service answers (ADR 0062). Its name is for those who may open that port, which is less than
+	// knowing the device it runs on.
+	door *Door
 }
+
+// Door is one port of an address.
+type Door struct {
+	Protocol string // TCP or UDP
+	Port     uint16
+}
+
+// Visible says whether the asker may learn that an address exists or, with a door, that something answers there.
+type Visible func(target netip.Addr, door *Door) bool
+
+// reservedLabels are names computers ask for by themselves with the network's ending behind them. Whoever had wpad would
+// be the proxy of every PC, so nothing in the mesh ever answers to one, whatever the document says.
+var reservedLabels = []string{"wpad", "isatap", "localhost", "local"}
 
 // Stats holds operational telemetry for the MagicDNS server.
 type Stats struct {
@@ -196,7 +213,7 @@ func (s *Server) Answer(reqBytes []byte) (reply []byte, forward bool) {
 // name exists. This server's own addresses are always visible. A visible name still
 // lists only its visible addresses. The filter runs on every query and nothing is
 // cached, so a policy change shows on the next one.
-func (s *Server) AnswerFor(reqBytes []byte, visible func(target netip.Addr) bool) (reply []byte, forward bool) {
+func (s *Server) AnswerFor(reqBytes []byte, visible Visible) (reply []byte, forward bool) {
 	return s.answerFor(reqBytes, visible, false)
 }
 
@@ -206,11 +223,11 @@ func (s *Server) AnswerFor(reqBytes []byte, visible func(target netip.Addr) bool
 // has, including one this asker's policy hides, is answered here exactly as AnswerFor
 // does, and a dotted name under a mesh domain stays NXDOMAIN: none of those is ever
 // forwarded.
-func (s *Server) AnswerForExit(reqBytes []byte, visible func(target netip.Addr) bool) (reply []byte, forward bool) {
+func (s *Server) AnswerForExit(reqBytes []byte, visible Visible) (reply []byte, forward bool) {
 	return s.answerFor(reqBytes, visible, true)
 }
 
-func (s *Server) answerFor(reqBytes []byte, visible func(target netip.Addr) bool, forwardBare bool) (reply []byte, forward bool) {
+func (s *Server) answerFor(reqBytes []byte, visible Visible, forwardBare bool) (reply []byte, forward bool) {
 	var msg dnsmessage.Message
 	if err := msg.Unpack(reqBytes); err != nil {
 		return nil, false
@@ -443,20 +460,27 @@ func (s *Server) ptrTarget(ptrQuery string) netip.Addr {
 
 // addrVisible applies the asker's filter to one address. No filter, or one of this
 // server's own addresses, is always visible.
-func (s *Server) addrVisible(a netip.Addr, visible func(netip.Addr) bool) bool {
+func (s *Server) addrVisible(a netip.Addr, visible Visible) bool {
 	if visible == nil {
 		return true
 	}
 	s.mu.RLock()
 	self := s.selfAddrs[a]
 	s.mu.RUnlock()
-	return self || visible(a)
+	return self || visible(a, nil)
 }
 
 // visibleEntry returns the entry cut down to the addresses the asker may see, or nil
 // when none is left.
-func (s *Server) visibleEntry(e *RecordEntry, visible func(netip.Addr) bool) *RecordEntry {
+func (s *Server) visibleEntry(e *RecordEntry, visible Visible) *RecordEntry {
 	if visible == nil {
+		return e
+	}
+	if e.door != nil {
+		at, ok := netip.AddrFromSlice(e.IPv4[0])
+		if !ok || !visible(at.Unmap(), e.door) {
+			return nil
+		}
 		return e
 	}
 	out := &RecordEntry{}
@@ -596,9 +620,39 @@ func (s *Server) UpdateNetmap(self control.NetmapSelf, peers []control.NetmapPee
 			s.setRecordLocked(name, c.v4, c.v6)
 		}
 	}
+	if dnsConfig != nil {
+		s.addServicesLocked(dnsConfig.Services)
+	}
 	s.addLANNamesLocked(self.LANAccess)
 	for _, peer := range ordered {
 		s.addLANNamesLocked(peer.LANAccess)
+	}
+}
+
+// addServicesLocked adds the services. An administrator names them, so theirs comes before a device that calls itself the
+// same: it would be handed the passwords people send to the service. The reverse lookup of the address stays the device's.
+func (s *Server) addServicesLocked(services []control.ServiceName) {
+	for _, svc := range services {
+		at, err := netip.ParseAddr(svc.Address)
+		if err != nil || !overlayV4.Contains(at) || svc.Port == 0 {
+			continue
+		}
+		name := strings.ToLower(strings.Trim(svc.Name, "."))
+		label, ending, _ := strings.Cut(name, ".")
+		if label == "" || !slices.Contains(s.searchDomains, ending) {
+			continue
+		}
+		entry := &RecordEntry{IPv4: []net.IP{at.AsSlice()}, door: &Door{Protocol: svc.Protocol, Port: svc.Port}}
+		s.records[label] = entry
+		for _, d := range s.searchDomains {
+			s.records[label+"."+d] = entry
+		}
+	}
+	for _, label := range reservedLabels {
+		delete(s.records, label)
+		for _, d := range s.searchDomains {
+			delete(s.records, label+"."+d)
+		}
 	}
 }
 

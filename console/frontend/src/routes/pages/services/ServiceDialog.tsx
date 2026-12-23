@@ -16,7 +16,7 @@ import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
 import { Refusal } from './Refusal';
 import { SCREEN_PORT } from '../../../portal/serviceAddress';
-import { USUAL_PORT } from './serviceModel';
+import { USUAL_PORT, labelOf } from './serviceModel';
 
 export interface ServiceDialogProps {
   /** The service to change; without one the dialog adds a new one. */
@@ -38,6 +38,8 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [host, setHost] = useState(service?.node_id ?? '');
   const [kind, setKind] = useState<ServiceKind | ''>(service?.kind ?? '');
   const [name, setName] = useState(service?.name ?? '');
+  // What somebody wrote; until then it follows the name of a new service, and stays what it is for one that exists.
+  const [writtenLabel, setLabel] = useState<string | null>(null);
   const [description, setDescription] = useState(service?.description ?? '');
   // What somebody wrote; until then the usual port of the kind. For a thing of the home network it is the port of the
   // thing, and the server chooses the one of the device.
@@ -55,6 +57,9 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   // neronet-desk runs on a device of the network; a computer beside it shows its screen the way Windows does.
   const usual = kind && (lan && kind === 'desktop' ? 3389 : USUAL_PORT[kind]);
   const port = written ?? String(usual || '');
+
+  const label = writtenLabel ?? service?.dns_label ?? labelOf(name);
+  const ending = (service?.host ?? nodes.find((n) => n.id === host)?.dns_name)?.replace(/^[^.]*/, '') ?? '';
 
   const chooseKind = (next: string) => {
     if (!next) return;
@@ -78,6 +83,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       kind,
       protocol: lan ? ('TCP' as const) : protocol,
       requestable,
+      ...(writtenLabel ? { dns_label: writtenLabel } : {}),
       ...(lan ? { lan_host: address.trim(), lan_port: Number(port) } : { port: Number(port) })
     };
     try {
@@ -173,6 +179,19 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             onChange={(e) => setName(e.target.value)}
             placeholder={t('form.namePlaceholder')}
             maxLength={64}
+          />
+        </FormField>
+        <FormField
+          label={t('form.label')}
+          hint={label ? t('form.labelHint', { host: `${labelOf(label)}${ending}` }) : undefined}
+        >
+          <Input
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={63}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
         </FormField>
         <FormField label={t('form.description')}>

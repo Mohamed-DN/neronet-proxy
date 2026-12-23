@@ -6,6 +6,7 @@ const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
+const ServiceNames = require('../services/ServiceNames');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { parseDeviceName } = require('../utils/deviceName');
@@ -74,6 +75,7 @@ const CHECKS = {
     }
     return value;
   },
+  dns_label: (value) => ServiceNames.parseLabel(value),
   lan_host(value) {
     if (typeof value !== 'string' || !net.isIPv4(value))
       throw bad('lan_host must be an IPv4 address', 'invalid_address');
@@ -130,7 +132,8 @@ const serviceState = ({
   lan_port,
   lan_network,
   mapped_network,
-  lan_names
+  lan_names,
+  dns_label
 }) => ({
   id,
   node_id,
@@ -140,6 +143,7 @@ const serviceState = ({
   protocol,
   port,
   requestable,
+  ...(dns_label ? { dns_label } : {}),
   ...(lan_host ? { lan_host, lan_port } : {}),
   ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
@@ -198,7 +202,9 @@ router.post(
         ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
         : body.lan_host === undefined
           ? checked(body, ['port'])
-          : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])]))
+          : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])])),
+      // Made from the name when it is left out.
+      ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
     const access = body.access.map(grantOf);
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));

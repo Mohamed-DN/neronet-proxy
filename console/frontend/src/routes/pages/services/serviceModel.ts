@@ -30,7 +30,21 @@ export const LENGTH_KEYS = Object.keys(LENGTHS) as Length[];
 /** The offered length that is exactly this long, to say "one day" rather than a number of minutes. */
 export const lengthOf = (minutes: number): Length | null => LENGTH_KEYS.find((k) => LENGTHS[k] === minutes) ?? null;
 
+/** A name as the first part of an address: "Nero FS" is nero-fs. The server does the same (utils/meshNames.js). */
+export const labelOf = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 63);
+
 const KNOWN_REFUSALS = [
+  'invalid_dns_name',
+  'reserved_dns_name',
+  'dns_name_in_use',
+  'dns_name_resting',
   'invalid_name',
   'invalid_port',
   'invalid_address',

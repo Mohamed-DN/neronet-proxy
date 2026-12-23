@@ -514,6 +514,18 @@ func (nf *NetstackFilter) CanBeOpenedBy(src net.IP) bool {
 	return anyAccepted(policy.InboundRules, nf.namedIP(src))
 }
 
+// CanOpenPortTo is CanOpenTo for one protocol and port.
+func (nf *NetstackFilter) CanOpenPortTo(dst net.IP, proto Protocol, port uint16) bool {
+	policy := nf.GetPolicy()
+	return policy != nil && firstMatch(policy.OutboundRules, nf.namedIP(dst), proto, port) == ActionAccept
+}
+
+// PortCanBeOpenedBy is CanBeOpenedBy for one protocol and port.
+func (nf *NetstackFilter) PortCanBeOpenedBy(src net.IP, proto Protocol, port uint16) bool {
+	policy := nf.GetPolicy()
+	return policy != nil && firstMatch(policy.InboundRules, nf.namedIP(src), proto, port) == ActionAccept
+}
+
 func (nf *NetstackFilter) namedIP(ip net.IP) net.IP {
 	nf.mu.RLock()
 	defer nf.mu.RUnlock()

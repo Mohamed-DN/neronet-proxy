@@ -10,6 +10,7 @@ import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
 import { AlertsCard } from './AlertsCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
+import { EndingCard } from './EndingCard';
 import { GatewaysCard } from './GatewaysCard';
 import { SectionLine } from './settings/SectionLine';
 import {
@@ -149,6 +150,8 @@ export default function SettingsRoute() {
           )}
 
           {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
+
+          {org.data && <EndingCard key={`${org.data.id} ending`} organization={org.data} />}
 
           <AlertsCard />
 

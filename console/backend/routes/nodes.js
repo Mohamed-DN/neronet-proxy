@@ -1403,6 +1403,11 @@ router.post('/:id/action', async (req, res, next) => {
         return res.status(400).json({ error: 'dns_name string is required' });
       }
 
+      const wanted = dnsName.toLowerCase().trim().split('.')[0];
+      if (await isNameTaken(pool, { organizationId: node.organization_id, name: wanted, exceptId: node.id })) {
+        return res.status(409).json({ error: 'dns_name is already in use', code: 'dns_name_in_use' });
+      }
+
       try {
         await pool.query(`UPDATE nodes SET dns_name = $1, updated_at = NOW() WHERE id = $2`, [
           dnsName.toLowerCase().trim(),

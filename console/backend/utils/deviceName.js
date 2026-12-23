@@ -1,7 +1,7 @@
 /**
  * The name a person gives a device, and keeping two devices of one organisation apart by it.
  */
-const { slugLabel } = require('./meshNames');
+const { slugLabel, isReservedLabel } = require('./meshNames');
 
 const DEVICE_NAME_MAX = 64;
 /** A longer name is cut for the mesh, and a number at its end with it. */
@@ -21,6 +21,9 @@ function parseDeviceName(value, { symbolsOnly = false } = {}) {
   return name && name.length <= DEVICE_NAME_MAX ? name : null;
 }
 
+/** A device may be called "2024": it is no name people type for a service. */
+const isReservedName = (label) => isReservedLabel(label) && !/^\d+$/.test(label);
+
 /** What makes two names the same: the mesh name both would get, else the text itself. */
 const keyOf = (name) => slugLabel(name) || String(name).toLowerCase();
 
@@ -34,10 +37,18 @@ async function lockNames(client, organizationId) {
   ]);
 }
 
-async function otherNames(client, organizationId, exceptId) {
+/**
+ * Every name of the organisation in the form the mesh gives it, those of services among them (ADR 0062): a device that
+ * took the name of a service would be handed what people type for it.
+ */
+async function labelsInUse(client, organizationId, { exceptDevice = '', exceptService = '' } = {}) {
   const res = await client.query(
-    `SELECT name, dns_name FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND id <> $2`,
-    [organizationId || 'org-default', exceptId]
+    `SELECT name, dns_name FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND id <> $2
+      UNION ALL
+     SELECT NULL, dns_label FROM services WHERE organization_id = $1 AND id <> $3 AND dns_label IS NOT NULL
+      UNION ALL
+     SELECT NULL, dns_label FROM resting_service_names WHERE organization_id = $1 AND until > NOW()`,
+    [organizationId || 'org-default', exceptDevice, exceptService]
   );
   // A device of the WireGuard app keeps the mesh name it was created with when it is renamed.
   return new Set(
@@ -49,7 +60,10 @@ async function otherNames(client, organizationId, exceptId) {
 }
 
 async function isNameTaken(client, { organizationId, name, exceptId }) {
-  return (await otherNames(client, organizationId, exceptId)).has(keyOf(name));
+  return (
+    isReservedName(keyOf(name)) ||
+    (await labelsInUse(client, organizationId, { exceptDevice: exceptId })).has(keyOf(name))
+  );
 }
 
 /** The first `length` units of a text, without half an emoji at the end. */
@@ -58,13 +72,13 @@ const cut = (text, length) => text.slice(0, length).replace(/[\ud800-\udbff]$/, 
 /** `name`, or "name 2", "name 3"... when another device of the organisation already has it. */
 async function firstFreeName(client, { organizationId, name, exceptId }) {
   await lockNames(client, organizationId);
-  const taken = await otherNames(client, organizationId, exceptId);
-  for (let n = 1; n <= taken.size + 1; n++) {
+  const taken = await labelsInUse(client, organizationId, { exceptDevice: exceptId });
+  for (let n = 1; n <= taken.size + 2; n++) {
     const suffix = n === 1 ? '' : ` ${n}`;
     const candidate = suffix ? `${cut(name, MESH_LABEL_MAX - suffix.length)}${suffix}` : name;
-    if (!taken.has(keyOf(candidate))) return candidate;
+    if (!taken.has(keyOf(candidate)) && !isReservedName(keyOf(candidate))) return candidate;
   }
   return name;
 }
 
-module.exports = { INVALID_NAME, parseDeviceName, lockNames, isNameTaken, firstFreeName };
+module.exports = { INVALID_NAME, parseDeviceName, lockNames, labelsInUse, isNameTaken, firstFreeName };

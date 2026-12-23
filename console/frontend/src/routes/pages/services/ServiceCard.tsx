@@ -66,6 +66,7 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
                 ? t('card.behind', { device: service.device_name, address: `${service.lan_host}:${service.lan_port}` })
                 : t('card.on', { device: service.device_name })}
             </span>
+            {service.host && <CodeText copyable>{service.host}</CodeText>}
             <CodeText>{`${service.address ?? '?'}:${service.port}${service.protocol === 'UDP' ? '/udp' : ''}`}</CodeText>
           </>
         )}
@@ -76,6 +77,12 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
           {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
+        </p>
+      )}
+      {service.host && Boolean(service.outdated?.length) && (
+        <p className="mt-2 flex items-center gap-2 text-body text-warning">
+          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          {t('card.nameWaits', { devices: service.outdated?.join(', ') })}
         </p>
       )}
       {service.device_blocked && (
