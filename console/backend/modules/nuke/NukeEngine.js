@@ -304,14 +304,6 @@ async function cancelScheduledUserDestruction(userId) {
   };
 }
 
-/** Takes back both timers a person can set on their own account, in the caller's transaction. PostgreSQL only. */
-async function disarmPersonalTimers(client, userId) {
-  await client.query('UPDATE users SET scheduled_deletion_at = NULL WHERE id = $1', [userId]);
-  await client.query("DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'personal_user'", [userId]);
-  inMemoryScheduledKills.delete(userId);
-  inMemoryDms.delete(`${userId}:personal_user`);
-}
-
 /**
  * Gets user self-destruct status.
  */
@@ -329,7 +321,8 @@ async function getUserNukeStatus(userId) {
     schedAt = row?.scheduled_deletion_at || null;
   }
 
-  const memSched = inMemoryScheduledKills.get(userId);
+  // Where the database is asked, what it says is all there is.
+  const memSched = isPostgres() ? null : inMemoryScheduledKills.get(userId);
   const scheduledTime = schedAt || (memSched ? memSched.scheduled_deletion_at : null);
   const isActive = Boolean(scheduledTime);
 
@@ -454,30 +447,38 @@ function secretsEqual(provided, expected) {
 }
 
 /**
+ * The armed switch of a person, or null. The database decides: this process may remember one that another process
+ * changed, or that went when the account was locked.
+ */
+async function personalSwitch(userId) {
+  const key = `${userId}:personal_user`;
+  const remembered = inMemoryDms.get(key);
+  if (!isPostgres()) {
+    if (remembered) return remembered;
+    return (
+      getDatabase()
+        .prepare(
+          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
+        )
+        .get(userId) || null
+    );
+  }
+  const { rows } = await getPgPool().query(
+    "SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'personal_user' AND status = 'active'",
+    [userId]
+  );
+  if (rows.length > 0 && remembered?.passphrase_hash === rows[0].passphrase_hash) return { ...remembered, ...rows[0] };
+  inMemoryDms.delete(key);
+  return rows[0] || null;
+}
+
+/**
  * Unlocks the personal Dead Man's Switch panel using steganographic credentials.
  */
 async function unlockPersonalDMS(userId, stegoCredentials) {
   await ensureTables();
 
-  let dms = inMemoryDms.get(`${userId}:personal_user`);
-
-  if (!dms) {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      const res = await pool.query(
-        'SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = $2 AND status = $3',
-        [userId, 'personal_user', 'active']
-      );
-      if (res.rows.length > 0) dms = res.rows[0];
-    } else {
-      const db = getDatabase();
-      dms = db
-        .prepare(
-          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
-        )
-        .get(userId);
-    }
-  }
+  const dms = await personalSwitch(userId);
 
   if (!dms) {
     const err = new Error('No Personal DMS configured');
@@ -543,24 +544,7 @@ async function unlockPersonalDMS(userId, stegoCredentials) {
 async function heartbeatPersonalDMS(userId) {
   await ensureTables();
 
-  let dms = inMemoryDms.get(`${userId}:personal_user`);
-  if (!dms) {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      const res = await pool.query(
-        'SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = $2 AND status = $3',
-        [userId, 'personal_user', 'active']
-      );
-      if (res.rows.length > 0) dms = res.rows[0];
-    } else {
-      const db = getDatabase();
-      dms = db
-        .prepare(
-          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
-        )
-        .get(userId);
-    }
-  }
+  const dms = await personalSwitch(userId);
 
   if (!dms) {
     const err = new Error('No Personal DMS configured');
@@ -614,24 +598,7 @@ async function heartbeatPersonalDMS(userId) {
 async function getPersonalDMSStatus(userId) {
   await ensureTables();
 
-  let dms = inMemoryDms.get(`${userId}:personal_user`);
-  if (!dms) {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      const res = await pool.query(
-        'SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = $2 AND status = $3',
-        [userId, 'personal_user', 'active']
-      );
-      if (res.rows.length > 0) dms = res.rows[0];
-    } else {
-      const db = getDatabase();
-      dms = db
-        .prepare(
-          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
-        )
-        .get(userId);
-    }
-  }
+  const dms = await personalSwitch(userId);
 
   if (!dms) {
     return {
@@ -1078,7 +1045,6 @@ module.exports = {
   executeInstantUserDestruction,
   scheduleUserDestruction,
   cancelScheduledUserDestruction,
-  disarmPersonalTimers,
   getUserNukeStatus,
   setupPersonalDMS,
   unlockPersonalDMS,

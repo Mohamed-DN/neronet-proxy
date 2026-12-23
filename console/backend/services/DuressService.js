@@ -27,7 +27,6 @@ const { isLastAdministrator } = require('./AccountRemoval');
 const { revokeUserSessionsWithClient } = require('./ConsoleSessionService');
 const { bumpNetmap } = require('./AclEngine');
 const ModuleLoader = require('./ModuleLoader');
-const NukeEngine = require('../modules/nuke/NukeEngine');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const { retryDeadlock } = require('../utils/retryDeadlock');
@@ -65,11 +64,12 @@ async function lockAccount(client, userId) {
   await client.query(
     `UPDATE users
         SET status = 'revoked', password_hash = $1, password_hash_root = NULL,
-            password_hash_stealth_wipe = NULL, password_hash_nuclear_wipe = NULL, updated_at = NOW()
+            password_hash_stealth_wipe = NULL, password_hash_nuclear_wipe = NULL,
+            scheduled_deletion_at = NULL, updated_at = NOW()
       WHERE id = $2`,
     [unusable, userId]
   );
-  await NukeEngine.disarmPersonalTimers(client, userId);
+  await client.query("DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'personal_user'", [userId]);
   await revokeUserSessionsWithClient(client, userId);
 }
 
