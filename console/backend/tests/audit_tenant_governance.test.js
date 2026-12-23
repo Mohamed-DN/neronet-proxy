@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 
@@ -14,6 +15,7 @@ describe('Organization governance audit uses the mutated resource scope', () => 
     assert.match(db.dbName, /^neronet_t_/);
     await db.pool.query('INSERT INTO organizations(id,name,slug) VALUES($1,$1,$1)', [org]);
     app = createApp();
+    await db.pool.query("UPDATE users SET password_hash = $1 WHERE id = 'usr-admin'", [OWN_PASSWORD_HASH]);
     token = await issueConsoleTestToken({
       id: 'usr-admin',
       username: 'admin',
@@ -62,7 +64,10 @@ describe('Organization governance audit uses the mutated resource scope', () => 
   it('organization deletion preserves the deleted resource scope without a foreign key', async () => {
     const id = 'org-audit-governance-delete';
     await db.pool.query('INSERT INTO organizations(id,name,slug) VALUES($1,$1,$1)', [id]);
-    const response = await request(app).delete(`/api/organizations/${id}`).auth(token, { type: 'bearer' });
+    const response = await request(app)
+      .delete(`/api/organizations/${id}`)
+      .auth(token, { type: 'bearer' })
+      .send({ current_password: OWN_PASSWORD });
     assert.equal(response.status, 200);
     assert.equal((await db.pool.query('SELECT id FROM organizations WHERE id=$1', [id])).rowCount, 0);
     assert.equal((await event('ORG_DELETE', id)).organization_id, id);

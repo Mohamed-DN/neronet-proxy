@@ -212,7 +212,13 @@ l'account e quel ruolo da almeno 24 ore prima della richiesta, e una password ch
 così una persona con due account non vale per due. Chi entra con l'accesso dell'azienda qui non ha una password: esce,
 accede di nuovo e lo fa entro 5 minuti. Anche il modo in cui accede non deve essere cambiato in quelle 24 ore.
 
-Allo stesso modo la propria password viene chiesta a chiunque prima di eliminare il proprio account.
+Il giorno riparte per un account riaperto dopo una sospensione. Quando qualcuno diventa owner o amministratore, o riceve
+una password da un'altra persona, gli altri owner e amministratori che hanno attivato gli
+[avvisi](#avvisi-sul-telefono-o-sul-computer) vengono avvertiti: è il giorno in cui controllare.
+
+La propria password viene chiesta allo stesso modo prima che un owner elimini tutta la sua organizzazione, cosa che un
+blocco legale impedisce, e prima che chiunque elimini il proprio account, subito o con un timer o un controllo di
+presenza. Per fermare un timer non serve mai.
 
 Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
 [Backup e ripristino](backup-restore.md).
@@ -310,7 +316,8 @@ I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una tr
 **Impostazioni > Avvisi su questo telefono o computer** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
 aspetta, o quando un gateway, un'uscita o un dispositivo che apre un'altra rete non risponde
-da 10 minuti. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
+da 10 minuti. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
+una password nuova. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
 essere avvisato.
 
 - Su iPhone o iPad metti prima la console sulla schermata Home (Condividi, Aggiungi alla

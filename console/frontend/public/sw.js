@@ -45,6 +45,10 @@ const ALERTS = {
     device: ['A device is waiting for you', 'Approve it or refuse it in NeroNet.'],
     request: ['Somebody asks for access', 'Answer in NeroNet.'],
     silent: ['A device others go through is silent', 'It has not answered for 10 minutes.'],
+    administrator: [
+      'An administrator is new or has a new password',
+      'If you did not expect it, look into it in NeroNet now.'
+    ],
     other: ['Something is waiting for you', 'Open NeroNet.']
   },
   it: {
@@ -53,10 +57,21 @@ const ALERTS = {
     device: ['Un dispositivo ti aspetta', 'Approvalo o rifiutalo in NeroNet.'],
     request: ['Qualcuno chiede un accesso', 'Rispondi in NeroNet.'],
     silent: ['Un dispositivo da cui passano gli altri non risponde', 'Non dà notizie da 10 minuti.'],
+    administrator: [
+      'Un amministratore è nuovo o ha una password nuova',
+      'Se non te lo aspettavi, controlla subito in NeroNet.'
+    ],
     other: ['Qualcosa ti aspetta', 'Apri NeroNet.']
   }
 };
-const PAGES = { trial: '/settings', decoy: '/decoys', device: '/nodes', request: '/services', silent: '/nodes' };
+const PAGES = {
+  trial: '/settings',
+  decoy: '/decoys',
+  device: '/nodes',
+  request: '/services',
+  silent: '/nodes',
+  administrator: '/users'
+};
 
 self.addEventListener('push', (event) => {
   let alert = {};

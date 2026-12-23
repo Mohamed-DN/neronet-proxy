@@ -6,7 +6,7 @@
  */
 const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
-const { CryptoShreddingService } = require('./CryptoShreddingService');
+const { CryptoShreddingService, AUTHORITY_HOURS } = require('./CryptoShreddingService');
 const { EXIT_ROLES } = require('./ExitService');
 const WebPush = require('./WebPush');
 const logger = require('../utils/logger');
@@ -33,27 +33,45 @@ const RETRY_MS = [0, 3_000, 15_000];
 const visible = `NOT EXISTS (SELECT 1 FROM compartments c
   WHERE c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
 
-/** Everything that waits for an administrator now. $1: whether devices had time to report since this process began. */
+/**
+ * Everything that waits for an administrator now. $1: whether devices had time to report since this process began.
+ *
+ * Somebody who became an administrator, or whose password another person chose, counts as a second person for an erasure
+ * after a day (CryptoShreddingService.requireLongStandingAuthority). Until then the others are told, and not the one it is
+ * about. An administrator of the platform concerns every other one, whatever organisation they are in.
+ */
 const OPEN = `
-  SELECT 'decoy:' || t.id AS subject, 'decoy' AS kind, d.organization_id
+  SELECT 'decoy:' || t.id AS subject, 'decoy' AS kind, d.organization_id, NULL::text AS about, FALSE AS platform
     FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
    WHERE t.reviewed_at IS NULL AND t.spoke > 0 AND ${visible}
      AND NOT EXISTS (SELECT 1 FROM nodes h WHERE h.id = t.source_node_id AND NOT (${visible.replaceAll('n.', 'h.')}))
   UNION ALL
-  SELECT 'device:' || n.id, 'device', COALESCE(n.organization_id, '${DEFAULT_ORG}')
+  SELECT 'device:' || n.id, 'device', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL, FALSE
     FROM nodes n WHERE n.admission_hold = 'pending_approval' AND ${visible}
   UNION ALL
-  SELECT 'request:' || r.id, 'request', s.organization_id
+  SELECT 'request:' || r.id, 'request', s.organization_id, NULL, FALSE
     FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
    WHERE r.status = 'pending' AND ${visible}
   UNION ALL
-  SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}')
+  SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL, FALSE
     FROM nodes n
    WHERE $1 AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
      AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
      AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
      AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
-          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))`;
+          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))
+  UNION ALL
+  SELECT 'administrator:' || m.id || ':' || (EXTRACT(EPOCH FROM GREATEST(m.authority_since, u.authority_since)) * 1000000)::bigint,
+         'administrator', m.organization_id, u.id, FALSE
+    FROM memberships m JOIN users u ON u.id = m.user_id
+   WHERE m.role IN ('owner', 'admin') AND u.role <> 'super-admin' AND u.status = 'active'
+     AND GREATEST(m.authority_since, u.authority_since) > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'
+  UNION ALL
+  SELECT 'administrator:' || u.id || ':' || (EXTRACT(EPOCH FROM u.authority_since) * 1000000)::bigint,
+         'administrator', '${DEFAULT_ORG}', u.id, TRUE
+    FROM users u
+   WHERE u.role = 'super-admin' AND u.status = 'active'
+     AND u.authority_since > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
 
 /**
  * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
@@ -63,6 +81,10 @@ const MAY_HEAR = `u.status = 'active' AND u.role IN ('super-admin', 'admin')
   AND (EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = b.organization_id)
        OR (b.organization_id = '${DEFAULT_ORG}' AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
            AND (u.organization_id IS NULL OR (u.role = 'super-admin' AND u.organization_id = '${DEFAULT_ORG}'))))`;
+
+/** Of a new administrator every other one is told, also who runs an organisation and has no role on the platform. */
+const RUNS_IT = `(${MAY_HEAR}) OR (u.status = 'active' AND EXISTS (SELECT 1 FROM memberships m
+  WHERE m.user_id = u.id AND m.organization_id = b.organization_id AND m.role IN ('owner', 'admin')))`;
 
 let push = WebPush.send;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
@@ -111,7 +133,7 @@ async function overview(userId, organizationId) {
 /** Whether an account may be told what waits in an organisation. */
 async function mayHear(userId, organizationId) {
   const { rowCount } = await getPgPool().query(
-    `SELECT 1 FROM users u, (SELECT $2::text AS organization_id) b WHERE u.id = $1 AND ${MAY_HEAR}`,
+    `SELECT 1 FROM users u, (SELECT $2::text AS organization_id) b WHERE u.id = $1 AND (${RUNS_IT})`,
     [userId, organizationId]
   );
   return rowCount === 1;
@@ -177,7 +199,7 @@ async function tell(browser, message, server, retries = RETRY_MS) {
 /** A trial on one of their own browsers, to see that it arrives. */
 async function trial(userId, id) {
   const { rows } = await getPgPool().query(
-    `SELECT b.* FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE b.id = $1 AND b.user_id = $2 AND ${MAY_HEAR}`,
+    `SELECT b.* FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE b.id = $1 AND b.user_id = $2 AND (${RUNS_IT})`,
     [id, userId]
   );
   if (rows.length === 0) return null;
@@ -211,31 +233,34 @@ async function sweep({ settled = true } = {}) {
                         OR (a.finished_at IS NULL AND a.tries < 2
                             AND a.told_at < NOW() - INTERVAL '${CUT_OFF_MINUTES} minutes')
                    RETURNING subject)
-     SELECT open.organization_id, open.kind, COUNT(*)::int AS count, ARRAY_AGG(subject) AS subjects
-       FROM open JOIN told USING (subject)
-      GROUP BY open.organization_id, open.kind`,
+     SELECT open.* FROM open JOIN told USING (subject)`,
     [settled, EXIT_ROLES]
   );
   if (fresh.length === 0) return 0;
   const told = server ? await tellAll(fresh, server) : 0;
-  await pool.query('UPDATE alerts_told SET finished_at = NOW() WHERE subject = ANY($1)', [
-    fresh.flatMap((f) => f.subjects)
-  ]);
+  await pool.query('UPDATE alerts_told SET finished_at = NOW() WHERE subject = ANY($1)', [fresh.map((f) => f.subject)]);
   return told;
 }
 
-/** Tells everybody who may hear it. Answers with how many alerts were delivered. */
+/** Tells everybody who may hear it: one message for each kind. Answers with how many alerts were delivered. */
 async function tellAll(fresh, server) {
   const { rows: browsers } = await getPgPool().query(
-    `SELECT b.* FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE b.organization_id = ANY($1) AND ${MAY_HEAR}`,
-    [fresh.map((f) => f.organization_id)]
+    `SELECT b.*, u.role = 'super-admin' AS on_platform, (${MAY_HEAR}) AS acts
+       FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE ${RUNS_IT}`
   );
+  const concerns = (browser, f) => {
+    if (f.about === browser.user_id) return false;
+    if (f.platform) return browser.on_platform;
+    return f.organization_id === browser.organization_id && (browser.acts || f.kind === 'administrator');
+  };
   const outcomes = await Promise.all(
-    browsers.flatMap((browser) =>
-      fresh
-        .filter((f) => f.organization_id === browser.organization_id)
-        .map(({ kind, count }) => tell(browser, { kind, count }, server))
-    )
+    browsers.flatMap(({ on_platform, acts, ...browser }) => {
+      const counts = new Map();
+      for (const f of fresh) {
+        if (concerns({ ...browser, on_platform, acts }, f)) counts.set(f.kind, (counts.get(f.kind) || 0) + 1);
+      }
+      return [...counts].map(([kind, count]) => tell(browser, { kind, count }, server));
+    })
   );
   return outcomes.filter((outcome) => outcome === 'sent').length;
 }

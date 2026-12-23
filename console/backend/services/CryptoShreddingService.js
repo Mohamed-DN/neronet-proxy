@@ -414,7 +414,7 @@ class CryptoShreddingService {
     const { rows } = await client.query(
       `SELECT GREATEST(u.authority_since,
                        CASE WHEN u.role <> 'super-admin' THEN m.authority_since END,
-                       CASE WHEN u.password_hash = 'SSO_MANAGED_ACCOUNT' THEN c.updated_at END)
+                       CASE WHEN u.password_hash = 'SSO_MANAGED_ACCOUNT' THEN COALESCE(c.updated_at, NOW()) END)
                 <= COALESCE($2::timestamptz, NOW()) - $3 * INTERVAL '1 hour' AS long_standing
          FROM users u
          LEFT JOIN memberships m ON m.user_id = u.id AND m.organization_id = $4
@@ -786,6 +786,7 @@ class CryptoShreddingService {
 }
 
 module.exports = {
+  AUTHORITY_HOURS,
   CryptoShreddingService,
   LegalHoldActiveError,
   DualAuthorizationRequiredError,

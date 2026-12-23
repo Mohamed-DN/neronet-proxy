@@ -33,7 +33,10 @@ the standard every current browser has, also with the console closed.
    looked at (ADR 0055); a device or a request that waits; and silence of a device others go
    through: a gateway, an exit, a subnet router. Laptops are switched off all day. A device
    that comes and goes rings once in an hour, and again after the hour if it is gone then. After a
-   start of the server silence counts only when devices have had time to report.
+   start of the server silence counts only when devices have had time to report. Added later: a new
+   administrator, or one whose password another person chose. After a day they count as the second
+   person of an erasure, so every other owner and administrator hears of it, also one who runs an
+   organisation without a role on the platform, and not the one it is about.
 6. **Who hears it is decided when it is sent.** Somebody who is suspended, is no longer an
    administrator or left the organisation hears nothing more. Signing out ends the
    subscription in that browser and on the server.

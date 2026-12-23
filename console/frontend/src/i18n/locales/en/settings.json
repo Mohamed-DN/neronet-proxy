@@ -111,7 +111,7 @@
   },
   "alerts": {
     "title": "Alerts on this phone or computer",
-    "description": "Tells you when somebody touches a decoy, when a device or a request waits for you, and when a gateway or an exit stops answering. Also while this page is closed.",
+    "description": "Tells you when somebody touches a decoy, when a device or a request waits for you, when a gateway or an exit stops answering, and when somebody else becomes an administrator. Also while this page is closed.",
     "turnOn": "Turn on alerts here",
     "on": "Alerts are on here.",
     "trial": "Send a trial",
