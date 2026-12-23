@@ -82,6 +82,12 @@ const CHECKS = {
     return value;
   },
   lan_port: (value) => CHECKS.port(value),
+  lan_network(value) {
+    if (typeof value !== 'string' || value.length > 18) throw bad('lan_network must be a network', 'invalid_network');
+    return value;
+  },
+  // Judged with the network (WholeNetwork.parseNames).
+  lan_names: (value) => value,
   requestable(value) {
     if (typeof value !== 'boolean') throw bad('requestable must be true or false');
     return value;
@@ -113,7 +119,7 @@ const audit = (req, eventType, service, message, metadata) =>
   });
 
 const grantState = ({ id, subject, user_id, node_id, expires_at }) => ({ id, subject, user_id, node_id, expires_at });
-const serviceState = ({ id, node_id, name, description, kind, protocol, port, requestable, lan_host, lan_port }) => ({
+const serviceState = ({
   id,
   node_id,
   name,
@@ -122,7 +128,22 @@ const serviceState = ({ id, node_id, name, description, kind, protocol, port, re
   protocol,
   port,
   requestable,
-  ...(lan_host ? { lan_host, lan_port } : {})
+  lan_host,
+  lan_port,
+  lan_network,
+  mapped_network,
+  lan_names
+}) => ({
+  id,
+  node_id,
+  name,
+  description,
+  kind,
+  protocol,
+  port,
+  requestable,
+  ...(lan_host ? { lan_host, lan_port } : {}),
+  ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
 
 // --- Everybody ---------------------------------------------------------------
@@ -174,10 +195,12 @@ router.post(
     const fields = {
       node_id: body.node_id,
       ...checked(body, ['name', 'description', 'kind', 'protocol', 'requestable']),
-      // A thing of the home network says where it is, and gets a port of the device that leads there.
-      ...(body.lan_host === undefined
-        ? checked(body, ['port'])
-        : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])]))
+      // A whole home network has no port. A thing of the home network says where it is, and gets a port of the device that leads there.
+      ...(body.kind === ServiceAccess.NETWORK
+        ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
+        : body.lan_host === undefined
+          ? checked(body, ['port'])
+          : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])]))
     };
     const access = body.access.map(grantOf);
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));
@@ -246,6 +269,28 @@ router.delete(
     res.json({ deleted: grant.id });
   })
 );
+
+// The devices of one home that can carry its network: one does, and another takes over when it is gone.
+for (const add of [true, false]) {
+  router[add ? 'post' : 'delete'](
+    add ? '/:id/devices' : '/:id/devices/:nodeId',
+    requireAdmin,
+    route(async (req, res) => {
+      const nodeId = add ? bodyOf(req).node_id : req.params.nodeId;
+      if (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64) throw bad('node_id is required');
+      const { seesHidden } = actorOf(req);
+      const service = await ServiceAccess.changeCarrier(orgOf(req), req.params.id, nodeId, { add, seesHidden });
+      await audit(
+        req,
+        'SERVICE_UPDATED',
+        service,
+        `A device of the home network ${service.name} ${add ? 'added' : 'removed'}`,
+        { [add ? 'added' : 'removed']: nodeId }
+      );
+      res.status(add ? 201 : 200).json({ node_id: nodeId });
+    })
+  );
+}
 
 router.post(
   '/requests/:requestId/:answer(approve|deny)',

@@ -132,6 +132,10 @@ type filteredTUN struct {
 	egressed      atomic.Uint64
 	egressDropped atomic.Uint64
 
+	// Home networks (lan.go). lan is nil on a node that has nothing to do with any, lanDial until it carries one.
+	lan     atomic.Pointer[LANTable]
+	lanDial atomic.Pointer[egressStack]
+
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
 
@@ -192,6 +196,9 @@ func (f *filteredTUN) Close() error {
 		close(f.done)
 		if es := f.egressStack.Load(); es != nil {
 			es.close()
+		}
+		if s := f.lanDial.Load(); s != nil {
+			s.close()
 		}
 		f.endWakes()
 		f.closeErr = f.Device.Close()
@@ -361,7 +368,7 @@ func (f *filteredTUN) pump(batch, bufLen, offset int) {
 // devices' packets (forwarding) or exit clients' packets and their replies (egress).
 // The answers of its decoys leave through the same queue.
 func (f *filteredTUN) relaying() bool {
-	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil
+	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil || f.lan.Load() != nil
 }
 
 // relay forwards one decrypted packet that belongs to a profile device flow and is
@@ -655,6 +662,12 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				continue
 			}
 		}
+		if t := f.lanTable(); t != nil {
+			if pkt, ok := ParsePacket(raw); ok && f.lanWrite(raw, pkt, t) {
+				startFiltering(i)
+				continue
+			}
+		}
 		if t := f.egress.Load(); t != nil {
 			if pkt, ok := ParsePacket(raw); ok && f.egressWrite(raw, pkt, t) {
 				startFiltering(i)
@@ -719,10 +732,12 @@ func (f *filteredTUN) allow(raw []byte, outbound bool) bool {
 		return false
 	}
 
-	var err error
-	if outbound {
+	taken, err := f.lanOwn(pkt, outbound)
+	switch {
+	case taken:
+	case outbound:
 		err = f.filter.Outbound(pkt)
-	} else {
+	default:
 		err = f.filter.Inbound(pkt)
 	}
 	if err == nil {

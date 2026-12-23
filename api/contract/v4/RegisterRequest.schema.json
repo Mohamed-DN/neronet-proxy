@@ -31,6 +31,9 @@
           "type": "array",
           "maxItems": 16
         },
+        "lan_whole": {
+          "type": "boolean"
+        },
         "country_code": {
           "type": "string"
         },

@@ -84,6 +84,27 @@ func TestFilter(t *testing.T) {
 	}
 }
 
+func TestFilterHomeNetworks(t *testing.T) {
+	doc := &control.NetmapResponse{Self: control.NetmapSelf{LANNetworks: []control.LANNetwork{{
+		Network: "192.168.1.0/24", Mapped: "100.112.1.0/24",
+		Clients: []control.LANClient{
+			{NodeID: "phone", Addresses: []string{"100.64.0.4", "100.64.0.1"}},
+			{NodeID: "intruder", Addresses: []string{"100.64.0.9"}},
+		},
+	}}}}
+	before, _ := json.Marshal(doc)
+	got, refused := sample().Filter(doc)
+	if want := []control.LANClient{{NodeID: "phone", Addresses: []string{"100.64.0.4"}}}; !reflect.DeepEqual(got.Self.LANNetworks[0].Clients, want) || len(refused) != 2 {
+		t.Errorf("clients %+v, refusals %v", got.Self.LANNetworks[0].Clients, refused)
+	}
+	if after, _ := json.Marshal(doc); string(after) != string(before) {
+		t.Error("the document that arrived was changed")
+	}
+	if none, _ := (*List)(nil).Filter(doc); len(none.Self.LANNetworks[0].Clients) != 0 {
+		t.Error("without a list somebody may use the home network")
+	}
+}
+
 func TestFilterExits(t *testing.T) {
 	leaves := func(via, id string) control.NetmapPeer {
 		return profile(peer("phone", "d", "100.64.0.4/32"), func(p *control.NetmapPeer) { p.Exit = &control.NetmapExit{Via: via, NodeID: id} })

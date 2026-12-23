@@ -262,6 +262,31 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		}
 	}
 
+	// A home network this node carries (ADR 0061) is for devices of the list, at their own addresses.
+	out.Self.LANNetworks = nil
+	for _, n := range doc.Self.LANNetworks {
+		clients := n.Clients
+		n.Clients = nil
+		for _, c := range clients {
+			d := devices[c.NodeID]
+			if d == nil {
+				say("%q, a user of this home network, is not on the list", c.NodeID)
+				continue
+			}
+			own, _ := parsePrefixes(d.Addresses)
+			c.Addresses = slices.DeleteFunc(slices.Clone(c.Addresses), func(raw string) bool {
+				a, err := netip.ParseAddr(raw)
+				if err == nil && slices.Contains(own, netip.PrefixFrom(a, a.BitLen())) {
+					return false
+				}
+				say("%q may not use a home network from %q", c.NodeID, raw)
+				return true
+			})
+			n.Clients = append(n.Clients, c)
+		}
+		out.Self.LANNetworks = append(out.Self.LANNetworks, n)
+	}
+
 	// Services on this node ask whose an address is. The person is the control plane's word; the device is not.
 	out.Identities = nil
 	for _, id := range doc.Identities {

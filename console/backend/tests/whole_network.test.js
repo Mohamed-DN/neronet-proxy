@@ -1,0 +1,427 @@
+// Whole home networks (ADR 0061): who carries one, who may use it, where its addresses are, and what the rules keep closed.
+const { describe, it, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const request = require('supertest');
+const { setupTestDatabase } = require('./helpers/db');
+const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { settleAuditWrites } = require('../utils/audit');
+const { createApp } = require('../server');
+const { vipFromOffset } = require('../utils/crypto');
+const AclEngine = require('../services/AclEngine');
+const NetmapService = require('../services/NetmapService');
+const ServiceAccess = require('../services/ServiceAccess');
+const SignedDeviceList = require('../services/SignedDeviceList');
+const WholeNetwork = require('../services/WholeNetwork');
+
+const ORG = 'org-homes';
+const HOME = '192.168.1.0/24';
+const PHONE = '100.64.50.100';
+
+describe('whole home networks', () => {
+  let db;
+  let pool;
+  let app;
+  const as = {};
+
+  /** A device. One that carries its network says so itself, as at registration. */
+  const device = (id, address, extra = {}) => {
+    const row = {
+      id,
+      name: id,
+      user_id: 'usr-hm-admin',
+      organization_id: ORG,
+      overlay_ipv4: address,
+      overlay_ipv6: `fd7a:115c:a1e0::${crypto.randomBytes(2).toString('hex')}`,
+      public_key: crypto.randomBytes(32).toString('hex'),
+      is_healthy: true,
+      last_heartbeat: new Date(),
+      node_capabilities: [WholeNetwork.CAPABILITY],
+      ...extra
+    };
+    const names = Object.keys(row);
+    return pool.query(
+      `INSERT INTO nodes (${names.join(', ')}) VALUES (${names.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(row)
+    );
+  };
+  const carrier = (id, address, extra = {}) => device(id, address, { lan_whole: true, lan_networks: [HOME], ...extra });
+
+  const call = (method, path, body, who = 'admin') =>
+    request(app)[method](`/api/services${path}`).set(as[who]).send(body);
+  const open = (node, name, extra = {}) =>
+    call('post', '', { node_id: node, name, kind: 'network', lan_network: HOME, ...extra });
+  const opened = async (...args) => {
+    const res = await open(...args);
+    assert.strictEqual(res.status, 201, JSON.stringify(res.body));
+    return res.body.service;
+  };
+  const map = (id) => NetmapService.buildNetmap(id);
+  const peer = (doc, id) => doc.peers.find((p) => p.node_id === id);
+  const forEver = (subject, id) => ({ subject, id, minutes: null });
+
+  before(async () => {
+    db = await setupTestDatabase();
+    pool = db.pool;
+    app = createApp();
+    await pool.query(
+      `INSERT INTO organizations (id, name, slug, default_policy) VALUES ($1, 'Homes', 'homes', 'open')`,
+      [ORG]
+    );
+    for (const [name, role] of [
+      ['admin', 'admin'],
+      ['anna', 'member']
+    ]) {
+      const id = `usr-hm-${name}`;
+      const platform = role === 'admin' ? 'admin' : 'user';
+      await pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id) VALUES ($1, $1, $1, 'x', $2, $3)`,
+        [id, platform, ORG]
+      );
+      await pool.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
+        `mem-${id}`,
+        id,
+        ORG,
+        role
+      ]);
+      const token = await issueConsoleTestToken({ sub: id, id, username: id, role: platform, organization_id: ORG });
+      as[name] = { Authorization: `Bearer ${token}` };
+    }
+  });
+
+  beforeEach(async () => {
+    await pool.query('DELETE FROM acl_rules');
+    for (const table of ['services', 'compartments', 'nodes']) {
+      await pool.query(`DELETE FROM ${table} WHERE organization_id = $1`, [ORG]);
+    }
+    await pool.query(`UPDATE organizations SET default_policy = 'open' WHERE id = $1`, [ORG]);
+    // Five homes. The first is the gateway of the phone.
+    await carrier('home-1', '100.64.50.1', {
+      profile_gateway_endpoint: 'gw.example:51820',
+      is_default_profile_gateway: true
+    });
+    for (const n of [2, 3, 4, 5]) await carrier(`home-${n}`, `100.64.50.${n}`);
+    await device('phone', PHONE, {
+      device_kind: 'profile',
+      preshared_key: crypto.randomBytes(32).toString('base64'),
+      person_user_id: 'usr-hm-anna',
+      person_source: 'assigned',
+      node_capabilities: []
+    });
+    await device('laptop', '100.64.50.101');
+  });
+
+  after(async () => {
+    await settleAuditWrites();
+    if (db) await db.cleanup();
+  });
+
+  it('gives five equal networks five ranges, and one phone all of them through its gateway', async () => {
+    const ranges = [];
+    for (const n of [1, 2, 3, 4, 5]) {
+      const service = await opened(`home-${n}`, `Casa ${n}`, {
+        access: [forEver('user', 'usr-hm-anna')],
+        lan_names: [{ name: 'NAS', host: '192.168.1.50' }]
+      });
+      ranges.push(service.mapped_network);
+    }
+    assert.deepStrictEqual(ranges, [
+      '100.112.1.0/24',
+      '100.113.1.0/24',
+      '100.114.1.0/24',
+      '100.115.1.0/24',
+      '100.116.1.0/24'
+    ]);
+
+    const gateway = await map('home-1');
+    const phone = peer(gateway, 'phone');
+    assert.deepStrictEqual(
+      phone.lan_access.map((a) => a.mapped),
+      ranges
+    );
+    assert.deepStrictEqual(phone.lan_access[1].names, [{ name: 'nas.casa-2.homes.neronet', address: '100.113.1.50' }]);
+    assert.deepStrictEqual(gateway.self.lan_networks, [
+      { network: HOME, mapped: ranges[0], clients: [{ node_id: 'phone', addresses: [PHONE] }] }
+    ]);
+    for (const n of [2, 3, 4, 5]) {
+      assert.ok(peer(gateway, `home-${n}`).allowed_ips.includes(ranges[n - 1]), `home ${n}`);
+      const home = await map(`home-${n}`);
+      assert.deepStrictEqual(home.self.lan_networks[0].clients, [{ node_id: 'phone', addresses: [PHONE] }]);
+      assert.ok(peer(home, 'home-1').allowed_ips.includes(`${PHONE}/32`));
+      assert.strictEqual(home.self.lan_access, undefined, 'a home may not use the others');
+      assert.ok(!home.peers.some((p) => p.allowed_ips.some((a) => a.startsWith('100.11'))));
+    }
+    // Nothing of a home gets to a device that is not on a list.
+    const laptop = await map('laptop');
+    assert.strictEqual(laptop.self.lan_access, undefined);
+    assert.ok(!JSON.stringify(laptop).includes('100.11'));
+    // The rules between devices are what they were.
+    assert.ok((await AclEngine.listRules(ORG)).length === 0);
+  });
+
+  it('reaches a home although the access rules join neither the device nor the gateway with it', async () => {
+    await pool.query(`UPDATE organizations SET default_policy = 'deny' WHERE id = $1`, [ORG]);
+    await opened('home-2', 'Casa', { access: [forEver('device', 'phone'), forEver('device', 'laptop')] });
+    const gateway = await map('home-1');
+    assert.deepStrictEqual(peer(gateway, 'home-2').allowed_ips, ['100.112.1.0/24'], 'the network, not the device');
+    assert.deepStrictEqual(peer(await map('home-2'), 'laptop').allowed_ips, ['100.64.50.101/32']);
+    const laptop = await map('laptop');
+    assert.deepStrictEqual(peer(laptop, 'home-2').allowed_ips, ['100.112.1.0/24']);
+    assert.deepStrictEqual(laptop.self.lan_access, [{ mapped: '100.112.1.0/24' }]);
+    assert.deepStrictEqual(laptop.acl.outbound_rules, []);
+  });
+
+  it('is open to nobody at first, and closes again with the access', async () => {
+    const service = await opened('home-2', 'Casa');
+    assert.deepStrictEqual((await map('home-2')).self.lan_networks[0].clients, []);
+    const given = await call('post', `/${service.id}/access`, { ...forEver('device', 'laptop'), minutes: 15 });
+    assert.strictEqual(given.status, 201);
+    assert.strictEqual((await map('home-2')).self.lan_networks[0].clients.length, 1);
+    await pool.query("UPDATE service_grants SET expires_at = NOW() - INTERVAL '1 second'");
+    const { version } = await map('home-2');
+    await ServiceAccess.endExpired();
+    const later = await map('home-2');
+    assert.deepStrictEqual(later.self.lan_networks[0].clients, []);
+    assert.ok(later.version > version);
+    assert.strictEqual((await map('laptop')).self.lan_access, undefined);
+  });
+
+  it('takes only what the machine offers whole', async () => {
+    await device('printer-only', '100.64.50.20', { lan_networks: [HOME] });
+    await device('old', '100.64.50.21', { lan_whole: true, lan_networks: [HOME], node_capabilities: ['lan-share-v1'] });
+    for (const [node, extra, status, code] of [
+      ['printer-only', {}, 409, 'network_not_offered'],
+      ['old', {}, 409, 'network_not_offered'],
+      ['laptop', {}, 409, 'network_not_offered'],
+      ['nobody', {}, 404, 'no_such_device'],
+      ['home-2', { lan_network: '192.168.0.0/16' }, 409, 'network_not_offered'],
+      ['home-2', { lan_network: '10.0.0.0/8' }, 400, 'network_too_large'],
+      ['home-2', { lan_network: '192.168.1' }, 400, 'invalid_network'],
+      ['home-2', { lan_network: undefined }, 400, 'invalid_network'],
+      ['home-2', { name: '家' }, 400, 'invalid_name'],
+      ['home-2', { lan_names: [{ name: 'nas', host: '192.168.2.5' }] }, 400, 'outside_home_network'],
+      ['home-2', { lan_names: [{ name: 'nas', host: '192.168.1.255' }] }, 400, 'outside_home_network'],
+      ['home-2', { lan_names: [{ name: '-', host: '192.168.1.5' }] }, 400, 'invalid_names'],
+      ['home-2', { lan_names: 'nas' }, 400, 'invalid_names'],
+      [
+        'home-2',
+        {
+          lan_names: [
+            { name: 'NAS', host: '192.168.1.5' },
+            { name: 'nas', host: '192.168.1.6' }
+          ]
+        },
+        400,
+        'invalid_names'
+      ]
+    ]) {
+      const res = await open(node, 'Casa', extra);
+      assert.deepStrictEqual([res.status, res.body.code], [status, code], `${node} ${JSON.stringify(extra)}`);
+    }
+    await opened('home-2', 'Casa');
+    assert.strictEqual((await open('home-2', 'Again')).body.code, 'network_has_service');
+    assert.strictEqual((await open('home-3', 'casa')).body.code, 'network_name_taken');
+    assert.strictEqual((await call('post', '', {}, 'anna')).status, 403);
+    // The machine takes its word back: the network closes, whatever the list says.
+    await pool.query("UPDATE nodes SET lan_whole = FALSE WHERE id = 'home-2'");
+    assert.strictEqual((await map('home-2')).self.lan_networks, undefined);
+  });
+
+  it('keeps closed what a stored rule closes', () => {
+    const service = { lan_network: HOME, mapped_network: '100.113.1.0/24' };
+    const rule = (action, destination, extra = {}) => ({
+      action,
+      source_cidr: `${PHONE}/32`,
+      destination_cidr: destination,
+      protocol: 'ALL',
+      ...extra
+    });
+    const all = { protocol: 'ALL', port_start: 0, port_end: 65535 };
+    const judge = (...rules) => WholeNetwork.rulesFor(rules, PHONE, service, ['100.64.50.2', '100.64.50.3']);
+    for (const [why, rules, want] of [
+      ['no rule', [], []],
+      ['a rule for others', [rule('DROP', HOME, { source_cidr: '100.64.50.101/32' })], []],
+      ['a rule about other addresses', [rule('DROP', '192.168.2.0/24'), rule('DROP', '100.64.50.9/32')], []],
+      [
+        'the router, by its address at home',
+        [rule('DROP', '192.168.1.1/32')],
+        [{ cidr: '100.113.1.1/32', ...all, action: 'DROP' }]
+      ],
+      [
+        'the router, by its address in the mesh',
+        [rule('DROP', '100.113.1.1/32')],
+        [{ cidr: '100.113.1.1/32', ...all, action: 'DROP' }]
+      ],
+      ['half of it', [rule('DROP', '192.168.1.128/25')], [{ cidr: '100.113.1.128/25', ...all, action: 'DROP' }]],
+      [
+        'one port everywhere',
+        [rule('DROP', '0.0.0.0/0', { protocol: 'TCP', port_start: 22, port_end: 22 })],
+        [{ cidr: '100.113.1.0/24', protocol: 'TCP', port_start: 22, port_end: 22, action: 'DROP' }]
+      ],
+      ['everything', [rule('DROP', '0.0.0.0/0')], null],
+      ['the network at home', [rule('DROP', '192.168.0.0/16')], null],
+      ['the device that carries it', [rule('DROP', '100.64.50.2/32')], null],
+      ['the other device of that home', [rule('DROP', '100.64.50.3/32')], null],
+      [
+        'one port of the device that carries it',
+        [rule('DROP', '100.64.50.2/32', { protocol: 'TCP', port_start: 22, port_end: 22 })],
+        []
+      ],
+      ['let in first, then everything closed', [rule('ACCEPT', '0.0.0.0/0'), rule('DROP', '0.0.0.0/0')], []],
+      [
+        'one thing let in, then everything closed',
+        [rule('ACCEPT', '192.168.1.50/32'), rule('DROP', '0.0.0.0/0')],
+        [
+          { cidr: '100.113.1.50/32', ...all, action: 'ACCEPT' },
+          { cidr: '100.113.1.0/24', ...all, action: 'DROP' }
+        ]
+      ]
+    ]) {
+      assert.deepStrictEqual(judge(...rules), want, why);
+    }
+  });
+
+  it('says which rule keeps a device out, and which are in another subnet', async () => {
+    const service = await opened('home-2', 'Casa', {
+      access: [forEver('device', 'phone'), forEver('device', 'laptop')]
+    });
+    const id = await AclEngine.createRule({
+      organization_id: ORG,
+      priority: 5,
+      source_cidr: `${PHONE}/32`,
+      destination_cidr: '100.64.50.2/32',
+      protocol: 'ALL',
+      action: 'DROP',
+      description: 'no phones'
+    });
+    await pool.query("INSERT INTO compartments (id, organization_id, name, slug) VALUES ('cmp-x', $1, 'X', 'x')", [
+      ORG
+    ]);
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-x' WHERE id = 'laptop'");
+    const [listed] = (await call('get', '')).body.services;
+    assert.strictEqual(listed.id, service.id);
+    const of = (node) => listed.access.find((a) => a.node_id === node);
+    assert.deepStrictEqual(
+      [of('phone').devices_open, of('phone').kept_out_by_rule],
+      [0, { id, description: 'no phones' }]
+    );
+    assert.deepStrictEqual([of('laptop').devices_open, of('laptop').other_subnet], [0, true]);
+    assert.deepStrictEqual((await map('home-2')).self.lan_networks[0].clients, []);
+    assert.strictEqual(peer(await map('home-1'), 'phone').lan_access, undefined);
+  });
+
+  it('says which device needs a newer NeroNet first: for a phone, its gateway', async () => {
+    const service = await opened('home-2', 'Casa', { access: [forEver('device', 'phone')] });
+    const outdated = async () => {
+      const { body } = await call('get', '');
+      const [grant] = body.services.find((s) => s.id === service.id).access;
+      return [grant.devices_open, grant.outdated];
+    };
+    assert.deepStrictEqual(await outdated(), [1, []]);
+    await pool.query("UPDATE nodes SET node_capabilities = '{}' WHERE id = 'home-1'");
+    assert.deepStrictEqual(await outdated(), [0, ['home-1']]);
+  });
+
+  it('hands the network to another device of the home, and leaves it there', async () => {
+    const service = await opened('home-2', 'Casa', { access: [forEver('device', 'laptop')] });
+    assert.strictEqual(
+      (await call('post', `/${service.id}/devices`, { node_id: 'laptop' })).body.code,
+      'network_not_offered'
+    );
+    assert.strictEqual((await call('post', `/${service.id}/devices`, { node_id: 'home-3' })).status, 201);
+    assert.deepStrictEqual(await WholeNetwork.takeOver(), [], 'the first one answers');
+    assert.strictEqual((await map('home-3')).self.lan_networks, undefined, 'one device carries it');
+
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '2 minutes' WHERE id = 'home-2'");
+    const { version } = await map('laptop');
+    assert.strictEqual((await WholeNetwork.takeOver()).length, 1);
+    const laptop = await map('laptop');
+    assert.ok(laptop.version > version);
+    assert.ok(peer(laptop, 'home-3').allowed_ips.includes('100.112.1.0/24'), 'the same addresses as before');
+    assert.ok(!peer(laptop, 'home-2').allowed_ips.includes('100.112.1.0/24'));
+    assert.strictEqual((await map('home-2')).self.lan_networks, undefined);
+
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW() WHERE id = 'home-2'");
+    assert.deepStrictEqual(await WholeNetwork.takeOver(), [], 'back again, it waits');
+    const [listed] = (await call('get', '')).body.services;
+    assert.deepStrictEqual(
+      listed.carriers.map((c) => [c.node_id, c.active, c.offers, c.online]),
+      [
+        ['home-2', false, true, true],
+        ['home-3', true, true, true]
+      ]
+    );
+    // With nobody left who answers it stays where it is.
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '2 minutes' WHERE organization_id = $1", [
+      ORG
+    ]);
+    assert.deepStrictEqual(await WholeNetwork.takeOver(), []);
+
+    await pool.query("DELETE FROM nodes WHERE id = 'home-3'");
+    const after = await pool.query('SELECT node_id FROM services WHERE id = $1', [service.id]);
+    assert.deepStrictEqual(after.rows, [{ node_id: 'home-2' }], 'a removed device does not take the home along');
+    assert.strictEqual((await call('delete', `/${service.id}/devices/home-2`)).body.code, 'last_device');
+    await pool.query("DELETE FROM nodes WHERE id = 'home-2'");
+    assert.strictEqual((await pool.query('SELECT 1 FROM services WHERE id = $1', [service.id])).rowCount, 0);
+  });
+
+  it('gives the network on when its device leaves the home', async () => {
+    const service = await opened('home-2', 'Casa');
+    await call('post', `/${service.id}/devices`, { node_id: 'home-3' });
+    assert.strictEqual((await call('delete', `/${service.id}/devices/home-2`)).status, 200);
+    assert.strictEqual((await map('home-3')).self.lan_networks.length, 1);
+    assert.strictEqual((await call('delete', `/${service.id}/devices/home-2`)).body.code, 'no_such_device');
+  });
+
+  it('changes what a home is called, and nothing else of it', async () => {
+    const service = await opened('home-2', 'Casa');
+    const change = (body) => call('put', `/${service.id}`, body);
+    const things = [{ name: 'Tele del salotto', host: '192.168.1.7' }];
+    const res = await change({ name: 'Nonna', lan_names: things, requestable: true });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.deepStrictEqual(res.body.service.lan_names, [{ name: 'tele-del-salotto', host: '192.168.1.7' }]);
+    for (const body of [
+      { port: 80 },
+      { kind: 'web' },
+      { lan_network: '192.168.1.0/25' },
+      { lan_host: '192.168.1.3' }
+    ]) {
+      assert.strictEqual((await change(body)).status, 400, JSON.stringify(body));
+    }
+    const web = await call('post', '', { node_id: 'home-2', name: 'Web', port: 80 });
+    assert.strictEqual((await call('put', `/${web.body.service.id}`, { kind: 'network' })).status, 400);
+    assert.strictEqual((await call('put', `/${web.body.service.id}`, { lan_names: things })).status, 400);
+  });
+
+  it('shows a person where the things of a home are', async () => {
+    await opened('home-2', 'Casa', {
+      access: [forEver('user', 'usr-hm-anna')],
+      lan_names: [{ name: 'nas', host: '192.168.1.50' }]
+    });
+    const [mine] = (await call('get', '/mine', undefined, 'anna')).body.services;
+    assert.deepStrictEqual(mine.home, {
+      network: HOME,
+      mapped: '100.112.1.0/24',
+      things: [{ name: 'nas', host: 'nas.casa.homes.neronet', home_address: '192.168.1.50', address: '100.112.1.50' }]
+    });
+    assert.strictEqual(mine.available, true);
+    assert.strictEqual((await call('get', '/mine')).body.services.length, 0);
+  });
+
+  it('puts the range on the list the owner signs, for each device of the home', async () => {
+    const service = await opened('home-2', 'Casa');
+    await call('post', `/${service.id}/devices`, { node_id: 'home-3' });
+    const { devices } = await SignedDeviceList.exportFor(ORG);
+    const routes = (id) => devices.find((d) => d.node_id === id).routes;
+    assert.deepStrictEqual(
+      [routes('home-2'), routes('home-3'), routes('home-4')],
+      [['100.112.1.0/24'], ['100.112.1.0/24'], undefined]
+    );
+  });
+
+  it('gives no device an address that stands for a home', () => {
+    assert.strictEqual(vipFromOffset(48 * 65536 - 2).overlayIpv4, '100.111.255.254');
+    assert.strictEqual(vipFromOffset(48 * 65536 - 2).exhausted, false);
+    assert.strictEqual(vipFromOffset(48 * 65536 + 5).exhausted, true);
+  });
+});
