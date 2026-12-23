@@ -913,13 +913,15 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	return append(local, m.outsideAddresses(local)...)
 }
 
-// statedEndpoint is the address the operator gave, first in the list: a peer outside can dial no other.
+// statedEndpoint is the address the operator gave, first in the list: a peer outside can dial no other. It carries the
+// STUN mark because the control plane reads that as "reachable from outside": it puts those first and keeps only
+// eight addresses, so on a server with many container networks an unmarked public address was sorted out of the list.
 func (m *netmapManager) statedEndpoint() []control.EndpointDesc {
 	port := cmp.Or(m.publicEndpoint.Port(), m.port())
 	if !m.publicEndpoint.Addr().IsValid() || port == 0 {
 		return nil
 	}
-	return []control.EndpointDesc{{IPAddress: m.publicEndpoint.Addr().String(), Port: uint32(port), Protocol: "udp"}}
+	return []control.EndpointDesc{{IPAddress: m.publicEndpoint.Addr().String(), Port: uint32(port), Protocol: "udp", IsSTUNDiscovered: true}}
 }
 
 // ParsePublicEndpoint reads Params.PublicEndpoint, "address" or "address:port".

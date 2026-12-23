@@ -60,6 +60,9 @@ func TestTheStatedPublicEndpointIsDeclaredFirst(t *testing.T) {
 		if len(got) == 0 || net.JoinHostPort(got[0].IPAddress, fmt.Sprint(got[0].Port)) != want || got[0].Protocol != "udp" {
 			t.Errorf("%s: declared %+v, want %s first", in, got, want)
 		}
+		if len(got) > 0 && !got[0].IsSTUNDiscovered {
+			t.Errorf("%s: not marked as reachable from outside, the control plane would sort it behind private addresses", in)
+		}
 		if !m.canDeclare() {
 			t.Errorf("%s: the node says it has nothing to declare", in)
 		}
