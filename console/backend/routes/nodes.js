@@ -188,6 +188,7 @@ async function formatNode(row, telemetry, viewer) {
     device_kind: row.device_kind || 'mesh',
     // The home networks whose things it may open for others (ADR 0058).
     lan_networks: row.lan_networks || [],
+    lan_whole: Boolean(row.lan_whole),
     profile_gateway_endpoint: row.profile_gateway_endpoint || null,
     is_profile_gateway: Boolean(row.profile_gateway_endpoint),
     is_default_profile_gateway: Boolean(row.profile_gateway_endpoint && row.is_default_profile_gateway),

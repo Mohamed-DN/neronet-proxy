@@ -211,7 +211,7 @@ function allocateVipFromRows(existingVips = []) {
       continue;
     }
 
-    if (o2 >= 128) {
+    if (o2 >= 112) {
       break;
     }
 
@@ -285,8 +285,9 @@ function vipFromOffset(offset) {
   return {
     // 100.100.100.100 is the exit DNS address (ADR 0032): a full-tunnel profile names it
     // as its resolver and the exit answers it, so no node may hold it.
-    usable: o4 !== 0 && o4 !== 255 && o2 < 128 && !(o2 === 100 && o3 === 100 && o4 === 100),
-    exhausted: o2 >= 128,
+    usable: o4 !== 0 && o4 !== 255 && o2 < 112 && !(o2 === 100 && o3 === 100 && o4 === 100),
+    // From 100.112.0.0 on, the addresses stand for home networks (ADR 0061).
+    exhausted: o2 >= 112,
     overlayIpv4: `100.${o2}.${o3}.${o4}`,
     overlayIpv6: `fd7a:115c:a1e0::${offset.toString(16).toLowerCase()}`
   };

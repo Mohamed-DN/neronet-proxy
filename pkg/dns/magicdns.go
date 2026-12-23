@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -593,6 +594,32 @@ func (s *Server) UpdateNetmap(self control.NetmapSelf, peers []control.NetmapPee
 				claimed[name] = c.owner
 			}
 			s.setRecordLocked(name, c.v4, c.v6)
+		}
+	}
+	s.addLANNamesLocked(self.LANAccess)
+	for _, peer := range ordered {
+		s.addLANNamesLocked(peer.LANAccess)
+	}
+}
+
+// addLANNamesLocked adds the things of home networks that have a name (ADR 0061), under the full one only: two homes may
+// both have a printer, and a home called "com" must not answer for google.com. A device keeps its own name.
+func (s *Server) addLANNamesLocked(list []control.LANAccess) {
+	for _, access := range list {
+		mapped, err := netip.ParsePrefix(access.Mapped)
+		if err != nil {
+			continue
+		}
+		for _, n := range access.Names {
+			at, err := netip.ParseAddr(n.Address)
+			if err != nil || !mapped.Contains(at) || !overlayV4.Contains(at) {
+				continue
+			}
+			name := strings.ToLower(strings.Trim(n.Name, "."))
+			ours := slices.ContainsFunc(s.searchDomains, func(d string) bool { return d != "" && strings.HasSuffix(name, "."+d) })
+			if _, taken := s.records[name]; ours && !taken {
+				s.setRecordLocked(name, at.AsSlice(), nil)
+			}
 		}
 	}
 }

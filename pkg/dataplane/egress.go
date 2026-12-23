@@ -262,7 +262,13 @@ func (c *EgressClient) Decide(p Packet) error {
 	} else if blockedDestination(dst, c.AllowLAN) {
 		return errEgressPrivate
 	}
-	for _, r := range c.Rules {
+	return firstInternetRule(c.Rules, p)
+}
+
+// firstInternetRule applies the first rule that matches. None of them matching accepts.
+func firstInternetRule(rules []InternetRule, p Packet) error {
+	dst := p.Dst.Unmap()
+	for _, r := range rules {
 		if !r.Prefix.Contains(dst) {
 			continue
 		}
@@ -302,17 +308,19 @@ type egressFlow struct {
 type egressConntrack struct {
 	mu       sync.Mutex
 	tcp, udp *flowtable.Table[egressFlow]
+	tcpTTL   time.Duration
 }
 
 func newEgressConntrack() *egressConntrack {
 	return &egressConntrack{
-		tcp: flowtable.New[egressFlow](flowtable.DefaultMax), udp: flowtable.New[egressFlow](flowtable.DefaultMax),
+		tcpTTL: egressTCPTTL,
+		tcp:    flowtable.New[egressFlow](flowtable.DefaultMax), udp: flowtable.New[egressFlow](flowtable.DefaultMax),
 	}
 }
 
 func (ct *egressConntrack) table(proto uint8) (*flowtable.Table[egressFlow], time.Duration) {
 	if proto == ProtoTCP {
-		return ct.tcp, egressTCPTTL
+		return ct.tcp, ct.tcpTTL
 	}
 	return ct.udp, egressUDPTTL
 }

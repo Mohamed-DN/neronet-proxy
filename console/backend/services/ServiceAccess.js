@@ -14,9 +14,22 @@ const DEFAULT_ORG = 'org-default';
 const ALLOW_ORDER = -2;
 const BLOCK_ORDER = -1;
 
-const KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'printer', 'camera', 'other'];
+const KINDS = [
+  'web',
+  'web_secure',
+  'files_smb',
+  'files_nfs',
+  'desktop',
+  'ssh',
+  'printer',
+  'camera',
+  'network',
+  'other'
+];
 /** Where neronet-desk shows a screen (ADR 0057). A desktop on another port is somebody else's program. */
 const SCREEN_PORT = 7610;
+/** A whole home network (ADR 0061). It has no port, so no access rule stands for it: its list goes to the nodes as it is. */
+const NETWORK = 'network';
 const MIN_MINUTES = 15;
 const MAX_MINUTES = 366 * 24 * 60;
 const MAX_REQUEST_MINUTES = 30 * 24 * 60;
@@ -42,7 +55,7 @@ async function blocksOf(organizationId, client = getPgPool()) {
        JOIN nodes host_node ON host_node.id = s.node_id AND COALESCE(host_node.organization_id, '${DEFAULT_ORG}') = $1
        LEFT JOIN service_grants g ON g.service_id = s.id
        LEFT JOIN nodes device ON device.id = g.node_id AND COALESCE(device.organization_id, '${DEFAULT_ORG}') = $1
-      WHERE s.organization_id = $1 AND host_node.overlay_ipv4 IS NOT NULL
+      WHERE s.organization_id = $1 AND host_node.overlay_ipv4 IS NOT NULL AND s.port IS NOT NULL
       ORDER BY s.id, g.id`,
     [organizationId]
   );
@@ -146,6 +159,16 @@ async function screenOf(node, identities) {
   return { ...(name && { name }), people, devices };
 }
 
+/** For a whole network: the stored rule that closes all of it to an address, or null. */
+function networkDrop(stored, network, carriers) {
+  const { rulesFor } = require('./WholeNetwork');
+  return (source) => {
+    if (rulesFor(stored, source, network, carriers)) return null;
+    // The first rule that closes everything alone is the one to name.
+    return stored.find((rule) => !rulesFor([rule], source, network, carriers));
+  };
+}
+
 async function allAddresses(organizationId, client) {
   const { rows } = await client.query(
     `SELECT overlay_ipv4 FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
@@ -243,7 +266,8 @@ const portTaken = (err) => {
 };
 
 /** The fields of a service with the port of the device settled, for one that is a thing of the home network. */
-async function placed(client, fields) {
+async function placed(client, organizationId, fields) {
+  if (fields.kind === NETWORK) return require('./WholeNetwork').placed(client, organizationId, fields);
   if (!fields.lan_host) return { ...fields, lan_host: null, lan_port: null };
   if (fields.protocol !== 'TCP')
     throw refuse(400, 'invalid_request', 'a thing of the home network is reached over TCP');
@@ -253,7 +277,7 @@ async function placed(client, fields) {
 async function create(organizationId, asked, grants, { actorId, seesHidden }) {
   return change(organizationId, async (client) => {
     await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
-    const fields = await placed(client, asked);
+    const fields = await placed(client, organizationId, asked);
     await requireNoDecoy(client, fields);
     // Counted under the policy lock, which every change of this kind holds.
     const count = await client.query('SELECT COUNT(*)::int AS n FROM services WHERE organization_id = $1', [
@@ -263,8 +287,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
     const { rows } = await client
       .query(
         `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
-                               lan_host, lan_port)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+                               lan_host, lan_port, lan_network, mapped_network, lan_names)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
         [
           newId('svc'),
           organizationId,
@@ -277,10 +301,14 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
           fields.requestable,
           actorId,
           fields.lan_host,
-          fields.lan_port
+          fields.lan_port,
+          fields.lan_network,
+          fields.mapped_network,
+          JSON.stringify(fields.lan_names || [])
         ]
       )
       .catch(portTaken);
+    if (fields.kind === NETWORK) await require('./WholeNetwork').addCarrierRow(client, rows[0].id, fields.node_id);
     for (const grant of grants) await writeGrant(client, rows[0], grant, { actorId, seesHidden });
     return rows[0];
   });
@@ -289,6 +317,10 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
 async function update(organizationId, serviceId, fields, { seesHidden }) {
   return change(organizationId, async (client) => {
     const before = await requireService(client, organizationId, serviceId, seesHidden);
+    if (before.kind === NETWORK) return { before, after: await changeNetwork(client, before, fields) };
+    if (fields.kind === NETWORK || fields.lan_names) {
+      throw refuse(400, 'invalid_request', 'a service of one port does not become a whole network');
+    }
     if (!before.lan_host && (fields.lan_host || fields.lan_port)) {
       throw refuse(400, 'invalid_request', 'a program of the device does not become a thing of its network');
     }
@@ -299,7 +331,7 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
       before.lan_state !== 'port_in_use' &&
       ['lan_host', 'lan_port', 'port', 'protocol'].every((k) => fields[k] === undefined || fields[k] === before[k]);
     const moved = () =>
-      placed(client, {
+      placed(client, organizationId, {
         ...before,
         ...fields,
         // The device said that something of its own holds the port, so saving again gives another one.
@@ -326,10 +358,43 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
         ]
       )
       .catch(portTaken);
-    if (!next.requestable) {
-      await client.query("DELETE FROM service_requests WHERE service_id = $1 AND status = 'pending'", [serviceId]);
-    }
+    if (!next.requestable) await dropRequests(client, serviceId);
     return { before, after: rows[0] };
+  });
+}
+
+const dropRequests = (client, serviceId) =>
+  client.query("DELETE FROM service_requests WHERE service_id = $1 AND status = 'pending'", [serviceId]);
+
+/** A home keeps its network and its range for good; what it is called, and what is called what in it, can change. */
+async function changeNetwork(client, before, fields) {
+  const WholeNetwork = require('./WholeNetwork');
+  const fixed = ['kind', 'protocol', 'port', 'lan_host', 'lan_port', 'lan_network'];
+  if (fixed.some((k) => fields[k] !== undefined && fields[k] !== before[k])) {
+    throw refuse(400, 'invalid_request', 'a whole network stays what it is: remove it and add another');
+  }
+  const next = { ...before, ...fields };
+  if (next.name !== before.name) {
+    await WholeNetwork.requireOwnName(client, before.organization_id, next.name, before.id);
+  }
+  if (fields.lan_names) next.lan_names = WholeNetwork.parseNames(fields.lan_names, before.lan_network);
+  const { rows } = await client.query(
+    `UPDATE services SET name = $2, description = $3, requestable = $4, lan_names = $5, updated_at = NOW()
+      WHERE id = $1 RETURNING *`,
+    [before.id, next.name, next.description, next.requestable, JSON.stringify(next.lan_names)]
+  );
+  if (!next.requestable) await dropRequests(client, before.id);
+  return rows[0];
+}
+
+/** Another device of the same home may carry its network, or no longer. */
+async function changeCarrier(organizationId, serviceId, nodeId, { add, seesHidden }) {
+  const WholeNetwork = require('./WholeNetwork');
+  return change(organizationId, async (client) => {
+    const service = await requireService(client, organizationId, serviceId, seesHidden);
+    if (add) await requireDevice(client, organizationId, nodeId, seesHidden, { lock: true });
+    await (add ? WholeNetwork.addCarrier : WholeNetwork.removeCarrier)(client, service, nodeId);
+    return service;
   });
 }
 
@@ -405,7 +470,7 @@ async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
-            s.lan_host, s.lan_port,
+            s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names,
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
             n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
        FROM services s JOIN nodes n ON n.id = s.node_id
@@ -428,8 +493,10 @@ async function list(organizationId, { seesHidden }) {
     [ids]
   );
   const reach = await reachOf(organizationId, services.rows);
-  return services.rows.map((service) => ({
+  const homes = await homesOf(services.rows, seesHidden);
+  return services.rows.map(({ lan_network, mapped_network, lan_names, ...service }) => ({
     ...service,
+    ...(lan_network && { lan_network, mapped_network, lan_names, carriers: homes.get(service.id) || [] }),
     access: grants.rows
       .filter((g) => g.service_id === service.id)
       .map(({ service_id, ...g }) => ({ ...g, ...reach(service, g) })),
@@ -440,6 +507,31 @@ async function list(organizationId, { seesHidden }) {
         devices: reach(service, { subject: 'user', user_id: r.user_id }).devices
       }))
   }));
+}
+
+/** The devices of each home that can carry its network, and whether each of them could right now. */
+async function homesOf(services, seesHidden) {
+  const WholeNetwork = require('./WholeNetwork');
+  const homes = new Map(services.filter((s) => s.lan_network).map((s) => [s.id, []]));
+  if (homes.size === 0) return homes;
+  const { rows } = await getPgPool().query(
+    `SELECT c.service_id, n.id, n.name, n.last_heartbeat, n.is_quarantined, n.lan_whole, n.lan_networks, n.node_capabilities
+       FROM service_carriers c JOIN nodes n ON n.id = c.node_id
+      WHERE c.service_id = ANY($1) AND ($2 OR NOT ${hiddenNode('n')}) ORDER BY c.created_at, n.id`,
+    [[...homes.keys()], seesHidden]
+  );
+  const heard = await WholeNetwork.lastHeard(rows);
+  for (const n of rows) {
+    const service = services.find((s) => s.id === n.service_id);
+    homes.get(n.service_id).push({
+      node_id: n.id,
+      name: n.name,
+      active: n.id === service.node_id,
+      offers: WholeNetwork.offers(n, service.lan_network),
+      online: !n.is_quarantined && Date.now() - heard.get(n.id) < WholeNetwork.GONE_AFTER_MS
+    });
+  }
+  return homes;
 }
 
 /**
@@ -454,15 +546,30 @@ async function reachOf(organizationId, services) {
   const people = await require('./DevicePersonService').peopleOf(organizationId);
   const nodes = await pool.query(
     `SELECT id, overlay_ipv4 AS address, is_quarantined,
-            COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, '${DEFAULT_ORG}')) AS compartment
+            COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, '${DEFAULT_ORG}')) AS compartment,
+            name, device_kind, gateway_node_id, node_capabilities
        FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
     [organizationId]
   );
   const hosts = new Map(nodes.rows.map((n) => [n.id, n]));
+  const carriers = new Map();
+  const served = await require('./ProfileGatewayService').resolver(organizationId);
+  // A store app leaves it to its gateway to know what a whole network is (ADR 0061).
+  const runs = (device) => (device.device_kind === 'profile' ? hosts.get(served.of(device.gateway_node_id)) : device);
+  const knowsHomes = (node) => (node?.node_capabilities || []).includes(require('./WholeNetwork').CAPABILITY);
+  const homes = services.filter((s) => s.lan_network).map((s) => s.id);
+  if (homes.length > 0) {
+    const { rows } = await pool.query('SELECT service_id, node_id FROM service_carriers WHERE service_id = ANY($1)', [
+      homes
+    ]);
+    for (const c of rows) carriers.set(c.service_id, [...(carriers.get(c.service_id) || []), c.node_id]);
+  }
   const drops = new Map(
     services.map((s) => [
       s.id,
-      dropFor(stored, { destination_cidr: `${s.address}/32`, protocol: s.protocol, port_start: s.port })
+      s.lan_network
+        ? networkDrop(stored, s, (carriers.get(s.id) || []).map((id) => hosts.get(id)?.address).filter(Boolean))
+        : dropFor(stored, { destination_cidr: `${s.address}/32`, protocol: s.protocol, port_start: s.port })
     ])
   );
   return (service, { subject, user_id: userId, node_id: nodeId }) => {
@@ -473,14 +580,23 @@ async function reachOf(organizationId, services) {
         (subject === 'everyone' || (subject === 'user' ? people.get(n.id)?.person_id === userId : n.id === nodeId))
     );
     const kept = { rule: null, subnet: false };
+    const outdated = new Set();
     let open = 0;
     for (const device of devices) {
       const rule = drops.get(service.id)(device.address);
       if (rule) kept.rule = kept.rule || { id: rule.id, description: rule.description };
       else if (!host || !connected(host.compartment, device.compartment)) kept.subnet = true;
-      else if (!device.is_quarantined && !host.is_quarantined) open++;
+      else if (device.is_quarantined || host.is_quarantined) continue;
+      else if (homes.includes(service.id) && !knowsHomes(runs(device))) outdated.add(runs(device)?.name || device.name);
+      else open++;
     }
-    return { devices: devices.length, devices_open: open, kept_out_by_rule: kept.rule, other_subnet: kept.subnet };
+    return {
+      devices: devices.length,
+      devices_open: open,
+      kept_out_by_rule: kept.rule,
+      other_subnet: kept.subnet,
+      ...(homes.includes(service.id) && { outdated: [...outdated].sort() })
+    };
   };
 }
 
@@ -495,6 +611,7 @@ async function listFor(organizationId, userId) {
   const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
   const { rows } = await pool.query(
     `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host,
+            s.lan_network, s.mapped_network, s.lan_names,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
             ${hiddenNode('n')} AS is_hidden,
@@ -535,6 +652,7 @@ async function listFor(organizationId, userId) {
           device_name: s.device_name,
           // What answers is something beside the device, not a program on it.
           at_home: Boolean(s.lan_host),
+          ...(s.lan_network && { home: homeFor(s) }),
           host: meshNameOf({ ...s, name: s.device_name }) || s.address,
           address: s.address,
           available: available(s),
@@ -543,6 +661,23 @@ async function listFor(organizationId, userId) {
           expires_at: s.endless ? null : s.expires_at
         };
       })
+  };
+}
+
+/** A home as a person who may use it sees it: where its addresses are in the mesh, and what has a name. */
+function homeFor(service) {
+  const { mapped } = require('./WholeNetwork');
+  const { slugLabel, effectiveSearchDomain } = require('../utils/meshNames');
+  const suffix = `${slugLabel(service.name)}.${effectiveSearchDomain(service.search_domain, service.org_slug)}`;
+  return {
+    network: service.lan_network,
+    mapped: service.mapped_network,
+    things: service.lan_names.map(({ name, host }) => ({
+      name,
+      host: `${name}.${suffix}`,
+      home_address: host,
+      address: mapped(service, host)
+    }))
   };
 }
 
@@ -637,12 +772,28 @@ async function endExpired() {
   return ended.length;
 }
 
+/** Every instance runs it, as endExpired: a home without a device that answers cannot wait for a leader. */
+async function takeOver() {
+  const { logAuditEvent } = require('../utils/audit');
+  for (const move of await require('./WholeNetwork').takeOver()) {
+    await logAuditEvent({
+      eventType: 'HOME_NETWORK_TAKEN_OVER',
+      organizationId: move.organization_id,
+      targetId: move.service_id,
+      targetType: 'service',
+      message: `${move.node_name} carries the home network ${move.name} now, instead of ${move.from}`,
+      metadata: { from: move.carrier, to: move.id }
+    });
+  }
+}
+
 let timer = null;
 
 function startSweeper(intervalMs = 5000) {
   if (timer) return;
   timer = setInterval(() => {
     endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+    takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
   }, intervalMs);
   timer.unref();
 }
@@ -654,6 +805,8 @@ function stopSweeper() {
 
 module.exports = {
   KINDS,
+  NETWORK,
+  changeCarrier,
   MIN_MINUTES,
   MAX_MINUTES,
   MAX_REQUEST_MINUTES,

@@ -51,6 +51,13 @@ async function devicesOf(orgId) {
       if (!list.includes(cidr)) list.push(cidr);
     }
   }
+  // A home network travels to whichever of its devices carries it (ADR 0061), and the owner signs for all of them.
+  const homes = await getPgPool().query(
+    `SELECT c.node_id, s.mapped_network FROM service_carriers c JOIN services s ON s.id = c.service_id
+      WHERE s.organization_id = $1`,
+    [orgId]
+  );
+  for (const { node_id: id, mapped_network: range } of homes.rows) routes.set(id, [...(routes.get(id) || []), range]);
   return rows.flatMap((n) => {
     const key = normalisePublicKeyHex(n.public_key);
     if (!key) return [];

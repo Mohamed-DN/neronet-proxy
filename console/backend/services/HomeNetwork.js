@@ -101,4 +101,4 @@ async function record(nodeId, states) {
   );
 }
 
-module.exports = { CAPABILITY, networksOf, place, sharesOf, record };
+module.exports = { CAPABILITY, hasPlaceFor, networksOf, place, sharesOf, record };

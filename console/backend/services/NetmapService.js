@@ -34,6 +34,7 @@ const RouteEngine = require('./RouteEngine');
 const RevocationEngine = require('./RevocationEngine');
 const SignedDeviceList = require('./SignedDeviceList');
 const ExitService = require('./ExitService');
+const WholeNetwork = require('./WholeNetwork');
 const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const AccessMethodService = require('./AccessMethodService');
@@ -714,6 +715,25 @@ async function compileNetmap(nodeId) {
   const appClientIps = new Map(appExitClients.map((c) => [c.node_id, c.allowed_ips]));
   const exitClients = [...gatewayExitClients, ...appExitClients];
 
+  // ADR 0061: whole home networks. Whoever may use one holds the device that carries it as a peer with the range of
+  // the network, and that device holds them, or the gateway in front of them.
+  const homePlan =
+    isPostgres() && !self.is_quarantined ? await WholeNetwork.planOf(self.organization_id || 'org-default') : [];
+  const carried = WholeNetwork.carriedBy(homePlan, self.id);
+  const lanClientIps = new Map(
+    carried.flatMap((n) => n.clients).map((c) => [c.node_id, c.addresses.map((a) => `${a}/32`)])
+  );
+  // Map(node id -> the ranges this node sends there).
+  const lanRanges = new Map();
+  const reachHomesOf = (deviceId) => {
+    for (const n of homePlan) {
+      if (n.clients.has(deviceId) && n.carrier !== self.id) {
+        lanRanges.set(n.carrier, (lanRanges.get(n.carrier) || new Set()).add(n.mapped));
+      }
+    }
+  };
+  if (self.device_kind !== 'profile') reachHomesOf(self.id);
+
   const devicePolicies = new Map();
   const deviceReach = new Set();
   const orderContext =
@@ -723,6 +743,7 @@ async function compileNetmap(nodeId) {
       if (!servedDevice(row) || gatewayOf(row) !== self.id) continue;
       const devicePolicy = await AclEngine.compilePolicyFor(row.id);
       devicePolicies.set(row.id, devicePolicy);
+      reachHomesOf(row.id);
       for (const vip of permittedPeerVIPs(devicePolicy)) deviceReach.add(vip);
     }
   }
@@ -734,6 +755,7 @@ async function compileNetmap(nodeId) {
     if (!device) continue;
     const vip = String(row.overlay_ipv4);
     if (permitted.has(vip) || deviceReach.has(vip)) routeTo(gatewayOf(row), device.ips);
+    else if (lanClientIps.has(row.id)) routeTo(gatewayOf(row), lanClientIps.get(row.id));
   }
   // A device that leaves through this exit is reached through its gateway too.
   for (const client of gatewayExitClients) {
@@ -782,6 +804,8 @@ async function compileNetmap(nodeId) {
       if (devicePolicies.get(row.id)) deviceEntry.acl = devicePolicies.get(row.id);
       const exitAssignment = exitPlan && exitPlan.devices.get(row.id);
       if (exitAssignment) deviceEntry.exit = ExitService.exitEntry(exitAssignment);
+      const homes = WholeNetwork.accessOf(homePlan, row.id);
+      if (homes.length > 0) deviceEntry.lan_access = homes;
       if (row.name) deviceEntry.name = row.name;
       // ADR 0034: the gateway answers mesh names for its devices from this entry.
       // The stored name is unique in the organisation (migration 053); it is kept as the label
@@ -801,7 +825,11 @@ async function compileNetmap(nodeId) {
     const isMeshExit = selfIsGateway && exitPlan !== null && exitPlan.meshExitByGateway.get(self.id) === row.id;
     const isAppExit = appExitId !== null && appExitId === row.id;
     const isAppClient = appClientIps.has(row.id);
-    if (!ownTraffic && !routesDevices && !isMeshExit && !isAppExit && !isAppClient) continue;
+    const isLanClient = lanClientIps.has(row.id);
+    const carriesHomes = lanRanges.has(row.id);
+    if (!ownTraffic && !routesDevices && !isMeshExit && !isAppExit && !isAppClient && !isLanClient && !carriesHomes) {
+      continue;
+    }
 
     const keyHex = normalisePublicKeyHex(row.public_key);
     // A node whose stored key cannot be decoded cannot be a WireGuard peer. Sending
@@ -830,6 +858,8 @@ async function compileNetmap(nodeId) {
     }
     // An app device that leaves through this exit is a peer of it at its own addresses.
     if (isAppClient && !ownTraffic) allowed.push(...appClientIps.get(row.id));
+    if (isLanClient && !ownTraffic && !isAppClient) allowed.push(...lanClientIps.get(row.id));
+    if (carriesHomes) allowed.push(...lanRanges.get(row.id));
 
     for (const route of routeList) {
       if (!ownTraffic) break;
@@ -925,6 +955,9 @@ async function compileNetmap(nodeId) {
   if (sharedScreen) selfObj.shared_screen = sharedScreen;
   const lanShares = await require('./HomeNetwork').sharesOf(self);
   if (lanShares.length > 0) selfObj.lan_shares = lanShares;
+  if (carried.length > 0) selfObj.lan_networks = carried;
+  const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id);
+  if (ownHomes.length > 0) selfObj.lan_access = ownHomes;
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;
 

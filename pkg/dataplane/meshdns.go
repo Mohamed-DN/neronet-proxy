@@ -117,13 +117,13 @@ func (d *Device) SetMeshDNS(m *MeshDNS) error {
 // target is visible when the forwarding policy would let the device open a connection
 // to it on some protocol and port (ForwardTable.CanOpen, the check Decide builds on),
 // and always when it is the device's own address. The gateway's own address is
-// exempted in pkg/dns, which knows it. The table is read at each query, so a netmap
+// exempted in pkg/dns, which knows it. A thing in a home network is visible to who may use it. The table is read at each query, so a netmap
 // that changes the policy changes the answer to the next query.
 func (f *filteredTUN) nameVisibility(src netip.Addr) func(netip.Addr) bool {
 	src = src.Unmap()
 	return func(target netip.Addr) bool {
 		target = target.Unmap()
-		return target == src || f.forward.Load().CanOpen(src, target)
+		return target == src || f.forward.Load().CanOpen(src, target) || f.lanTable().shows(src, target)
 	}
 }
 

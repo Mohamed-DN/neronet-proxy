@@ -84,6 +84,9 @@ type CapabilityDesc struct {
 	// (ADR 0058).
 	LANNetworks []string `json:"lan_networks,omitempty" jsonschema:"maxItems=16"`
 
+	// LANWhole says that whoever runs this node also lets it carry those networks whole (ADR 0061).
+	LANWhole bool `json:"lan_whole,omitempty"`
+
 	// CountryCode is declared by the operator, not measured. The node has no way to
 	// establish where it is.
 	CountryCode string `json:"country_code,omitempty"`
@@ -330,6 +333,35 @@ type LANShare struct {
 	Port     uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
 	Host     string `json:"host" jsonschema:"maxLength=15"`
 	HostPort uint16 `json:"host_port" jsonschema:"minimum=1,maximum=65535"`
+}
+
+// LANNetwork is a whole network of a node's home (ADR 0061). Network is it at home, Mapped the range of the mesh that
+// stands for it, of the same size.
+type LANNetwork struct {
+	Network string      `json:"network" jsonschema:"maxLength=18"`
+	Mapped  string      `json:"mapped" jsonschema:"maxLength=18"`
+	Clients []LANClient `json:"clients"`
+}
+
+// LANClient is a device that may use a LANNetwork. The first rule that matches decides, and none is a yes. They name
+// addresses of the mapped range.
+type LANClient struct {
+	NodeID    string         `json:"node_id"`
+	Addresses []string       `json:"addresses"`
+	Rules     []InternetRule `json:"rules,omitempty"`
+}
+
+// LANAccess is a home network behind another node that a device may use.
+type LANAccess struct {
+	Mapped string         `json:"mapped" jsonschema:"maxLength=18"`
+	Rules  []InternetRule `json:"rules,omitempty"`
+	Names  []LANName      `json:"names,omitempty"`
+}
+
+// LANName is the full mesh name of a thing in a home network, and its address in the mapped range.
+type LANName struct {
+	Name    string `json:"name"`
+	Address string `json:"address" jsonschema:"maxLength=15"`
 }
 
 // LANShareState is what became of a LANShare: "answers", "no_answer", "port_in_use" or "not_offered".
@@ -612,6 +644,11 @@ type NetmapSelf struct {
 	// reported lan-share-v1.
 	LANShares []LANShare `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
 
+	// LANNetworks are the home networks this node carries whole, and LANAccess those behind other nodes it may use
+	// itself (ADR 0061). Sent only to a node that reported lan-network-v1.
+	LANNetworks []LANNetwork `json:"lan_networks,omitempty"`
+	LANAccess   []LANAccess  `json:"lan_access,omitempty"`
+
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`
 
@@ -742,6 +779,10 @@ type NetmapPeer struct {
 	// Exit is a profile device's chosen exit (ADR 0032), sent to the gateway only. Absent
 	// means the device has none, and its internet-bound packets are dropped.
 	Exit *NetmapExit `json:"exit,omitempty"`
+
+	// LANAccess are the home networks behind other nodes that a profile device may use (ADR 0061), sent to the
+	// gateway only.
+	LANAccess []LANAccess `json:"lan_access,omitempty"`
 }
 
 // NetmapExit says where a client's internet traffic leaves (ADR 0032).

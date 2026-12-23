@@ -51,6 +51,9 @@ type egressStack struct {
 	// visibility returns, for a source device, the filter for the mesh names it may learn.
 	visibility func(src netip.Addr) func(target netip.Addr) bool
 
+	// lan is set on the stack of a carrier of home networks (lan.go), and then takes every flow.
+	lan *lanFlows
+
 	closeOnce sync.Once
 }
 
@@ -163,6 +166,10 @@ func (e *egressStack) upstream() netip.AddrPort {
 }
 
 func (e *egressStack) handleTCP(r *tcp.ForwarderRequest) {
+	if e.lan != nil {
+		e.lan.handleTCP(r)
+		return
+	}
 	id := r.ID()
 	if e.isMeshDNS(id) {
 		e.serveMeshTCP(r)
@@ -217,6 +224,9 @@ func pipeTCP(client *gonet.TCPConn, host net.Conn) {
 }
 
 func (e *egressStack) handleUDP(r *udp.ForwarderRequest) bool {
+	if e.lan != nil {
+		return e.lan.handleUDP(r)
+	}
 	id := r.ID()
 	if e.isMeshDNS(id) {
 		return e.serveMeshUDP(r)

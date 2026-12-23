@@ -71,7 +71,8 @@ const OPEN = `
      AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
      AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
      AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
-          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))
+          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id)
+          OR EXISTS (SELECT 1 FROM service_carriers c WHERE c.node_id = n.id))
   UNION ALL
   -- Each problem is news once, and again when it becomes urgent. Hashed, because the parts together are longer
   -- than a subject may be.
