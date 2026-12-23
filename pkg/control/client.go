@@ -96,6 +96,8 @@ type Client struct {
 
 	// netmapStatus is what the control plane last answered a netmap request with, 0 for no answer.
 	netmapStatus atomic.Int32
+	// storageRefused is why it last refused the alerts of a storage server, so that the log says it once.
+	storageRefused atomic.Pointer[string]
 
 	telemetryMu      sync.Mutex
 	telemetrySession string
@@ -382,8 +384,11 @@ func (c *Client) SendHeartbeatWithPosture(
 	}
 	if resp.StatusCode == http.StatusBadRequest && len(reqBody.Storage) > 0 {
 		// A control plane from before ADR 0059 refuses the whole heartbeat, and with it the way revocations arrive.
+		reason := errorFromResponse("the control plane refused a heartbeat with the alerts of the storage server", resp).Error()
 		_ = resp.Body.Close()
-		log.Printf("[CONTROL] Heartbeat refused, sent again without the alerts of the storage server: the control plane may be too old for them")
+		if last := c.storageRefused.Swap(&reason); last == nil || *last != reason {
+			log.Printf("[CONTROL] %s; heartbeats go without them", reason)
+		}
 		reqBody.Storage = nil
 		if req, resp, err = c.postHeartbeat(ctx, reqBody); err != nil {
 			return nil, err

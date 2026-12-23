@@ -1,6 +1,7 @@
 package control
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -9,8 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -375,5 +378,19 @@ func TestAnOlderControlPlaneStillHearsTheHeartbeat(t *testing.T) {
 	}
 	if len(bodies) != 2 || bodies[1].NodeID != "n" {
 		t.Errorf("sent %+v", bodies)
+	}
+
+	// The reason is in the log, once and not every 15 seconds.
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	client.storageRefused.Store(nil)
+	for range 3 {
+		if _, err := client.SendHeartbeatWithPosture(context.Background(), "n", nil, 0, 0, 0, 0, false, nil, withStorage); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := logged.String(); strings.Count(got, "status 400: contract") != 1 {
+		t.Errorf("logged %q", got)
 	}
 }

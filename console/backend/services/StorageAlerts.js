@@ -24,7 +24,7 @@ const REFRESH_SECONDS = 30;
  * a half minutes behind that of its device, so a device that goes away takes its servers with it without a word. When it
  * comes back, the time of its servers starts anew.
  */
-const SILENT = `(GREATEST(s.heard_at, s.resumed_at) < NOW() - make_interval(mins => CASE WHEN s.stopped THEN ${STOPPED_MINUTES} ELSE ${SILENT_MINUTES} END)
+const SILENT = `(GREATEST(s.heard_at, CASE WHEN s.resumed_at <= NOW() THEN s.resumed_at END) < NOW() - make_interval(mins => CASE WHEN s.stopped THEN ${STOPPED_MINUTES} ELSE ${SILENT_MINUTES} END)
   AND n.last_heartbeat > NOW() - INTERVAL '2 minutes' AND '${CAPABILITY}' = ANY(n.node_capabilities))`;
 /** What the console shows. `unheard`: nothing is known now, because the device is away or no longer listens. */
 const STATE = `CASE WHEN ${SILENT} THEN 'silent' WHEN s.stopped THEN 'stopped'

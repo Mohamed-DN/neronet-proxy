@@ -45,8 +45,8 @@ is removed without a word (`ends`) is told as silent once. After seven days with
 The time a computer is off does not count: when the node is heard again, the five minutes, or the two hours, start anew.
 Until its server speaks, the console says when it was last heard and not that all is well.
 
-A kind of problem (`code`) rings once for a server, however much data it is about, and again when it comes back after it
-was gone, an hour later at the earliest. One device rings at most once in 10 minutes. What comes up in between is told
+A problem (`code` and `subject`) rings once, again when it becomes urgent or stops being so, and again when it comes back
+after it was gone, an hour later at the earliest. One device rings at most once in 10 minutes. What comes up in between is told
 together after that, if it is still so.
 
 ## Codes the console has words for

@@ -61,9 +61,9 @@ const OPEN = `
      AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
           OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))
   UNION ALL
-  -- Each kind of problem is news once, however much data it is about. Hashed, because the parts together are longer
+  -- Each problem is news once, and again when it becomes urgent. Hashed, because the parts together are longer
   -- than a subject may be.
-  SELECT DISTINCT 'storage:' || md5(concat_ws('/', n.id, s.server, p->>'code')), 'storage',
+  SELECT DISTINCT 'storage:' || md5(concat_ws('/', n.id, s.server, p->>'code', p->>'subject', p->>'severity' = 'urgent')), 'storage',
          COALESCE(n.organization_id, '${DEFAULT_ORG}'), n.id
     FROM storage_servers s JOIN nodes n ON n.id = s.node_id, jsonb_array_elements(s.open) p
    WHERE p->>'severity' <> 'notice' AND ${onStorage}
@@ -228,6 +228,7 @@ async function sweep({ settled = true } = {}) {
                     WHERE device IS NULL OR NOT EXISTS (
                       SELECT 1 FROM alerts_told r
                        WHERE r.device = open.device AND r.told_at > NOW() - INTERVAL '${DEVICE_MINUTES} minutes'
+                         AND r.told_at <= NOW() -- a later one is from before the clock was set back
                          AND (r.finished_at IS NOT NULL OR r.subject <> open.subject))
                    ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL,
                        tries = CASE WHEN a.finished_at IS NULL THEN a.tries + 1 ELSE 1 END
