@@ -31,7 +31,7 @@ export function PageHeader({ title, description, actions, primaryAction, meta, c
           {description && <p className="mt-2 max-w-[65ch] text-lead text-muted">{description}</p>}
         </div>
         {(actions || (primaryAction && !phone)) && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full">
             {actions}
             {!phone && primaryAction}
           </div>
