@@ -95,7 +95,6 @@ def test_deep_secret_scanning():
         REPO_ROOT / "docker",
         REPO_ROOT / "pkg",
         REPO_ROOT / "charts",
-        REPO_ROOT / "terraform",
         REPO_ROOT / "k8s",
     ]
 

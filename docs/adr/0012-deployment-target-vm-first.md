@@ -28,9 +28,9 @@ deploy workflow, which deployed nothing, has already been removed.
 
 ## Consequences
 
-- `charts/`, `k8s/` and `terraform/` are unsupported and untested. Documents that
+- `charts/` and `k8s/` are unsupported and untested. Documents that
   mention them say so.
 - Installation documentation is written for a virtual machine first. The lab used to
   prove it can be a Proxmox host.
-- Removal of the Terraform modules is separate work; until it is done they remain in the
-  tree.
+- The Terraform modules were removed on 2026-12-23. They made machines and never installed
+  NeroNet on them; the Git history keeps them.

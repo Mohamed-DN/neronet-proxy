@@ -29,5 +29,5 @@ recorded for the first time.
   consolidation of [ADR 0009](0009-postgresql-only.md).
 - The console component `AppBundles.jsx` was in fact the Cloud PC page. It is handled by
   [ADR 0010](0010-freeze-cloud-pc.md) and is now `CloudPc.jsx`.
-- The App Bundles chapters of [BUSINESS_AND_ROADMAP.md](../../BUSINESS_AND_ROADMAP.md)
+- The App Bundles chapters of [BUSINESS_AND_ROADMAP.md](../archive/BUSINESS_AND_ROADMAP.md)
   describe a deleted feature and are kept only as a design study.

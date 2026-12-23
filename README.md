@@ -74,15 +74,12 @@ Implemented behavior:
   counters. Policy links and device counters are not measurements of the transport
   used by each peer; authenticated per-peer path observations are a separate gate.
 - **DERP relays and STUN** (`cmd/sovereign-derp-relay`). The stack starts two, and nodes
-  receive the relay list in the netmap. The relayed path has not been measured.
+  use them when no direct path works.
 
-Implemented and tested, but not used by any running node: onion cell sealing
-(`pkg/routing`), AmneziaWG-style packet obfuscation (`pkg/dataplane/stealth`), NAT
-traversal (`pkg/nat`, not run against real NATs) and the active-defence daemon
-(`cmd/sovereign-security-daemon`).
+Implemented and tested, but not used by any running node: onion cell sealing (`pkg/routing`) and the active-defence
+daemon (`cmd/sovereign-security-daemon`).
 
-Not implemented, though offered at some point: OpenVPN, VLESS/REALITY, ShadowTLS, Tor
-exits, onion circuits, mobile clients and release signing. They
+Not implemented, though offered at some point: OpenVPN, ShadowTLS, Tor exits and onion circuits. They
 are listed with their plans in [roadmap section 13](docs/ROADMAP.md#13-advertised-not-implemented).
 [docs/HANDBOOK.md](docs/HANDBOOK.md) states the state of each part in more detail.
 
@@ -326,7 +323,7 @@ API port on the loopback interface; the CLI has no option for the console's CA y
 | `docker-compose.yml`, `scripts/dev` | The development stack and the test scripts |
 | `helm/neronet` | Helm chart for the control plane |
 | `docs/` | Handbook, roadmap, decision records (`docs/adr`), archive |
-| `charts/`, `k8s/`, `terraform/` | Deployment manifests. They have never been applied to a real cluster or account ([ADR 0012](docs/adr/0012-deployment-target-vm-first.md)) |
+| `charts/`, `k8s/`, `helm/` | Deployment manifests. They have never been applied to a real cluster ([ADR 0012](docs/adr/0012-deployment-target-vm-first.md)) |
 
 ## Tests
 
@@ -445,8 +442,7 @@ document are not evidence that its feature is delivered.
   database HA and full service HA; current boundaries and future acceptance gates.
 - [Backup and restore](docs/en/backup-restore.md) and
   [TLS certificates](docs/en/tls-certificates.md): implemented operational flows.
-- [Earlier high availability design](docs/HA_ARCHITECTURE.md) and
-  [console architecture](docs/CONSOLE_ARCHITECTURE.md): design documents; the handbook is
+- [Console architecture](docs/CONSOLE_ARCHITECTURE.md): a design document; the handbook is
   authoritative where they differ.
 - [Environment template](.env.example).
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md).

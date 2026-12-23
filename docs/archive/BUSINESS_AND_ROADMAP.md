@@ -1,3 +1,5 @@
+> Historical document, not maintained. It was moved here on 2026-12-23. For the current state read [the handbook](../HANDBOOK.md).
+
 # BUSINESS_AND_ROADMAP.md: NeroNet Sovereign Private Cloud & App Bundles Integration Architecture
 
 **Classification**: Design study  
@@ -11,13 +13,13 @@
 >
 > - The application bundles (sections 2.4 to 2.6, chapters 3 and 4, and phases 2 to 4
 >   of chapter 7) describe a feature that was deleted. See
->   [ADR 0014](docs/adr/0014-confirm-earlier-decisions.md).
+>   [ADR 0014](../adr/0014-confirm-earlier-decisions.md).
 > - The commercial model (former chapter 6 and section 5.5) was removed. See
->   [ADR 0004](docs/adr/0004-remove-monetisation.md). The numbering skips chapter 6.
+>   [ADR 0004](../adr/0004-remove-monetisation.md). The numbering skips chapter 6.
 > - The Cloud PC design (section 2.7) is frozen. See
->   [ADR 0010](docs/adr/0010-freeze-cloud-pc.md).
+>   [ADR 0010](../adr/0010-freeze-cloud-pc.md).
 >
-> For what runs today, read [the handbook](docs/HANDBOOK.md).
+> For what runs today, read [the handbook](../HANDBOOK.md).
 
 ---
 
