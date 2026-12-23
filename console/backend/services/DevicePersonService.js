@@ -109,6 +109,7 @@ async function declare(nodeId, organizationId, userId, onlyMe) {
       const { rows } = await client.query(
         `SELECT person_user_id FROM nodes WHERE id = $2 AND user_id = $3 AND device_kind = 'profile'
             AND COALESCE(organization_id, 'org-default') = $1 AND person_source IS DISTINCT FROM 'assigned'
+            AND (person_user_id IS NULL OR person_source IS NOT NULL)
             AND EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER})
           FOR UPDATE OF nodes`,
         [organizationId || 'org-default', nodeId, userId]

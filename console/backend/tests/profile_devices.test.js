@@ -169,6 +169,21 @@ describe('ADR 0029 A1: profile devices through a gateway', () => {
     assert.strictEqual((await say(memberToken, shared.device_id, false)).status, 200);
     assert.strictEqual(await personOf(shared.device_id), null);
 
+    // A program from before person_source (a server gone back to it) names a person and says nothing of the source.
+    const byOldProgram = (person) =>
+      pool.query('UPDATE nodes SET person_user_id = $2 WHERE id = $1', [shared.device_id, person]);
+    const sourceOf = async () =>
+      (await pool.query('SELECT person_source FROM nodes WHERE id = $1', [shared.device_id])).rows[0].person_source;
+    await say(memberToken, shared.device_id, true);
+    await byOldProgram(null);
+    assert.strictEqual(await sourceOf(), 'assigned');
+    assert.strictEqual((await say(memberToken, shared.device_id, true)).status, 409);
+    await pool.query('UPDATE nodes SET person_source = NULL WHERE id = $1', [shared.device_id]);
+    await byOldProgram('usr-prof-member');
+    assert.strictEqual(await sourceOf(), 'assigned');
+    assert.strictEqual((await say(memberToken, shared.device_id, false)).status, 409);
+    await pool.query('UPDATE nodes SET person_user_id = NULL, person_source = NULL WHERE id = $1', [shared.device_id]);
+
     const onlyMeOf = async (id) =>
       (
         await request(app)

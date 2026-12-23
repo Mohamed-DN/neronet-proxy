@@ -15,3 +15,24 @@ CREATE CONSTRAINT TRIGGER trg_node_person_source_netmap
                        AND NEW.person_user_id IS NOT NULL
                        AND OLD.person_user_id IS NOT DISTINCT FROM NEW.person_user_id)
     EXECUTE FUNCTION bump_netmap_for_person();
+
+-- A program from before this column names a person without a source. That is always an administrator. A person whose
+-- account was deleted leaves nothing behind.
+CREATE OR REPLACE FUNCTION source_of_named_person() RETURNS trigger AS $$
+BEGIN
+    IF NEW.person_user_id IS NULL AND OLD.person_source = 'declared'
+       AND NOT EXISTS (SELECT 1 FROM users WHERE id = OLD.person_user_id) THEN
+        NEW.person_source := NULL;
+    ELSE
+        NEW.person_source := 'assigned';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_node_person_source ON nodes;
+CREATE TRIGGER trg_node_person_source
+    BEFORE UPDATE OF person_user_id ON nodes
+    FOR EACH ROW WHEN (OLD.person_user_id IS DISTINCT FROM NEW.person_user_id
+                       AND OLD.person_source IS NOT DISTINCT FROM NEW.person_source)
+    EXECUTE FUNCTION source_of_named_person();
