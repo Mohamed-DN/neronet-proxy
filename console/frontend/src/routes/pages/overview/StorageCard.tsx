@@ -7,6 +7,7 @@ import { Card, CardHeader, StatusBadge, type Status } from '../../../ui';
 import { nodePath } from '../../paths';
 
 const STATUS: Record<string, Status> = { urgent: 'critical', warning: 'warning', notice: 'unknown' };
+const STATE = { silent: 'critical', stopped: 'unknown', unheard: 'not-measured' } as const;
 /** A severity of a newer storage server counts as a warning, as it does for the alerts. */
 const severityOf = (problem: StorageProblem) =>
   Object.hasOwn(STATUS, problem.severity) ? problem.severity : 'warning';
@@ -51,17 +52,15 @@ export function StorageCard() {
               >
                 {server.device_name}
               </Link>
-              {server.silent ? (
-                <StatusBadge status="critical" label={t('storage.silent')} />
-              ) : server.stopped ? (
-                <StatusBadge status="unknown" label={t('storage.stopped')} />
+              {server.state !== 'heard' ? (
+                <StatusBadge status={STATE[server.state]} label={t(`storage.${server.state}`)} />
               ) : (
                 server.open.length === 0 && <StatusBadge status="ok" label={t('storage.fine')} />
               )}
             </div>
-            {(server.silent || server.stopped) && (
+            {server.state !== 'heard' && (
               <p className="mt-1 max-w-[70ch] text-body text-ink">
-                {t(server.silent ? 'storage.silentBody' : 'storage.stoppedBody', { ago: ago(server.heard_at) })}
+                {t(`storage.${server.state}Body`, { ago: ago(server.heard_at) })}
               </p>
             )}
             {server.open.length > 0 && (

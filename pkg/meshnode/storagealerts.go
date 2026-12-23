@@ -120,11 +120,23 @@ func (s *storageAlerts) take(l storageList, now time.Time) error {
 	}
 	if h, ok := s.held[l.Server]; ok && l.At < h.At && now.Sub(h.heard) <= storageOrder {
 		return errors.New("older than the last one")
-	} else if !ok && len(s.held) >= storageMaxServers {
+	} else if !ok && len(s.held) >= storageMaxServers && !s.dropEnded() {
 		return fmt.Errorf("more than %d storage servers", storageMaxServers)
 	}
 	s.held[l.Server] = heldStorageList{storageList: l, heard: now}
 	return nil
+}
+
+// dropEnded makes room for a server: the one that said long ago that it ends goes first. The caller holds the lock.
+func (s *storageAlerts) dropEnded() bool {
+	oldest := ""
+	for id, h := range s.held {
+		if h.Ends != "" && (oldest == "" || h.heard.Before(s.held[oldest].heard)) {
+			oldest = id
+		}
+	}
+	delete(s.held, oldest)
+	return oldest != ""
 }
 
 // report adds the lists that still speak for their servers to a heartbeat.

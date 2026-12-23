@@ -376,20 +376,19 @@ func (c *Client) SendHeartbeatWithPosture(
 		}
 	}
 
-	req, err := c.newRequest(ctx, "/v4/control/heartbeat", reqBody)
+	req, resp, err := c.postHeartbeat(ctx, reqBody)
 	if err != nil {
 		return nil, err
 	}
-
-	// Measured around the request itself, so it covers the network path plus the
-	// control plane's own handling. The result is carried on the next heartbeat:
-	// this one's body is already sealed.
-	sentAt := time.Now()
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
+	if resp.StatusCode == http.StatusBadRequest && len(reqBody.Storage) > 0 {
+		// A control plane from before ADR 0059 refuses the whole heartbeat, and with it the way revocations arrive.
+		_ = resp.Body.Close()
+		log.Printf("[CONTROL] Heartbeat refused, sent again without the alerts of the storage server: the control plane may be too old for them")
+		reqBody.Storage = nil
+		if req, resp, err = c.postHeartbeat(ctx, reqBody); err != nil {
+			return nil, err
+		}
 	}
-	c.recordRTT(time.Since(sentAt))
 	defer resp.Body.Close()
 
 	// The control plane answers 404 when it has no row for this node. That happens
@@ -430,6 +429,23 @@ func (c *Client) SendHeartbeatWithPosture(
 	}
 
 	return &hbResp, nil
+}
+
+func (c *Client) postHeartbeat(ctx context.Context, body HeartbeatRequest) (*http.Request, *http.Response, error) {
+	req, err := c.newRequest(ctx, "/v4/control/heartbeat", body)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Measured around the request itself, so it covers the network path plus the
+	// control plane's own handling. The result is carried on the next heartbeat:
+	// this one's body is already sealed.
+	sentAt := time.Now()
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	c.recordRTT(time.Since(sentAt))
+	return req, resp, nil
 }
 
 // GetChallenge requests a single-use challenge nonce from the control plane

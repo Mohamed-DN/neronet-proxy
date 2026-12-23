@@ -23,7 +23,7 @@ to turn alerts on would be one too many for a home.
 5. **Silence is an alert too.** A server that repeats its list every minute and stops is not one that is well. After five
    minutes the administrators are told, but only while the device itself is heard: when the whole computer is off, that
    is what the alerts of devices are about. A server that stops on purpose says so first: one that is turned off is
-   forgotten, and one that stops for its backup at night has two hours to come back.
+   forgotten, and one that stops for its backup at night has two hours to come back. When a device comes back after an absence, the time starts anew.
 6. **The answer is only "taken" or "not taken".** NeroFS learns nothing about the network, nor whether somebody was told.
 7. **Notices are shown and never told.** A phone that rings for good news is soon ignored.
 
@@ -31,7 +31,7 @@ to turn alerts on would be one too many for a home.
 
 - Only the administrators of the network are told. Nobody can yet turn off one kind of alert.
 - The control plane knows the health of the storage, not what is stored.
-- A device that was taken over can raise false alarms, and new ones each time. It names itself in the console, and
-  blocking it ends them.
+- A device that was taken over can raise false alarms, at most one in ten minutes. It names itself in the console, and
+  blocking it ends them. The price: a second real problem of the same device can be told ten minutes late.
 - A computer that is switched off raises no alert, unless others go through it.
 - Tried with a program that stands in for NeroFS, which does not have its side yet.

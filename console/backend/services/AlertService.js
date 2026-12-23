@@ -21,6 +21,8 @@ const SILENT_MINUTES = 10;
 const FORGOTTEN_DAYS = 7;
 /** The least time between two alerts about one subject, so that a device that comes and goes does not ring each time. */
 const QUIET_MINUTES = 60;
+/** The least time between two alerts about what one device says itself: a hostile one can always think of more. */
+const DEVICE_MINUTES = 10;
 /** What the private half of the identity is sealed for. No organisation has this id. */
 const SEALED_FOR = 'server:push';
 /** An alert still on its way after this long was cut off: the retries of one take less than a minute. */
@@ -39,19 +41,19 @@ const onStorage = `n.admission_hold IS NULL AND NOT n.is_quarantined AND ${Stora
 
 /** Everything that waits for an administrator now. $1: whether devices had time to report since this process began. */
 const OPEN = `
-  SELECT 'decoy:' || t.id AS subject, 'decoy' AS kind, d.organization_id
+  SELECT 'decoy:' || t.id AS subject, 'decoy' AS kind, d.organization_id, NULL::text AS device
     FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
    WHERE t.reviewed_at IS NULL AND t.spoke > 0 AND ${visible}
      AND NOT EXISTS (SELECT 1 FROM nodes h WHERE h.id = t.source_node_id AND NOT (${visible.replaceAll('n.', 'h.')}))
   UNION ALL
-  SELECT 'device:' || n.id, 'device', COALESCE(n.organization_id, '${DEFAULT_ORG}')
+  SELECT 'device:' || n.id, 'device', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL
     FROM nodes n WHERE n.admission_hold = 'pending_approval' AND ${visible}
   UNION ALL
-  SELECT 'request:' || r.id, 'request', s.organization_id
+  SELECT 'request:' || r.id, 'request', s.organization_id, NULL
     FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
    WHERE r.status = 'pending' AND ${visible}
   UNION ALL
-  SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}')
+  SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL
     FROM nodes n
    WHERE $1 AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
      AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
@@ -59,14 +61,15 @@ const OPEN = `
      AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
           OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))
   UNION ALL
-  -- A new problem is news, a longer list is not. Hashed, because the parts together are longer than a subject may be.
-  SELECT DISTINCT 'storage:' || md5(concat_ws('/', n.id, s.server, p->>'code', p->>'subject')), 'storage',
-         COALESCE(n.organization_id, '${DEFAULT_ORG}')
+  -- Each kind of problem is news once, however much data it is about. Hashed, because the parts together are longer
+  -- than a subject may be.
+  SELECT DISTINCT 'storage:' || md5(concat_ws('/', n.id, s.server, p->>'code')), 'storage',
+         COALESCE(n.organization_id, '${DEFAULT_ORG}'), n.id
     FROM storage_servers s JOIN nodes n ON n.id = s.node_id, jsonb_array_elements(s.open) p
    WHERE p->>'severity' <> 'notice' AND ${onStorage}
   UNION ALL
   SELECT 'silent-storage:' || md5(concat_ws('/', n.id, s.server)), 'silent-storage',
-         COALESCE(n.organization_id, '${DEFAULT_ORG}')
+         COALESCE(n.organization_id, '${DEFAULT_ORG}'), n.id
     FROM storage_servers s JOIN nodes n ON n.id = s.node_id
    WHERE $1 AND ${StorageAlerts.SILENT} AND ${onStorage}`;
 
@@ -219,7 +222,13 @@ async function sweep({ settled = true } = {}) {
                            AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
                            AND ($1 OR a.subject NOT LIKE 'silent%')),
           -- New, back after an end and not told within the hour, or cut off once by a stop of the server.
-          told AS (INSERT INTO alerts_told AS a (subject, organization_id) SELECT subject, organization_id FROM open
+          told AS (INSERT INTO alerts_told AS a (subject, organization_id, device)
+                   SELECT subject, organization_id, device FROM open
+                    -- What has to wait is told together, if it is still so then.
+                    WHERE device IS NULL OR NOT EXISTS (
+                      SELECT 1 FROM alerts_told r
+                       WHERE r.device = open.device AND r.told_at > NOW() - INTERVAL '${DEVICE_MINUTES} minutes'
+                         AND (r.finished_at IS NOT NULL OR r.subject <> open.subject))
                    ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL,
                        tries = CASE WHEN a.finished_at IS NULL THEN a.tries + 1 ELSE 1 END
                      WHERE (a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes')

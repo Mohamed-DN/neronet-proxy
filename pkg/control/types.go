@@ -226,8 +226,8 @@ type StorageReport struct {
 }
 
 // StorageProblem is one thing that is wrong now. The codes are the storage server's and never change meaning; the
-// schema does not list them, because a console may be older than the storage server. Subject is an id made for this
-// list: it says that two problems are about the same data, not which.
+// schema does not list them, because a console may be older than the storage server. Subject is a made-up id
+// that stays the same across lists and restarts: it says that two problems are about the same data, not which.
 type StorageProblem struct {
 	Code     string `json:"code" jsonschema:"maxLength=48,pattern=^[a-z0-9-]+$"`
 	Severity string `json:"severity" jsonschema:"maxLength=16,pattern=^[a-z0-9-]+$"`

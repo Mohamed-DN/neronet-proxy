@@ -98,6 +98,8 @@
     "fine": "Tutto bene",
     "stopped": "Fermo",
     "stoppedBody": "NeroFS è stato fermato {{ago}}, forse per la copia di sicurezza. Se dopo due ore non è tornato, ricevi un avviso.",
+    "unheard": "Nessuna notizia",
+    "unheardBody": "Ultima notizia {{ago}}. Il computer è spento, oppure non ascolta più NeroFS.",
     "silent": "Non risponde",
     "silentBody": "Il computer è acceso, ma NeroFS ha risposto l'ultima volta {{ago}}. Controlla che sia in funzione.",
     "severity": {
@@ -108,7 +110,7 @@
     "codes": {
       "dataset-closed": {
         "title": "Una parte dei dati non si è aperta",
-        "body": "Non si può usare finché NeroFS non la apre a un riavvio. Il suo registro dice perché non ci è riuscito."
+        "body": "Non si può usare finché NeroFS non la apre a un riavvio. Non cambiare niente nelle sue cartelle: \"nerofs status\" dice che cosa non va."
       },
       "dataset-read-only": {
         "title": "Una parte dei dati si può solo leggere",

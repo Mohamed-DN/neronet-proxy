@@ -107,10 +107,10 @@ describe('alerts of the storage servers', () => {
     await say([], { server: 'srv-2' });
     const { body } = await read();
     assert.deepStrictEqual(
-      body.servers.map((s) => [s.node_id, s.server, s.silent, s.open]),
+      body.servers.map((s) => [s.node_id, s.server, s.state, s.open]),
       [
-        [nas.id, 'srv-1', false, [problem('disk-low'), problem('a-code-of-tomorrow', 'dire')]],
-        [nas.id, 'srv-2', false, []]
+        [nas.id, 'srv-1', 'heard', [problem('disk-low'), problem('a-code-of-tomorrow', 'dire')]],
+        [nas.id, 'srv-2', 'heard', []]
       ]
     );
     assert.strictEqual((await read('member')).status, 403);
@@ -164,13 +164,12 @@ describe('alerts of the storage servers', () => {
     assert.strictEqual((await written()).fresh, true);
   });
 
-  it('tells once of each problem, never of a notice', async () => {
+  it('tells once of each kind of problem, never of a notice', async () => {
     await say([problem('damage-repaired', 'notice')]);
     assert.deepStrictEqual(await told(), []);
     await say([problem('disk-low'), problem('disk-low', 'warning', 'x2'), problem('of-tomorrow', 'dire')]);
-    assert.deepStrictEqual(await told(), ['storage 3']);
-    await say([problem('disk-low'), problem('disk-errors', 'urgent')]);
-    assert.deepStrictEqual(await told(), ['storage 1']);
+    assert.deepStrictEqual(await told(), ['storage 2'], 'one kind of problem rings once, on however much data');
+    await say([problem('disk-low', 'warning', 'x3')]);
     assert.deepStrictEqual(await told(), []);
 
     await pool.query('DELETE FROM alerts_told');
@@ -178,18 +177,79 @@ describe('alerts of the storage servers', () => {
     assert.deepStrictEqual(await told(), []);
   });
 
+  it('lets one device ring once in ten minutes, whatever it thinks of', async () => {
+    const rings = [];
+    for (let i = 0; i < 6; i++) {
+      await say([problem(`invented-${i}`, 'urgent', `s${i}`)], { server: `srv-${i}` });
+      rings.push(...(await told()));
+    }
+    assert.deepStrictEqual(rings, ['storage 1']);
+    assert.strictEqual((await pool.query('SELECT 1 FROM alerts_told')).rowCount, 1);
+    // Another device is not held back by it.
+    await beat(other, [{ server: 'srv-o', age_seconds: 0, open: [problem('disk-errors', 'urgent')] }]);
+    assert.deepStrictEqual(await told(), ['storage 1']);
+    // What had to wait is told, all at once.
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '11 minutes'");
+    assert.deepStrictEqual(await told(), ['storage 4'], 'of the servers it still has');
+    assert.deepStrictEqual(await told(), []);
+  });
+
+  it('starts the time of a server anew when its device comes back', async () => {
+    const awayFor = (time) =>
+      pool.query('UPDATE nodes SET last_heartbeat = NOW() - $1::interval WHERE id = $2', [time, nas.id]);
+    /** The device is heard, and its heartbeat is counted. */
+    const isBack = async () => {
+      assert.strictEqual((await beat(nas)).status, 200);
+      await awayFor('0 seconds');
+    };
+    const state = async () => (await read()).body.servers[0].state;
+    await say([]);
+    await quietFor('8 hours');
+    await awayFor('8 hours');
+    assert.strictEqual(await state(), 'unheard');
+    await isBack();
+    assert.deepStrictEqual(await told(), []);
+    assert.strictEqual(await state(), 'unheard');
+    await pool.query("UPDATE storage_servers SET resumed_at = NOW() - INTERVAL '6 minutes'");
+    assert.deepStrictEqual(await told(), ['silent-storage 1']);
+
+    await pool.query('DELETE FROM alerts_told');
+    await say([], { ends: 'stopped' });
+    await quietFor('8 hours');
+    await awayFor('8 hours');
+    await isBack();
+    assert.deepStrictEqual(await told(), []);
+    assert.strictEqual(await state(), 'stopped');
+    await pool.query("UPDATE storage_servers SET resumed_at = NOW() - INTERVAL '121 minutes'");
+    assert.deepStrictEqual(await told(), ['silent-storage 1']);
+
+    // A device that was never away changes nothing.
+    await pool.query('UPDATE storage_servers SET resumed_at = NULL');
+    await isBack();
+    assert.strictEqual((await pool.query('SELECT resumed_at FROM storage_servers')).rows[0].resumed_at, null);
+  });
+
+  it('believes no time that is still to come', async () => {
+    await say([]);
+    await quietFor('-3 hours');
+    await say([]);
+    const { rows } = await pool.query('SELECT heard_at <= NOW() AS past FROM storage_servers');
+    assert.strictEqual(rows[0].past, true);
+  });
+
   it('gives a server that said it stops two hours', async () => {
     await say([problem('disk-low')], { ends: 'stopped' });
     assert.deepStrictEqual(await told(), ['storage 1']);
     await quietFor('119 minutes');
     const [stopped] = (await read()).body.servers;
-    assert.deepStrictEqual([stopped.stopped, stopped.silent, stopped.open], [true, false, [problem('disk-low')]]);
+    assert.deepStrictEqual([stopped.state, stopped.open], ['stopped', [problem('disk-low')]]);
     assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '11 minutes'");
     await quietFor('121 minutes');
     assert.deepStrictEqual(await told(), ['silent-storage 1']);
     await say([]);
     const [back] = (await read()).body.servers;
-    assert.deepStrictEqual([back.stopped, back.silent, back.open], [false, false, []]);
+    assert.deepStrictEqual([back.state, back.open], ['heard', []]);
   });
 
   it('forgets a server that its owner turned off', async () => {
@@ -211,7 +271,7 @@ describe('alerts of the storage servers', () => {
     await quietFor('4 minutes');
     assert.deepStrictEqual(await told(), []);
     await quietFor('6 minutes');
-    assert.strictEqual((await read()).body.servers[0].silent, true);
+    assert.strictEqual((await read()).body.servers[0].state, 'silent');
     assert.deepStrictEqual(await told({ settled: false }), [], 'the control plane has only just started');
     assert.deepStrictEqual(await told(), ['silent-storage 1']);
     assert.deepStrictEqual(await told({ settled: false }), []);
@@ -229,5 +289,7 @@ describe('alerts of the storage servers', () => {
     await quietFor('6 minutes');
     await pool.query("UPDATE nodes SET node_capabilities = '{}' WHERE id = $1", [nas.id]);
     assert.deepStrictEqual(await told(), []);
+    assert.strictEqual((await read()).body.servers[0].state, 'unheard');
+    await pool.query('UPDATE nodes SET node_capabilities = $1 WHERE id = $2', [[StorageAlerts.CAPABILITY], nas.id]);
   });
 });

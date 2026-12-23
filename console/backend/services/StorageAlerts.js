@@ -21,10 +21,14 @@ const REFRESH_SECONDS = 30;
 
 /**
  * The server is silent, not the device: the device was heard in the last two minutes. The time of a list can be one and
- * a half minutes behind that of its device, so a device that goes away takes its servers with it without a word.
+ * a half minutes behind that of its device, so a device that goes away takes its servers with it without a word. When it
+ * comes back, the time of its servers starts anew.
  */
-const SILENT = `(s.heard_at < NOW() - make_interval(mins => CASE WHEN s.stopped THEN ${STOPPED_MINUTES} ELSE ${SILENT_MINUTES} END)
+const SILENT = `(GREATEST(s.heard_at, s.resumed_at) < NOW() - make_interval(mins => CASE WHEN s.stopped THEN ${STOPPED_MINUTES} ELSE ${SILENT_MINUTES} END)
   AND n.last_heartbeat > NOW() - INTERVAL '2 minutes' AND '${CAPABILITY}' = ANY(n.node_capabilities))`;
+/** What the console shows. `unheard`: nothing is known now, because the device is away or no longer listens. */
+const STATE = `CASE WHEN ${SILENT} THEN 'silent' WHEN s.stopped THEN 'stopped'
+  WHEN s.heard_at < NOW() - INTERVAL '${SILENT_MINUTES} minutes' THEN 'unheard' ELSE 'heard' END`;
 const REMEMBERED = `s.heard_at > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'`;
 
 /** Keeps what a device says of the storage servers on it. The caller has checked that it is the device itself. */
@@ -41,7 +45,8 @@ async function record(nodeId, reports) {
      SELECT DISTINCT ON (r.server) $1, r.server, NOW() - make_interval(secs => r.age_seconds), r.open, r.ends IS NOT NULL
        FROM jsonb_to_recordset($2::jsonb) AS r(server text, age_seconds int, open jsonb, ends text)
      ON CONFLICT (node_id, server) DO UPDATE SET heard_at = EXCLUDED.heard_at, open = EXCLUDED.open, stopped = EXCLUDED.stopped
-       WHERE s.open <> EXCLUDED.open OR s.stopped <> EXCLUDED.stopped OR s.heard_at < EXCLUDED.heard_at - INTERVAL '${REFRESH_SECONDS} seconds'`,
+       WHERE s.heard_at > NOW() -- the clock of this server was set back
+          OR s.open <> EXCLUDED.open OR s.stopped <> EXCLUDED.stopped OR s.heard_at < EXCLUDED.heard_at - INTERVAL '${REFRESH_SECONDS} seconds'`,
     [nodeId, JSON.stringify(reports.filter((r) => r.ends !== 'off'))]
   );
   if (rowCount === 0) return;
@@ -52,10 +57,16 @@ async function record(nodeId, reports) {
   );
 }
 
+/** A device is heard again after an absence. To be called before its heartbeat counts. */
+async function resume(nodeId) {
+  if (!isPostgres()) return;
+  await getPgPool().query('UPDATE storage_servers SET resumed_at = NOW() WHERE node_id = $1', [nodeId]);
+}
+
 /** The storage servers and what is wrong with each, for the people who run the network. */
 async function list(organizationId, { seesHidden }) {
   const { rows } = await getPgPool().query(
-    `SELECT s.node_id, n.name AS device_name, s.server, s.heard_at, ${SILENT} AS silent, s.stopped, s.open
+    `SELECT s.node_id, n.name AS device_name, s.server, s.heard_at, ${STATE} AS state, s.open
        FROM storage_servers s JOIN nodes n ON n.id = s.node_id
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ${REMEMBERED}
         AND ($2 OR NOT EXISTS (SELECT 1 FROM compartments c WHERE c.is_hidden
@@ -66,4 +77,4 @@ async function list(organizationId, { seesHidden }) {
   return { servers: rows };
 }
 
-module.exports = { CAPABILITY, SILENT, REMEMBERED, record, list };
+module.exports = { CAPABILITY, SILENT, REMEMBERED, record, resume, list };

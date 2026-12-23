@@ -14,8 +14,7 @@ const server = (extra: Partial<StorageServer>): StorageServer => ({
   device_name: 'nas',
   server: 's1',
   heard_at: new Date(Date.now() - 20 * 60_000).toISOString(),
-  silent: false,
-  stopped: false,
+  state: 'heard',
   open: [],
   ...extra
 });
@@ -72,15 +71,22 @@ describe('the storage servers on the overview', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('does not say that all is well when nothing is known', async () => {
+    show([server({ state: 'unheard' })]);
+    expect(await screen.findByText('No news')).toBeInTheDocument();
+    expect(screen.getByText(/Last heard 20 minutes ago/)).toBeInTheDocument();
+    expect(screen.queryByText('All is well')).toBeNull();
+  });
+
   it('says that a server was stopped on purpose', async () => {
-    show([server({ stopped: true })]);
+    show([server({ state: 'stopped' })]);
     expect(await screen.findByText('Stopped')).toBeInTheDocument();
     expect(screen.getByText(/NeroFS was stopped 20 minutes ago/)).toBeInTheDocument();
     expect(screen.queryByText('All is well')).toBeNull();
   });
 
   it('tells a silent server from one that is well', async () => {
-    show([server({ silent: true })]);
+    show([server({ state: 'silent' })]);
     expect(await screen.findByText('Does not answer')).toBeInTheDocument();
     expect(screen.getByText(/NeroFS last answered 20 minutes ago/)).toBeInTheDocument();
     expect(screen.queryByText('All is well')).toBeNull();

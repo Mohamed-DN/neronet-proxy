@@ -98,6 +98,8 @@
     "fine": "All is well",
     "stopped": "Stopped",
     "stoppedBody": "NeroFS was stopped {{ago}}, perhaps for its backup. You are told if it is not back after two hours.",
+    "unheard": "No news",
+    "unheardBody": "Last heard {{ago}}. The computer is off, or no longer listens to NeroFS.",
     "silent": "Does not answer",
     "silentBody": "The computer is on, but NeroFS last answered {{ago}}. Check that it is running.",
     "severity": {
@@ -108,7 +110,7 @@
     "codes": {
       "dataset-closed": {
         "title": "Some data did not open",
-        "body": "It cannot be used until NeroFS opens it at a start. Its log says why it did not."
+        "body": "It is not served until NeroFS opens it at a start. Change nothing in its folders: \"nerofs status\" says what is wrong."
       },
       "dataset-read-only": {
         "title": "Some data can only be read",

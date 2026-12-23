@@ -351,3 +351,29 @@ func TestTheClientRemembersHowTheNetmapWasAnswered(t *testing.T) {
 		t.Errorf("no answer: got %v and %d", err, client.NetmapStatus())
 	}
 }
+
+// A control plane from before ADR 0059 refuses a heartbeat with storage in it. The node must still be heard, or it
+// would miss what the answer brings, a revocation above all.
+func TestAnOlderControlPlaneStillHearsTheHeartbeat(t *testing.T) {
+	var bodies []HeartbeatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body HeartbeatRequest
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		bodies = append(bodies, body)
+		if body.Storage != nil {
+			http.Error(w, `{"error":"contract"}`, http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true,"is_quarantined":true}`))
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL)
+	withStorage := func(r *HeartbeatRequest) { r.Storage = []StorageReport{{Server: "s", Open: []StorageProblem{}}} }
+	resp, err := client.SendHeartbeatWithPosture(context.Background(), "n", nil, 0, 0, 0, 0, false, nil, withStorage)
+	if err != nil || !resp.IsQuarantined {
+		t.Fatalf("answer %+v, %v", resp, err)
+	}
+	if len(bodies) != 2 || bodies[1].NodeID != "n" {
+		t.Errorf("sent %+v", bodies)
+	}
+}

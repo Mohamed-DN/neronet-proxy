@@ -696,6 +696,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     // open consoles read it again. A node beating on schedule announces nothing.
     const previousBeat = known[0].last_heartbeat ? new Date(known[0].last_heartbeat).getTime() : 0;
     if (Date.now() - previousBeat > 60_000) NodeLive.notifyNodeUpdated(nodeId);
+    if (Date.now() - previousBeat > 120_000 && auth.node?.id === nodeId) await StorageAlerts.resume(nodeId);
 
     // The attestation the node sends with every beat. It was decoded off the wire and
     // then dropped on the floor, which is why posture_checks on every row still held

@@ -18,10 +18,11 @@ export interface StorageServer {
   device_name: string;
   server: string;
   heard_at: string;
-  /** It has not spoken for five minutes, while its device has. What was wrong before may no longer be true. */
-  silent: boolean;
-  /** It said that it stops for a while, such as for a backup. */
-  stopped: boolean;
+  /**
+   * `heard`: within five minutes. `silent`: not since, while its device is. `stopped`: it said that it stops for a while.
+   * `unheard`: nothing is known now, because the device is away or no longer listens. The list is then an old one.
+   */
+  state: 'heard' | 'silent' | 'stopped' | 'unheard';
   open: StorageProblem[];
 }
 

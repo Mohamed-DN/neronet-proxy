@@ -111,6 +111,32 @@ func TestAServerSaysThatItEnds(t *testing.T) {
 	}
 }
 
+func TestANewServerTakesThePlaceOfOneThatEnded(t *testing.T) {
+	s := newStorageAlerts()
+	now := time.Now()
+	take := func(id, ends string, ago time.Duration) error {
+		return s.take(storageList{Version: 1, Server: id, At: 100, Open: []control.StorageProblem{}, Ends: ends}, now.Add(-ago))
+	}
+	for id, ends := range map[string]string{"a": "", "b": storageOff, "c": storageStopped, "d": ""} {
+		if err := take(id, ends, map[string]time.Duration{"b": 20 * time.Minute, "c": 10 * time.Minute}[id]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"e", "f"} {
+		if err := take(id, "", 0); err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+		if id == "e" {
+			if _, there := s.held["c"]; !there {
+				t.Error("the one that ended last went first")
+			}
+		}
+	}
+	if err := take("g", "", 0); err == nil || len(s.held) != storageMaxServers {
+		t.Errorf("a fifth live server: %v, %d held", err, len(s.held))
+	}
+}
+
 func TestAnOldListNoLongerSpeaksForItsServer(t *testing.T) {
 	s := newStorageAlerts()
 	list := func(server string, at int64) storageList {
