@@ -877,7 +877,8 @@ func TestCoreRefreshesItsTokenAndHandlesRefusal(t *testing.T) {
 
 func TestRevokedAppForgetsEverythingAndGetsNewKeys(t *testing.T) {
 	cons := &fakeConsole{polls: []PollResult{approved()}}
-	core, store := newCore(t, cons, &fakeEnroller{}, &fakeTunnel{})
+	tunnel := &fakeTunnel{up: true}
+	core, store := newCore(t, cons, &fakeEnroller{}, tunnel)
 	if err := core.SignIn(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -896,6 +897,29 @@ func TestRevokedAppForgetsEverythingAndGetsNewKeys(t *testing.T) {
 	}
 	if _, err := store.LoadKey(aliasEnrolment); err == nil {
 		t.Error("enrolment kept")
+	}
+	if tunnel.up {
+		t.Error("signed out with the tunnel still up")
+	}
+}
+
+func TestSuspendedAppTakesItsTunnelDown(t *testing.T) {
+	cons := &fakeConsole{polls: []PollResult{approved()}}
+	tunnel := &fakeTunnel{up: true}
+	core, _ := newCore(t, cons, &fakeEnroller{}, tunnel)
+	if err := core.SignIn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	waitPhase(t, core, PhaseDisconnected)
+	cons.refreshErr = errors.New("unreachable")
+	_ = core.RefreshNow(context.Background())
+	if !tunnel.up {
+		t.Fatal("a console that does not answer took the tunnel down")
+	}
+	cons.refreshErr = &ConsoleError{Status: 401, Code: "app_suspended"}
+	_ = core.RefreshNow(context.Background())
+	if tunnel.up {
+		t.Error("signed out with the tunnel still up")
 	}
 }
 

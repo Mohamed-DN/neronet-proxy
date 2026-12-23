@@ -40,7 +40,8 @@ import (
 //  3. **Fail-static, then fail-closed.** With the control plane unreachable the node
 //     keeps what it has until the document's age passes max_staleness_seconds, and
 //     then removes every peer. Revocations are applied the moment they are seen,
-//     whatever else is happening.
+//     whatever else is happening. A node told that it is itself out of the mesh
+//     removes every peer at once.
 
 // netmapFileName is the persisted document, kept next to the identity key.
 const netmapFileName = "netmap.json"
@@ -188,6 +189,29 @@ func (h *netmapHolder) heldVersion() (uint64, bool) {
 		return 0, false
 	}
 	return m.Version(), true
+}
+
+// policyEpoch is the epoch of the policy that came with the applied document, and whether the node applies any. Where it
+// does, the document is the only source of the policy: a second one, asked for beside it, could put an older policy
+// back over a newer one.
+func (h *netmapHolder) policyEpoch() (uint64, bool) {
+	m := h.get()
+	if m == nil {
+		return 0, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.transportDocument == nil || m.transportDocument.ACL == nil {
+		return 0, true
+	}
+	return m.transportDocument.ACL.Epoch, true
+}
+
+// exclude tells the data plane that the control plane has put this node out of the mesh.
+func (h *netmapHolder) exclude() {
+	if m := h.get(); m != nil {
+		m.Exclude()
+	}
 }
 
 func (h *netmapHolder) get() *netmapManager {
@@ -341,6 +365,13 @@ func (m *netmapManager) Confirm(now time.Time) {
 	m.mu.Unlock()
 }
 
+func earliest(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
 func latest(a, b time.Time) time.Time {
 	if a.After(b) {
 		return a
@@ -436,16 +467,16 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	if err != nil {
 		return err
 	}
+	allowed, relays, err := documentTransports(netmap)
+	if err != nil {
+		return err
+	}
 	peers = m.pin.filterPeers(peers)
 	peers, dropped = m.enforceable(peers, dropped, netmap)
 	m.reconcileAWG(netmap)
 	m.reconcileVLESS(netmap, revoked)
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, netmap.Peers)
 	if m.mux != nil {
-		allowed, relays, err := documentTransports(netmap)
-		if err != nil {
-			return err
-		}
 		if err := m.dev.ReconfigureTransports(allowed, relays); err != nil {
 			return err
 		}
@@ -612,9 +643,51 @@ func (m *netmapManager) EnforceStaleness(now time.Time) bool {
 	}
 	m.mu.Unlock()
 
-	if err := m.setPeers(nil); err != nil {
+	if err := m.failClosedLocked(); err != nil {
 		log.Printf("[SOVEREIGN-NODE] Could not remove peers after the netmap went stale, retrying at the next check: %v", err)
 		return false
+	}
+
+	log.Printf("[SOVEREIGN-NODE] The control plane has been unreachable for %s, past the %s staleness bound: every peer removed (fail-closed)",
+		age.Round(time.Second), netmapMaxAge)
+	return true
+}
+
+// Exclude is the node's side of being put out of the mesh (control.ErrExcluded): it removes every peer now, as the
+// others have removed it, and forgets the stored document, so that a restart does not bring them back. The next
+// heartbeat the control plane accepts fetches the document again.
+func (m *netmapManager) Exclude() {
+	m.applyMu.Lock()
+	defer m.applyMu.Unlock()
+
+	forgetStoredNetmap(m.path)
+	if m.Version() == 0 || m.FailedClosed() {
+		return
+	}
+	if err := m.failClosedLocked(); err != nil {
+		log.Printf("[SOVEREIGN-NODE] Could not remove peers after the control plane excluded this node, retrying at the next heartbeat: %v", err)
+		return
+	}
+	log.Printf("[SOVEREIGN-NODE] This node is out of the mesh: every peer removed until the control plane admits it again")
+}
+
+// leaveIfExcluded is Exclude for a node that has no data plane yet: a refused start must not run on the stored document.
+func leaveIfExcluded(err error, identityPath string) {
+	if errors.Is(err, control.ErrExcluded) {
+		forgetStoredNetmap(netmapPathFor(identityPath))
+	}
+}
+
+func forgetStoredNetmap(path string) {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		log.Printf("[SOVEREIGN-NODE] Could not remove the stored netmap at %s: %v", path, err)
+	}
+}
+
+// failClosedLocked takes every peer, and what was built on them, off the data plane. Callers hold applyMu.
+func (m *netmapManager) failClosedLocked() error {
+	if err := m.setPeers(nil); err != nil {
+		return err
 	}
 	m.syncPSKPeers(nil)
 	m.installForwarding(nil, nil)
@@ -630,10 +703,7 @@ func (m *netmapManager) EnforceStaleness(now time.Time) bool {
 	m.failClosed = true
 	m.mu.Unlock()
 	m.publishWhois()
-
-	log.Printf("[SOVEREIGN-NODE] The control plane has been unreachable for %s, past the %s staleness bound: every peer removed (fail-closed)",
-		age.Round(time.Second), netmapMaxAge)
-	return true
+	return nil
 }
 
 // StalenessBound is the bound the applied document carries, or zero when no document
@@ -708,7 +778,8 @@ func (m *netmapManager) LoadPersisted(now time.Time) (bool, error) {
 		return false, err
 	}
 
-	fetchedAt := time.Unix(stored.FetchedAtUnix, 0)
+	// A clock that was ahead when the document was stored would keep it fresh until that time comes round again.
+	fetchedAt := earliest(time.Unix(stored.FetchedAtUnix, 0), now)
 	at := documentTime(stored.Netmap, fetchedAt)
 	bound := time.Duration(stored.Netmap.MaxStalenessSeconds) * time.Second
 	age := now.Sub(at)
@@ -962,9 +1033,11 @@ func netmapPeers(in []control.NetmapPeer, revoked map[string]uint64, documents .
 	return peers, dropped, nil
 }
 
+// documentTime is when the document was true: when the control plane made it, and never later than when it came, or a
+// clock that is ahead over there would put off the staleness bound here.
 func documentTime(netmap *control.NetmapResponse, fetchedAt time.Time) time.Time {
 	if netmap.GeneratedAtUnix > 0 {
-		return time.Unix(netmap.GeneratedAtUnix, 0)
+		return earliest(time.Unix(netmap.GeneratedAtUnix, 0), fetchedAt)
 	}
 	return fetchedAt
 }

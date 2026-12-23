@@ -234,6 +234,7 @@ describe('Final administrative actions', () => {
         assert.strictEqual(res.status, 200, JSON.stringify(res.body));
         const again = await enrol(node.key);
         assert.strictEqual(again.status, 403, `reason ${JSON.stringify(reason)}: ${JSON.stringify(again.body)}`);
+        assert.strictEqual(again.body.code, 'node_excluded', 'the node is told to leave the mesh at once');
       }
     });
 

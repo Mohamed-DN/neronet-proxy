@@ -93,6 +93,9 @@ const enrolledItself = (row) => row.id.startsWith('pk_') && (row.device_kind || 
 /** A refused node's answer; a held device also gets the code of its hold. */
 const authRefusal = (auth) => ({ error: auth.error, ...(auth.code ? { code: auth.code } : {}) });
 
+// A refusal that also tells the node to leave the mesh at once (control.ErrExcluded).
+const excluded = (message) => Object.assign(EnrollmentService.denied(403, message), { code: 'node_excluded' });
+
 const PUBLIC_KEY_RE = /^[0-9a-f]{64}$/i;
 
 /**
@@ -234,7 +237,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       // suspended is not on this list for good: it is told below to be approved again, which is a different
       // answer (the app keeps its keys on one and throws them away on the other).
       const refusedForGood = () => {
-        const refusal = EnrollmentService.denied(403, 'this key has been revoked');
+        const refusal = excluded('this key has been revoked');
         refusal.auditEvent = {
           eventType: 'node.revoked_key_register_refused',
           organizationId: existing[0]?.organization_id ?? null,
@@ -253,12 +256,12 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       // An app that was signed out or cut for reusing a token stays out after the 24 hour revoked-key
       // list has forgotten it: the app sessions remember which installation keys were revoked.
       if (await AppAuthService.keyWasRevoked(publicKeyHex, client)) {
-        throw EnrollmentService.denied(403, 'this key has been revoked');
+        throw excluded('this key has been revoked');
       }
       // A node an app enrolled does not come back without a live app session: after a suspension the
       // person approves the app again, which gives it a new grant. The 24 hour list is not what decides.
       if (existing.length > 0 && (await AppAuthService.nodeNeedsSignIn(nodeId, client))) {
-        throw EnrollmentService.denied(403, 'this app must be approved again');
+        throw excluded('this app must be approved again');
       }
 
       if (preauthKey) {

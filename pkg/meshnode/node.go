@@ -481,6 +481,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 	if err != nil {
 		log.Printf("[SOVEREIGN-NODE] Warning: Initial control plane registration failed: %v (operating in local standalone mode)", err)
+		leaveIfExcluded(err, p.IdentityPath)
 	} else {
 		if p.OnEnrolled != nil {
 			p.OnEnrolled()
@@ -582,6 +583,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 							}
 							if reErr != nil {
 								log.Printf("[SOVEREIGN-NODE] Re-enrolment failed: %v", reErr)
+								if errors.Is(reErr, control.ErrExcluded) {
+									netmaps.exclude()
+								}
 								continue
 							}
 
@@ -597,6 +601,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						}
 
 						log.Printf("[SOVEREIGN-NODE] Heartbeat failed: %v", hbErr)
+						if errors.Is(hbErr, control.ErrExcluded) {
+							netmaps.exclude()
+						}
 						continue
 					}
 
@@ -647,8 +654,11 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						log.Printf("[SOVEREIGN-NODE] ⚠️ WARNING: Node is QUARANTINED by control plane! Reason: %s", hbResp.QuarantineReason)
 					}
 
-					// Update ACLs if epoch advanced
-					if hbResp.PolicyEpoch > policyEpoch {
+					// Update ACLs if epoch advanced. With a data plane the policy comes with the netmap.
+					if held, applies := netmaps.policyEpoch(); applies {
+						policyEpoch = held
+						metrics.UpdateEpochs(policyEpoch, routeEpoch)
+					} else if hbResp.PolicyEpoch > policyEpoch {
 						syncCtx, syncCancel := context.WithTimeout(ctx, 5*time.Second)
 						newPol, newEp, syncErr := ctrlClient.SyncACLs(syncCtx, nodeID, policyEpoch)
 						syncCancel()

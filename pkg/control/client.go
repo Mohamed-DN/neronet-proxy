@@ -2,6 +2,7 @@ package control
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -44,6 +45,23 @@ var ErrNodeUnknown = errors.New("control plane has no record of this node")
 // A restored database can also invalidate the server-issued observation session.
 var ErrUnauthorized = errors.New("control plane requires renewed node registration")
 
+// ErrExcluded is the control plane saying that this node is not in the mesh now: blocked, removed, or waiting for an
+// administrator. Every other device has been told to drop it, and it drops them. Only an answer with one of these codes
+// counts: a bare 403 can come from something in between.
+var ErrExcluded = errors.New("the control plane has put this node out of the mesh")
+
+var excludedCodes = map[string]bool{
+	"node_excluded":      true,
+	"awaiting_approval":  true,
+	"device_key_expired": true,
+	"device_rejected":    true,
+}
+
+// excludedError keeps the refusal's text, which callers read for its status, and is ErrExcluded.
+type excludedError struct{ error }
+
+func (e *excludedError) Is(target error) bool { return target == ErrExcluded }
+
 // Client interacts with the SovereignMesh Control Plane Service
 type Client struct {
 	serverURL  string
@@ -58,6 +76,10 @@ type Client struct {
 	// and listing exit bridges; it does not identify a node, and the control plane
 	// refuses it on the per-node endpoints.
 	enrolToken string
+
+	// tokenMu guards both tokens: the heartbeat replaces authToken while the waits for a
+	// change and for a probe send it.
+	tokenMu sync.RWMutex
 
 	// authToken is this node's own credential, issued by registration and rotated
 	// by heartbeats. It is what the per-node endpoints accept.
@@ -196,11 +218,32 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 // every other endpoint unauthenticated -- which is what left discovery open to any
 // caller that could reach the port.
 func (c *Client) newRequest(ctx context.Context, path string, body any) (*http.Request, error) {
-	token := c.authToken
-	if token == "" {
-		token = c.enrolToken
-	}
+	c.tokenMu.RLock()
+	token := cmp.Or(c.authToken, c.enrolToken)
+	c.tokenMu.RUnlock()
 	return c.newRequestWithToken(ctx, path, body, token)
+}
+
+func (c *Client) setCredential(token string) {
+	c.tokenMu.Lock()
+	c.authToken = token
+	c.tokenMu.Unlock()
+}
+
+// dropCredential forgets the credential req carried. A newer one, issued while the control
+// plane was refusing the old, stays.
+func (c *Client) dropCredential(req *http.Request) {
+	c.tokenMu.Lock()
+	if req.Header.Get("Authorization") == "Bearer "+c.authToken {
+		c.authToken = ""
+	}
+	c.tokenMu.Unlock()
+}
+
+func (c *Client) enrolmentToken() string {
+	c.tokenMu.RLock()
+	defer c.tokenMu.RUnlock()
+	return c.enrolToken
 }
 
 func (c *Client) newRequestWithToken(ctx context.Context, path string, body any, token string) (*http.Request, error) {
@@ -232,7 +275,9 @@ func (c *Client) newRequestWithToken(ctx context.Context, path string, body any,
 // the enrolment token names no node, and the control plane does not accept it as
 // one.
 func (c *Client) SetAuthToken(token string) {
+	c.tokenMu.Lock()
 	c.enrolToken = token
+	c.tokenMu.Unlock()
 }
 
 // errorFromResponse turns a refused request into an error that carries the control
@@ -250,6 +295,9 @@ func errorFromResponse(what string, resp *http.Response) error {
 	}
 	if body.Code == "key_rotated" {
 		return &keyRotatedError{err}
+	}
+	if resp.StatusCode == http.StatusForbidden && excludedCodes[body.Code] {
+		return &excludedError{err}
 	}
 	return err
 }
@@ -331,7 +379,7 @@ func (c *Client) SendHeartbeatWithPosture(
 		return nil, ErrNodeUnknown
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
-		c.authToken = ""
+		c.dropCredential(req)
 		return nil, ErrUnauthorized
 	}
 	if resp.StatusCode == http.StatusConflict {
@@ -355,7 +403,7 @@ func (c *Client) SendHeartbeatWithPosture(
 	}
 
 	if hbResp.NewCredential != "" {
-		c.authToken = hbResp.NewCredential
+		c.setCredential(hbResp.NewCredential)
 	}
 
 	return &hbResp, nil
@@ -495,7 +543,7 @@ func (c *Client) RegisterWithProof(
 		PublicKeyHex:  hex.EncodeToString(nodePub[:]),
 		Role:          role,
 		Endpoints:     endpoints,
-		AuthToken:     c.enrolToken,
+		AuthToken:     c.enrolmentToken(),
 		ClientVersion: ClientVersion,
 		Capability:    capability,
 		PreAuthKey:    preauthKey,
@@ -506,7 +554,7 @@ func (c *Client) RegisterWithProof(
 	// Registration always carries the enrolment token, never a credential from an
 	// earlier registration: that one may belong to a registration the control plane
 	// no longer has, and the proof, not the credential, is what identifies the node.
-	req, err := c.newRequestWithToken(ctx, "/v4/control/register", reqBody, c.enrolToken)
+	req, err := c.newRequestWithToken(ctx, "/v4/control/register", reqBody, reqBody.AuthToken)
 	if err != nil {
 		return nil, err
 	}
@@ -527,7 +575,7 @@ func (c *Client) RegisterWithProof(
 	}
 
 	if regResp.Credential != "" {
-		c.authToken = regResp.Credential
+		c.setCredential(regResp.Credential)
 	}
 	c.telemetryMu.Lock()
 	c.telemetrySession = regResp.TelemetrySession

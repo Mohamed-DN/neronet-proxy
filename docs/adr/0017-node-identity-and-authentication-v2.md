@@ -79,6 +79,9 @@ What the code does now:
   organisation) is remembered in `removed_node_keys`. It cannot come back with the
   fleet token or with an enrolment key made before the removal; it needs an
   enrolment key made afterwards.
+- A refusal that means "this node is not in the mesh now" (blocked, revoked, waiting for an
+  administrator) carries a code. The node then removes every peer and its stored document at
+  once, and fetches the document again when it is admitted.
 - A registration withdraws the credentials the node held before, so only the last
   one issued works.
 - A registration is authorised by a pre-auth key, or by the fleet token
