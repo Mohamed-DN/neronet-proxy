@@ -80,9 +80,8 @@ one until every node has it.
 - The two ends learn of a change from their own heartbeats, up to about 20 seconds apart. A live
   session keeps its keys through that gap. In it, a handshake started by the end that already knows is
   hybrid at once; one started by the other end is classical, is refused and is retried. If one end cannot
-  reach the console, that lasts until it can. The first version of this decision refused both: the Android
-  app, whose sign-in announces nothing and whose first connection does, then took 21.8 s to connect
-  and stayed on the relay, against 2.4 s before.
+  reach the console, that lasts until it can. The first version of this decision refused both, which left a
+  device that had just joined or been updated without a tunnel for up to one heartbeat.
 - After the switch a session keeps its old keys until it is renewed, at most 3 minutes.
 - A node put back to an older version registers without the capability and its peers go back to classical.
 

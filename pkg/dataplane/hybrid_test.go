@@ -187,8 +187,7 @@ func TestAHybridEndNeverAcceptsAClassicalSession(t *testing.T) {
 
 // Two ends hear of each other's ability seconds apart. A device that has just joined or been updated
 // asks for hybrid while its peer still has the older netmap: the peer answers in kind instead of
-// leaving it without a tunnel until the next heartbeat (measured on the Android app: 21.8 s to
-// connect, over the relay, instead of 2.4 s).
+// leaving it without a tunnel until the next heartbeat.
 func TestAnEndThatHasNotHeardYetAnswersAHybridHandshake(t *testing.T) {
 	t.Parallel()
 	a, b, w := tappedPair(t, true, false)

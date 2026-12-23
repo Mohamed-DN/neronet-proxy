@@ -58,6 +58,9 @@ replace github.com/sovereign/proxy/v4 => ../../..
 // Same as the shared module: the AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).
 replace github.com/amnezia-vpn/amneziawg-go => ../../../third_party/amneziawg-go
 
+// The mesh engine with NeroNet's patches. A replace in the root module does not reach this one.
+replace github.com/tailscale/wireguard-go => ../../../third_party/tailscale-wireguard-go
+
 tool (
 	golang.org/x/mobile/cmd/gobind
 	golang.org/x/mobile/cmd/gomobile

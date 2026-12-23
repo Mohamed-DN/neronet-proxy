@@ -9,7 +9,8 @@ says why it was chosen.
 Only what the mesh device imports is here, without tests: conn, device, ipc, ratelimiter,
 replay, rwcancel, tai64n, tsasm, tun. Left out: the command, `conn/bindtest`, `tun/netstack`,
 `tun/tuntest`, the generators of the assembly (`tun/generate_amd64.go`, `tsasm/arm/regen`).
-The root go.mod `replace` points here so the patches below apply. NeroNet uses only the `device`
+The root go.mod `replace` points here so the patches below apply. Every other module that builds
+`pkg/dataplane` needs the same line (`clients/android/gomobile` has it); without it that package does not compile. NeroNet uses only the `device`
 package's behaviour; interfaces, sockets and the network stack stay on the original module
 (`pkg/dataplane/engine.go` translates between the two).
 
