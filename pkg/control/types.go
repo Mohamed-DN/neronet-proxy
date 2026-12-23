@@ -295,6 +295,25 @@ type ProbeResult struct {
 	RTTMillis *float64 `json:"rtt_ms,omitempty"`
 }
 
+// DecoyReport is the body of POST /v4/control/decoys (ADR 0055): the decoys of this node as they are, and what
+// happened to them since the last report that arrived. Times are ages, because the node's clock may be wrong.
+type DecoyReport struct {
+	Active []uint16 `json:"active" jsonschema:"maxItems=16"`
+	// InUse names the ports the node left alone because something listens there.
+	InUse   []uint16     `json:"in_use" jsonschema:"maxItems=16"`
+	Touches []DecoyTouch `json:"touches" jsonschema:"maxItems=1024"`
+}
+
+// DecoyTouch is what one device did to one decoy: how often it opened a connection, and how often it then sent data.
+type DecoyTouch struct {
+	PeerAddress     string `json:"peer_address" jsonschema:"maxLength=45"`
+	Port            uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
+	Opened          uint32 `json:"opened" jsonschema:"minimum=0,maximum=4294967295"`
+	Spoke           uint32 `json:"spoke" jsonschema:"minimum=0,maximum=4294967295"`
+	FirstSecondsAgo uint32 `json:"first_seconds_ago" jsonschema:"minimum=0,maximum=4294967295"`
+	LastSecondsAgo  uint32 `json:"last_seconds_ago" jsonschema:"minimum=0,maximum=4294967295"`
+}
+
 // RelayAdmissionSnapshot is the service-only answer of POST /v4/control/relay/admission:
 // the WireGuard public keys (hex) a DERP relay may admit. Its expiry is absolute,
 // generated_at_unix + max_staleness_seconds: failing to refresh cannot prolong it.
@@ -539,6 +558,10 @@ type NetmapSelf struct {
 	// DaitaMode communicates the active DAITA anti-AI traffic shaping mode ("off", "balanced", "paranoid").
 	DaitaMode string `json:"daita_mode,omitempty"`
 
+	// DecoyPorts are TCP ports of this node that nobody has a reason to use (ADR 0055). Sent only to a node that
+	// reported decoy-v1.
+	DecoyPorts []uint16 `json:"decoy_ports,omitempty" jsonschema:"maxItems=16"`
+
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`
 
@@ -566,7 +589,8 @@ type NetmapIdentity struct {
 	// Forwards marks a device that also carries other machines' traffic: an exit, a gateway or a subnet router.
 	Forwards bool `json:"forwards,omitempty"`
 
-	// PersonID is the account the device stands for, and PersonSource how that is known: "signed-in" or "assigned".
+	// PersonID is the account the device stands for, and PersonSource how that is known: "signed-in",
+	// "assigned" by an administrator, or "declared" by themselves.
 	// Both absent means nobody: a server, a shared device, or one that no administrator has assigned yet.
 	PersonID     string `json:"person_id,omitempty"`
 	PersonSource string `json:"person_source,omitempty"`

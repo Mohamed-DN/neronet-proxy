@@ -457,6 +457,8 @@ class CryptoShreddingService {
     return governanceTransaction(async (client, afterCommit) => {
       await lockGovernanceTarget(client, 'organization', orgId);
       await CryptoShreddingService.authorizeGovernanceTarget(userId, 'organization', orgId, ['owner', 'admin'], client);
+      // The history's term must not take an entry once this is in force (AuditChainService.removeBefore).
+      await require('./AuditChainService').AuditChainService.lockLedger(client);
       const res = await client.query(
         `INSERT INTO organization_legal_holds (id, organization_id, reason, imposed_by_user_id, active)
          VALUES ($1, $2, $3, $4, TRUE) RETURNING *`,

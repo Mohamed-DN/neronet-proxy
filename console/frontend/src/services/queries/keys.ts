@@ -18,6 +18,11 @@ export const queryKeys = {
   aclDefaultPolicy: ['acl', 'default-policy'] as const,
   aclTests: ['acl', 'tests'] as const,
   aclCompiled: (nodeId: string) => ['acl', 'compiled', nodeId] as const,
+  services: ['services'] as const,
+  servicesAll: ['services', 'all'] as const,
+  servicesMine: ['services', 'mine'] as const,
+  decoys: ['decoys'] as const,
+  privacy: ['privacy'] as const,
   compartments: ['compartments'] as const,
   // Under the compartments prefix, so invalidating compartments refreshes it too.
   compartmentPeerings: ['compartments', 'peerings'] as const,

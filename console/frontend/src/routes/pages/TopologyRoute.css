@@ -1,16 +1,12 @@
 /*
- * Network map: ink on a plate, groups as tinted hulls, and colour kept for state (warning, danger) and the one accent
- * that means "selected" or "found". Every state also has a shape, dash or mark.
+ * The network map: the toolbar, the map with its key, and the details of the picked device beside it.
+ * The map itself is TransitMap, the lines that leave a device are mesh/RouteMap.
  */
 .mesh-route {
   min-width: 0;
-  --mesh-canvas: 255 255 255;
-  --mesh-hull-opacity: 0.14;
 }
 .dark .mesh-route,
 [data-theme='dark'] .mesh-route {
-  --mesh-canvas: 31 32 33;
-  --mesh-hull-opacity: 0.24;
 }
 .mesh-route > header {
   padding-bottom: 0.5rem;
@@ -54,16 +50,6 @@
 .mesh-toolbar-label {
   font-size: var(--font-size-caption);
   color: rgb(var(--color-content-subtle));
-}
-.mesh-legend-toggle {
-  margin-left: auto;
-  font-size: var(--font-size-caption);
-  color: rgb(var(--color-content-subtle));
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.mesh-legend-toggle:hover {
-  color: rgb(var(--color-content));
 }
 .mesh-search {
   position: relative;
@@ -123,412 +109,10 @@
   position: relative;
 }
 .mesh-workspace:has(.mesh-inspector) {
-  grid-template-columns: minmax(0, 1fr) 19rem;
-}
-.mesh-workspace--legend {
-  grid-template-columns: 15rem minmax(0, 1fr);
-}
-.mesh-workspace--legend:has(.mesh-inspector) {
-  grid-template-columns: 14rem minmax(0, 1fr) 19rem;
+  grid-template-columns: minmax(0, 1fr) 24rem;
 }
 .mesh-map-panel {
   min-width: 0;
-}
-
-/* Legend, which is also the filter */
-.mesh-legend {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 1.125rem 1rem;
-  border-right: 1px solid rgb(var(--color-border));
-  background: rgb(var(--color-surface-raised));
-  overflow: auto;
-  scrollbar-width: thin;
-  /* Takes the height the map sets instead of growing it. */
-  contain: size;
-}
-.mesh-legend-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.mesh-legend h2 {
-  font-weight: 600;
-  font-size: var(--font-size-body);
-}
-.mesh-legend-heading > span,
-.mesh-legend-count {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--font-size-caption);
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-legend-subheading {
-  margin-top: 1.25rem;
-  padding-top: 1rem;
-  border-top: 1px solid rgb(var(--color-border));
-}
-.mesh-legend-all {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  margin-top: 0.75rem;
-  padding-bottom: 0.625rem;
-  font-size: var(--font-size-caption);
-  border-bottom: 1px solid rgb(var(--color-border-subtle));
-}
-.mesh-legend-groups {
-  margin: 0.25rem -0.375rem 0;
-}
-.mesh-legend-group {
-  padding: 0.5rem 0.375rem;
-  border-radius: 5px;
-}
-.mesh-legend-group:hover {
-  background: rgb(var(--color-surface-hover));
-}
-.mesh-legend-filter {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  font-size: var(--font-size-caption);
-  cursor: pointer;
-}
-.mesh-legend input[type='checkbox'] {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex-shrink: 0;
-  accent-color: rgb(var(--color-accent));
-  cursor: pointer;
-}
-.mesh-legend-swatch {
-  width: 0.75rem;
-  height: 0.75rem;
-  flex-shrink: 0;
-  border-radius: 3px;
-  background: var(--community);
-  opacity: 0.55;
-}
-.mesh-legend-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-.mesh-group-control {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 0.5rem;
-  margin: 0.25rem 0 0 2.375rem;
-  font-size: var(--font-size-caption);
-  color: rgb(var(--color-content-subtle));
-  text-align: left;
-}
-.mesh-group-control:hover > span:first-child {
-  color: rgb(var(--color-content));
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.mesh-legend-warning {
-  color: rgb(var(--color-warning));
-}
-.mesh-legend-danger {
-  color: rgb(var(--color-danger));
-}
-.mesh-legend-toggles {
-  margin: 0.5rem -0.375rem 0;
-}
-.mesh-legend-toggles button {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  min-height: 1.75rem;
-  padding: 0.25rem 0.375rem;
-  border-radius: 4px;
-  font-size: var(--font-size-caption);
-}
-.mesh-legend-toggles button:hover {
-  background: rgb(var(--color-surface-hover));
-}
-/* Hidden entries are struck through and faded: not only a colour change. */
-.mesh-legend-toggles button[aria-pressed='false'] .mesh-legend-name {
-  text-decoration: line-through;
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-legend-toggles button[aria-pressed='false'] .mesh-sample {
-  opacity: 0.35;
-}
-.mesh-legend-note {
-  margin-top: 0.5rem;
-  font-size: var(--font-size-caption);
-  line-height: 1.55;
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-legend-footnote {
-  margin-top: auto;
-  padding-top: 1.25rem;
-}
-.mesh-sample {
-  flex-shrink: 0;
-  overflow: visible;
-}
-
-/* Group tints: the only categorical colour on the page, used at low opacity.
-   They are the six line colours (tokens.css), each already 3:1 against the
-   sheet and the plates in both themes. Groups seven and eight reuse lines one
-   and two, as a transit map reuses a colour on distant lines. */
-.mesh-community-0 {
-  --community: rgb(var(--color-line-blue));
-}
-.mesh-community-1 {
-  --community: rgb(var(--color-line-orange));
-}
-.mesh-community-2 {
-  --community: rgb(var(--color-line-red));
-}
-.mesh-community-3 {
-  --community: rgb(var(--color-line-green));
-}
-.mesh-community-4 {
-  --community: rgb(var(--color-line-violet));
-}
-.mesh-community-5 {
-  --community: rgb(var(--color-line-sky));
-}
-.mesh-community-6 {
-  --community: rgb(var(--color-line-blue));
-}
-.mesh-community-7 {
-  --community: rgb(var(--color-line-orange));
-}
-
-/* Notices above the map */
-.mesh-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid rgb(var(--color-border));
-  font-size: var(--font-size-caption);
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-notice button {
-  color: rgb(var(--color-accent));
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* The sheet */
-.mesh-stage {
-  position: relative;
-}
-.mesh-canvas {
-  display: block;
-  width: 100%;
-  height: clamp(30rem, calc(100dvh - 22rem), 52rem);
-  touch-action: none;
-  user-select: none;
-  cursor: grab;
-  background-color: rgb(var(--mesh-canvas));
-  border-bottom: 1px solid rgb(var(--color-border));
-}
-.mesh-scene--animate {
-  transition: transform 200ms ease-out;
-}
-.mesh-hull {
-  fill: var(--community);
-  stroke: var(--community);
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  opacity: var(--mesh-hull-opacity);
-}
-.mesh-group-label {
-  fill: rgb(var(--color-content-subtle));
-  font-weight: 600;
-  paint-order: stroke;
-  stroke: rgb(var(--mesh-canvas));
-  stroke-width: 4px;
-  stroke-linejoin: round;
-}
-
-/* Devices: shape = kind, fill and outline = state */
-.mesh-node {
-  cursor: pointer;
-}
-.mesh-node--dimmed {
-  opacity: 0.22;
-}
-.mesh-node-hit {
-  fill: transparent;
-}
-.mesh-node-shape {
-  stroke-width: 1.5px;
-  vector-effect: non-scaling-stroke;
-}
-.mesh-node--online {
-  fill: rgb(var(--color-content));
-  stroke: rgb(var(--color-content));
-}
-.mesh-node--unmeasured {
-  fill: rgb(var(--mesh-canvas));
-  stroke: rgb(var(--color-content));
-}
-.mesh-node--degraded {
-  fill: rgb(var(--color-warning-subtle));
-  stroke: rgb(var(--color-warning));
-  stroke-width: 2px;
-  stroke-dasharray: 3 2;
-}
-.mesh-node--offline {
-  fill: rgb(var(--mesh-canvas));
-  stroke: rgb(var(--color-content-subtle));
-  stroke-dasharray: 1 2.5;
-  stroke-width: 2px;
-}
-.mesh-node--quarantined {
-  fill: rgb(var(--color-danger-subtle));
-  stroke: rgb(var(--color-danger));
-  stroke-width: 2px;
-}
-.mesh-node-bar {
-  stroke: rgb(var(--color-danger));
-  stroke-width: 2px;
-  stroke-linecap: round;
-}
-.mesh-ring {
-  fill: none;
-}
-.mesh-ring--selected {
-  stroke: rgb(var(--color-signal));
-  stroke-width: 5px;
-}
-.mesh-ring--match {
-  stroke: rgb(var(--color-accent));
-  stroke-width: 1.5px;
-  stroke-dasharray: 3 2;
-}
-.mesh-ring--focus {
-  stroke: rgb(var(--color-focus));
-  stroke-width: 2px;
-  stroke-dasharray: 4 3;
-}
-.mesh-node-label {
-  fill: rgb(var(--color-content));
-  font-weight: 600;
-  paint-order: stroke;
-  stroke: rgb(var(--mesh-canvas));
-  stroke-width: 4px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-.mesh-node-label--strong {
-  font-weight: 650;
-}
-.mesh-node-label--detail {
-  fill: rgb(var(--color-content-subtle));
-  font-variant-numeric: tabular-nums;
-}
-.mesh-node-label-group {
-  pointer-events: none;
-}
-
-/* Links: weight and dash = state */
-.mesh-link {
-  cursor: pointer;
-}
-.mesh-link-hit {
-  fill: none;
-  stroke: transparent;
-}
-.mesh-link-line {
-  fill: none;
-  stroke-linecap: round;
-}
-.mesh-link--unmeasured {
-  stroke: rgb(var(--color-content-subtle));
-  stroke-opacity: 0.6;
-}
-.mesh-link--direct,
-.mesh-link--relayed {
-  stroke: rgb(var(--color-content));
-}
-.mesh-link--offline {
-  stroke: rgb(var(--color-content-subtle));
-}
-.mesh-link--blocked {
-  stroke: rgb(var(--color-danger));
-}
-/* A blocked device already shows its own mark; its links step back so that the working ones read. */
-.mesh-link--quarantined {
-  stroke: rgb(var(--color-danger));
-  stroke-opacity: 0.35;
-}
-.mesh-link--selected {
-  stroke: rgb(var(--color-accent));
-  stroke-opacity: 1;
-}
-.mesh-link-mark {
-  vector-effect: non-scaling-stroke;
-}
-.mesh-link-mark--relayed {
-  fill: rgb(var(--mesh-canvas));
-  stroke: rgb(var(--color-content));
-  stroke-width: 1.5px;
-}
-.mesh-link-mark--blocked path {
-  fill: none;
-  stroke: rgb(var(--color-danger));
-  stroke-width: 2px;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
-
-/* Folded groups */
-.mesh-bubble {
-  cursor: zoom-in;
-}
-.mesh-bubble > circle {
-  fill: rgb(var(--mesh-canvas));
-  stroke: var(--community);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-}
-.mesh-bubble-count {
-  fill: rgb(var(--color-content));
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.mesh-bubble-problems {
-  fill: rgb(var(--color-warning));
-  paint-order: stroke;
-  stroke: rgb(var(--mesh-canvas));
-  stroke-width: 4px;
-}
-
-/* Overlays on the sheet */
-.mesh-camera {
-  position: absolute;
-  left: 1rem;
-  bottom: 1rem;
-  display: flex;
-  gap: 0.375rem;
-}
-.mesh-camera-button {
-  display: inline-grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 1px solid rgb(var(--color-border));
-  border-radius: 6px;
-  background: rgb(var(--color-surface));
-  color: rgb(var(--color-content));
-}
-.mesh-camera-button:hover {
-  border-color: rgb(var(--color-border-strong));
 }
 .mesh-single {
   position: absolute;
@@ -552,94 +136,19 @@
   font-weight: 600;
   font-size: var(--font-size-body);
 }
-.mesh-no-matches {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 0.75rem;
-  font-size: var(--font-size-body);
-  background: rgb(var(--mesh-canvas) / 0.95);
-}
-.mesh-no-matches button {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  color: rgb(var(--color-accent));
-}
-.mesh-explanation {
-  padding: 0.75rem 1rem 1rem;
-  max-width: 85ch;
-  font-size: var(--font-size-caption);
-  line-height: 1.6;
-  color: rgb(var(--color-content-subtle));
-}
-
-/* The keyboard list: out of sight until it holds focus */
-.mesh-mirror:not(:focus-within) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.mesh-mirror:focus-within {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-  z-index: 10;
-  width: min(21rem, calc(100% - 1.5rem));
-  max-height: calc(100% - 1.5rem);
-  overflow: auto;
-  padding: 0.75rem;
-  border: 1px solid rgb(var(--color-border-strong));
-  border-radius: var(--radius-plate);
-  background: rgb(var(--color-surface-raised));
-}
-.mesh-mirror-help {
-  margin-bottom: 0.5rem;
-  font-size: var(--font-size-caption);
-  line-height: 1.5;
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-mirror-heading {
-  margin: 0.5rem 0 0.25rem;
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-mirror button {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.375rem 0.5rem;
-  border-radius: 4px;
-  font-size: var(--font-size-caption);
-  text-align: left;
-}
-.mesh-mirror button[aria-current='true'] {
-  background: rgb(var(--color-accent-subtle));
-}
-.mesh-mirror-meta {
-  color: rgb(var(--color-content-subtle));
-  font-size: var(--font-size-caption);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* Details */
 .mesh-inspector {
-  position: relative;
+  /* Stays beside a long map, and scrolls by itself when it is longer than the screen. */
+  position: sticky;
+  top: var(--top-bar-height, 5rem);
+  align-self: start;
+  max-height: calc(100dvh - var(--top-bar-height, 5rem));
+  overflow-y: auto;
   min-width: 0;
   padding: 1.25rem 1.125rem;
   border-left: 1px solid rgb(var(--color-border));
   background: rgb(var(--color-surface));
-  overflow: auto;
-  scrollbar-width: thin;
-  /* Bounded by the map's height and scrolled as one panel. */
-  contain: size;
 }
 .mesh-inspector-body {
   display: flex;
@@ -697,52 +206,6 @@
   border-left: 2px solid rgb(var(--color-border-strong));
   padding-left: 0.75rem;
 }
-.mesh-neighborhood {
-  padding-top: 0.875rem;
-  border-top: 1px solid rgb(var(--color-border));
-  font-size: var(--font-size-caption);
-}
-.mesh-neighborhood-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.mesh-neighborhood h3 {
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-}
-.mesh-neighborhood-heading span {
-  font-variant-numeric: tabular-nums;
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-neighborhood > p {
-  color: rgb(var(--color-content-subtle));
-  line-height: 1.55;
-}
-.mesh-hop-controls {
-  display: flex;
-  gap: 0.375rem;
-  margin: 0.625rem 0;
-}
-.mesh-hop-controls button {
-  padding: 0.25rem 0.625rem;
-  border: 1px solid rgb(var(--color-border-strong));
-  border-radius: 4px;
-}
-.mesh-hop-controls button[aria-pressed='true'] {
-  color: rgb(var(--color-accent));
-  border-color: rgb(var(--color-accent));
-  background: rgb(var(--color-accent-subtle));
-}
-.mesh-neighborhood ul {
-  margin-top: 0.625rem;
-}
-.mesh-neighborhood li {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  border-top: 1px solid rgb(var(--color-border-subtle));
-}
 .mesh-peer {
   display: flex;
   flex: 1;
@@ -759,22 +222,6 @@
 .mesh-peer-name {
   font-size: var(--font-size-caption);
   overflow-wrap: anywhere;
-}
-.mesh-peer-state {
-  flex-basis: 100%;
-  padding-left: 1.5rem;
-  font-size: var(--font-size-caption);
-  color: rgb(var(--color-content-subtle));
-}
-.mesh-peer-link {
-  display: grid;
-  place-items: center;
-  min-width: 2.25rem;
-  height: 1.75rem;
-  border-radius: 4px;
-}
-.mesh-peer-link:hover {
-  background: rgb(var(--color-surface-hover));
 }
 
 .mesh-route :is(button, input, [role='button']):focus-visible {
@@ -808,54 +255,19 @@
   outline: 2px solid rgb(var(--color-focus));
   outline-offset: 3px;
 }
-body:has(.mesh-route) .console-header {
-  gap: 1rem;
-}
-body:has(.mesh-route) .console-header-actions {
-  gap: 0.75rem;
-  flex-shrink: 0;
-}
-body:has(.mesh-route) .console-header-search input {
-  width: clamp(10rem, 17vw, 18rem);
-}
-@media (max-width: 1800px) {
-  body:has(.mesh-route) .console-header-throughput {
-    display: none;
-  }
-}
 @media (max-width: 1280px) {
-  body:has(.mesh-route) .console-header-search {
-    display: none;
-  }
-  body:has(.mesh-route) .console-header {
-    justify-content: flex-end;
-  }
   .mesh-workspace:has(.mesh-inspector) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .mesh-workspace--legend:has(.mesh-inspector) {
-    grid-template-columns: 13rem minmax(0, 1fr);
-  }
   .mesh-inspector {
     grid-column: 1 / -1;
+    position: relative;
+    top: auto;
+    max-height: none;
+    overflow: visible;
+    scroll-margin-top: var(--top-bar-height, 5rem);
     border-left: 0;
     border-top: 1px solid rgb(var(--color-border));
-    contain: none;
-  }
-}
-@media (max-width: 800px) {
-  .mesh-workspace--legend,
-  .mesh-workspace--legend:has(.mesh-inspector) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .mesh-legend {
-    border-right: 0;
-    border-bottom: 1px solid rgb(var(--color-border));
-    contain: none;
-    max-height: 22rem;
-  }
-  .mesh-canvas {
-    height: 28rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -864,12 +276,30 @@ body:has(.mesh-route) .console-header-search input {
     transition: none !important;
   }
 }
-.mesh-legend-states {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
+
+.mesh-map-panel {
+  padding: 1.25rem 1rem 1.5rem;
+}
+.mesh-note {
+  max-width: 65ch;
+  margin-top: 0.75rem;
   font-size: var(--font-size-caption);
+  color: rgb(var(--color-content-subtle));
+}
+.mesh-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  margin-top: 1rem;
+  font-size: var(--font-size-caption);
+  color: rgb(var(--color-content-subtle));
+}
+.mesh-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mesh-key strong {
+  color: rgb(var(--color-content));
+  font-variant-numeric: tabular-nums;
 }

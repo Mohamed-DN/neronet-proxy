@@ -46,4 +46,13 @@ describe('pairBlocks', () => {
     ]);
     expect(found.map((r) => r.id)).toEqual(['ab', 'ba']);
   });
+
+  it('leaves a rule written by hand when a block from the map is there to undo', () => {
+    const found = pairBlocks(A, B, [
+      rule('by-hand', { description: 'printer stays out' }),
+      rule('ab', { description: 'mesh-canvas-cut' }),
+      rule('ba', { description: 'mesh-canvas-cut', source_cidr: `${B}/32`, destination_cidr: `${A}/32` })
+    ]);
+    expect(found.map((r) => r.id)).toEqual(['ab', 'ba']);
+  });
 });

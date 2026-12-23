@@ -24,6 +24,10 @@ services:
     build:
       context: ./docker/acme
     restart: unless-stopped
+    # Bounded, as in docker-compose.yml.
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     depends_on:
       frontend:
         # The first certificate needs nginx's HTTP-01 listener, which also works

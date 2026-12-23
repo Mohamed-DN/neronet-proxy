@@ -350,6 +350,186 @@ paths:
           description: The pairs of devices that lose or gain ports, and how many stay as they are
 
   # ----------------------------------------------------------------------------
+  # Services: what runs on the devices, and who may use it (ADR 0053)
+  # ----------------------------------------------------------------------------
+  /services:
+    get:
+      summary: Every service with who may use it, whether they get through, and the requests waiting
+      responses:
+        "200":
+          description: The services
+    post:
+      summary: Name a port of a device; from then on only the access given opens it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, name, port]
+              properties:
+                node_id: { type: string }
+                name: { type: string, maxLength: 64 }
+                description: { type: string, maxLength: 300 }
+                kind: { type: string, enum: [web, web_secure, files_smb, files_nfs, desktop, ssh, other] }
+                protocol: { type: string, enum: [TCP, UDP], default: TCP }
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                requestable: { type: boolean, default: false, description: Members see that it exists and may ask }
+                access:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ServiceAccess"
+      responses:
+        "201":
+          description: The service
+        "409":
+          description: The port already has a service, or a stored policy test would break; nothing was written
+  /services/mine:
+    get:
+      summary: What the signed-in person may use, with its address, and what they may ask for
+      responses:
+        "200":
+          description: The services of this person
+  /services/{id}:
+    put:
+      summary: Change a service; its device stays the same
+      responses:
+        "200":
+          description: The service
+    delete:
+      summary: Remove a service; the access rules alone decide about the port again
+      responses:
+        "200":
+          description: Removed
+  /services/{id}/access:
+    post:
+      summary: Let a person, a device or everyone in, for a time or without an end
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceAccess"
+      responses:
+        "201":
+          description: The access
+  /services/{id}/access/{accessId}:
+    delete:
+      summary: Withdraw an access
+      responses:
+        "200":
+          description: Withdrawn
+  /services/{id}/requests:
+    post:
+      summary: Ask to use a service that may be asked for
+      responses:
+        "201":
+          description: The request
+  /services/requests/{requestId}/approve:
+    post:
+      summary: Let the person in, for the time asked or for the minutes stated
+      responses:
+        "200":
+          description: Approved
+  /services/requests/{requestId}/deny:
+    post:
+      summary: Turn a request down
+      responses:
+        "200":
+          description: Denied
+
+  # ----------------------------------------------------------------------------
+  # Decoys: ports nobody has a reason to use, and who tried one (ADR 0055)
+  # ----------------------------------------------------------------------------
+  /decoys:
+    get:
+      summary: The decoys, who tried them, the devices that can hold one and those that may try
+      responses:
+        "200":
+          description: The decoys and the attempts, the ones nobody has looked at first
+    post:
+      summary: Place a decoy on a device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, kind]
+              properties:
+                node_id: { type: string }
+                kind: { type: string, enum: [files, desktop, ssh, database, web, other] }
+                port:
+                  type: integer
+                  minimum: 1
+                  maximum: 65535
+                  description: The usual port of the kind when left out; required for "other"
+      responses:
+        "201":
+          description: The decoy, waiting for the device to confirm it
+        "409":
+          description: The device cannot hold a decoy, or the port has a service or a decoy already
+  /decoys/{id}:
+    delete:
+      summary: Remove a decoy with what is kept about it; the audit trail stays
+      responses:
+        "200":
+          description: Removed
+  /decoys/touches/{id}/review:
+    post:
+      summary: Say that an attempt was looked at
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected:
+                  type: boolean
+                  default: false
+                  description: The device does this on purpose; nothing more is kept about it
+      responses:
+        "200":
+          description: Looked at
+  /decoys/expected/{nodeId}:
+    delete:
+      summary: Keep the attempts of a device again
+      responses:
+        "200":
+          description: Kept again
+
+  # ----------------------------------------------------------------------------
+  # Privacy: what the server keeps, and until when (ADR 0052)
+  # ----------------------------------------------------------------------------
+  /privacy:
+    get:
+      summary: What the server keeps and for how long, for everybody who can sign in
+      responses:
+        "200":
+          description: The terms; how much history there is only for the person who runs the server
+    put:
+      summary: Set how long the history is kept and whether it holds addresses (super-admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [history_days, record_addresses]
+              properties:
+                history_days:
+                  type: integer
+                  nullable: true
+                  enum: [30, 90, 365, null]
+                  description: Null keeps it for good. What is older is removed at once
+                record_addresses: { type: boolean }
+      responses:
+        "200":
+          description: >-
+            The new terms. `stopped` says why nothing was removed: `legal_hold`, or the reason
+            the old part of the history does not verify
+
+  # ----------------------------------------------------------------------------
   # Tamper-Evident Audit & DR Proof (WP-301, WP-306, WP-408)
   # ----------------------------------------------------------------------------
   /audit/events:
@@ -653,6 +833,14 @@ components:
         slug: { type: string }
         subnet_cidr: { type: string }
         is_hidden: { type: boolean }
+
+    ServiceAccess:
+      type: object
+      required: [subject, minutes]
+      properties:
+        subject: { type: string, enum: [user, device, everyone] }
+        id: { type: string, description: The person or the device; not for everyone }
+        minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
 
     AclRule:
       type: object

@@ -45,12 +45,18 @@ const ConnectionOrderService = require('./ConnectionOrderService');
 // overlay to run, and every node in a deployment gets the same values.
 
 /**
- * Overlay MTU. 1380 rather than the 1420 wireguard-go defaults to, so a DERP frame
- * header still fits inside a 1500 byte path once the relay exists (ADR 0020 section 5).
+ * Overlay MTU. 1280, so a full packet is 1340 bytes on the wire over IPv4 and 1360 over
+ * IPv6, and crosses mobile, PPPoE and tunnelled lines whole. At 1380 a line that carries
+ * 1420 bytes had to cut every full packet: scripts/dev/net-bench.py measured 47 to 397
+ * Mbit/s there against 1043 to 1822, and nothing at all where fragments are dropped. On a
+ * 1500 byte line the two measured the same.
  * Onion cells stay 1420 bytes as logical units on a TCP stream, which TCP segments;
  * they are not packets and this number does not constrain them.
  */
-const OVERLAY_MTU = positiveInt(process.env.SOVEREIGN_OVERLAY_MTU, 1380);
+const DEFAULT_OVERLAY_MTU = 1280;
+/** A relay ends a connection that sends more than 2 KiB at once: a full packet and WireGuard's and DERP's own bytes. */
+const MAX_OVERLAY_MTU = 1900;
+const OVERLAY_MTU = overlayMtu(process.env.SOVEREIGN_OVERLAY_MTU);
 
 /** The UDP port every node binds for WireGuard. */
 const LISTEN_PORT = positiveInt(process.env.SOVEREIGN_WG_LISTEN_PORT, 51820);
@@ -76,7 +82,7 @@ const MAX_STALENESS_SECONDS = positiveInt(process.env.SOVEREIGN_MAX_NETMAP_STALE
  * otherwise move the version on every beat and make the whole fleet re-fetch. The
  * endpoints themselves are always stored; only the bump is rate limited.
  */
-const ENDPOINT_DEBOUNCE_SECONDS = positiveInt(process.env.SOVEREIGN_ENDPOINT_DEBOUNCE_SECONDS, 30);
+const ENDPOINT_DEBOUNCE_SECONDS = positiveInt(process.env.SOVEREIGN_ENDPOINT_DEBOUNCE_SECONDS, 5);
 
 /** At most this many endpoints are kept for a node. */
 const MAX_ENDPOINTS = 8;
@@ -87,6 +93,13 @@ const MAX_ENDPOINT_LENGTH = 64;
 function positiveInt(raw, fallback) {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
+function overlayMtu(raw) {
+  const mtu = positiveInt(raw, DEFAULT_OVERLAY_MTU);
+  if (mtu <= MAX_OVERLAY_MTU) return mtu;
+  console.warn(`[Netmap] SOVEREIGN_OVERLAY_MTU=${mtu} is more than a relay carries; using ${MAX_OVERLAY_MTU}`);
+  return MAX_OVERLAY_MTU;
 }
 
 function nonNegativeInt(raw, fallback) {
@@ -308,10 +321,22 @@ function parseJsonColumn(value, fallback) {
 /**
  * Store the endpoints a node reported and, when they changed, advance the version.
  *
- * The write happens whatever the debounce decides: a node that moves must be findable
- * at its new address as soon as anything else bumps the version. What the debounce
- * holds back is only the bump, which is what costs the fleet a re-fetch.
+ * The write happens whatever the debounce decides. What the debounce holds back is only
+ * the bump, which is what costs the fleet a re-fetch, and it holds it back until the
+ * interval is over: later reports of the same endpoints change nothing, so a bump left out
+ * would leave the peers with the old address until something else moved the version.
  */
+let heldBump = null;
+
+function bumpLater(delayMs) {
+  if (heldBump) return;
+  heldBump = setTimeout(() => {
+    heldBump = null;
+    bumpVersion().catch((err) => console.error("[NETMAP] Could not announce a node's new endpoints:", err.message));
+  }, delayMs);
+  heldBump.unref();
+}
+
 async function recordEndpoints(nodeId, reported, now = new Date(), client = null) {
   const { endpoints, rejected, truncated } = validateEndpoints(reported);
 
@@ -358,6 +383,7 @@ async function recordEndpoints(nodeId, reported, now = new Date(), client = null
       [json, nodeId],
       client
     );
+    bumpLater(ENDPOINT_DEBOUNCE_SECONDS * 1000 - sinceBumpMs);
   }
 
   return { stored: true, changed: true, bumped: bump, rejected, truncated };
@@ -490,6 +516,13 @@ function computeDNSName(name, explicitDnsName, domain) {
   const slug = slugLabel(name);
   if (!slug) return undefined;
   return domain ? `${slug}.${domain}` : slug;
+}
+
+/** The name the mesh answers for a device, or undefined. A device of the WireGuard app keeps only its stored label. */
+function meshNameOf({ name, dns_name: stored, device_kind: kind, search_domain: domain, org_slug: slug }) {
+  const suffix = effectiveSearchDomain(domain, slug);
+  const label = kind === 'profile' && stored ? String(stored).split('.')[0] : '';
+  return label ? `${label}.${suffix}` : computeDNSName(name, kind === 'profile' ? undefined : stored, suffix);
 }
 
 /**
@@ -754,10 +787,7 @@ async function compileNetmap(nodeId) {
       // The stored name is unique in the organisation (migration 053); it is kept as the label
       // and put under the search domain as it is now, so a changed domain does not leave a
       // device under the old one. A row without a stored name gets the computed one.
-      const storedLabel = row.dns_name ? String(row.dns_name).split('.')[0] : '';
-      const deviceDNS = storedLabel
-        ? `${storedLabel}.${searchDomain}`
-        : computeDNSName(row.name, undefined, searchDomain);
+      const deviceDNS = meshNameOf({ ...row, search_domain: self.search_domain, org_slug: self.org_slug });
       if (deviceDNS) deviceEntry.dns_name = deviceDNS;
       peers.push(deviceEntry);
       continue;
@@ -889,6 +919,8 @@ async function compileNetmap(nodeId) {
   if (self.daita_mode && self.daita_mode !== 'off') {
     selfObj.daita_mode = self.daita_mode;
   }
+  const decoyPorts = await require('./DecoyService').portsOf(self);
+  if (decoyPorts.length > 0) selfObj.decoy_ports = decoyPorts;
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;
 
@@ -979,6 +1011,7 @@ async function buildNetmap(nodeId, onHangUp = null) {
 
 module.exports = {
   OVERLAY_MTU,
+  overlayMtu,
   LISTEN_PORT,
   KEEPALIVE_SECONDS,
   MAX_STALENESS_SECONDS,
@@ -992,5 +1025,6 @@ module.exports = {
   recordEndpoints,
   buildNetmap,
   goIPNetToCidr,
-  permittedPeerVIPs
+  permittedPeerVIPs,
+  meshNameOf
 };

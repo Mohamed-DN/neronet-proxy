@@ -39,6 +39,9 @@ func parse(s string) (conn.Endpoint, error) {
 	return e, nil
 }
 
+// receiveQueue is how many relayed packets wait for WireGuard: 20 ms at 500 Mbit/s.
+const receiveQueue = 1024
+
 type received struct {
 	endpoint *endpoint
 	packet   []byte
@@ -55,7 +58,7 @@ type bind struct {
 func (b *bind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.packets = make(chan received, 256)
+	b.packets = make(chan received, receiveQueue)
 	b.closed = make(chan struct{})
 	p, err := derpwire.NewPool(b.cfg.PrivateKey, b.cfg.TLSConfig, func(relay string, src [32]byte, payload []byte) {
 		select {
@@ -84,17 +87,30 @@ func relays(cfg transport.Config) []derpwire.Relay {
 }
 
 func (b *bind) receive(packets [][]byte, sizes []int, endpoints []conn.Endpoint) (int, error) {
-	select {
-	case <-b.closed:
-		return 0, net.ErrClosed
-	case p := <-b.packets:
-		if len(p.packet) > len(packets[0]) {
-			return 0, errors.New("DERP: receive buffer too short")
+	for n := 0; ; {
+		var p received
+		if n == 0 {
+			select {
+			case <-b.closed:
+				return 0, net.ErrClosed
+			case p = <-b.packets:
+			}
+		} else {
+			select {
+			case p = <-b.packets:
+			default:
+				return n, nil
+			}
 		}
-		copy(packets[0], p.packet)
-		sizes[0] = len(p.packet)
-		endpoints[0] = p.endpoint
-		return 1, nil
+		// Whatever does not fit is not WireGuard's. An error here would make the engine pause.
+		if len(p.packet) > len(packets[n]) {
+			continue
+		}
+		sizes[n] = copy(packets[n], p.packet)
+		endpoints[n] = p.endpoint
+		if n++; n == len(packets) {
+			return n, nil
+		}
 	}
 }
 
@@ -140,6 +156,16 @@ func (b *bind) Reconfigure(cfg transport.Config) {
 	b.mu.Unlock()
 	if p != nil {
 		_ = p.Configure(relays(cfg))
+	}
+}
+
+// Reconnect replaces the relay connections with new ones.
+func (b *bind) Reconnect() {
+	b.mu.Lock()
+	p := b.pool
+	b.mu.Unlock()
+	if p != nil {
+		p.Reconnect()
 	}
 }
 func (b *bind) Homes() []string {

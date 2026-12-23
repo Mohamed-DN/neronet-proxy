@@ -1,19 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import {
-  KeyRound,
-  List,
-  Lock,
-  Network,
-  Plus,
-  RotateCcw,
-  Search,
-  Shuffle,
-  ShieldAlert,
-  ZoomIn,
-  ZoomOut
-} from 'lucide-react';
+import { KeyRound, List, Lock, Network, Plus, Search, ShieldAlert } from 'lucide-react';
 
 import { PageFrame } from '../PageFrame';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
@@ -30,10 +18,12 @@ import { Select } from '../../ui/Select';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { EmptyState, ErrorState, NotMeasured, Skeleton } from '../../ui/States';
 import { ResponseValue } from './liveValues';
-import { StationStatus } from '../../ui/StationSymbol';
+import { StationStatus, StationSymbol } from '../../ui/StationSymbol';
+import { TransitMap, mapTone } from '../../charts/TransitMap';
 import { StationRow, StationRowList } from '../../ui/StationRow';
 import { Table, type TableColumn } from '../../ui/Table';
 import { useLayoutSize } from '../../ui/useLayoutSize';
+import { prefersReducedMotion } from '../../ui/motion';
 
 import {
   useAclRules,
@@ -47,72 +37,41 @@ import {
 } from '../../services/queries';
 import type { AclRule, Compartment, TopologyLink, TopologyNode } from '../../services/types';
 import {
-  SPACING,
-  centerOn,
-  cullLabels,
-  denseByDefault,
-  groupFolded,
   groupValue,
-  layoutMesh,
   linkState,
   nodeKind,
   nodeState,
-  policyNeighborhood,
   searchNodes,
   type GroupBy,
-  type LinkState,
-  type NodeKind,
-  type Point,
-  type ViewTransform,
   LINK_STATES,
-  NODE_KINDS,
   STATE_STATION,
-  UNFOLD_SCALE,
-  withFleetFacts
+  withFleetFacts,
+  type LinkState
 } from './topologyGraph';
-import {
-  MeshMap,
-  ZOOM_STEP,
-  zoomAt,
-  type DrawnGroup,
-  type DrawnLink,
-  type DrawnNode,
-  type Frame
-} from './mesh/MeshMap';
-import { MeshLegend } from './mesh/MeshLegend';
-import { MeshMirror, type MirrorGroup } from './mesh/MeshMirror';
-import { DeviceDetails, InspectorFrame, LinkDetails, stateLabelKey, type PeerRow } from './mesh/MeshInspector';
+import { DeviceDetails, InspectorFrame, detailsAreStacked, LinkDetails, stateLabelKey } from './mesh/MeshInspector';
+import { RouteSample } from './mesh/RouteMap';
+import { isStopped, routesFrom } from './mesh/routes';
 import { EditorPanel, MapEditorBar } from './mapEditor/MapEditorBar';
 import { toEditorLines } from './mapEditor/editorModel';
 import { MapEditorDialogs, useMapEditor } from './mapEditor/useMapEditor';
 import { rulesOf } from './acl/ruleModel';
 import { pairBlocks, planPairBlock } from './pairBlock';
-import { buildTransit } from './transitModel';
+import { buildTransit, type StationStatusKind } from './transitModel';
+import { drawTransit } from './transitDrawing';
 import './TopologyRoute.css';
 
 export type ViewMode = 'CANVAS' | 'LIST';
 export type { GroupBy } from './topologyGraph';
 
-const HULL_PAD = SPACING * 0.6;
-const PEER_LIMIT = 50;
 const SEARCH_LIMIT = 8;
+/** Above this many devices each line is one stop with its count, until one is opened. */
+const COLLAPSE_ABOVE = { phone: 40, tablet: 150, desktop: 300 } as const;
+const ALL_LINES = '__every__';
+const STATUS_ORDER = ['service', 'interrupted', 'unmeasured', 'blocked'] as const;
 
 interface SelectedLink {
   source: string;
   target: string;
-}
-
-function usePrefersMotion(): boolean {
-  const [motion, setMotion] = useState(false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
-    const mq = window.matchMedia('(prefers-reduced-motion: no-preference)');
-    setMotion(mq.matches);
-    const onChange = () => setMotion(mq.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-  return motion;
 }
 
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -136,22 +95,15 @@ export function TopologyRoute() {
   const createRules = useCreateAclRules();
   const deleteRule = useDeleteAclRule();
 
-  const [viewMode, setViewMode] = useState<ViewMode>(() =>
-    window.matchMedia?.('(max-width: 640px)').matches ? 'LIST' : 'CANVAS'
-  );
+  const size = useLayoutSize();
+  const [viewMode, setViewMode] = useState<ViewMode>('CANVAS');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeResult, setActiveResult] = useState(0);
   const [groupBy, setGroupBy] = useState<GroupBy>('compartment');
-  const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
-  const [hiddenKinds, setHiddenKinds] = useState<Set<NodeKind>>(new Set());
-  const [linkOverrides, setLinkOverrides] = useState<Partial<Record<LinkState, boolean>>>({});
-  const [foldOverrides, setFoldOverrides] = useState<Record<string, boolean>>({});
+  const [lineKey, setLineKey] = useState<string>(ALL_LINES);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<SelectedLink | null>(null);
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [neighborhoodHops, setNeighborhoodHops] = useState<1 | 2>(1);
-  const [legendOpen, setLegendOpen] = useState(() => !window.matchMedia?.('(max-width: 1100px)').matches);
 
   const [linkActionError, setLinkActionError] = useState<string | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
@@ -159,27 +111,6 @@ export function TopologyRoute() {
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   const [vaultPassword, setVaultPassword] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
-
-  const [view, setView] = useState<ViewTransform>({ scale: 1, tx: 0, ty: 0 });
-  const [animateView, setAnimateView] = useState(false);
-  const [dragged, setDragged] = useState<Record<string, Point>>({});
-  const [layoutEpoch, setLayoutEpoch] = useState(0);
-  const prefersMotion = usePrefersMotion();
-
-  const [canvasSize, setCanvasSize] = useState({ width: 1000, height: 560 });
-  const [canvasElement, setCanvasElement] = useState<SVGSVGElement | null>(null);
-  const bindCanvas = useCallback((element: SVGSVGElement | null) => setCanvasElement(element), []);
-  useEffect(() => {
-    if (!canvasElement || typeof ResizeObserver === 'undefined') return undefined;
-    const measure = () => {
-      const box = canvasElement.getBoundingClientRect();
-      if (box.width && box.height) setCanvasSize({ width: box.width, height: box.height });
-    };
-    const observer = new ResizeObserver(measure);
-    measure();
-    observer.observe(canvasElement);
-    return () => observer.disconnect();
-  }, [canvasElement]);
 
   const fleet = useNodes().data;
   const inventory = topologyQuery.data;
@@ -233,8 +164,7 @@ export function TopologyRoute() {
   const editor = useMapEditor(editorLines);
   const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
-  // --- Layout: computed once per inventory, remembered per grouping ---------
-  const memory = useRef<Partial<Record<GroupBy, Map<string, Point>>>>({});
+  // --- What is drawn: one line per group, one stop per device --------------------
   const otherLabel = t(
     groupBy === 'none'
       ? 'radial.allNodes'
@@ -242,39 +172,72 @@ export function TopologyRoute() {
         ? 'canvas.clusterUnknownLocation'
         : 'canvas.clusterOther'
   );
-  const layout = useMemo(
-    () => layoutMesh(nodes, links, groupBy, { otherLabel, previous: memory.current[groupBy] }),
-    // layoutEpoch forces a fresh arrangement after "Rearrange" cleared the memory.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nodes, links, groupBy, otherLabel, layoutEpoch]
+  // The model groups by sub-network, so any other grouping is handed to it as one.
+  const byLine = groupBy === 'compartment' || editor.active;
+  const grouped = useMemo(
+    () =>
+      byLine
+        ? nodes
+        : nodes.map((node) => {
+            const { key, label } = groupValue(node, groupBy);
+            const name = groupBy === 'role' ? t(`kind.${nodeKind(node)}`) : label;
+            return {
+              ...node,
+              compartment_id: groupBy === 'role' ? nodeKind(node) : key,
+              compartment_name: name || otherLabel
+            };
+          }),
+    [nodes, byLine, groupBy, otherLabel, t]
   );
-  useEffect(() => {
-    memory.current[groupBy] = layout.positions;
-  }, [layout, groupBy]);
-  const positionOf = useCallback(
-    (id: string): Point | undefined => dragged[id] ?? layout.positions.get(id),
-    [dragged, layout]
+  const model = useMemo(
+    () =>
+      buildTransit(grouped, now, {
+        noSubnetLabel: otherLabel,
+        // A gateway several lines share is drawn once, only where the lines are sub-networks.
+        shareHubs: byLine && nodes.length <= COLLAPSE_ABOVE[size],
+        links,
+        compartments: byLine ? editorCompartments : undefined,
+        includeEmpty: editor.active
+      }),
+    [grouped, now, otherLabel, byLine, nodes.length, size, links, editorCompartments, editor.active]
   );
+  const lineOf = useMemo(
+    () => new Map(model.lines.flatMap((line) => line.stations.map((station) => [station.id, line.key] as const))),
+    [model]
+  );
+  // A line that left the inventory leaves the filter too.
+  const pickedLine = !editor.active && model.lines.some((line) => line.key === lineKey) ? lineKey : null;
+  const collapsed = pickedLine === null && model.lines.length > 1 && nodes.length > COLLAPSE_ABOVE[size];
 
-  // Fit the whole inventory once; filters, refreshes and folding never refit the camera.
-  const frame = useMemo<Frame>(() => {
-    const points = [...layout.positions.values()];
-    const xs = points.map((point) => point.x),
-      ys = points.map((point) => point.y);
-    const pad = HULL_PAD + SPACING;
-    const left = Math.min(0, ...xs) - pad,
-      right = Math.max(0, ...xs) + pad;
-    const top = Math.min(0, ...ys) - pad - 20,
-      bottom = Math.max(0, ...ys) + pad + 20;
-    const aspect = canvasSize.width / Math.max(1, canvasSize.height);
-    // A floor so three devices are not blown up to fill the screen.
-    const width = Math.max(right - left, (bottom - top) * aspect, 560);
-    const height = width / aspect;
-    const cx = (left + right) / 2,
-      cy = (top + bottom) / 2;
-    return { x: cx - width / 2, y: cy - height / 2, width, height, cx, cy };
-  }, [layout, canvasSize]);
-  const unit = frame.width / Math.max(1, canvasSize.width) / view.scale;
+  const statusWord = (status: StationStatusKind) => t(`legend.station.${status}`);
+  const { lines: mapLines, hubs: mapHubs } = useMemo(() => {
+    const shown =
+      pickedLine === null
+        ? model
+        : {
+            // On its own a line shows every stop it has, the shared ones too.
+            lines: model.lines
+              .filter((line) => line.key === pickedLine)
+              .map((line) => ({ ...line, stations: line.stations.map((station) => ({ ...station, shared: false })) })),
+            hubs: []
+          };
+    return drawTransit(
+      shown,
+      {
+        count: (count) => t('bubble.count', { count }),
+        status: statusWord,
+        describe: (station) =>
+          [
+            station.name,
+            t(`kind.${station.role === 'device' ? nodeKind(nodeById.get(station.id)!) : 'gateway'}`),
+            statusWord(station.status)
+          ].join(', ')
+      },
+      { collapsed, keepEmpty: editor.active }
+    );
+    // statusWord and t change together with the language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, nodeById, pickedLine, collapsed, t, editor.active]);
 
   // --- Search -----------------------------------------------------------------
   const query = searchQuery.trim();
@@ -283,222 +246,49 @@ export function TopologyRoute() {
     () => new Set(query ? searchNodes(nodes, query, Number.POSITIVE_INFINITY).map((node) => node.id) : []),
     [nodes, query]
   );
+  const faint = useMemo(
+    () => (query ? new Set(nodes.filter((node) => !matchIds.has(node.id)).map((node) => node.id)) : undefined),
+    [nodes, query, matchIds]
+  );
 
-  // --- What is shown ----------------------------------------------------------
-  const kindOf = useMemo(() => new Map(nodes.map((node) => [node.id, nodeKind(node)])), [nodes]);
+  // --- Connections --------------------------------------------------------------
   const stateOf = useMemo(() => new Map(nodes.map((node) => [node.id, nodeState(node, now)])), [nodes, now]);
-  const groupKeyOf = useMemo(
-    () => new Map(nodes.map((node) => [node.id, groupValue(node, groupBy).key])),
-    [nodes, groupBy]
-  );
-  const shownNodes = useMemo(
-    () => nodes.filter((node) => !hiddenGroups.has(groupKeyOf.get(node.id)!) && !hiddenKinds.has(kindOf.get(node.id)!)),
-    [nodes, hiddenGroups, hiddenKinds, groupKeyOf, kindOf]
-  );
-  const shownIds = useMemo(() => new Set(shownNodes.map((node) => node.id)), [shownNodes]);
-  const shownLinks = useMemo(
-    () => links.filter((link) => shownIds.has(link.source) && shownIds.has(link.target)),
-    [links, shownIds]
-  );
-  const linkStates = useMemo(
-    () =>
-      new Map(
-        shownLinks.map((link) => [
-          pairKey(link.source, link.target),
-          linkState(link, nodeById.get(link.source), nodeById.get(link.target), now)
-        ])
-      ),
-    [shownLinks, nodeById, now]
-  );
-  const stateOfLink = (link: TopologyLink) => linkStates.get(pairKey(link.source, link.target)) ?? 'unmeasured';
+  const stateOfLink = (link: TopologyLink) =>
+    linkState(link, nodeById.get(link.source), nodeById.get(link.target), now);
   const linkCounts = useMemo(() => {
     const counts = Object.fromEntries(LINK_STATES.map((state) => [state, 0])) as Record<LinkState, number>;
-    for (const state of linkStates.values()) counts[state] += 1;
+    for (const link of links) counts[linkState(link, nodeById.get(link.source), nodeById.get(link.target), now)] += 1;
     return counts;
-  }, [linkStates]);
+  }, [links, nodeById, now]);
   const measured = links.some((link) => typeof link.transport === 'string' && link.transport !== '');
-  const permittedCount = links.filter((link) => link.is_visible !== false).length;
-  const dense = denseByDefault(nodes.length, permittedCount);
-  const linkShown = (state: LinkState) => linkOverrides[state] ?? !(dense && state === 'unmeasured');
-
-  const kindCounts = useMemo(() => {
-    const counts = Object.fromEntries(NODE_KINDS.map((kind) => [kind, 0])) as Record<NodeKind, number>;
-    for (const kind of kindOf.values()) counts[kind] += 1;
-    return counts;
-  }, [kindOf]);
-
-  const revealed = useMemo(() => {
-    const keys = new Set<string>();
-    for (const id of [...matchIds, selectedNodeId, focusedId, selectedLink?.source, selectedLink?.target])
-      if (id && groupKeyOf.has(id)) keys.add(groupKeyOf.get(id)!);
-    return keys;
-  }, [matchIds, selectedNodeId, focusedId, selectedLink, groupKeyOf]);
-  const legendGroups = layout.groups.map((group) => ({
-    ...group,
-    folded: groupFolded(group.count, view.scale, foldOverrides[group.key], revealed.has(group.key))
-  }));
-  const foldedKeys = new Set(legendGroups.filter((group) => group.folded).map((group) => group.key));
-
-  const neighbourIds = useMemo(
-    () => (selectedNodeId ? policyNeighborhood(selectedNodeId, shownLinks, neighborhoodHops) : null),
-    [selectedNodeId, shownLinks, neighborhoodHops]
-  );
-  const firstHopIds = useMemo(
-    () => (selectedNodeId ? policyNeighborhood(selectedNodeId, shownLinks, 1) : null),
-    [selectedNodeId, shownLinks]
-  );
+  const permittedCount = links.length - linkCounts.blocked;
 
   const selectedNode = selectedNodeId ? (nodeById.get(selectedNodeId) ?? null) : null;
+  const branches = useMemo(
+    () => (selectedNodeId ? routesFrom(selectedNodeId, nodeById, links, now) : []),
+    [selectedNodeId, nodeById, links, now]
+  );
+  const picked = useMemo(
+    () =>
+      selectedNodeId && !editor.active
+        ? {
+            id: selectedNodeId,
+            stopped: new Set(
+              branches.flatMap((branch) =>
+                branch.stops.filter((stop) => isStopped(stop.state)).map((stop) => stop.node.id)
+              )
+            ),
+            stoppedLabel: t('route.stopped')
+          }
+        : undefined,
+    [selectedNodeId, branches, editor.active, t]
+  );
   const isSelectedLink = (link: TopologyLink) =>
     Boolean(
       selectedLink &&
         ((link.source === selectedLink.source && link.target === selectedLink.target) ||
           (link.source === selectedLink.target && link.target === selectedLink.source))
     );
-
-  // --- Drawing ----------------------------------------------------------------
-  const drawnNodes: DrawnNode[] = shownNodes
-    .filter((node) => !foldedKeys.has(groupKeyOf.get(node.id)!))
-    .map((node) => {
-      const point = positionOf(node.id)!;
-      return {
-        node,
-        x: point.x,
-        y: point.y,
-        kind: kindOf.get(node.id)!,
-        state: stateOf.get(node.id)!,
-        match: matchIds.has(node.id),
-        selected: node.id === selectedNodeId,
-        focused: node.id === focusedId,
-        dimmed: (query !== '' && !matchIds.has(node.id)) || (neighbourIds !== null && !neighbourIds.has(node.id)),
-        showLabel: false,
-        groupColor: 0
-      };
-    });
-  const labelPriority = (drawn: DrawnNode) =>
-    drawn.selected || drawn.focused
-      ? 4
-      : drawn.match
-        ? 3
-        : drawn.kind === 'gateway'
-          ? 2
-          : drawn.state !== 'online'
-            ? 1
-            : 0;
-  // On-screen distance between neighbours. Ordinary names only appear when there is
-  // room for them; selected, found and gateway names need less, and selection always shows.
-  const screenSpacing = SPACING / unit;
-  const labelRoom = (priority: number) => (priority >= 3 ? 0 : priority >= 1 ? 34 : 56);
-  const keptLabels = cullLabels(
-    drawnNodes
-      .filter((drawn) => (!drawn.dimmed || drawn.focused) && screenSpacing >= labelRoom(labelPriority(drawn)))
-      .map((drawn) => {
-        const width = Math.min(28, (drawn.node.name || drawn.node.id).length) * 6.6 * unit;
-        return {
-          id: drawn.node.id,
-          x: drawn.x,
-          y: drawn.y + 10 * unit,
-          width: width + 6 * unit,
-          height: 18 * unit,
-          priority: labelPriority(drawn)
-        };
-      })
-  );
-  for (const drawn of drawnNodes) drawn.showLabel = keptLabels.has(drawn.node.id);
-  const drawnIds = new Set(drawnNodes.map((drawn) => drawn.node.id));
-
-  const drawnLinks: DrawnLink[] = shownLinks
-    .filter((link) => drawnIds.has(link.source) && drawnIds.has(link.target))
-    .flatMap((link) => {
-      const state = stateOfLink(link);
-      const touches = selectedNodeId !== null && (link.source === selectedNodeId || link.target === selectedNodeId);
-      const selected = isSelectedLink(link);
-      if (!linkShown(state) && !touches && !selected) return [];
-      // In two-hop mode the edges from first-hop peers onward are the path to the
-      // selection, so they keep full weight instead of fading.
-      const onPath =
-        touches ||
-        (neighborhoodHops === 2 &&
-          neighbourIds !== null &&
-          firstHopIds !== null &&
-          neighbourIds.has(link.source) &&
-          neighbourIds.has(link.target) &&
-          (firstHopIds.has(link.source) || firstHopIds.has(link.target)));
-      const a = positionOf(link.source)!,
-        b = positionOf(link.target)!;
-      const name = (id: string) => nodeById.get(id)?.name || id;
-      return [
-        {
-          key: pairKey(link.source, link.target),
-          link,
-          state,
-          a,
-          b,
-          label: `${name(link.source)} — ${name(link.target)}`,
-          strong: onPath,
-          faded:
-            (selectedNodeId !== null && !onPath) ||
-            (query !== '' && !matchIds.has(link.source) && !matchIds.has(link.target)),
-          selected
-        }
-      ];
-    });
-
-  const drawnGroups: DrawnGroup[] = legendGroups
-    .filter((group) => !hiddenGroups.has(group.key))
-    .map((group) => {
-      const problems = [
-        group.unhealthy ? t('radial.groupUnhealthy', { count: group.unhealthy }) : '',
-        group.quarantined ? t('radial.groupQuarantined', { count: group.quarantined }) : ''
-      ]
-        .filter(Boolean)
-        .join(', ');
-      return {
-        geometry: group,
-        folded: group.folded,
-        label: group.label,
-        bubbleLabel: t('bubble.label', { name: group.label, count: group.count }),
-        problems
-      };
-    });
-
-  const selectedDrawn = drawnNodes.find((drawn) => drawn.selected);
-  const selectedLabel = selectedDrawn
-    ? {
-        x: selectedDrawn.x,
-        y: selectedDrawn.y,
-        name: (selectedDrawn.node.name || selectedDrawn.node.id).slice(0, 28),
-        detail: selectedDrawn.node.overlay_ipv4 || '—'
-      }
-    : null;
-
-  // --- Camera -----------------------------------------------------------------
-  const onView = useCallback((update: (current: ViewTransform) => ViewTransform, animate: boolean) => {
-    setAnimateView(animate);
-    setView(update);
-  }, []);
-  const focusPoint = (point: Point, minScale = 1.8) => {
-    setAnimateView(prefersMotion);
-    setView((current) => centerOn(point, frame, Math.max(current.scale, minScale)));
-  };
-  /** Pans only when the device is outside the middle of the view, so arrow keys do not jolt it. */
-  const keepInView = (id: string) => {
-    const point = positionOf(id);
-    if (!point) return;
-    const sx = point.x * view.scale + view.tx,
-      sy = point.y * view.scale + view.ty;
-    const marginX = frame.width * 0.15,
-      marginY = frame.height * 0.15;
-    if (
-      sx < frame.x + marginX ||
-      sx > frame.x + frame.width - marginX ||
-      sy < frame.y + marginY ||
-      sy > frame.y + frame.height - marginY
-    ) {
-      setAnimateView(prefersMotion);
-      setView((current) => centerOn(point, frame, current.scale));
-    }
-  };
 
   // --- Selection --------------------------------------------------------------
   const selectNode = useCallback((id: string) => {
@@ -507,10 +297,31 @@ export function TopologyRoute() {
     setLinkActionError(null);
     setLinkNotice(null);
   }, []);
+  const mapRef = useRef<HTMLDivElement>(null);
+  /** Brings a stop into view, once the map has drawn it. */
+  const showStation = (id: string) => {
+    window.setTimeout(() => {
+      const stops = mapRef.current?.querySelectorAll<HTMLElement>('[data-station-id]') ?? [];
+      [...stops]
+        .find((stop) => stop.dataset.stationId === id)
+        ?.scrollIntoView?.({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    }, 0);
+  };
+  const clearSelection = useCallback(() => {
+    setSelectedNodeId(null);
+    setSelectedLink(null);
+  }, []);
   const goToNode = (id: string) => {
     selectNode(id);
-    const point = positionOf(id);
-    if (point) focusPoint(point);
+    // On a map drawn as one stop per line, or on another line, the device is not there yet.
+    if (collapsed || pickedLine !== null) setLineKey(lineOf.get(id) ?? ALL_LINES);
+    // Where the details open under the map they are what comes into view (see InspectorFrame).
+    if (!detailsAreStacked()) showStation(id);
+  };
+  const openStation = (id: string) => {
+    if (id.startsWith('line:')) setLineKey(id.slice('line:'.length));
+    else if (id === selectedNodeId) clearSelection();
+    else selectNode(id);
   };
   const selectLink = useCallback((link: TopologyLink) => {
     setSelectedLink({ source: link.source, target: link.target });
@@ -518,29 +329,17 @@ export function TopologyRoute() {
     setLinkActionError(null);
     setLinkNotice(null);
   }, []);
-  const clearSelection = useCallback(() => {
-    setSelectedNodeId(null);
-    setSelectedLink(null);
-  }, []);
   const closeInspector = () => {
-    const returnTo = selectedNodeId;
+    const returnTo = selectedNodeId ?? selectedLink?.source;
     clearSelection();
-    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-mirror-id]');
-    ([...buttons].find((button) => button.dataset.mirrorId === returnTo) ?? buttons[0])?.focus();
-  };
-  const onMoveNode = useCallback((id: string, point: Point) => setDragged((prev) => ({ ...prev, [id]: point })), []);
-  const openGroup = (key: string) => {
-    const group = layout.groups.find((candidate) => candidate.key === key);
-    if (!group) return;
-    const fit = Math.min(frame.width, frame.height) / (group.r * 2.4);
-    setAnimateView(prefersMotion);
-    setView(centerOn({ x: group.cx, y: group.cy }, frame, Math.max(UNFOLD_SCALE, Math.min(4, fit))));
+    const stops = [...(mapRef.current?.querySelectorAll<HTMLElement>('[data-station-id]') ?? [])];
+    (stops.find((stop) => stop.dataset.stationId === returnTo) ?? stops[0])?.focus();
   };
 
   // --- Link actions -----------------------------------------------------------
   const linkSourceNode = selectedLink ? (nodeById.get(selectedLink.source) ?? null) : null;
   const linkTargetNode = selectedLink ? (nodeById.get(selectedLink.target) ?? null) : null;
-  const selectedLinkData = selectedLink ? (shownLinks.find(isSelectedLink) ?? null) : null;
+  const selectedLinkData = selectedLink ? (links.find(isSelectedLink) ?? null) : null;
 
   // Blocked is what the server's reading of all the rules says, never the mere existence of a
   // blocking rule: one may cover a single direction or port, or come after a rule that allows.
@@ -637,27 +436,14 @@ export function TopologyRoute() {
 
   // --- Inspector data ---------------------------------------------------------
   const selectedLinks = selectedNode
-    ? shownLinks.filter(
+    ? links.filter(
         (link) => link.is_visible !== false && (link.source === selectedNode.id || link.target === selectedNode.id)
       )
     : [];
-  // Blocked pairs are listed too, so a keyboard can reach the link to unblock it.
-  const directLinkTo = new Map(
-    shownLinks
-      .filter((link) => selectedNodeId !== null && (link.source === selectedNodeId || link.target === selectedNodeId))
-      .map((link) => [link.source === selectedNodeId ? link.target : link.source, link])
-  );
-  const peerNodes = selectedNode
-    ? shownNodes.filter(
-        (node) =>
-          node.id !== selectedNode.id && (neighbourIds?.has(node.id) || directLinkTo.get(node.id)?.is_visible === false)
-      )
-    : [];
-  const peers: PeerRow[] = peerNodes.slice(0, PEER_LIMIT).map((node) => {
-    const link = directLinkTo.get(node.id) ?? null;
-    return { node, kind: kindOf.get(node.id)!, link, state: link ? stateOfLink(link) : null };
-  });
-  const gatewayNode = nodes.find((node) => node.is_profile_gateway === true) ?? null;
+  const gatewayNode =
+    nodes.find((node) => node.id === selectedNode?.gateway_node_id) ??
+    nodes.find((node) => node.is_profile_gateway === true) ??
+    null;
   const measuredSummary = (() => {
     const direct = selectedLinks.filter((link) => stateOfLink(link) === 'direct').length;
     const relayed = selectedLinks.filter((link) => stateOfLink(link) === 'relayed').length;
@@ -665,38 +451,10 @@ export function TopologyRoute() {
     return t('inspector.pathMeasured', { direct, relayed });
   })();
 
-  // --- Mirror -----------------------------------------------------------------
-  const connectionCount = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const link of shownLinks) {
-      if (link.is_visible === false) continue;
-      counts.set(link.source, (counts.get(link.source) ?? 0) + 1);
-      counts.set(link.target, (counts.get(link.target) ?? 0) + 1);
-    }
-    return counts;
-  }, [shownLinks]);
-  const mirrorGroups: MirrorGroup[] = layout.groups
-    .filter((group) => !hiddenGroups.has(group.key))
-    .map((group) => ({
-      key: group.key,
-      label: group.label,
-      items: shownNodes
-        .filter((node) => groupKeyOf.get(node.id) === group.key)
-        .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
-        .map((node) => ({
-          node,
-          kind: kindOf.get(node.id)!,
-          state: stateOf.get(node.id)!,
-          connections: connectionCount.get(node.id) ?? 0
-        }))
-    }))
-    .filter((group) => group.items.length > 0);
-
   // --- List view --------------------------------------------------------------
   const listRows = query
-    ? shownNodes.filter((node) => matchIds.has(node.id) || (node.id ?? '').toLowerCase().includes(query.toLowerCase()))
-    : shownNodes;
-  const size = useLayoutSize();
+    ? nodes.filter((node) => matchIds.has(node.id) || (node.id ?? '').toLowerCase().includes(query.toLowerCase()))
+    : nodes;
   const listColumns: TableColumn<TopologyNode>[] = [
     {
       id: 'node',
@@ -715,7 +473,7 @@ export function TopologyRoute() {
     {
       id: 'role',
       header: t('columns.role'),
-      cell: (row) => <span>{t(`kind.${kindOf.get(row.id) ?? 'device'}`)}</span>
+      cell: (row) => <span>{t(`kind.${nodeKind(row)}`)}</span>
     },
     {
       id: 'overlayIp',
@@ -767,7 +525,10 @@ export function TopologyRoute() {
     { value: 'role', label: t('canvas.groupRole') },
     { value: 'none', label: t('canvas.groupNone') }
   ];
-  const controlButtonClass = 'mesh-camera-button';
+  const lineOptions = [
+    { value: ALL_LINES, label: t('line.all') },
+    ...model.lines.filter((line) => line.stations.length > 0).map((line) => ({ value: line.key, label: line.label }))
+  ];
 
   const searchBox = (
     <div className="mesh-search">
@@ -824,7 +585,7 @@ export function TopologyRoute() {
                 }}
               >
                 <span>{node.name || node.id}</span>
-                <span className="mesh-search-meta">{node.overlay_ipv4 || t(`kind.${kindOf.get(node.id)}`)}</span>
+                <span className="mesh-search-meta">{node.overlay_ipv4 || t(`kind.${nodeKind(node)}`)}</span>
               </div>
             ))
           )}
@@ -899,13 +660,13 @@ export function TopologyRoute() {
 
         <div className="mesh-summary" aria-label={t('radial.summary')}>
           <span>
-            <strong>{shownNodes.length}</strong> {t('stats.nodes')}
+            <strong>{nodes.length}</strong> {t('stats.nodes')}
           </span>
           <span>
-            <strong>{shownLinks.filter((link) => link.is_visible !== false).length}</strong> {t('radial.allowedPairs')}
+            <strong>{permittedCount}</strong> {t('radial.allowedPairs')}
           </span>
           <span>
-            <strong>{layout.groups.length}</strong> {t('stats.compartments')}
+            <strong>{linkCounts.blocked}</strong> {t('radial.blockedPairs')}
           </span>
           {topology?.policy_is_open && (
             <details className="mesh-policy-disclosure">
@@ -922,7 +683,14 @@ export function TopologyRoute() {
         {editor.active && (
           <div className="space-y-4 py-3">
             <MapEditorBar api={editor} />
-            <EditorPanel api={editor} />
+            <details className="text-body text-ink">
+              <summary className="inline-flex min-h-8 cursor-pointer items-center rounded-control underline focus-visible:outline-focus">
+                {t('overview:map.editList')}
+              </summary>
+              <div className="mt-3">
+                <EditorPanel api={editor} />
+              </div>
+            </details>
           </div>
         )}
         <MapEditorDialogs api={editor} />
@@ -982,187 +750,93 @@ export function TopologyRoute() {
           <Card flush className="mesh-surface">
             <div className="mesh-toolbar">
               {searchBox}
-              <div className="mesh-toolbar-group">
-                <span className="mesh-toolbar-label">{t('canvas.groupByLabel')}</span>
-                <div className="w-40">
-                  <Select
-                    value={groupBy}
-                    onValueChange={(value) => {
-                      setGroupBy(value as GroupBy);
-                      setHiddenGroups(new Set());
-                      setFoldOverrides({});
-                    }}
-                    options={groupOptions}
-                    aria-label={t('canvas.groupByLabel')}
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                className="mesh-legend-toggle"
-                aria-expanded={legendOpen}
-                aria-controls="mesh-legend"
-                onClick={() => setLegendOpen((open) => !open)}
-              >
-                {t('legend.toggle')}
-              </button>
-            </div>
-            <div className={legendOpen ? 'mesh-workspace mesh-workspace--legend' : 'mesh-workspace'}>
-              {legendOpen && (
-                <MeshLegend
-                  groups={legendGroups}
-                  hiddenGroups={hiddenGroups}
-                  onToggleGroup={(key) =>
-                    setHiddenGroups((previous) => {
-                      const next = new Set(previous);
-                      if (next.has(key)) next.delete(key);
-                      else next.add(key);
-                      return next;
-                    })
-                  }
-                  onShowAllGroups={(show) =>
-                    setHiddenGroups(show ? new Set() : new Set(layout.groups.map((group) => group.key)))
-                  }
-                  onFoldGroup={(key, folded) => setFoldOverrides((previous) => ({ ...previous, [key]: folded }))}
-                  kindCounts={kindCounts}
-                  hiddenKinds={hiddenKinds}
-                  onToggleKind={(kind) =>
-                    setHiddenKinds((previous) => {
-                      const next = new Set(previous);
-                      if (next.has(kind)) next.delete(kind);
-                      else next.add(kind);
-                      return next;
-                    })
-                  }
-                  linkCounts={linkCounts}
-                  measured={measured}
-                  linkShown={linkShown}
-                  onToggleLink={(state) =>
-                    setLinkOverrides((previous) => ({ ...previous, [state]: !linkShown(state) }))
-                  }
-                />
-              )}
-              <div className="mesh-map-panel">
-                {dense && !linkShown('unmeasured') && !single && (
-                  <p className="mesh-notice" role="note">
-                    <span>{t('notice.dense')}</span>
-                    <button
-                      type="button"
-                      onClick={() => setLinkOverrides((previous) => ({ ...previous, unmeasured: true }))}
-                    >
-                      {t('notice.showAll', { count: linkCounts.unmeasured })}
-                    </button>
-                  </p>
-                )}
-                <div className="mesh-stage">
-                  <MeshMap
-                    frame={frame}
-                    view={view}
-                    animate={animateView && prefersMotion}
-                    unit={unit}
-                    hullPad={HULL_PAD}
-                    groups={drawnGroups}
-                    links={drawnLinks}
-                    nodes={drawnNodes}
-                    selectedLabel={selectedLabel}
-                    bindCanvas={bindCanvas}
-                    onView={onView}
-                    onSelectNode={selectNode}
-                    onSelectLink={selectLink}
-                    onClear={clearSelection}
-                    onMoveNode={onMoveNode}
-                    onOpenGroup={openGroup}
-                  />
-                  <MeshMirror
-                    groups={mirrorGroups}
-                    activeId={focusedId}
-                    selectedId={selectedNodeId}
-                    onFocusItem={(id) => {
-                      setFocusedId(id);
-                      if (id) keepInView(id);
-                    }}
-                    onOpen={(id) => {
-                      selectNode(id);
-                      keepInView(id);
-                    }}
-                    onClose={clearSelection}
-                  />
-                  {shownNodes.length === 0 && (
-                    <div className="mesh-no-matches" role="status">
-                      <p>{t('graph.noMatches')}</p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHiddenGroups(new Set());
-                          setHiddenKinds(new Set());
-                        }}
-                      >
-                        {t('graph.resetFilters')}
-                      </button>
-                    </div>
-                  )}
-                  {single && (
-                    <div className="mesh-single" role="note">
-                      <p className="mesh-single-title">{t('single.title')}</p>
-                      <p>{t('single.body')}</p>
-                      <Button variant="secondary" size="sm" icon={Plus} onClick={() => navigate(ROUTES.meAdd)}>
-                        {t('empty.action')}
-                      </Button>
-                    </div>
-                  )}
-                  <div className="mesh-camera">
-                    <button
-                      type="button"
-                      className={controlButtonClass}
-                      aria-label={t('canvas.zoomIn')}
-                      title={t('canvas.zoomIn')}
-                      onClick={() =>
-                        onView((current) => zoomAt(current, { x: frame.cx, y: frame.cy }, ZOOM_STEP), true)
-                      }
-                    >
-                      <ZoomIn className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className={controlButtonClass}
-                      aria-label={t('canvas.zoomOut')}
-                      title={t('canvas.zoomOut')}
-                      onClick={() =>
-                        onView((current) => zoomAt(current, { x: frame.cx, y: frame.cy }, 1 / ZOOM_STEP), true)
-                      }
-                    >
-                      <ZoomOut className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className={controlButtonClass}
-                      aria-label={t('canvas.resetView')}
-                      title={t('canvas.resetView')}
-                      onClick={() => onView(() => ({ scale: 1, tx: 0, ty: 0 }), true)}
-                    >
-                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className={controlButtonClass}
-                      aria-label={t('canvas.relayout')}
-                      title={t('canvas.relayout')}
-                      onClick={() => {
-                        memory.current = {};
-                        setDragged({});
-                        setLayoutEpoch((epoch) => epoch + 1);
-                        onView(() => ({ scale: 1, tx: 0, ty: 0 }), true);
+              {!editor.active && (
+                <div className="mesh-toolbar-group">
+                  <span className="mesh-toolbar-label">{t('canvas.groupByLabel')}</span>
+                  <div className="w-40">
+                    <Select
+                      value={groupBy}
+                      onValueChange={(value) => {
+                        setGroupBy(value as GroupBy);
+                        setLineKey(ALL_LINES);
                       }}
-                    >
-                      <Shuffle className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                      options={groupOptions}
+                      aria-label={t('canvas.groupByLabel')}
+                    />
                   </div>
                 </div>
-                <p className="mesh-explanation">{t('canvas.hint')}</p>
+              )}
+              {!editor.active && lineOptions.length > 2 && (
+                <div className="mesh-toolbar-group">
+                  <span className="mesh-toolbar-label">{t('line.label')}</span>
+                  <div className="w-48">
+                    <Select
+                      value={pickedLine ?? ALL_LINES}
+                      onValueChange={setLineKey}
+                      options={lineOptions}
+                      aria-label={t('line.label')}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="mesh-workspace">
+              <div className="mesh-map-panel" ref={mapRef}>
+                <TransitMap
+                  lines={mapLines}
+                  hubs={mapHubs}
+                  onOpenStation={openStation}
+                  edit={editor.active ? editor.mapEdit : undefined}
+                  picked={picked}
+                  faint={faint}
+                  label={t('title')}
+                  help={t('mirror.help')}
+                />
+                {collapsed && <p className="mesh-note">{t('line.collapsed')}</p>}
+                {single && (
+                  <div className="mesh-single" role="note">
+                    <p className="mesh-single-title">{t('single.title')}</p>
+                    <p>{t('single.body')}</p>
+                    <Button variant="secondary" size="sm" icon={Plus} onClick={() => navigate(ROUTES.meAdd)}>
+                      {t('empty.action')}
+                    </Button>
+                  </div>
+                )}
+                {!single && !collapsed && !selectedNode && !selectedLink && (
+                  <p className="mesh-note">{t('canvas.hint')}</p>
+                )}
+                <ul aria-label={t('legend.states')} className="mesh-key">
+                  {STATUS_ORDER.map((status) => (
+                    <li key={status}>
+                      <StationSymbol kind={status} size={14} className={mapTone(status) ?? 'text-ink'} />
+                      {statusWord(status)}
+                    </li>
+                  ))}
+                  <li>
+                    <StationSymbol kind="interchange" size={14} className="text-ink" />
+                    {t('kind.gateway')}
+                  </li>
+                </ul>
+                <ul aria-label={t('legend.links')} className="mesh-key">
+                  {LINK_STATES.map((state) => (
+                    <li key={state} data-link-count={state}>
+                      <RouteSample state={state} />
+                      {t(`linkState.${state}`)}{' '}
+                      <strong>
+                        {!measured && (state === 'direct' || state === 'relayed') ? '—' : linkCounts[state]}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+                {!measured && <p className="mesh-note">{t('legend.notMeasured')}</p>}
+                <p className="mesh-note">{t('graph.scopedCounts')}</p>
               </div>
 
               {(selectedLink && selectedLinkData) || selectedNode ? (
-                <InspectorFrame onClose={closeInspector}>
+                <InspectorFrame
+                  subject={selectedLink ? `${selectedLink.source} ${selectedLink.target}` : (selectedNodeId ?? '')}
+                  onClose={closeInspector}
+                >
                   {selectedLink && selectedLinkData ? (
                     <LinkDetails
                       source={linkSourceNode}
@@ -1181,16 +855,14 @@ export function TopologyRoute() {
                   ) : selectedNode ? (
                     <DeviceDetails
                       node={selectedNode}
-                      kind={kindOf.get(selectedNode.id)!}
+                      kind={nodeKind(selectedNode)}
                       state={stateOf.get(selectedNode.id)!}
                       now={now}
                       gateway={gatewayNode}
                       allowedCount={selectedLinks.length}
                       measuredSummary={measuredSummary}
-                      peers={peers}
-                      peerTotal={peerNodes.length}
-                      hops={neighborhoodHops}
-                      onHops={setNeighborhoodHops}
+                      branches={branches}
+                      stateOf={(id) => stateOf.get(id) ?? 'unmeasured'}
                       onPeer={goToNode}
                       onLink={selectLink}
                       onOpenDevice={() => navigate(nodePath(selectedNode.id))}

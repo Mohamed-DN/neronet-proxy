@@ -1,5 +1,61 @@
 # NeroNet engineering roadmap
 
+## Order of work
+
+Decided on 2026-12-22, after comparing the code with Tailscale, NetBird, Headscale,
+Netmaker, Pangolin and Twingate, and reading what their users complain about. NeroNet is
+for people who value their privacy ([ADR 0049](adr/0049-for-people-who-value-their-privacy.md)),
+so what they use every day and what is recorded about them come before more protocols. This
+order replaces the one in section 10. Nothing listed further down is dropped.
+
+One rule holds for all of it: joining and using the network takes no terminal, on any
+system. Commands stay for the people who want them, one click away.
+
+A feature is not delivered because it is listed here. Effort: S is days, M is one to three
+weeks, L is more.
+
+### Now
+
+| Feature | What a person gets | Effort | Risk | Needs |
+|---|---|---|---|---|
+| Services ([ADR 0053](adr/0053-services.md)) | Photos, files or a desktop by name, with who may use it and until when; whoever is left out asks with one button | M | Access rules | - |
+| Reliable reconnection | Moving from Wi-Fi to mobile, the network comes back by itself | M | Data plane | - |
+| Privacy page and retention ([ADR 0052](adr/0052-the-history-has-an-end.md)) | What the server keeps about people and devices, for how long, and a choice of when the log ends | M | The chained trail has to stay verifiable | - |
+| Decoys inside the network ([ADR 0055](adr/0055-decoys.md)) | A door nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
+| A server without a terminal ([ADR 0054](adr/0054-a-server-without-a-terminal.md)) | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
+| Alerts outside the console | Knowing that a device is down or a decoy was touched, through a channel the owner chooses | S | What the message reveals to the channel | - |
+| Working while the server is off | A restarted node reconnects with the last map it held | M | A withdrawn access must not come back | Signed device list |
+| Home network page | Printer and cameras from outside; the engine exists, the page does not | M | Overlapping addresses | - |
+
+### Next
+
+| Feature | What a person gets | Effort | Risk | Needs |
+|---|---|---|---|---|
+| iPhone and other devices with existing apps | WireGuard and similar store apps by QR code, with renewal, limits and removal on the site, and what such a device does not get said plainly | S | Third-party apps | - |
+| HTTPS and short names for services | No browser warnings | L | Certificate names are public in the transparency logs unless the CA is private | Services |
+| Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
+| Device groups ([ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One rule for "home computers" | M | Access rules | - |
+| Blocking trackers and dangerous sites | For every device, on the owner's server, without recording what was asked | M | A wrong block breaks a site | Name resolution |
+| Wake-on-LAN | Waking the home computer before connecting | S | - | A device that is on at home |
+| API keys | Connecting other tools | M | A leaked key | - |
+
+### Later
+
+New work on NeroNet's own apps and installers comes after everything above (owner,
+2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
+the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
+over HTTP/3 only where measurements show networks the present methods do not pass, OpenVPN
+and IPsec for old appliances, a NeroFS folder as a ready-made service.
+
+### Not planned
+
+- Rosenpass: NetBird deprecated it, and the hybrid handshake covers the same need.
+- Cryptography of our own.
+- Root shell access built into the node: one mistake would give away every machine.
+- More disguises without a measured gain. Timing alone gives away many TLS-style proxies
+  ([NDSS 2025](https://censoredplanet.org/papers/rtt-fingerprinting.pdf)).
+- Usage statistics sent to anybody.
+
 ## Current delivery order and retained plans
 
 The current product sequence is recorded in the [README](../README.md#roadmap):
@@ -509,14 +565,14 @@ is available today.
 | Feature | Where it was offered | What exists | Plan |
 |---|---|---|---|
 | OpenVPN transport | API accepted `openvpn` as transport and link mode; admin guides | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the transports of section 14. A gateway on exit bridges only for third-party clients |
-| VLESS / VLESS + REALITY | Repository description; API accepted `vless`; Settings page | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the REALITY-style transport of section 14. Off for regulated profiles |
+| VLESS / VLESS + REALITY | Repository description; API accepted `vless`; Settings page | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the REALITY-style transport of section 14. Off in the strict profile |
 | ShadowTLS, port hopping | Settings page switches, never sent to a node | Nothing | Part of the transports of section 14 |
 | AmneziaWG obfuscation | Organisation transport `amneziawg` is accepted | `pkg/dataplane/stealth` wraps and unwraps packets and is tested. No node uses it | Wire it into the data plane with junk-packet parameters chosen per organisation by the control plane and sent in the netmap |
 | Onion routing, three-hop circuits | Node toggle "onion routing", circuit command | Cell sealing in `pkg/routing` and path selection in the control plane. No circuit is ever built; the toggle is a label | Circuits over the WireGuard overlay, after an external review of `pkg/routing` |
-| Tor as an exit | Discussed as an exit option | Nothing | Opt-in egress through Tor on exit bridges. Off for regulated profiles |
+| Tor as an exit | Discussed as an exit option | Nothing | Opt-in egress through Tor on exit bridges. Off in the strict profile |
 | 3proxy | Early plans | Not present. The node's own SOCKS5 and HTTP CONNECT proxies do this job | Only if a feature the built-in proxies lack is needed |
 | Post-quantum tunnel | Earlier README and marketing text | Hybrid X25519 + ML-KEM-768 handshake between nodes that both can ([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md)). Identity and most signatures are classical | Section 8 |
-| MTU and cipher suite settings | Settings page | The netmap carries an MTU of 1380 for every node | MTU per organisation. Cipher selection will not be offered: WireGuard has one fixed suite |
+| MTU and cipher suite settings | Settings page | The netmap carries an MTU of 1280 for every node | MTU per organisation. Cipher selection will not be offered: WireGuard has one fixed suite |
 | pgBackRest backups | Admin guides | A restore verification service and a manual script | Scheduled backups with a restore test in CI |
 | Patroni failover in three seconds | Admin guides | `docker/docker-compose.ha.yml`, never tested | Failover test in CI, then measured figures |
 | Kernel packet acceleration (eBPF/XDP) | Earlier README | A simulation, removed | Only after the userspace data plane has measured limits |
@@ -579,9 +635,8 @@ first that works, then retries the faster ones in the background:
   reimplementing it, needs a licence check against AGPL-3.0.
 - A TLS endpoint on port 443 needs a real website to forward probes to, chosen per
   deployment.
-- Banks and public administration will usually not want traffic disguised as something
-  else. The allowed transports are set per organisation, and the disguised ones are off
-  for regulated profiles.
+- Not everybody wants traffic disguised as something else. The allowed transports are set
+  per organisation, and the disguised ones are off in the strict profile.
 
 ### 14.4 Phases
 

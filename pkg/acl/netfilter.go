@@ -98,6 +98,8 @@ type NetstackFilter struct {
 	policy *CompiledPeerPolicy
 	// The rules of the policy by peer, in their order.
 	outbound, inbound map[netip.Addr][]CompiledFilterRule
+	// ruleAddress is SetIPv6.
+	ruleAddress map[netip.Addr]netip.Addr
 	// conntrack holds the packets expected in return for the ones an outbound rule let out, by the peer they
 	// come from.
 	conntrack flows
@@ -156,6 +158,59 @@ func (nf *NetstackFilter) UpdatePolicy(p *CompiledPeerPolicy) {
 	nf.policy, nf.outbound, nf.inbound = p, outbound, inbound
 }
 
+// SetIPv6 says which device each overlay IPv6 address belongs to, by the IPv4 address the rules name that device with.
+// It holds this node's own address too. A rule is about a device, so it then covers both its addresses. An IPv6 address
+// that is not here has no rules, and default deny drops it.
+//
+// The flows of an address that left its device are forgotten: they were the old device's, not the next one's.
+func (nf *NetstackFilter) SetIPv6(ipv4Of map[netip.Addr]netip.Addr) {
+	nf.mu.Lock()
+	defer nf.mu.Unlock()
+	left := map[netip.Addr]bool{}
+	for v6, v4 := range nf.ruleAddress {
+		if now, ok := ipv4Of[v6]; !ok || now != v4 {
+			left[v6] = true
+		}
+	}
+	nf.ruleAddress = ipv4Of
+	if len(left) == 0 {
+		return
+	}
+	stays := func(f flow, _ time.Time) bool { return !left[f.src] && !left[f.dst] }
+	for _, t := range []flows{nf.conntrack, nf.answers} {
+		t.brief.Keep(stays)
+		t.lasting.Keep(stays)
+	}
+}
+
+// RetireIPv6 takes away the addresses that SetIPv6 is about to give to another device or to none. Until then they have
+// no rules, so neither the old device nor the new one is judged by the other's while the peers change.
+func (nf *NetstackFilter) RetireIPv6(next map[netip.Addr]netip.Addr) {
+	nf.mu.RLock()
+	stay := make(map[netip.Addr]netip.Addr, len(nf.ruleAddress))
+	for v6, v4 := range nf.ruleAddress {
+		if next[v6] == v4 {
+			stay[v6] = v4
+		}
+	}
+	nf.mu.RUnlock()
+	nf.SetIPv6(stay)
+}
+
+// named is the address the rules know the device at a by.
+func (nf *NetstackFilter) named(a netip.Addr) netip.Addr {
+	if v4, ok := nf.ruleAddress[a]; ok {
+		return v4
+	}
+	return a
+}
+
+// match is the action of the first rule in the table that covers a device, protocol and port; "" when none does.
+func (nf *NetstackFilter) match(table map[netip.Addr][]CompiledFilterRule, peer netip.Addr, proto Protocol, port uint16) Action {
+	peer = nf.named(peer)
+	return firstMatch(table[peer], peer.AsSlice(), proto, port)
+}
+
 func rulesByPeer(rules []CompiledFilterRule) map[netip.Addr][]CompiledFilterRule {
 	byPeer := make(map[netip.Addr][]CompiledFilterRule)
 	for _, r := range rules {
@@ -193,14 +248,14 @@ func (nf *NetstackFilter) EvaluateOutbound4Tuple(srcVIP net.IP, srcPort uint16, 
 // EvaluateOutboundPacket is EvaluateOutbound4Tuple for a packet whose TCP flags are known.
 func (nf *NetstackFilter) EvaluateOutboundPacket(srcVIP net.IP, srcPort uint16, destVIP net.IP, destPort uint16, proto Protocol, flags TCPFlags) error {
 	nf.mu.RLock()
-	policy, rules := nf.policy, nf.outbound[addrOf(destVIP)]
+	policy, action := nf.policy, nf.match(nf.outbound, addrOf(destVIP), proto, destPort)
 	nf.mu.RUnlock()
 
 	if policy == nil {
 		return ErrNoPolicyLoaded
 	}
 
-	switch firstMatch(rules, destVIP, proto, destPort) {
+	switch action {
 	case "":
 		return fmt.Errorf("%w: %s:%d/%s", ErrOutboundDefaultDeny, destVIP.String(), destPort, proto)
 	case ActionAccept:
@@ -302,7 +357,7 @@ func (nf *NetstackFilter) IsAnswer(srcVIP net.IP, srcPort uint16, dstVIP net.IP,
 	nf.mu.RLock()
 	defer nf.mu.RUnlock()
 	return nf.answers.live(arrived, time.Now()) &&
-		firstMatch(nf.inbound[arrived.src], dstVIP, proto, srcPort) == ActionAccept
+		nf.match(nf.inbound, arrived.src, proto, srcPort) == ActionAccept
 }
 
 // IsAnswerPacket is IsAnswer for a packet whose TCP flags are known: the first one of a connection is no answer, and
@@ -335,15 +390,19 @@ func (nf *NetstackFilter) evaluateInbound(srcVIP net.IP, srcPort uint16, dstVIP 
 		dstVIP = nf.policy.OverlayIPv4
 	}
 	arrived := flowOf(srcVIP, srcPort, dstVIP, destPort, proto)
+	// Rules for this node cover its own IPv6 address and no other that a packet might name.
+	if arrived.dst.Is6() && nf.named(arrived.dst) != addrOf(nf.policy.OverlayIPv4) {
+		return false, fmt.Errorf("%w: %s is not an address of this node", ErrInboundDefaultDeny, arrived.dst)
+	}
 
 	// 1. The reply to a packet this node sent, while the rules still let it send there. A new connection is no reply.
 	if !flags.opens() && nf.conntrack.live(arrived, time.Now()) &&
-		firstMatch(nf.outbound[arrived.src], srcVIP, proto, srcPort) == ActionAccept {
+		nf.match(nf.outbound, arrived.src, proto, srcPort) == ActionAccept {
 		return true, nil
 	}
 
 	// 2. The inbound rules.
-	switch firstMatch(nf.inbound[arrived.src], srcVIP, proto, destPort) {
+	switch nf.match(nf.inbound, arrived.src, proto, destPort) {
 	case ActionAccept:
 		return false, nil
 	case "":
@@ -370,7 +429,7 @@ func (nf *NetstackFilter) recordSent(src net.IP, srcPort uint16, dst net.IP, dst
 	if !connection {
 		nf.mu.RLock()
 		refused = nf.answers.live(reverse, now) &&
-			firstMatch(nf.inbound[reverse.src], dst, proto, srcPort) != ActionAccept
+			nf.match(nf.inbound, reverse.src, proto, srcPort) != ActionAccept
 		nf.mu.RUnlock()
 	}
 
@@ -388,7 +447,7 @@ func (nf *NetstackFilter) recordSent(src net.IP, srcPort uint16, dst net.IP, dst
 		return
 	case connection && flags != 0:
 		// Nobody saw who opened it. If the rules let the peer, it counts as the peer's, and a later rule still ends it.
-		if firstMatch(nf.inbound[reverse.src], dst, proto, srcPort) == ActionAccept {
+		if nf.match(nf.inbound, reverse.src, proto, srcPort) == ActionAccept {
 			nf.putAnswerLocked(reverse, now, flags)
 			return
 		}
@@ -424,7 +483,7 @@ func (nf *NetstackFilter) CanOpenTo(dst net.IP) bool {
 	if policy == nil {
 		return false
 	}
-	return anyAccepted(policy.OutboundRules, dst)
+	return anyAccepted(policy.OutboundRules, nf.namedIP(dst))
 }
 
 // CanBeOpenedBy is CanOpenTo for the inbound rules: whether src may open a connection
@@ -434,7 +493,13 @@ func (nf *NetstackFilter) CanBeOpenedBy(src net.IP) bool {
 	if policy == nil {
 		return false
 	}
-	return anyAccepted(policy.InboundRules, src)
+	return anyAccepted(policy.InboundRules, nf.namedIP(src))
+}
+
+func (nf *NetstackFilter) namedIP(ip net.IP) net.IP {
+	nf.mu.RLock()
+	defer nf.mu.RUnlock()
+	return nf.named(addrOf(ip)).AsSlice()
 }
 
 // anyAccepted reports whether some (protocol, port) is accepted by the first rule that

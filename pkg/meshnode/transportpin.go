@@ -156,7 +156,7 @@ func (m *netmapManager) reapplyPaths() {
 	peers, dropped = m.enforceable(peers, dropped, doc)
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	peers, _ = m.settleHandshakes(peers, dropped)
-	if err := m.setPeers(peers); err != nil {
+	if err := m.setPeers(m.withKeys(peers)); err != nil {
 		return
 	}
 	m.syncPSKPeers(peers)

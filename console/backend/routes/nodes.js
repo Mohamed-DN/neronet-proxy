@@ -108,6 +108,11 @@ async function formatNode(row, telemetry, viewer) {
   return {
     id: row.id,
     user_id: row.user_id,
+    // For whoever added it with a store app: whether they said that nobody else uses it (routes/devices.js). null when
+    // an administrator said whose it is and it is no longer for them to say.
+    ...(viewer && row.device_kind === 'profile' && row.user_id === viewer.id
+      ? { only_me: row.person_source === 'assigned' ? null : row.person_user_id === viewer.id }
+      : {}),
     organization_id: row.organization_id || 'org-default',
     compartment_id: row.compartment_id || null,
     name: row.name,

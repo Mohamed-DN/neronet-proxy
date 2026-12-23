@@ -44,6 +44,7 @@ func main() {
 		{Name: "RouteSyncResponse", Instance: &control.RouteSyncResponse{}},
 		{Name: "NetmapRequest", Instance: &control.NetmapRequest{}},
 		{Name: "NetmapResponse", Instance: &control.NetmapResponse{}},
+		{Name: "DecoyReport", Instance: &control.DecoyReport{}},
 		{Name: "RelayAdmissionSnapshot", Instance: &control.RelayAdmissionSnapshot{}},
 	}
 

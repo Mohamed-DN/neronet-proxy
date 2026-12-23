@@ -1,6 +1,6 @@
 # ADR 0006: The target market is banks and public administration
 
-- Status: Accepted (reviewer's recommendation under delegated authority, 2026-09-19). The feature-flag paragraph is superseded by [ADR 0015](0015-high-risk-features-on-by-default.md)
+- Status: Superseded by [ADR 0049](0049-for-people-who-value-their-privacy.md) on 2026-12-22; kept for its context. Was: Accepted (reviewer's recommendation under delegated authority, 2026-09-19). The feature-flag paragraph is superseded by [ADR 0015](0015-high-risk-features-on-by-default.md)
 - Date: 2026-09-19
 - Decision label: D0
 

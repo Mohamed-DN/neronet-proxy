@@ -1,0 +1,143 @@
+{
+  "title": "Servizi",
+  "description": "Foto, file, desktop: dai un nome a quello che gira sui tuoi dispositivi e scegli chi può usarlo e fino a quando.",
+  "add": "Aggiungi un servizio",
+  "saved": "{{name}} salvato.",
+  "loadFailed": "Impossibile caricare i servizi",
+  "empty": {
+    "title": "Ancora nessun servizio",
+    "body": "Aggiungi il primo, per esempio le foto sul server di casa. Potranno aprirlo solo le persone che scegli."
+  },
+  "kind": {
+    "web": "Pagina web",
+    "web_secure": "Pagina web con HTTPS",
+    "files_smb": "Cartella condivisa (Windows, SMB)",
+    "files_nfs": "Cartella condivisa (NFS)",
+    "desktop": "Desktop remoto",
+    "ssh": "Terminale (SSH)",
+    "other": "Altro"
+  },
+  "length": {
+    "hour": "1 ora",
+    "day": "1 giorno",
+    "week": "1 settimana",
+    "month": "30 giorni",
+    "always": "Senza scadenza"
+  },
+  "form": {
+    "addTitle": "Aggiungi un servizio",
+    "addBody": "Qualcosa che gira già su uno dei tuoi dispositivi.",
+    "editTitle": "Modifica {{name}}",
+    "kind": "Che cos'è?",
+    "host": "Su quale dispositivo?",
+    "choose": "Scegli…",
+    "name": "Nome",
+    "namePlaceholder": "Foto di famiglia",
+    "description": "Una nota per chi lo usa (facoltativa)",
+    "port": "Porta {{port}}",
+    "portNumber": "Porta",
+    "portHint": "Quella abituale è già scritta. Cambiala se il programma ne usa un'altra.",
+    "protocol": "Protocollo",
+    "protocolHint": "TCP, a meno che la guida del programma dica UDP.",
+    "requestable": "Tutti vedono che esiste e possono chiedere di usarlo",
+    "closes": "Appena salvi, solo chi scegli può usare questa porta del dispositivo. Tutti gli altri restano fuori, anche chi la usa adesso.",
+    "add": "Aggiungi",
+    "save": "Salva",
+    "saving": "Salvataggio…",
+    "cancel": "Annulla"
+  },
+  "access": {
+    "give": "Fai entrare qualcuno",
+    "giveTitle": "Fai entrare qualcuno in {{name}}",
+    "giveBody": "L'accesso finisce da solo quando decidi tu.",
+    "who": "Chi può usarlo?",
+    "whoHint": "Una persona, un dispositivo o tutti quelli della rete.",
+    "choose": "Scegli…",
+    "nobody": "Nessuno per ora",
+    "everyone": "Tutti quelli della rete",
+    "person": "{{name}} (persona)",
+    "device": "{{name}} (dispositivo)",
+    "howLong": "Per quanto tempo?",
+    "howLongHint": "Puoi toglierlo anche prima."
+  },
+  "card": {
+    "edit": "Modifica {{name}}",
+    "remove": "Rimuovi {{name}}",
+    "on": "su {{device}}",
+    "requestable": "Tutti possono chiederlo",
+    "deviceBlocked": "Questo dispositivo è bloccato, quindi ora nessuno può usare il servizio.",
+    "who": "Chi può usarlo",
+    "nobody": "Nessuno, per ora.",
+    "until": "fino al {{when}}",
+    "noEnd": "senza scadenza",
+    "withdraw": "Togli {{who}} da {{name}}"
+  },
+  "trouble": {
+    "noDevice": "Non sappiamo quale dispositivo sia suo, quindi per ora non si apre nulla. Fai entrare direttamente il suo dispositivo.",
+    "noOther": "Nella rete non c'è ancora nessun altro dispositivo.",
+    "namedRule": "Resta fuori per la regola «{{rule}}».",
+    "rule": "Resta fuori per una regola di accesso.",
+    "subnet": "Resta fuori perché il dispositivo è in un'altra sotto-rete.",
+    "blocked": "Resta fuori perché il dispositivo è bloccato."
+  },
+  "requests": {
+    "title_one": "{{count}} persona chiede di entrare",
+    "title_other": "{{count}} persone chiedono di entrare",
+    "line": "{{who}} chiede di usare {{name}} per {{length}}",
+    "approve": "Fai entrare",
+    "deny": "Rifiuta",
+    "approveNamed": "Fai entrare {{who}} in {{name}}",
+    "denyNamed": "Rifiuta {{who}} per {{name}}"
+  },
+  "remove": {
+    "title": "Rimuovere {{name}}?",
+    "body": "Il programma continua a funzionare. L'elenco delle persone sparisce e da quel momento decidono solo le tue regole di accesso: in una rete aperta, entrano tutti.",
+    "confirm": "Rimuovi"
+  },
+  "withdraw": {
+    "title": "Togliere {{who}} da {{name}}?",
+    "body": "Perde l'accesso in pochi secondi, anche se lo sta usando adesso.",
+    "confirm": "Togli"
+  },
+  "mine": {
+    "title": "I tuoi servizi",
+    "failed": "Impossibile caricare i tuoi servizi.",
+    "retry": "Riprova",
+    "on": "Su {{device}}",
+    "open": "Apri",
+    "openNamed": "Apri {{name}} in una nuova scheda",
+    "copy": "Copia l'indirizzo",
+    "copyNamed": "Copia l'indirizzo di {{name}}",
+    "copied": "Indirizzo copiato.",
+    "until": "Fino al {{when}}",
+    "unavailable": "In questo momento non si raggiunge dai tuoi dispositivi. Chiedi a un amministratore.",
+    "needsDevice": "Non sappiamo quale dispositivo sia tuo. Accedi con l'app NeroNet su quel dispositivo, oppure chiedi a un amministratore di farlo entrare.",
+    "notYet": "Non puoi ancora usarlo.",
+    "ask": "Chiedi di usarlo",
+    "askNamed": "Chiedi di usare {{name}}",
+    "asked": "Richiesta inviata. Deve rispondere un amministratore.",
+    "askTitle": "Chiedi di usare {{name}}",
+    "askLength": "Per quanto tempo?",
+    "askReason": "Perché? (facoltativo)",
+    "send": "Invia la richiesta",
+    "sent": "Richiesta inviata."
+  },
+  "errors": {
+    "failed": "Non è cambiato nulla. Riprova tra poco.",
+    "policyTests": "Non salvato: romperebbe questi controlli che hai messo sulle regole",
+    "invalid_name": "Scegli un nome con almeno una lettera o un numero, fino a 64 caratteri.",
+    "invalid_port": "La porta è un numero intero da 1 a 65535.",
+    "port_has_service": "Questa porta del dispositivo ha già un servizio. Modifica quello.",
+    "port_has_decoy": "Questa porta del dispositivo è una trappola. Prima rimuovi la trappola.",
+    "too_many_services": "Ci sono troppi servizi. Rimuovine uno prima.",
+    "too_many_grants": "Questo servizio ha troppe voci. Togline qualcuna, oppure fai entrare tutti.",
+    "own_device": "Il servizio gira su quel dispositivo, quindi non gli serve un accesso.",
+    "no_such_device": "Quel dispositivo non c'è più.",
+    "no_such_person": "Quella persona non è più nella rete.",
+    "no_such_service": "Quel servizio non c'è più.",
+    "no_such_access": "Quell'accesso era già finito.",
+    "no_such_request": "Qualcuno ha già risposto a quella richiesta.",
+    "already_asked": "L'hai già chiesto. Deve rispondere un amministratore.",
+    "too_many_requests": "Hai troppe richieste in attesa. Aspetta prima una risposta."
+  }
+}

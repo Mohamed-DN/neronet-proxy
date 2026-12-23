@@ -358,18 +358,20 @@ zones = ["neronet"]
 
 
 def connected(address, port, timeout):
-    connection = socket.socket()
-    connection.settimeout(timeout)
-    # The server wants a port below 1024. One that an earlier connection still holds is not an answer: try the next.
+    # From a reserved port, as NeroFS asks. The kernel's NFS client uses the same ones and holds some for a minute after
+    # it is done with them.
     for source in random.sample(range(700, 1001), 301):
+        connection = socket.socket()
+        connection.settimeout(timeout)
         try:
             connection.bind(('', source))
-            break
+            connection.connect((address, int(port)))
+            return connection
         except OSError as error:
-            if error.errno != errno.EADDRINUSE:
+            connection.close()
+            if error.errno not in (errno.EADDRINUSE, errno.EADDRNOTAVAIL):
                 raise
-    connection.connect((address, int(port)))
-    return connection
+    raise OSError(errno.EADDRINUSE, 'every reserved port is in use')
 
 
 def null_call(connection, call):

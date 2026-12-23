@@ -21,6 +21,34 @@ super-admin and every organisation owner and admin sign in with a TOTP code. An 
 without an authenticator is taken through enrolment at its next sign-in, and shown its
 recovery codes once.
 
+## A server without a terminal
+
+`neronet-server` installs a server and looks after it ([ADR 0054](../adr/0054-a-server-without-a-terminal.md)).
+It comes with every release, for Windows, macOS and Linux. Until the first release, build it with
+`go build ./cmd/neronet-server`; the images it needs are published by the release too.
+
+1. Install [Docker](https://docs.docker.com/get-started/get-docker/) and open it once.
+2. Open `neronet-server`. A guide opens in the browser.
+3. Say where the network is used from. **From anywhere** needs a name that leads to your line, and TCP 80, TCP 443
+   and UDP 51820 forwarded to the computer. **Only at home** opens nothing to the Internet.
+4. Choose user name and password. When the guide says that the server is ready, save the recovery sheet.
+
+Open the program again to:
+
+- **save a backup** on another disk. The server also makes backups by itself, on its own disk only;
+- **update**: it makes a backup, then brings the server to the version of the program. "Look for a new version"
+  downloads and checks a newer program when you ask, never by itself;
+- **move the server**: on the new computer tick "I have a backup of another server" and give it the backup and the
+  recovery sheet. Switch the old server off first. With the same name, phones keep their profiles. Use a program at
+  least as new as the old server's: an older one does not notice that it is, and would run on data it does not know.
+
+On a machine without a screen, start it with `-from-another-computer` and open the printed address elsewhere. The
+files are in `/var/lib/neronet-server` on Linux as root, otherwise in the `NeroNet/server` folder of the user's
+settings. A setting you add to `.env` there is kept. A computer has one such server: from another folder or another
+account the program refuses, and names the folder it found. If it finds data but
+no folder, look for the account that installed the server first. Data whose folder is really gone can only be deleted,
+with `docker compose -p neronet-server down --volumes`.
+
 ## Nodes
 
 ### Enrolling a node
@@ -162,12 +190,65 @@ What to know before writing a rule:
 A policy test (`/api/acl/tests`) records what must keep working; a change that would
 break one is refused.
 
+### Services
+
+**Access > Services** gives a name to something that runs on a device: photos, a shared
+folder, a remote desktop. Choose the device, what it is, who may use it and until when.
+
+- From the moment you save, only the people you chose can use that port of the device.
+  Everyone else is kept out, also on an open network.
+- An access with an end is removed by itself within seconds.
+- A rule that blocks always wins. If somebody on the list still cannot get in, the page
+  says why: a rule, another sub-network, a blocked device, or no device known to be theirs.
+- Tick "Everyone can see it exists and ask to use it" to receive requests. They wait at the
+  top of the page.
+
+People find what they may use under **My devices**, with a button that opens it.
+
+### Decoys
+
+**Security > Decoys** puts a fake door on a device: a shared folder, a remote desktop, a
+terminal. Nobody has a reason to open it. If a program that got into one of your devices
+starts looking around, you see which device it was. Choose a device that is always on, and
+something it does not really have.
+
+- **Tried to use it** means that something connected and began to speak. If you do not know
+  why, press "Block the device" first and check it afterwards.
+- **Looked at it** means that something only opened the door. Programs that list the devices
+  of a network do that too. For one of those, press "Ignore this device".
+- There is nothing behind a decoy: no files and no program. Nothing is opened to the Internet.
+- If a real program uses that port, the device leaves it alone and the page says so.
+- Attempts are kept for 90 days.
+
+Phones, and devices with an older NeroNet, cannot hold a decoy.
+
 ### When a device is not connected
 
 Its page says why in words and what to try: it never reported to the console, it stopped
 reporting, it is blocked, or its gateway does not answer. The Android app says whether the
 console did not answer, refused the phone or does not let it into the network, or whether
 no other device answered; on a computer `neronet-appctl status` says the same.
+
+## Privacy
+
+**Security, Privacy** lists what the server keeps about people and devices and until when.
+Everybody who can sign in can read it, from the account menu too. The super-admin sets two
+things there:
+
+- **How long the log is kept**: 30 days, 90 days, 1 year or no end. A new server starts with
+  90 days. A server that already had a log when it was updated keeps it for good until you
+  choose. A shorter term deletes at once and cannot be undone. The integrity check still
+  covers what is left.
+- **Whether network addresses are written.** Without them the log says who signed in and not
+  from where. The addresses of the open sessions are forgotten at once; those already in the
+  log go when its entries reach their term.
+
+Nothing is deleted while an organisation has a legal hold, or when the old part of the log was
+altered: check it on the Log page first. Backups, downloaded logs and the copies sent to a SIEM
+are not touched.
+
+The web server's own log has no visitor addresses, and every service keeps about 30 MB of
+logs. nginx still writes the address of a client that causes an error.
 
 ## Transports
 
@@ -184,8 +265,11 @@ still make a classical tunnel with each other if a dishonest console called one 
 use the hybrid handshake with every node that can. If you put your own reverse proxy in front of the
 console, it needs OpenSSL 3.5 or another TLS library with X25519MLKEM768 for that link to be
 hybrid too.
-Nodes use DERP relays for inbound traffic only: there is no relayed fallback for a
-pair that cannot reach each other directly yet. AmneziaWG-style obfuscation exists in
+Two nodes connect directly over UDP when they can, also behind home routers, and through a
+DERP relay otherwise; a pair on the relay moves to a direct path as soon as one works. For
+this a relay answers STUN on UDP at the same port number as its HTTPS address, so open that
+port for UDP as well as TCP. See [ADR 0051](../adr/0051-direct-paths-and-relay-limits.md)
+for the relay's limits and how to change them. AmneziaWG-style obfuscation exists in
 the code and is not switched on by the node. There is no OpenVPN or VLESS transport.
 
 ## Availability and backups

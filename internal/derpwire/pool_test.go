@@ -3,6 +3,7 @@ package derpwire
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"net/http"
 	"net/http/httptest"
 	"sync"
 	"sync/atomic"
@@ -33,7 +34,7 @@ func TestAuthenticatedPoolTwoHomesAndSharedSessions(t *testing.T) {
 	roots := x509.NewCertPool()
 	var servers []*RelayServer
 	for _, id := range []string{"primary", "secondary"} {
-		r, err := NewRelay(key.NewNode().Raw32(), admit, t.Logf)
+		r, err := NewRelay(key.NewNode().Raw32(), admit, Limits{}, t.Logf)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +111,7 @@ func TestAuthenticatedPoolTwoHomesAndSharedSessions(t *testing.T) {
 func TestUntrustedCAAndUnadmittedPrivateIdentityNeverBecomeHomes(t *testing.T) {
 	good := key.NewNode()
 	var admitted atomic.Uint32
-	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { admitted.Add(1); return k == good.Public().Raw32() }, nil)
+	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { admitted.Add(1); return k == good.Public().Raw32() }, Limits{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestUntrustedCAAndUnadmittedPrivateIdentityNeverBecomeHomes(t *testing.T) {
 
 func TestReplacementConnectionSurvivesOldClientClose(t *testing.T) {
 	a, b := key.NewNode(), key.NewNode()
-	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { return k == a.Public().Raw32() || k == b.Public().Raw32() }, nil)
+	r, err := NewRelay(key.NewNode().Raw32(), func(k [32]byte) bool { return k == a.Public().Raw32() || k == b.Public().Raw32() }, Limits{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,4 +190,41 @@ func TestReplacementConnectionSurvivesOldClientClose(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("closing old connection removed replacement identity")
 	}
+}
+
+// A relay that is down is not asked twice a second for as long as it stays down, and comes back into use by itself.
+func TestARelayThatIsDownIsTriedLessAndLessOften(t *testing.T) {
+	self := key.NewNode()
+	r, err := NewRelay(key.NewNode().Raw32(), func([32]byte) bool { return true }, Limits{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	var tries atomic.Int32
+	var up atomic.Bool
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		tries.Add(1)
+		if !up.Load() {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
+		r.ServeHTTP(w, req)
+	}))
+	t.Cleanup(s.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(s.Certificate())
+	p, err := NewPool(self.Raw32(), &tls.Config{RootCAs: roots}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if err := p.Configure([]Relay{{"relay", s.URL + "/derp"}}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Second)
+	if n := tries.Load(); n < 2 || n > 6 {
+		t.Errorf("%d tries in 5 s", n)
+	}
+	up.Store(true)
+	eventually(t, func() bool { return len(p.Homes()) == 1 })
 }

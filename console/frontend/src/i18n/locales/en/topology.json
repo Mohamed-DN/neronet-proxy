@@ -1,6 +1,6 @@
 {
   "title": "Network map",
-  "description": "A map of your devices and the links the access rules allow; a line does not mean data is flowing.",
+  "description": "Each line is a group and each stop a device: pick one to see what it reaches.",
   "searchPlaceholder": "Search by name, ID or network address…",
   "columns": {
     "node": "Device",
@@ -8,9 +8,7 @@
     "status": "Status"
   },
   "stats": {
-    "nodes": "Devices shown",
-    "links": "Connections",
-    "compartments": "Sub-networks"
+    "nodes": "Devices shown"
   },
   "vault": {
     "unlockedBadge": "Hidden groups: shown",
@@ -32,12 +30,8 @@
     "listMode": "List"
   },
   "canvas": {
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetView": "Back to the starting view",
-    "hint": "Drag the background to move and scroll to zoom. Select a device or a line to see its details; drag a device to move it.",
+    "hint": "Pick a device to see the lines that leave it, with a barrier where a rule stops it.",
     "linkTitle": "Connection",
-    "cutBadge": "Blocked",
     "cutAction": "Block connection",
     "restoreAction": "Unblock connection",
     "cutExplain": "Blocking creates a rule that stops the two devices exchanging data, in both directions.",
@@ -45,7 +39,6 @@
     "cutFailed": "The connection was not blocked. Try again shortly. If it continues, contact the network administrator.",
     "cutNoRoom": "A rule that allows already has order number 1, so the block cannot come before it. Open it in Access rules, give it a higher number and try again.",
     "cutUnconfirmed": "The blocking rules were saved, but the map does not confirm the block. Check in Access rules.",
-    "restoreFailed": "The connection was not unblocked. Try again shortly.",
     "confirmTitle": "Block this connection?",
     "confirmBody": "Two blocking rules are added, one for each direction, so the two devices cannot exchange data.",
     "done": "Connection blocked.",
@@ -58,7 +51,6 @@
     "groupRole": "Type",
     "groupNone": "No grouping",
     "clusterOther": "Unassigned",
-    "relayout": "Rearrange the map",
     "clusterUnknownLocation": "Location unknown"
   },
   "nodeDrawer": {
@@ -68,12 +60,8 @@
     "country": "Country",
     "latency": "Response time",
     "compartment": "Sub-network",
-    "quarantined": "Isolated",
-    "healthy": "Working well",
     "ghostVaultNode": "Hidden device",
     "viewDetails": "Open device details",
-    "close": "Close",
-    "unhealthy": "Has problems",
     "consoleLink": "Link with the console"
   },
   "policyOpenNotice": "The rules allow links between all devices, except blocked ones. Communication also needs an available path.",
@@ -88,28 +76,15 @@
     "summary": "Visible network",
     "allowedPairs": "Allowed connections",
     "loading": "Loading the network map",
-    "collapse": "Collapse {{name}}",
-    "expand": "Show {{name}}",
-    "groupUnhealthy": "With problems: {{count}}",
-    "groupQuarantined": "Isolated: {{count}}",
     "transport": "How data travels",
     "allNodes": "All devices",
     "closeDetails": "Close details",
-    "openPolicy": "Open rules"
+    "openPolicy": "Open rules",
+    "blockedPairs": "Blocked connections"
   },
   "graph": {
-    "communities": "Groups",
-    "selectAll": "Show all groups",
-    "fold": "Show as one bubble",
-    "unfold": "Show devices",
     "scopedCounts": "Counts include only the devices your account can see.",
-    "noMatches": "No devices match these filters.",
-    "resetFilters": "Show all",
-    "neighborhood": "Connected devices",
-    "hops_one": "Direct",
-    "hops_other": "Up to {{count}} steps",
-    "policyOnly": "Shows allowed links, not the paths actually used.",
-    "neighborLimit": "Showing the first 50 connected devices. Use search or the list to see all."
+    "policyOnly": "What the rules allow, not the traffic of this moment."
   },
   "single": {
     "title": "Only one device so far",
@@ -136,10 +111,7 @@
     "blocked": "Blocked by a rule"
   },
   "legend": {
-    "toggle": "Legend and filters",
-    "kinds": "Devices",
     "links": "Connections",
-    "kindNote": "A profile device is a phone or computer with a WireGuard profile; it reaches the network through a gateway.",
     "notMeasured": "Direct and relayed paths are not measured yet, so they show “—”.",
     "states": "Device status",
     "station": {
@@ -149,11 +121,6 @@
       "blocked": "Blocked"
     }
   },
-  "notice": {
-    "dense": "The rules allow almost every connection, so the map shows only the exceptions.",
-    "showAll_one": "Show the allowed connection",
-    "showAll_other": "Show all {{count}} allowed connections"
-  },
   "search": {
     "results": "Matching devices",
     "none": "No device matches this search.",
@@ -161,14 +128,11 @@
     "count_other": "{{count}} devices found"
   },
   "mirror": {
-    "label": "Devices on the map",
-    "help": "Use the arrow keys to move between devices, Enter to open the details and Escape to close them.",
-    "connections_one": "{{count}} connection",
-    "connections_other": "{{count}} connections"
+    "help": "Use the arrow keys to move between devices and Enter to see what one reaches."
   },
   "bubble": {
-    "label_one": "{{name}}: {{count}} device",
-    "label_other": "{{name}}: {{count}} devices"
+    "count_one": "{{count}} device",
+    "count_other": "{{count}} devices"
   },
   "inspector": {
     "lastSeen": "Last seen",
@@ -177,7 +141,20 @@
     "pathGateway": "Through the gateway {{name}}",
     "pathGatewayUnknown": "Through the profile gateway",
     "pathMeasured": "Direct: {{direct}}, through a relay: {{relayed}}",
-    "secondHop": "Through another device",
     "openConnection": "Connection details"
+  },
+  "line": {
+    "label": "Line",
+    "all": "All lines",
+    "collapsed": "There are many devices, so each line is one stop. Open one to see them all, or search for a name."
+  },
+  "route": {
+    "heading": "The lines that leave from here",
+    "title": "The lines that leave from {{name}}",
+    "via": "Through {{name}}",
+    "more_one": "Show one more device",
+    "more_other": "Show {{count}} more devices",
+    "none": "No line leaves from here: while it stays so, this device does not reach the others.",
+    "stopped": "not reachable from here"
   }
 }

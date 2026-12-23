@@ -8,10 +8,10 @@ NeroNet is an overlay mesh VPN with a web management console. It has two halves:
 nodes (`cmd/sovereign-node`, `pkg/*`) and a Node.js control plane with a React console
 (`console/backend`, `console/frontend`), backed by PostgreSQL and Valkey. The
 development stack currently uses PostgreSQL 18 and Valkey 9.1; backend CI also runs
-against PostgreSQL 16. The
-target users are banks and public administration
-([ADR 0006](docs/adr/0006-target-market-banks-and-public-administration.md)). The
-licence is AGPL-3.0.
+against PostgreSQL 16. It is for
+people who value their privacy and want a private network on a server of their own
+([ADR 0049](docs/adr/0049-for-people-who-value-their-privacy.md)). The licence is
+AGPL-3.0.
 
 ## Choose a reading path
 
@@ -19,6 +19,7 @@ licence is AGPL-3.0.
 | --- | --- |
 | Understand the implemented system | [Engineering handbook](docs/HANDBOOK.md), then [current state](#current-state) |
 | Build a development environment | [Developer setup](DEVELOPER_SETUP.md) and [installation below](#install-and-run-with-podman) |
+| Install a server without a terminal | [Administrator guide](docs/en/admin-guide.md#a-server-without-a-terminal), once the first release is out |
 | Plan a deployment | [Deployment profiles](docs/en/deployment-profiles.md), [security status](#security-status) and the exact revision's CI |
 | Review the design or contribute | [Decision records](docs/adr/), [roadmap](docs/ROADMAP.md) and [contributing](CONTRIBUTING.md) |
 
@@ -135,7 +136,7 @@ deployment profiles of the same product, not different VPNs.
 
 | Profile | Architecture | Delivery status |
 |---|---|---|
-| **Simple, without HA** | One host with HTTPS/console, API, one PostgreSQL and Valkey; independent encrypted backups | Current development stack. Guided VM installation and daily-use desktop client acceptance remain open. No Patroni or etcd required. |
+| **Simple, without HA** | One host with HTTPS/console, API, one PostgreSQL and Valkey; independent encrypted backups | Current development stack. `neronet-server` installs it with a guide in the browser; it is not in a release yet. Daily-use desktop client acceptance remains open. No Patroni or etcd required. |
 | **Database HA** | Three PostgreSQL/Patroni instances and three etcd voters across independent failure domains; one writable primary | Planned. Protecting the database alone leaves single points of failure in the rest of the service. |
 | **Full service HA** | Database HA plus multiple API/HTTPS instances, Valkey failover, fenced jobs and independent relay/gateway paths | Planned. Requires failure tests for each component and the complete service. |
 
@@ -395,6 +396,9 @@ Known gaps:
 
 ## Roadmap
 
+The order of the next features, and why, is at the top of the
+[engineering roadmap](docs/ROADMAP.md#order-of-work). The tracks below are the longer ones.
+
 Deliver gradually, with an installable single-node product before the optional HA
 profile. Future work remains planned; the order below does not remove earlier ideas.
 
@@ -414,7 +418,7 @@ profile. Future work remains planned; the order below does not remove earlier id
    HTTPS edge, Valkey, jobs, certificates, relay and gateway failure scenarios.
 
 Keep the longer-term tracks: subnet and exit-gateway resilience, federation,
-competitor parity, plugins, regulated builds, KMS/HSM, post-quantum identity and signatures,
+competitor parity, plugins, builds without the erasure and onion modules, KMS/HSM, post-quantum identity and signatures,
 reviewed onion circuits, large-fleet performance, cloud/workspace features and
 additional deployment targets. OpenVPN, VLESS/REALITY and ShadowTLS remain separate
 proposals, not currently usable VPN choices. Cryptographic and advanced network

@@ -204,6 +204,7 @@ function solve(
   // The number of stations per row, the lane positions and the room the interchanges take
   // depend on one another. Fewer stations per row means more rows, which spreads the lanes
   // and widens the zones, so the count only ever goes down; it settles in a few rounds.
+  const longest = lanes.reduce((most, lane) => Math.max(most, lane.ids.length), 0);
   let perRow = Number.MAX_SAFE_INTEGER;
   for (let round = 0; round < 16; round++) {
     const rowsOf = lanes.map((lane) => Math.max(1, Math.ceil(lane.ids.length / perRow)));
@@ -247,7 +248,10 @@ function solve(
       // Not even two stops fit beside the shared places: draw the last of them as a plain stop.
       return { demote: exit ? exit.hub.id : inter[inter.length - 1]!.id };
     }
-    const next = perRowFor(firstX, rightMost);
+    const fits = perRowFor(firstX, rightMost);
+    // Rows that wrap hold an even number of stops, so the labels beside both turns can face
+    // away from them (see `side` in `place`) and still alternate.
+    const next = longest > fits ? fits - (fits % 2) : fits;
     if (round > 0 && next >= perRow) {
       return place({ lanes, rowsOf, firstY, lastY, tops, zones, exit, firstX, rightMost, perRow, width });
     }
@@ -271,12 +275,10 @@ function place(input: {
 }): Raw {
   const { lanes, rowsOf, firstY, lastY, tops, zones, exit, firstX, rightMost, perRow } = input;
   const longest = lanes.reduce((most, lane) => Math.max(most, lane.ids.length), 0);
-  // When the longest line fits on one row the stops spread to use the width, between STEP and MAX_STEP;
-  // otherwise they sit STEP apart and long lines wrap.
+  // The stops of the longest row spread to use the width, between STEP and MAX_STEP.
+  const inLongestRow = Math.min(longest, perRow);
   const step =
-    longest > 1 && longest <= perRow
-      ? Math.min(MAX_STEP, Math.max(STEP, Math.floor((rightMost - firstX) / (longest - 1))))
-      : STEP;
+    inLongestRow > 1 ? Math.min(MAX_STEP, Math.max(STEP, Math.floor((rightMost - firstX) / (inLongestRow - 1)))) : STEP;
   const rightX = firstX + (perRow - 1) * step;
   const leftTurn = firstX - TAIL;
   const rightTurn = rightX + TAIL;
@@ -318,8 +320,10 @@ function place(input: {
           id: lane.ids[at]!,
           x: forward ? firstX + k * step : rightX - k * step,
           y,
-          // A lone station takes its label below, clear of the line's heading.
-          side: count > 1 && at % 2 === 0 ? 'above' : 'below'
+          // A lone station takes its label below, clear of the line's heading. On a line that
+          // wraps, a row starts below and ends above: the turn it comes from is over its first
+          // label and the turn it goes into is under its last one, so no line crosses a name.
+          side: rows > 1 ? (k % 2 === 0 ? 'below' : 'above') : count > 1 && at % 2 === 0 ? 'above' : 'below'
         });
       }
       const dir = forward ? 1 : -1;

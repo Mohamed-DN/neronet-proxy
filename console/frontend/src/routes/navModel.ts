@@ -1,4 +1,4 @@
-import { canSee, type ConsoleRole, type PageId, type RoleFeatures } from '../services/roles';
+import { canSee, roleTier, type ConsoleRole, type PageId, type RoleFeatures } from '../services/roles';
 import { ROUTES, type RouteId } from './paths';
 
 /**
@@ -33,6 +33,9 @@ const PAGE_OF: Record<RouteId, PageId> = {
   cloudpc: 'cloudpc',
   risk: 'risk',
   acls: 'acls',
+  services: 'services',
+  decoys: 'decoys',
+  privacy: 'privacy',
   audit: 'audit',
   users: 'users',
   settings: 'settings',
@@ -51,16 +54,20 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   {
     key: 'access',
-    items: [{ id: 'acls' }, { id: 'users' }, { id: 'peering' }]
+    items: [{ id: 'services' }, { id: 'acls' }, { id: 'users' }, { id: 'peering' }]
   },
   {
     key: 'security',
-    items: [{ id: 'risk' }, { id: 'audit' }, { id: 'nuke' }, { id: 'onion' }]
+    items: [{ id: 'risk' }, { id: 'decoys' }, { id: 'audit' }, { id: 'privacy' }, { id: 'nuke' }, { id: 'onion' }]
   }
 ];
 
-/** The groups with only the entries this role and these features allow; empty groups are dropped. */
+/**
+ * The groups with only the entries this role and these features allow; empty groups are dropped. A role that has
+ * only its own pages has no groups: what it may read is in the account menu.
+ */
 export function visibleGroups(role: ConsoleRole | null, features?: RoleFeatures): NavGroup[] {
+  if (roleTier(role) === 'self') return [];
   return NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => canSee(PAGE_OF[item.id], role, features))

@@ -517,6 +517,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		IdentityPath:        filepath.Join(t.cfg.StateDir, "node-state"),
 		DataplaneMode:       mode,
 		Transport:           startPin,
+		AnyWGPort:           true, // nobody dials a device by a port written down somewhere
 		NoEndpoints:         t.cfg.NoEndpoints,
 		ClientReport:        t.ClientReport,
 		Keypair:             req.Key,

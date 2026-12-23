@@ -55,8 +55,10 @@ valid.
 ## Every release
 
 1. Push the tag, for example `v4.1.0`. `.github/workflows/release.yml` stops if the programs would carry no release
-   key, or a test key in a public version. Otherwise it builds everything, signs the node image with a certificate of
+   key, or a test key in a public version. Otherwise it builds everything, signs the container images with a certificate of
    that workflow run (cosign), records where every file was built and leaves a draft.
+   The first time, open each new package on the repository's Packages page and make it public: GitHub makes new ones
+   private, and `neronet-server` could not download them.
 2. Sign and publish with one command (on Windows `.\neronet-sign.exe`), or open the program and choose 3. Packages
    built elsewhere are named at the end:
 

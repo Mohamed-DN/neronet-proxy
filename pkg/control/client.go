@@ -14,6 +14,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -47,6 +48,7 @@ var ErrUnauthorized = errors.New("control plane requires renewed node registrati
 type Client struct {
 	serverURL  string
 	httpClient *http.Client
+	conns      openConns
 
 	// urlErr is why serverURL may not be used, nil when it may. Every request returns
 	// it before anything is sent (url.go).
@@ -131,17 +133,20 @@ func (c *Client) lastRTTMillis() uint32 {
 
 // NewClient creates a new control plane API client
 func NewClient(serverURL string) *Client {
-	return &Client{
+	transport := markedTransport(http.DefaultTransport.(*http.Transport).Clone())
+	c := &Client{
 		serverURL: serverURL,
 		urlErr:    CheckURL(serverURL),
 		httpClient: &http.Client{
 			Timeout:   10 * time.Second,
-			Transport: markedTransport(http.DefaultTransport.(*http.Transport).Clone()),
+			Transport: transport,
 			// No redirect is followed. net/http keeps the Authorization header for the
 			// same host name, so a redirect from https to http would send it in clear.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
+	c.conns.track(transport)
+	return c
 }
 
 // TransportTLSConfig reuses the installation CA for its sovereign relays. The
@@ -178,6 +183,7 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 	transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 
 	c := NewClient(serverURL)
+	c.conns.track(transport)
 	c.httpClient.Transport = transport
 	return c, nil
 }
@@ -695,6 +701,23 @@ func (c *Client) SendProbeResult(ctx context.Context, result ProbeResult) error 
 	return nil
 }
 
+// ReportDecoys tells the control plane how the decoys of this node are and who tried them.
+func (c *Client) ReportDecoys(ctx context.Context, report DecoyReport) error {
+	req, err := c.newRequest(ctx, "/v4/control/decoys", report)
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return errorFromResponse("decoy report refused", resp)
+	}
+	return nil
+}
+
 // SyncACLs retrieves compiled ACL filter table for a client node
 func (c *Client) SyncACLs(ctx context.Context, nodeID string, currentEpoch uint64) (*acl.CompiledPeerPolicy, uint64, error) {
 	reqBody := ACLSyncRequest{
@@ -763,4 +786,57 @@ func markedTransport(t *http.Transport) *http.Transport {
 	d.KeepAlive = 30 * time.Second
 	t.DialContext = d.DialContext
 	return t
+}
+
+// NetworkChanged leaves the connections of the network the node was on: requests in flight end with an error now
+// rather than at their timeout, and the next ones connect anew.
+func (c *Client) NetworkChanged() { c.conns.closeAll() }
+
+// openConns are the client's live connections.
+type openConns struct {
+	mu   sync.Mutex
+	live map[*trackedConn]struct{}
+}
+
+type trackedConn struct {
+	net.Conn
+	of *openConns
+}
+
+func (c *trackedConn) Close() error {
+	c.of.mu.Lock()
+	delete(c.of.live, c)
+	c.of.mu.Unlock()
+	return c.Conn.Close()
+}
+
+func (o *openConns) closeAll() {
+	o.mu.Lock()
+	all := make([]*trackedConn, 0, len(o.live))
+	for c := range o.live {
+		all = append(all, c)
+	}
+	o.mu.Unlock()
+	for _, c := range all {
+		_ = c.Close()
+	}
+}
+
+// track makes t register the connections it opens.
+func (o *openConns) track(t *http.Transport) {
+	dial := t.DialContext
+	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		tracked := &trackedConn{Conn: c, of: o}
+		o.mu.Lock()
+		if o.live == nil {
+			o.live = map[*trackedConn]struct{}{}
+		}
+		o.live[tracked] = struct{}{}
+		o.mu.Unlock()
+		return tracked, nil
+	}
 }

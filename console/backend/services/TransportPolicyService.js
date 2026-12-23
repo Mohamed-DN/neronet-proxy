@@ -26,6 +26,7 @@ const CAPABILITY = 'derp-v2';
 const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // key-rotation-v1: the node can replace its own key when asked (ADR 0046).
 // signed-membership-v1: the node checks its peers against the owner's signed list (ADR 0047).
+// decoy-v1: the node can hold decoys and report who tries them (ADR 0055).
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',
@@ -33,7 +34,8 @@ const KNOWN_CAPABILITIES = [
   'vless-v1',
   HYBRID_CAPABILITY,
   'key-rotation-v1',
-  'signed-membership-v1'
+  'signed-membership-v1',
+  'decoy-v1'
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more

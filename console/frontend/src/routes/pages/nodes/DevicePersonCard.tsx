@@ -12,9 +12,9 @@ const NOBODY = 'nobody';
 /** Who the device stands for now, in a sentence. */
 function Current({ person }: { person: DevicePerson }) {
   const { t } = useTranslation('nodes');
-  const { assigned, signed_in: signedIn, person_id: counts } = person;
+  const { assigned, declared, signed_in: signedIn, person_id: counts } = person;
   const name = [...(assigned ? [assigned] : []), ...signedIn].find((p) => p.id === counts)?.username;
-  if (name) return <>{t(assigned ? 'person.assigned' : 'person.signedIn', { name })}</>;
+  if (name) return <>{t(!assigned ? 'person.signedIn' : declared ? 'person.declared' : 'person.assigned', { name })}</>;
   if (assigned && signedIn.some((p) => p.id !== assigned.id)) {
     return <>{t('person.conflict', { name: assigned.username, other: signedIn.map((p) => p.username).join(', ') })}</>;
   }

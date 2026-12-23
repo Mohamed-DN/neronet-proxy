@@ -57,6 +57,19 @@ func isHandshake(b []byte, tag uint32, classical, hybrid int) bool {
 	return false
 }
 
+// sizeKeepalive is a transport message around an empty packet: a 16-byte header and a 16-byte tag.
+const sizeKeepalive = 32
+
+// onlyKeepalives reports whether every packet is a keepalive, which no peer answers.
+func onlyKeepalives(bufs [][]byte) bool {
+	for _, b := range bufs {
+		if len(b) != sizeKeepalive || !isTransportData(b) {
+			return false
+		}
+	}
+	return true
+}
+
 // initiationIndex is the sender index of an initiation, which the answering response
 // repeats as its receiver index.
 func initiationIndex(b []byte) uint32 {

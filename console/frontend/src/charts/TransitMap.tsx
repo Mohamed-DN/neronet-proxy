@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { cn } from '../ui/cn';
 import { STATION_TONE, StationSymbol, type StationKind } from '../ui/StationSymbol';
@@ -97,6 +97,14 @@ export interface MapEdit {
   };
 }
 
+export interface MapPick {
+  id: string;
+  /** Stops the picked one may not reach. */
+  stopped: ReadonlySet<string>;
+  /** What to say of them, after their own description. */
+  stoppedLabel: string;
+}
+
 export interface TransitMapProps {
   lines: MapLine[];
   hubs?: MapHub[];
@@ -108,6 +116,12 @@ export interface TransitMapProps {
    * A line that is absent does not move: unknown and quiet look the same, still.
    */
   flow?: ReadonlyMap<string, FlowParams>;
+  /** Set while one stop is picked: it is marked, and the stops it cannot reach carry a barrier. */
+  picked?: MapPick;
+  /** Stops to draw faintly, such as those a search leaves out. */
+  faint?: ReadonlySet<string>;
+  /** How to move through the stops with the keyboard, for a screen reader. */
+  help?: string;
   /** Names the diagram for a screen reader. */
   label: string;
   className?: string;
@@ -155,7 +169,19 @@ function textWidth(text: string, font: string): number {
 // The lines are drawn once per page load, the first time the map appears.
 let drawnOnce = false;
 
-export function TransitMap({ lines, hubs = [], onOpenStation, edit, flow, label, className }: TransitMapProps) {
+export function TransitMap({
+  lines,
+  hubs = [],
+  onOpenStation,
+  edit,
+  flow,
+  picked,
+  faint,
+  help,
+  label,
+  className
+}: TransitMapProps) {
+  const helpId = useId();
   const [frame, width] = useMeasuredWidth<HTMLDivElement>(FALLBACK_WIDTH);
   const [animate] = useState(() => {
     const first = !drawnOnce;
@@ -207,16 +233,54 @@ export function TransitMap({ lines, hubs = [], onOpenStation, edit, flow, label,
   const fx = useStationEvents([...everyStation.values()], reduced);
   const fxOf = new Map(fx.map((event) => [event.id, event]));
   const [dropOver, setDropOver] = useState<string | null>(null);
+  // One stop is in the tab order and the arrows move between them, so a map of a hundred
+  // devices is one step for the keyboard and not a hundred.
+  const [current, setCurrent] = useState<string | null>(null);
+  const placedIds = [...layout.lines.flatMap((line) => line.stations), ...layout.hubs].map((spot) => spot.id);
+  const tabStop = [current, picked?.id].find((id) => id && placedIds.includes(id)) ?? placedIds[0];
+  const moveFocus = (event: React.KeyboardEvent<HTMLElement>) => {
+    const from = event.currentTarget.dataset.stationId;
+    if (from === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+    const at = placedIds.indexOf(from);
+    const next = {
+      ArrowRight: at + 1,
+      ArrowDown: at + 1,
+      ArrowLeft: at - 1,
+      ArrowUp: at - 1,
+      Home: 0,
+      End: placedIds.length - 1
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const id = placedIds[Math.max(0, Math.min(placedIds.length - 1, next))];
+    [...(frame.current?.querySelectorAll<HTMLElement>('[data-station-id]') ?? [])]
+      .find((button) => button.dataset.stationId === id)
+      ?.focus();
+  };
+  const stationProps = (id: string) => ({
+    tabIndex: id === tabStop ? 0 : -1,
+    onFocus: () => setCurrent(id),
+    onKeyDown: moveFocus,
+    picked: picked ? picked.id === id : undefined,
+    stopped: picked?.stopped.has(id) ? picked.stoppedLabel : undefined,
+    faint: faint?.has(id) ?? false
+  });
 
   return (
     <div
       ref={frame}
       role="group"
       aria-label={label}
+      aria-describedby={help ? helpId : undefined}
       data-testid="transit-map"
       className={cn('relative w-full', className)}
       style={{ height: layout.height }}
     >
+      {help && (
+        <p id={helpId} className="sr-only">
+          {help}
+        </p>
+      )}
       {edit &&
         layout.lines.map((placed, index) => (
           <LaneZone
@@ -377,6 +441,7 @@ export function TransitMap({ lines, hubs = [], onOpenStation, edit, flow, label,
             spot={spot}
             station={everyStation.get(spot.id)!}
             onOpen={onOpenStation}
+            {...stationProps(spot.id)}
             fx={fxOf.get(spot.id)}
             edit={edit}
             laneKey={placed.key}
@@ -391,6 +456,7 @@ export function TransitMap({ lines, hubs = [], onOpenStation, edit, flow, label,
           spot={spot}
           station={everyStation.get(spot.id)!}
           onOpen={onOpenStation}
+          {...stationProps(spot.id)}
           fx={fxOf.get(spot.id)}
           edit={edit}
           laneKey={spot.lineKeys[0]!}
@@ -410,7 +476,13 @@ function StationButton({
   edit,
   laneKey,
   setOver,
-  shared = false
+  shared = false,
+  tabIndex,
+  onFocus,
+  onKeyDown,
+  picked,
+  stopped,
+  faint
 }: {
   spot: { id: string; x: number; y: number; side: 'above' | 'below' };
   station: MapStation;
@@ -423,10 +495,19 @@ function StationButton({
   fx?: StationFx;
   /** An interchange or terminus several lines share: its label gets a sheet-coloured plate so the lines behind it do not cut the words. */
   shared?: boolean;
+  tabIndex: number;
+  onFocus: () => void;
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  /** Whether this is the picked stop; undefined while none is. */
+  picked?: boolean;
+  /** Why the picked stop does not reach this one. */
+  stopped?: string;
+  faint: boolean;
 }) {
   // A stop that stands for a whole line (a collapsed map) is not a device: it cannot be chosen.
   const editable = edit !== undefined && !spot.id.startsWith('line:');
   const chosen = editable && edit.selected.has(spot.id);
+  const words = stopped ? `${station.description}, ${stopped}` : station.description;
   const accepts = edit?.droppable.has(laneKey) ?? false;
   const dropProps =
     editable && accepts
@@ -445,9 +526,15 @@ function StationButton({
       data-station-id={spot.id}
       data-shared={shared || undefined}
       data-chosen={chosen || undefined}
-      aria-label={editable ? edit.labels.station(station.description, chosen) : station.description}
-      aria-pressed={editable ? chosen : undefined}
-      title={station.description}
+      data-picked={picked || undefined}
+      data-stopped={stopped ? true : undefined}
+      data-faint={faint || undefined}
+      tabIndex={tabIndex}
+      onFocus={onFocus}
+      onKeyDown={onKeyDown}
+      aria-label={editable ? edit.labels.station(station.description, chosen) : words}
+      aria-pressed={editable ? chosen : picked}
+      title={words}
       draggable={editable || undefined}
       onClick={() => (editable ? edit.onToggleStation(spot.id) : onOpen(spot.id))}
       onDragStart={
@@ -474,18 +561,34 @@ function StationButton({
         data-fx={fx?.kind}
         className={cn(
           'relative flex h-7 w-7 items-center justify-center rounded-full bg-plate',
-          chosen && 'shadow-[0_0_0_2px_rgb(var(--color-ink)),0_0_0_4px_rgb(var(--color-signal))]',
+          (chosen || picked) && 'shadow-[0_0_0_2px_rgb(var(--color-ink)),0_0_0_4px_rgb(var(--color-signal))]',
           fx?.kind === 'on' && 'map-lamp-on',
           fx?.kind === 'off' && 'map-lamp-off'
         )}
       >
-        <StationSymbol kind={station.symbol} size={shared ? 26 : 22} className={station.tone ?? 'text-ink'} />
+        <StationSymbol
+          kind={station.symbol}
+          size={shared ? 26 : 22}
+          className={cn(station.tone ?? 'text-ink', (faint || stopped) && 'opacity-50')}
+        />
       </span>
+      {/* The barrier: the line does not go on to this stop from the picked one. */}
+      {stopped && (
+        <span
+          aria-hidden="true"
+          className="absolute -left-1.5 top-0 h-8 w-[5px] rounded-pill bg-danger ring-2 ring-plate"
+        />
+      )}
       <span
         aria-hidden="true"
         className={cn(
-          'absolute left-1/2 -translate-x-1/2 text-center text-caption font-semibold text-ink',
-          shared ? 'max-w-[140px] truncate rounded-control bg-plate px-1.5' : 'w-[140px] truncate',
+          'absolute left-1/2 -translate-x-1/2 text-center text-caption font-semibold',
+          faint || stopped ? 'text-ink-muted' : 'text-ink',
+          picked
+            ? 'max-w-[170px] truncate rounded-control bg-signal px-2 font-bold text-on-signal'
+            : shared
+              ? 'max-w-[140px] truncate rounded-control bg-plate px-1.5'
+              : 'w-[140px] truncate',
           spot.side === 'above' ? 'bottom-full mb-0.5' : 'top-full mt-0.5'
         )}
       >

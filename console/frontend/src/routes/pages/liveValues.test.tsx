@@ -3,9 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { setLanguage } from '../../i18n';
 import { renderUI } from '../../test/harness';
-import { layoutMesh } from './topologyGraph';
 import { ConnectionMethodValue, ExitStateValue, LocationValue, ResponseValue, countryOptions } from './liveValues';
-import type { ClientTransport, TopologyNode } from '../../services/types';
+import type { ClientTransport } from '../../services/types';
 
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
@@ -64,32 +63,6 @@ describe('response time', () => {
     expect(screen.getByText(/20 seconds ago/)).toBeInTheDocument();
     first.rerender(<ResponseValue rttMs={3} measuredAt={ago(20)} now={NOW + 100_000} />);
     expect(screen.getByText(/2 minutes ago/)).toBeInTheDocument();
-  });
-});
-
-describe('the map groups unknown locations once', () => {
-  const node = (id: string, country: string | null): TopologyNode => ({
-    id,
-    name: id,
-    role: 'CLIENT_ORIGIN',
-    country,
-    overlay_ipv4: null,
-    is_healthy: true,
-    is_quarantined: false,
-    latency_ms: null,
-    compartment_id: null,
-    compartment_name: '',
-    is_ghost_vault: false
-  });
-
-  it('puts every device without a country in one group with the unknown label, and none in an empty group', () => {
-    const layout = layoutMesh([node('a', 'IT'), node('b', null), node('c', null), node('d', 'DE')], [], 'country', {
-      otherLabel: 'Location unknown'
-    });
-    const labels = layout.groups.map((g) => g.label).sort();
-    expect(labels).toEqual(['DE', 'IT', 'Location unknown']);
-    expect(layout.groups.find((g) => g.label === 'Location unknown')?.count).toBe(2);
-    expect(layout.groups.every((g) => g.label !== '')).toBe(true);
   });
 });
 

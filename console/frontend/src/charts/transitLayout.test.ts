@@ -83,8 +83,21 @@ describe('layoutTransit', () => {
   it('spreads a sparse map to use the width, never closer than STEP nor wider than MAX_STEP', () => {
     expect(layoutTransit([{ key: 'a', stationIds: ids(3) }], 1300).step).toBe(MAX_STEP);
     expect(layoutTransit([{ key: 'a', stationIds: ids(12) }], 1000).step).toBeGreaterThanOrEqual(STEP);
-    expect(layoutTransit([{ key: 'a', stationIds: ids(40) }], 1000).step).toBe(STEP);
+    const wrapped = layoutTransit([{ key: 'a', stationIds: ids(40) }], 1000).step;
+    expect(wrapped).toBeGreaterThanOrEqual(STEP);
+    expect(wrapped).toBeLessThanOrEqual(MAX_STEP);
     expect(layoutTransit([{ key: 'a', stationIds: ids(1) }], 1000).step).toBe(STEP);
+  });
+
+  it.each([326, 358, 640, 900, 1300])('keeps names clear of the turns of a line that wraps, at %i px', (width) => {
+    const { stations } = layoutTransit([{ key: 'a', stationIds: ids(41) }], width).lines[0]!;
+    const rows = [...new Set(stations.map((s) => s.y))].map((y) => stations.filter((s) => s.y === y));
+    expect(rows.length).toBeGreaterThan(1);
+    rows.forEach((row, i) => {
+      if (i > 0) expect(row[0]!.side).toBe('below');
+      if (i < rows.length - 1) expect(row[row.length - 1]!.side).toBe('above');
+      row.slice(1).forEach((s, k) => expect(s.side).not.toBe(row[k]!.side));
+    });
   });
 
   it('gives lanes their own vertical space and grows the drawing with them', () => {

@@ -21,8 +21,11 @@
       "peering": "Federation",
       "cloudpc": "Virtual computers",
       "risk": "Risk",
+      "services": "Services",
+      "decoys": "Decoys",
       "acls": "Rules",
       "audit": "Log",
+      "privacy": "Privacy",
       "users": "People",
       "settings": "Settings",
       "nuke": "Data erasure",
@@ -51,7 +54,11 @@
     "triggered": "Triggered",
     "eraseNow": "Erase now",
     "waiting_one": "{{count}} device to approve",
-    "waiting_other": "{{count}} devices to approve"
+    "waiting_other": "{{count}} devices to approve",
+    "requests_one": "{{count}} access request",
+    "requests_other": "{{count}} access requests",
+    "decoys_one": "{{count}} decoy alarm",
+    "decoys_other": "{{count}} decoy alarms"
   },
   "header": {
     "throughput": "Total network traffic",

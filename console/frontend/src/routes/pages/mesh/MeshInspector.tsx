@@ -1,23 +1,18 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Link2, Scissors, X } from 'lucide-react';
 import type { TopologyLink, TopologyNode } from '../../../services/types';
 import { Badge } from '../../../ui/Badge';
 import { Button } from '../../../ui/Button';
 import { CodeText } from '../../../ui/CodeText';
-import { StationStatus } from '../../../ui/StationSymbol';
+import { prefersReducedMotion } from '../../../ui/motion';
+import { STATION_TONE, StationStatus } from '../../../ui/StationSymbol';
 import { GlossaryHint } from '../../GlossaryHint';
 import { formatRelativeTime } from '../../../i18n/format';
-import { STATE_STATION, type LinkState, type NodeKind, type NodeState } from '../topologyGraph';
-import { KindSample, LinkSample } from './glyphs';
+import { STATE_STATION, nodeKind, type LinkState, type NodeKind, type NodeState } from '../topologyGraph';
+import { RouteMap, RouteSample } from './RouteMap';
+import type { RouteBranch } from './routes';
 import { ConnectionMethodValue, ExitStateValue, LocationValue, ResponseValue } from '../liveValues';
-
-export interface PeerRow {
-  node: TopologyNode;
-  kind: NodeKind;
-  /** The direct link to the selected device, or null for a peer two steps away. */
-  link: TopologyLink | null;
-  state: LinkState | null;
-}
 
 interface DeviceDetailsProps {
   node: TopologyNode;
@@ -27,10 +22,9 @@ interface DeviceDetailsProps {
   gateway: TopologyNode | null;
   allowedCount: number;
   measuredSummary: string | null;
-  peers: PeerRow[];
-  peerTotal: number;
-  hops: 1 | 2;
-  onHops: (hops: 1 | 2) => void;
+  /** The lines that leave this device. */
+  branches: RouteBranch[];
+  stateOf: (id: string) => NodeState;
   onPeer: (id: string) => void;
   onLink: (link: TopologyLink) => void;
   onOpenDevice: () => void;
@@ -82,7 +76,6 @@ export function DeviceDetails(props: DeviceDetailsProps) {
   return (
     <div className="mesh-inspector-body">
       <div className="mesh-inspector-title">
-        <KindSample kind={kind} state={state} />
         <h2>{node.name || node.id}</h2>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -98,6 +91,27 @@ export function DeviceDetails(props: DeviceDetailsProps) {
           />
         </span>
       )}
+
+      <div role="group" aria-label={t('route.title', { name: node.name || node.id })}>
+        <h3 className="text-body font-bold text-ink">{t('route.heading')}</h3>
+        <p className="mesh-inspector-meta">{t('graph.policyOnly')}</p>
+        {props.branches.length === 0 ? (
+          <p className="mt-2 text-body text-ink">{t('route.none')}</p>
+        ) : (
+          <RouteMap
+            key={node.id}
+            branches={props.branches}
+            from={node.name || node.id}
+            symbolOf={(peer) => {
+              const status = STATE_STATION[props.stateOf(peer.id)];
+              const gateway = status === 'service' && nodeKind(peer) === 'gateway';
+              return { symbol: gateway ? 'interchange' : status, tone: STATION_TONE[gateway ? 'interchange' : status] };
+            }}
+            onStop={props.onPeer}
+            onLink={props.onLink}
+          />
+        )}
+      </div>
 
       <dl className="mesh-facts">
         <Row term={t('nodeDrawer.role')}>{t(`kind.${kind}`)}</Row>
@@ -128,46 +142,6 @@ export function DeviceDetails(props: DeviceDetailsProps) {
         {t('radial.allowedPairs')}: {props.allowedCount}
       </p>
 
-      <div className="mesh-neighborhood" role="group" aria-label={t('graph.neighborhood')}>
-        <div className="mesh-neighborhood-heading">
-          <h3>{t('graph.neighborhood')}</h3>
-          <span data-neighbour-count>{props.peerTotal}</span>
-        </div>
-        <div className="mesh-hop-controls">
-          {([1, 2] as const).map((hops) => (
-            <button key={hops} type="button" aria-pressed={props.hops === hops} onClick={() => props.onHops(hops)}>
-              {t('graph.hops', { count: hops })}
-            </button>
-          ))}
-        </div>
-        <p>{t('graph.policyOnly')}</p>
-        <ul>
-          {props.peers.map((peer) => (
-            <li key={peer.node.id}>
-              <button type="button" className="mesh-peer" onClick={() => props.onPeer(peer.node.id)}>
-                <KindSample kind={peer.kind} />
-                <span className="mesh-peer-name">{peer.node.name || peer.node.id}</span>
-                <span className="mesh-peer-state">
-                  {peer.state ? t(`linkState.${peer.state}`) : t('inspector.secondHop')}
-                </span>
-              </button>
-              {peer.link && peer.state && (
-                <button
-                  type="button"
-                  className="mesh-peer-link"
-                  aria-label={`${t('canvas.linkTitle')}: ${node.name || node.id} — ${peer.node.name || peer.node.id}`}
-                  title={t('inspector.openConnection')}
-                  onClick={() => props.onLink(peer.link!)}
-                >
-                  <LinkSample state={peer.state} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {props.peerTotal > props.peers.length && <p>{t('graph.neighborLimit')}</p>}
-      </div>
-
       <Button variant="secondary" size="sm" icon={ExternalLink} onClick={props.onOpenDevice}>
         {t('nodeDrawer.viewDetails')}
       </Button>
@@ -189,11 +163,11 @@ export function LinkDetails(props: LinkDetailsProps) {
   return (
     <div className="mesh-inspector-body">
       <div className="mesh-inspector-title">
-        <LinkSample state={props.state} />
         <h2>{t('canvas.linkTitle')}</h2>
       </div>
       <div>
         <Badge tone={props.cut ? 'danger' : 'neutral'}>{t(`linkState.${props.state}`)}</Badge>
+        <RouteSample state={props.state} className="mt-3 block" />
       </div>
       <div className="mesh-endpoints">
         {endpoint(props.source, props.link.source)}
@@ -238,10 +212,33 @@ export function LinkDetails(props: LinkDetailsProps) {
   );
 }
 
-export function InspectorFrame({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+/** Where the details sit under the map and not beside it; the same width as in TopologyRoute.css. */
+const STACKED = '(max-width: 1280px)';
+export const detailsAreStacked = () => window.matchMedia?.(STACKED).matches ?? false;
+
+export interface InspectorFrameProps {
+  /** What the details are about; when it changes, they are brought to the person. */
+  subject: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+export function InspectorFrame({ subject, onClose, children }: InspectorFrameProps) {
   const { t } = useTranslation('topology');
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const stacked = detailsAreStacked();
+    // Picking a device from inside the panel removes the button that had the focus.
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (stacked || lost) panel.current?.focus({ preventScroll: true });
+    if (stacked) {
+      panel.current?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    } else {
+      panel.current?.scrollTo?.({ top: 0 });
+    }
+  }, [subject]);
   return (
-    <aside className="mesh-inspector" aria-label={t('nodeDrawer.title')}>
+    <aside ref={panel} tabIndex={-1} className="mesh-inspector" aria-label={t('nodeDrawer.title')}>
       <button type="button" className="mesh-inspector-close" aria-label={t('radial.closeDetails')} onClick={onClose}>
         <X size={18} aria-hidden="true" />
       </button>

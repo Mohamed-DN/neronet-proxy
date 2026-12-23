@@ -16,6 +16,12 @@ export const ROUTES = {
   cloudpc: '/cloudpc',
   risk: '/risk',
   acls: '/acls',
+  /** What runs on the devices, and who may use it (ADR 0053). */
+  services: '/services',
+  /** Doors nobody has a reason to touch, and who touched one (ADR 0055). */
+  decoys: '/decoys',
+  /** What the server keeps, and for how long (ADR 0052). */
+  privacy: '/privacy',
   audit: '/audit',
   users: '/users',
   settings: '/settings',

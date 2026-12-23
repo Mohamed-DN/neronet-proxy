@@ -21,6 +21,34 @@ piattaforma e ogni owner e admin di organizzazione accedono con un codice TOTP. 
 account senza app di autenticazione viene guidato all'attivazione al primo accesso, e
 vede i codici di recupero una volta sola.
 
+## Un server senza terminale
+
+`neronet-server` installa un server e se ne prende cura ([ADR 0054](../adr/0054-a-server-without-a-terminal.md), in
+inglese). Esce con ogni versione, per Windows, macOS e Linux. Fino alla prima versione si compila con
+`go build ./cmd/neronet-server`; anche le immagini che gli servono escono con la versione.
+
+1. Installa [Docker](https://docs.docker.com/get-started/get-docker/) e aprilo una volta.
+2. Apri `neronet-server`. Nel browser si apre una guida.
+3. Di' da dove si usa la rete. **Da ovunque** richiede un nome che porti alla tua linea, e le porte TCP 80, TCP 443 e
+   UDP 51820 inoltrate al computer. **Solo in casa** non apre nulla verso Internet.
+4. Scegli nome utente e password. Quando la guida dice che il server è pronto, salva il foglio di recupero.
+
+Riapri il programma per:
+
+- **salvare un backup** su un altro disco. Il server fa backup anche da solo, ma soltanto sul proprio disco;
+- **aggiornare**: fa un backup, poi porta il server alla versione del programma. "Cerca una nuova versione" scarica e
+  controlla un programma più recente quando lo chiedi, mai da solo;
+- **spostare il server**: sul nuovo computer spunta "Ho il backup di un altro server" e dagli il backup e il foglio di
+  recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo. Usa un programma
+  almeno recente quanto quello del vecchio server: uno più vecchio non se ne accorge e userebbe dati che non conosce.
+
+Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono
+in `/var/lib/neronet-server` su Linux come root, altrimenti nella cartella `NeroNet/server` delle impostazioni
+dell'utente. Un'impostazione che aggiungi a quel `.env` resta. Un computer ha un solo server di questo tipo: da
+un'altra cartella o da un altro utente il programma si rifiuta e dice quale cartella ha trovato. Se trova
+dati ma nessuna cartella, cerca prima l'utente che ha installato il server. I dati di una cartella che non c'è davvero
+più si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
+
 ## Nodi
 
 ### Iscrivere un nodo
@@ -167,12 +195,69 @@ Cosa sapere prima di scrivere una regola:
 Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
 funzionare; una modifica che la romperebbe viene rifiutata.
 
+### Servizi
+
+**Accesso > Servizi** dà un nome a qualcosa che gira su un dispositivo: le foto, una
+cartella condivisa, un desktop remoto. Scegli il dispositivo, che cos'è, chi può usarlo e
+fino a quando.
+
+- Appena salvi, solo chi hai scelto può usare quella porta del dispositivo. Tutti gli altri
+  restano fuori, anche in una rete aperta.
+- Un accesso con una scadenza si toglie da solo in pochi secondi.
+- Una regola che blocca vince sempre. Se qualcuno dell'elenco non riesce a entrare, la
+  pagina dice perché: una regola, un'altra sotto-rete, un dispositivo bloccato, o nessun
+  dispositivo che risulti suo.
+- Spunta «Tutti vedono che esiste e possono chiedere di usarlo» per ricevere richieste.
+  Compaiono in cima alla pagina.
+
+Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
+aprirlo.
+
+### Trappole
+
+**Sicurezza > Trappole** mette una porta finta su un dispositivo: una cartella condivisa, un
+desktop remoto, un terminale. Nessuno ha motivo di aprirla. Se un programma entrato in uno
+dei tuoi dispositivi comincia a curiosare, vedi quale dispositivo è stato. Scegli un
+dispositivo sempre acceso, e qualcosa che non ha davvero.
+
+- **Ha provato a usarla** vuol dire che qualcosa si è collegato e ha cominciato a parlare. Se
+  non sai perché, premi prima «Blocca il dispositivo» e controllalo dopo.
+- **Ha guardato** vuol dire che qualcosa ha solo aperto la porta. Lo fanno anche i programmi
+  che elencano i dispositivi di una rete. Per uno di quelli premi «Ignora questo dispositivo».
+- Dietro una trappola non c'è niente: nessun file e nessun programma. Su Internet non si apre
+  nulla.
+- Se un programma vero usa quella porta, il dispositivo la lascia stare e la pagina lo dice.
+- I tentativi si conservano per 90 giorni.
+
+I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una trappola.
+
 ### Quando un dispositivo non è collegato
 
 La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,
 ha smesso di farlo, è bloccato, o il suo gateway non risponde. L'app Android dice se la console non ha risposto, ha
 rifiutato il telefono o non lo lascia entrare nella rete, oppure se nessun altro dispositivo ha
 risposto; su un computer lo dice `neronet-appctl status`, in inglese.
+
+## Privacy
+
+**Sicurezza, Privacy** elenca che cosa conserva il server su persone e dispositivi, e fino a
+quando. Può leggerla chiunque abbia un account, anche dal menu dell'account. Il super-admin
+decide due cose:
+
+- **Per quanto si conserva il registro**: 30 giorni, 90 giorni, 1 anno o sempre. Un server
+  nuovo parte da 90 giorni. Un server che al momento dell'aggiornamento aveva già un registro
+  lo conserva per sempre finché non scegli. Un termine più breve cancella subito e non si può
+  annullare. Il controllo di integrità continua a coprire ciò che resta.
+- **Se scrivere gli indirizzi di rete.** Senza, il registro dice chi è entrato ma non da dove.
+  Gli indirizzi delle sessioni aperte si cancellano subito; quelli già nel registro spariscono
+  quando le loro voci scadono.
+
+Non si cancella nulla se un'organizzazione ha un blocco legale sui dati, o se la parte vecchia
+del registro è stata alterata: in quel caso controllala prima nella pagina Registro. Le copie di
+sicurezza, i registri scaricati e le copie inviate a un SIEM non vengono toccati.
+
+Il registro del server web non contiene gli indirizzi dei visitatori, e ogni servizio conserva
+circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoca un errore.
 
 ## Trasporti
 
@@ -190,9 +275,12 @@ l'impostazione farebbero comunque un tunnel classico tra loro se una console dis
 come dispositivo standard. Nello stack compose entrambe si possono mettere in `.env`. Le app non
 hanno questa impostazione: usano l'handshake ibrido con ogni nodo che lo supporta. Se metti un tuo
 reverse proxy davanti alla console, serve OpenSSL 3.5 o un'altra libreria TLS con
-X25519MLKEM768 perché anche quel collegamento sia ibrido. I nodi
-usano i relay DERP solo in ingresso: non c'è ancora il ripiego via relay per una coppia
-che non si raggiunge direttamente. L'offuscamento stile AmneziaWG esiste nel codice e il
+X25519MLKEM768 perché anche quel collegamento sia ibrido. Due nodi
+si collegano direttamente via UDP quando possono, anche dietro router di casa, e altrimenti
+passano da un relay DERP; una coppia sul relay passa alla via diretta appena ce n'è una. Per
+questo il relay risponde a STUN in UDP sulla stessa porta del suo indirizzo HTTPS: apri quella
+porta in UDP oltre che in TCP. Limiti del relay e come cambiarli:
+[ADR 0051](../adr/0051-direct-paths-and-relay-limits.md). L'offuscamento stile AmneziaWG esiste nel codice e il
 nodo non lo attiva. Non esistono trasporti OpenVPN o VLESS.
 
 ## Disponibilità e backup

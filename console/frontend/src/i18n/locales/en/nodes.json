@@ -265,6 +265,7 @@
     "title": "Whose device it is",
     "none": "Nobody: services that ask, such as NeroFS, do not know whose files to give it.",
     "assigned": "It belongs to {{name}}, chosen by an administrator.",
+    "declared": "{{name}} added it and said that only they use it. What you save here counts instead.",
     "signedIn": "It belongs to {{name}}, who signed in on it.",
     "shared": "{{names}} have signed in on it, so it counts as shared and belongs to nobody.",
     "conflict": "{{name}} was chosen, but {{other}} signed in on it: until they agree it belongs to nobody.",

@@ -1,0 +1,71 @@
+{
+  "title": "Privacy",
+  "description": "Che cosa conserva questo server su persone e dispositivi, e per quanto tempo.",
+  "loadFailed": "Non è stato possibile caricare la pagina",
+  "history": {
+    "title": "Registro",
+    "body": "Chi è entrato e chi ha cambiato cosa. Una voce scaduta viene cancellata, e nessuno può modificare le altre senza che si veda.",
+    "term": "Conserva il registro per",
+    "d30": "30 giorni",
+    "d90": "90 giorni",
+    "d365": "1 anno",
+    "forever": "Sempre",
+    "count_one": "{{count}} voce, del {{date}}.",
+    "count_other": "{{count}} voci, la più vecchia del {{date}}.",
+    "addresses": "Scrivi gli indirizzi di rete",
+    "addressesBody": "L'indirizzo da cui qualcuno entra o cambia qualcosa. Ti aiuta a riconoscere un intruso.",
+    "onlyOwner": "Può cambiarlo solo chi gestisce il server.",
+    "stopped": {
+      "legal_hold": "Non si cancella nulla: un'organizzazione ha chiesto di conservare i suoi dati.",
+      "other": "Non si cancella nulla: la parte vecchia del registro è stata alterata. Controllala prima nella pagina Registro."
+    }
+  },
+  "confirm": {
+    "title": "Cancellare le voci più vecchie?",
+    "body": "Le voci del registro più vecchie di {{term}} vengono cancellate ora, e in seguito man mano che invecchiano. Non si possono recuperare.",
+    "button": "Cancella e conserva {{term}}"
+  },
+  "keeps": {
+    "title": "Che cosa conserva",
+    "person": "Il tuo nome, l'e-mail e la password",
+    "personBody": "La password solo in una forma da cui non si può risalire all'originale.",
+    "personTerm": "Finché esiste l'account",
+    "device": "I tuoi dispositivi",
+    "deviceBody": "Nome, chiave, ultimo contatto e l'indirizzo a cui si raggiunge ciascuno.",
+    "deviceTerm": "Finché il dispositivo è nella rete",
+    "traffic": "Quanto ha inviato e ricevuto ogni dispositivo",
+    "trafficBody": "Solo la quantità, non con chi né che cosa.",
+    "session": "I tuoi accessi",
+    "sessionTerm_one": "{{count}} giorno dopo la fine",
+    "sessionTerm_other": "{{count}} giorni dopo la fine",
+    "apps": "Le app NeroNet collegate a tuo nome",
+    "appsBody": "Nome del dispositivo e sistema.",
+    "appsTerm": "90 giorni dopo che le scolleghi, 1 anno se non lo fai",
+    "requests": "Inviti e richieste di accesso",
+    "requestsTerm": "{{count}} giorni dopo la chiusura",
+    "decoys": "Quale dispositivo ha toccato una trappola",
+    "log": "Il registro",
+    "server": "Registri tecnici del server web",
+    "serverBody": "Quale pagina è stata chiesta e quando, senza chi l'ha chiesta.",
+    "serverTerm": "Gli ultimi 30 MB",
+    "days": "{{count}} giorni",
+    "forever": "Sempre"
+  },
+  "never": {
+    "title": "Che cosa non conserva",
+    "content": "Quello che invii e i siti che visiti.",
+    "authors": "Non manda nulla a chi sviluppa NeroNet: né statistiche né rapporti."
+  },
+  "outside": {
+    "title": "Che cosa resta fuori",
+    "backup": "Una copia di sicurezza contiene ancora ciò che qui è stato cancellato, finché non elimini la copia.",
+    "copies_one": "Il registro viene copiato anche in un altro sistema, che segue le sue regole.",
+    "copies_other": "Il registro viene copiato anche in altri {{count}} sistemi, che seguono le loro regole.",
+    "exported": "I registri già scaricati restano dove sono stati salvati.",
+    "names": "Chi naviga con il proxy di un dispositivo chiede i nomi dei siti a Cloudflare o Quad9, in forma cifrata. NeroNet non ne scrive nessuno."
+  },
+  "errors": {
+    "failed": "La modifica non è stata salvata. Riprova."
+  },
+  "saved": "Salvato"
+}

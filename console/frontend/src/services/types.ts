@@ -269,6 +269,8 @@ export interface PersonRef {
 /** GET /nodes/:id/person */
 export interface DevicePerson {
   assigned: PersonRef | null;
+  /** Whoever added the device said it themselves; no administrator has. */
+  declared?: boolean;
   signed_in: PersonRef[];
   /** Who counts for services on the network; null for nobody. */
   person_id: string | null;
@@ -538,6 +540,10 @@ export interface TopologyLink {
   protocol?: string;
   mode?: 'direct' | 'derp' | 'openvpn' | 'onion';
   relay_id?: string | null;
+  /** How the two devices reach each other now, as they report it; absent or null when neither said. */
+  transport?: string | null;
+  /** The relay that path goes through, when it is relayed. */
+  transport_relay_id?: string | null;
   is_visible?: boolean;
   [key: string]: unknown;
 }

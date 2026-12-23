@@ -63,8 +63,8 @@ publish ports below 1024 directly: forward public 80 and 443 to the local listen
 3. Use `mynet.duckdns.org` as the public name. Let's Encrypt issues certificates for DuckDNS names
    over HTTP-01 as long as port 80 is reachable.
 
-Know the limits: a DuckDNS name depends on a free third-party service; a company or public body
-should use its own domain. Other free DNS services exist too (for example deSEC).
+Know the limits: a DuckDNS name depends on a free third-party service; anyone who wants to
+depend on nobody should use a domain of their own. Other free DNS services exist too (for example deSEC).
 
 ## Starting NeroNet with the public name
 

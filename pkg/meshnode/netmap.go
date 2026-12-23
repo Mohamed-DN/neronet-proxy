@@ -96,6 +96,10 @@ type netmapManager struct {
 	// report reads it.
 	prober *peerProber
 
+	// decoys holds the decoys of this node (decoys.go); nil without a control plane or on a phone. Set once, before
+	// the first document.
+	decoys *decoyWatch
+
 	// listenPort is the local WireGuard port, reported as part of this node's
 	// candidate endpoints.
 	listenPort uint16
@@ -448,16 +452,20 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	}
 
 	peers, dropped = m.settleHandshakes(peers, dropped)
-	if err := m.setPeers(peers); err != nil {
+	owners := ipv6Owners(netmap)
+	m.netfilter.RetireIPv6(owners)
+	if err := m.setPeers(m.withKeys(peers)); err != nil {
 		return err
 	}
 	m.installForwarding(netmap.Peers, peers)
 	m.installEgress(netmap, peers)
 	m.installMeshDNS(netmap, peers)
+	m.decoys.set(netmap.Self.DecoyPorts)
 
 	// The filter is what decides whether a packet passes; the peer set only decides
 	// whether it can be carried. A netmap that named a peer the policy denies would
 	// still move nothing, because this is the policy the filter enforces.
+	m.netfilter.SetIPv6(owners)
 	m.netfilter.UpdatePolicy(netmap.ACL)
 
 	m.mu.Lock()
@@ -550,7 +558,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
 	peers, dropped = m.settleHandshakes(peers, dropped)
-	if err := m.setPeers(peers); err != nil {
+	if err := m.setPeers(m.withKeys(peers)); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
 		return
@@ -733,12 +741,26 @@ func (m *netmapManager) persist(netmap *control.NetmapResponse, fetchedAt time.T
 	return writeFileWhole(m.path, raw)
 }
 
+// port is the UDP port peers reach this node at: the one that was opened, which may not be the one asked for.
+func (m *netmapManager) port() uint16 {
+	if m.mux != nil {
+		if p := m.mux.UDPPort(); p != 0 {
+			return p
+		}
+	}
+	return m.listenPort
+}
+
 // Endpoints reports this node's candidate addresses for the heartbeat.
 func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	if m.noEndpoints {
 		return nil
 	}
-	return discoverEndpoints(m.listenPort, m.stunServer)
+	if m.mux == nil {
+		return discoverEndpoints(m.port(), m.stunServer)
+	}
+	local := discoverEndpoints(m.port(), "")
+	return append(local, m.outsideAddresses(local)...)
 }
 
 // HasDeclarableAddress says whether an interface of this computer has an address a peer could dial (the list the node
@@ -750,10 +772,10 @@ func HasDeclarableAddress() bool { return len(discoverEndpoints(1, "")) > 0 }
 // port, and either a STUN server may give it one or an interface has one. A node that cannot is dialled by nobody;
 // UDP can only work if it speaks first (ADR 0044). The list is read locally, without asking the STUN server.
 func (m *netmapManager) canDeclare() bool {
-	if m.noEndpoints || m.listenPort == 0 {
+	if m.noEndpoints || m.port() == 0 {
 		return false
 	}
-	return m.stunServer != "" || len(discoverEndpoints(m.listenPort, "")) > 0
+	return m.stunServer != "" || len(discoverEndpoints(m.port(), "")) > 0
 }
 
 // profileFlows is how many live flows a gateway remembers for a profile device, in each direction.
@@ -823,6 +845,24 @@ func rotatingPSKPeers(applied []dataplane.Peer) []string {
 		keys = append(keys, p.PublicKey)
 	}
 	return keys
+}
+
+// withKeys gives every peer of the rotation the pre-shared key it has now, so that its first handshake uses it. A peer
+// whose key cannot be derived goes on without: the rotation reports it.
+func (m *netmapManager) withKeys(peers []dataplane.Peer) []dataplane.Peer {
+	m.mu.Lock()
+	psk := m.psk
+	m.mu.Unlock()
+	if psk == nil {
+		return peers
+	}
+	out := slices.Clone(peers)
+	for i := range out {
+		if !out[i].Profile {
+			out[i].PresharedKey, _ = psk.Key(out[i].PublicKey)
+		}
+	}
+	return out
 }
 
 // syncPSKPeers tells the pre-shared key rotation which peers the device has, after
@@ -1008,8 +1048,9 @@ func discoverEndpoints(listenPort uint16, stunServer string) []control.EndpointD
 				// probe socket, not the WireGuard socket, so its mapped port belongs
 				// to the probe. Pairing the measured address with the configured
 				// listen port is a candidate, which is what an endpoint is, and it is
-				// only correct through a NAT that preserves ports. Discovering the
-				// WireGuard socket's own mapping needs the bind that WP-204 adds.
+				// only correct through a NAT that preserves ports. This is the way of a
+				// node without a Mux; with one, watchNetwork asks from the WireGuard
+				// socket itself.
 				out = append(out, control.EndpointDesc{
 					IPAddress:        addr.Unmap().String(),
 					Port:             uint32(listenPort),

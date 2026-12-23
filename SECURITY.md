@@ -113,8 +113,8 @@ This section describes the code as it is. Where something is missing, it says so
 
 ## Regulatory frameworks
 
-No assessment against DORA, NIS2, the GDPR or the AgID minimum ICT security measures
-has been made, and this project makes no claim of conformity with any of them.
+No assessment against the GDPR or any other framework has been made, and this project
+makes no claim of conformity with any of them.
 [`compliance/compliance-mapping.md`](compliance/compliance-mapping.md) lists which
 relevant controls exist in the code and in what state, as input for an operator's own
 assessment.

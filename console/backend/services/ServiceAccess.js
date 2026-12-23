@@ -1,0 +1,602 @@
+/**
+ * Services (ADR 0053): something that runs on a device, with a name and the people who may use it.
+ *
+ * blocksOf and admit turn the lists into access rules; AclEngine.listRules adds them to the stored ones, so the nodes,
+ * the simulator, the effect preview and the policy tests all judge the same set.
+ */
+const crypto = require('crypto');
+const { getPgPool, isPostgres } = require('../db/index');
+const { retryDeadlock } = require('../utils/retryDeadlock');
+const logger = require('../utils/logger');
+
+const DEFAULT_ORG = 'org-default';
+/** Before every stored rule, whose lowest order number is 0. */
+const ALLOW_ORDER = -2;
+const BLOCK_ORDER = -1;
+
+const KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'other'];
+const MIN_MINUTES = 15;
+const MAX_MINUTES = 366 * 24 * 60;
+const MAX_REQUEST_MINUTES = 30 * 24 * 60;
+const MAX_SERVICES = 200;
+const MAX_GRANTS = 200;
+const MAX_PENDING_PER_PERSON = 20;
+
+const newId = (prefix) => `${prefix}-${crypto.randomBytes(8).toString('hex')}`;
+
+/**
+ * What the services of an organisation say, as one rule each: everybody is kept out of its port. `admits` names the
+ * addresses of the devices on its list, which admit() lets in.
+ *
+ * No clock is read here, as in DevicePersonService: a grant counts until the sweep removes it and moves the version
+ * of the netmap, because two builds at one version must be the same document.
+ */
+async function blocksOf(organizationId, client = getPgPool()) {
+  if (!isPostgres()) return [];
+  const { rows } = await client.query(
+    `SELECT s.id, s.name, s.protocol, s.port, s.created_at, host_node.overlay_ipv4 AS address,
+            g.subject, g.user_id, device.overlay_ipv4 AS device_address
+       FROM services s
+       JOIN nodes host_node ON host_node.id = s.node_id AND COALESCE(host_node.organization_id, '${DEFAULT_ORG}') = $1
+       LEFT JOIN service_grants g ON g.service_id = s.id
+       LEFT JOIN nodes device ON device.id = g.node_id AND COALESCE(device.organization_id, '${DEFAULT_ORG}') = $1
+      WHERE s.organization_id = $1 AND host_node.overlay_ipv4 IS NOT NULL
+      ORDER BY s.id, g.id`,
+    [organizationId]
+  );
+  if (rows.length === 0) return [];
+  const byPerson = rows.some((r) => r.user_id) ? await addressesByPerson(organizationId, client) : new Map();
+  const everybody = rows.some((r) => r.subject === 'everyone') ? await allAddresses(organizationId, client) : [];
+
+  const services = new Map();
+  for (const row of rows) {
+    if (!services.has(row.id)) services.set(row.id, { ...row, admits: new Set() });
+    const admits = row.subject === 'everyone' ? everybody : byPerson.get(row.user_id) || [row.device_address];
+    for (const address of admits) if (address) services.get(row.id).admits.add(address);
+  }
+  return [...services.values()].map(({ id, name, protocol, port, address, admits, created_at }) => ({
+    id: `${id}-block`,
+    service_id: id,
+    priority: BLOCK_ORDER,
+    source_cidr: '0.0.0.0/0',
+    destination_cidr: `${address}/32`,
+    protocol,
+    port_start: port,
+    port_end: port,
+    action: 'DROP',
+    description: name,
+    enabled: true,
+    organization_id: organizationId,
+    created_at,
+    admits: [...admits].sort()
+  }));
+}
+
+/**
+ * The whole rule set: the stored rules, the blocks of the services, and an ACCEPT for each device a service admits.
+ * A device that a stored rule drops on that port is not let in: what an administrator closed stays closed.
+ *
+ * Worked out from the rules given, so that a change can be judged before it is saved: give it the stored rules as they
+ * would be, with the blocks among them, and it answers with the ACCEPT rules of that moment.
+ */
+function admit(rules) {
+  const { byEvaluationOrder } = require('./AclEngine');
+  const stored = rules.filter((r) => !r.service_id).sort(byEvaluationOrder);
+  const blocks = rules.filter((r) => r.admits);
+  const allows = blocks.flatMap((block) => {
+    const { admits, ...rule } = block;
+    const stops = dropFor(stored, block);
+    return admits
+      .filter((address) => !stops(address))
+      .map((address) => ({
+        ...rule,
+        id: `${rule.service_id}-allow-${address}`,
+        priority: ALLOW_ORDER,
+        source_cidr: `${address}/32`,
+        action: 'ACCEPT'
+      }));
+  });
+  return [...allows, ...blocks, ...stored].sort(byEvaluationOrder);
+}
+
+/** For the port of a service: the stored rule that drops what an address sends there, or null. */
+function dropFor(stored, { destination_cidr: destination, protocol, port_start: port }) {
+  const { cidrContains, portRangeOf } = require('./AclEngine');
+  const address = destination.split('/')[0];
+  const deciding = stored.filter((rule) => {
+    const { start, end } = portRangeOf(rule);
+    const same = ['ALL', protocol].includes(String(rule.protocol || 'ALL').toUpperCase());
+    return same && port >= start && port <= end && cidrContains(rule.destination_cidr, address);
+  });
+  if (!deciding.some((rule) => rule.action === 'DROP')) return () => null;
+  return (source) => {
+    const first = deciding.find((rule) => cidrContains(rule.source_cidr, source));
+    return first && first.action === 'DROP' ? first : null;
+  };
+}
+
+async function allAddresses(organizationId, client) {
+  const { rows } = await client.query(
+    `SELECT overlay_ipv4 FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
+    [organizationId]
+  );
+  return rows.map((r) => r.overlay_ipv4);
+}
+
+/** The overlay addresses of the devices that stand for each person, as Map(user id -> addresses). */
+async function addressesByPerson(organizationId, client) {
+  const people = await require('./DevicePersonService').peopleOf(organizationId, client);
+  const { rows } = await client.query(
+    'SELECT id, overlay_ipv4 FROM nodes WHERE id = ANY($1) AND overlay_ipv4 IS NOT NULL ORDER BY id',
+    [[...people.keys()]]
+  );
+  const addresses = new Map();
+  for (const { id, overlay_ipv4: address } of rows) {
+    const person = people.get(id).person_id;
+    addresses.set(person, [...(addresses.get(person) || []), address]);
+  }
+  return addresses;
+}
+
+function refuse(status, code, message) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+/**
+ * Change services in one transaction: written, judged by the policy tests (ADR 0028) as the rules now stand, and
+ * undone when one breaks. The version moves with it, so nodes hear of it at once.
+ */
+async function change(organizationId, work, { opensOrCloses = true } = {}) {
+  const AclEngine = require('./AclEngine');
+  const AclPolicyGuard = require('./AclPolicyGuard');
+  const run = () =>
+    retryDeadlock(async () => {
+      const client = await getPgPool().connect();
+      try {
+        await client.query('BEGIN');
+        const result = await work(client);
+        if (opensOrCloses) {
+          const failures = await AclPolicyGuard.failingTests({
+            organizationId,
+            rules: await AclEngine.listRules(organizationId, client),
+            defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId)
+          });
+          if (failures.length > 0) throw AclPolicyGuard.refusal(failures);
+          await AclEngine.bumpEpoch('acl', client);
+        }
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    });
+  return opensOrCloses ? AclPolicyGuard.withPolicyLock(run) : run();
+}
+
+const hiddenNode = (alias) => `EXISTS (SELECT 1 FROM compartments c
+  WHERE c.id = COALESCE(${alias}.compartment_id, 'cmp-' || COALESCE(${alias}.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
+
+/** A device of the organisation the caller may know of, or a 404: a hidden one answers like one that is not there. */
+async function requireDevice(client, organizationId, nodeId, seesHidden, { lock = false } = {}) {
+  const { rows } = await client.query(
+    `SELECT n.id FROM nodes n WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2
+        AND ($3 OR NOT ${hiddenNode('n')})${lock ? ' FOR UPDATE' : ''}`,
+    [nodeId, organizationId, seesHidden]
+  );
+  if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
+}
+
+async function requireService(client, organizationId, serviceId, seesHidden) {
+  const { rows } = await client.query(
+    `SELECT s.* FROM services s JOIN nodes n ON n.id = s.node_id
+      WHERE s.id = $1 AND s.organization_id = $2 AND ($3 OR NOT ${hiddenNode('n')}) FOR UPDATE OF s`,
+    [serviceId, organizationId, seesHidden]
+  );
+  if (rows.length === 0) throw refuse(404, 'no_such_service', 'no such service');
+  return rows[0];
+}
+
+/** A decoy answers on its port in place of whatever is there. The caller holds the row of the device, as create in DecoyService does. */
+async function requireNoDecoy(client, { node_id: nodeId, protocol, port }) {
+  if (protocol !== 'TCP') return;
+  const { rows } = await client.query('SELECT 1 FROM decoys WHERE node_id = $1 AND port = $2', [nodeId, port]);
+  if (rows.length > 0) throw refuse(409, 'port_has_decoy', 'this port of the device is a decoy');
+}
+
+const portTaken = (err) => {
+  if (err.code !== '23505' || !/port/.test(err.constraint || '')) throw err;
+  throw refuse(409, 'port_has_service', 'this port of the device already has a service');
+};
+
+async function create(organizationId, fields, grants, { actorId, seesHidden }) {
+  return change(organizationId, async (client) => {
+    await requireDevice(client, organizationId, fields.node_id, seesHidden, { lock: true });
+    await requireNoDecoy(client, fields);
+    // Counted under the policy lock, which every change of this kind holds.
+    const count = await client.query('SELECT COUNT(*)::int AS n FROM services WHERE organization_id = $1', [
+      organizationId
+    ]);
+    if (count.rows[0].n >= MAX_SERVICES) throw refuse(409, 'too_many_services', `at most ${MAX_SERVICES} services`);
+    const { rows } = await client
+      .query(
+        `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [
+          newId('svc'),
+          organizationId,
+          fields.node_id,
+          fields.name,
+          fields.description,
+          fields.kind,
+          fields.protocol,
+          fields.port,
+          fields.requestable,
+          actorId
+        ]
+      )
+      .catch(portTaken);
+    for (const grant of grants) await writeGrant(client, rows[0], grant, { actorId, seesHidden });
+    return rows[0];
+  });
+}
+
+async function update(organizationId, serviceId, fields, { seesHidden }) {
+  return change(organizationId, async (client) => {
+    const before = await requireService(client, organizationId, serviceId, seesHidden);
+    const next = { ...before, ...fields };
+    await requireDevice(client, organizationId, next.node_id, seesHidden, { lock: true });
+    await requireNoDecoy(client, next);
+    const { rows } = await client
+      .query(
+        `UPDATE services SET name = $2, description = $3, kind = $4, protocol = $5, port = $6, requestable = $7,
+                updated_at = NOW() WHERE id = $1 RETURNING *`,
+        [serviceId, next.name, next.description, next.kind, next.protocol, next.port, next.requestable]
+      )
+      .catch(portTaken);
+    if (!next.requestable) {
+      await client.query("DELETE FROM service_requests WHERE service_id = $1 AND status = 'pending'", [serviceId]);
+    }
+    return { before, after: rows[0] };
+  });
+}
+
+async function remove(organizationId, serviceId, { seesHidden }) {
+  return change(organizationId, async (client) => {
+    const service = await requireService(client, organizationId, serviceId, seesHidden);
+    await client.query('DELETE FROM services WHERE id = $1', [serviceId]);
+    return service;
+  });
+}
+
+/** Let somebody in, or give who is already in another end. */
+async function writeGrant(client, service, { subject, id, minutes }, { actorId, seesHidden }) {
+  if (subject === 'device') {
+    await requireDevice(client, service.organization_id, id, seesHidden);
+    if (id === service.node_id) throw refuse(400, 'own_device', 'the device of the service needs no access to it');
+  }
+  if (subject === 'user' && !(await require('./DevicePersonService').isMember(service.organization_id, id, client))) {
+    throw refuse(404, 'no_such_person', 'no such person in the organisation');
+  }
+  const { rows } = await client.query(
+    `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by)
+     VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7)
+     ON CONFLICT (service_id, subject, user_id, node_id)
+     DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by
+     RETURNING *`,
+    [
+      newId('sgr'),
+      service.id,
+      subject,
+      subject === 'user' ? id : null,
+      subject === 'device' ? id : null,
+      minutes,
+      actorId
+    ]
+  );
+  const count = await client.query('SELECT COUNT(*)::int AS n FROM service_grants WHERE service_id = $1', [service.id]);
+  if (count.rows[0].n > MAX_GRANTS) throw refuse(409, 'too_many_grants', `at most ${MAX_GRANTS} for one service`);
+  return rows[0];
+}
+
+async function grant(organizationId, serviceId, wanted, actor) {
+  return change(organizationId, async (client) => {
+    const service = await requireService(client, organizationId, serviceId, actor.seesHidden);
+    const granted = await writeGrant(client, service, wanted, actor);
+    // Whoever has just been let in is not waiting any more.
+    if (wanted.subject === 'user') await settle(client, service.id, wanted.id, 'approved', actor.actorId);
+    return { service, grant: granted };
+  });
+}
+
+async function withdraw(organizationId, serviceId, grantId, { seesHidden }) {
+  return change(organizationId, async (client) => {
+    const service = await requireService(client, organizationId, serviceId, seesHidden);
+    const { rows } = await client.query('DELETE FROM service_grants WHERE id = $1 AND service_id = $2 RETURNING *', [
+      grantId,
+      serviceId
+    ]);
+    if (rows.length === 0) throw refuse(404, 'no_such_access', 'no such access');
+    return { service, grant: rows[0] };
+  });
+}
+
+const settle = (client, serviceId, userId, status, actorId) =>
+  client.query(
+    `UPDATE service_requests SET status = $3, decided_by = $4, decided_at = NOW()
+      WHERE service_id = $1 AND user_id = $2 AND status = 'pending'`,
+    [serviceId, userId, status, actorId]
+  );
+
+/** Every service of the organisation with who may use it and who asks, for the people who run the network. */
+async function list(organizationId, { seesHidden }) {
+  const pool = getPgPool();
+  const services = await pool.query(
+    `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
+            n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
+       FROM services s JOIN nodes n ON n.id = s.node_id
+      WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})
+      ORDER BY LOWER(s.name), s.id`,
+    [organizationId, seesHidden]
+  );
+  const ids = services.rows.map((s) => s.id);
+  const grants = await pool.query(
+    `SELECT g.id, g.service_id, g.subject, g.user_id, g.node_id, g.expires_at, u.username, n.name AS device_name
+       FROM service_grants g LEFT JOIN users u ON u.id = g.user_id LEFT JOIN nodes n ON n.id = g.node_id
+      WHERE g.service_id = ANY($1) AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})
+      ORDER BY g.subject <> 'everyone', LOWER(COALESCE(u.username, n.name)), g.id`,
+    [ids, seesHidden]
+  );
+  const requests = await pool.query(
+    `SELECT r.id, r.service_id, r.user_id, r.minutes, r.reason, r.created_at, u.username
+       FROM service_requests r JOIN users u ON u.id = r.user_id
+      WHERE r.service_id = ANY($1) AND r.status = 'pending' ORDER BY r.created_at, r.id`,
+    [ids]
+  );
+  const reach = await reachOf(organizationId, services.rows);
+  return services.rows.map((service) => ({
+    ...service,
+    access: grants.rows
+      .filter((g) => g.service_id === service.id)
+      .map(({ service_id, ...g }) => ({ ...g, ...reach(service, g) })),
+    requests: requests.rows
+      .filter((r) => r.service_id === service.id)
+      .map(({ service_id, ...r }) => ({
+        ...r,
+        devices: reach(service, { subject: 'user', user_id: r.user_id }).devices
+      }))
+  }));
+}
+
+/**
+ * What an access comes to, for somebody who wonders why it does not work: how many devices it is for, how many get
+ * through, and what keeps the others out.
+ */
+async function reachOf(organizationId, services) {
+  const pool = getPgPool();
+  const AclEngine = require('./AclEngine');
+  const stored = (await AclEngine.listRules(organizationId)).filter((r) => !r.service_id);
+  const connected = await require('./AclImpact').connectedCompartments();
+  const people = await require('./DevicePersonService').peopleOf(organizationId);
+  const nodes = await pool.query(
+    `SELECT id, overlay_ipv4 AS address, is_quarantined,
+            COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, '${DEFAULT_ORG}')) AS compartment
+       FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
+    [organizationId]
+  );
+  const hosts = new Map(nodes.rows.map((n) => [n.id, n]));
+  const drops = new Map(
+    services.map((s) => [
+      s.id,
+      dropFor(stored, { destination_cidr: `${s.address}/32`, protocol: s.protocol, port_start: s.port })
+    ])
+  );
+  return (service, { subject, user_id: userId, node_id: nodeId }) => {
+    const host = hosts.get(service.node_id);
+    const devices = nodes.rows.filter(
+      (n) =>
+        n.id !== service.node_id &&
+        (subject === 'everyone' || (subject === 'user' ? people.get(n.id)?.person_id === userId : n.id === nodeId))
+    );
+    const kept = { rule: null, subnet: false };
+    let open = 0;
+    for (const device of devices) {
+      const rule = drops.get(service.id)(device.address);
+      if (rule) kept.rule = kept.rule || { id: rule.id, description: rule.description };
+      else if (!host || !connected(host.compartment, device.compartment)) kept.subnet = true;
+      else if (!device.is_quarantined && !host.is_quarantined) open++;
+    }
+    return { devices: devices.length, devices_open: open, kept_out_by_rule: kept.rule, other_subnet: kept.subnet };
+  };
+}
+
+/**
+ * What one person may use, and what they may ask for. Where a service is comes only with the access: the rest is a
+ * name and a description.
+ */
+async function listFor(organizationId, userId) {
+  const pool = getPgPool();
+  const { meshNameOf } = require('./NetmapService');
+  const people = await require('./DevicePersonService').peopleOf(organizationId);
+  const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
+  const { rows } = await pool.query(
+    `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable,
+            s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
+            o.search_domain, o.slug AS org_slug,
+            ${hiddenNode('n')} AS is_hidden,
+            BOOL_OR(g.id IS NOT NULL) AS granted, BOOL_OR(g.id IS NOT NULL AND g.expires_at IS NULL) AS endless,
+            BOOL_OR(COALESCE(g.subject = 'user', FALSE)) AS by_person,
+            BOOL_OR(COALESCE(g.subject = 'everyone', FALSE)) AS by_everyone,
+            ARRAY_REMOVE(ARRAY_AGG(g.node_id), NULL) AS by_device, MAX(g.expires_at) AS expires_at,
+            EXISTS (SELECT 1 FROM service_requests r WHERE r.service_id = s.id AND r.user_id = $2 AND r.status = 'pending') AS asked
+       FROM services s
+       JOIN nodes n ON n.id = s.node_id
+       JOIN organizations o ON o.id = s.organization_id
+       LEFT JOIN service_grants g ON g.service_id = s.id
+        AND (g.subject = 'everyone' OR g.user_id = $2 OR g.node_id = ANY($3))
+      WHERE s.organization_id = $1
+      GROUP BY s.id, n.id, o.id
+      ORDER BY LOWER(s.name), s.id`,
+    [organizationId, userId, own]
+  );
+  const reach = await reachOf(organizationId, rows);
+  // Whether one of the person's devices gets through. With no known device of theirs, an access for everybody is all
+  // there is to go by.
+  const available = (s) => {
+    const covered = s.by_person || s.by_everyone ? own : s.by_device;
+    if (s.by_everyone && own.length === 0) return !s.is_quarantined;
+    return covered.some((id) => reach(s, { subject: 'device', node_id: id }).devices_open > 0);
+  };
+  return {
+    devices: own.length,
+    services: rows
+      .filter((s) => s.granted || (s.requestable && !s.is_hidden))
+      .map((s) => {
+        const known = { id: s.id, name: s.name, description: s.description, kind: s.kind, granted: s.granted };
+        if (!s.granted) return { ...known, asked: s.asked };
+        return {
+          ...known,
+          protocol: s.protocol,
+          port: s.port,
+          device_name: s.device_name,
+          host: meshNameOf({ ...s, name: s.device_name }) || s.address,
+          address: s.address,
+          available: available(s),
+          // A person's access opens the devices known to be theirs, and nothing when none is.
+          needs_device: s.by_person && !s.by_everyone && own.length === 0,
+          expires_at: s.endless ? null : s.expires_at
+        };
+      })
+  };
+}
+
+/** Ask for a service. One that cannot be asked for answers like one that is not there. */
+async function ask(organizationId, serviceId, { userId, minutes, reason }) {
+  return change(
+    organizationId,
+    async (client) => {
+      const service = await requireService(client, organizationId, serviceId, false);
+      if (!service.requestable) throw refuse(404, 'no_such_service', 'no such service');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('service-requests'), hashtext($1))", [userId]);
+      const waiting = await client.query(
+        "SELECT service_id FROM service_requests WHERE user_id = $1 AND status = 'pending'",
+        [userId]
+      );
+      if (waiting.rows.some((r) => r.service_id === serviceId)) {
+        throw refuse(409, 'already_asked', 'you have already asked for this service');
+      }
+      if (waiting.rows.length >= MAX_PENDING_PER_PERSON) {
+        throw refuse(429, 'too_many_requests', 'too many requests are waiting for an answer');
+      }
+      const { rows } = await client.query(
+        `INSERT INTO service_requests (id, service_id, user_id, minutes, reason)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [newId('srq'), serviceId, userId, minutes, reason]
+      );
+      return { service, request: rows[0] };
+    },
+    { opensOrCloses: false }
+  );
+}
+
+/** Answer a request. Approving gives the time asked for, or `minutes`. */
+async function decide(organizationId, requestId, { approve, minutes }, actor) {
+  return change(
+    organizationId,
+    async (client) => {
+      const { rows } = await client.query(
+        `SELECT r.* FROM service_requests r JOIN services s ON s.id = r.service_id
+          WHERE r.id = $1 AND s.organization_id = $2 AND r.status = 'pending' FOR UPDATE OF r`,
+        [requestId, organizationId]
+      );
+      const request = rows[0];
+      if (!request) throw refuse(404, 'no_such_request', 'no such request is waiting');
+      const service = await requireService(client, organizationId, request.service_id, actor.seesHidden);
+      let granted = null;
+      if (approve) {
+        const wanted = { subject: 'user', id: request.user_id, minutes: minutes ?? request.minutes };
+        granted = await writeGrant(client, service, wanted, actor);
+      }
+      await settle(client, service.id, request.user_id, approve ? 'approved' : 'denied', actor.actorId);
+      return { service, request, grant: granted };
+    },
+    { opensOrCloses: approve }
+  );
+}
+
+/**
+ * End what has reached its time. Every instance runs it: removing rows is safe to do twice, and an access that
+ * outlives its end because no instance leads would be worse than an idle query.
+ */
+async function endExpired() {
+  const ended = await retryDeadlock(async () => {
+    const client = await getPgPool().connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `WITH gone AS (DELETE FROM service_grants WHERE expires_at <= NOW() RETURNING *)
+         SELECT gone.*, s.name, s.organization_id FROM gone JOIN services s ON s.id = gone.service_id`
+      );
+      if (rows.length > 0) await require('./AclEngine').bumpEpoch('acl', client);
+      await client.query('COMMIT');
+      return rows;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+  const { logAuditEvent } = require('../utils/audit');
+  for (const g of ended) {
+    await logAuditEvent({
+      eventType: 'SERVICE_ACCESS_ENDED',
+      organizationId: g.organization_id,
+      targetId: g.service_id,
+      targetType: 'service',
+      message: `Access to the service ${g.name} ended at its time`,
+      metadata: { subject: g.subject, user_id: g.user_id, node_id: g.node_id, expires_at: g.expires_at }
+    });
+  }
+  return ended.length;
+}
+
+let timer = null;
+
+function startSweeper(intervalMs = 5000) {
+  if (timer) return;
+  timer = setInterval(() => {
+    endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+  }, intervalMs);
+  timer.unref();
+}
+
+function stopSweeper() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+module.exports = {
+  KINDS,
+  MIN_MINUTES,
+  MAX_MINUTES,
+  MAX_REQUEST_MINUTES,
+  MAX_GRANTS,
+  blocksOf,
+  admit,
+  dropFor,
+  create,
+  update,
+  remove,
+  grant,
+  withdraw,
+  list,
+  listFor,
+  ask,
+  decide,
+  endExpired,
+  startSweeper,
+  stopSweeper
+};

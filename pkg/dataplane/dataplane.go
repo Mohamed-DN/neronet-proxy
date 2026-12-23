@@ -27,6 +27,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/sockmark"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,8 +169,8 @@ type Peer struct {
 	// non-zero value for the mapping to survive.
 	PersistentKeepalive uint16 `json:"persistent_keepalive,omitempty"`
 
-	// PresharedKey is hex encoded and optional. Mesh peers leave it empty: pkg/crypto/pskepoch
-	// installs rotating keys on the device through UpdatePeerPSK. A profile device on a
+	// PresharedKey is hex encoded and optional; empty leaves the device's as it is. A mesh peer brings the rotating key
+	// of the moment, which pkg/crypto/pskepoch then renews through UpdatePeerPSK. A profile device on a
 	// gateway (ADR 0029) carries its static PSK here, and the rotation leaves it alone.
 	PresharedKey string `json:"preshared_key,omitempty"`
 
@@ -441,6 +442,15 @@ func (d *Device) SetPeers(peers []Peer) error {
 		return ErrClosed
 	}
 
+	given := map[netip.Addr]bool{}
+	for _, p := range peers {
+		for _, prefix := range p.AllowedIPs {
+			if prefix.IsSingleIP() {
+				given[prefix.Addr().Unmap()] = true
+			}
+		}
+	}
+
 	peers, awgPeers, err := d.partitionAWG(peers)
 	if err != nil {
 		return err
@@ -486,6 +496,9 @@ func (d *Device) SetPeers(peers []Peer) error {
 		if err != nil {
 			return err
 		}
+		// An address WireGuard learned since the last sample is made known to the Mux first, which otherwise would not
+		// recognise it below.
+		d.samplePaths(states)
 		for _, p := range states {
 			current[p.PublicKey] = p.Endpoint
 		}
@@ -526,14 +539,19 @@ func (d *Device) SetPeers(peers []Peer) error {
 			fmt.Fprintf(&b, "public_key=%s\nremove=true\n", key)
 		}
 	}
+	var moved []string // peers with a new list of paths
 	for _, p := range peers {
 		if d.mux != nil {
+			before := d.mux.PeerPaths(p.PublicKey)
 			register := func() error { return d.mux.SetPeerPaths(p.PublicKey, p.Paths) }
 			if p.Profile {
 				register = func() error { return d.mux.SetProfilePeer(p.PublicKey) }
 			}
 			if err := register(); err != nil {
 				return err
+			}
+			if !p.Profile && !slices.Equal(before, d.mux.PeerPaths(p.PublicKey)) {
+				moved = append(moved, p.PublicKey)
 			}
 			if address := current[p.PublicKey]; d.mux.PeerAllows(p.PublicKey, address) {
 				p.Endpoint = address
@@ -556,7 +574,9 @@ func (d *Device) SetPeers(peers []Peer) error {
 		for _, aip := range p.AllowedIPs {
 			fmt.Fprintf(&b, "allowed_ip=%s\n", aip.String())
 		}
-		if p.Endpoint != "" {
+		// Not written when it is what the device had: a handshake may complete while this runs, and writing the old
+		// endpoint back would throw away the address it proved.
+		if p.Endpoint != "" && p.Endpoint != current[strings.ToLower(strings.TrimSpace(p.PublicKey))] {
 			fmt.Fprintf(&b, "endpoint=%s\n", p.Endpoint)
 		}
 		if p.PresharedKey != "" {
@@ -591,7 +611,11 @@ func (d *Device) SetPeers(peers []Peer) error {
 		return fmt.Errorf("dataplane: applying %d peer(s): %w", len(peers), err)
 	}
 	d.peerKeys = seen
+	d.filter.peers.Store(&given)
 	applied = true
+	if len(moved) > 0 {
+		go d.contact(moved)
+	}
 
 	return nil
 }

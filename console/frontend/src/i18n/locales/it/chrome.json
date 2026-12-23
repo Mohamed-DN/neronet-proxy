@@ -21,8 +21,11 @@
       "peering": "Federazione",
       "cloudpc": "Computer virtuali",
       "risk": "Rischio",
+      "services": "Servizi",
+      "decoys": "Trappole",
       "acls": "Regole",
       "audit": "Registro",
+      "privacy": "Privacy",
       "users": "Persone",
       "settings": "Impostazioni",
       "nuke": "Cancellazione dei dati",
@@ -51,7 +54,11 @@
     "triggered": "Attivata",
     "eraseNow": "Cancella ora",
     "waiting_one": "{{count}} dispositivo da approvare",
-    "waiting_other": "{{count}} dispositivi da approvare"
+    "waiting_other": "{{count}} dispositivi da approvare",
+    "requests_one": "{{count}} richiesta di accesso",
+    "requests_other": "{{count}} richieste di accesso",
+    "decoys_one": "{{count}} allarme trappola",
+    "decoys_other": "{{count}} allarmi trappola"
   },
   "header": {
     "throughput": "Traffico totale della rete",

@@ -21,17 +21,18 @@ const ACTIVE_MEMBER = `u.status = 'active'
 /**
  * The devices of an organisation that stand for one person, as Map(node id -> { person_id, person_source }).
  *
- * `assigned`: an administrator named the person. `signed-in`: the person signed in on the device's app. Where two
- * different people are named, by either way, the device is shared and has none. An account that is not active or
+ * `assigned`: an administrator named the person. `declared`: whoever added the device with a store app said that only
+ * they use it. `signed-in`: the person signed in on the device's app. Where two different people are named the device
+ * is shared and has none. An account that is not active or
  * not of the organisation is nobody, and an assignment to one does not fall back to who signed in.
  *
  * No clock is read here: an expired session counts until the sweep ends it, because that is what moves the version
  * of the netmap. Two builds at one version must be the same document.
  */
-async function peopleOf(organizationId) {
-  const { rows } = await getPgPool().query(
-    `SELECT n.id, n.person_user_id AS assigned,
-            EXISTS (SELECT 1 FROM users u WHERE u.id = n.person_user_id AND ${ACTIVE_MEMBER}) AS assigned_ok,
+async function peopleOf(organizationId, client = getPgPool()) {
+  const { rows } = await client.query(
+    `SELECT n.id, n.person_user_id AS named, n.person_source AS source,
+            EXISTS (SELECT 1 FROM users u WHERE u.id = n.person_user_id AND ${ACTIVE_MEMBER}) AS named_ok,
             ARRAY(SELECT DISTINCT s.user_id FROM app_sessions s JOIN users u ON u.id = s.user_id
                    WHERE s.node_id = n.id AND s.revoked_at IS NULL AND ${ACTIVE_MEMBER}) AS signed_in
        FROM nodes n
@@ -41,24 +42,24 @@ async function peopleOf(organizationId) {
     [organizationId || 'org-default']
   );
   const people = new Map();
-  for (const { id, assigned, assigned_ok: assignedOk, signed_in: signedIn } of rows) {
-    if (assigned && !assignedOk) continue;
-    const named = new Set(assigned ? [assigned, ...signedIn] : signedIn);
-    if (named.size !== 1) continue;
-    people.set(id, { person_id: [...named][0], person_source: assigned ? 'assigned' : 'signed-in' });
+  for (const { id, named, source, named_ok: namedOk, signed_in: signedIn } of rows) {
+    if (named && !namedOk) continue;
+    const persons = new Set(named ? [named, ...signedIn] : signedIn);
+    if (persons.size !== 1) continue;
+    people.set(id, { person_id: [...persons][0], person_source: named ? source : 'signed-in' });
   }
   return people;
 }
 
 /**
- * What an administrator needs to choose the person of a device: who was named, who signed in on it, who
- * therefore counts (null for nobody), and who may be named.
+ * What an administrator needs to choose the person of a device: who was named, whether by the person themselves
+ * (`declared`), who signed in on it, who therefore counts (null for nobody), and who may be named.
  */
 async function describe(nodeId, organizationId) {
   const org = organizationId || 'org-default';
   const pool = getPgPool();
   const { rows } = await pool.query(
-    `SELECT n.person_user_id, (SELECT username FROM users WHERE id = n.person_user_id) AS person_username,
+    `SELECT n.person_user_id, n.person_source, (SELECT username FROM users WHERE id = n.person_user_id) AS person_username,
             COALESCE((SELECT json_agg(DISTINCT jsonb_build_object('id', u.id, 'username', u.username))
                         FROM app_sessions s JOIN users u ON u.id = s.user_id
                        WHERE s.node_id = n.id AND s.revoked_at IS NULL AND ${ACTIVE_MEMBER}), '[]') AS signed_in
@@ -68,10 +69,11 @@ async function describe(nodeId, organizationId) {
   const members = await pool.query(`SELECT u.id, u.username FROM users u WHERE ${ACTIVE_MEMBER} ORDER BY u.username`, [
     org
   ]);
-  const { person_user_id: id, person_username: username, signed_in: signedIn } = rows[0];
+  const { person_user_id: id, person_source: source, person_username: username, signed_in: signedIn } = rows[0];
   const counts = (await peopleOf(org)).get(nodeId);
   return {
     assigned: id ? { id, username } : null,
+    declared: Boolean(id) && source === 'declared',
     signed_in: signedIn,
     person_id: counts ? counts.person_id : null,
     members: members.rows
@@ -79,19 +81,47 @@ async function describe(nodeId, organizationId) {
 }
 
 /**
- * Name the person of a device, or nobody with null. The person must be an active member of the device's
+ * An administrator names the person of a device, or nobody with null, which also holds against what whoever added it
+ * says. The person must be an active member of the device's
  * organisation. Returns false when they are not.
  */
 async function assign(nodeId, organizationId, userId) {
   return retryDeadlock(() =>
     EnrollmentService.transaction(async (client) => {
       const { rowCount } = await client.query(
-        `UPDATE nodes SET person_user_id = $3, updated_at = NOW()
+        `UPDATE nodes SET person_user_id = $3, person_source = 'assigned', updated_at = NOW()
           WHERE id = $2 AND COALESCE(organization_id, 'org-default') = $1
             AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER}))`,
         [organizationId || 'org-default', nodeId, userId]
       );
       return rowCount === 1;
+    })
+  );
+}
+
+/**
+ * Whoever added a device with a store app says whether only they use it. Returns whether that changed anything, or null
+ * when it is not for them to say: an administrator has said it, or they are not an active member.
+ */
+async function declare(nodeId, organizationId, userId, onlyMe) {
+  return retryDeadlock(() =>
+    EnrollmentService.transaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT person_user_id FROM nodes WHERE id = $2 AND user_id = $3 AND device_kind = 'profile'
+            AND COALESCE(organization_id, 'org-default') = $1 AND person_source IS DISTINCT FROM 'assigned'
+            AND (person_user_id IS NULL OR person_source IS NOT NULL)
+            AND EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER})
+          FOR UPDATE OF nodes`,
+        [organizationId || 'org-default', nodeId, userId]
+      );
+      if (rows.length === 0) return null;
+      if ((rows[0].person_user_id !== null) === onlyMe) return false;
+      await client.query(`UPDATE nodes SET person_user_id = $2, person_source = $3, updated_at = NOW() WHERE id = $1`, [
+        nodeId,
+        onlyMe ? userId : null,
+        onlyMe ? 'declared' : null
+      ]);
+      return true;
     })
   );
 }
@@ -142,4 +172,13 @@ async function identitiesOf(organizationId, rows, peers, revoked, gatewayOf) {
   return identities;
 }
 
-module.exports = { assign, describe, identitiesOf };
+/** Whether an account may be used now and belongs to the organisation. */
+async function isMember(organizationId, userId, client = getPgPool()) {
+  const { rowCount } = await client.query(`SELECT 1 FROM users u WHERE u.id = $2 AND ${ACTIVE_MEMBER}`, [
+    organizationId || 'org-default',
+    userId
+  ]);
+  return rowCount === 1;
+}
+
+module.exports = { assign, declare, describe, peopleOf, isMember, identitiesOf };
