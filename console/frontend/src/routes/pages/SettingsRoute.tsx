@@ -6,6 +6,7 @@ import { ApiError } from '../../services/apiClient';
 import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
 import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
+import { AlertsCard } from './AlertsCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { GatewaysCard } from './GatewaysCard';
 import { SectionLine } from './settings/SectionLine';
@@ -146,6 +147,8 @@ export default function SettingsRoute() {
           )}
 
           {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
+
+          <AlertsCard />
 
           <GatewaysCard user={user} />
 

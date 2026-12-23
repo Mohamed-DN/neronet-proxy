@@ -23,6 +23,7 @@ export const queryKeys = {
   servicesMine: ['services', 'mine'] as const,
   decoys: ['decoys'] as const,
   privacy: ['privacy'] as const,
+  alerts: ['alerts'] as const,
   compartments: ['compartments'] as const,
   // Under the compartments prefix, so invalidating compartments refreshes it too.
   compartmentPeerings: ['compartments', 'peerings'] as const,

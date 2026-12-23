@@ -17,6 +17,7 @@ const { authenticateToken, verifyRefreshToken } = require('../middleware/auth');
 const { blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const { logAuditEvent } = require('../utils/audit');
 const { setAuthCookies, clearAuthCookies, setOidcCookie, takeOidcCookie } = require('../utils/cookies');
+const AlertService = require('../services/AlertService');
 const OidcService = require('../services/OidcService');
 const DuressService = require('../services/DuressService');
 const { revokeAccessTokenAndRefresh } = require('../services/AccessTokenRevocation');
@@ -524,6 +525,15 @@ router.get('/me', authenticateToken, async (req, res, next) => {
   }
 });
 
+/** The browser somebody signs out in is told nothing more. It never stands in the way of signing out. */
+async function endAlerts(req) {
+  const browser = req.body && req.body.alert_browser;
+  if (typeof browser !== 'string') return;
+  await AlertService.removeBrowser(req.user.id, browser).catch((err) =>
+    logger.warn('Alerts not ended for a browser that signed out', { error: err.message })
+  );
+}
+
 // 5. Logout: commit durable access and refresh revocations before acknowledging.
 router.post('/logout', authenticateToken, async (req, res, next) => {
   try {
@@ -555,6 +565,7 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
         ? Math.max(1, Math.ceil((req.sessionAuthority.expiresAt - Date.now()) / 1000))
         : 900;
       await blacklistToken(req.token, remaining);
+      await endAlerts(req);
       clearBrowserCookies(req, res, issuance.id);
       logAuditEvent({
         eventType: 'AUTH_LOGOUT',
@@ -585,6 +596,7 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
       ? Math.max(1, Math.ceil((req.sessionAuthority.expiresAt - Date.now()) / 1000))
       : 900;
     await blacklistToken(token, ttl);
+    await endAlerts(req);
 
     clearAuthCookies(res);
 

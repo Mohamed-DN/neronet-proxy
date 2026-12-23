@@ -1,10 +1,12 @@
 /*
- * One job: when there is no connection, show a page that says so instead of the
+ * Two jobs. The first: when there is no connection, show a page that says so instead of the
  * browser's own error, which in an app opened from the home screen has no way back.
  *
  * Nothing else is stored. Pages, scripts and API answers always come from the
  * network: this console shows who is on a private network, and a copy of that on
  * the phone would outlive the session. The cache holds the offline page alone.
+ *
+ * The second: show the alerts the server sends to this browser (ADR 0056), also while no page is open.
  */
 // The build replaces `dev` with a hash of the offline page: a changed page changes this file, and only a
 // changed file makes a phone install the worker again and fetch the page.
@@ -33,4 +35,58 @@ self.addEventListener('fetch', (event) => {
   // Opening a page is the only request it touches; everything else goes through as if it were not here.
   if (event.request.mode !== 'navigate') return;
   event.respondWith(fetch(event.request).catch(() => caches.match(PAGE).then((page) => page || Response.error())));
+});
+
+/** An alert says what kind of thing happened and how often; the words are here, so the push service never sees them. */
+const ALERTS = {
+  en: {
+    trial: ['Alerts work', 'This is what one looks like.'],
+    decoy: ['Somebody touched a decoy', 'Open NeroNet to see which device it was.'],
+    device: ['A device is waiting for you', 'Approve it or refuse it in NeroNet.'],
+    request: ['Somebody asks for access', 'Answer in NeroNet.'],
+    silent: ['A device others go through is silent', 'It has not answered for 10 minutes.'],
+    other: ['Something is waiting for you', 'Open NeroNet.']
+  },
+  it: {
+    trial: ['Gli avvisi funzionano', 'Ecco come si presentano.'],
+    decoy: ['Qualcuno ha toccato una trappola', 'Apri NeroNet per vedere quale dispositivo è stato.'],
+    device: ['Un dispositivo ti aspetta', 'Approvalo o rifiutalo in NeroNet.'],
+    request: ['Qualcuno chiede un accesso', 'Rispondi in NeroNet.'],
+    silent: ['Un dispositivo da cui passano gli altri non risponde', 'Non dà notizie da 10 minuti.'],
+    other: ['Qualcosa ti aspetta', 'Apri NeroNet.']
+  }
+};
+const PAGES = { trial: '/settings', decoy: '/decoys', device: '/nodes', request: '/services', silent: '/nodes' };
+
+self.addEventListener('push', (event) => {
+  let alert = {};
+  try {
+    alert = event.data.json() || {};
+  } catch {
+    // Shown all the same: a browser that receives a push and shows nothing loses the permission.
+  }
+  const kind = Object.hasOwn(PAGES, alert.kind) ? alert.kind : 'other';
+  const [title, body] = (alert.language === 'it' ? ALERTS.it : ALERTS.en)[kind];
+  event.waitUntil(
+    self.registration.showNotification(alert.count > 1 ? `${title} (${alert.count})` : title, {
+      body,
+      // One line for each kind: a second alert takes the place of the first and rings again.
+      tag: kind,
+      renotify: true,
+      icon: '/brand/icon-192.png',
+      data: PAGES[kind] || '/'
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data || '/', self.location.origin);
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then(async (pages) => {
+      // Not in a page somebody is using: what they were typing would be lost.
+      const open = pages.find((page) => new URL(page.url).pathname === target.pathname);
+      return open ? open.focus() : self.clients.openWindow(target.href);
+    })
+  );
 });

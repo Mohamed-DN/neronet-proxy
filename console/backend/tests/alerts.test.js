@@ -1,0 +1,422 @@
+// Alerts outside the console (ADR 0056): who is told, once, of what, and what the push service gets to see.
+const { describe, it, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const request = require('supertest');
+const { setupTestDatabase } = require('./helpers/db');
+const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { settleAuditWrites } = require('../utils/audit');
+const config = require('../config/env');
+const { createApp } = require('../server');
+const AlertService = require('../services/AlertService');
+const WebPush = require('../services/WebPush');
+
+const ORG = 'org-alr';
+const OTHER = 'org-alr-other';
+const bytes = (text) => Buffer.from(text, 'base64url');
+
+/** A browser's side of a subscription, at the push service of Firefox. */
+function newBrowser(name, host = 'updates.push.services.mozilla.com') {
+  const ecdh = crypto.createECDH('prime256v1');
+  const keys = { p256dh: ecdh.generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') };
+  return { endpoint: `https://${host}/wpush/v2/${name}`, keys };
+}
+
+describe('web push', () => {
+  it('encrypts as the example of RFC 8291 does', () => {
+    const body = WebPush.encrypt(
+      'When I grow up, I want to be a watermelon',
+      {
+        p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+        auth: 'BTBZMqHH6r4Tts7J_aSIgg'
+      },
+      0,
+      { privateKey: bytes('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'), salt: bytes('DGv6ra1nlYgDCS1FRnbzlw') }
+    );
+    assert.strictEqual(
+      body.toString('base64url'),
+      'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN'
+    );
+  });
+
+  it('signs for one push service only, without naming the server or its owner', () => {
+    const identity = WebPush.newIdentity();
+    const header = WebPush.authorization('https://web.push.apple.com/abc', identity, 1_800_000_000_000);
+    const [, head, claims, signature, key] = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(header);
+    assert.strictEqual(key, identity.publicKey);
+    assert.deepStrictEqual(JSON.parse(bytes(claims)), {
+      aud: 'https://web.push.apple.com',
+      exp: 1_800_043_200,
+      sub: 'https://github.com/Mohamed-DN/neronet-proxy'
+    });
+    const point = bytes(key);
+    const publicKey = crypto.createPublicKey({
+      format: 'jwk',
+      key: {
+        kty: 'EC',
+        crv: 'P-256',
+        x: point.subarray(1, 33).toString('base64url'),
+        y: point.subarray(33).toString('base64url')
+      }
+    });
+    const signed = Buffer.from(`${head}.${claims}`);
+    assert.ok(crypto.verify('sha256', signed, { key: publicKey, dsaEncoding: 'ieee-p1363' }, bytes(signature)));
+  });
+
+  it('sends every message in the same size, and tells a refusal from a browser that is gone', async () => {
+    const browser = newBrowser('x');
+    const identity = WebPush.newIdentity();
+    const sizes = new Set();
+    const answer = async (status, message) => {
+      const fetch = async (url, options) => {
+        assert.deepStrictEqual([url, options.redirect], [browser.endpoint, 'error']);
+        sizes.add(options.body.length);
+        return new Response(null, { status });
+      };
+      return WebPush.send(browser, message, identity, { fetch });
+    };
+    assert.strictEqual(await answer(201, { kind: 'decoy', count: 1 }), 'sent');
+    assert.strictEqual(await answer(410, { kind: 'request', count: 12345 }), 'gone');
+    assert.strictEqual(await answer(429, { kind: 'device' }), 'failed');
+    const broken = async () => {
+      throw new Error('no network');
+    };
+    assert.strictEqual(await WebPush.send(browser, {}, identity, { fetch: broken }), 'failed');
+    assert.strictEqual(sizes.size, 1);
+  });
+
+  it('takes no address but those of the known push services', () => {
+    const good = newBrowser('a');
+    assert.deepStrictEqual(WebPush.parseSubscription(good), good);
+    for (const host of ['fcm.googleapis.com', 'web.push.apple.com', 'db5p.notify.windows.com']) {
+      assert.ok(WebPush.parseSubscription(newBrowser('a', host)), host);
+    }
+    const at = (endpoint) => ({ ...good, endpoint });
+    for (const bad of [
+      null,
+      'x',
+      {},
+      at('http://updates.push.services.mozilla.com/x'),
+      at('https://updates.push.services.mozilla.com:8443/x'),
+      at('https://user@updates.push.services.mozilla.com/x'),
+      at('https://127.0.0.1/x'),
+      at('https://neronet-backend:5000/x'),
+      at('https://push.apple.com.example.org/x'),
+      at('https://evilpush.apple.com/x'),
+      at('https://fcm.googleapis.com.example.org/x'),
+      { ...good, keys: { ...good.keys, auth: 'short' } },
+      { ...good, keys: { ...good.keys, p256dh: Buffer.alloc(65, 4).toString('base64url') } }
+    ]) {
+      assert.strictEqual(WebPush.parseSubscription(bad), null, JSON.stringify(bad));
+    }
+  });
+});
+
+describe('alerts', () => {
+  let db;
+  let pool;
+  let app;
+  const as = {};
+  let heard;
+  let outcome;
+
+  const call = (who, method, path, body) =>
+    request(app)[method](`/api/alerts${path}`).set('Authorization', `Bearer ${as[who]}`).send(body);
+  const turnOn = async (who, name = who) => {
+    const subscription = newBrowser(name);
+    const res = await call(who, 'put', '/browser', { subscription, label: 'Firefox', language: 'it' });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    return res.body.id;
+  };
+  /** What each browser heard in a sweep, as 'browser: kind count'. */
+  const told = async (options) => {
+    heard = [];
+    await AlertService.sweep(options);
+    return heard.map(([name, m]) => `${name}: ${m.kind} ${m.count}`).sort();
+  };
+
+  before(async () => {
+    db = await setupTestDatabase();
+    pool = db.pool;
+    app = createApp();
+    await pool.query(
+      `INSERT INTO organizations (id, name, slug) VALUES ('${ORG}', 'Home', 'alr'), ('${OTHER}', 'Else', 'alr-other')`
+    );
+    for (const [who, role, org] of [
+      ['owner', 'super-admin', ORG],
+      ['admin', 'admin', ORG],
+      ['member', 'user', ORG],
+      ['stranger', 'admin', OTHER]
+    ]) {
+      const id = `usr-alr-${who}`;
+      await pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id) VALUES ($1, $2, $3, 'x', $4, $5)`,
+        [id, `alr${who}`, `${who}@alr.local`, role, org]
+      );
+      await pool.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
+        `mem-alr-${who}`,
+        id,
+        org,
+        role === 'user' ? 'member' : 'admin'
+      ]);
+      as[who] = await issueConsoleTestToken({ id, username: `alr${who}`, role, organization_id: org });
+    }
+    const node = (id, role, address, compartment = null) =>
+      pool.query(
+        `INSERT INTO nodes (id, user_id, name, public_key, role, organization_id, overlay_ipv4, overlay_ipv6, compartment_id,
+                            last_heartbeat, is_healthy)
+         VALUES ($1, 'usr-alr-owner', $1, $2, $3, '${ORG}', $4, $5, $6, NOW(), TRUE)`,
+        [id, crypto.randomBytes(32).toString('hex'), role, address, `fd90::${address.split('.')[3]}`, compartment]
+      );
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-alr-hidden', '${ORG}', 'h', 'h', TRUE)`
+    );
+    await node('alr-nas', 'CLIENT_ORIGIN', '100.90.0.1');
+    await node('alr-laptop', 'CLIENT_ORIGIN', '100.90.0.2');
+    await node('alr-exit', 'EXIT_BRIDGE', '100.90.0.3');
+    await node('alr-secret', 'EXIT_BRIDGE', '100.90.0.4', 'cmp-alr-hidden');
+    await pool.query(
+      `INSERT INTO decoys (id, organization_id, node_id, kind, port) VALUES ('dcy-1', '${ORG}', 'alr-nas', 'files', 445),
+         ('dcy-h', '${ORG}', 'alr-secret', 'files', 445)`
+    );
+    await pool.query(
+      `INSERT INTO services (id, organization_id, node_id, name, port) VALUES ('svc-alr', '${ORG}', 'alr-nas', 'Photos', 2283)`
+    );
+    AlertService.setPush(async (subscription, message, server) => {
+      assert.strictEqual(bytes(server.privateKey).length, 32, 'the opened key');
+      heard.push([subscription.endpoint.split('/').at(-1), message]);
+      return outcome;
+    });
+  });
+
+  beforeEach(async () => {
+    outcome = 'sent';
+    heard = [];
+    await pool.query('DELETE FROM alert_browsers');
+    await pool.query('DELETE FROM alerts_told');
+    await pool.query('DELETE FROM decoy_touches');
+    await pool.query('DELETE FROM service_requests');
+    await pool.query('UPDATE nodes SET last_heartbeat = NOW(), admission_hold = NULL WHERE organization_id = $1', [
+      ORG
+    ]);
+  });
+
+  after(async () => {
+    AlertService.setPush(null);
+    await settleAuditWrites();
+    await db.cleanup();
+  });
+
+  const touch = (id, decoy = 'dcy-1', source = 'alr-laptop', spoke = 1) =>
+    pool.query(
+      `INSERT INTO decoy_touches (id, decoy_id, source_node_id, source_address, opened, spoke, first_at, last_at, last_address)
+       VALUES ($1, $2, $3, $1, 1, $4, NOW(), NOW(), $1)`,
+      [id, decoy, source, spoke]
+    );
+
+  it('is for administrators, each with their own browsers', async () => {
+    assert.strictEqual((await call('member', 'get', '')).status, 403);
+    const id = await turnOn('admin');
+    const mine = (await call('admin', 'get', '')).body;
+    assert.strictEqual(bytes(mine.public_key).length, 65);
+    assert.deepStrictEqual(
+      mine.browsers.map((b) => [b.id, b.label, b.sent_at]),
+      [[id, 'Firefox', null]]
+    );
+    const theirs = (await call('owner', 'get', '')).body;
+    assert.deepStrictEqual([theirs.public_key, theirs.browsers], [mine.public_key, []]);
+    assert.strictEqual((await call('owner', 'delete', `/browser/${id}`)).status, 404);
+    assert.strictEqual((await call('owner', 'post', `/browser/${id}/trial`)).status, 404);
+    assert.deepStrictEqual((await call('admin', 'post', `/browser/${id}/trial`)).body, { outcome: 'sent' });
+    assert.deepStrictEqual(heard, [['admin', { kind: 'trial', language: 'it' }]]);
+    assert.strictEqual((await call('admin', 'delete', `/browser/${id}`)).status, 200);
+    assert.deepStrictEqual((await call('admin', 'get', '')).body.browsers, []);
+
+    const { rows } = await pool.query('SELECT private_key FROM push_identity');
+    assert.ok(rows.length === 1 && !/^[\w-]{43}$/.test(rows[0].private_key), 'one identity, sealed');
+
+    // What a browser knows of itself when somebody signs out in it, and it is theirs only.
+    await turnOn('admin');
+    const hash = crypto.createHash('sha256').update(newBrowser('admin').endpoint).digest('hex');
+    assert.strictEqual((await call('owner', 'delete', `/browser/${hash}`)).status, 404);
+    assert.strictEqual((await call('admin', 'delete', `/browser/${hash}`)).status, 200);
+  });
+
+  it('refuses what is not a browser', async () => {
+    const good = { subscription: newBrowser('x'), label: 'Firefox', language: 'en' };
+    const inside = { ...good.subscription, endpoint: 'https://neronet-valkey:6379/' };
+    for (const bad of [{}, { subscription: inside }, { label: '<b>' }, { label: '' }, { language: 'xx' }]) {
+      const body = Object.keys(bad).length ? { ...good, ...bad } : {};
+      assert.strictEqual((await call('admin', 'put', '/browser', body)).status, 400, JSON.stringify(bad));
+    }
+  });
+
+  it('tells each administrator once, and again when it happens again', async () => {
+    await turnOn('admin');
+    await turnOn('owner');
+    await turnOn('stranger');
+    assert.deepStrictEqual(await told(), []);
+    await touch('t1');
+    await touch('t2');
+    assert.deepStrictEqual(await told(), ['admin: decoy 2', 'owner: decoy 2']);
+    assert.deepStrictEqual(await told(), []);
+    await touch('t3');
+    assert.deepStrictEqual(await told(), ['admin: decoy 1', 'owner: decoy 1']);
+    // Somebody who only looks is no alarm (ADR 0055), until they speak.
+    await touch('t4', 'dcy-1', 'alr-laptop', 0);
+    assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE decoy_touches SET spoke = 1 WHERE id = 't4'");
+    assert.deepStrictEqual(await told(), ['admin: decoy 1', 'owner: decoy 1']);
+    // Nothing in the message names a device, an address or a person.
+    assert.deepStrictEqual(heard[0][1], { kind: 'decoy', count: 1, language: 'it' });
+  });
+
+  it('tells once when several instances look at the same time', async () => {
+    await turnOn('admin');
+    await touch('t1');
+    await Promise.all([1, 2, 3, 4].map(() => AlertService.sweep()));
+    assert.strictEqual(heard.length, 1);
+  });
+
+  it('tells of a device and of a request that wait', async () => {
+    await turnOn('admin');
+    await pool.query("UPDATE nodes SET admission_hold = 'pending_approval' WHERE id = 'alr-laptop'");
+    await pool.query(
+      "INSERT INTO service_requests (id, service_id, user_id, minutes) VALUES ('rq', 'svc-alr', 'usr-alr-member', 60)"
+    );
+    assert.deepStrictEqual(await told(), ['admin: device 1', 'admin: request 1']);
+  });
+
+  it('tells when a device others go through is silent, and stays quiet about laptops and about its own absence', async () => {
+    await turnOn('admin');
+    const silentFor = (id, time) =>
+      pool.query('UPDATE nodes SET last_heartbeat = NOW() - $2::interval WHERE id = $1', [id, time]);
+    await silentFor('alr-laptop', '1 hour');
+    await silentFor('alr-exit', '9 minutes');
+    assert.deepStrictEqual(await told(), []);
+    await silentFor('alr-exit', '11 minutes');
+    assert.deepStrictEqual(await told({ settled: false }), [], 'the server has only just started');
+    assert.deepStrictEqual(await told(), ['admin: silent 1']);
+    // Back, and gone again within the hour: once is enough. Later it is news.
+    await silentFor('alr-exit', '0 minutes');
+    await told();
+    await silentFor('alr-exit', '11 minutes');
+    assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '2 hours'");
+    await silentFor('alr-exit', '0 minutes');
+    assert.deepStrictEqual(await told({ settled: false }), []);
+    assert.strictEqual((await pool.query('SELECT 1 FROM alerts_told')).rowCount, 1);
+    await told();
+    await silentFor('alr-exit', '11 minutes');
+    assert.deepStrictEqual(await told(), ['admin: silent 1']);
+    // Put away for good.
+    await pool.query('DELETE FROM alerts_told');
+    await silentFor('alr-exit', '8 days');
+    assert.deepStrictEqual(await told(), []);
+  });
+
+  it('tells of a device that came back for a moment, once the hour is over', async () => {
+    await turnOn('admin');
+    const silentFor = (time) =>
+      pool.query("UPDATE nodes SET last_heartbeat = NOW() - $1::interval WHERE id = 'alr-exit'", [time]);
+    await silentFor('11 minutes');
+    assert.deepStrictEqual(await told(), ['admin: silent 1']);
+    await silentFor('0 minutes');
+    assert.deepStrictEqual(await told(), []);
+    await silentFor('11 minutes');
+    assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '61 minutes'");
+    assert.deepStrictEqual(await told({ settled: false }), [], 'not known yet');
+    const heardByAll = await Promise.all([1, 2, 3].map(() => AlertService.sweep()));
+    assert.deepStrictEqual(heardByAll.sort(), [0, 0, 1]);
+    // It stayed silent: nothing new, however long.
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '61 minutes'");
+    assert.deepStrictEqual(await told(), []);
+  });
+
+  it('does not depend on the key of any organisation, and loses no alert without its own', async () => {
+    await turnOn('admin');
+    await pool.query("UPDATE organization_keys SET status = 'destroyed' WHERE organization_id = 'org-default'");
+    const { rows } = await pool.query('SELECT private_key FROM push_identity');
+    await touch('t1');
+    await pool.query("UPDATE push_identity SET private_key = 'sbk2:0000000000000000:AAAA'");
+    await assert.rejects(AlertService.sweep());
+    await pool.query('UPDATE push_identity SET private_key = $1', [rows[0].private_key]);
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+  });
+
+  it('keeps its identity when the key of the server is replaced', async () => {
+    const saved = { SHRED_KEK_SECRET: config.SHRED_KEK_SECRET, SHRED_KEK_PREVIOUS: config.SHRED_KEK_PREVIOUS };
+    const before = await AlertService.openIdentity();
+    try {
+      Object.assign(config, { SHRED_KEK_PREVIOUS: saved.SHRED_KEK_SECRET, SHRED_KEK_SECRET: 'x'.repeat(48) });
+      assert.deepStrictEqual(await AlertService.openIdentity(), before);
+      config.SHRED_KEK_PREVIOUS = null;
+      assert.deepStrictEqual(await AlertService.openIdentity(), before, 'the old key can be destroyed');
+    } finally {
+      Object.assign(config, saved);
+      await pool.query('DELETE FROM push_identity');
+    }
+  });
+
+  it('is refused to whoever would never be told', async () => {
+    await pool.query("DELETE FROM memberships WHERE id = 'mem-alr-owner'");
+    const res = await call('owner', 'put', '/browser', {
+      subscription: newBrowser('o'),
+      label: 'Firefox',
+      language: 'en'
+    });
+    await pool.query(
+      `INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-alr-owner', 'usr-alr-owner', '${ORG}', 'admin')`
+    );
+    assert.deepStrictEqual([res.status, res.body.code], [403, 'not_a_member']);
+  });
+
+  it('says nothing of hidden devices', async () => {
+    await turnOn('owner');
+    await touch('t1', 'dcy-h');
+    await touch('t2', 'dcy-1', 'alr-secret');
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '1 hour' WHERE id = 'alr-secret'");
+    assert.deepStrictEqual(await told(), []);
+  });
+
+  it('stops telling who may no longer act', async () => {
+    await turnOn('admin');
+    await pool.query("UPDATE users SET role = 'user' WHERE id = 'usr-alr-admin'");
+    await touch('t1');
+    assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE users SET role = 'admin', status = 'suspended' WHERE id = 'usr-alr-admin'");
+    await touch('t2');
+    assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE users SET status = 'active' WHERE id = 'usr-alr-admin'");
+    await touch('t3');
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+    await pool.query("DELETE FROM memberships WHERE id = 'mem-alr-admin'");
+    assert.strictEqual((await pool.query('SELECT 1 FROM alert_browsers')).rowCount, 0);
+    await pool.query(
+      `INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-alr-admin', 'usr-alr-admin', '${ORG}', 'admin')`
+    );
+  });
+
+  it('forgets a browser that is gone, and remembers one that could not be reached', async () => {
+    const id = await turnOn('admin');
+    outcome = 'failed';
+    assert.deepStrictEqual((await call('admin', 'post', `/browser/${id}/trial`)).body, { outcome: 'failed' });
+    assert.ok((await call('admin', 'get', '')).body.browsers[0].failed_at);
+    outcome = 'gone';
+    await call('admin', 'post', `/browser/${id}/trial`);
+    assert.deepStrictEqual((await call('admin', 'get', '')).body.browsers, []);
+  });
+
+  it('gives a browser to whoever turned it on last', async () => {
+    const subscription = newBrowser('shared');
+    for (const who of ['admin', 'owner']) {
+      assert.strictEqual(
+        (await call(who, 'put', '/browser', { subscription, label: 'Firefox', language: 'en' })).status,
+        200
+      );
+    }
+    assert.deepStrictEqual((await call('admin', 'get', '')).body.browsers, []);
+    assert.strictEqual((await call('owner', 'get', '')).body.browsers.length, 1);
+  });
+});

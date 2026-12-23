@@ -61,6 +61,7 @@
     "backup": "Una copia di sicurezza contiene ancora ciò che qui è stato cancellato, finché non elimini la copia.",
     "copies_one": "Il registro viene copiato anche in un altro sistema, che segue le sue regole.",
     "copies_other": "Il registro viene copiato anche in altri {{count}} sistemi, che seguono le loro regole.",
+    "alerts": "Un avviso a un telefono o a un browser passa da chi fa quel browser, che vede che il tuo server ne ha inviato uno e quando, non che cosa dice.",
     "exported": "I registri già scaricati restano dove sono stati salvati.",
     "names": "Chi naviga con il proxy di un dispositivo chiede i nomi dei siti a Cloudflare o Quad9, in forma cifrata. NeroNet non ne scrive nessuno."
   },

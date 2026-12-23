@@ -109,6 +109,28 @@
     "vlessRegenerateTitle": "Regenerate the VLESS keys?",
     "vlessRegenerateWarning": "Devices that use VLESS will stop connecting until they download their link again and import it in the app. Other devices do not change."
   },
+  "alerts": {
+    "title": "Alerts on this phone or computer",
+    "description": "Tells you when somebody touches a decoy, when a device or a request waits for you, and when a gateway or an exit stops answering. Also while this page is closed.",
+    "turnOn": "Turn on alerts here",
+    "on": "Alerts are on here.",
+    "trial": "Send a trial",
+    "trialSent": "Sent. It appears within a few seconds. If it does not, check that this phone or computer lets the browser show notifications.",
+    "trialFailed": "The trial was not sent. The server may have no way to the Internet. Try again in a while.",
+    "off": "Turn off",
+    "offFor": "Turn off alerts on {{name}}",
+    "refused": "Alerts are not on: the browser did not allow them. Try again and choose Allow.",
+    "notMember": "This account is not a member of this organisation, so it would never be told anything. An administrator can add it as a member.",
+    "turnOnFailed": "Alerts could not be turned on. Try again in a while.",
+    "failed": "Not turned off. Try again.",
+    "install": "On an iPhone or iPad, first put this page on the Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this setting.",
+    "blocked": "This browser blocks notifications from this page. Allow them in the browser's settings for this site, then reload.",
+    "unsupported": "This browser cannot show alerts from this page. The page must be open over HTTPS with a certificate the browser trusts.",
+    "others": "Your other browsers",
+    "since": "On since {{date}}",
+    "lastFailed": "The last alert did not arrive",
+    "privacy": "An alert says what kind of thing happened, never a name or an address. It travels encrypted through the maker of the browser (Apple, Google, Mozilla or Microsoft), who sees your server's address and when something was sent, but not what. Signing out turns alerts off here."
+  },
   "admission": {
     "title": "New devices",
     "description": "How a device enters the network, and when it has to be approved again.",
