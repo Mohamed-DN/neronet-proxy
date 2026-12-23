@@ -191,6 +191,9 @@ stampa una password nuova, da cambiare dopo l'accesso. L'app di autenticazione r
 docker compose exec backend node scripts/unlock-administrator.js <nome utente>
 ```
 
+Se è attivo l'interruttore dell'uomo morto di tutta la piattaforma, nel frattempo ha continuato a correre e alla scadenza
+cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate subito la presenza, o impostatelo di nuovo.
+
 ## Policy di accesso
 
 I nodi di un'organizzazione si collegano solo fra loro. Dentro l'organizzazione decidono

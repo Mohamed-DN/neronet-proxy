@@ -185,6 +185,9 @@ again there; the command prints a new password, to be changed after signing in. 
 docker compose exec backend node scripts/unlock-administrator.js <user name>
 ```
 
+If the dead man's switch of the whole platform is armed, it went on running meanwhile and erases everything when it runs
+out. The command says until when: sign in and check in to it straight away, or set it again.
+
 ## Access policy
 
 Nodes of one organisation only ever peer with each other. Within an organisation, ACL

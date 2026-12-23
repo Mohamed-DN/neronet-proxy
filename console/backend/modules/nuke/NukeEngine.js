@@ -12,15 +12,6 @@ const logger = require('../../utils/logger');
 
 // In-memory state store for fallback and rapid O(1) checks
 const inMemoryDms = new Map(); // key: `${userId}:${switchTier}` -> dmsRecord
-const inMemoryScheduledKills = new Map(); // key: userId -> { scheduled_deletion_at, active }
-const inMemoryOwnerDms = {
-  configured: false,
-  passphrase_hash: '',
-  sha_hash: '',
-  heartbeat_interval_seconds: 86400 * 30,
-  last_heartbeat_at: 0,
-  webhook_url: ''
-};
 
 /**
  * Ensures dead_man_switch table and users.scheduled_deletion_at column exist.
@@ -147,9 +138,10 @@ function sendWebhookPing(url) {
 // -----------------------------------------------------------------------------
 
 /**
- * Executes immediate, irreversible destruction of a single user account and all owned assets.
+ * Executes immediate, irreversible destruction of a single user account and all owned assets. stillDue comes with a
+ * timer, see AccountRemoval.deleteAccount.
  */
-async function executeInstantUserDestruction(userId, token = null, actorUsername = 'user') {
+async function executeInstantUserDestruction(userId, token = null, actorUsername = 'user', stillDue) {
   await ensureTables();
 
   if (isPostgres()) {
@@ -158,10 +150,11 @@ async function executeInstantUserDestruction(userId, token = null, actorUsername
     // of a deletion by an administrator hold here too: somebody must be left to run the platform, and an organisation
     // other people use.
     try {
-      await require('../../services/AccountRemoval').deleteAccount(
+      const done = await require('../../services/AccountRemoval').deleteAccount(
         userId,
         { id: userId, username: actorUsername },
         {
+          stillDue,
           reason: 'user_destroyed',
           event: {
             eventType: 'NUKE_USER_INSTANT',
@@ -171,6 +164,7 @@ async function executeInstantUserDestruction(userId, token = null, actorUsername
           }
         }
       );
+      if (!done && stillDue) return { success: false, message: 'Taken back, or done already' };
     } catch (err) {
       logger.error(`Account destruction for ${userId} failed and was rolled back: ${err.message}`);
       throw err;
@@ -221,7 +215,6 @@ async function executeInstantUserDestruction(userId, token = null, actorUsername
 
   // Clear in-memory caches
   inMemoryDms.delete(`${userId}:personal_user`);
-  inMemoryScheduledKills.delete(userId);
 
   // Broadcast topology event
   publishTopologyEvent({
@@ -252,23 +245,13 @@ async function scheduleUserDestruction(userId, scheduledDeletionAt) {
 
   const isoString = schedDate.toISOString();
 
-  try {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      await pool.query('UPDATE users SET scheduled_deletion_at = $1 WHERE id = $2', [isoString, userId]);
-    } else {
-      const db = getDatabase();
-      db.prepare('UPDATE users SET scheduled_deletion_at = ? WHERE id = ?').run(isoString, userId);
-    }
-  } catch (err) {
-    logger.warn(`Could not update scheduled_deletion_at in DB: ${err.message}`);
+  if (isPostgres()) {
+    const pool = getPgPool();
+    await pool.query('UPDATE users SET scheduled_deletion_at = $1 WHERE id = $2', [isoString, userId]);
+  } else {
+    const db = getDatabase();
+    db.prepare('UPDATE users SET scheduled_deletion_at = ? WHERE id = ?').run(isoString, userId);
   }
-
-  inMemoryScheduledKills.set(userId, {
-    user_id: userId,
-    scheduled_deletion_at: isoString,
-    active: true
-  });
 
   return {
     active: true,
@@ -283,19 +266,13 @@ async function scheduleUserDestruction(userId, scheduledDeletionAt) {
 async function cancelScheduledUserDestruction(userId) {
   await ensureTables();
 
-  try {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      await pool.query('UPDATE users SET scheduled_deletion_at = NULL WHERE id = $1', [userId]);
-    } else {
-      const db = getDatabase();
-      db.prepare('UPDATE users SET scheduled_deletion_at = NULL WHERE id = ?').run(userId);
-    }
-  } catch (err) {
-    logger.warn(`Could not cancel scheduled_deletion_at in DB: ${err.message}`);
+  if (isPostgres()) {
+    const pool = getPgPool();
+    await pool.query('UPDATE users SET scheduled_deletion_at = NULL WHERE id = $1', [userId]);
+  } else {
+    const db = getDatabase();
+    db.prepare('UPDATE users SET scheduled_deletion_at = NULL WHERE id = ?').run(userId);
   }
-
-  inMemoryScheduledKills.delete(userId);
 
   return {
     success: true,
@@ -321,9 +298,7 @@ async function getUserNukeStatus(userId) {
     schedAt = row?.scheduled_deletion_at || null;
   }
 
-  // Where the database is asked, what it says is all there is.
-  const memSched = isPostgres() ? null : inMemoryScheduledKills.get(userId);
-  const scheduledTime = schedAt || (memSched ? memSched.scheduled_deletion_at : null);
+  const scheduledTime = schedAt;
   const isActive = Boolean(scheduledTime);
 
   return {
@@ -366,49 +341,45 @@ async function setupPersonalDMS(
   const dmsId = `dms-usr-${uuidv4().substring(0, 8)}`;
   const secretVal = steganography_secret || passphrase;
 
-  try {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      await pool.query(
-        `
-        INSERT INTO dead_man_switch (
-          id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
-          last_heartbeat_at, next_deadline_at, steganography_mode, steganography_secret, status
-        ) VALUES ($1, $2, 'personal_user', $3, $4, NOW(), $5, $6, $7, 'active')
-        ON CONFLICT (user_id, switch_tier) DO UPDATE SET
-          passphrase_hash = EXCLUDED.passphrase_hash,
-          heartbeat_interval_seconds = EXCLUDED.heartbeat_interval_seconds,
-          last_heartbeat_at = NOW(),
-          next_deadline_at = EXCLUDED.next_deadline_at,
-          steganography_mode = EXCLUDED.steganography_mode,
-          steganography_secret = EXCLUDED.steganography_secret,
-          status = 'active',
-          updated_at = NOW()
-      `,
-        [dmsId, userId, passphraseHash, interval, nextDeadline, mode, secretVal]
-      );
-    } else {
-      const db = getDatabase();
-      db.prepare(
-        `
-        INSERT INTO dead_man_switch (
-          id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
-          last_heartbeat_at, next_deadline_at, steganography_mode, steganography_secret, status
-        ) VALUES (?, ?, 'personal_user', ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, 'active')
-        ON CONFLICT(user_id, switch_tier) DO UPDATE SET
-          passphrase_hash = excluded.passphrase_hash,
-          heartbeat_interval_seconds = excluded.heartbeat_interval_seconds,
-          last_heartbeat_at = CURRENT_TIMESTAMP,
-          next_deadline_at = excluded.next_deadline_at,
-          steganography_mode = excluded.steganography_mode,
-          steganography_secret = excluded.steganography_secret,
-          status = 'active',
-          updated_at = CURRENT_TIMESTAMP
+  if (isPostgres()) {
+    const pool = getPgPool();
+    await pool.query(
       `
-      ).run(dmsId, userId, passphraseHash, interval, nextDeadline, mode, secretVal);
-    }
-  } catch (err) {
-    logger.warn(`Could not save personal DMS in DB: ${err.message}`);
+      INSERT INTO dead_man_switch (
+        id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
+        last_heartbeat_at, next_deadline_at, steganography_mode, steganography_secret, status
+      ) VALUES ($1, $2, 'personal_user', $3, $4, NOW(), $5, $6, $7, 'active')
+      ON CONFLICT (user_id, switch_tier) DO UPDATE SET
+        passphrase_hash = EXCLUDED.passphrase_hash,
+        heartbeat_interval_seconds = EXCLUDED.heartbeat_interval_seconds,
+        last_heartbeat_at = NOW(),
+        next_deadline_at = EXCLUDED.next_deadline_at,
+        steganography_mode = EXCLUDED.steganography_mode,
+        steganography_secret = EXCLUDED.steganography_secret,
+        status = 'active',
+        updated_at = NOW()
+    `,
+      [dmsId, userId, passphraseHash, interval, nextDeadline, mode, secretVal]
+    );
+  } else {
+    const db = getDatabase();
+    db.prepare(
+      `
+      INSERT INTO dead_man_switch (
+        id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
+        last_heartbeat_at, next_deadline_at, steganography_mode, steganography_secret, status
+      ) VALUES (?, ?, 'personal_user', ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, 'active')
+      ON CONFLICT(user_id, switch_tier) DO UPDATE SET
+        passphrase_hash = excluded.passphrase_hash,
+        heartbeat_interval_seconds = excluded.heartbeat_interval_seconds,
+        last_heartbeat_at = CURRENT_TIMESTAMP,
+        next_deadline_at = excluded.next_deadline_at,
+        steganography_mode = excluded.steganography_mode,
+        steganography_secret = excluded.steganography_secret,
+        status = 'active',
+        updated_at = CURRENT_TIMESTAMP
+    `
+    ).run(dmsId, userId, passphraseHash, interval, nextDeadline, mode, secretVal);
   }
 
   // Store in memory map for fast lookup
@@ -645,68 +616,39 @@ async function setupOwnerDMS(superAdminUserId, { passphrase, heartbeat_interval_
     throw new Error('heartbeat_interval_seconds must be positive');
   }
 
-  const salt = bcrypt.genSaltSync(10);
-  const passphraseHash = bcrypt.hashSync(passphrase, salt);
-  const shaHash = crypto.createHash('sha256').update(passphrase).digest('hex');
-  const now = new Date();
-  const nextDeadline = new Date(now.getTime() + interval * 1000).toISOString();
-  const dmsId = 'dms-owner-master';
-  const hookUrl = webhook_url || '';
-
+  const nextDeadline = new Date(Date.now() + interval * 1000).toISOString();
+  // The platform has one switch, whoever set it last: a second one would run out unseen beside it.
+  const client = await getPgPool().connect();
   try {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      await pool.query(
-        `
-        INSERT INTO dead_man_switch (
-          id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
-          last_heartbeat_at, next_deadline_at, webhook_url, status
-        ) VALUES ($1, $2, 'owner_global', $3, $4, NOW(), $5, $6, 'active')
-        ON CONFLICT (user_id, switch_tier) DO UPDATE SET
-          passphrase_hash = EXCLUDED.passphrase_hash,
-          heartbeat_interval_seconds = EXCLUDED.heartbeat_interval_seconds,
-          last_heartbeat_at = NOW(),
-          next_deadline_at = EXCLUDED.next_deadline_at,
-          webhook_url = EXCLUDED.webhook_url,
-          status = 'active',
-          updated_at = NOW()
-      `,
-        [dmsId, superAdminUserId, passphraseHash, interval, nextDeadline, hookUrl]
-      );
-    } else {
-      const db = getDatabase();
-      db.prepare(
-        `
-        INSERT INTO dead_man_switch (
-          id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
-          last_heartbeat_at, next_deadline_at, webhook_url, status
-        ) VALUES (?, ?, 'owner_global', ?, ?, CURRENT_TIMESTAMP, ?, ?, 'active')
-        ON CONFLICT(user_id, switch_tier) DO UPDATE SET
-          passphrase_hash = excluded.passphrase_hash,
-          heartbeat_interval_seconds = excluded.heartbeat_interval_seconds,
-          last_heartbeat_at = CURRENT_TIMESTAMP,
-          next_deadline_at = excluded.next_deadline_at,
-          webhook_url = excluded.webhook_url,
-          status = 'active',
-          updated_at = CURRENT_TIMESTAMP
-      `
-      ).run(dmsId, superAdminUserId, passphraseHash, interval, nextDeadline, hookUrl);
-    }
+    await client.query('BEGIN');
+    await client.query("DELETE FROM dead_man_switch WHERE switch_tier = 'owner_global'");
+    await client.query(
+      `INSERT INTO dead_man_switch (
+         id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
+         last_heartbeat_at, next_deadline_at, webhook_url, status
+       ) VALUES ('dms-owner-master', $1, 'owner_global', $2, $3, NOW(), $4, $5, 'active')`,
+      [superAdminUserId, await bcrypt.hash(passphrase, 10), interval, nextDeadline, webhook_url || '']
+    );
+    await client.query('COMMIT');
   } catch (err) {
-    logger.warn(`Could not persist owner DMS in DB: ${err.message}`);
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
-
-  inMemoryOwnerDms.configured = true;
-  inMemoryOwnerDms.passphrase_hash = passphraseHash;
-  inMemoryOwnerDms.sha_hash = shaHash;
-  inMemoryOwnerDms.heartbeat_interval_seconds = interval;
-  inMemoryOwnerDms.last_heartbeat_at = now.getTime() / 1000;
-  inMemoryOwnerDms.webhook_url = hookUrl;
 
   return {
     success: true,
     message: "Owner Dead Man's Switch configured"
   };
+}
+
+/** The armed switch of the platform, or null. */
+async function platformSwitch() {
+  const { rows } = await getPgPool().query(
+    "SELECT * FROM dead_man_switch WHERE switch_tier = 'owner_global' AND status = 'active' LIMIT 1"
+  );
+  return rows[0] || null;
 }
 
 /**
@@ -721,69 +663,33 @@ async function heartbeatOwnerDMS(superAdminUserId, passphrase) {
     throw err;
   }
 
-  let dbHash = inMemoryOwnerDms.passphrase_hash;
-  let interval = inMemoryOwnerDms.heartbeat_interval_seconds;
-
-  if (isPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      "SELECT * FROM dead_man_switch WHERE switch_tier = 'owner_global' AND status = 'active' ORDER BY created_at DESC LIMIT 1"
-    );
-    if (res.rows.length > 0) {
-      dbHash = res.rows[0].passphrase_hash;
-      interval = Number(res.rows[0].heartbeat_interval_seconds);
-    }
-  } else {
-    const db = getDatabase();
-    const row = db
-      .prepare(
-        "SELECT * FROM dead_man_switch WHERE switch_tier = 'owner_global' AND status = 'active' ORDER BY created_at DESC LIMIT 1"
-      )
-      .get();
-    if (row) {
-      dbHash = row.passphrase_hash;
-      interval = Number(row.heartbeat_interval_seconds);
-    }
-  }
-
-  const shaInput = crypto.createHash('sha256').update(passphrase).digest('hex');
-  const validSha = inMemoryOwnerDms.sha_hash && shaInput === inMemoryOwnerDms.sha_hash;
+  const armed = await platformSwitch();
   // The stored hash is not a password: presenting it must not authenticate.
-  const validBcrypt = Boolean(dbHash) && bcrypt.compareSync(passphrase, dbHash);
-
-  if (!validSha && !validBcrypt) {
+  if (armed && !(await bcrypt.compare(passphrase, armed.passphrase_hash))) {
     const err = new Error('Invalid owner passphrase');
     err.status = 401;
     throw err;
   }
 
   const now = new Date();
-  const nextDeadline = new Date(now.getTime() + interval * 1000).toISOString();
-
-  if (isPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      "UPDATE dead_man_switch SET last_heartbeat_at = NOW(), next_deadline_at = $1 WHERE switch_tier = 'owner_global' AND status = 'active'",
-      [nextDeadline]
-    );
-    if (res.rowCount === 0 && !inMemoryOwnerDms.configured) {
-      const err = new Error('The owner switch is not active');
-      err.status = 409;
-      throw err;
-    }
-  } else {
-    const db = getDatabase();
-    db.prepare(
-      "UPDATE dead_man_switch SET last_heartbeat_at = CURRENT_TIMESTAMP, next_deadline_at = ? WHERE switch_tier = 'owner_global'"
-    ).run(nextDeadline);
+  const nextDeadline = new Date(now.getTime() + Number(armed?.heartbeat_interval_seconds) * 1000);
+  // Only the switch whose passphrase was given: another administrator may be setting a new one.
+  const recorded =
+    armed &&
+    (await getPgPool().query(
+      `UPDATE dead_man_switch SET last_heartbeat_at = NOW(), next_deadline_at = $1
+        WHERE switch_tier = 'owner_global' AND status = 'active' AND passphrase_hash = $2`,
+      [nextDeadline.toISOString(), armed.passphrase_hash]
+    ));
+  if (!recorded?.rowCount) {
+    const err = new Error('The owner switch is not active');
+    err.status = 409;
+    throw err;
   }
-
-  const epochTime = now.getTime() / 1000;
-  inMemoryOwnerDms.last_heartbeat_at = epochTime;
 
   return {
     success: true,
-    last_heartbeat_at: epochTime
+    last_heartbeat_at: now.getTime() / 1000
   };
 }
 
@@ -793,42 +699,22 @@ async function heartbeatOwnerDMS(superAdminUserId, passphrase) {
 async function getOwnerDMSStatus(superAdminUserId) {
   await ensureTables();
 
-  let dmsRow = null;
-  if (isPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      "SELECT * FROM dead_man_switch WHERE switch_tier = 'owner_global' AND status = 'active' LIMIT 1"
-    );
-    dmsRow = res.rows[0] || null;
-  } else {
-    const db = getDatabase();
-    dmsRow =
-      db
-        .prepare("SELECT * FROM dead_man_switch WHERE switch_tier = 'owner_global' AND status = 'active' LIMIT 1")
-        .get() || null;
-  }
-
-  if (!dmsRow && !inMemoryOwnerDms.configured) {
+  const armed = await platformSwitch();
+  if (!armed) {
     return {
       configured: false,
       status: 'inactive'
     };
   }
 
-  const interval = dmsRow ? Number(dmsRow.heartbeat_interval_seconds) : inMemoryOwnerDms.heartbeat_interval_seconds;
-  const lastHb = dmsRow ? dmsRow.last_heartbeat_at : inMemoryOwnerDms.last_heartbeat_at;
-  const lastHbMs = typeof lastHb === 'number' ? lastHb * 1000 : new Date(lastHb).getTime();
-  const deadlineMs = lastHbMs + interval * 1000;
-  const remainingSec = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
-
   return {
     configured: true,
     status: 'active',
-    heartbeat_interval_seconds: interval,
-    last_heartbeat_at: lastHb,
-    next_deadline_at: dmsRow?.next_deadline_at || new Date(deadlineMs).toISOString(),
-    seconds_remaining: remainingSec,
-    webhook_url_configured: Boolean(dmsRow?.webhook_url || inMemoryOwnerDms.webhook_url)
+    heartbeat_interval_seconds: Number(armed.heartbeat_interval_seconds),
+    last_heartbeat_at: armed.last_heartbeat_at,
+    next_deadline_at: armed.next_deadline_at,
+    seconds_remaining: Math.max(0, Math.floor((new Date(armed.next_deadline_at).getTime() - Date.now()) / 1000)),
+    webhook_url_configured: Boolean(armed.webhook_url)
   };
 }
 
@@ -839,7 +725,7 @@ async function executeOwnerGlobalCascadingWipe() {
   await ensureTables();
 
   // 1. Send single webhook canary ping if URL configured
-  let webhookUrl = inMemoryOwnerDms.webhook_url;
+  let webhookUrl = '';
   try {
     if (isPostgres()) {
       const pool = getPgPool();
@@ -921,8 +807,6 @@ async function executeOwnerGlobalCascadingWipe() {
 
   // 3. Clear in-memory caches and Valkey
   inMemoryDms.clear();
-  inMemoryScheduledKills.clear();
-  inMemoryOwnerDms.configured = false;
 
   try {
     const { initValkey } = require('../db/valkey');
@@ -951,16 +835,28 @@ async function executeOwnerGlobalCascadingWipe() {
 }
 
 /**
+ * Deletes an account whose timer has run out, unless the timer was taken back, reset or acted on meanwhile: stillDue
+ * finds a row only while it stands. The timer is not touched before, so a refusal or a failure leaves it as it was, and
+ * one that its owner takes back stays away.
+ */
+async function destroyIfDue(userId, timer, stillDue) {
+  try {
+    await executeInstantUserDestruction(userId, null, timer, async (client) => (await stillDue(client)).rowCount > 0);
+  } catch (err) {
+    logger.error(`Could not destroy account ${userId} (${timer}), retrying next tick: ${err.message}`);
+  }
+}
+
+/**
  * Checks all active Dead Man's Switches and scheduled deletions for expiration.
  */
 async function checkExpiredDeadManSwitches() {
   await ensureTables();
 
-  // Each expired entry is claimed with an UPDATE that only one caller can win before
-  // anything is destroyed. The sweep runs on the elected leader, but a leadership
-  // hand-over, a slow tick overlapping the next, or a caller outside the scheduler
-  // could otherwise act on the same row twice. A claim that is not followed by a
-  // completed destruction is released, so the next tick retries it.
+  // The switch of the platform is claimed with an UPDATE that only one caller can win before anything is destroyed. A
+  // person's timer is looked at again inside the transaction that deletes the account. The sweep runs on the elected
+  // leader, but a leadership hand-over, a slow tick overlapping the next, or a caller outside the scheduler could
+  // otherwise act on the same row twice.
   //
   // Errors are logged. They were swallowed, so a database failure here was
   // indistinguishable from "nothing expired".
@@ -990,23 +886,15 @@ async function checkExpiredDeadManSwitches() {
         WHERE switch_tier = 'personal_user' AND status = 'active' AND next_deadline_at < NOW()`
     );
     for (const { user_id: uid } of due.rows) {
-      const claim = await pool.query(
-        `UPDATE dead_man_switch SET status = 'triggered'
-          WHERE user_id = $1 AND switch_tier = 'personal_user' AND status = 'active' AND next_deadline_at < NOW()`,
-        [uid]
-      );
-      if (claim.rowCount === 0) continue; // checked in, or claimed by another run
-
       logger.info(`Personal Dead Man Switch expired for user ${uid}. Silently wiping account...`);
-      try {
-        await executeInstantUserDestruction(uid, null, 'dms_timer');
-      } catch (err) {
-        logger.error(`Could not destroy account ${uid} (dms_timer), retrying next tick: ${err.message}`);
-        await pool.query(
-          "UPDATE dead_man_switch SET status = 'active' WHERE user_id = $1 AND switch_tier = 'personal_user' AND status = 'triggered'",
+      await destroyIfDue(uid, 'dms_timer', (client) =>
+        client.query(
+          `SELECT 1 FROM dead_man_switch
+            WHERE user_id = $1 AND switch_tier = 'personal_user' AND status = 'active' AND next_deadline_at < NOW()
+              FOR UPDATE`,
           [uid]
-        );
-      }
+        )
+      );
     }
   } catch (err) {
     logger.error(`Dead man's switch sweep (personal): ${err.message}`);
@@ -1014,26 +902,12 @@ async function checkExpiredDeadManSwitches() {
 
   // 3. Scheduled deletions
   try {
-    const due = await pool.query(
-      'SELECT id, scheduled_deletion_at FROM users WHERE scheduled_deletion_at IS NOT NULL AND scheduled_deletion_at <= NOW()'
-    );
-    for (const { id: uid, scheduled_deletion_at: at } of due.rows) {
-      const claim = await pool.query(
-        'UPDATE users SET scheduled_deletion_at = NULL WHERE id = $1 AND scheduled_deletion_at = $2',
-        [uid, at]
-      );
-      if (claim.rowCount === 0) continue;
-
+    const due = await pool.query('SELECT id FROM users WHERE scheduled_deletion_at <= NOW()');
+    for (const { id: uid } of due.rows) {
       logger.info(`Scheduled deletion deadline reached for user ${uid}. Executing wipe...`);
-      try {
-        await executeInstantUserDestruction(uid, null, 'scheduled_timer');
-      } catch (err) {
-        logger.error(`Could not destroy account ${uid} (scheduled_timer), retrying next tick: ${err.message}`);
-        await pool.query(
-          'UPDATE users SET scheduled_deletion_at = $1 WHERE id = $2 AND scheduled_deletion_at IS NULL',
-          [at, uid]
-        );
-      }
+      await destroyIfDue(uid, 'scheduled_timer', (client) =>
+        client.query('SELECT 1 FROM users WHERE id = $1 AND scheduled_deletion_at <= NOW() FOR UPDATE', [uid])
+      );
     }
   } catch (err) {
     logger.error(`Dead man's switch sweep (scheduled deletions): ${err.message}`);
