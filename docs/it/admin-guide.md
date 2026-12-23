@@ -174,7 +174,9 @@ rifiutare i tunnel senza questa protezione. Aggiorna la console prima dei nodi, 
 dopo. Con `required` un gateway rifiuta anche i dispositivi con WireGuard standard, il cui
 handshake è classico con una chiave pre-condivisa: per servirli imposta
 `SOVEREIGN_POST_QUANTUM_PROFILES=true` solo sul gateway, oppure fai controllare al nodo la tua lista
-firmata dei dispositivi. Nello stack compose entrambe si possono mettere in `.env`. Le app non
+firmata dei dispositivi. Con più di un gateway usa la lista firmata: due gateway che hanno entrambi
+l'impostazione farebbero comunque un tunnel classico tra loro se una console disonesta indicasse uno dei due
+come dispositivo standard. Nello stack compose entrambe si possono mettere in `.env`. Le app non
 hanno questa impostazione: usano l'handshake ibrido con ogni nodo che lo supporta. Se metti un tuo
 reverse proxy davanti alla console, serve OpenSSL 3.5 o un'altra libreria TLS con
 X25519MLKEM768 perché anche quel collegamento sia ibrido. I nodi

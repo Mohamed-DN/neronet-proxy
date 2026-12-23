@@ -64,6 +64,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // The WireGuard library's own native code. libwg-go.so is a second Go runtime, and two of them in one
+            // process corrupt each other: profiles run on the Go library above (pkg/mobile/profile.go).
+            excludes += listOf("**/libwg-go.so", "**/libwg.so", "**/libwg-quick.so")
         }
     }
 
@@ -105,7 +108,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
-    // Official WireGuard tunnel library (GoBackend, Config.parse). Newest release, published 2026-01-02.
+    // Official WireGuard tunnel library (only its Java classes: reading a profile). Newest release, published 2026-01-02.
     implementation("com.wireguard.android:tunnel:1.0.20260102")
     // The Go node (pkg/mobile) made by clients/android/build-aar.sh, which build.sh runs first. Never committed.
     implementation(files("libs/neronet-mobile.aar"))

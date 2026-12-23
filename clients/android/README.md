@@ -2,8 +2,8 @@
 
 A profile client for NeroNet, as described in ADR 0029 (`docs/adr/0029-device-apps-and-profile-gateway.md`).
 The app imports a NeroNet profile (a standard
-`wg-quick` file with `# NeroNet-...` comment lines), brings the tunnel up with the official WireGuard
-tunnel library (`com.wireguard.android:tunnel`), and shows what the profile and the handshake prove.
+`wg-quick` file with `# NeroNet-...` comment lines), reads it with the official WireGuard
+library (`com.wireguard.android:tunnel`), brings the tunnel up with wireguard-go, and shows what the profile and the handshake prove.
 
 The connection is controlled by the network map: the device node on the map is the switch. The status
 is written out in words, and the details panel is quiet. A Quick Settings tile and an ongoing
@@ -29,7 +29,7 @@ The script fails when an APK is over budget:
 | APK | Budget | Measured in version 1.0.0 |
 |---|---|---|
 | debug (`app/build/outputs/apk/debug/app-debug.apk`, all ABIs) | 28.0 MB (29360128 bytes; 24.0 MB before the Go node) | 26.7 MB (27961387 bytes, with the Go node) |
-| release (`app/build/outputs/apk/release/app-release-unsigned.apk`, R8, arm64-v8a and armeabi-v7a) | 14.0 MB (14680064 bytes) | 9.4 MB (9381218 bytes, with the Go node, arm64 only) |
+| release (`app/build/outputs/apk/release/app-release-unsigned.apk`, R8, arm64-v8a and armeabi-v7a) | 14.0 MB (14680064 bytes) | 9.4 MB (9381218 bytes, with the Go node for arm64 only) |
 
 Pinned versions: Gradle 8.10.2, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk and targetSdk 35,
 minSdk 26, Compose BOM 2024.12.01 (Material 3 1.3.1), `activity-compose` 1.9.3,
@@ -83,9 +83,9 @@ clients/android/build-aar.sh        # writes app/libs/neronet-mobile.aar (never 
 `build-aar.sh` runs in the same pinned image as `build.sh`, with Go taken from go.dev and checked against a SHA-256,
 NDK r27c from sdkmanager, and gomobile and the code it binds at the versions of `gomobile/go.mod` (a module of its own,
 so that gomobile is not a requirement of the shared Go module). It runs the tests of `pkg/mobile` on those versions
-before it binds. Set `NERONET_SKIP_AAR=1` to reuse a library that is already built. The library holds arm64-v8a and
-x86_64 (the emulator); a phone with another processor (a 32-bit Arm one) says "not available" on the NeroNet screen and
-keeps the profile mode. The native libraries are compressed in the APK (`useLegacyPackaging`), which is what keeps the
+before it binds. Set `NERONET_SKIP_AAR=1` to reuse a library that is already built. The library holds arm64-v8a,
+armeabi-v7a and x86_64 (the emulator). WireGuard profiles run on it too: the WireGuard library's own native code is a
+second Go runtime, two of them in one process corrupt each other, and it is left out of the APK. The native libraries are compressed in the APK (`useLegacyPackaging`), which is what keeps the
 release APK at 9.4 MB.
 
 The app's side is in `node/` (the repository, the plan for the interface, the Keystore-wrapped secret of the node's key
@@ -101,10 +101,10 @@ profile list: the menu of a profile row, then Options.
   or `::/0`), off otherwise. After an unexpected drop the app brings up a VPN interface that routes `0.0.0.0/0`
   and `::/0` to one peer with a random key and no endpoint, so traffic goes nowhere, and retries the real tunnel
   after 3, 6, 12, 24 and then every 30 seconds. Turning the tunnel off ends it. Android's "Block connections
-  without VPN" stays recommended: the library replaces the interface in-process, so a gap of a few
+  without VPN" stays recommended: the app replaces the interface in-process, so a gap of a few
   milliseconds is possible when the block starts and when the tunnel returns.
 - **Split tunnelling per app.** All apps, only the picked apps, or all except the picked apps, through the
-  library's included and excluded application lists. Applies from the next tunnel start. The app list needs
+  VPN service's included and excluded application lists. Applies from the next tunnel start. The app list needs
   only a launcher `<queries>` entry, not a broad package permission.
 - **Device name.** Optional `# NeroNet-DNS-Name:` comment line, and a search domain after the DNS server
   (`DNS = 100.100.100.100, example.com`). The options screen shows "Reachable as <name>", else the profile title.
@@ -211,6 +211,6 @@ These need the device; the container cannot run them. Run them on the tablet in 
 
 - No release key yet: the release APK is unsigned and the debug APK is debug-signed. Neither is in a store.
 - The app does not reach the mesh directly; it needs a profile gateway (ADR 0029).
-- The status shows only what the WireGuard library reports: the traffic counters and the last handshake.
+- The status shows only what WireGuard reports: the traffic counters and the last handshake.
   WireGuard retries every 5 seconds on its own; the app does not schedule retries.
 - Profiles are not encrypted at rest.

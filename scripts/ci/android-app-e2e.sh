@@ -49,6 +49,9 @@ RELAY_PORT=8443
 CONSOLE=http://127.0.0.1:$API_PORT
 HTTPS=https://127.0.0.1:$TLS_PORT
 ECHO_PORT=9999
+# A stock WireGuard gateway for the profile mode; the emulator reaches the runner at 10.0.2.2.
+WG_PORT=51877
+WG_ADDR=10.77.0.1
 PKG=com.darknero.neronet
 
 rand() {
@@ -155,6 +158,13 @@ if [ "$PHASE" = stack ]; then
   PIDS="$PIDS $!"
   pass "sovereign-node started as the peer (netstack, WireGuard on UDP 51899, overlay echo on $ECHO_PORT)"
 
+  (cd "$REPO" && go build -o "$WORK/wgecho" ./scripts/ci/wgecho) || die "wgecho does not build"
+  (cd "$WORK" && exec nohup "$WORK/wgecho" -endpoint 10.0.2.2:$WG_PORT -profile "$WORK/profile.conf" -echo-port $ECHO_PORT </dev/null >"$WORK/wgecho.out" 2>"$WORK/wgecho.err") &
+  PIDS="$PIDS $!"
+  for ((i = 0; i < 20; i++)); do [ -s "$WORK/profile.conf" ] && break; sleep 0.5; done
+  [ -s "$WORK/profile.conf" ] || { cat "$WORK/wgecho.err"; die "the WireGuard gateway did not start"; }
+  pass "a stock WireGuard gateway for the profile mode on UDP $WG_PORT"
+
   o=$(driver prepare) || die "prepare failed: $o"
   pass "a person turned on an authenticator ($(echo "$o" | jget person))"
   save_state
@@ -179,11 +189,14 @@ fi
 # of the app may write a core file, and cleanup reads it.
 CORE_DIR=/data/data/$PKG/files
 CORE_PID=
+# Every process the app has had. Functions run in subshells, so they are kept in a file.
+APP_PIDS=$WORK/app-pids.txt
+: >"$APP_PIDS"
 allow_core() {
   local pid
   pid=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')
-  [ -n "$pid" ] && [ "$pid" != "$CORE_PID" ] || return 0
-  CORE_PID=$pid
+  [ -n "$pid" ] && ! grep -qx "$pid" "$APP_PIDS" || return 0
+  echo "$pid" >>"$APP_PIDS"
   adb shell "/data/local/tmp/androidcore limit $pid" || true
 }
 read_core() {
@@ -200,6 +213,17 @@ read_core() {
     adb pull "$f" "$WORK/libs/" >/dev/null 2>&1 || true
   done
   LIBS="$WORK/libs" ANDROIDCORE="$WORK/androidcore" timeout 300 gdb -batch -c "$WORK/core" -x "$REPO/scripts/ci/android-core.py" 2>&1 | cut -c1-240
+}
+
+# The app must live in one process from the first command to the last. When it ends, the next command starts a new one and
+# answers as if nothing had happened, so every answer can be right although the app crashed.
+app_deaths() {
+  local n cores
+  n=$(sort -u "$APP_PIDS" | wc -l)
+  cores=$(adb shell "ls $CORE_DIR/core.* 2>/dev/null" | tr -d '\r' | tr '\n' ' ')
+  [ "$n" -le 1 ] || echo "the app has had $n processes: $(tr '\n' ' ' <"$APP_PIDS")"
+  [ -z "$cores" ] || echo "core files: $cores"
+  adb logcat -d 2>/dev/null | tr -d '\r' | grep -E "Process $PKG \(pid [0-9]+\) has died|Fatal signal .*$PKG" | head -5
 }
 
 # One thing done by the app, as JSON: starts the debug activity, then waits for the file it writes.
@@ -244,7 +268,7 @@ cleanup() {
     echo "---- the first connection, as the phone and the peer saw it"
     grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
     grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
-    for f in backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
+    for f in wgecho.err backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
   fi
 }
 trap cleanup EXIT
@@ -398,18 +422,31 @@ done
 o=$(e2e disconnect) || o=
 [ "$(echo "$o" | jget phase)" = DISCONNECTED ] && [ "$(vpn_count)" = 0 ] && pass "disconnected again, no VPN left" || fail "second disconnect: $o"
 
-step "two Go runtimes in one process: the node's and the WireGuard library's"
-o=$(e2e coexist) || o=
-echo "coexist: $o"
-if [ "$(echo "$o" | jget ok)" = true ]; then
-  pass "the WireGuard library loaded beside the node in one process (wireguard-go $(echo "$o" | jget wireguard_go))"
+step "an imported WireGuard profile, in the process that ran the node"
+adb shell "run-as $PKG sh -c 'cat > files/e2e/profile.conf'" <"$WORK/profile.conf" || die "could not give the profile to the app"
+o=$(e2e profile_up) || o=
+if [ "$(echo "$o" | jget ok)" = true ]; then pass "the profile is up"; else fail "the profile did not come up: $o"; fi
+if peer_probe "$WG_ADDR" hello-profile; then pass "real TCP to $WG_ADDR:$ECHO_PORT through the profile, echoed back"; else fail "nothing answers through the profile"; fi
+o=$(e2e profile_status) || o=
+if [ "$(echo "$o" | jget rx)" -gt 0 ] && [ "$(echo "$o" | jget tx)" -gt 0 ] && [ "$(echo "$o" | jget handshake)" -gt 0 ]; then
+  pass "the app shows the profile's traffic and handshake: $o"
 else
-  fail "the WireGuard library did not load beside the node: $o"
+  fail "the profile's counters: $o"
 fi
+o=$(e2e connect) || o=
+[ "$(echo "$o" | jget phase)" = CONNECTED ] || fail "the node did not connect while a profile was up: $o"
+o=$(e2e profile_status) || o=
+if [ "$(echo "$o" | jget connected)" = false ] && [ "$(vpn_count)" = 1 ]; then pass "the node took over: the profile is down and there is one VPN"; else fail "the profile when the node took over: $o"; fi
+if peer_probe "$PEER_ADDR" hello-node; then pass "and the node's peer answers"; else fail "the node's peer does not answer after the profile"; fi
+o=$(e2e profile_up) || o=
+[ "$(echo "$o" | jget ok)" = true ] || fail "the profile did not come up while the node was: $o"
 o=$(e2e status) || o=
-[ -n "$(echo "$o" | jget phase)" ] && pass "and the node still answers afterwards" || fail "the node does not answer after the WireGuard library loaded"
+if [ "$(echo "$o" | jget phase)" = DISCONNECTED ] && peer_probe "$WG_ADDR" hello-again; then pass "the profile took over: the node is down and the gateway answers"; else fail "the node when the profile took over: $o"; fi
+o=$(e2e profile_down) || o=
+if [ "$(echo "$o" | jget ok)" = true ] && [ "$(vpn_count)" = 0 ]; then pass "the profile is down, no VPN left"; else fail "the profile did not go down: $o"; fi
+if peer_probe "$WG_ADDR" after-profile; then fail "the gateway still answers after the profile was taken down"; else pass "the gateway is no longer reachable"; fi
 
-step "ten more connections in the same process"
+step "ten more connections of the node and of the profile in the same process"
 # A crash of the native code ends the process without a word from Go, and shows only as a new process id.
 PID0=$(adb shell pidof $PKG | tr -d '\r')
 cycles=0
@@ -419,10 +456,39 @@ for ((n = 1; n <= 10; n++)); do
   peer_probe "$PEER_ADDR" "cycle-$n" || break
   o=$(e2e disconnect) || o=
   [ "$(echo "$o" | jget phase)" = DISCONNECTED ] || break
+  o=$(e2e profile_up) || o=
+  [ "$(echo "$o" | jget ok)" = true ] || break
+  peer_probe "$WG_ADDR" "cycle-$n" || break
+  o=$(e2e profile_down) || o=
+  [ "$(echo "$o" | jget ok)" = true ] || break
   [ "$(adb shell pidof $PKG | tr -d '\r')" = "$PID0" ] || break
   cycles=$n
 done
-if [ "$cycles" = 10 ]; then pass "ten connections and disconnections, one process ($PID0)"; else fail "cycle $((cycles + 1)) of 10 failed; the process was $PID0 and is $(adb shell pidof $PKG | tr -d '\r'): $o"; fi
+if [ "$cycles" = 10 ]; then pass "ten connections and disconnections of each, one process ($PID0)"; else fail "cycle $((cycles + 1)) of 10 failed; the process was $PID0 and is $(adb shell pidof $PKG | tr -d '\r'): $o"; fi
+
+step "one Go runtime, one process"
+libs=$(adb shell "grep -oE 'lib(wg-go|wg|gojni)\.so' /proc/$PID0/maps" | tr -d '\r' | sort -u | tr '\n' ' ')
+if [ "$libs" = "libgojni.so " ] && ! unzip -l "$APK" | grep -q libwg; then
+  pass "the process holds one Go library, and the APK has no other"
+else
+  fail "native libraries in the process: $libs; in the APK: $(unzip -l "$APK" | grep libwg)"
+fi
+dead=$(app_deaths)
+if [ -z "$dead" ]; then pass "the app never crashed or restarted"; else fail "the app ended during the test: $dead"; fi
+
+# Last, because it ends the app: what the line above looks for is really there after a crash.
+if [ "$FAILED" -eq 0 ]; then
+  step "the check itself: a crash of the app is noticed"
+  adb shell "kill -SEGV $PID0"
+  sleep 5
+  o=$(e2e status) || o=
+  dead=$(app_deaths)
+  if echo "$dead" | grep -q processes && echo "$dead" | grep -q 'core\.'; then
+    pass "the app answers again after a crash (phase $(echo "$o" | jget phase)), and the check reports it: $(echo "$dead" | tr '\n' ';')"
+  else
+    fail "a crash went unnoticed: '$dead', answer: $o"
+  fi
+fi
 
 echo
 if [ "$FAILED" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$FAILED CHECK(S) FAILED"; fi

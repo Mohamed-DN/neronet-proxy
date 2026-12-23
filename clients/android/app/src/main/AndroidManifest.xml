@@ -51,7 +51,7 @@
             android:taskAffinity=""
             android:theme="@style/Theme.NeroNet.Translucent" />
 
-        <!-- The native node's VPN (ADR 0040, Android addendum). The profile mode's is the WireGuard library's. -->
+        <!-- The native node's VPN (ADR 0040, Android addendum). The profile mode has its own, below. -->
         <service
             android:name=".system.NeroNetVpnService"
             android:exported="false"
@@ -60,6 +60,19 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+
+        <!-- The VPN of an imported WireGuard profile, instead of the one the WireGuard library brings. -->
+        <service
+            android:name=".system.ProfileVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="com.wireguard.android.backend.GoBackend$VpnService"
+            tools:node="remove" />
 
         <receiver
             android:name=".system.DisconnectReceiver"

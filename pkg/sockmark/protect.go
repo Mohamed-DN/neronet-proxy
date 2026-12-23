@@ -57,6 +57,11 @@ func ProtectBind(bind any) error {
 	if p == nil {
 		return nil
 	}
+	return ProtectBindWith(*p, bind)
+}
+
+// ProtectBindWith is ProtectBind for a tunnel that has a protector of its own.
+func ProtectBindWith(p Protector, bind any) error {
 	sp, ok := bind.(socketPeeker)
 	if !ok {
 		if runtime.GOOS == "android" {
@@ -71,7 +76,7 @@ func ProtectBind(bind any) error {
 			// A family the bind did not open (an IPv6-less phone) has no socket to protect.
 			continue
 		}
-		if !(*p)(fd) {
+		if !p(fd) {
 			return ErrNotProtected
 		}
 		protected++

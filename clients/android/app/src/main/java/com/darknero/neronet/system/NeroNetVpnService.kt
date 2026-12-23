@@ -18,8 +18,9 @@ import kotlinx.coroutines.launch
 /**
  * The VPN of the native node (ADR 0040, Android addendum). It makes the interface the node's plan asks for, hands the
  * node its file descriptor, and lends it VpnService.protect so that the node's own sockets stay out of the tunnel.
- * The profile mode has its own VPN service (the WireGuard library's); the system allows one VPN at a time, so
- * starting one ends the other.
+ * The profile mode has its own VPN service ([ProfileVpnService]); the system allows one VPN at a time, and
+ * says so only to other apps: between the two of them, the one that starts takes the other down ([establishFor]
+ * here, [endAfterProfile] there).
  *
  * Start it with [start] after the VPN permission was given; stop it with [stop].
  */
@@ -62,6 +63,8 @@ class NeroNetVpnService : VpnService() {
         plan.dnsServers.forEach { builder.addDnsServer(it) }
         plan.searchDomains.forEach { builder.addSearchDomain(it) }
         val pfd = builder.establish() ?: throw VpnPermissionMissing()
+        // As if the person had turned the profile off, so that its kill switch does not take the interface back.
+        NeroNetApplication.from(this).tunnels.disconnect()
         return pfd.detachFd()
     }
 
@@ -86,6 +89,14 @@ class NeroNetVpnService : VpnService() {
         /** Asks the service to bring the node up (or to apply a changed exit). The VPN permission must be given. */
         fun start(context: Context) {
             context.startService(Intent(context, NeroNetVpnService::class.java))
+        }
+
+        /** A profile's interface has replaced the node's. Without a node there is nothing to do. */
+        fun endAfterProfile(app: NeroNetApplication) {
+            app.applicationScope.launch(Dispatchers.IO) {
+                app.nodes.disconnect()
+                app.stopService(Intent(app, NeroNetVpnService::class.java))
+            }
         }
 
         fun stop(context: Context) {

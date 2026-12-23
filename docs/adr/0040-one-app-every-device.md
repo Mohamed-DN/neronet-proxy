@@ -735,7 +735,7 @@ administrator, as in the Windows and macOS scripts.
 | The peer by address | real TCP from the app's process to `100.64.0.1:9999` through the VPN, mode byte `E`, the text echoed back, at the first try |
 | The peer by name | `<name>.mesh` resolves to `100.64.0.1` with the system's own resolver (`InetAddress`, answered inside the interface) and real TCP to it echoes; an unknown `.mesh` name does not resolve; `example.com` still resolves (relayed to the network's resolver) |
 | Disconnect | the node is `DISCONNECTED`, no VPN network, no mesh address on any interface; the peer is no longer reachable; a second connect (no new sign-in) reaches the peer again, and a second disconnect leaves no VPN |
-| Two Go runtimes in one process | after the node had run, the WireGuard library's own Go runtime (`libwg-go.so`, profile mode) was loaded in the same process and answered its version; the node still answered afterwards |
+| Two Go runtimes in one process | after the node had run, the WireGuard library's own Go runtime (`libwg-go.so`, profile mode) was loaded in the same process and answered its version; the node still answered afterwards (**this was wrong**, see "One Go runtime" below) |
 | Size | the library is 9.8 MB (10299362 bytes: `libgojni.so` 13.4 MB for arm64-v8a, 14.4 MB for x86_64). Debug APK 26.7 MB (27961387 bytes, was 23.3 MB; the budget is now 28.0 MB, was 24.0 MB). Release APK 9.4 MB (9381218 bytes, budget unchanged at 14.0 MB). Stored as the system prefers (uncompressed and aligned) the release APK was 34.7 MB, so the native libraries are compressed in the APK (`useLegacyPackaging`), which costs the same space on the phone again, and the library has no 32-bit Arm build (12.7 MB less) |
 | Unit tests | Go: `go test -race` of `pkg/mobile` (built packets and their checksums, mesh and unknown names, relay and SERVFAIL, the exit passing queries on, truncation, sessions that keep the interface, the system taking the VPN away, a reopened state, another secret refused), of `pkg/sockmark` (protect on dial and listen, a refusal, a bind with one or no socket), and of the host-interface mode of `clientcore`. Kotlin: 16 tests of the repository, 7 of the plan, 12 of the screen model and 6 of the screen, the 336 existing tests still green (377 tests in 55 classes in all) |
 
@@ -754,6 +754,27 @@ interface by name; the 32-bit Arm library and the uncompressed native libraries 
 Run ids on this branch, green: `android-e2e.yml` 46558638448 (push) and 46559942609 (manual, `workflow_dispatch`), both on head b0eb5a9, every step and every check (28 PASS lines in the whole job and no FAIL, both times); `android.yml` (unit tests, debug and unsigned release builds)
 46555762469 (head dc4c40a, second attempt after a failed download) and 46558638258 (head b0eb5a9). `android-e2e.yml` 46555762541
 (head dc4c40a) is the red run above.
+
+### One Go runtime (23 December 2026)
+
+The row "Two Go runtimes in one process" above was a check that could not see the failure. The app ended without a
+message in some runs (1 of 3 on main 5ce497c), the next command started it again, and every answer was right. A core
+file shows a SIGSEGV in `runtime.adjustSignalStack` of `libgojni.so`: both libraries keep their goroutine in the same
+thread-local slot (Android gives apps one, `TLS_SLOT_APP`), so the signal handler of Go 1.27 took a goroutine of Go
+1.24 for its own and read a thread id where its signal stack should be. The two runtimes cannot be kept apart in one process.
+
+- **Decision.** WireGuard profiles run in `pkg/mobile` too (`profile.go`, wireguard-go as before), `libwg-go.so` is left
+  out of the APK, and the app has its own service for them (`ProfileVpnService`). The WireGuard library stays for its Java
+  classes, which read a profile. The other way, a process of its own for one of the two, would have needed the state of
+  the tunnels to be carried between processes.
+- **32-bit Arm.** The library is now built for `armeabi-v7a` as well, because profiles need it there. The node's
+  heartbeat counters were plain 64-bit fields, which are not aligned on a 32-bit processor: the first heartbeat ended
+  the process. `build-aar.sh` runs the tests of the node on a 32-bit processor (x86). No 32-bit phone was tried.
+- **The node and a profile.** When one starts, the other is taken down and says so; before, the one that had lost its
+  interface went on being shown as connected.
+- **The test.** `android-app-e2e.sh` brings a real profile up against a stock WireGuard gateway (`scripts/ci/wgecho`),
+  before, after and in turn with the node, and fails when the app has had more than one process or left a core file.
+  At the end it ends the app with a signal and checks that this is noticed.
 
 ### What is not done
 
@@ -781,7 +802,7 @@ Run ids on this branch, green: `android-e2e.yml` 46558638448 (push) and 46559942
   (`proguard-rules.pro`); only the debug build ran in the emulator. The signed release job of `android.yml` was not run
   and its key and environment were not touched.
 - **No Play Store.** An AAB, the data-safety form, a foreground-service declaration if one is needed, and the review.
-  A 32-bit Arm phone has no library: the NeroNet screen says it is not available there and the profile mode works.
+  A 32-bit Arm phone has no library: the NeroNet screen says it is not available there and the profile mode works. (No longer so, see "One Go runtime" below.)
 - **Keys.** The node's key store is an encrypted file in the app's private directory; the secret that opens it is in the
   Keystore (hardware-backed where the phone has it, not checked), the node's keys are not themselves Keystore keys.
 - **Licences.** The licences screen names the largest parts of the node (gVisor, the Go libraries, the Tailscale relay

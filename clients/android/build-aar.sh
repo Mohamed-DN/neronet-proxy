@@ -17,10 +17,9 @@ IMAGE="docker.io/mobiledevops/android-sdk-image:34.0.1"
 GO_VERSION="1.27.5"
 GO_SHA256="174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
 NDK_VERSION="27.2.12479018" # r27c
-# Android 8.0 is the app's minSdk. Only the ABIs that matter: 64-bit Arm (nearly every phone) and x86_64 (the CI
-# emulator). A 32-bit Arm phone gets no library and says "not available" on the NeroNet screen; its profile mode is
-# the WireGuard library's and works as before. One ABI less is 12.7 MB of native code less in the APK.
-TARGETS="android/arm64,android/amd64"
+# Android 8.0 is the app's minSdk. 64-bit Arm (nearly every phone), 32-bit Arm (its WireGuard profiles run on this
+# library too, so it cannot be left out) and x86_64 (the CI emulator).
+TARGETS="android/arm64,android/arm,android/amd64"
 ANDROID_API=26
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -63,6 +62,8 @@ podman run --rm \
       export ANDROID_NDK_HOME="/cache/ndk/ndk/$NDK_VERSION"
       echo "== tests of the bound package, on the versions that ship"
       go test -count=1 github.com/sovereign/proxy/v4/pkg/mobile github.com/sovereign/proxy/v4/pkg/sockmark
+      echo "== the same and the node on a 32-bit processor (a 64-bit counter must be aligned there)"
+      CGO_ENABLED=0 GOARCH=386 go test -count=1 github.com/sovereign/proxy/v4/pkg/mobile github.com/sovereign/proxy/v4/pkg/sockmark github.com/sovereign/proxy/v4/pkg/meshnode
       echo "== gomobile bind"
       export CGO_ENABLED=1
       mkdir -p /tmp/gobin

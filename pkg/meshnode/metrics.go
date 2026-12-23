@@ -13,12 +13,13 @@ import (
 // NodeMetricsCollector aggregates and formats OpenMetrics / Prometheus telemetry
 // for an active sovereign mesh node daemon.
 type NodeMetricsCollector struct {
-	startTime       time.Time
-	heartbeatsSent  uint64
-	heartbeatErrors uint64
-	lastHeartbeatMs uint64
-	policyEpoch     uint64
-	routeEpoch      uint64
+	startTime time.Time
+	// The atomic types keep these aligned on 32-bit processors (Arm phones), where a plain uint64 is not.
+	heartbeatsSent  atomic.Uint64
+	heartbeatErrors atomic.Uint64
+	lastHeartbeatMs atomic.Uint64
+	policyEpoch     atomic.Uint64
+	routeEpoch      atomic.Uint64
 	isQuarantined   uint32
 
 	// sessions counts the live tunnels by the handshake their keys came from; nil: no data plane.
@@ -34,11 +35,11 @@ var globalNodeMetrics = newNodeMetrics()
 
 // RecordHeartbeat tracks heartbeat roundtrip latency and delivery status.
 func (m *NodeMetricsCollector) RecordHeartbeat(duration time.Duration, success bool, isQuarantined bool) {
-	atomic.AddUint64(&m.heartbeatsSent, 1)
+	m.heartbeatsSent.Add(1)
 	if !success {
-		atomic.AddUint64(&m.heartbeatErrors, 1)
+		m.heartbeatErrors.Add(1)
 	}
-	atomic.StoreUint64(&m.lastHeartbeatMs, uint64(duration.Milliseconds()))
+	m.lastHeartbeatMs.Store(uint64(duration.Milliseconds()))
 	q := uint32(0)
 	if isQuarantined {
 		q = 1
@@ -49,10 +50,10 @@ func (m *NodeMetricsCollector) RecordHeartbeat(duration time.Duration, success b
 // UpdateEpochs updates recorded policy and route epochs.
 func (m *NodeMetricsCollector) UpdateEpochs(policyEp, routeEp uint64) {
 	if policyEp > 0 {
-		atomic.StoreUint64(&m.policyEpoch, policyEp)
+		m.policyEpoch.Store(policyEp)
 	}
 	if routeEp > 0 {
-		atomic.StoreUint64(&m.routeEpoch, routeEp)
+		m.routeEpoch.Store(routeEp)
 	}
 }
 
@@ -70,15 +71,15 @@ func (m *NodeMetricsCollector) RenderPrometheus() string {
 
 	sb.WriteString("# HELP sovereign_node_heartbeats_total Total heartbeat attempts sent to control plane\n")
 	sb.WriteString("# TYPE sovereign_node_heartbeats_total counter\n")
-	sb.WriteString(fmt.Sprintf("sovereign_node_heartbeats_total %d\n", atomic.LoadUint64(&m.heartbeatsSent)))
+	sb.WriteString(fmt.Sprintf("sovereign_node_heartbeats_total %d\n", m.heartbeatsSent.Load()))
 
 	sb.WriteString("# HELP sovereign_node_heartbeat_failures_total Total failed heartbeats\n")
 	sb.WriteString("# TYPE sovereign_node_heartbeat_failures_total counter\n")
-	sb.WriteString(fmt.Sprintf("sovereign_node_heartbeat_failures_total %d\n", atomic.LoadUint64(&m.heartbeatErrors)))
+	sb.WriteString(fmt.Sprintf("sovereign_node_heartbeat_failures_total %d\n", m.heartbeatErrors.Load()))
 
 	sb.WriteString("# HELP sovereign_node_heartbeat_latency_ms Duration of last heartbeat roundtrip in ms\n")
 	sb.WriteString("# TYPE sovereign_node_heartbeat_latency_ms gauge\n")
-	sb.WriteString(fmt.Sprintf("sovereign_node_heartbeat_latency_ms %d\n", atomic.LoadUint64(&m.lastHeartbeatMs)))
+	sb.WriteString(fmt.Sprintf("sovereign_node_heartbeat_latency_ms %d\n", m.lastHeartbeatMs.Load()))
 
 	sb.WriteString("# HELP sovereign_node_quarantined Posture quarantine status (1 quarantined, 0 compliant)\n")
 	sb.WriteString("# TYPE sovereign_node_quarantined gauge\n")
@@ -86,11 +87,11 @@ func (m *NodeMetricsCollector) RenderPrometheus() string {
 
 	sb.WriteString("# HELP sovereign_node_acl_epoch Current synced ACL policy epoch\n")
 	sb.WriteString("# TYPE sovereign_node_acl_epoch gauge\n")
-	sb.WriteString(fmt.Sprintf("sovereign_node_acl_epoch %d\n", atomic.LoadUint64(&m.policyEpoch)))
+	sb.WriteString(fmt.Sprintf("sovereign_node_acl_epoch %d\n", m.policyEpoch.Load()))
 
 	sb.WriteString("# HELP sovereign_node_route_epoch Current synced subnet route epoch\n")
 	sb.WriteString("# TYPE sovereign_node_route_epoch gauge\n")
-	sb.WriteString(fmt.Sprintf("sovereign_node_route_epoch %d\n", atomic.LoadUint64(&m.routeEpoch)))
+	sb.WriteString(fmt.Sprintf("sovereign_node_route_epoch %d\n", m.routeEpoch.Load()))
 
 	if f := m.sessions.Load(); f != nil {
 		if hybrid, classical, ok := (*f)(); ok {

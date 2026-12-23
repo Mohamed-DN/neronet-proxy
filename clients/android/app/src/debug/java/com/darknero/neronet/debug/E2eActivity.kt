@@ -8,12 +8,13 @@ import android.os.Bundle
 import com.darknero.neronet.NeroNetApplication
 import com.darknero.neronet.node.NodePhase
 import com.darknero.neronet.system.NeroNetVpnService
-import com.wireguard.android.backend.GoBackend
+import com.darknero.neronet.tunnel.TunnelPhase
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
 /**
@@ -104,13 +105,24 @@ class E2eActivity : Activity() {
                 val vpns = cm.allNetworks.count { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
                 JSONObject().put("ok", true).put("count", vpns)
             }
-            // Two Go runtimes in one process: the node's, and the WireGuard library's (loaded here for the first time).
-            "coexist" -> {
-                val version = GoBackend(this).version
-                nodes.refresh()
-                Thread.sleep(500)
-                JSONObject().put("ok", version.isNotEmpty()).put("wireguard_go", version)
-                    .put("node_phase", nodes.state.value.status.phase.name)
+            // An imported WireGuard profile, from a file the script puts beside the answers.
+            "profile_up" -> {
+                val id = app.profiles.profiles.value.firstOrNull()?.id
+                    ?: app.profiles.add(File(filesDir, "e2e/profile.conf").readText())
+                app.tunnels.connect(id)
+                val st = waitFor(30) { app.tunnels.state.value.phase.let { it is TunnelPhase.Connected || it is TunnelPhase.Error } }
+                json(st && app.tunnels.state.value.phase is TunnelPhase.Connected).put("phase", app.tunnels.state.value.phase.toString())
+            }
+            "profile_down" -> {
+                app.tunnels.disconnect()
+                val st = waitFor(30) { app.tunnels.state.value.phase == TunnelPhase.Disconnected }
+                json(st).put("phase", app.tunnels.state.value.phase.toString())
+            }
+            "profile_status" -> {
+                val stats = runBlocking { app.tunnels.stats() }
+                JSONObject().put("ok", true).put("connected", app.tunnels.state.value.phase is TunnelPhase.Connected)
+                    .put("rx", stats?.rxBytes ?: -1).put("tx", stats?.txBytes ?: -1)
+                    .put("handshake", stats?.lastHandshakeWallMs?.values?.maxOrNull() ?: -1)
             }
             else -> JSONObject().put("ok", false).put("error", "unknown action '$action'")
         }
