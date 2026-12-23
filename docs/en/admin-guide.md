@@ -283,6 +283,30 @@ Only that one thing is opened, only for the people you choose. Change the passwo
 came with first: whoever you let in reaches its sign-in page. A phone does not find the
 printer by itself through NeroNet; add it once by the address that **My devices** shows.
 
+#### The whole network at home
+
+For each device you choose: only the device, or everything in the network it is in as well.
+Five homes with the same addresses can be open at once.
+
+1. Let the device agree. For your NeroNet server, press **Switch on** under "The whole network
+   at home" in its guide. For another Linux server, tick the box when you add it under
+   **Devices**. For one that is there already, start it again with `SOVEREIGN_LAN_NETWORKS=auto`
+   and `SOVEREIGN_LAN_WHOLE=true`. Update the server first.
+2. In **Access > Services**, under "Homes and offices, whole", press **Open the whole network**,
+   give the place a name and choose who may use it and until when.
+3. The card shows the addresses: `192.168.1.50` at home is, for example, `100.112.1.50` from
+   outside. A phone with the WireGuard app needs no new code. A thing can also have a name.
+
+The people you choose reach everything there, also what has no password. The device that opens
+the network stays closed itself. A second device in the same place can stand by: open its
+network too, and answer "In the same place". Ping does not work, and lists that fill by
+themselves, such as AirPrint, stay empty. To close it, take a person off the list, remove the
+card, or switch it off on the machine; open connections end at once.
+
+A node in a container sees only the container's addresses. Name those of the computer around it
+in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separated by commas, or its own programs are open too. The
+guide of the server does that for you.
+
 ### Decoys
 
 **Security > Decoys** puts a fake door on a device: a shared folder, a remote desktop, a

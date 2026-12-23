@@ -1,6 +1,6 @@
 # ADR 0058: Things of the home network, one at a time
 
-- Status: Accepted
+- Status: Accepted. [ADR 0061](0061-whole-home-networks.md) adds the whole network, with a consent of its own
 - Date: 2026-12-23
 
 ## Context

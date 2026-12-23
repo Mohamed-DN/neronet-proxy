@@ -296,6 +296,32 @@ telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il t
 trova la stampante da solo attraverso NeroNet: aggiungila una volta con l'indirizzo che vedi
 in **I miei dispositivi**.
 
+#### Tutta la rete di casa
+
+Per ogni dispositivo scegli: solo lui, oppure anche tutto quello che c'è nella sua rete. Cinque
+case con gli stessi indirizzi possono essere aperte insieme.
+
+1. Fai dire di sì al dispositivo. Per il tuo server NeroNet premi **Attiva** sotto «Tutta la
+   rete di casa» nella sua guida. Per un altro server Linux spunta la casella quando lo aggiungi
+   in **Dispositivi**. Se c'è già, riavvialo con `SOVEREIGN_LAN_NETWORKS=auto` e
+   `SOVEREIGN_LAN_WHOLE=true`. Prima aggiorna il server.
+2. In **Accesso > Servizi**, sotto «Case e uffici, tutto intero», premi **Apri tutta la rete**,
+   dai un nome al posto e scegli chi può usarlo e fino a quando.
+3. La scheda mostra gli indirizzi: `192.168.1.50` in casa da fuori è, per esempio,
+   `100.112.1.50`. Un telefono con l'app WireGuard non ha bisogno di un codice nuovo. Una cosa
+   può anche avere un nome.
+
+Le persone che scegli raggiungono tutto quello che c'è, anche quello senza password. Il
+dispositivo che apre la rete invece resta chiuso. Un secondo dispositivo nello stesso posto può
+fare da riserva: apri anche la sua rete e rispondi «Nello stesso posto». Il ping non funziona, e
+gli elenchi che si riempiono da soli, come AirPrint, restano vuoti. Per chiudere togli una
+persona dall'elenco, rimuovi la scheda o disattiva la funzione sulla macchina: i collegamenti
+aperti finiscono subito.
+
+Un nodo in un contenitore vede solo gli indirizzi del contenitore. Scrivi quelli del computer
+che lo ospita in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separati da virgole, altrimenti sono aperti anche
+i suoi programmi. La guida del server lo fa per te.
+
 ### Trappole
 
 **Sicurezza > Trappole** mette una porta finta su un dispositivo: una cartella condivisa, un
