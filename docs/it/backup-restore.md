@@ -23,7 +23,8 @@ Scrivete poi `NERONET_BACKUP=on` in `.env`. Solo così `stack.sh up` avvia anche
 inglese): Podman rootless da solo non riaccende nulla. Con Docker il servizio torna anche insieme alla macchina.
 
 Un tentativo fallito si ripete ogni 15 minuti. Dei tentativi falliti resta solo l'ultimo set completo, così non
-riempiono il disco; le copie fatte prima restano finché una nuova non riesce.
+riempiono il disco; le copie fatte prima restano finché una nuova non riesce. `sets` lo mostra come `FAILED`, `latest` lo
+salta e il secondo repository non riceve nulla da un ciclo fallito.
 
 `--verify` ripristina in un database temporaneo distinto, confronta tutte le tabelle
 public, schema e sequenze con il manifest dello snapshot, e confronta le chiavi

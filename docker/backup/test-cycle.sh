@@ -27,6 +27,7 @@ mkdir "$work/data" "$work/bin" "$work/cache"
 echo key >"$work/data/key"
 export RESTIC_PASSWORD=only-for-this-test RESTIC_CACHE_DIR="$work/cache"
 export NERONET_BACKUP_PRIMARY="$work/repo" NERONET_BACKUP_SOURCE="$work/data" NERONET_BACKUP_GATEWAY="$work/none"
+export NERONET_BACKUP_SECONDARY="$work/second" RESTIC_SECONDARY_PASSWORD=only-for-this-test
 export NERONET_BACKUP_STATE="$work/state" NERONET_BACKUP_CHECK_SUBSET=100%
 
 # A restic in front of the real one that spoils what is read back, as $work/damage says.
@@ -48,13 +49,19 @@ chmod +x "$work/bin/restic"
 PATH="$work/bin:$PATH"
 
 cycle() { "$command" once >"$work/log" 2>&1; }
-snapshots() { "$restic" -r "$work/repo" snapshots --json | jq length; }
+snapshots() { "$restic" -r "$work/${1:-repo}" snapshots --json | jq length; }
+failed_set() {
+  "$restic" -r "$work/repo" snapshots --tag failed,manifest --json |
+    jq -r '.[].tags[] | select(startswith("set:")) | ltrimstr("set:")'
+}
 
 mkdir -p /work/backup.killed
 cycle || fail 'a good dump larger than a pipe was refused'
 [ ! -e /work/backup.killed ] || fail 'the work of a killed cycle was left behind'
 echo 'PASS: a good dump larger than a pipe is accepted'
 first=$(snapshots)
+[ "$(snapshots second)" -eq "$first" ] || fail 'the good set is not in the secondary repository'
+good_set=$("$command" resolve-set primary latest)
 good=$("$restic" -r "$work/repo" snapshots --json | jq -r '.[].id' | sort)
 
 for damage in start list end; do
@@ -64,20 +71,28 @@ for damage in start list end; do
   grep -q 'cannot be read back' "$work/log" || fail "the damage at the $damage was not named"
   [ "$(snapshots)" -eq $((first * 2)) ] || fail "$(snapshots) snapshots after a failure, expected $((first * 2))"
   echo "PASS: a dump damaged at its $damage is refused, and only the newest failed set is kept"
+  [ "$(snapshots second)" -eq "$first" ] || fail 'a failed set was copied to the secondary repository'
 done
 
+# As after an update, when another container takes over: it knows only what the repository says.
+rm "$work/state"
+[ "$("$command" resolve-set primary latest)" = "$good_set" ] || fail 'the latest set to restore is one that failed'
+"$command" sets primary | grep "$(failed_set)" | grep -q FAILED || fail 'the list does not say which set failed'
+echo 'PASS: a restore of the latest set takes the last good one'
+
 # The database is away: nothing complete is written, so what was there stays.
-newest=$(sed -n 's/^failed_set=//p' "$work/state")
+newest=$(failed_set)
 sleep 1
 PGPORT=1 cycle && fail 'a cycle without a database succeeded'
 [ "$(snapshots)" -eq $((first * 2)) ] || fail 'an attempt that broke off left something behind'
-[ "$(sed -n 's/^failed_set=//p' "$work/state")" = "$newest" ] || fail 'the newest complete set was forgotten'
+[ "$(failed_set)" = "$newest" ] || fail 'the newest complete set was forgotten'
 echo 'PASS: an attempt that broke off leaves nothing'
 
 rm "$work/damage"
 sleep 1
 cycle || fail 'the cycle after the failures was refused'
 [ "$(snapshots)" -eq $((first * 2)) ] || fail 'the failed set is still there after a success'
+[ "$(snapshots second)" -eq $((first * 2)) ] || fail 'the new set is not in the secondary repository'
 for id in $good; do
   "$restic" -r "$work/repo" snapshots --json | jq -e --arg id "$id" 'any(.id == $id)' >/dev/null ||
     fail 'a good copy made before the failures is gone'
