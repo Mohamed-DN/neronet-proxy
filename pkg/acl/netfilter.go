@@ -365,7 +365,7 @@ func (nf *NetstackFilter) IsAnswer(srcVIP net.IP, srcPort uint16, dstVIP net.IP,
 //
 // A filter that has just started has seen no connection being opened. A peer that waits for this node's data sends
 // nothing that would show the connection, so until strangers a packet in the middle of one is taken for an answer when
-// the rules let the peer open it.
+// the rules let the peer open it. It may be one that this node opened: then only the receiver's rules end it.
 func (nf *NetstackFilter) IsAnswerPacket(srcVIP net.IP, srcPort uint16, dstVIP net.IP, dstPort uint16, proto Protocol, flags TCPFlags) bool {
 	if flags.opens() {
 		return false
@@ -373,6 +373,9 @@ func (nf *NetstackFilter) IsAnswerPacket(srcVIP net.IP, srcPort uint16, dstVIP n
 	known := nf.IsAnswer(srcVIP, srcPort, dstVIP, dstPort, proto)
 	if known && !flags.ends() {
 		return true
+	}
+	if !known && (flags == 0 || flags&TCPSyn != 0 || proto != ProtocolTCP) {
+		return false
 	}
 	arrived := flowOf(dstVIP, dstPort, srcVIP, srcPort, proto)
 	now := time.Now()
@@ -384,7 +387,7 @@ func (nf *NetstackFilter) IsAnswerPacket(srcVIP net.IP, srcPort uint16, dstVIP n
 		}
 		return true
 	}
-	if flags == 0 || flags&TCPSyn != 0 || !arrived.isConnection() || !now.Before(nf.strangers) || nf.conntrack.live(arrived, now) ||
+	if !arrived.isConnection() || !now.Before(nf.strangers) || nf.conntrack.live(arrived, now) ||
 		nf.match(nf.inbound, arrived.src, proto, srcPort) != ActionAccept ||
 		arrived.dst.Is6() && nf.named(arrived.dst) != addrOf(nf.policy.OverlayIPv4) {
 		return false
