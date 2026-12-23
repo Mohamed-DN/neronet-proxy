@@ -175,7 +175,10 @@ describe('the status in the band', () => {
   it('shows the armed erasure with its words and a button, and nothing when it is not armed', () => {
     const armed = renderShell('super-admin', { nukeArmed: true });
     expect(screen.getByText(label('status.erasureArmed'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: label('status.eraseNow') })).toBeInTheDocument();
+    // In the part that sticks, so it stays in sight when the page is scrolled.
+    expect(
+      screen.getByRole('button', { name: label('status.eraseNow') }).closest('[data-shell-topbar]')
+    ).not.toBeNull();
     armed.unmount();
     renderShell('super-admin');
     expect(screen.queryByText(label('status.erasureArmed'))).toBeNull();

@@ -7,6 +7,7 @@ import type { Features } from '../services/types';
 import { cn, useLayoutSize } from '../ui';
 import { Logo } from '../ui/Logo';
 import Header, { AccountMenu } from './Header';
+import { ErasureStrip } from './ErasureStrip';
 import { StatusLine } from './StatusLine';
 import { StopLine } from './StopLine';
 import { useShellNav } from './useShellNav';
@@ -37,7 +38,7 @@ const HERE = 'bg-signal text-on-signal hover:bg-signal';
  *
  * It is one component for the three sizes. A phone keeps the groups in the bar
  * at the bottom (BottomTabBar.tsx) and scrolls the stops sideways. Only the enamel
- * bar sticks; the band scrolls away with the page. What each role sees comes from
+ * bar sticks, with the reminder of an armed erasure; the band scrolls away with the page. What each role sees comes from
  * `routes/navModel.ts`; the server still refuses what it must.
  */
 export default function SignBar({
@@ -71,9 +72,6 @@ export default function SignBar({
       waitingCount={waitingCount}
       highRiskCount={highRiskCount}
       canSeeRisk={canSeeRisk}
-      nukeArmed={nukeArmed}
-      nukeScheduledAt={nukeScheduledAt}
-      onExecuteWipe={onExecuteWipe}
     />
   );
 
@@ -123,6 +121,7 @@ export default function SignBar({
             {phone ? <AccountMenu /> : <Header onOpenEnrollModal={onOpenEnrollModal} />}
           </div>
         </div>
+        <ErasureStrip armed={nukeArmed} scheduledAt={nukeScheduledAt} onExecuteWipe={onExecuteWipe} />
       </div>
 
       <div className="ground-signal bg-signal text-ink">

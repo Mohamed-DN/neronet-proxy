@@ -10,6 +10,8 @@ The signal (`#F5C211`) is 1.5:1 on the light sheet, so it cannot be a focus ring
 
 ## Light theme
 
+Pairs used "on the band" are measured with the tokens `.ground-signal` redefines.
+
 | Foreground | Background | Value | On | Ratio | Target | Result | Used for |
 |---|---|---|---|---:|---:|---|---|
 | `ink` | `sheet` | `#161617` | `#eff0f0` | 15.84:1 | 4.5:1 | pass | Body text on the page |
@@ -123,6 +125,12 @@ The signal (`#F5C211`) is 1.5:1 on the light sheet, so it cannot be a focus ring
 | `rule` | `plate` | `#ced0d2` | `#ffffff` | 1.55:1 | - | n/a | Plate outline, carries no information |
 | `border-subtle` | `plate` | `#dee0e1` | `#ffffff` | 1.32:1 | - | n/a | Row separator inside a plate |
 | `surface-hover` | `plate` | `#e8e9ea` | `#ffffff` | 1.22:1 | - | n/a | Hover tint on a row |
+| `ink` | `signal` | `#161617` | `#ffcc00` | 11.96:1 | 4.5:1 | pass | Stops and status words on the band |
+| `ink-muted` | `signal` | `#383218` | `#ffcc00` | 8.48:1 | 4.5:1 | pass | Secondary text on the band |
+| `ink` | `surface-hover` | `#161617` | `#ebba00` | 9.95:1 | 4.5:1 | pass | A hovered stop on the band |
+| `danger` | `signal` | `#7a0010` | `#ffcc00` | 7.57:1 | 4.5:1 | pass | Danger text on the band |
+| `danger-contrast` | `danger` | `#ffffff` | `#7a0010` | 11.44:1 | 4.5:1 | pass | Label of a danger button on the band |
+| `danger-contrast` | `danger-strong` | `#ffffff` | `#5c000c` | 14.38:1 | 4.5:1 | pass | The same button, hovered |
 
 ### Light: chart series separation
 
@@ -136,6 +144,8 @@ The closest pair of the eight categorical series, in CIE L\*a\*b\* distance, und
 | tritanopia | `chart-7` / `chart-8` | 3.8 | null | n/a |
 
 ## Dark theme
+
+Pairs used "on the band" are measured with the tokens `.ground-signal` redefines.
 
 | Foreground | Background | Value | On | Ratio | Target | Result | Used for |
 |---|---|---|---|---:|---:|---|---|
@@ -250,6 +260,12 @@ The closest pair of the eight categorical series, in CIE L\*a\*b\* distance, und
 | `rule` | `plate` | `#404245` | `#1f2021` | 1.62:1 | - | n/a | Plate outline, carries no information |
 | `border-subtle` | `plate` | `#323436` | `#1f2021` | 1.31:1 | - | n/a | Row separator inside a plate |
 | `surface-hover` | `plate` | `#2d2e30` | `#1f2021` | 1.20:1 | - | n/a | Hover tint on a row |
+| `ink` | `signal` | `#161617` | `#ffcc00` | 11.96:1 | 4.5:1 | pass | Stops and status words on the band |
+| `ink-muted` | `signal` | `#383218` | `#ffcc00` | 8.48:1 | 4.5:1 | pass | Secondary text on the band |
+| `ink` | `surface-hover` | `#161617` | `#ebba00` | 9.95:1 | 4.5:1 | pass | A hovered stop on the band |
+| `danger` | `signal` | `#7a0010` | `#ffcc00` | 7.57:1 | 4.5:1 | pass | Danger text on the band |
+| `danger-contrast` | `danger` | `#ffffff` | `#7a0010` | 11.44:1 | 4.5:1 | pass | Label of a danger button on the band |
+| `danger-contrast` | `danger-strong` | `#ffffff` | `#5c000c` | 14.38:1 | 4.5:1 | pass | The same button, hovered |
 
 ### Dark: chart series separation
 

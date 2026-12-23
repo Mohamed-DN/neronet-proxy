@@ -153,6 +153,20 @@ const PAIRS = [
 const SERIES_MIN_DELTA_E = 12;
 const SERIES_GATED_VISION = new Set(['normal', 'protanopia', 'deuteranopia']);
 
+/*
+ * The signal band redefines some tokens for what sits on it (`.ground-signal`), over whichever theme the
+ * page has. Measured in both, so a token the band forgets to set shows up here.
+ */
+const BAND_SELECTOR = '.ground-signal';
+const BAND_PAIRS = [
+  { fg: 'ink', bg: 'signal', target: TEXT, use: 'Stops and status words on the band' },
+  { fg: 'ink-muted', bg: 'signal', target: TEXT, use: 'Secondary text on the band' },
+  { fg: 'ink', bg: 'surface-hover', target: TEXT, use: 'A hovered stop on the band' },
+  { fg: 'danger', bg: 'signal', target: TEXT, use: 'Danger text on the band' },
+  { fg: 'danger-contrast', bg: 'danger', target: TEXT, use: 'Label of a danger button on the band' },
+  { fg: 'danger-contrast', bg: 'danger-strong', target: TEXT, use: 'The same button, hovered' }
+];
+
 function parseThemeBlock(css, selector) {
   /* Anchored at the start of a line and followed by the opening brace, so that
    * a mention of the selector in a comment cannot be taken for the rule. */
@@ -197,9 +211,9 @@ function resolve(tokens, expr) {
   return value;
 }
 
-function evaluate(tokens, themeId) {
+function evaluate(tokens, themeId, pairs = PAIRS) {
   const rows = [];
-  for (const pair of PAIRS) {
+  for (const pair of pairs) {
     if (pair.only && pair.only !== themeId) continue;
     const fg = resolve(tokens, pair.fg);
     const bg = resolve(tokens, pair.bg);
@@ -299,9 +313,11 @@ function markdown(themes) {
   for (const theme of themes) {
     lines.push(`## ${theme.label} theme`);
     lines.push('');
+    lines.push('Pairs used "on the band" are measured with the tokens `.ground-signal` redefines.');
+    lines.push('');
     lines.push('| Foreground | Background | Value | On | Ratio | Target | Result | Used for |');
     lines.push('|---|---|---|---|---:|---:|---|---|');
-    for (const row of theme.rows) {
+    for (const row of [...theme.rows, ...theme.band]) {
       const target = row.target === null ? '-' : `${row.target}:1`;
       lines.push(
         `| \`${row.fg}\` | \`${row.bg}\` | \`${row.fgHex}\` | \`${row.bgHex}\` | ${formatRatio(row.ratio)} | ${target} | ${verdict(row)} | ${row.use} |`
@@ -366,14 +382,21 @@ async function main() {
 
   const themes = THEMES.map((theme) => {
     const tokens = parseThemeBlock(css, theme.selector);
-    return { ...theme, rows: evaluate(tokens, theme.id), series: evaluateSeries(tokens) };
+    const band = new Map([...tokens, ...parseThemeBlock(css, BAND_SELECTOR)]);
+    return {
+      ...theme,
+      rows: evaluate(tokens, theme.id),
+      band: evaluate(band, theme.id, BAND_PAIRS),
+      series: evaluateSeries(tokens)
+    };
   });
 
   let failures = 0;
   for (const theme of themes) {
     printTable(`${theme.label} theme (${theme.selector})`, theme.rows);
+    printTable(`${theme.label} theme, on the signal band (${BAND_SELECTOR})`, theme.band);
     printSeries(`${theme.label} theme: chart series separation`, theme.series);
-    failures += [...theme.rows, ...theme.series].filter((r) => r.pass === false).length;
+    failures += [...theme.rows, ...theme.band, ...theme.series].filter((r) => r.pass === false).length;
   }
 
   if (write) {
@@ -382,7 +405,7 @@ async function main() {
   }
 
   const checked = themes.reduce(
-    (n, t) => n + t.rows.filter((r) => r.target !== null).length + t.series.length,
+    (n, t) => n + [...t.rows, ...t.band].filter((r) => r.target !== null).length + t.series.length,
     0
   );
   console.log(`\n${checked} pairs checked against a target, ${failures} below target`);

@@ -1,44 +1,10 @@
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { ArrowDownLeft, ArrowUpRight, Skull } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
 import { StationSymbol, cn } from '../ui';
-
-function useCountdown(armed: boolean, scheduledAt: string | null): string {
-  const { t } = useTranslation('chrome');
-  const [remaining, setRemaining] = useState('');
-
-  useEffect(() => {
-    if (!armed && !scheduledAt) return;
-
-    const update = () => {
-      if (scheduledAt) {
-        const diff = new Date(scheduledAt).getTime() - Date.now();
-        if (diff <= 0) {
-          setRemaining(t('status.triggered'));
-        } else {
-          const hours = Math.floor(diff / (1000 * 60 * 60));
-          const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-          const secs = Math.floor((diff % (1000 * 60)) / 1000);
-          setRemaining(
-            `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-          );
-        }
-      } else if (armed) {
-        setRemaining(t('status.erasureArmedInstant'));
-      }
-    };
-
-    update();
-    const interval = setInterval(update, 1000);
-    return () => clearInterval(interval);
-  }, [armed, scheduledAt, t]);
-
-  return remaining;
-}
 
 export interface StatusLineProps {
   nodeCount: number;
@@ -49,9 +15,6 @@ export interface StatusLineProps {
   highRiskCount: number;
   /** Whether this role may open the risk page; the link is left out when it may not. */
   canSeeRisk: boolean;
-  nukeArmed: boolean;
-  nukeScheduledAt: string | null;
-  onExecuteWipe?: () => void;
   /**
    * One sentence for a phone: how many devices are in service, and a link only
    * when something needs attention. The throughput readings and the "none
@@ -88,8 +51,7 @@ function Throughput() {
 
 /**
  * The line under the bars that says in words how the network is doing: the same
- * statuses the map draws as stations. The armed-erasure reminder lives here so it
- * is on every page at every size.
+ * statuses the map draws as stations.
  */
 export function StatusLine({
   nodeCount,
@@ -98,14 +60,9 @@ export function StatusLine({
   waitingCount,
   highRiskCount,
   canSeeRisk,
-  nukeArmed,
-  nukeScheduledAt,
-  onExecuteWipe,
   condensed = false
 }: StatusLineProps) {
   const { t } = useTranslation('chrome');
-  const remaining = useCountdown(nukeArmed, nukeScheduledAt);
-  const armed = nukeArmed || Boolean(nukeScheduledAt);
 
   return (
     <div
@@ -116,21 +73,6 @@ export function StatusLine({
         condensed ? 'min-h-9 py-1' : 'shrink-0 justify-end'
       )}
     >
-      {armed && (
-        <span className="flex items-center gap-2 rounded-control border border-danger bg-danger/10 py-0.5 pl-2 pr-0.5 text-danger">
-          <Skull aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          <span className="font-semibold">{t('status.erasureArmed')}</span>
-          <span className="tabular-nums">{remaining}</span>
-          <button
-            type="button"
-            onClick={onExecuteWipe}
-            className="rounded-control bg-danger px-2 py-0.5 font-semibold text-danger-contrast transition-colors hover:bg-danger-strong focus-visible:outline-focus max-xl:min-h-11"
-          >
-            {t('status.eraseNow')}
-          </button>
-        </span>
-      )}
-
       <span className="flex items-center gap-1.5 ">
         <StationSymbol kind="service" size={14} />
         {nodeCount === 0
