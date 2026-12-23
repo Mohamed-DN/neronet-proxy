@@ -27,7 +27,7 @@ of that can be drawn depends on the number of devices:
   stops it does not reach and a relay's mark on those it reaches through one.
 - **On a phone: the lines run down the page**, with each name whole beside its stop.
   With 2 to 16 devices the connections are arcs beside the line: all of them up to
-  10, otherwise those of the picked device.
+  6, otherwise those of the picked device.
 
 Picking a stop also opens the panel, with the lines that leave it (`mesh/RouteMap.tsx`).
 The drawing of a connection is the same everywhere (`charts/ways.tsx`):

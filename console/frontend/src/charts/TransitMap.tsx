@@ -236,6 +236,15 @@ export function TransitMap({
     ? layoutVertical(layoutLines, width, layoutHubs, { beside: Boolean(ways) })
     : layoutTransit(layoutLines, width, layoutHubs, { headingRoom });
   const spotOf = new Map(layout.lines.flatMap((line) => line.stations.map((spot) => [spot.id, spot] as const)));
+  // The connections drawn beside a vertical line.
+  const arcs = (vertical ? (ways?.ways ?? []) : []).flatMap((way) => {
+    const from = spotOf.get(way.from);
+    const to = spotOf.get(way.to);
+    const ofPicked = picked !== undefined && (way.from === picked.id || way.to === picked.id);
+    const drawn = ofPicked || ways?.selected === way.id || ways!.ways.length <= BESIDE_MAX;
+    return from && to && drawn ? [{ way, from, to, ofPicked }] : [];
+  });
+  const longestArc = Math.max(0, ...arcs.map(({ from, to }) => Math.abs(from.y - to.y)));
   const byKey = new Map(lines.map((line) => [line.key, line]));
   // Every stop that can be drawn: those of the lines, and the shared places (which become
   // ordinary stops when there is no room to draw them as shared).
@@ -295,24 +304,16 @@ export function TransitMap({
         focusable="false"
         className="pointer-events-none absolute inset-0"
       >
-        {vertical &&
-          ways?.ways.map((way) => {
-            const ofPicked = picked !== undefined && (way.from === picked.id || way.to === picked.id);
-            if (ways.ways.length > BESIDE_MAX && !ofPicked && ways.selected !== way.id) return null;
-            const from = spotOf.get(way.from);
-            const to = spotOf.get(way.to);
-            if (!from || !to) return null;
-            return (
-              <WayLine
-                key={way.id}
-                way={way}
-                curve={curveBeside(from, to, VERTICAL_ROOM - 16)}
-                faint={picked !== undefined && !ofPicked}
-                selected={ways.selected === way.id}
-                onOpen={ways.onOpen}
-              />
-            );
-          })}
+        {arcs.map(({ way, from, to, ofPicked }) => (
+          <WayLine
+            key={way.id}
+            way={way}
+            curve={curveBeside(from, to, VERTICAL_ROOM - 16, longestArc)}
+            faint={picked !== undefined && !ofPicked}
+            selected={ways?.selected === way.id}
+            onOpen={ways?.onOpen}
+          />
+        ))}
         {layout.lines.map((placed) => {
           const line = byKey.get(placed.key)!;
           return (
@@ -509,7 +510,7 @@ export function useStopFocus(frame: React.RefObject<HTMLElement>, ids: string[],
 }
 
 /** On a phone, more connections than this are drawn only for the picked device. */
-const BESIDE_MAX = 10;
+const BESIDE_MAX = 6;
 
 const LABEL_SIDE = {
   above: 'bottom-full left-1/2 mb-0.5 -translate-x-1/2 text-center',
