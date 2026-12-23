@@ -401,8 +401,22 @@ si collegano direttamente via UDP quando possono, anche dietro router di casa, e
 passano da un relay DERP; una coppia sul relay passa alla via diretta appena ce n'è una. Per
 questo il relay risponde a STUN in UDP sulla stessa porta del suo indirizzo HTTPS: apri quella
 porta in UDP oltre che in TCP. Limiti del relay e come cambiarli:
-[ADR 0051](../adr/0051-direct-paths-and-relay-limits.md). L'offuscamento stile AmneziaWG esiste nel codice e il
-nodo non lo attiva. Non esistono trasporti OpenVPN o VLESS.
+[ADR 0051](../adr/0051-direct-paths-and-relay-limits.md).
+
+Tra loro i nodi parlano WireGuard. Un telefono o un computer che usa un'app degli store può
+collegarsi al gateway in quattro modi, scelti quando si aggiunge il dispositivo e permessi nelle
+Impostazioni:
+
+| Modo | Quando serve |
+|---|---|
+| WireGuard | Reti normali. È quello predefinito |
+| WireGuard dentro HTTPS, TCP 443 | Uffici, alberghi e scuole che lasciano uscire solo il traffico web |
+| AmneziaWG | Reti che riconoscono e bloccano le VPN. L'app AmneziaWG deve essere aggiornata |
+| VLESS + REALITY | Reti molto censurate. Spento finché non imposti `NERONET_REALITY_DEST` |
+
+Ognuno ha bisogno di una sua porta sul gateway. OpenVPN, IKEv2 e Hysteria2 sono esclusi di
+proposito: [ADR 0063](../adr/0063-which-vpn-protocols.md) (in inglese) spiega perché, e come
+scegliere un sito di copertura che mantiene VLESS ibrido post-quantum.
 
 ## Disponibilità e backup
 

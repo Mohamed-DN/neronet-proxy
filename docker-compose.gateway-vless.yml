@@ -1,6 +1,6 @@
 # VLESS + REALITY on the profile gateway (ADR 0036): for devices on heavily censored networks
 # (deep packet inspection, active probing). The person adding a device picks "Rete molto
-# censurata (VLESS)" and imports the link into v2rayNG, FoXray or v2rayN.
+# censurata (VLESS)" and imports the link into v2rayNG, Streisand or v2rayN.
 #
 #   NERONET_EXTRA_COMPOSE_FILE="docker-compose.proxy.yml docker-compose.gateway.yml docker-compose.gateway-vless.yml"
 #   NERONET_VLESS_PORT=443        # the TCP port on the host the devices connect to

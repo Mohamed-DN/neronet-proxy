@@ -47,8 +47,8 @@ A way to turn the dead man's switch of the platform off: today it can only be re
 New work on NeroNet's own apps and installers comes after everything above (owner,
 2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
 the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
-over HTTP/3 only where measurements show networks the present methods do not pass, OpenVPN
-and IPsec for old appliances, a NeroFS folder as a ready-made service.
+over HTTP/3 only where measurements show networks the present methods do not pass
+([ADR 0063](adr/0063-which-vpn-protocols.md)), a NeroFS folder as a ready-made service.
 
 ### Not planned
 
@@ -439,7 +439,7 @@ where the differentiation is, and where external audit effort belongs.
 | Data at rest | ChaCha20-Poly1305 / AES-256 | None. Grover halves 256 to 128 effective bits |
 | Tunnel KEX between nodes | X25519 + ML-KEM-768 when both nodes can; `SOVEREIGN_POST_QUANTUM=required` refuses the rest, stock WireGuard devices included unless the operator or the signed device list allows them | Update every node, then `required` |
 | Tunnel KEX, stock WireGuard clients | X25519 with a random static 256-bit pre-shared key | The owner's signed device list on every gateway |
-| VLESS + REALITY | X25519 only | Off where recorded traffic matters |
+| VLESS + REALITY | Follows the fallback site: X25519MLKEM768 if it supports it, else X25519. Authentication is X25519 | Choose a site that supports it ([ADR 0063](adr/0063-which-vpn-protocols.md)) |
 | Per-hop onion KEX | X25519 only | Hybrid, after external audit |
 | Tenant key wrapping | not designed | Argon2id-derived KEK, no public key |
 | Client-side E2EE | not designed | PQXDH structure |
@@ -561,14 +561,14 @@ The development stack runs on Podman or Docker. The order of deployment targets 
 
 Features the repository description, the console or the guides offered at some point
 and that do not exist in the code that runs. The console offered no more of them after
-`27cc554`. The API refuses `openvpn` and `vless`. Each one is planned work: none of them
-is available today.
+`27cc554`. The API refuses `openvpn`. Unless its row says otherwise, none of them is
+available today.
 
 | Feature | Where it was offered | What exists | Plan |
 |---|---|---|---|
-| OpenVPN transport | API accepted `openvpn` as transport and link mode; admin guides | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the transports of section 14. A gateway on exit bridges only for third-party clients |
+| OpenVPN transport | API accepted `openvpn` as transport and link mode; admin guides | Nothing. An unused config generator was removed | Left out on purpose ([ADR 0063](adr/0063-which-vpn-protocols.md)) |
 | ShadowTLS, port hopping | Settings page switches, never sent to a node | Nothing | Part of the transports of section 14 |
-| AmneziaWG obfuscation | Organisation transport `amneziawg` is accepted | `pkg/dataplane/stealth` wraps and unwraps packets and is tested. No node uses it | Wire it into the data plane with junk-packet parameters chosen per organisation by the control plane and sent in the netmap |
+| AmneziaWG obfuscation | Organisation transport `amneziawg` is accepted | For devices with the AmneziaWG app: available, generation 3 ([ADR 0063](adr/0063-which-vpn-protocols.md)). Between nodes: `pkg/dataplane/stealth` is tested and no node uses it | Between nodes, part of section 14 |
 | Onion routing, three-hop circuits | Node toggle "onion routing", circuit command | Cell sealing in `pkg/routing` and path selection in the control plane. No circuit is ever built; the toggle is a label | Circuits over the WireGuard overlay, after an external review of `pkg/routing` |
 | Tor as an exit | Discussed as an exit option | Nothing | Opt-in egress through Tor on exit bridges. Off in the strict profile |
 | 3proxy | Early plans | Not present. The node's own SOCKS5 and HTTP CONNECT proxies do this job | Only if a feature the built-in proxies lack is needed |

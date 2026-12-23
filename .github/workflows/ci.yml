@@ -257,6 +257,48 @@ jobs:
         if: always()
         run: sh scripts/dev/stack.sh down -v
 
+  # The other ways into the gateway, each with the program a person's device runs (ADR 0063):
+  # amneziawg-go with awg-quick, Xray, and wstunnel with every UDP packet dropped.
+  access-methods:
+    name: access-methods
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NERONET_ENGINE: docker
+      COMPOSE_PROJECT_NAME: neronet-ci-wss
+      NERONET_PORT_OFFSET: "300"
+      NERONET_EXTRA_COMPOSE_FILE: docker-compose.gateway.yml docker-compose.wss.yml
+      NERONET_WSS_PUBLIC_URL: wss://wss.neronet.test
+      NERONET_NODE_SERVICES: gateway relay-fr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: AmneziaWG, the official client programs
+        run: sh scripts/dev/test-amneziawg.sh
+
+      - name: VLESS + REALITY, Xray on both sides
+        run: sh scripts/dev/test-vless.sh
+
+      - name: Generate a throw-away .env
+        run: sh scripts/dev/gen-env.sh
+
+      - name: Start a console, a gateway and one node
+        run: |
+          sh scripts/dev/stack.sh up
+          sh scripts/dev/stack.sh nodes gateway relay-fr wstunnel
+          sh scripts/dev/smoke.sh 2 180
+
+      - name: WireGuard inside HTTPS on 443, with UDP blocked
+        run: sh scripts/dev/scenarios/overlay.sh wss443
+
+      - name: Service logs
+        if: failure()
+        run: sh scripts/dev/stack.sh logs
+
+      - name: Tear down
+        if: always()
+        run: sh scripts/dev/stack.sh down -v
+
   # NeroFS shares files over this mesh. Its server, unmodified and at a pinned commit, is mounted
   # through three real nodes; raise the pin when NeroFS changes how it listens or decides access.
   nerofs-joint:

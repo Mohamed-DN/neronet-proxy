@@ -384,8 +384,21 @@ Two nodes connect directly over UDP when they can, also behind home routers, and
 DERP relay otherwise; a pair on the relay moves to a direct path as soon as one works. For
 this a relay answers STUN on UDP at the same port number as its HTTPS address, so open that
 port for UDP as well as TCP. See [ADR 0051](../adr/0051-direct-paths-and-relay-limits.md)
-for the relay's limits and how to change them. AmneziaWG-style obfuscation exists in
-the code and is not switched on by the node. There is no OpenVPN or VLESS transport.
+for the relay's limits and how to change them.
+
+Nodes speak WireGuard among themselves. A phone or computer that uses a store app can connect to
+the gateway in four ways, chosen when the device is added and allowed in Settings:
+
+| Way | When it helps |
+|---|---|
+| WireGuard | Normal networks. The default |
+| WireGuard inside HTTPS, TCP 443 | Offices, hotels and schools that let only web traffic out |
+| AmneziaWG | Networks that recognise and block VPNs. The AmneziaWG app must be up to date |
+| VLESS + REALITY | Heavily censored networks. Off until you set `NERONET_REALITY_DEST` |
+
+Each needs its own port on the gateway. OpenVPN, IKEv2 and Hysteria2 are left out on purpose:
+[ADR 0063](../adr/0063-which-vpn-protocols.md) says why, and how to choose a fallback site that
+keeps VLESS hybrid post-quantum.
 
 ## Availability and backups
 
