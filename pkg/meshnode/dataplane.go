@@ -49,6 +49,9 @@ type dataplaneOptions struct {
 	Keypair      *crypto.Keypair
 	IdentityPath string
 
+	// Membership says whose signed device list the node obeys (membership.go).
+	Membership MembershipParams
+
 	// Control is the control plane client, and NodeID the identifier it assigned.
 	// Nil and empty when registration failed: the node then runs on whatever it has
 	// stored, or at default deny.
@@ -230,6 +233,14 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	if err != nil {
 		return nil, err
 	}
+	// A start that fails is tried again in the same process: it must leave no port and no device behind.
+	undo := []func(){func() { _ = dev.Close() }}
+	started := false
+	defer func() {
+		for i := len(undo) - 1; !started && i >= 0; i-- {
+			undo[i]()
+		}
+	}()
 
 	log.Printf("[SOVEREIGN-NODE] Data plane up in %s mode on %v (wireguard public key %s, udp port %d, mtu %d, enforcement on)",
 		dev.Mode(), dev.Addresses(), hex.EncodeToString(opts.Keypair.PublicKey[:]), cfg.ListenPort, cfg.MTU)
@@ -239,6 +250,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		cfg.ListenPort, opts.StunServer,
 		opts.Keypair.PublicKey, nil,
 	)
+	if manager.membership, err = newMembershipGuard(opts.Membership, opts.IdentityPath); err != nil {
+		return nil, err
+	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
 	manager.postQuantum = opts.PostQuantum
@@ -254,7 +268,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	awgPort, err := awgListenPort(opts.AWGListen)
 	if err != nil {
-		dev.Close()
 		return nil, err
 	}
 	manager.SetAWG(awgPort, opts.AWGParams)
@@ -263,9 +276,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	stopVLESS, err := startVLESS(manager, opts.VLESSSocksListen, opts.VLESSSocksAddr, opts.XrayConfig)
 	if err != nil {
-		dev.Close()
 		return nil, fmt.Errorf("starting the VLESS device SOCKS5: %w", err)
 	}
+	undo = append(undo, stopVLESS)
 
 	meshUp, _ := opts.exitResolver()
 	manager.SetMeshDNS(opts.MeshDNS, meshUp)
@@ -280,7 +293,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	switch {
 	case fetched != nil:
 		if applyErr := manager.Apply(fetched, time.Now()); applyErr != nil {
-			dev.Close()
 			return nil, fmt.Errorf("applying the initial netmap: %w", applyErr)
 		}
 		manager.whois.confirm()
@@ -301,7 +313,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	// from the control plane is the authority whenever there is one.
 	if fetched == nil && len(spike.Peers) > 0 {
 		if err := dev.SetPeers(opts.PostQuantum.apply(spike.Peers)); err != nil {
-			dev.Close()
 			return nil, err
 		}
 		if spike.Policy != nil {
@@ -310,12 +321,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		log.Printf("[SOVEREIGN-NODE] Spike peer document applied: %d peer(s), policy %s",
 			len(spike.Peers), policyNote(spike.Policy))
 	}
-
-	if opts.Netmaps != nil {
-		opts.Netmaps.set(manager)
-	}
-
-	opts.Bridge.SetOverlayDialer(dev)
 
 	echoPort := opts.EchoPort
 	if echoPort == 0 {
@@ -326,11 +331,16 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	if echoPort != 0 {
 		echo, err = dataplane.ListenEcho(dev, echoPort, log.Printf)
 		if err != nil {
-			dev.Close()
 			return nil, err
 		}
 		log.Printf("[SOVEREIGN-NODE] Overlay echo listening on %s", echo.Addr())
 	}
+
+	if opts.Netmaps != nil {
+		opts.Netmaps.set(manager)
+	}
+	opts.Bridge.SetOverlayDialer(dev)
+	started = true
 
 	loopCtx, stopLoops := context.WithCancel(ctx)
 	if opts.WhoisSocket != "" {

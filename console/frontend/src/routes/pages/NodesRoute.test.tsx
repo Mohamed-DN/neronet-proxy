@@ -10,6 +10,7 @@ import { setLanguage } from '../../i18n';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import type { ThemeName } from '../../ui/tokens';
 import { ShellProvider } from '../shell';
+import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import NodesRoute from './NodesRoute';
 
 function jsonResponse(body: unknown, status = 200) {
@@ -94,7 +95,7 @@ const mockNodes = [
   }
 ];
 
-function renderNodes(initialEntries = ['/nodes'], theme: ThemeName = 'light') {
+function renderNodes(initialEntries = ['/nodes'], theme: ThemeName = 'light', auth: AuthValue | null = null) {
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({
     queries: { retry: false, refetchOnWindowFocus: false }
@@ -102,19 +103,28 @@ function renderNodes(initialEntries = ['/nodes'], theme: ThemeName = 'light') {
 
   const result = renderUI(
     <QueryClientProvider client={queryClient}>
-      <ShellProvider>
-        <MemoryRouter initialEntries={initialEntries}>
-          <Routes>
-            <Route path="/nodes" element={<NodesRoute />} />
-            <Route path="/nodes/:id" element={<NodesRoute />} />
-          </Routes>
-        </MemoryRouter>
-      </ShellProvider>
+      <AuthContext.Provider value={auth}>
+        <ShellProvider>
+          <MemoryRouter initialEntries={initialEntries}>
+            <Routes>
+              <Route path="/nodes" element={<NodesRoute />} />
+              <Route path="/nodes/:id" element={<NodesRoute />} />
+            </Routes>
+          </MemoryRouter>
+        </ShellProvider>
+      </AuthContext.Provider>
     </QueryClientProvider>,
     { theme }
   );
 
   return { queryClient, ...result };
+}
+
+/** The same page for somebody who may change a device. */
+function renderNodesAsAdmin(initialEntries: string[]) {
+  const user = { id: 'u1', username: 'admin', role: 'admin', org_role: 'admin' };
+  const auth = { user, role: 'admin', isAuthenticated: true, loading: false } as unknown as AuthValue;
+  return renderNodes(initialEntries, 'light', auth);
 }
 
 /** The fleet list only, so names in the open detail dialog do not match twice. */
@@ -472,5 +482,47 @@ describe('Devices page', () => {
     });
     await expectNoAxeViolations(container, theme);
     unmount();
+  });
+
+  it('says why a device is not connected and what to try, and gives it another name', async () => {
+    const device = {
+      ...mockNodes[1],
+      last_heartbeat: new Date(Date.now() - 3600_000).toISOString(),
+      dns_name: 'berlin.example.com'
+    };
+    const sent: Array<[string, unknown]> = [];
+    let refuse = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          sent.push([url, JSON.parse(String(init.body))]);
+          return refuse
+            ? jsonResponse({ error: 'another device already has this name', code: 'name_in_use' }, 409)
+            : jsonResponse({ node: device });
+        }
+        if (url === '/api/nodes') return jsonResponse({ nodes: [device] });
+        if (url.endsWith('/api/nodes/svrn-node-berlin')) return jsonResponse({ node: device });
+        return jsonResponse({});
+      })
+    );
+    const user = userEvent.setup();
+    renderNodesAsAdmin(['/nodes/svrn-node-berlin']);
+
+    const card = await screen.findByTestId('device-connection');
+    expect(card).toHaveTextContent('Not connected');
+    expect(card).toHaveTextContent('Last contact: 1 hour ago');
+    expect(card).toHaveTextContent('sudo docker start neronet-node');
+    expect(screen.getByText('berlin.example.com')).toBeInTheDocument();
+
+    const name = screen.getByLabelText('Device name');
+    await user.clear(name);
+    await user.type(name, 'Office NAS');
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText(/Another device already has this name/)).toBeInTheDocument();
+    refuse = false;
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Name saved.')).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual(['/api/nodes/svrn-node-berlin', { name: 'Office NAS' }]);
   });
 });

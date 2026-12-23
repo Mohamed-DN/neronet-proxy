@@ -3,7 +3,7 @@
 // from the checkout next to it. Built by clients/android/build-aar.sh in a pinned container.
 module neronet-android-gomobile
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/sovereign/proxy/v4 v4.0.0-00010101000000-000000000000
@@ -24,6 +24,7 @@ require (
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
 	github.com/google/btree v1.1.3 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
+	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // indirect
 	github.com/hdevalence/ed25519consensus v0.2.0 // indirect
 	github.com/jsimonetti/rtnetlink v1.4.2 // indirect
@@ -38,10 +39,10 @@ require (
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb // indirect
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
-	golang.org/x/mod v0.43.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
@@ -56,6 +57,9 @@ replace github.com/sovereign/proxy/v4 => ../../..
 
 // Same as the shared module: the AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).
 replace github.com/amnezia-vpn/amneziawg-go => ../../../third_party/amneziawg-go
+
+// The mesh engine with NeroNet's patches. A replace in the root module does not reach this one.
+replace github.com/tailscale/wireguard-go => ../../../third_party/tailscale-wireguard-go
 
 tool (
 	golang.org/x/mobile/cmd/gobind

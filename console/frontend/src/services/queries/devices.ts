@@ -184,8 +184,19 @@ export function useMoveDeviceGateway() {
 }
 
 /** A single-use key, valid for 24 hours, that a device enrols with. */
-export function useCreateRegistrationKey(): UseMutationResult<RegistrationKey, ApiError, void> {
+export function useCreateRegistrationKey(): UseMutationResult<
+  RegistrationKey,
+  ApiError,
+  { name: string; preApproved?: boolean }
+> {
   return useMutation({
-    mutationFn: () => apiPost<RegistrationKey>('/preauth-keys', { expires_in_hours: 24, is_reusable: false })
+    mutationFn: ({ name, preApproved }) =>
+      apiPost<RegistrationKey>('/preauth-keys', {
+        expires_in_hours: 24,
+        is_reusable: false,
+        device_name: name,
+        // Sent only when chosen: an older control plane does not know it.
+        ...(preApproved ? { pre_approved: true } : {})
+      })
   });
 }

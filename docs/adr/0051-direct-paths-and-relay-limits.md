@@ -1,4 +1,4 @@
-# ADR 0048: Direct paths behind routers, relay limits and the tunnel engine
+# ADR 0051: Direct paths behind routers, relay limits and the tunnel engine
 
 Status: accepted. 22 December 2026.
 

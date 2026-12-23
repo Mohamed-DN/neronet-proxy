@@ -1,9 +1,10 @@
+import { waitingDevices } from '../services/admission';
 import type { MeshNode } from '../services/types';
 
 /** A device heard from inside this window, and healthy, counts as connected. Four minutes of slack on a phone's 25 s keepalive. */
 export const CONNECTED_WITHIN_MS = 180_000;
 
-export type DeviceStatus = 'blocked' | 'profile' | 'connected' | 'lastSeen' | 'never';
+export type DeviceStatus = 'blocked' | 'waiting' | 'profile' | 'connected' | 'lastSeen' | 'never';
 
 /**
  * When the device was last heard from: a phone or computer on the WireGuard app never
@@ -20,6 +21,8 @@ export function seenAt(node: MeshNode): string | null | undefined {
  * (not measured yet) rather than "never connected" when none was reported.
  */
 export function deviceStatus(node: MeshNode, nowMs: number): DeviceStatus {
+  // One an administrator refused stays 'blocked': that is what its owner needs to hear.
+  if (waitingDevices([node]).length > 0) return 'waiting';
   if (node.is_quarantined) return 'blocked';
   const profile = node.device_kind === 'profile';
   const seen = seenAt(node);

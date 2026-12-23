@@ -5,8 +5,13 @@ const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 const { authenticateToken } = require('../middleware/auth');
 const { logAuditEvent } = require('../utils/audit');
-const { isAdministrator } = require('../utils/quarantine');
-const { allocateNextVip, generateCurve25519Keypair, publicKeyForms } = require('../utils/crypto');
+const { isAdministrator, manualReason, ADMISSION_WAIT_REASONS } = require('../utils/quarantine');
+const {
+  allocateNextVip,
+  generateCurve25519Keypair,
+  normalisePublicKeyHex,
+  publicKeyForms
+} = require('../utils/crypto');
 const { broadcastNodeEvent } = require('../services/TopologySync');
 const { derivePostureStatus } = require('../utils/posture');
 const { bumpNetmap } = require('../services/AclEngine');
@@ -20,9 +25,12 @@ const ClientTransport = require('../services/ClientTransport');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
+const { INVALID_NAME, parseDeviceName, lockNames, isNameTaken, firstFreeName } = require('../utils/deviceName');
 const DevicePersonService = require('../services/DevicePersonService');
 const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
+const DeviceAdmission = require('../services/DeviceAdmission');
+const KeyRotation = require('../services/KeyRotation');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
 // Organisation roles that decide what a node is for the rest of the mesh.
@@ -54,6 +62,17 @@ function parseJsonField(val, defaultVal = {}) {
   } catch (e) {
     return defaultVal;
   }
+}
+
+/**
+ * SHA-256 of the 32 key bytes, in groups of four hex digits: what an administrator compares with the
+ * fingerprint the device itself prints before approving it (`control.KeyFingerprint`).
+ */
+function keyFingerprint(publicKey) {
+  const hex = normalisePublicKeyHex(publicKey);
+  if (!hex) return null;
+  const digest = crypto.createHash('sha256').update(Buffer.from(hex, 'hex')).digest('hex');
+  return digest.slice(0, 32).match(/.{4}/g).join('-');
 }
 
 async function formatNode(row, telemetry, viewer) {
@@ -113,6 +132,15 @@ async function formatNode(row, telemetry, viewer) {
     is_healthy: Boolean(row.is_healthy),
     is_quarantined: isQuarantined,
     quarantine_reason: row.quarantine_reason || null,
+    // Why the device is not admitted (ADR 0045): pending_approval, key_expired, rejected; null when it is.
+    admission_hold: row.admission_hold || null,
+    key_expires_at: row.key_expires_at ? new Date(row.key_expires_at).toISOString() : null,
+    key_auto_renew: Boolean(row.key_auto_renew),
+    key_lifetime_days: row.key_lifetime_days || null,
+    key_fingerprint: keyFingerprint(row.public_key),
+    key_rotated_at: row.key_rotated_at ? new Date(row.key_rotated_at).toISOString() : null,
+    key_rotation_requested: Boolean(row.key_rotation_requested_at),
+    key_rotation_supported: KeyRotation.obstacle(row) === null,
     is_exit_node: isExit,
     risk_score: Number(row.risk_score) || 0,
     status: isQuarantined ? 'quarantined' : row.is_healthy ? 'active' : 'degraded',
@@ -260,9 +288,9 @@ router.post('/', async (req, res, next) => {
       metadata
     } = req.body || {};
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ error: 'Missing node name' });
-    }
+    if (!name) return res.status(400).json({ error: 'Missing node name' });
+    const givenName = parseDeviceName(name);
+    if (!givenName) return res.status(400).json(INVALID_NAME);
 
     if (role !== undefined && role !== null && !VALID_ROLES.includes(role)) {
       return res.status(400).json({ error: `role must be one of ${VALID_ROLES.join(', ')}` });
@@ -328,7 +356,11 @@ router.post('/', async (req, res, next) => {
       if (existingKey.rows.length > 0) {
         throw EnrollmentService.denied(409, 'Public key already registered');
       }
+      if (await KeyRotation.retiredFrom(normalisePublicKeyHex(finalPubKey), client)) {
+        throw EnrollmentService.denied(409, 'Public key was replaced and cannot be used again');
+      }
 
+      const freeName = await firstFreeName(client, { organizationId: orgId, name: givenName, exceptId: nodeId });
       const { overlayIpv4, overlayIpv6 } = await allocateNextVip(client);
 
       const lat = statedCoordinates ? statedCoordinates.latitude : null;
@@ -353,7 +385,7 @@ router.post('/', async (req, res, next) => {
           nodeId,
           actor.id,
           orgId,
-          name.trim(),
+          freeName,
           finalPubKey,
           overlayIpv4,
           overlayIpv6,
@@ -544,6 +576,30 @@ router.get('/:id/probe/:requestId', async (req, res, next) => {
   }
 });
 
+/**
+ * Two devices with one name cannot be told apart in a rule, and a mesh node's name in the
+ * network (its DNS label) is made from it. Checked and written under one lock; false, and
+ * nothing written, when another device has the name. That can be a device the caller does not
+ * see: names are the organisation's mesh names, which every device of it can look up anyway.
+ */
+async function updateUnlessNamed(pool, node, name, statement, params) {
+  const organizationId = node.organization_id;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await lockNames(client, organizationId);
+    const taken = await isNameTaken(client, { organizationId, name, exceptId: node.id });
+    if (!taken) await client.query(statement, params);
+    await client.query(taken ? 'ROLLBACK' : 'COMMIT');
+    return !taken;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // 4. Update Node
 router.put('/:id', async (req, res, next) => {
   try {
@@ -569,14 +625,24 @@ router.put('/:id', async (req, res, next) => {
     if (touchesPrivileged && !canAdministerNodes(req.user)) {
       return refusePrivileged(res);
     }
+    if (req.body.status === 'active' && refuseHeld(existing, res)) return;
+
+    let name = null;
+    if (req.body.name !== undefined) {
+      name = parseDeviceName(req.body.name);
+      if (!name) {
+        return res.status(400).json(INVALID_NAME);
+      }
+    }
+    const renamed = name !== null && name !== existing.name;
 
     const updates = [];
     const params = [];
     let pIdx = 1;
 
-    if (req.body.name) {
+    if (renamed) {
       updates.push(`name = $${pIdx++}`);
-      params.push(req.body.name);
+      params.push(name);
     }
     if (req.body.latency_ms !== undefined) {
       updates.push(`latency_ms = $${pIdx++}`);
@@ -610,6 +676,11 @@ router.put('/:id', async (req, res, next) => {
     if (req.body.status) {
       if (req.body.status === 'quarantined') {
         updates.push('is_quarantined = TRUE, is_healthy = FALSE');
+        // A block put on a device that is only waiting must outlive its approval.
+        if (DeviceAdmission.heldOnly(existing)) {
+          updates.push(`quarantine_reason = $${pIdx++}`);
+          params.push(manualReason());
+        }
       } else if (req.body.status === 'active') {
         updates.push('is_quarantined = FALSE, is_healthy = TRUE');
       }
@@ -618,7 +689,12 @@ router.put('/:id', async (req, res, next) => {
     if (updates.length > 0) {
       updates.push('updated_at = NOW()');
       params.push(req.params.id);
-      await pool.query(`UPDATE nodes SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
+      const statement = `UPDATE nodes SET ${updates.join(', ')} WHERE id = $${pIdx}`;
+      if (!renamed) {
+        await pool.query(statement, params);
+      } else if (!(await updateUnlessNamed(pool, existing, name, statement, params))) {
+        return res.status(409).json({ error: 'another device already has this name', code: 'name_in_use' });
+      }
     }
     // Lifting a quarantine by any route lets the node register again.
     if (req.body.status === 'active') {
@@ -641,8 +717,23 @@ router.put('/:id', async (req, res, next) => {
     const resUp = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
     const updatedNode = await formatNode(resUp.rows[0], undefined, req.user);
 
-    if (req.body.status !== undefined || req.body.is_healthy !== undefined) {
+    // A new name is a new DNS name for the peers, which they hold until the version moves.
+    if (req.body.status !== undefined || req.body.is_healthy !== undefined || renamed) {
       await bumpNetmap();
+    }
+    if (renamed) {
+      await logAuditEvent({
+        eventType: 'NODE_RENAMED',
+        organizationId: existing.organization_id || 'org-default',
+        severity: 'info',
+        actorUserId: req.user.id,
+        actorUsername: req.user.username,
+        targetId: existing.id,
+        targetType: 'node',
+        message: `Device ${existing.name} renamed to ${name}`,
+        ipAddress: req.ip,
+        metadata: { before: { name: existing.name }, after: { name } }
+      });
     }
 
     await broadcastNodeEvent('NODE_UPDATE', updatedNode, req.user);
@@ -668,6 +759,59 @@ function deleteNodeRow(id) {
   );
 }
 
+/** Lifting a quarantine does not admit a held device: that takes POST /:id/approve. */
+function refuseHeld(node, res) {
+  if (!DeviceAdmission.heldOnly(node)) return false;
+  res.status(409).json({
+    code: 'awaiting_admission',
+    error: 'This device is not quarantined: it waits for approval. Approve or refuse it instead.'
+  });
+  return true;
+}
+
+/** What is left once a quarantine is lifted: a hold underneath it stays. */
+function liftedResult(node) {
+  return node.admission_hold
+    ? { is_quarantined: true, status: 'quarantined', admission_hold: node.admission_hold }
+    : { is_quarantined: false, status: 'active' };
+}
+
+/**
+ * A member cannot remove a blocked device: removing it, then adding a new one, would undo the administrator's block.
+ * An administrator still can. One that only waits for approval, or whose key ran out, was not blocked by anyone.
+ */
+function refuseRemovalOfBlocked(node, req, res) {
+  if (!node.is_quarantined || ADMISSION_WAIT_REASONS.includes(node.quarantine_reason) || isAdministrator(req.user)) {
+    return false;
+  }
+  logAuditEvent({
+    eventType: 'NODE_REMOVE_REFUSED',
+    organizationId: node.organization_id || 'org-default',
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: node.id,
+    targetType: 'node',
+    message: `Removal of blocked device ${node.name} (${node.id}) refused for a non-administrator`,
+    ipAddress: req.ip
+  });
+  res.status(409).json({
+    error: 'device_blocked',
+    code: 'device_blocked',
+    message: 'This device was blocked by an administrator; ask them to unblock or remove it.'
+  });
+  return true;
+}
+
+/** A member who blocks a device that is already blocked would replace the administrator's reason with theirs. */
+function refuseOverBlock(node, req, res) {
+  if (!node.is_quarantined || ADMISSION_WAIT_REASONS.includes(node.quarantine_reason) || isAdministrator(req.user)) {
+    return false;
+  }
+  res.status(409).json({ error: 'device_blocked', code: 'device_blocked', message: 'This device is already blocked.' });
+  return true;
+}
+
 function refuseProfileGateway(node, res) {
   if (!node || !node.profile_gateway_endpoint) return false;
   res.status(409).json({
@@ -691,26 +835,7 @@ router.delete('/:id', async (req, res, next) => {
     }
     if (refuseProfileGateway(node, res)) return;
 
-    // A member cannot remove a blocked device: removing it, then adding a new one, would
-    // undo the administrator's block. An administrator still can.
-    if (node.is_quarantined && !isAdministrator(req.user)) {
-      logAuditEvent({
-        eventType: 'NODE_REMOVE_REFUSED',
-        organizationId: node.organization_id || 'org-default',
-        severity: 'warn',
-        actorUserId: req.user.id,
-        actorUsername: req.user.username,
-        targetId: node.id,
-        targetType: 'node',
-        message: `Removal of blocked device ${node.name} (${node.id}) refused for a non-administrator`,
-        ipAddress: req.ip
-      });
-      return res.status(409).json({
-        error: 'device_blocked',
-        code: 'device_blocked',
-        message: 'This device was blocked by an administrator; ask them to unblock or remove it.'
-      });
-    }
+    if (refuseRemovalOfBlocked(node, req, res)) return;
 
     // 1. Write public key to revoked_keys table and bump the policy epoch.
     //    Every peer receives the revocation on its next heartbeat (≤20 s) and
@@ -758,6 +883,7 @@ router.post('/:id/revoke', async (req, res, next) => {
       return res.status(access.error).json({ error: access.message });
     }
     if (refuseProfileGateway(node, res)) return;
+    if (refuseRemovalOfBlocked(node, req, res)) return;
 
     await RevocationEngine.revokeNodeKeys([req.params.id], {
       reason: req.body?.reason || 'node_revoked',
@@ -788,7 +914,75 @@ router.post('/:id/revoke', async (req, res, next) => {
   }
 });
 
-// 5c. Quarantine Node (OpenAPI 3.1.0: POST /nodes/:id/quarantine)
+/** The device a decision is about, for a caller who may take it. Answers the request itself when they may not. */
+async function nodeToAdminister(req, res) {
+  const found = await getPgPool().query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
+  const node = found.rows[0] || null;
+  const access = verifyNodeAccess(node, req.user, true);
+  if (!access.ok) {
+    res.status(access.error).json({ error: access.message });
+    return null;
+  }
+  if (!canAdministerNodes(req.user)) {
+    refusePrivileged(res);
+    return null;
+  }
+  return node;
+}
+
+// 5c. Approve or refuse a device that is held (ADR 0045), and set when its key expires.
+for (const decision of ['approve', 'reject']) {
+  router.post(`/:id/${decision}`, async (req, res, next) => {
+    try {
+      const node = await nodeToAdminister(req, res);
+      if (!node) return;
+      const decided = await DeviceAdmission.decide(node.id, decision, req.user, req.ip);
+      const view = await formatNode(decided, undefined, req.user);
+      await broadcastNodeEvent('NODE_UPDATE', view, req.user);
+      return res.json({ node: view });
+    } catch (err) {
+      if (err instanceof DeviceAdmission.AdmissionError) {
+        return res.status(err.status).json({ error: err.message, code: err.code });
+      }
+      next(err);
+    }
+  });
+}
+
+// Ask a device for a new key (ADR 0046). It answers at its next heartbeat; its id and address stay.
+router.post('/:id/rotate-key', async (req, res, next) => {
+  try {
+    const node = await nodeToAdminister(req, res);
+    if (!node) return;
+    const asked = await KeyRotation.request(node, req.user, req.ip, {
+      signAgain: req.body?.sign_again === true
+    });
+    return res.status(202).json({ node: await formatNode(asked, undefined, req.user) });
+  } catch (err) {
+    if (err instanceof KeyRotation.RotationError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    next(err);
+  }
+});
+
+router.put('/:id/key-expiry', async (req, res, next) => {
+  try {
+    const node = await nodeToAdminister(req, res);
+    if (!node) return;
+    const updated = await DeviceAdmission.setKeyExpiry(node, req.body, req.user, req.ip);
+    const view = await formatNode(updated, undefined, req.user);
+    await broadcastNodeEvent('NODE_UPDATE', view, req.user);
+    return res.json({ node: view });
+  } catch (err) {
+    if (err instanceof DeviceAdmission.AdmissionError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    next(err);
+  }
+});
+
+// 5d. Quarantine Node (OpenAPI 3.1.0: POST /nodes/:id/quarantine)
 router.post('/:id/quarantine', async (req, res, next) => {
   try {
     const pool = getPgPool();
@@ -800,7 +994,8 @@ router.post('/:id/quarantine', async (req, res, next) => {
       return res.status(access.error).json({ error: access.message });
     }
 
-    const reason = req.body?.reason || req.body?.params?.reason || 'Manual security quarantine';
+    if (refuseOverBlock(node, req, res)) return;
+    const reason = manualReason(req.body?.reason || req.body?.params?.reason);
 
     await pool.query(
       'UPDATE nodes SET is_quarantined = TRUE, is_healthy = FALSE, quarantine_reason = $1, updated_at = NOW() WHERE id = $2',
@@ -838,7 +1033,7 @@ router.post('/:id/quarantine', async (req, res, next) => {
   }
 });
 
-// 5d. Unquarantine Node (OpenAPI 3.1.0: POST /nodes/:id/unquarantine)
+// 5e. Unquarantine Node (OpenAPI 3.1.0: POST /nodes/:id/unquarantine)
 router.post('/:id/unquarantine', async (req, res, next) => {
   try {
     const pool = getPgPool();
@@ -851,6 +1046,7 @@ router.post('/:id/unquarantine', async (req, res, next) => {
     }
     // A quarantined node's owner must not lift the quarantine from the node's own account.
     if (!canAdministerNodes(req.user)) return refusePrivileged(res);
+    if (refuseHeld(node, res)) return;
 
     await pool.query(
       'UPDATE nodes SET is_quarantined = FALSE, is_healthy = TRUE, quarantine_reason = NULL, updated_at = NOW() WHERE id = $1',
@@ -879,7 +1075,7 @@ router.post('/:id/unquarantine', async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Node unquarantined successfully',
-      result: { is_quarantined: false, status: 'active' }
+      result: liftedResult(node)
     });
   } catch (err) {
     next(err);
@@ -1004,7 +1200,8 @@ router.post('/:id/action', async (req, res, next) => {
     }
 
     if (action === 'quarantine') {
-      const reason = req.body.reason || req.body.params?.reason || 'Manual security quarantine';
+      if (refuseOverBlock(node, req, res)) return;
+      const reason = manualReason(req.body.reason || req.body.params?.reason);
 
       await pool.query(
         `
@@ -1052,6 +1249,7 @@ router.post('/:id/action', async (req, res, next) => {
     }
 
     if (action === 'lift_quarantine') {
+      if (refuseHeld(node, res)) return;
       await pool.query(
         `
         UPDATE nodes SET
@@ -1085,10 +1283,7 @@ router.post('/:id/action', async (req, res, next) => {
 
       return res.status(200).json({
         success: true,
-        result: {
-          is_quarantined: false,
-          status: 'active'
-        }
+        result: liftedResult(node)
       });
     }
 

@@ -36,6 +36,87 @@ Una chiave nuova è autorizzata da:
 Un nodo già iscritto si registra di nuovo con la sola chiave. Ogni nodo riceve un
 indirizzo overlay da `100.64.0.0/10` e una propria credenziale per tutto il resto.
 
+### Aggiungere un server Linux dalla console
+
+Dispositivi, **Aggiungi dispositivo**, **Server o computer Linux sempre acceso**. Scrivi il
+nome e incolla i due comandi sul server: il primo prepara l'immagine del nodo, il secondo la
+avvia con una chiave fatta per quel server. La chiave vale una volta, entro 24 ore, e la
+finestra avvisa quando il server è entrato. Il server deve avere Docker e poter aprire
+l'indirizzo della console. Se il certificato della console viene da un'autorità tua, la
+finestra mostra l'opzione che lo passa al contenitore.
+
+Il contenitore tiene la propria identità nel volume `neronet-node`: ricreandolo con lo
+stesso volume torna lo stesso dispositivo, anche se la chiave è già stata usata o ritirata.
+
+### Nomi
+
+Un dispositivo prende il nome scritto nella sua chiave, e si rinomina dalla sua pagina. Due
+dispositivi della stessa organizzazione non hanno mai lo stesso nome: un secondo
+`NAS ufficio` diventa `NAS ufficio 2`. Chi entra con una chiave senza nome, o con il token
+di flotta, si chiama `Go-Node-` più otto caratteri della chiave finché non lo rinomini.
+
+### Approvare i dispositivi, e chiavi che scadono
+
+Un dispositivo che entra con una pre-auth key aspetta che un amministratore lo approvi
+([ADR 0045](../adr/0045-device-admission.md)). Fino ad allora non raggiunge nessuno e nessuno lo
+raggiunge. Prima di approvare, confronta l'impronta che il dispositivo stampa all'avvio con quella
+restituita dalla console (`key_fingerprint`).
+
+| Azione | Richiesta |
+|---|---|
+| Approvare, anche dopo una scadenza o un rifiuto | `POST /api/nodes/{id}/approve` |
+| Rifiutare | `POST /api/nodes/{id}/reject` |
+| Chiave valida finché il dispositivo è usato, e per `n` giorni dopo | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
+| Chiave valida fino a una data fissa | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
+| Chiave senza scadenza | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| Pre-auth key i cui dispositivi non vanno approvati | `POST /api/preauth-keys` `{"pre_approved":true}` |
+| Cambiare la chiave di un dispositivo; identificativo e indirizzo restano ([ADR 0046](../adr/0046-node-key-rotation.md)) | `POST /api/nodes/{id}/rotate-key` |
+| Cambiare le chiavi più vecchie di `n` giorni (spento in partenza) | `PUT /api/organizations/{id}` `{"device_key_rotation_days":n}` |
+| La scelta dell'organizzazione | `PUT /api/organizations/{id}` `{"require_device_approval":true,"device_key_lifetime_days":180}` |
+
+Non restano in attesa: i dispositivi già iscritti prima di questa versione, un'app a cui il
+proprietario ha fatto l'accesso approvandola, il fleet token e `SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`. Le pre-auth key
+emesse prima dell'aggiornamento e non ancora usate richiedono l'approvazione.
+
+Un telefono con l'app WireGuard conta come usato quando il suo gateway lo vede collegarsi. Alla scadenza il gateway lo
+esclude.
+
+Un dispositivo scaduto conserva la sua riga e il suo indirizzo: approvandolo, torna. Se la console non è
+raggiungibile, si approva dal server:
+
+```
+docker compose exec backend node scripts/device-admission.js list
+docker compose exec backend node scripts/device-admission.js approve <id del nodo>
+```
+
+`SOVEREIGN_DEVICE_KEY_EXPIRY=off` sul backend sospende le scadenze per tutto il server.
+
+### Un elenco dei dispositivi che il server non può cambiare
+
+Un nodo può controllare gli altri dispositivi su un elenco firmato da te: così nemmeno chi prendesse il controllo del
+server potrebbe aggiungerne uno ([ADR 0047](../adr/0047-signed-device-list.md)). È facoltativo, nodo per nodo, e per
+ora vale solo per `sovereign-node`.
+
+1. Sul tuo computer apri `neronet-sign` e scegli 1 per creare la chiave, se non l'hai già
+   ([passi per Windows, macOS e Linux](rilasci.md)). La chiave e la sua frase segreta non vanno mai sul server.
+2. Salva la risposta di `GET /api/organizations/{id}/device-list` in `devices.json` e trascina quel file su
+   `neronet-sign`, oppure lancia `neronet-sign devices.json`. Mostra ogni cambiamento dall'ultimo elenco che hai firmato,
+   chiede conferma e scrive accanto `devices-signed.json`. Conserva una copia di ogni elenco vicino alla chiave; su un altro
+   computer indica l'ultimo con `neronet-sign members -devices devices.json -previous FILE`.
+3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di devices-signed.json>"}`. Se risponde `older_list` e l'elenco
+   presente non è tuo, prima eliminalo con `DELETE` allo stesso indirizzo.
+4. Copia `owner-public.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner-public.json`, prima insieme a
+   `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il registro non segnala rifiuti, togli la seconda impostazione.
+
+Ripeti i passi 2 e 3 dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una
+chiave. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto, togli l'impostazione sul nodo e
+riavvialo.
+
+- Una sola chiave per più organizzazioni, o un nodo che passa a un'altra: imposta `SOVEREIGN_MEMBERSHIP_ORG` con il suo id.
+- Un gateway con dispositivi VLESS richiede anche `SOVEREIGN_VLESS_DEST`, il server di ripiego dell'organizzazione come
+  `host:porta`. L'identificativo VLESS è conservato sul server: con un database rubato si entra come quei
+  dispositivi. Lo stesso vale per una chiave WireGuard generata dalla console: meglio le chiavi create sul dispositivo.
+
 ### Quarantena e revoca
 
 | Azione | Richiesta | Effetto |
@@ -54,6 +135,35 @@ le regole ACL (`/api/acl/rules`), vince la prima che corrisponde; senza regole d
 `default_policy` dell'organizzazione (`open` o `deny`). Una modifica arriva ai nodi entro
 un heartbeat, 15 secondi di default.
 
+Cosa sapere prima di scrivere una regola:
+
+- **La prima regola che permette qualcosa chiude tutto il resto.** Su una rete aperta è
+  tutto permesso finché non c'è una regola `ACCEPT` attiva; da quel momento passa solo ciò
+  che una regola permette. Il modulo elenca i collegamenti che una modifica chiuderebbe,
+  prima di salvarla (`POST /api/acl/impact` nell'API). Conta ciò che le regole permettono,
+  non ciò che è in uso.
+- **Per chiudere un solo dispositivo e lasciare stare gli altri, usa Proteggi un
+  dispositivo.** Scrive le regole che fanno entrare i dispositivi scelti, quella che blocca
+  tutti gli altri e, dove serve, quella che lascia il resto com'è, in un'unica modifica
+  (`POST /api/acl/rules/batch`).
+- **Un blocco vale nei due sensi.** Bloccare tutte le porte da A a B ferma anche ciò che B
+  apre verso A, perché le risposte di A sono bloccate.
+- **Ordine.** Si controlla prima il numero più basso, da 1 a 65535; fra due regole con lo
+  stesso numero, la più vecchia. ICMP non ha porte.
+- **Di chi è la regola.** Una regola appartiene all'organizzazione di chi la scrive. Solo il
+  super-admin della piattaforma può indicarne un'altra in `organization_id`, o `null` per
+  una regola di tutte le organizzazioni.
+
+Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
+funzionare; una modifica che la romperebbe viene rifiutata.
+
+### Quando un dispositivo non è collegato
+
+La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,
+ha smesso di farlo, è bloccato, o il suo gateway non risponde. L'app Android dice se la console non ha risposto, ha
+rifiutato il telefono o non lo lascia entrare nella rete, oppure se nessun altro dispositivo ha
+risposto; su un computer lo dice `neronet-appctl status`, in inglese.
+
 ## Trasporti
 
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
@@ -65,7 +175,7 @@ si collegano direttamente via UDP quando possono, anche dietro router di casa, e
 passano da un relay DERP; una coppia sul relay passa alla via diretta appena ce n'è una. Per
 questo il relay risponde a STUN in UDP sulla stessa porta del suo indirizzo HTTPS: apri quella
 porta in UDP oltre che in TCP. Limiti del relay e come cambiarli:
-[ADR 0048](../adr/0048-direct-paths-and-relay-limits.md). L'offuscamento stile AmneziaWG esiste nel codice e il
+[ADR 0051](../adr/0051-direct-paths-and-relay-limits.md). L'offuscamento stile AmneziaWG esiste nel codice e il
 nodo non lo attiva. Non esistono trasporti OpenVPN o VLESS.
 
 ## Disponibilità e backup

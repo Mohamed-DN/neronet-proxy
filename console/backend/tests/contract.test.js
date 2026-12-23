@@ -20,6 +20,8 @@ const ALL_TYPES = [
   'RegisterResponse',
   'HeartbeatRequest',
   'HeartbeatResponse',
+  'RotateKeyRequest',
+  'RotateKeyResponse',
   'DiscoverRequest',
   'DiscoverResponse',
   'CircuitRequest',
@@ -33,8 +35,8 @@ const ALL_TYPES = [
 ];
 
 describe('Contract Schema Compilation and Shared Fixtures', () => {
-  it('has compiled validators for all 14 contract types', () => {
-    assert.strictEqual(validators.size >= 14, true);
+  it('has compiled validators for all 16 contract types', () => {
+    assert.strictEqual(validators.size >= 16, true);
     for (const typeName of ALL_TYPES) {
       assert.ok(validators.has(typeName), `missing validator for ${typeName}`);
     }

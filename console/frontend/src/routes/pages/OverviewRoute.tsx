@@ -1,9 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Plus } from 'lucide-react';
 
+import AuthContext from '../../context/AuthContext';
+import { canSee, effectiveRole } from '../../services/roles';
 import { PageFrame } from '../PageFrame';
+import { FirstSteps } from './overview/FirstSteps';
 import { ROUTES, nodePath, type RouteId } from '../paths';
 import { useShell } from '../shell';
 import { useStatsOverview, useStatsTimeseries } from '../../services/queries/stats';
@@ -54,6 +57,9 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
   const { t } = useTranslation('overview');
   const navigate = useNavigate();
   const shell = useShell();
+  const auth = useContext(AuthContext);
+  // The steps end in pages that only the people who run the organisation can open.
+  const runsNetwork = canSee('settings', effectiveRole(auth?.user ?? null));
   const labelOf = useCompartmentLabel();
   const [timeRange, setTimeRange] = useState<string>('24h');
 
@@ -236,6 +242,8 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
     <PageFrame>
       <div className="space-y-8">
         <PageHeader title={t('title')} description={t('description')} />
+
+        {runsNetwork && <FirstSteps />}
 
         {loadError && !unreachable && (
           <div role="alert" className="flex flex-col gap-1 border-l-2 border-danger pl-3 text-body text-ink">

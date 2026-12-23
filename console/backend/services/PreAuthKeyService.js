@@ -32,6 +32,8 @@ async function createPreAuthKey({
   maxUses = null,
   expiresInHours = 24,
   boundPublicKey = null,
+  preApproved = false,
+  deviceName = null,
   client = null
 }) {
   if (!ownerId) {
@@ -52,8 +54,8 @@ async function createPreAuthKey({
   const bound = boundPublicKey ? String(boundPublicKey).toLowerCase() : null;
   const inserted = await (client || getPgPool()).query(
     `INSERT INTO preauth_keys
-       (id, key_hash, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, bound_public_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, NOW(), $10) RETURNING organization_id`,
+       (id, key_hash, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, bound_public_key, device_name, pre_approved)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, NOW(), $10, $11, $12) RETURNING organization_id`,
     [
       keyId,
       keyHash,
@@ -64,7 +66,9 @@ async function createPreAuthKey({
       Boolean(isReusable),
       effectiveMaxUses,
       expiresAt,
-      bound
+      bound,
+      deviceName,
+      preApproved === true
     ]
   );
 
@@ -77,6 +81,8 @@ async function createPreAuthKey({
     allowed_role: allowedRole || null,
     is_reusable: Boolean(isReusable),
     max_uses: effectiveMaxUses,
+    pre_approved: preApproved === true,
+    device_name: deviceName,
     expires_at: expiresAt ? expiresAt.toISOString() : null
   };
 }
@@ -112,22 +118,22 @@ async function validateAndConsumePreAuthKey(
 
     if (key.revoked_at) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has been revoked' };
+      return { ok: false, status: 401, error: 'pre-auth key has been revoked', spent: true };
     }
 
     if (key.expires_at && new Date(key.expires_at) < new Date()) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has expired' };
+      return { ok: false, status: 401, error: 'pre-auth key has expired', spent: true };
     }
 
     if (!key.is_reusable && key.used_count >= (key.max_uses || 1)) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'single-use pre-auth key has already been consumed' };
+      return { ok: false, status: 401, error: 'single-use pre-auth key has already been consumed', spent: true };
     }
 
     if (key.is_reusable && key.max_uses != null && key.used_count >= key.max_uses) {
       if (!transactionClient) await client.query('ROLLBACK');
-      return { ok: false, status: 401, error: 'pre-auth key has reached its maximum number of uses' };
+      return { ok: false, status: 401, error: 'pre-auth key has reached its maximum number of uses', spent: true };
     }
 
     if (key.allowed_role && requestedRole && key.allowed_role !== requestedRole) {
@@ -149,7 +155,9 @@ async function validateAndConsumePreAuthKey(
       return {
         ok: false,
         status: 403,
-        error: 'pre-auth key owner does not match existing node owner'
+        error: 'pre-auth key owner does not match existing node owner',
+        // The device passed to someone else since: like a spent key, this one gives it nothing.
+        spent: true
       };
     }
 
@@ -175,7 +183,7 @@ async function validateAndConsumePreAuthKey(
 async function listPreAuthKeys(userId, isSuperAdmin = false, orgId = null) {
   const pool = getPgPool();
   let queryText = `
-    SELECT id, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, expires_at, revoked_at, created_at
+    SELECT id, key_prefix, owner_id, organization_id, allowed_role, is_reusable, used_count, max_uses, device_name, pre_approved, expires_at, revoked_at, created_at
     FROM preauth_keys
   `;
   const params = [];
@@ -237,12 +245,17 @@ async function ensureBootstrapKey(bootstrapSecret, adminUserId) {
 
   const pool = getPgPool();
   try {
-    const existing = await pool.query('SELECT id FROM preauth_keys WHERE key_hash = $1', [keyHash]);
+    // The operator wrote this key into the server's own configuration: devices that use it are approved by that,
+    // also when the key was stored by a version that knew no approval.
+    const existing = await pool.query(
+      'UPDATE preauth_keys SET pre_approved = TRUE WHERE key_hash = $1 AND id = $2 RETURNING id',
+      [keyHash, keyId]
+    );
     if (existing.rows.length === 0) {
       await pool.query(
         `INSERT INTO preauth_keys
-           (id, key_hash, key_prefix, owner_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at)
-         VALUES ($1, $2, $3, $4, NULL, TRUE, 0, NULL, NULL, NOW())
+           (id, key_hash, key_prefix, owner_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, pre_approved)
+         VALUES ($1, $2, $3, $4, NULL, TRUE, 0, NULL, NULL, NOW(), TRUE)
          ON CONFLICT (key_hash) DO NOTHING`,
         [keyId, keyHash, keyPrefix, adminUserId]
       );

@@ -18,7 +18,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun/netstack"
 )
 
-// Hybrid handshakes (ADR 0045), on the real engine over real sockets.
+// Hybrid handshakes (ADR 0050), on the real engine over real sockets.
 
 const (
 	classicalInitiation, classicalResponse = 148, 92
@@ -167,32 +167,42 @@ func TestBothEndsClassicalStillConnectAndSaySo(t *testing.T) {
 	}
 }
 
-// The property "required" rests on: an end that wants hybrid never ends up in a classical session,
-// whichever end speaks first.
+// The property "required" rests on: an end that wants hybrid never ends up in a classical session.
 func TestAHybridEndNeverAcceptsAClassicalSession(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		name             string
-		aHybrid, bHybrid bool
-	}{{"hybrid dials classical", true, false}, {"classical dials hybrid", false, true}} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			a, b, w := tappedPair(t, c.aHybrid, c.bHybrid)
-			if err := echoOnce(t, a.dev, "100.64.0.2:9999", 7*time.Second); err == nil {
-				t.Fatal("traffic crossed between a hybrid and a classical end")
-			}
-			if w.count(1, classicalInitiation)+w.count(1, hybridInitiation) == 0 {
-				t.Fatal("nobody tried: the test proves nothing")
-			}
-			if n := w.count(2, classicalResponse) + w.count(2, hybridResponse); n != 0 {
-				t.Fatalf("%d initiation(s) of the other kind were answered: %v", n, w.seen)
-			}
-			for _, n := range []*testNode{a, b} {
-				if _, up := hybridSession(t, n); up {
-					t.Fatal("a session was established")
-				}
-			}
-		})
+	a, b, w := tappedPair(t, false, true)
+	if err := echoOnce(t, a.dev, "100.64.0.2:9999", 7*time.Second); err == nil {
+		t.Fatal("traffic crossed from a classical to a hybrid end")
+	}
+	if w.count(1, classicalInitiation) == 0 {
+		t.Fatal("nobody tried: the test proves nothing")
+	}
+	if n := w.count(2, classicalResponse) + w.count(2, hybridResponse); n != 0 {
+		t.Fatalf("%d classical initiation(s) were answered: %v", n, w.seen)
+	}
+	for _, n := range []*testNode{a, b} {
+		if _, up := hybridSession(t, n); up {
+			t.Fatal("a session was established")
+		}
+	}
+}
+
+// Two ends hear of each other's ability seconds apart. A device that has just joined or been updated
+// asks for hybrid while its peer still has the older netmap: the peer answers in kind instead of
+// leaving it without a tunnel until the next heartbeat.
+func TestAnEndThatHasNotHeardYetAnswersAHybridHandshake(t *testing.T) {
+	t.Parallel()
+	a, b, w := tappedPair(t, true, false)
+	if err := echoOnce(t, a.dev, "100.64.0.2:9999", 4*time.Second); err != nil {
+		t.Fatalf("no tunnel while the peer has the older netmap: %v (%v)", err, w.seen)
+	}
+	if w.count(1, classicalInitiation)+w.count(2, classicalResponse) != 0 {
+		t.Fatalf("a classical handshake crossed the wire: %v", w.seen)
+	}
+	for _, n := range []*testNode{a, b} {
+		if hybrid, up := hybridSession(t, n); !hybrid || !up {
+			t.Fatalf("hybrid = %v, up = %v", hybrid, up)
+		}
 	}
 }
 
@@ -371,7 +381,7 @@ func TestAProfileDeviceCannotBeHybrid(t *testing.T) {
 }
 
 // stockClient is an unmodified wireguard-go: what a phone's WireGuard app and a NeroNet node
-// from before ADR 0045 run.
+// from before ADR 0050 run.
 func stockClient(t *testing.T, server *testNode) (*crypto.Keypair, *stock.Device, *netstack.Net) {
 	t.Helper()
 	keys, err := crypto.GenerateKeypair()

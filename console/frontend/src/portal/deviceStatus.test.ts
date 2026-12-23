@@ -38,6 +38,17 @@ describe('deviceStatus', () => {
     expect(seenAt(device({ last_heartbeat: ago(9), last_handshake_at: ago(5) }))).toBe(ago(9));
   });
 
+  it('waits for approval, unless it was refused or blocked on top of that', () => {
+    const held = {
+      is_quarantined: 1,
+      admission_hold: 'pending_approval',
+      quarantine_reason: 'admission:pending_approval'
+    };
+    expect(deviceStatus(device(held as never), NOW)).toBe('waiting');
+    expect(deviceStatus(device({ ...held, admission_hold: 'rejected' } as never), NOW)).toBe('blocked');
+    expect(deviceStatus(device({ ...held, quarantine_reason: 'Stolen' } as never), NOW)).toBe('blocked');
+  });
+
   it('blocked wins over profile', () => {
     expect(deviceStatus(device({ device_kind: 'profile', is_quarantined: 1 }), NOW)).toBe('blocked');
   });

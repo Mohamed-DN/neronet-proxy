@@ -516,6 +516,8 @@ router.get('/me', authenticateToken, async (req, res, next) => {
         email: user.email,
         role: user.role,
         org_role: orgRole,
+        // The settings page asks for this organisation and shows nothing without it.
+        organization_id: user.organization_id || 'org-default',
         status: user.status,
         totp_enabled: Boolean(user.totp_enabled),
         bypass_apps: bypassApps || [],

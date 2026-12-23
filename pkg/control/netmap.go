@@ -7,6 +7,9 @@ import (
 	"net/http"
 )
 
+// NetmapStatus is the HTTP status of the last answer to a netmap request, 0 if there was none.
+func (c *Client) NetmapStatus() int { return int(c.netmapStatus.Load()) }
+
 // Netmap fetches the document for one node.
 //
 // A 404 is returned as ErrNodeUnknown, for the same reason the heartbeat does: the
@@ -20,9 +23,11 @@ func (c *Client) Netmap(ctx context.Context, nodeID string, version uint64) (*Ne
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		c.netmapStatus.Store(0)
 		return nil, err
 	}
 	defer resp.Body.Close()
+	c.netmapStatus.Store(int32(resp.StatusCode))
 
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, ErrNodeUnknown

@@ -157,7 +157,10 @@ describe('Production audit callers preserve admitted tenant context', () => {
   });
 
   it('global ACL remains unattributed even for a principal in org-default', async () => {
-    const response = await request(app).post('/api/acl/rules').auth(admin, { type: 'bearer' }).send({ action: 'DROP' });
+    const response = await request(app)
+      .post('/api/acl/rules')
+      .auth(admin, { type: 'bearer' })
+      .send({ action: 'DROP', organization_id: null });
     assert.equal(response.status, 201);
     assert.equal((await row('ACL_RULE_CREATED', response.body.rule.id)).organization_id, null);
   });

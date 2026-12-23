@@ -55,6 +55,8 @@ describe('several profile gateways per organisation', () => {
       .send({ name: 'phone', public_key: key(), preshared_key: key(), ...body });
   const gatewayOfRow = async (id) =>
     (await pool.query('SELECT gateway_node_id FROM nodes WHERE id = $1', [id])).rows[0].gateway_node_id;
+  const gatewayServing = async (id) =>
+    (await gatewayOfRow(id)) || (await listGateways(admin)).body.gateways.find((g) => g.is_default).node_id;
   const beat = (node, deviceId, unix) =>
     request(app)
       .post('/v4/control/heartbeat')
@@ -317,6 +319,45 @@ describe('several profile gateways per organisation', () => {
     } finally {
       await pool.query("UPDATE nodes SET role = 'CLIENT_ORIGIN' WHERE id = $1", [nodes.g2.id]);
     }
+  });
+
+  // An iPhone with the WireGuard app has no program of ours: only its gateway can keep it out.
+  it('a profile that expired leaves its gateway, one in use renews, and approval brings it back', async () => {
+    const DeviceAdmission = require('../services/DeviceAdmission');
+    const longUp = { upSince: Date.now() - 86_400_000 };
+    const made = await registerDevice(admin, { name: 'iphone' });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const id = (await pool.query("SELECT id FROM nodes WHERE name = 'iphone'")).rows[0].id;
+    const gateway = await gatewayServing(id);
+    const served = async () => (await NetmapService.buildNetmap(gateway)).peers.some((p) => p.node_id === id);
+    const expiry = (body) => request(app).put(`/api/nodes/${id}/key-expiry`).set(auth(admin)).send(body);
+    assert.equal(await served(), true);
+
+    assert.equal((await expiry({ lifetime_days: 7 })).status, 200);
+    await pool.query(
+      "UPDATE nodes SET key_expires_at = NOW() - INTERVAL '1 hour', last_handshake_at = NOW() - INTERVAL '1 day' WHERE id = $1",
+      [id]
+    );
+    assert.deepEqual(await DeviceAdmission.sweepExpired(longUp), [], 'used yesterday');
+    assert.equal(await served(), true);
+
+    await pool.query(
+      "UPDATE nodes SET key_expires_at = NOW() - INTERVAL '1 hour', last_handshake_at = NOW() - INTERVAL '8 days' WHERE id = $1",
+      [id]
+    );
+    assert.deepEqual(await DeviceAdmission.sweepExpired(longUp), [id]);
+    assert.equal(await served(), false);
+    const back = await request(app).post(`/api/nodes/${id}/approve`).set(auth(admin)).send({});
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(await served(), true, 'with the same key and address');
+
+    await pool.query(
+      "UPDATE nodes SET key_expires_at = NOW() - INTERVAL '1 minute', key_auto_renew = FALSE WHERE id = $1",
+      [id]
+    );
+    assert.deepEqual(await DeviceAdmission.sweepExpired(longUp), [id], 'a fixed date holds, in use or not');
+    assert.equal(await served(), false);
+    await pool.query('DELETE FROM nodes WHERE id = $1', [id]);
   });
 
   it('refuses to remove a gateway that still serves devices, and says how many', async () => {

@@ -207,9 +207,14 @@ cleanup() {
   local rc=$?
   step "logs"
   adb logcat -d -v time 2>/dev/null | grep -E 'GoLog|SOVEREIGN-NODE|NeroNet|neronet|VpnService|Vpn' >"$WORK/logcat.txt" || true
+  adb logcat -d -v time 2>/dev/null | grep -B 120 -A 5 "Process $PKG (pid [0-9]*) has died" >"$WORK/died.txt" || true
   adb shell dumpsys connectivity 2>/dev/null | grep -iE 'vpn|tun' | head -40 >"$WORK/dumpsys-vpn.txt" || true
   if [ "$rc" -ne 0 ] || [ "$FAILED" -ne 0 ]; then
     echo "---- logcat (Go node and VPN)"; tail -80 "$WORK/logcat.txt"
+    echo "---- logcat (the app's process ended: everything around it)"; cat "$WORK/died.txt"
+    echo "---- the first connection, as the phone and the peer saw it"
+    grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
+    grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
     for f in backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
   fi
 }

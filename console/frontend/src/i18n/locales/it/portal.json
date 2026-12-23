@@ -37,7 +37,8 @@
       "profile": "Non ancora collegato",
       "connected": "Collegato",
       "lastSeen": "Non collegato, visto {{when}}",
-      "never": "Mai collegato"
+      "never": "Mai collegato",
+      "waiting": "In attesa che un amministratore lo approvi"
     },
     "remove": {
       "title": "Rimuovere {{name}}?",

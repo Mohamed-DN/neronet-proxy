@@ -24,6 +24,8 @@ export interface StatProps {
   delta?: StatDelta;
   /** Explains what is counted, under the value. */
   hint?: string;
+  /** A small control beside the label, such as a GlossaryHint. */
+  info?: React.ReactNode;
   className?: string;
 }
 
@@ -41,7 +43,7 @@ function deltaTone(delta: StatDelta): 'success' | 'danger' | 'muted' {
  * A Stat with no value says so in words, in the reader's language, and colours
  * it as information rather than as a healthy figure.
  */
-export function Stat({ label, value, unit, delta, hint, className }: StatProps) {
+export function Stat({ label, value, unit, delta, hint, info, className }: StatProps) {
   const { t } = useTranslation('ui');
   const missing = isNotMeasured(value);
 
@@ -51,7 +53,10 @@ export function Stat({ label, value, unit, delta, hint, className }: StatProps) 
 
   return (
     <div className={cn('flex flex-col gap-1', className)}>
-      <span className="text-caption text-muted">{label}</span>
+      <span className="flex min-h-6 items-center gap-1 text-caption text-muted">
+        {label}
+        {info}
+      </span>
 
       {missing ? (
         <span

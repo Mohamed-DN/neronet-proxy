@@ -336,3 +336,18 @@ func TestCredentialReplacesEnrolmentTokenAfterRegistration(t *testing.T) {
 		t.Errorf("re-registration sent %q", seen["/v4/control/register"])
 	}
 }
+
+func TestTheClientRemembersHowTheNetmapWasAnswered(t *testing.T) {
+	status := http.StatusForbidden
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+	client := NewClient(server.URL)
+	for _, status = range []int{http.StatusForbidden, http.StatusInternalServerError} {
+		if _, err := client.Netmap(context.Background(), "n", 0); err == nil || client.NetmapStatus() != status {
+			t.Errorf("status %d: got %v and %d", status, err, client.NetmapStatus())
+		}
+	}
+	server.Close()
+	if _, err := client.Netmap(context.Background(), "n", 0); err == nil || client.NetmapStatus() != 0 {
+		t.Errorf("no answer: got %v and %d", err, client.NetmapStatus())
+	}
+}

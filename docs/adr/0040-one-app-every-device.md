@@ -824,3 +824,26 @@ backup of the state directory or a snapshot of the disk still yields keys and se
 credential is used. Windows machine scope lets any process on the machine open the blob; the folder ACL is the guard.
 The macOS keychain is not used. A deployment that adds the Linux credential after the first start must put the bytes of
 the existing `keystore.secret` into it, or the keys already stored cannot be opened.
+
+## Addendum (December 2026): the Linux TPM store seals, or is not named after the TPM
+
+**What was wrong.** On a Linux machine with a TPM device the key store reported `linux_tpm2` and kept a plain
+file store in `tpm_sealed/`. The TPM was opened to see that it was there and was given nothing.
+
+**Decision.** By default a Linux device uses the file store and reports `secure_file_0600`. With
+`NERONET_APP_TPM=true` the 32-byte secret of the store is sealed under the storage key of the machine's TPM 2.0
+(`keystore.secret.tpm`), read back once, and only then is the plain `keystore.secret` removed. The library is
+`github.com/google/go-tpm`; the exchange with the chip is encrypted (salted HMAC session, AES-128-CFB).
+
+- A store once sealed is opened by the TPM or not at all, also when the option is removed: an empty store in its
+  place would give the device a new identity and hide the reason.
+- Asking for the TPM on a machine without one is an error, not a file store with a better name.
+- It is an option because a cleared TPM loses the keys for good. The device then signs in as a new one.
+- No PCR policy: a kernel or firmware update does not lock the device out. So sealing protects a copied disk or
+  backup. It does not protect against root on the running machine, or against someone who starts that machine.
+
+**Existing devices.** Keys in `tpm_sealed/` are found there after the update, whether or not the TPM device can be
+opened, and the device reports the file store it has always had.
+
+**Tests.** `pkg/keystore/tpm_linux_test.go` runs two software TPMs (swtpm): the state directory of one does not open
+with the other, nor without a TPM. Not tried on a physical chip.

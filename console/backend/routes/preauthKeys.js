@@ -14,6 +14,7 @@ const { createPreAuthKey, listPreAuthKeys, revokePreAuthKey } = require('../serv
 const { getControlPlaneFingerprint } = require('../services/ControlPlaneKeyService');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
+const { INVALID_NAME, parseDeviceName } = require('../utils/deviceName');
 
 const router = express.Router();
 
@@ -27,7 +28,15 @@ router.use(requireOrgRole('owner', 'admin', 'network_admin'));
 // 1. Create Pre-Auth Key
 router.post('/', async (req, res) => {
   try {
-    const { allowed_role, is_reusable, max_uses, expires_in_hours } = req.body || {};
+    const { allowed_role, is_reusable, max_uses, expires_in_hours, device_name, pre_approved } = req.body || {};
+    const named = device_name !== undefined && device_name !== null;
+    const deviceName = named ? parseDeviceName(device_name) : null;
+    if (named && !deviceName) {
+      return res.status(400).json({ ...INVALID_NAME, error: `device_${INVALID_NAME.error}` });
+    }
+    if (pre_approved !== undefined && typeof pre_approved !== 'boolean') {
+      return res.status(400).json({ error: 'pre_approved must be true or false' });
+    }
 
     const key = await createPreAuthKey({
       ownerId: req.user.id,
@@ -35,7 +44,9 @@ router.post('/', async (req, res) => {
       allowedRole: allowed_role || null,
       isReusable: Boolean(is_reusable),
       maxUses: max_uses ? Number(max_uses) : null,
-      expiresInHours: expires_in_hours ? Number(expires_in_hours) : 24
+      expiresInHours: expires_in_hours ? Number(expires_in_hours) : 24,
+      deviceName,
+      preApproved: pre_approved === true
     });
 
     const cpFingerprint = getControlPlaneFingerprint();
@@ -49,7 +60,7 @@ router.post('/', async (req, res) => {
       actorUsername: req.user.username,
       targetId: key.id,
       targetType: 'preauth_key',
-      message: `Created pre-auth key ${key.key_prefix} (org: ${key.organization_id})`,
+      message: `Created ${key.pre_approved ? 'pre-approved ' : ''}pre-auth key ${key.key_prefix} (org: ${key.organization_id})`,
       ipAddress: req.ip
     });
 

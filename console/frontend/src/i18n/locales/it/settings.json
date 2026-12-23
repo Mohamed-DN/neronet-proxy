@@ -108,5 +108,17 @@
     "vlessRegenerateBody": "Le chiavi REALITY di VLESS sono segrete e non si vedono qui. Puoi crearne di nuove se pensi che siano state scoperte.",
     "vlessRegenerateTitle": "Rigenerare le chiavi di VLESS?",
     "vlessRegenerateWarning": "I dispositivi che usano VLESS smetteranno di collegarsi finché non scaricano di nuovo il loro collegamento e lo importano nell'app. Gli altri dispositivi non cambiano."
+  },
+  "admission": {
+    "title": "Nuovi dispositivi",
+    "description": "Come un dispositivo entra nella rete e quando va approvato di nuovo.",
+    "approval": "Approva i nuovi dispositivi",
+    "approvalOn": "Un nuovo dispositivo non raggiunge niente finché un amministratore non lo approva.",
+    "approvalOff": "Chi ha una chiave di registrazione valida entra subito.",
+    "lifetime": "Un dispositivo in silenzio scade dopo",
+    "lifetimeHint": "Un dispositivo in uso non scade mai. Gateway e uscite non scadono da soli.",
+    "days_one": "{{count}} giorno",
+    "days_other": "{{count}} giorni",
+    "never": "Mai"
   }
 }

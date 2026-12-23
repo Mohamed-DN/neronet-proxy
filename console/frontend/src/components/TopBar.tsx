@@ -17,6 +17,7 @@ export interface TopBarProps {
   nodeCount?: number;
   reachableCount?: number;
   quarantinedCount?: number;
+  waitingCount?: number;
   highRiskCount?: number;
   nukeArmed?: boolean;
   nukeScheduledAt?: string | null;
@@ -46,6 +47,7 @@ export default function TopBar({
   nodeCount = 0,
   reachableCount = 0,
   quarantinedCount = 0,
+  waitingCount = 0,
   highRiskCount = 0,
   nukeArmed = false,
   nukeScheduledAt = null,
@@ -135,6 +137,7 @@ export default function TopBar({
         nodeCount={nodeCount}
         reachableCount={reachableCount}
         quarantinedCount={quarantinedCount}
+        waitingCount={waitingCount}
         highRiskCount={highRiskCount}
         canSeeRisk={canSeeRisk}
         nukeArmed={nukeArmed}

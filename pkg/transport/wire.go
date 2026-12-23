@@ -12,7 +12,7 @@ import (
 // several transports and to learn which one answered. The classical values are fixed by the
 // protocol (WireGuard whitepaper, section 5.4). The hybrid ones are the same messages with an
 // ML-KEM-768 key or ciphertext, and its authentication tag, between the ephemeral key and the
-// rest (ADR 0045). wire_test.go checks them against messages the engine really wrote.
+// rest (ADR 0050). wire_test.go checks them against messages the engine really wrote.
 const (
 	msgInitiation = 1
 	msgResponse   = 2

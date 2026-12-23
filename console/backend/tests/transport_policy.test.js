@@ -158,7 +158,7 @@ describe('Transport policy authority', () => {
     await AclEngine.bumpNetmap();
   });
 
-  // ADR 0045: each end refuses a handshake of the other kind, so the two documents of a
+  // ADR 0050: an end told "hybrid" refuses classical handshakes, so the two documents of a
   // pair must never disagree.
   describe('hybrid handshakes', () => {
     const HYBRID = { transports: ['udp'], capabilities: ['derp-v2', 'hybrid-kex-v1'] };

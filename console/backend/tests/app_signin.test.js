@@ -456,6 +456,13 @@ describe('app sign-in by device code', () => {
         '/v4/control/sync-acls': { node_id: NODE, policy_epoch: 0 },
         '/v4/control/sync-routes': { node_id: NODE, route_epoch: 0 },
         '/v4/control/netmap': { node_id: NODE, version: 0 },
+        '/v4/control/rotate-key': {
+          node_id: NODE,
+          new_public_key_hex: 'a'.repeat(64),
+          nonce: 'b'.repeat(64),
+          old_proof: 'c'.repeat(64),
+          new_proof: 'c'.repeat(64)
+        },
         '/v4/control/circuit': { target_country: 'IT', node_id: NODE }
       };
       const isPublic = (m, p) => PUBLIC.some(([pm, re]) => pm === m && re.test(p));

@@ -44,6 +44,8 @@ export interface StatusLineProps {
   nodeCount: number;
   reachableCount: number;
   quarantinedCount: number;
+  /** Devices an administrator still has to let in. */
+  waitingCount: number;
   highRiskCount: number;
   /** Whether this role may open the risk page; the link is left out when it may not. */
   canSeeRisk: boolean;
@@ -92,6 +94,7 @@ export function StatusLine({
   nodeCount,
   reachableCount,
   quarantinedCount,
+  waitingCount,
   highRiskCount,
   canSeeRisk,
   nukeArmed,
@@ -133,6 +136,16 @@ export function StatusLine({
             : t('status.inService', { reachable: reachableCount, total: nodeCount })}
         </span>
 
+        {waitingCount > 0 && (
+          <Link
+            to={ROUTES.nodes}
+            className="flex items-center gap-1.5 rounded-control font-medium text-warning underline focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+          >
+            <StationSymbol kind="interrupted" size={14} />
+            {t('status.waiting', { count: waitingCount })}
+          </Link>
+        )}
+
         {quarantinedCount > 0 ? (
           <Link
             to={ROUTES.nodes}
@@ -145,7 +158,7 @@ export function StatusLine({
           !condensed && <span>{t('status.noneBlocked')}</span>
         )}
 
-        {highRiskCount > 0 && canSeeRisk && !(condensed && quarantinedCount > 0) && (
+        {highRiskCount > 0 && canSeeRisk && !(condensed && quarantinedCount + waitingCount > 0) && (
           <Link
             to={ROUTES.risk}
             className="rounded-control font-medium text-warning underline focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"

@@ -3,13 +3,14 @@
 Upstream: https://github.com/tailscale/wireguard-go, commit
 `037db92a21ff029fdd609d7e321392f19c387e08` (16 December 2026), MIT (see LICENSE, Copyright
 WireGuard LLC). It is a fork of https://git.zx2c4.com/wireguard-go with a hybrid
-X25519 + ML-KEM-768 handshake (`Noise_IKhfs+psk2`), which the original does not have. ADR 0045
+X25519 + ML-KEM-768 handshake (`Noise_IKhfs+psk2`), which the original does not have. ADR 0050
 says why it was chosen.
 
 Only what the mesh device imports is here, without tests: conn, device, ipc, ratelimiter,
 replay, rwcancel, tai64n, tsasm, tun. Left out: the command, `conn/bindtest`, `tun/netstack`,
 `tun/tuntest`, the generators of the assembly (`tun/generate_amd64.go`, `tsasm/arm/regen`).
-The root go.mod `replace` points here so the patches below apply. NeroNet uses only the `device`
+The root go.mod `replace` points here so the patches below apply. Every other module that builds
+`pkg/dataplane` needs the same line (`clients/android/gomobile` has it); without it that package does not compile. NeroNet uses only the `device`
 package's behaviour; interfaces, sockets and the network stack stay on the original module
 (`pkg/dataplane/engine.go` translates between the two).
 
@@ -32,6 +33,10 @@ package's behaviour; interfaces, sockets and the network stack stay on the origi
    same ones, so it would call a session hybrid that never carries a packet.
 3. `device/peer.go`: `tx_bytes` leaves out the bytes reserved in front of each packet, which are not
    sent. The original counts what is sent.
+4. `device/noise-protocol.go`: a hybrid initiation is answered in kind also when the peer is not set to
+   `hybrid`. The original refuses it. The two ends of a NeroNet pair hear of each other's ability from
+   heartbeats seconds apart, and had no tunnel in between. A classical initiation to a peer that is set
+   to `hybrid` is refused as before.
 
 To update: copy the same directories from the new commit, delete the tests and the directories
 named above, re-apply the patches, compare `device/` with the previous copy, and run

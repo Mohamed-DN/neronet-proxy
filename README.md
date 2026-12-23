@@ -381,7 +381,7 @@ Known gaps:
   redundant DERP still need their end-to-end acceptance gates. Container traffic
   tests do not establish readiness on these platforms.
 - Tunnels between nodes use X25519 and ML-KEM-768 together when both nodes can
-  ([ADR 0045](docs/adr/0045-hybrid-post-quantum-handshake.md)). Node identity, signatures
+  ([ADR 0050](docs/adr/0050-hybrid-post-quantum-handshake.md)). Node identity, most signatures
   and VLESS + REALITY are classical; stock WireGuard clients rely on a static pre-shared key.
 - Crypto-shredding covers organisation secrets only; other data is deleted, not
   encrypted. The key-encryption key is an environment secret, not a KMS or HSM.
