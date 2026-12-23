@@ -28,6 +28,7 @@ Needs node, iproute2, util-linux, tcpdump and nfs-common, and console/backend wi
 """
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -357,11 +358,20 @@ zones = ["neronet"]
 
 
 def connected(address, port, timeout):
-    connection = socket.socket()
-    connection.settimeout(timeout)
-    connection.bind(('', random.randint(700, 1000)))
-    connection.connect((address, int(port)))
-    return connection
+    # From a reserved port, as NeroFS asks. The kernel's NFS client uses the same ones and holds some for a minute after
+    # it is done with them.
+    for source in random.sample(range(700, 1001), 301):
+        connection = socket.socket()
+        connection.settimeout(timeout)
+        try:
+            connection.bind(('', source))
+            connection.connect((address, int(port)))
+            return connection
+        except OSError as error:
+            connection.close()
+            if error.errno not in (errno.EADDRINUSE, errno.EADDRNOTAVAIL):
+                raise
+    raise OSError(errno.EADDRINUSE, 'every reserved port is in use')
 
 
 def null_call(connection, call):
