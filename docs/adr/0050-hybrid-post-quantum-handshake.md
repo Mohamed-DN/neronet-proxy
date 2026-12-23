@@ -18,7 +18,7 @@ another, so both are used and both have to fall.
 |---|---|---|
 | Records traffic between two nodes, breaks X25519 later | reads it | does not, unless ML-KEM-768 falls too |
 | Records traffic, breaks ML-KEM-768 later | not relevant | does not read it, unless X25519 falls too |
-| Changes the netmap or strips the capability | not relevant | gets a classical session between nodes with `preferred`; none with `required` |
+| Changes the netmap or strips the capability | not relevant | gets a classical session between nodes with `preferred`; none with `required`, except between two nodes that both serve profile devices without a signed device list (below) |
 | Runs the console | adds devices of its own | the same: it can still add a stock WireGuard device, which is classical with a pre-shared key |
 | Alters handshake messages on the way | no session | no session: both kinds authenticate the whole exchange |
 | Can break X25519 today, in real time | impersonates a node | still impersonates a node |
@@ -60,9 +60,18 @@ that could be steered.
 | `required` | hybrid | no tunnel |
 | `off` | classical | classical |
 
-With `required` the netmap cannot weaken the handshake with a node. It still says which entries are
-stock WireGuard devices; those are classical and are refused without a pre-shared key. The node does not start with
-VLESS + REALITY configured, whose key exchange is classical. An unknown value stops the node: a typo
+The netmap also says which entries are stock WireGuard devices ("profiles"), whose handshake is classical, and
+it could call a node one. So with `required` a node has no profile device either, unless somebody other
+than the control plane vouches for them:
+
+- `SOVEREIGN_POST_QUANTUM_PROFILES=true` (`-post-quantum-profiles`): the operator says this node, a gateway,
+  serves such devices. Two nodes that both have it can still be told that the other is a profile and then
+  meet classically, with the pre-shared key the netmap gives them. Set it on gateways only.
+- The owner's signed device list ([ADR 0047](0047-signed-device-list.md)), when the node enforces it. The list
+  states the kind of each device, so this closes the case above.
+
+The log of each applied netmap counts the refused devices. A profile without a pre-shared key is refused in every mode.
+A node with `required` does not start with VLESS + REALITY configured, whose key exchange is classical. An unknown value stops the node: a typo
 in `required` must not start a node that accepts less. A node set to `off` announces nothing and asks for nothing, but
 still answers a peer that insists on hybrid.
 
@@ -83,6 +92,9 @@ one until every node has it.
   reach the console, that lasts until it can. The first version of this decision refused both, which left a
   device that had just joined or been updated without a tunnel for up to one heartbeat.
 - After the switch a session keeps its old keys until it is renewed, at most 3 minutes.
+- Update the console first, or restart the nodes after it. A node announces what it can do when it registers;
+  an older console does not keep `hybrid-kex-v1`, so a node that registered with one stays classical after the
+  console's update until it registers again.
 - A node put back to an older version registers without the capability and its peers go back to classical.
 
 ## Rotation
@@ -95,6 +107,8 @@ pre-shared key stays an independent third input with its own rotation.
 `sovereign_node_tunnel_sessions{key_exchange="hybrid|classical"}` counts live sessions by what the
 engine did, and only once both ends have proved that they hold the same keys. On a node that runs on a netmap the log has a line for each peer
 when its first session is up or the kind changes, and each applied netmap says with how many nodes hybrid is used.
+The console does not show it: a peer that is old, or whose capability was stripped, is visible only in the log and the
+metrics of the nodes. The phone and desktop apps have no setting and are always `preferred`.
 
 ## Measured
 
@@ -122,8 +136,11 @@ protection.
 
 In the order in which it should change:
 
-1. The link to the console is HTTPS, required for a console on another machine. Go and nginx agree on
-   X25519MLKEM768 there, but both still accept TLS 1.2, which cannot.
+1. The link to the console is HTTPS, required for a console on another machine, and hybrid when both ends
+   can: nginx prefers X25519MLKEM768 since its image has OpenSSL 3.5, and Go offers it. The image before, 1.27 with
+   OpenSSL 3.3, could not, and every connection to the console was classical. `scripts/dev/smoke.sh`
+   checks the group. Still classical: a client limited to TLS 1.2 or without ML-KEM, and whatever a reverse proxy in front of
+   the console agrees with its clients. The certificate itself is ECDSA.
 2. The signature under each platform's own packages. The release manifest and the owner's device list
    ([ADR 0047](0047-signed-device-list.md)) already carry Ed25519 and ML-DSA-87 together.
 3. Node identity, the registration proof (X25519 with HMAC-SHA256) and key changes ([ADR 0046](0046-node-key-rotation.md)).
