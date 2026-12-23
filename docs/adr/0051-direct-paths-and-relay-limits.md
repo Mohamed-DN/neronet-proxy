@@ -53,6 +53,12 @@ none of 400 pairs did, but nearly all of them waited five seconds for the next a
 try again after half a second (patch 5 in `third_party/tailscale-wireguard-go/PATCHES.md`). The desktop apps' plain
 WireGuard profiles take the October version.
 
+**The console knows how a pair is connected** (`console/backend/services/PeerPaths.js`). Nodes already said on each
+heartbeat which path a peer was last heard on; the server threw it away. It now keeps each node's latest report for
+three minutes, in Valkey only: peer, and "direct" or the relay's id. No address, counter, time or history is kept.
+`GET /api/stats/topology` gives each link `transport` (`direct`, `relayed`, or null when neither end knows) and
+`transport_relay_id`.
+
 ## Result
 
 | | before | after |

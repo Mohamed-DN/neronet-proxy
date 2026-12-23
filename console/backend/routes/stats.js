@@ -13,6 +13,7 @@ const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibi
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
 const NativeMetrics = require('../services/NativeMetrics');
 const ProfileHandshake = require('../services/ProfileHandshake');
+const PeerPaths = require('../services/PeerPaths');
 const ClientTransport = require('../services/ClientTransport');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 
@@ -423,6 +424,7 @@ async function compileTopologyLinks(nodes) {
 
   const names = (fromId, toVip, sets) => Boolean(toVip) && Boolean(sets.get(fromId)?.has(toVip));
 
+  const pathBetween = await PeerPaths.between(nodes.map((n) => n.id));
   const links = [];
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
@@ -440,6 +442,9 @@ async function compileTopologyLinks(nodes) {
         protocol: 'WG',
         mode: cfg ? cfg.mode : 'direct',
         relay_id: cfg ? cfg.relay_id : null,
+        // How the two reach each other now, as they report it, and through which relay; mode and
+        // relay_id above are a label somebody chose.
+        ...pathBetween(u.id, v.id),
         is_visible: live
       });
     }
