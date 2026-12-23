@@ -11,9 +11,11 @@ The second host mounts the export with the kernel's NFS client; the third is a m
   cut-off    a rule change and a quarantine stop new and open connections within CUT_LIMIT seconds
   return     the device gets its access back after the quarantine is lifted
   person     the server's node says whose device is calling, and takes it back within CUT_LIMIT seconds
+  files of   a second nerofs-server that asks the node who is calling: a file belongs to the device's person,
+  a person   whatever the client claims; nobody else gets in; a person taken back ends the open connection
 
 Each check has its opposite: a closed port was open before the rule, and the capture that must not show the
-data does show it on the plain listener. Nothing is skipped: a missing tool or module fails the run.
+data does show it on the plain listener. Nothing is skipped unless asked: a missing tool or module fails the run.
 
 Run as root on a disposable machine, with an empty database:
 
@@ -45,8 +47,9 @@ BRIDGE = 'njbr0'
 HOSTS = {'server': '10.77.0.10', 'allowed': '10.77.0.11', 'other': '10.77.0.12'}
 CONTROL = '10.77.0.1'
 API = f'http://{CONTROL}:8081/api'
-NFS_PORT, LAN_PORT, OTHER_PORT = 2049, 12049, 9090
+NFS_PORT, LAN_PORT, OTHER_PORT, PERSON_PORT = 2049, 12049, 9090, 22049
 FILE_BYTES = 64 * 1024 * 1024
+PERSON = 4321  # the uid and gid of the person in the second server's configuration
 USER = 1000  # owns the export: NeroFS maps root to nobody, so the files are written and read as this user
 CUT_LIMIT = 5.0  # what NeroFS asks of the network, see docs/NERONET_INTEGRATION.md in its repository
 
@@ -169,14 +172,17 @@ class Lab:
         self.token = self.api('POST', '/auth/login', {
             'username': 'admin', 'password': self.secrets['SOVEREIGN_ADMIN_PASS']})['token']
 
-    def nodes_up(self):
+    def node_up(self, host):
         clean = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
+        self.start(f'node-{host}', inside(
+            host, self.options.node, '-control-url', f'http://{CONTROL}:8081', '-dataplane', 'tun',
+            '-identity', self.work / f'{host}.key', '-whois-socket', self.work / f'{host}.sock'),
+            # The bridge between the namespaces is the whole network of this test, so plain http is accepted here.
+            env={**clean, 'SOVEREIGN_ALLOW_INSECURE_CONTROL': 'true', 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
+
+    def nodes_up(self):
         for host in HOSTS:
-            self.start(f'node-{host}', inside(
-                host, self.options.node, '-control-url', f'http://{CONTROL}:8081', '-dataplane', 'tun',
-                '-identity', self.work / f'{host}.key', '-whois-socket', self.work / f'{host}.sock'),
-                # The bridge between the namespaces is the whole network of this test, so plain http is accepted here.
-                env={**clean, 'SOVEREIGN_ALLOW_INSECURE_CONTROL': 'true', 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
+            self.node_up(host)
         if until(lambda: all(self.overlay(h) for h in HOSTS), 60) is None:
             raise RuntimeError('not every node got an overlay address within 60 s')
         self.address = {host: self.overlay(host) for host in HOSTS}
@@ -230,6 +236,52 @@ zones = ["neronet", "lan"]
         if until(lambda: self.opens('server', NFS_PORT) and self.opens('server', OTHER_PORT), 30) is None:
             raise RuntimeError('nerofs-server did not listen within 30 s')
 
+    def person_nerofs_up(self, person):
+        """A server that takes the identity from the node beside it and not from the client."""
+        store = self.work / 'nerofs-person'
+        for name in ('journal', 'metadata', 'data'):
+            (store / name).mkdir(parents=True, mode=0o700)
+        config = store / 'nerofs.toml'
+        config.write_text(f'''config_version = 2
+[[zone]]
+name = "neronet"
+trusted = true
+cidrs = ["100.64.0.0/10"]
+[neronet]
+zone = "neronet"
+socket = "{self.work}/server.sock"
+interface = "nero0"
+[[neronet.person]]
+id = "{person}"
+uid = {PERSON}
+gid = {PERSON}
+[[listener]]
+name = "nfs-mesh"
+protocol = "nfs"
+address = "{self.address['server']}"
+port = {PERSON_PORT}
+zones = ["neronet"]
+[[dataset]]
+name = "main"
+journal_dir = "{store}/journal"
+metadata_dir = "{store}/metadata"
+data_dir = "{store}/data"
+root_uid = {PERSON}
+root_gid = {PERSON}
+root_mode = "0700"
+[[export]]
+name = "files"
+dataset = "main"
+zones = ["neronet"]
+''')
+        sh(self.options.nerofs, 'check', '--config', config)
+        self.start('nerofs-person', inside('server', self.options.nerofs, 'serve', '--config', config))
+
+    def answers(self, host, port):
+        """Whether an NFS NULL call from `host` is answered: a refused device can connect, and is then hung up on."""
+        return subprocess.run(inside(host, sys.executable, __file__, '--ask', self.address['server'], port),
+                              capture_output=True).returncode == 0
+
     def who(self, host):
         """The device at `host`'s address, as a service beside the server's node is told; None if it is nobody."""
         with socket.socket(socket.AF_UNIX) as connection:
@@ -271,34 +323,49 @@ zones = ["neronet", "lan"]
         time.sleep(1)
         self.stop('tcpdump')
 
-    def last_answer(self, change):
+    def last_answer(self, change, port=NFS_PORT):
         """Seconds after `change` at which a connection opened before it was last answered."""
         out = self.work / 'open-connection.txt'
         out.write_text('')
         self.start('open-connection', inside(
-            'allowed', sys.executable, __file__, '--keep-asking', self.address['server'], out))
+            'allowed', sys.executable, __file__, '--keep-asking', self.address['server'], port, out))
         if until(lambda: len(out.read_text().split()) >= 4, 15) is None:
             raise RuntimeError('the open connection got no answer before the change')
         start = time.time()
         change()
-        new = until(lambda: not self.opens('allowed', NFS_PORT), CUT_LIMIT + 10)
+        new = until(lambda: not self.answers('allowed', port), CUT_LIMIT + 10)
         self.processes['open-connection'].wait(60)
         self.processes.pop('open-connection')
         return new, float(out.read_text().split()[-1]) - start
 
 
-def keep_asking(address, out):
-    """Send an NFS NULL call every quarter second on one connection until 5 s pass without an answer, 45 s at most."""
+def connected(address, port, timeout):
     connection = socket.socket()
-    connection.settimeout(5)
+    connection.settimeout(timeout)
     connection.bind(('', random.randint(700, 1000)))
-    connection.connect((address, NFS_PORT))
+    connection.connect((address, int(port)))
+    return connection
+
+
+def null_call(connection, call):
+    message = struct.pack('>10I', call, 0, 2, 100003, 3, 0, 0, 0, 0, 0)
+    connection.sendall(struct.pack('>I', 0x80000000 | len(message)) + message)
+    return bool(connection.recv(4096))
+
+
+def ask(address, port):
+    with contextlib.suppress(OSError):
+        return null_call(connected(address, port, 2), 1)
+    return False
+
+
+def keep_asking(address, port, out):
+    """Send an NFS NULL call every quarter second on one connection until 5 s pass without an answer, 45 s at most."""
+    connection = connected(address, port, 5)
     end = time.time() + 45
     with open(out, 'a', encoding='ascii') as log, contextlib.suppress(OSError):
         for call in range(1, 1_000_000):
-            message = struct.pack('>10I', call, 0, 2, 100003, 3, 0, 0, 0, 0, 0)
-            connection.sendall(struct.pack('>I', 0x80000000 | len(message)) + message)
-            if not connection.recv(4096) or time.time() > end:
+            if not null_call(connection, call) or time.time() > end:
                 break
             print(time.time(), file=log, flush=True)
             time.sleep(0.25)
@@ -395,10 +462,51 @@ def test_person(lab):
     lab.api('POST', f"/nodes/{lab.node_id['allowed']}/unquarantine", {})
 
 
+def test_files_of_a_person(lab):
+    lab.api('POST', '/acl/rules', {
+        'source_cidr': '100.64.0.0/10', 'destination_cidr': f"{lab.address['server']}/32", 'protocol': 'TCP',
+        'port_start': PERSON_PORT, 'port_end': PERSON_PORT, 'action': 'ACCEPT', 'priority': 10,
+        'description': 'files of a person'})
+    person = lab.api('GET', '/auth/me')
+    person = person.get('user', person)['id']
+    path = f"/nodes/{lab.node_id['allowed']}/person"
+    lab.person_nerofs_up(person)
+    if until(lambda: lab.opens('allowed', PERSON_PORT) and lab.opens('other', PERSON_PORT), 30) is None:
+        raise RuntimeError('the second nerofs-server did not listen within 30 s')
+    check('NeroFS refuses a device without a person', not lab.answers('allowed', PERSON_PORT))
+    lab.api('PUT', path, {'user_id': person})
+    waited = until(lambda: lab.answers('allowed', PERSON_PORT), CUT_LIMIT)
+    check('NeroFS serves the device once it has one', waited is not None, f'{waited and round(waited, 1)} s')
+    check('and still not the other device', not lab.answers('other', PERSON_PORT))
+
+    if lab.options.kernel_client:
+        with lab.mounted(lab.address['server'], PERSON_PORT) as target:
+            # The directory is the person's alone (0700), and neither root nor this user has their uid.
+            as_user('cp', '/etc/hostname', target / 'by-user')
+            sh('cp', '/etc/hostname', target / 'by-root')
+            owners = {(target / name).stat().st_uid for name in ('by-user', 'by-root')}
+        check('every file belongs to the person, whoever the client says it is', owners == {PERSON}, f'{owners}')
+
+    new, last = lab.last_answer(lambda: lab.api('PUT', path, {'user_id': None}), PERSON_PORT)
+    check('NeroFS refuses the device when its person is taken back', new is not None and new <= CUT_LIMIT,
+          f'{new and round(new, 1)} s')
+    check('and closes its open connection', last <= CUT_LIMIT, f'{last:.1f} s')
+
+    # A restarted node makes a new interface; the server beside it goes on without a restart.
+    lab.api('PUT', path, {'user_id': person})
+    lab.stop('node-server')
+    check('nobody gets in while the server'"'"'s node is away', not lab.answers('allowed', PERSON_PORT))
+    lab.node_up('server')
+    back = until(lambda: lab.answers('allowed', PERSON_PORT), 60)
+    check('and serves again when the node is back', back is not None, f'{back and round(back, 1)} s')
+
+
 def main():
     parser = argparse.ArgumentParser(description='NeroNet and NeroFS joint test')
     parser.add_argument('--node', type=Path, required=True, help='sovereign-node binary')
     parser.add_argument('--nerofs', type=Path, required=True, help='nerofs-server binary')
+    parser.add_argument('--no-kernel-client', dest='kernel_client', action='store_false',
+                        help='leave out what needs the NFS client of the kernel, for a machine that has none')
     options = parser.parse_args()
     options.node, options.nerofs = options.node.resolve(), options.nerofs.resolve()
     if os.geteuid() != 0:
@@ -419,9 +527,11 @@ def main():
             lab.control_plane_up()
             lab.nodes_up()
             lab.nerofs_up()
-            test_files(lab)
+            if options.kernel_client:
+                test_files(lab)
             test_policy(lab)
             test_person(lab)
+            test_files_of_a_person(lab)
             done = True
         finally:
             if not done or failures:
@@ -435,7 +545,9 @@ def main():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 4 and sys.argv[1] == '--keep-asking':
-        keep_asking(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 5 and sys.argv[1] == '--keep-asking':
+        keep_asking(*sys.argv[2:])
+    elif len(sys.argv) == 4 and sys.argv[1] == '--ask':
+        sys.exit(0 if ask(*sys.argv[2:]) else 1)
     else:
         main()
