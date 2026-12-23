@@ -30,8 +30,9 @@ func serveAlsoPort(ctx context.Context, also, own uint16) error {
 }
 
 type alsoPortCaller struct {
-	out  *net.UDPConn
-	last atomic.Int64
+	out      *net.UDPConn
+	last     atomic.Int64
+	answered atomic.Bool // the node sent something back, which it does only for WireGuard packets it knows
 }
 
 func forwardUDP(ctx context.Context, in *net.UDPConn, to netip.AddrPort, limit int, idle time.Duration) {
@@ -58,34 +59,51 @@ func forwardUDP(ctx context.Context, in *net.UDPConn, to netip.AddrPort, limit i
 			continue
 		}
 		mu.Lock()
-		c, full := callers[from], len(callers) >= limit
+		c := callers[from]
+		room := c != nil || len(callers) < limit || dropUnanswered(callers)
 		mu.Unlock()
+		if !room {
+			continue
+		}
 		if c == nil {
-			if full {
-				continue
-			}
 			out, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(to))
 			if err != nil {
 				log.Printf("[SOVEREIGN-NODE] Second WireGuard port: %v", err)
 				continue
 			}
-			c = &alsoPortCaller{out: out}
+			added := &alsoPortCaller{out: out}
+			c = added
 			mu.Lock()
 			callers[from] = c
 			mu.Unlock()
 			go func() {
 				defer func() {
 					mu.Lock()
-					delete(callers, from)
+					if callers[from] == added {
+						delete(callers, from)
+					}
 					mu.Unlock()
 					out.Close()
 				}()
-				c.answer(in, from, idle)
+				added.answer(in, from, idle)
 			}()
 		}
 		c.last.Store(time.Now().UnixNano())
 		_, _ = c.out.Write(buf[:n])
 	}
+}
+
+// dropUnanswered makes room by giving up one caller the node never answered. Otherwise anybody who may send here could
+// take every place with one meaningless packet each.
+func dropUnanswered(callers map[netip.AddrPort]*alsoPortCaller) bool {
+	for from, c := range callers {
+		if !c.answered.Load() {
+			delete(callers, from)
+			c.out.Close()
+			return true
+		}
+	}
+	return false
 }
 
 // answer carries what the node sends back, until the caller has been silent for idle or the socket is closed.
@@ -103,6 +121,7 @@ func (c *alsoPortCaller) answer(in *net.UDPConn, to netip.AddrPort, idle time.Du
 			return
 		}
 		if err == nil {
+			c.answered.Store(true)
 			_, _ = in.WriteToUDPAddrPort(buf[:n], to)
 		} else if ne := net.Error(nil); !errors.As(err, &ne) || !ne.Timeout() {
 			// Nobody listens on the node's port for a moment, as while it opens it again.
