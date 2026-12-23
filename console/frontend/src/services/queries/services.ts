@@ -4,7 +4,17 @@ import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
 
 /** What a service is, in the words of whoever uses it. The server knows the same list (ADR 0053). */
-export const SERVICE_KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'other'] as const;
+export const SERVICE_KINDS = [
+  'web',
+  'web_secure',
+  'files_smb',
+  'files_nfs',
+  'desktop',
+  'ssh',
+  'printer',
+  'camera',
+  'other'
+] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
 
 export type AccessSubject = 'user' | 'device' | 'everyone';
@@ -48,14 +58,22 @@ export interface NetworkService {
   device_name: string;
   address: string | null;
   device_blocked: boolean;
+  /** Set for a thing of the home network, such as a printer: the port of the device leads there (ADR 0058). */
+  lan_host?: string | null;
+  lan_port?: number | null;
+  /** What the device last said of it; null until it has said something. */
+  lan_state?: 'answers' | 'no_answer' | 'port_in_use' | 'not_offered' | null;
   access: ServiceAccess[];
   requests: ServiceRequest[];
 }
 
-export type ServiceFields = Pick<
-  NetworkService,
-  'name' | 'description' | 'kind' | 'protocol' | 'port' | 'requestable'
-> & { node_id: string };
+export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {
+  node_id: string;
+} & (
+    | { port: number }
+    // The server chooses the port of the device.
+    | { lan_host: string; lan_port: number }
+  );
 
 export interface AccessToGive {
   subject: AccessSubject;

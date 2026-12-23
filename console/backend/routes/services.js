@@ -2,6 +2,7 @@
  * Services (ADR 0053): administrators name what runs on their devices and choose who may use it; everybody sees
  * their own and can ask for more.
  */
+const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
@@ -75,6 +76,12 @@ const CHECKS = {
     }
     return value;
   },
+  lan_host(value) {
+    if (typeof value !== 'string' || !net.isIPv4(value))
+      throw bad('lan_host must be an IPv4 address', 'invalid_address');
+    return value;
+  },
+  lan_port: (value) => CHECKS.port(value),
   requestable(value) {
     if (typeof value !== 'boolean') throw bad('requestable must be true or false');
     return value;
@@ -106,7 +113,7 @@ const audit = (req, eventType, service, message, metadata) =>
   });
 
 const grantState = ({ id, subject, user_id, node_id, expires_at }) => ({ id, subject, user_id, node_id, expires_at });
-const serviceState = ({ id, node_id, name, description, kind, protocol, port, requestable }) => ({
+const serviceState = ({ id, node_id, name, description, kind, protocol, port, requestable, lan_host, lan_port }) => ({
   id,
   node_id,
   name,
@@ -114,7 +121,8 @@ const serviceState = ({ id, node_id, name, description, kind, protocol, port, re
   kind,
   protocol,
   port,
-  requestable
+  requestable,
+  ...(lan_host ? { lan_host, lan_port } : {})
 });
 
 // --- Everybody ---------------------------------------------------------------
@@ -165,7 +173,11 @@ router.post(
     }
     const fields = {
       node_id: body.node_id,
-      ...checked(body, ['name', 'description', 'kind', 'protocol', 'port', 'requestable'])
+      ...checked(body, ['name', 'description', 'kind', 'protocol', 'requestable']),
+      // A thing of the home network says where it is, and gets a port of the device that leads there.
+      ...(body.lan_host === undefined
+        ? checked(body, ['port'])
+        : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])]))
     };
     const access = body.access.map(grantOf);
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));

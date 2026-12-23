@@ -129,6 +129,9 @@ type netmapManager struct {
 	// decoys holds the decoys of this node (decoys.go); nil without a control plane or on a phone. Set once, before
 	// the first document.
 	decoys *decoyWatch
+	// lan opens the things of this node's own network (lanshare.go); nil without a network to offer. Set once, before
+	// the first document.
+	lan *lanShares
 
 	// listenPort is the local WireGuard port, reported as part of this node's
 	// candidate endpoints.
@@ -546,12 +549,14 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.installEgress(netmap, peers)
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
+	m.lan.keep(netmap.Self.LANShares)
 
 	// The filter is what decides whether a packet passes; the peer set only decides
 	// whether it can be carried. A netmap that named a peer the policy denies would
 	// still move nothing, because this is the policy the filter enforces.
 	m.netfilter.SetIPv6(owners)
 	m.netfilter.UpdatePolicy(netmap.ACL)
+	m.lan.add(netmap.Self.LANShares)
 
 	m.mu.Lock()
 	m.version = netmap.Version
@@ -1255,4 +1260,20 @@ func isOverlayAddr(addr netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// lanWanted is what the applied document wants opened.
+func (m *netmapManager) lanWanted() []control.LANShare {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.transportDocument == nil {
+		return nil
+	}
+	return m.transportDocument.Self.LANShares
+}
+
+func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
+	if m := h.get(); m != nil {
+		request.LANShares = m.lan.states()
+	}
 }

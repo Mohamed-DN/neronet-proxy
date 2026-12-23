@@ -14,7 +14,7 @@ const DEFAULT_ORG = 'org-default';
 const ALLOW_ORDER = -2;
 const BLOCK_ORDER = -1;
 
-const KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'other'];
+const KINDS = ['web', 'web_secure', 'files_smb', 'files_nfs', 'desktop', 'ssh', 'printer', 'camera', 'other'];
 const MIN_MINUTES = 15;
 const MAX_MINUTES = 366 * 24 * 60;
 const MAX_REQUEST_MINUTES = 30 * 24 * 60;
@@ -211,9 +211,18 @@ const portTaken = (err) => {
   throw refuse(409, 'port_has_service', 'this port of the device already has a service');
 };
 
-async function create(organizationId, fields, grants, { actorId, seesHidden }) {
+/** The fields of a service with the port of the device settled, for one that is a thing of the home network. */
+async function placed(client, fields) {
+  if (!fields.lan_host) return { ...fields, lan_host: null, lan_port: null };
+  if (fields.protocol !== 'TCP')
+    throw refuse(400, 'invalid_request', 'a thing of the home network is reached over TCP');
+  return { ...fields, port: await require('./HomeNetwork').place(client, fields) };
+}
+
+async function create(organizationId, asked, grants, { actorId, seesHidden }) {
   return change(organizationId, async (client) => {
-    await requireDevice(client, organizationId, fields.node_id, seesHidden, { lock: true });
+    await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
+    const fields = await placed(client, asked);
     await requireNoDecoy(client, fields);
     // Counted under the policy lock, which every change of this kind holds.
     const count = await client.query('SELECT COUNT(*)::int AS n FROM services WHERE organization_id = $1', [
@@ -222,8 +231,9 @@ async function create(organizationId, fields, grants, { actorId, seesHidden }) {
     if (count.rows[0].n >= MAX_SERVICES) throw refuse(409, 'too_many_services', `at most ${MAX_SERVICES} services`);
     const { rows } = await client
       .query(
-        `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
+                               lan_host, lan_port)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
         [
           newId('svc'),
           organizationId,
@@ -234,7 +244,9 @@ async function create(organizationId, fields, grants, { actorId, seesHidden }) {
           fields.protocol,
           fields.port,
           fields.requestable,
-          actorId
+          actorId,
+          fields.lan_host,
+          fields.lan_port
         ]
       )
       .catch(portTaken);
@@ -246,14 +258,34 @@ async function create(organizationId, fields, grants, { actorId, seesHidden }) {
 async function update(organizationId, serviceId, fields, { seesHidden }) {
   return change(organizationId, async (client) => {
     const before = await requireService(client, organizationId, serviceId, seesHidden);
-    const next = { ...before, ...fields };
-    await requireDevice(client, organizationId, next.node_id, seesHidden, { lock: true });
+    if (!before.lan_host && (fields.lan_host || fields.lan_port)) {
+      throw refuse(400, 'invalid_request', 'a program of the device does not become a thing of its network');
+    }
+    await requireDevice(client, organizationId, before.node_id, seesHidden, { lock: true });
+    const next = await placed(client, {
+      ...before,
+      ...fields,
+      // The device said that something of its own holds the port, so saving again gives another one.
+      ...(before.lan_state === 'port_in_use' && !fields.port ? { port: null, not_port: before.port } : {})
+    });
     await requireNoDecoy(client, next);
     const { rows } = await client
       .query(
         `UPDATE services SET name = $2, description = $3, kind = $4, protocol = $5, port = $6, requestable = $7,
-                updated_at = NOW() WHERE id = $1 RETURNING *`,
-        [serviceId, next.name, next.description, next.kind, next.protocol, next.port, next.requestable]
+                lan_state = CASE WHEN lan_host IS NOT DISTINCT FROM $8 AND lan_port IS NOT DISTINCT FROM $9 AND port = $6
+                                 THEN lan_state END,
+                lan_host = $8, lan_port = $9, updated_at = NOW() WHERE id = $1 RETURNING *`,
+        [
+          serviceId,
+          next.name,
+          next.description,
+          next.kind,
+          next.protocol,
+          next.port,
+          next.requestable,
+          next.lan_host,
+          next.lan_port
+        ]
       )
       .catch(portTaken);
     if (!next.requestable) {
@@ -335,6 +367,8 @@ async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
+            s.lan_host, s.lan_port,
+            CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
             n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
        FROM services s JOIN nodes n ON n.id = s.node_id
       WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})
