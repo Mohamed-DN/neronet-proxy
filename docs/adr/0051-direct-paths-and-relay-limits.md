@@ -67,6 +67,12 @@ A new peer gets its rotating pre-shared key together with the peer. It used to c
 first handshake was over by then and had to be repeated after 5 s. In the Android test on an emulator the first
 connection took 7.2 to 8.7 s in three runs before and 1.7 to 2.4 s in five runs after.
 
+The answer to a handshake, like the first message, also goes over addresses learned while it waits for its turn on the next
+path. A device list that arrived in that quarter of a second used to withdraw the copies, and an answer sent only to an
+address inside the other home network was lost, which cost 5 s. In the simulated network, with both nodes started together
+behind home routers or one behind a carrier, 3 of 12 first answers took 5.8 to 6.1 s before and none of 24 took more than
+1.7 s after.
+
 A relay that cannot be reached is tried again after half a second and then less and less often, up to every 10 s.
 
 ## Result

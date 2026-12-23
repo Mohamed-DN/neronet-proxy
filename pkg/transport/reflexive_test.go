@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,6 +181,76 @@ func TestAnUnansweredHandshakeGoesOverPathsLearnedLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually("a path learned later never got the handshake", func() bool { return udp.count() == 1 })
+}
+
+// A node that has just started gets several device lists within a second, each with more addresses of its peers. One that
+// arrived while the answer to a handshake waited for its turn on the next path withdrew it: the answer had gone only to an
+// address of the other home network, and both sides stayed silent for the 5 s WireGuard waits before it tries again.
+func TestAnAnswerOnItsWayGoesOverNewPathsToo(t *testing.T) {
+	withSpec(t)
+	key := strings.Repeat("01", 32)
+	m := NewMux(Config{}, []string{UDP}, WithStagger(50*time.Millisecond))
+	udp := &placesTransport{sent: map[string]int{}}
+	m.open[UDP] = udp
+	paths := func(addrs ...string) (specs []PathSpec) {
+		for _, a := range addrs {
+			specs = append(specs, PathSpec{Transport: UDP, Address: a})
+		}
+		return specs
+	}
+	const inside, outside, late, gone = "192.168.2.2:51820", "198.18.2.2:51820", "198.18.2.2:51821", "198.18.2.9:51820"
+	if err := m.SetPeerPaths(key, paths(inside, gone, outside)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Send([][]byte{wirePacket(msgResponse, sizeResponse)}, cameFrom(t, m, key, outside)); err != nil {
+		t.Fatal(err)
+	}
+	// The handshake it answers is noticed first: that ends the race, not the wait of its copies.
+	if !m.ConfirmAuthenticated(key, "udp://"+outside) {
+		t.Fatal("the path the handshake came on was not confirmed")
+	}
+	if err := m.SetPeerPaths(key, paths(inside, outside, late)); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(3 * time.Second); udp.count(outside) == 0 || udp.count(late) == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the answer never went to the other addresses: %v", udp.sent)
+		}
+	}
+	if n := udp.count(gone); n != 0 {
+		t.Fatalf("%d packet(s) went to an address the peer no longer has", n)
+	}
+}
+
+// cameFrom is the endpoint of a packet that came from addr, a peer nothing was heard of for long.
+func cameFrom(t *testing.T, m *Mux, key, addr string) *endpoint {
+	t.Helper()
+	inner, err := conn.NewStdNetBind().ParseEndpoint(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := newConcrete(UDP, inner)
+	ep.peer.Store(m.peerByKey(key))
+	return ep
+}
+
+// placesTransport counts what it is asked to send by address.
+type placesTransport struct {
+	fakeTransport
+	sent map[string]int
+}
+
+func (p *placesTransport) Send(bufs [][]byte, ep conn.Endpoint) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sent[ep.DstToString()] += len(bufs)
+	return nil
+}
+
+func (p *placesTransport) count(addr string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sent[addr]
 }
 
 // withSpec registers a UDP transport for one test; this package's tests otherwise run without any.
