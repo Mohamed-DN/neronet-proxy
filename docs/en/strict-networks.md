@@ -22,7 +22,7 @@ WireGuard app ─UDP─> wstunnel client ══ TLS 443 ══> reverse proxy �
 - The client opens `wss://<console name>/<secret>/events`. The reverse proxy that already holds
   the certificate for the console's name forwards that one location to the wstunnel server.
 - The wstunnel server unwraps the packets and sends them, unchanged, to the profile gateway's
-  WireGuard port. It may send to that address only (`--restrict-to gateway:51830`), and only for a
+  UDP 51820. It may send to that address only (`--restrict-to gateway:51820`), and only for a
   request whose path starts with the installation's secret prefix.
 - The gateway authenticates the device by its WireGuard key and applies the same policy as
   for a device on plain UDP. The tunnel decides nothing about who reaches what: an ACL rule,
@@ -131,12 +131,8 @@ that user (under rootless Podman, mode 0640 or 0644 for a key owned by the host 
 
   ```sh
   wstunnel client --tls-verify-certificate -P <secret> \
-    -L 'udp://127.0.0.1:51820:gateway:51830?timeout_sec=0' wss://neronet.darknero.com
+    -L 'udp://127.0.0.1:51820:gateway:51820?timeout_sec=0' wss://neronet.darknero.com
   ```
-
-  A command copied before 24 December 2026 names `gateway:51820`, where the gateway no longer listens. Add the device
-  again, change that number in the command, or set `NERONET_GATEWAY_INNER_PORT=51820` in `.env` to keep the old
-  commands. With rootless Podman the last one keeps the gateway on the relay towards other nodes.
 
 - a second WireGuard file, `<name>-443.conf`: the same keys and address, but
   `Endpoint = 127.0.0.1:51820`, `MTU = 1380`, `PersistentKeepalive = 20`.

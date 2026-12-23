@@ -43,6 +43,9 @@ type dataplaneOptions struct {
 	// PublicEndpoint is Params.PublicEndpoint.
 	PublicEndpoint netip.AddrPort
 
+	WGPublishedPort uint16 // Params.WGPublishedPort
+	WGAlsoPort      uint16 // Params.WGAlsoPort
+
 	// WhoisSocket and WhoisGroup are Params.WhoisSocket and Params.WhoisGroup.
 	WhoisSocket string
 	WhoisGroup  string
@@ -266,7 +269,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
-	manager.publicEndpoint = opts.PublicEndpoint
+	manager.publicEndpoint, manager.publishedPort = opts.PublicEndpoint, opts.WGPublishedPort
 	manager.postQuantum, manager.pqProfiles = opts.PostQuantum, opts.PostQuantumProfiles
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()
@@ -370,6 +373,13 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	started = true
 
 	loopCtx, stopLoops := context.WithCancel(ctx)
+	if own := manager.port(); opts.WGAlsoPort != 0 && opts.WGAlsoPort != own {
+		if err := serveAlsoPort(loopCtx, opts.WGAlsoPort, own); err != nil {
+			log.Printf("[SOVEREIGN-NODE] UDP port %d is not taken as a second WireGuard port: %v", opts.WGAlsoPort, err)
+		} else {
+			log.Printf("[SOVEREIGN-NODE] WireGuard packets are taken on UDP port %d too", opts.WGAlsoPort)
+		}
+	}
 	if opts.WhoisSocket != "" {
 		if err := serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup); err != nil {
 			// A service that cannot ask refuses everybody. The mesh itself goes on.

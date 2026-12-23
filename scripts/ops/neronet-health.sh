@@ -88,13 +88,14 @@ check_gateway() {
   fi
 }
 
-# 3. Gateway publishes UDP 51820.
+# 3. Gateway publishes its UDP port.
 check_wireguard_port() {
+  want=${NERONET_GATEWAY_PORT:-51820}
   ports=$(podman port "$GATEWAY" 2>/dev/null)
-  if printf '%s\n' "$ports" | grep -Eq '^[0-9]+/udp -> .*:51820$'; then
+  if printf '%s\n' "$ports" | grep -Eq "^51830/udp -> .*:${want}\$"; then
     ok wireguard-port
   else
-    fail wireguard-port "UDP 51820 not published by ${GATEWAY}"
+    fail wireguard-port "UDP ${want} not published by ${GATEWAY}"
   fi
 }
 
