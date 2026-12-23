@@ -82,6 +82,10 @@ type Params struct {
 	MeshDNS   bool
 	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
 	PostQuantum PostQuantumMode
+	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
+	// "required". Their handshake is classical, and which peers they are is the control plane's
+	// word, so by default such a node has none unless the owner's signed device list names them.
+	PostQuantumProfiles bool
 	// OnNames, when set, is given the names of every netmap the node applies (see NamesSink).
 	OnNames                   NamesSink
 	ProxyUsername             string
@@ -1086,9 +1090,12 @@ func (p Params) operatorOptions() dataplaneOptions {
 		AWGParams:    p.AWGParams,
 		MeshDNS:      p.MeshDNS,
 		PostQuantum:  p.PostQuantum,
-		OnNames:      p.OnNames,
-		ExternalTUN:  p.ExternalTUN,
-		Membership:   p.Membership,
+
+		PostQuantumProfiles: p.PostQuantumProfiles,
+
+		OnNames:     p.OnNames,
+		ExternalTUN: p.ExternalTUN,
+		Membership:  p.Membership,
 
 		VLESSSocksListen: p.VLESSSocksListen,
 		VLESSSocksAddr:   p.VLESSSocksAddr,

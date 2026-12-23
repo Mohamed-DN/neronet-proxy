@@ -175,6 +175,33 @@ fi
 [ -f "$STATE_FILE" ] || die "no state from the stack phase"
 [ -f "$APK" ] || die "no APK at '$APK'"
 
+# A crash of the native code leaves nothing in the log when Go or the C library has the signal blocked, so each process
+# of the app may write a core file, and cleanup reads it.
+CORE_DIR=/data/data/$PKG/files
+CORE_PID=
+allow_core() {
+  local pid
+  pid=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')
+  [ -n "$pid" ] && [ "$pid" != "$CORE_PID" ] || return 0
+  CORE_PID=$pid
+  adb shell "/data/local/tmp/androidcore limit $pid" || true
+}
+read_core() {
+  local core
+  core=$(adb shell "ls $CORE_DIR/core.* 2>/dev/null" | tr -d '\r' | head -1)
+  [ -n "$core" ] || { echo "no core file"; return 0; }
+  adb exec-out "gzip -1 -c $core" | gunzip >"$WORK/core" || true
+  ls -l "$WORK/core"
+  command -v gdb >/dev/null || sudo apt-get install -yq gdb >/dev/null 2>&1 || true
+  mkdir -p "$WORK/libs"
+  unzip -qoj "$APK" 'lib/x86_64/*.so' -d "$WORK/libs"
+  for f in /apex/com.android.runtime/lib64/bionic/libc.so /apex/com.android.art/lib64/libart.so /apex/com.android.art/lib64/libsigchain.so \
+    /system/lib64/libhwui.so /system/lib64/libutils.so /apex/com.android.runtime/bin/linker64; do
+    adb pull "$f" "$WORK/libs/" >/dev/null 2>&1 || true
+  done
+  LIBS="$WORK/libs" ANDROIDCORE="$WORK/androidcore" timeout 300 gdb -batch -c "$WORK/core" -x "$REPO/scripts/ci/android-core.py" 2>&1 | cut -c1-240
+}
+
 # One thing done by the app, as JSON: starts the debug activity, then waits for the file it writes.
 e2e() { # action [key value]...
   local action=$1 args="" out i
@@ -185,6 +212,7 @@ e2e() { # action [key value]...
   done
   adb shell "run-as $PKG rm -f files/e2e/$action.json" >/dev/null 2>&1 || true
   adb shell "am start -W -n $PKG/.debug.E2eActivity --es action $action $args" >/dev/null 2>&1 || return 1
+  allow_core
   for ((i = 0; i < ${E2E_WAIT:-240}; i++)); do
     out=$(adb shell "run-as $PKG cat files/e2e/$action.json" 2>/dev/null | tr -d '\r')
     if [ -n "$out" ] && echo "$out" | jget ok >/dev/null 2>&1; then
@@ -212,6 +240,7 @@ cleanup() {
   if [ "$rc" -ne 0 ] || [ "$FAILED" -ne 0 ]; then
     echo "---- logcat (Go node and VPN)"; tail -80 "$WORK/logcat.txt"
     echo "---- logcat (the app's process ended: everything around it)"; cat "$WORK/died.txt"
+    echo "---- where the native code crashed"; read_core
     echo "---- the first connection, as the phone and the peer saw it"
     grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
     grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
@@ -228,6 +257,10 @@ for ((i = 0; i < 120; i++)); do
 done
 echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r')), $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
 adb shell input keyevent 82 >/dev/null 2>&1 || true
+(cd "$REPO" && CGO_ENABLED=0 go build -o "$WORK/androidcore" ./scripts/ci/androidcore) || die "androidcore does not build"
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+adb push "$WORK/androidcore" /data/local/tmp/androidcore >/dev/null && adb shell "echo $CORE_DIR/core.%p > /proc/sys/kernel/core_pattern" || true
+echo "core files go to $(adb shell cat /proc/sys/kernel/core_pattern | tr -d '\r')"
 # The phone reaches the console's TLS front and the relay on the runner through adb: its own 127.0.0.1 is the runner's.
 adb reverse tcp:$TLS_PORT tcp:$TLS_PORT >/dev/null || die "adb reverse failed"
 adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT >/dev/null || die "adb reverse failed"
@@ -375,6 +408,21 @@ else
 fi
 o=$(e2e status) || o=
 [ -n "$(echo "$o" | jget phase)" ] && pass "and the node still answers afterwards" || fail "the node does not answer after the WireGuard library loaded"
+
+step "ten more connections in the same process"
+# A crash of the native code ends the process without a word from Go, and shows only as a new process id.
+PID0=$(adb shell pidof $PKG | tr -d '\r')
+cycles=0
+for ((n = 1; n <= 10; n++)); do
+  o=$(e2e connect) || o=
+  [ "$(echo "$o" | jget phase)" = CONNECTED ] || break
+  peer_probe "$PEER_ADDR" "cycle-$n" || break
+  o=$(e2e disconnect) || o=
+  [ "$(echo "$o" | jget phase)" = DISCONNECTED ] || break
+  [ "$(adb shell pidof $PKG | tr -d '\r')" = "$PID0" ] || break
+  cycles=$n
+done
+if [ "$cycles" = 10 ]; then pass "ten connections and disconnections, one process ($PID0)"; else fail "cycle $((cycles + 1)) of 10 failed; the process was $PID0 and is $(adb shell pidof $PKG | tr -d '\r'): $o"; fi
 
 echo
 if [ "$FAILED" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$FAILED CHECK(S) FAILED"; fi

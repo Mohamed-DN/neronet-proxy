@@ -18,6 +18,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
+	"github.com/sovereign/proxy/v4/pkg/membership"
 )
 
 func TestPostQuantumModeIsReadStrictly(t *testing.T) {
@@ -301,5 +302,64 @@ func TestSessionsAreCountedByWhatTheDeviceDid(t *testing.T) {
 		if !strings.Contains(c.RenderPrometheus(), line) {
 			t.Errorf("missing %q", line)
 		}
+	}
+}
+
+// Whoever writes the netmap can call a node a profile device: with a pre-shared key of their choice both
+// ends would then do a classical handshake. "required" takes nobody's word for it but the operator's.
+func TestRequiredDoesNotTakeANodeForAProfileDeviceOnTheNetmapsWord(t *testing.T) {
+	for name, c := range map[string]struct {
+		allowed, signed, warnOnly bool
+		up                        bool
+	}{
+		"nobody vouches":                {},
+		"the operator serves profiles":  {allowed: true, up: true},
+		"the owner's signed list":       {signed: true, up: true},
+		"a signed list that only warns": {signed: true, warnOnly: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a, b := newOverlayNode(t, "100.64.0.1/10"), newOverlayNode(t, "100.64.0.2/10")
+			mA, mB := managerFor(t, a), managerFor(t, b)
+			pa, pb := a.peerEntry("a"), b.peerEntry("b")
+			for _, p := range []*control.NetmapPeer{&pa, &pb} {
+				p.HybridHandshake, p.Profile, p.PresharedKeyHex, p.Endpoints = true, true, staticPSKHex, nil
+			}
+			for _, m := range []*netmapManager{mA, mB} {
+				m.postQuantum, m.pqProfiles = PostQuantumRequired, c.allowed
+				if c.signed {
+					// What the list refuses is membership's to test; here everything in the document is on it.
+					list := &membership.List{Devices: []membership.Device{
+						{NodeID: "a", PublicKeyHex: a.keyHex(), Addresses: pa.AllowedIPs, Profile: true},
+						{NodeID: "b", PublicKeyHex: b.keyHex(), Addresses: pb.AllowedIPs, Profile: true},
+					}}
+					m.membership = &membershipGuard{list: list, warnOnly: c.warnOnly}
+				}
+			}
+			da := netmapFor(1, a.addr, allowAllPolicy("a", a.addr, b.addr), pb)
+			db := netmapFor(1, b.addr, allowAllPolicy("b", b.addr, a.addr), pa)
+			if err := mA.Apply(da, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if err := mB.Apply(db, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			for _, n := range []*overlayNode{a, b} {
+				peers, err := n.dev.Peers()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (len(peers) == 1) != c.up {
+					t.Fatalf("the device has %d peer(s), want up = %v", len(peers), c.up)
+				}
+			}
+			// The other ways a peer set is rebuilt keep it out as well.
+			mA.pin = &transportPin{}
+			mA.reapplyPaths()
+			mA.ApplyRevocations([]string{strings.Repeat("44", 32)}, 2)
+			if peers, _ := a.dev.Peers(); (len(peers) == 1) != c.up {
+				t.Fatalf("after a rebuild the device has %d peer(s), want up = %v", len(peers), c.up)
+			}
+		})
 	}
 }

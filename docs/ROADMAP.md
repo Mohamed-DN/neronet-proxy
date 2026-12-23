@@ -375,11 +375,11 @@ where the differentiation is, and where external audit effort belongs.
 
 | Layer | Status | Next |
 |---|---|---|
-| Node to control plane TLS | Go's defaults negotiate hybrid X25519MLKEM768 (`949e441`) and a test guards it. The compose stack serves HTTPS and nodes require it for a control plane on another machine | Refuse TLS 1.2, which cannot do it |
-| nginx edge | `ssl_ecdh_curve` set | Requires OpenSSL 3.5+ |
+| Node to control plane TLS | Go's defaults negotiate hybrid X25519MLKEM768 (`949e441`) and a test guards it. The compose stack's nginx prefers the same group and `smoke.sh` checks it. Nodes require HTTPS for a control plane on another machine | Refuse TLS 1.2, which cannot do it |
+| nginx edge | `ssl_ecdh_curve` set in the console image (nginx 1.30, OpenSSL 3.5) and in `configs/nginx/nginx.conf` | An own nginx or reverse proxy needs OpenSSL 3.5+ too |
 | Data at rest | ChaCha20-Poly1305 / AES-256 | None. Grover halves 256 to 128 effective bits |
-| Tunnel KEX between nodes | X25519 + ML-KEM-768 when both nodes can; `SOVEREIGN_POST_QUANTUM=required` refuses the rest | Update every node, then `required` |
-| Tunnel KEX, stock WireGuard clients | X25519 with a random static 256-bit pre-shared key | TLS to the console, which carries that key |
+| Tunnel KEX between nodes | X25519 + ML-KEM-768 when both nodes can; `SOVEREIGN_POST_QUANTUM=required` refuses the rest, stock WireGuard devices included unless the operator or the signed device list allows them | Update every node, then `required` |
+| Tunnel KEX, stock WireGuard clients | X25519 with a random static 256-bit pre-shared key | The owner's signed device list on every gateway |
 | VLESS + REALITY | X25519 only | Off where recorded traffic matters |
 | Per-hop onion KEX | X25519 only | Hybrid, after external audit |
 | Tenant key wrapping | not designed | Argon2id-derived KEK, no public key |

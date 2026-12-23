@@ -88,4 +88,20 @@ else
   echo "FAIL  plain HTTP on the console port answered $code, expected a 301 to https" >&2
   rc=1
 fi
+
+# What the console's nginx agrees on with a client that offers a post-quantum group. The question
+# is asked with the curl of its own image, because the host's TLS library may not know the group.
+# Only the key exchange is looked at; the certificate was checked above.
+frontend=$($ENGINE ps -q \
+  --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-$(basename "$REPO_ROOT" | tr "A-Z" "a-z")}" \
+  --filter "label=com.docker.compose.service=frontend" | head -n 1)
+session=$($ENGINE exec "$frontend" curl -skv --max-time 10 --resolve "$CONSOLE_HOST:8443:127.0.0.1" \
+  -o /dev/null "https://$CONSOLE_HOST:8443/" 2>&1 | grep 'SSL connection using') || session="no TLS session"
+case "$session" in
+  *X25519MLKEM768*) echo "PASS  the console agrees on a hybrid post-quantum key exchange" ;;
+  *)
+    echo "FAIL  the console did not agree on X25519MLKEM768: $session" >&2
+    rc=1
+    ;;
+esac
 exit $rc

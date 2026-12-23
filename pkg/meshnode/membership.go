@@ -136,6 +136,9 @@ func (g *membershipGuard) admit(doc *control.NetmapResponse) *control.NetmapResp
 	return filtered
 }
 
+// vouches reports whether every peer left in a document is what the owner signed for, its kind included.
+func (g *membershipGuard) vouches() bool { return g != nil && !g.warnOnly }
+
 func (g *membershipGuard) take(data []byte) error {
 	next, err := membership.Open(data, g.trusted)
 	if err != nil {

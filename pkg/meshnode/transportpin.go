@@ -154,8 +154,9 @@ func (m *netmapManager) reapplyPaths() {
 	}
 	peers = m.pin.filterPeers(peers)
 	peers, dropped = m.enforceable(peers, dropped, doc)
-	peers, _ = m.withoutUnservedAWG(peers, dropped, current)
-	if err := m.setPeers(m.withKeys(m.postQuantum.apply(peers))); err != nil {
+	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
+	peers, _ = m.settleHandshakes(peers, dropped)
+	if err := m.setPeers(m.withKeys(peers)); err != nil {
 		return
 	}
 	m.syncPSKPeers(peers)

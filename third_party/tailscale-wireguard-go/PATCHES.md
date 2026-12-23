@@ -36,7 +36,8 @@ package's behaviour; interfaces, sockets and the network stack stay on the origi
 4. `device/noise-protocol.go`: a hybrid initiation is answered in kind also when the peer is not set to
    `hybrid`. The original refuses it. The two ends of a NeroNet pair hear of each other's ability from
    heartbeats seconds apart, and had no tunnel in between. A classical initiation to a peer that is set
-   to `hybrid` is refused as before.
+   to `hybrid` is refused as before. The original's own test of the refusal, `TestHybridInitiatorOnly`
+   (not copied here), fails on purpose with this patch.
 5. `device/timers.go`, `device/send.go`, `device/peer.go`, `device/constants.go`: handshakes that cross. When both
    ends start one at once, each drops its own to answer the other's and then refuses the answer to its own, so neither
    has a session until one starts again after five seconds. The end with the lower key now starts again after half a

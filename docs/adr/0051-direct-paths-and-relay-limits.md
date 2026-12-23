@@ -59,6 +59,12 @@ three minutes, in Valkey only: peer, and "direct" or the relay's id. No address,
 `GET /api/stats/topology` gives each link `transport` (`direct`, `relayed`, or null when neither end knows) and
 `transport_relay_id`.
 
+A new peer gets its rotating pre-shared key together with the peer. It used to come a moment later, and on a slow phone the
+first handshake was over by then and had to be repeated after 5 s. In the Android test on an emulator the first
+connection took 7.2 to 8.7 s in three runs before and 1.7 to 2.4 s in five runs after.
+
+A relay that cannot be reached is tried again after half a second and then less and less often, up to every 10 s.
+
 ## Result
 
 | | before | after |
@@ -96,8 +102,8 @@ packages, and the packet filter; that is where more speed is to be found, not in
 
 ## Limits
 
-- Two nodes that start in the same second can both wait for the other's handshake; the first packet then
-  takes about 6 s.
+- The rotating pre-shared key changes every two minutes by the clock. A handshake that falls on the change, or between two
+  devices whose clocks differ, can still fail and is repeated after 5 s; a session already open is not interrupted.
 - While a device sends at its relay limit, its small calls wait 50 to 150 ms where the system allows
   receive buffers of 1.3 MB (`net.core.rmem_max`), and up to 300 ms elsewhere.
 - Battery use was not measured. The node wakes less while idle, which is not the same thing.
