@@ -45,6 +45,8 @@ Il programma scrive l'indirizzo. Aprilo sull'altro dispositivo. Se la tua rete h
 - Il browser scrive "non sicuro" perché la pagina è http. Il traffico è cifrato da NeroNet. Un telefono entrato con un'app
   WireGuard passa dal tuo gateway, che potrebbe vedere l'immagine; con l'app NeroNet no.
 - Ogni visita lascia una riga in uscita: chi, da quale dispositivo, quando, com'è finita.
+- La pagina non si apre proprio? O la console non dice di chi è il dispositivo, o le regole di accesso chiudono la porta
+  7610.
 - Va bene anche un altro server dello schermo: `-screen 127.0.0.1:5900` con `-password-file`. Deve essere sullo stesso
   computer; il resto viene rifiutato. Meglio il socket: una porta la raggiungono tutti gli account del computer. Con un
   file della password, un server che non la chiede viene rifiutato.

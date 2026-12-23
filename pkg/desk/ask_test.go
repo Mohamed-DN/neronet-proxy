@@ -30,10 +30,10 @@ func TestYesThatComesTooSoonDoesNotCount(t *testing.T) {
 		want   Answer
 		asked  int
 	}{
-		"a yes at once, then a considered one": {`[ $n = 1 ] && exit 0; sleep 2; exit 0`, Control, 2},
+		"a yes at once, then a considered one": {`[ $n = 1 ] && exit 0; sleep 3.2; exit 0`, Control, 2},
 		"watch at once, then a no":             {`[ $n = 1 ] && { echo "Watch only"; exit 1; }; exit 1`, No, 2},
 		"a no at once":                         {`exit 1`, No, 1},
-		"a considered watch":                   {`sleep 2; echo "Watch only"; exit 1`, Watch, 1},
+		"a considered watch":                   {`sleep 3.2; echo "Watch only"; exit 1`, Watch, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := zenity(t, c.script)

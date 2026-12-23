@@ -8,7 +8,6 @@ package desk
 import (
 	"context"
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +74,7 @@ const (
 
 type server struct {
 	Config
+	out   *output
 	whois whois
 
 	mu     sync.Mutex
@@ -110,15 +110,16 @@ func Run(ctx context.Context, c Config) error {
 	if err := c.check(); err != nil {
 		return err
 	}
-	s := &server{Config: c, pauses: make(map[string]pause)}
-	go s.whois.watch(ctx, c.Whois, c.Logf)
+	s := &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
+	defer s.out.flush()
+	go s.whois.watch(ctx, c.Whois, s.out.Logf)
 	said := ""
 	for ctx.Err() == nil {
 		ln, index, err := listen(ctx, c.Interface, c.Port)
 		if err != nil {
 			if err.Error() != said {
 				said = err.Error()
-				c.Logf("waiting for the overlay: %v", err)
+				s.out.Logf("waiting for the overlay: %v", err)
 			}
 			select {
 			case <-ctx.Done():
@@ -127,13 +128,13 @@ func Run(ctx context.Context, c Config) error {
 			continue
 		}
 		said = ""
-		c.Logf("the screen is at http://%s", ln.Addr())
+		s.out.Logf("the screen is at http://%s", ln.Addr())
 		err = s.serve(ctx, ln, func() bool {
 			i, addr, err := overlay(c.Interface)
 			return err == nil && i == index && addr.String() == ln.Addr().(*net.TCPAddr).IP.String()
 		})
 		if ctx.Err() == nil {
-			c.Logf("listening again: %v", err)
+			s.out.Logf("listening again: %v", err)
 		}
 	}
 	return nil
@@ -284,12 +285,12 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		if viewer.tell("waiting", false) != nil {
 			return
 		}
-		s.record("asked", "", event)
+		s.out.Record("asked", "", event)
 		asking, stop := context.WithTimeout(ctx, answerTime)
 		answer, err := s.Desk.Ask(asking, person.Name, caller.Device)
 		stop()
 		if err != nil && ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
-			s.Logf("%v", err)
+			s.out.Logf("%v", err)
 		}
 		// Hanging up counts too: otherwise the question could be raised without end.
 		if ctx.Err() != nil {
@@ -311,7 +312,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 
 	screen, err := s.dial(ctx)
 	if ctx.Err() == nil && err != nil {
-		s.Logf("%v", err)
+		s.out.Logf("%v", err)
 		s.end(ws, "refused", refusedNoScreen, event)
 		return
 	}
@@ -326,13 +327,13 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		s.end(ws, "refused", why(ctx), event)
 		return
 	}
-	s.record("opened", "", event)
+	s.out.Record("opened", "", event)
 	if person.Free {
 		s.Desk.Tell(person.Name)
 	} else {
 		go func() {
 			if err := s.Desk.Show(ctx, person.Name, control); err != nil && ctx.Err() == nil {
-				s.Logf("the window that shows the visit closed: %v", err)
+				s.out.Logf("the window that shows the visit closed: %v", err)
 			}
 			cancel(errors.New(endedHere))
 		}()
@@ -344,24 +345,24 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		defer close(typed)
 		err := in.toScreen(screen, viewer)
 		if ctx.Err() == nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
-			s.Logf("%v", err)
+			s.out.Logf("%v", err)
 		}
 		cancel(errors.New(endedViewer))
 	}()
 	go func() {
 		err := toViewer(viewer, screen)
 		if ctx.Err() == nil {
-			s.Logf("%v", err)
+			s.out.Logf("%v", err)
 		}
 		cancel(errors.New(endedScreen))
 	}()
 	<-ctx.Done()
-	s.end(ws, "ended", why(ctx), event)
-	_ = ws.Close()
+	hangUp(ws, why(ctx))
 	viewer.close()
 	_ = screen.SetDeadline(time.Now().Add(2 * time.Second))
 	<-typed
 	in.release(screen)
+	s.out.Record("ended", why(ctx), event)
 }
 
 // guard ends the session when the node takes the caller back, or no longer vouches for anybody.
@@ -423,30 +424,15 @@ func why(ctx context.Context) string {
 	return endedStop
 }
 
-type event struct {
-	At      time.Time `json:"at"`
-	Event   string    `json:"event"`
-	Reason  string    `json:"reason,omitempty"`
-	Person  string    `json:"person"`
-	Device  string    `json:"device"`
-	Address string    `json:"address"`
-	Control bool      `json:"control"`
-	Free    bool      `json:"without_asking"`
-}
-
-func (s *server) record(what, why string, e event) {
-	e.At, e.Event, e.Reason = time.Now().UTC(), what, why
-	line, _ := json.Marshal(e)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.Record.Write(append(line, '\n')); err != nil {
-		s.Logf("the record of visits cannot be written: %v", err)
-	}
-}
-
+// end closes the connection first and records it then.
 func (s *server) end(ws *websocket.Conn, what, why string, e event) {
-	s.record(what, why, e)
+	hangUp(ws, why)
+	s.out.Record(what, why, e)
+}
+
+func hangUp(ws *websocket.Conn, why string) {
 	_ = ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4000, why), time.Now().Add(time.Second))
+	_ = ws.Close()
 }
 
 // viewer is the browser's end as a stream of bytes. One goroutine reads from the start, so that a viewer who gives up

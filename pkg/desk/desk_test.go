@@ -235,14 +235,14 @@ func start(t *testing.T, change func(*Config)) *lab {
 	l.addr = ln.Addr().String()
 	ctx, cancel := context.WithCancel(context.Background())
 	l.stop = cancel
-	l.server = &server{Config: c, pauses: make(map[string]pause)}
+	l.server = &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
 	go l.server.whois.watch(ctx, c.Whois, t.Logf)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		_ = l.server.serve(ctx, ln, func() bool { return true })
 	}()
-	t.Cleanup(func() { cancel(); <-done })
+	t.Cleanup(func() { cancel(); <-done; l.server.out.flush() })
 	l.until("the node's table is known", func() bool {
 		l.server.whois.mu.Lock()
 		defer l.server.whois.mu.Unlock()
@@ -340,6 +340,7 @@ func TestVisitWithAYes(t *testing.T) {
 	}
 	l.until("the held key is let go", func() bool { return l.screen.has(be(4, 0, 0, 0, uint32('a'))) })
 	<-l.screen.gone
+	l.server.out.flush()
 	for _, want := range []string{`"event":"asked"`, `"event":"opened","person":"usr-7","device":"dev-anna","address":"127.0.0.2","control":true`, `"event":"ended","reason":"ended-here"`} {
 		if !strings.Contains(l.recorded(), want) {
 			t.Errorf("%s is not in the record:\n%s", want, l.recorded())
@@ -512,6 +513,8 @@ func TestVisitorWhoDoesNotReadIsCutInTime(t *testing.T) {
 	if d := time.Since(begin); d > 4*time.Second {
 		t.Errorf("took %v", d)
 	}
+	l.free()
+	l.server.out.flush()
 	if !strings.Contains(l.recorded(), `"event":"ended","reason":"access-ended"`) {
 		t.Errorf("it ended for another reason:\n%s", l.recorded())
 	}
@@ -621,6 +624,78 @@ func TestAccessTakenBack(t *testing.T) {
 		})
 	}
 }
+
+// blocked is a terminal that was paused with Ctrl-S: a write does not come back.
+type blocked chan struct{}
+
+func (b blocked) Write(p []byte) (int, error) { <-b; return len(p), nil }
+
+func TestBlockedOutputHoldsNothingUp(t *testing.T) {
+	for name, end := range map[string]func(*lab){
+		"the access ends":       func(l *lab) { l.node.say("", false) },
+		"ended at the computer": func(l *lab) { close(l.desk.end) },
+		"the program stops":     func(l *lab) { l.stop() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			paused := make(blocked)
+			defer close(paused)
+			l := start(t, func(c *Config) {
+				c.Record = paused
+				c.Logf = func(string, ...any) { <-paused }
+			})
+			ws, _, _, refused := l.visit()
+			if refused != "" {
+				t.Fatal(refused)
+			}
+			_ = ws.WriteMessage(websocket.BinaryMessage, typedA)
+			l.until("the key arrives", func() bool { return l.screen.has(typedA) })
+			for range 2000 { // more than the queue holds
+				l.server.out.Logf("a line")
+			}
+			begin := time.Now()
+			end(l)
+			_ = ending(ws)
+			<-l.screen.gone
+			l.free()
+			if d := time.Since(begin); d > 3*time.Second {
+				t.Errorf("took %v", d)
+			}
+			if !l.screen.has(be(4, 0, 0, 0, uint32('a'))) {
+				t.Error("the key stays down")
+			}
+		})
+	}
+}
+
+func TestRepeatedRefusalsAreCounted(t *testing.T) {
+	var lines []event
+	o := newOutput(writer(func(p []byte) {
+		var e event
+		_ = json.Unmarshal(p, &e)
+		lines = append(lines, e)
+	}), t.Logf)
+	for range 5 {
+		o.Record("refused", refusedWait+" 2", event{Person: "a"})
+	}
+	o.Record("refused", refusedWait+" 1", event{Person: "a"})
+	o.Record("refused", refusedBusy, event{Person: "a"})
+	o.Record("refused", refusedWait+" 1", event{Person: "b"})
+	o.mu.Lock()
+	was := o.refused["a wait"]
+	was.written = was.written.Add(-time.Minute)
+	o.refused["a wait"] = was
+	o.mu.Unlock()
+	o.Record("refused", refusedWait+" 1", event{Person: "a"})
+	o.flush()
+	if len(lines) != 4 || lines[3].Skipped != 5 {
+		t.Errorf("%+v", lines)
+	}
+}
+
+type writer func([]byte)
+
+func (w writer) Write(p []byte) (int, error) { w(p); return len(p), nil }
 
 func TestStopTellsTheViewer(t *testing.T) {
 	l := start(t, nil)

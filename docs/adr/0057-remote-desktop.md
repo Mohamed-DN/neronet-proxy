@@ -31,7 +31,7 @@ computer only. The viewer needs a browser and a device on the network.
    without a person is refused. The person must be named on this computer. Then somebody at the screen says yes, to use
    the computer or only to watch it. Owners who are named as such come in without the question. Enter, Escape and a
    minute without an answer all mean no, and so does hanging up. After a question without a yes the same person waits a
-   minute, and twice as long each time, up to an hour. A yes in the first second and a half does not count: it was typed
+   minute, and twice as long each time, up to an hour. A yes in the first three seconds does not count: it was typed
    for another window. A yes is for now: a visitor who does not go on within ten seconds has lost it.
 3. **What passes is checked here, not in the page.** Every message of the screen protocol is read in both directions, and
    only the known ones go on. So "watch only" holds for a viewer who changes the page, and the clipboard, which screen
@@ -43,7 +43,8 @@ computer only. The viewer needs a browser and a device on the network.
    theirs, and may have nobody at it.
 5. **Everybody else is turned away early.** Connections from devices without a person, and from the shared computer
    itself, are closed before anything is read. One device holds sixteen connections at most, and none that does nothing.
-6. **A record without content.** Who, which device, when, how it ended. No picture, no keys.
+6. **A record without content.** Who, which device, when, how it ended. No picture, no keys. Repeated refusals
+   are counted, not repeated. A visit never waits for the record to be written: a paused terminal must not keep it open.
 7. **Its own process and account.** The node runs with the rights to change the network; the parser of a screen protocol
    does not belong in it.
 

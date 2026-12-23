@@ -44,6 +44,7 @@ for the devices that should reach it.
 - The browser says "not secure" because the page is http. The traffic is encrypted by NeroNet. A phone that joined with a
   WireGuard app goes through your gateway, which could see the picture; one with NeroNet's app does not.
 - Each visit leaves a line on standard output: who, which device, when, how it ended.
+- The page does not open at all? Either the console does not say whose device it is, or the access rules close port 7610.
 - Another screen server works too: `-screen 127.0.0.1:5900` with `-password-file`. It has to be on the same computer;
   anything else is refused. Prefer the socket: a port can be reached by every account of the computer. With a password
   file, a server that does not ask for the password is refused.

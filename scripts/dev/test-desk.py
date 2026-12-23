@@ -89,7 +89,7 @@ def window():
 def press_in_window(*keys):
     if until(window, 10) is None:
         raise RuntimeError('no window came up on the shared screen')
-    time.sleep(2)  # a yes in the first moment does not count
+    time.sleep(3.5)  # a yes in the first moment does not count
     xdotool('windowactivate', '--sync', window()[-1])
     for key in keys:
         xdotool('key', key)

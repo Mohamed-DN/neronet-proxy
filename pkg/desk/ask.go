@@ -41,7 +41,7 @@ func (d Dialogs) say(en, it string) string {
 
 // tooSoon is how long after the start of the question a yes does not count: it takes a moment to come up, and then has
 // the keyboard's focus. Whoever was typing at that moment has not read it.
-const tooSoon = 1500 * time.Millisecond
+const tooSoon = 3 * time.Second
 
 // Ask puts the question again after a yes that came too soon.
 func (d Dialogs) Ask(ctx context.Context, name, device string) (Answer, error) {
@@ -56,8 +56,8 @@ func (d Dialogs) Ask(ctx context.Context, name, device string) (Answer, error) {
 
 func (d Dialogs) ask(ctx context.Context, name, device string) (Answer, error) {
 	watch := d.say("Watch only", "Solo guardare")
-	text := d.say("%s wants to see and use this computer.\nDevice: %s\n\nWithout an answer, nobody comes in.",
-		"%s vuole vedere e usare questo computer.\nDispositivo: %s\n\nSenza risposta non entra nessuno.")
+	text := d.say("%s wants to see and use this computer.\nDevice: %s\n\nWithout an answer, nobody comes in. A yes in the first 3 seconds does not count.",
+		"%s vuole vedere e usare questo computer.\nDispositivo: %s\n\nSenza risposta non entra nessuno. Un sì nei primi 3 secondi non vale.")
 	// --default-cancel: Enter, pressed by somebody who was typing when the window came up, must not mean yes.
 	out, err := exec.CommandContext(ctx, "zenity", "--question", "--no-markup", "--default-cancel", "--modal",
 		"--title=NeroNet", "--width=420", "--text="+fmt.Sprintf(text, name, device),
