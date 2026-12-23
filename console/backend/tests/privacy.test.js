@@ -173,6 +173,13 @@ describe('privacy', () => {
     });
   });
 
+  it('is whole on a database with the sample data', async () => {
+    await pool.query('DELETE FROM audit_events');
+    await require('../db/seed').seedPostgresDatabase(pool);
+    const report = await verify();
+    assert.deepStrictEqual([report.valid, report.events_count], [true, 1], JSON.stringify(report));
+  });
+
   it('notices entries that no range contains', async () => {
     for (const days of [50, 40]) await wrote(days);
     for (const [number, reason] of [

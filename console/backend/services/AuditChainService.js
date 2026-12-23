@@ -237,20 +237,22 @@ class AuditChainService {
   /**
    * Append a new tamper-evident audit event to the cryptographic chain.
    */
-  static async appendEvent({
-    eventType,
-    organizationId = null,
-    severity = 'info',
-    actorUserId = null,
-    actorUsername = 'system',
-    targetId = null,
-    targetType = null,
-    message,
-    ipAddress = '127.0.0.1',
-    userAgent = null,
-    metadata = {}
-  }) {
-    const pool = getPgPool();
+  static async appendEvent(
+    {
+      eventType,
+      organizationId = null,
+      severity = 'info',
+      actorUserId = null,
+      actorUsername = 'system',
+      targetId = null,
+      targetType = null,
+      message,
+      ipAddress = '127.0.0.1',
+      userAgent = null,
+      metadata = {}
+    },
+    pool = getPgPool()
+  ) {
     const client = await pool.connect();
 
     // A checked-out client whose connection drops between queries emits 'error'.
