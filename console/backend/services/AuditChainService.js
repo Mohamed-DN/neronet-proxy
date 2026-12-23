@@ -415,33 +415,47 @@ class AuditChainService {
         message: `Entries up to ${start.sequence - 1} were removed, but this server's key did not sign that`
       };
     }
+    const broken = (seq, row, reason, message, extra = {}) => ({
+      valid: false,
+      broken_at_sequence: seq,
+      broken_event_id: row ? row.id : null,
+      reason,
+      message,
+      ...extra
+    });
+    // Every entry gets its number when it is written, and those below the start are gone. The query for the range would
+    // pass over what is here all the same.
+    const { rows: strays } = await activePool.query(
+      `SELECT id, sequence_num FROM audit_events WHERE sequence_num IS NULL OR sequence_num < $1
+        ORDER BY sequence_num LIMIT 1`,
+      [start.sequence]
+    );
+    if (strays.length > 0) {
+      const [stray] = strays;
+      const number = stray.sequence_num;
+      return number === null
+        ? broken(null, stray, 'NO_SEQUENCE', `Entry ${stray.id} has no number`)
+        : broken(Number(number), stray, 'BELOW_START', `Entry ${number} stands before the first one there can be`);
+    }
     if (start.sequence > 1) {
-      // Nobody but a forger writes below the start, and the newest entry is never removed.
-      const bounds = (
-        await activePool.query(`SELECT MIN(sequence_num) AS first, COUNT(sequence_num)::int AS count FROM audit_events`)
-      ).rows[0];
-      const wrong =
-        bounds.count === 0
-          ? ['TRUNCATED', start.sequence, 'Entries were removed up to here, and those after them are missing']
-          : Number(bounds.first) < start.sequence
-            ? ['BELOW_START', Number(bounds.first), `Entry ${bounds.first} stands where entries were removed`]
-            : null;
-      if (wrong)
-        return {
-          valid: false,
-          broken_at_sequence: wrong[1],
-          broken_event_id: null,
-          reason: wrong[0],
-          message: wrong[2]
-        };
-      if (toSequence !== null && toSequence < start.sequence)
-        return {
-          valid: false,
-          broken_at_sequence: toSequence,
-          broken_event_id: null,
-          reason: 'RANGE_REMOVED',
-          message: `Entries up to ${start.sequence - 1} were removed because their term was over; there is nothing to verify`
-        };
+      // The newest entry is never removed.
+      const { rowCount: some } = await activePool.query('SELECT 1 FROM audit_events LIMIT 1');
+      if (some === 0) {
+        return broken(
+          start.sequence,
+          null,
+          'TRUNCATED',
+          'Entries were removed up to here, and those after them are missing'
+        );
+      }
+      if (toSequence !== null && toSequence < start.sequence) {
+        return broken(
+          toSequence,
+          null,
+          'RANGE_REMOVED',
+          `Entries up to ${start.sequence - 1} were removed because their term was over; there is nothing to verify`
+        );
+      }
     }
     if (fromSequence < start.sequence) fromSequence = start.sequence;
 
@@ -459,15 +473,6 @@ class AuditChainService {
 
     const res = await activePool.query(queryText, params);
     const events = res.rows;
-
-    const broken = (seq, row, reason, message, extra = {}) => ({
-      valid: false,
-      broken_at_sequence: seq,
-      broken_event_id: row ? row.id : null,
-      reason,
-      message,
-      ...extra
-    });
 
     // Where the range starts: the beginning of the chain, or the hash of the event before it.
     let expectedPrevHash = start.prevHash;
