@@ -1,6 +1,6 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -219,6 +219,24 @@ describe('Passwords, codes and keys', () => {
       assert.deepStrictEqual(fs.readdirSync(dir), []);
       const given = 'ab'.repeat(32);
       assert.strictEqual(start(dir, true, { SOVEREIGN_CONTROL_PLANE_KEY: given }), given);
+    });
+
+    it('says so when the setting is another key than the one that was kept', () => {
+      const dir = keyDir();
+      const kept = start(dir, false);
+      const output = (given) =>
+        spawnSync(process.execPath, ['-e', "require('./services/ControlPlaneKeyService').getControlPlaneKeypair()"], {
+          cwd: path.join(__dirname, '..'),
+          env: { ...process.env, SOVEREIGN_DATA_DIR: dir, SOVEREIGN_CONTROL_PLANE_KEY: given },
+          encoding: 'utf8'
+        });
+      const another = output('ab'.repeat(32));
+      assert.strictEqual(another.status, 0, another.stderr);
+      const said = another.stdout + another.stderr;
+      assert.match(said, /SOVEREIGN_CONTROL_PLANE_KEY is not the key in/);
+      assert.ok(!said.includes(kept) && !said.includes('abab'), 'neither key is written to the log');
+      const same = output(kept.toUpperCase());
+      assert.doesNotMatch(same.stdout + same.stderr, /is not the key in/);
     });
 
     it('stops the start when it cannot be saved, read or understood', () => {

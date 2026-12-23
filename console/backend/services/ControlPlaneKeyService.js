@@ -90,6 +90,25 @@ const WAY_OUT =
   'Restore control_plane_x25519.key from the backup of the data volume (backend_data), or set ' +
   'SOVEREIGN_CONTROL_PLANE_KEY to its 64 hexadecimal digits';
 
+let warned = false;
+
+/** The setting wins over the file. Where they differ, one of them was forgotten, and every node will notice. */
+function warnOfAnotherKey(setting) {
+  if (warned) return;
+  let kept;
+  try {
+    kept = fs.readFileSync(keyFile(), 'utf8').trim();
+  } catch {
+    return;
+  }
+  if (!kept || kept.toLowerCase() === setting.toLowerCase()) return;
+  warned = true;
+  logger.warn(
+    `SOVEREIGN_CONTROL_PLANE_KEY is not the key in ${keyFile()}, and is the one in use. Nodes that enrolled with the ` +
+      'key in the file will refuse this server: remove the setting if it is an old one'
+  );
+}
+
 /**
  * The key kept for this server, or null when there is none yet. Every node checks it against the fingerprint it
  * enrolled with: with another key this is another server to all of them. So whatever cannot be read stops the start.
@@ -104,6 +123,7 @@ function storedKey() {
     if (!/^[0-9a-f]{64}$/i.test(setting)) {
       throw new Error('SOVEREIGN_CONTROL_PLANE_KEY is not a key: it takes 64 hexadecimal digits');
     }
+    warnOfAnotherKey(setting);
     return Buffer.from(setting, 'hex');
   }
 
