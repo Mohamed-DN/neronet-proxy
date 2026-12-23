@@ -76,9 +76,17 @@ func (f *ACLFilter) Outbound(p Packet) error {
 // The first packet of a connection is no answer.
 func outboundOrAnswer(nf *acl.NetstackFilter, p Packet, src, dst net.IP, proto acl.Protocol) error {
 	err := nf.EvaluateOutboundPacket(src, p.SrcPort, dst, p.DstPort, proto, p.TCPFlags)
-	refused := errors.Is(err, acl.ErrOutboundDefaultDeny) || errors.Is(err, acl.ErrOutboundBlockedDrop)
-	opens := p.TCPFlags&(acl.TCPSyn|acl.TCPAck) == acl.TCPSyn
-	if refused && !opens && nf.IsAnswer(src, p.SrcPort, dst, p.DstPort, proto) {
+	mayAnswer := errors.Is(err, acl.ErrOutboundDefaultDeny)
+	if errors.Is(err, acl.ErrOutboundBlockedDrop) {
+		// Against a DROP the packet has to show what it is.
+		switch p.Protocol {
+		case ProtoTCP:
+			mayAnswer = p.TCPFlags != 0
+		case ProtoUDP, ProtoICMPv4, ProtoICMPv6:
+			mayAnswer = true
+		}
+	}
+	if mayAnswer && nf.IsAnswerPacket(src, p.SrcPort, dst, p.DstPort, proto, p.TCPFlags) {
 		return nil
 	}
 	return err

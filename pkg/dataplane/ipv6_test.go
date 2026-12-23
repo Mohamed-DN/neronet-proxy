@@ -34,8 +34,9 @@ func ipv6With(next uint8, payload ...byte) []byte {
 func TestParsePacketGoesThroughIPv6ExtensionHeaders(t *testing.T) {
 	udp := []byte{0x04, 0xd2, 0x16, 0x2e, 0, 8, 0, 0} // 1234 to 5678
 	options := func(next uint8) []byte { return []byte{next, 0, 1, 4, 0, 0, 0, 0} }
-	fragment := func(next uint8, offset uint16) []byte {
-		return []byte{next, 0, byte(offset << 3 >> 8), byte(offset << 3), 0, 0, 0, 1}
+	const more = 1 // another fragment follows
+	fragment := func(next uint8, offset, flags uint16) []byte {
+		return []byte{next, 0, byte(offset << 3 >> 8), byte(offset<<3 | flags), 0, 0, 0, 1}
 	}
 	join := func(parts ...[]byte) (out []byte) {
 		for _, p := range parts {
@@ -49,9 +50,11 @@ func TestParsePacketGoesThroughIPv6ExtensionHeaders(t *testing.T) {
 	}{
 		"none":                              {ipv6With(ProtoUDP, udp...), true, false},
 		"hop-by-hop then destination":       {ipv6With(ipv6HopByHop, join(options(ipv6Destination), options(ProtoUDP), udp)...), true, false},
-		"first fragment":                    {ipv6With(ipv6Fragment, join(fragment(ProtoUDP, 0), udp)...), true, false},
-		"later fragment":                    {ipv6With(ipv6Fragment, join(fragment(ProtoUDP, 9), udp)...), true, true},
-		"first fragment without ports":      {ipv6With(ipv6Fragment, join(fragment(ProtoUDP, 0), udp[:2])...), false, false},
+		"first fragment":                    {ipv6With(ipv6Fragment, join(fragment(ProtoUDP, 0, more), udp)...), true, false},
+		"later fragment":                    {ipv6With(ipv6Fragment, join(fragment(ProtoUDP, 9, 0), udp)...), true, true},
+		"first fragment without ports":      {ipv6With(ipv6Fragment, join(fragment(ProtoUDP, 0, more), udp[:2])...), false, false},
+		"the only fragment":                 {ipv6With(ipv6Fragment, join(fragment(ProtoUDP, 0, 0), udp)...), true, false},
+		"first fragment without TCP flags":  {ipv6With(ipv6Fragment, join(fragment(ProtoTCP, 0, more), udp)...), false, false},
 		"options cut short":                 {ipv6With(ipv6Destination, ProtoUDP, 200, 1, 4, 0, 0, 0, 0), false, false},
 		"only the options' first bytes":     {ipv6With(ipv6Destination, ProtoUDP, 0), false, false},
 		"hop-by-hop not first":              {ipv6With(ipv6Destination, join(options(ipv6HopByHop), options(ProtoUDP), udp)...), false, false},

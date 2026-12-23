@@ -323,7 +323,7 @@ func (ct *egressConntrack) record(p Packet, now time.Time) {
 	ct.mu.Lock()
 	defer ct.mu.Unlock()
 	flows, ttl := ct.table(p.Protocol)
-	flows.Put(k, k.client, now, now.Add(ttl))
+	flows.Put(k, k.client, now, now.Add(ttl), 0)
 }
 
 // isReply reports whether p answers a live flow a client opened.
