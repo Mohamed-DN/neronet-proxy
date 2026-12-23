@@ -6,7 +6,8 @@
     "navDevices": "My devices",
     "navDrop": "Send a file",
     "adminConsole": "Admin console",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "privacy": "What this server keeps"
   },
   "me": {
     "title": "My devices",
@@ -38,7 +39,8 @@
       "connected": "Connected",
       "lastSeen": "Not connected, seen {{when}}",
       "never": "Never connected",
-      "waiting": "Waiting for an administrator to approve it"
+      "waiting": "Waiting for an administrator to approve it",
+      "expired": "Access ended: set it up again to keep using it"
     },
     "remove": {
       "title": "Remove {{name}}?",
@@ -53,6 +55,13 @@
       "title": "Set up {{name}} again?",
       "body": "The current access stops working on {{name}} straight away. Right after, you make a new one with the same name.",
       "confirm": "Yes, set it up again"
+    },
+    "onlyMe": {
+      "label": "Only I use {{name}}",
+      "yes": "Only you use it: what is opened to you by name works here too.",
+      "no": "Others use it too: what is opened to you by name does not open here.",
+      "namedByAdmin": "An administrator said who uses it. Ask them to change it.",
+      "failed": "The change was not saved. Try again."
     }
   },
   "downloads": {
@@ -89,7 +98,8 @@
       "macos": "Mac",
       "linux": "Linux",
       "thisOne": "The one you are using",
-      "required": "Choose the device."
+      "required": "Choose the device.",
+      "limits": "It always goes through your server, even when the other device is nearby. It is connected only while the app is on."
     },
     "defaultName": {
       "ios": "{{user}}'s iPhone",
@@ -272,7 +282,27 @@
           "activate": "Select the profile and switch the connection on."
         }
       },
-      "scan": "Scan the code with the app on your phone."
+      "scan": "Scan the code with the app on your phone.",
+      "closedSource": "Streisand is free, but its code is not public: you trust the people who make it."
+    },
+    "who": {
+      "legend": "Who uses it?",
+      "me": "Only me",
+      "meBody": "What is opened to you by name works here too.",
+      "others": "Others too",
+      "othersBody": "What is opened to you by name does not open here.",
+      "required": "Choose who uses the device."
+    },
+    "always": {
+      "title": "If you like, let it connect by itself",
+      "ios": "In {{app}}, tap the connection and then \"Edit\". At the bottom, under \"On-Demand Activation\", turn on \"Cellular\" and \"Wi-Fi\": then you do not have to remember to switch it on.",
+      "android": "In the Android settings search for \"VPN\", tap the gear next to {{app}} and turn on \"Always-on VPN\": then you do not have to remember to switch it on."
+    },
+    "slowMobile": {
+      "title": "Copies nearly stop on the mobile network",
+      "body": "Some mobile networks drop large packets. Add this second profile to the app, which uses smaller ones, and turn it on instead of the first.",
+      "qrAlt": "QR code for {{name}} on slow mobile networks",
+      "download": "Download the profile for slow mobile networks"
     }
   },
   "homeScreen": {

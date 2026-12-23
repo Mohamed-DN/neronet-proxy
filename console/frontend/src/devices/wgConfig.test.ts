@@ -7,8 +7,10 @@ import {
   amneziaConfigFileName,
   buildAmneziaConfig,
   buildProfileConfig,
+  buildSlowMobileConfig,
   buildStrictNetworkConfig,
   configFileName,
+  slowMobileConfigFileName,
   strictConfigFileName,
   wstunnelCommand,
   type AmneziaWgInfo,
@@ -288,6 +290,27 @@ describe('amneziaConfigFileName', () => {
   it('adds -awg and stays within 32 characters', () => {
     expect(amneziaConfigFileName('Work laptop')).toBe('work-laptop-awg.conf');
     expect(amneziaConfigFileName('a'.repeat(50)).replace(/\.conf$/, '')).toHaveLength(32);
+  });
+});
+
+describe('buildSlowMobileConfig', () => {
+  const keys = { privateKey: 'P=', presharedKey: 'S=' };
+
+  it('is the usual profile with one more line, MTU, in [Interface]', () => {
+    const small = buildSlowMobileConfig(keys, device);
+    expect(small.split('[Peer]')[0]).toContain('MTU = 1200');
+    expect(small.replace('MTU = 1200\n', '')).toBe(buildProfileConfig(keys, device));
+  });
+
+  it('lowers the one MTU line of an AmneziaWG profile, padding included', () => {
+    const small = buildSlowMobileConfig(keys, device, awg);
+    expect(small.match(/^MTU = .*$/gm)).toEqual([`MTU = ${1200 - awg.params.s4}`]);
+    expect(small.replace(/^MTU = .*$/m, '')).toBe(buildAmneziaConfig(keys, device, awg).replace(/^MTU = .*$/m, ''));
+  });
+
+  it('has a file name of its own, within 32 characters', () => {
+    expect(slowMobileConfigFileName('Work phone')).toBe('work-phone-mobile.conf');
+    expect(slowMobileConfigFileName('x'.repeat(60)).replace('.conf', '')).toHaveLength(32);
   });
 });
 
