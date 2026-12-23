@@ -4,12 +4,11 @@ const crypto = require('crypto');
 const AclEngine = require('../services/AclEngine');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
 const AclImpact = require('../services/AclImpact');
-const { authenticateToken, requireRole } = require('../middleware/auth');
-const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
 const { isPostgres, getPgPool } = require('../db/index');
 
-const requireAclAdmin = requireRole('super-admin', 'admin');
 // The policy and its tests describe the organisation's network (CIDRs, ports, descriptions):
 // the console shows them to the people who run or audit it, not to every member. A member
 // still reads the compiled policy of a node of their own (/compiled/:nodeId).
@@ -265,7 +264,7 @@ router.get('/rules', requirePolicyReader, async (req, res, next) => {
 });
 
 // 2. Create ACL rule
-router.post('/rules', requireAclAdmin, async (req, res, next) => {
+router.post('/rules', requireAdministrator, async (req, res, next) => {
   try {
     const bad = invalidRule(req.body || {});
     if (bad) return res.status(400).json(bad);
@@ -310,7 +309,7 @@ router.post('/rules', requireAclAdmin, async (req, res, next) => {
 // 2b. Create several rules as one change: checked together, written together or not at all.
 const MAX_BATCH = 200;
 
-router.post('/rules/batch', requireAclAdmin, async (req, res, next) => {
+router.post('/rules/batch', requireAdministrator, async (req, res, next) => {
   try {
     const list = req.body && req.body.rules;
     if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) {
@@ -368,7 +367,7 @@ router.post('/rules/batch', requireAclAdmin, async (req, res, next) => {
 });
 
 // 2c. What a change would cut off or open, by device. Writes nothing.
-router.post('/impact', requireAclAdmin, async (req, res, next) => {
+router.post('/impact', requireAdministrator, async (req, res, next) => {
   try {
     const { create, update, remove, default_policy } = req.body || {};
     const given = [create, update, remove, default_policy].filter((v) => v !== undefined);
@@ -438,7 +437,7 @@ router.post('/impact', requireAclAdmin, async (req, res, next) => {
 });
 
 // 3. Update ACL rule
-router.put('/rules/:id', requireAclAdmin, async (req, res, next) => {
+router.put('/rules/:id', requireAdministrator, async (req, res, next) => {
   try {
     const updates = req.body || {};
     let before = null;
@@ -482,7 +481,7 @@ router.put('/rules/:id', requireAclAdmin, async (req, res, next) => {
 });
 
 // 4. Delete ACL rule
-router.delete('/rules/:id', requireAclAdmin, async (req, res, next) => {
+router.delete('/rules/:id', requireAdministrator, async (req, res, next) => {
   try {
     let existing = null;
     const removal = await AclPolicyGuard.withPolicyLock(async () => {
@@ -550,7 +549,7 @@ router.get('/default-policy', requirePolicyReader, async (req, res, next) => {
 });
 
 // 6. Update organization default policy
-router.put('/default-policy', requireAclAdmin, async (req, res, next) => {
+router.put('/default-policy', requireAdministrator, async (req, res, next) => {
   try {
     const { default_policy } = req.body || {};
     if (!default_policy || !['open', 'deny'].includes(default_policy)) {
@@ -654,7 +653,7 @@ router.get('/compiled/:nodeId', async (req, res, next) => {
 });
 
 // 9. Preview compiled policy with a draft/candidate rule
-router.post('/preview', requireAclAdmin, async (req, res, next) => {
+router.post('/preview', requireAdministrator, async (req, res, next) => {
   try {
     const { node_id, candidate_rule } = req.body || {};
     if (!node_id) {
@@ -687,7 +686,7 @@ router.get('/tests', requirePolicyReader, async (req, res, next) => {
   }
 });
 
-router.post('/tests', requireAclAdmin, async (req, res, next) => {
+router.post('/tests', requireAdministrator, async (req, res, next) => {
   try {
     const test = await AclPolicyGuard.createTest(orgOf(req), req.body, req.user.id);
     await logAuditEvent({
@@ -709,7 +708,7 @@ router.post('/tests', requireAclAdmin, async (req, res, next) => {
   }
 });
 
-router.delete('/tests/:id', requireAclAdmin, async (req, res, next) => {
+router.delete('/tests/:id', requireAdministrator, async (req, res, next) => {
   try {
     const before = (await AclPolicyGuard.listTests(orgOf(req))).find((t) => t.id === req.params.id);
     if (!before || !(await AclPolicyGuard.deleteTest(orgOf(req), req.params.id))) {

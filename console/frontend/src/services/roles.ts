@@ -124,10 +124,9 @@ export function landingPath(role: ConsoleRole | null): '/me' | '/overview' {
   return roleTier(role) === 'self' ? '/me' : '/overview';
 }
 
-/** Who decides who reaches what: the access rules, the services and the decoys (requireAclAdmin and requireAdmin on the server). */
+/** Who decides who reaches what: the access rules, the services and the decoys (requireAdministrator on the server). */
 export function mayDecideAccess(user: RoleUser | null): boolean {
-  const role = effectiveRole(user);
-  return role === 'super-admin' || role === 'admin';
+  return MANAGERS.includes(effectiveRole(user) ?? 'user');
 }
 
 /** The agent registration key is offered to the roles that the server lets create one. */
@@ -135,13 +134,8 @@ export function canAddAgentDevice(role: ConsoleRole | null): boolean {
   return role === 'super-admin' || role === 'owner' || role === 'admin' || role === 'network_admin';
 }
 
-/**
- * The settings gateway card checks `users.role` on the server, not the
- * organisation role (routes/devices.js), so the console checks the same field.
- */
-export function canChooseGateway(user: RoleUser | null): boolean {
-  return user?.role === 'super-admin' || user?.role === 'admin';
-}
+/** The same people choose the gateways (routes/devices.js). */
+export const canChooseGateway = mayDecideAccess;
 
 /**
  * Who may state where a device is (ADR 0042): the people who run the organisation. The

@@ -6,16 +6,14 @@ const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
-const { authenticateToken, requireRole } = require('../middleware/auth');
-const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
-// The same people as for the access rules: a service decides who gets in, before them.
-const requireAdmin = requireRole('super-admin', 'admin');
 const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor');
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
@@ -185,7 +183,7 @@ router.get(
 
 router.post(
   '/',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const body = { description: '', kind: 'other', protocol: 'TCP', requestable: false, access: [], ...bodyOf(req) };
     if (typeof body.node_id !== 'string' || !body.node_id) throw bad('node_id is required');
@@ -214,7 +212,7 @@ router.post(
 
 router.put(
   '/:id',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const body = bodyOf(req);
     const fields = checked(
@@ -232,7 +230,7 @@ router.put(
 
 router.delete(
   '/:id',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const service = await ServiceAccess.remove(orgOf(req), req.params.id, actorOf(req));
     await audit(req, 'SERVICE_DELETED', service, `Service ${service.name} deleted`, { before: serviceState(service) });
@@ -242,7 +240,7 @@ router.delete(
 
 router.post(
   '/:id/access',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const wanted = grantOf(bodyOf(req));
     const { service, grant } = await ServiceAccess.grant(orgOf(req), req.params.id, wanted, actorOf(req));
@@ -255,7 +253,7 @@ router.post(
 
 router.delete(
   '/:id/access/:accessId',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const { service, grant } = await ServiceAccess.withdraw(
       orgOf(req),
@@ -274,7 +272,7 @@ router.delete(
 for (const add of [true, false]) {
   router[add ? 'post' : 'delete'](
     add ? '/:id/devices' : '/:id/devices/:nodeId',
-    requireAdmin,
+    requireAdministrator,
     route(async (req, res) => {
       const nodeId = add ? bodyOf(req).node_id : req.params.nodeId;
       if (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64) throw bad('node_id is required');
@@ -294,7 +292,7 @@ for (const add of [true, false]) {
 
 router.post(
   '/requests/:requestId/:answer(approve|deny)',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const approve = req.params.answer === 'approve';
     const { minutes: stated } = bodyOf(req);

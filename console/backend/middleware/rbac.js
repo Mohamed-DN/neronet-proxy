@@ -67,6 +67,21 @@ function requireRole(...roles) {
 }
 
 /**
+ * Whether somebody decides about the network of the organisation they act in: its owner or administrator by
+ * membership, or an administrator of the installation. The routes behind it work on req.user.organization_id alone.
+ */
+const administers = (user) =>
+  Boolean(user) && (['super-admin', 'admin'].includes(user.role) || ['owner', 'admin'].includes(user.org_role));
+
+function requireAdministrator(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Authentication required' });
+  if (!administers(req.user)) {
+    return res.status(403).json({ error: 'Forbidden: administrators only', code: 'administrators_only' });
+  }
+  next();
+}
+
+/**
  * Require a specific organizational role
  */
 function requireOrgRole(...roles) {
@@ -120,6 +135,8 @@ function requireSuperAdmin(req, res, next) {
 module.exports = {
   resolveUserOrg,
   requireRole,
+  administers,
+  requireAdministrator,
   requireOrgRole,
   requireNotAuditor,
   requireSuperAdmin

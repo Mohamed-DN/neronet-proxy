@@ -16,6 +16,7 @@
  * without that flag, whatever the netmap says.
  */
 const { getPgPool } = require('../db/index');
+const { administers } = require('../middleware/rbac');
 const AclEngine = require('./AclEngine');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const { normalisePublicKeyHex } = require('../utils/crypto');
@@ -54,14 +55,10 @@ async function exitCandidates(organizationId, client = getPgPool()) {
  * caller goes through here so there is one place to change.
  */
 async function mayChooseExit(user, organizationId, { ownerId = null } = {}, client = getPgPool()) {
-  if (user && (user.role === 'admin' || user.role === 'super-admin')) return true;
+  if (administers(user)) return true;
   if (ownerId !== null && ownerId !== user.id) return false;
   const res = await client.query('SELECT exit_self_service FROM organizations WHERE id = $1', [orgKey(organizationId)]);
   return Boolean(res.rows[0] && res.rows[0].exit_self_service);
-}
-
-function isAdmin(user) {
-  return Boolean(user) && (user.role === 'admin' || user.role === 'super-admin');
 }
 
 async function selfService(organizationId, client = getPgPool()) {
@@ -264,7 +261,6 @@ module.exports = {
   FULL_TUNNEL,
   exitCandidates,
   mayChooseExit,
-  isAdmin,
   selfService,
   internetRulesFrom,
   plan,
