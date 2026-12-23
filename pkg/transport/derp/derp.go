@@ -87,26 +87,29 @@ func relays(cfg transport.Config) []derpwire.Relay {
 }
 
 func (b *bind) receive(packets [][]byte, sizes []int, endpoints []conn.Endpoint) (int, error) {
-	select {
-	case <-b.closed:
-		return 0, net.ErrClosed
-	case p := <-b.packets:
-		n := 0
-		for {
-			if len(p.packet) > len(packets[n]) {
-				return n, errors.New("DERP: receive buffer too short")
+	for n := 0; ; {
+		var p received
+		if n == 0 {
+			select {
+			case <-b.closed:
+				return 0, net.ErrClosed
+			case p = <-b.packets:
 			}
-			sizes[n] = copy(packets[n], p.packet)
-			endpoints[n] = p.endpoint
-			n++
-			if n == len(packets) {
-				return n, nil
-			}
+		} else {
 			select {
 			case p = <-b.packets:
 			default:
 				return n, nil
 			}
+		}
+		// Whatever does not fit is not WireGuard's. An error here would make the engine pause.
+		if len(p.packet) > len(packets[n]) {
+			continue
+		}
+		sizes[n] = copy(packets[n], p.packet)
+		endpoints[n] = p.endpoint
+		if n++; n == len(packets) {
+			return n, nil
 		}
 	}
 }

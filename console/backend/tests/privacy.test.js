@@ -173,6 +173,31 @@ describe('privacy', () => {
     });
   });
 
+  it('is whole on a database with the sample data', async () => {
+    await pool.query('DELETE FROM audit_events');
+    await require('../db/seed').seedPostgresDatabase(pool);
+    const report = await verify();
+    assert.deepStrictEqual([report.valid, report.events_count], [true, 1], JSON.stringify(report));
+  });
+
+  it('notices entries that no range contains', async () => {
+    for (const days of [50, 40]) await wrote(days);
+    for (const [number, reason] of [
+      [null, 'NO_SEQUENCE'],
+      [0, 'BELOW_START'],
+      [-3, 'BELOW_START']
+    ]) {
+      await pool.query(
+        `INSERT INTO audit_events (sequence_num, prev_hash, entry_hash, event_type, severity, message)
+         VALUES ($1, $2, $2, 'TEST', 'info', 'forged')`,
+        [number, '0'.repeat(64)]
+      );
+      assert.strictEqual((await verify()).reason, reason, String(number));
+      await pool.query("DELETE FROM audit_events WHERE message = 'forged'");
+    }
+    assert.strictEqual((await verify()).valid, true);
+  });
+
   it('notices a shortened history that was emptied, also after new entries', async () => {
     for (const days of [200, 150, 50, 40]) await wrote(days);
     await AuditChainService.removeBefore(new Date(Date.now() - 100 * DAY));

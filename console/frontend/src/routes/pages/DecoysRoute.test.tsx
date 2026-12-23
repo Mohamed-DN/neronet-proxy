@@ -18,6 +18,7 @@ const touch = (extra: Partial<DecoyTouch>): DecoyTouch => ({
   source_node_id: 'n-laptop',
   source_name: 'laptop',
   source_address: '100.64.0.7',
+  last_address: null,
   source_blocked: false,
   person: 'anna',
   opened: 3,
@@ -140,6 +141,7 @@ describe('DecoysRoute', () => {
         source_node_id: null,
         source_name: null,
         source_address: '',
+        last_address: '100.64.0.99',
         person: null
       }),
       touch({ id: 't-3', reviewed_at: new Date().toISOString(), device_name: 'old-server' })
@@ -148,6 +150,7 @@ describe('DecoysRoute', () => {
     const attempts = within(await screen.findByTestId('decoy-attempts'));
     expect(attempts.getByText('laptop tried to use the fake shared folder on nas')).toBeInTheDocument();
     expect(attempts.getByText('An unknown address looked at the fake shared folder on nas')).toBeInTheDocument();
+    expect(attempts.getByText('last address 100.64.0.99')).toBeInTheDocument();
     expect(attempts.getByText('device of anna')).toBeInTheDocument();
     expect(attempts.queryByText(/old-server/)).toBeNull();
     // An address that is no device can be neither blocked nor expected.

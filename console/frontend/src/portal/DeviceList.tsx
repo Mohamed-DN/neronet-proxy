@@ -7,6 +7,7 @@ import { Button } from '../ui/Button';
 import { CodeText } from '../ui/CodeText';
 import { RowList } from '../ui/RowList';
 import { StationStatus, type StationKind } from '../ui/StationSymbol';
+import { Switch } from '../ui/Switch';
 import { deviceStatus, seenAt, type DeviceStatus } from './deviceStatus';
 
 export interface DeviceListProps {
@@ -18,12 +19,17 @@ export interface DeviceListProps {
   onRemove?: (node: MeshNode) => void;
   /** Asks to make a new access for a phone or computer that uses the WireGuard app. The page owns the confirmation. */
   onRebuild?: (node: MeshNode) => void;
+  /** Says whether only the person uses one device. */
+  onOnlyMe?: (node: MeshNode, onlyMe: boolean) => void;
+  /** The device whose answer is being saved. */
+  savingId?: string | null;
 }
 
 /** The station symbol that goes with each status; the word beside it says the same thing. */
 const STATION: Record<DeviceStatus, StationKind> = {
   blocked: 'blocked',
   waiting: 'interrupted',
+  expired: 'interrupted',
   connected: 'service',
   lastSeen: 'interrupted',
   profile: 'unmeasured',
@@ -34,7 +40,7 @@ const STATION: Record<DeviceStatus, StationKind> = {
  * The person's devices as hairline rows: a station symbol and one word for how
  * the device is doing, its name, and the name the network gives it.
  */
-export function DeviceList({ devices, now, onRemove, onRebuild }: DeviceListProps) {
+export function DeviceList({ devices, now, onRemove, onRebuild, onOnlyMe, savingId }: DeviceListProps) {
   const { t, i18n } = useTranslation('portal');
 
   return (
@@ -58,6 +64,18 @@ export function DeviceList({ devices, now, onRemove, onRebuild }: DeviceListProp
                   <span>{t('me.row.reachableAs')}</span>
                   <CodeText>{node.dns_name}</CodeText>
                 </p>
+              )}
+              {onOnlyMe && typeof node.only_me === 'boolean' && (
+                <div className="mt-3 flex items-start gap-3">
+                  <Switch
+                    checked={node.only_me}
+                    disabled={savingId === node.id}
+                    onCheckedChange={(on) => onOnlyMe(node, on)}
+                    label={t('me.onlyMe.label', { name })}
+                    className="mt-0.5"
+                  />
+                  <p className="text-body text-muted">{t(node.only_me ? 'me.onlyMe.yes' : 'me.onlyMe.no')}</p>
+                </div>
               )}
             </div>
             {(canRebuild || onRemove) && (

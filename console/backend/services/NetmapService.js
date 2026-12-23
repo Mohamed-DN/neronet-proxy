@@ -53,7 +53,10 @@ const ConnectionOrderService = require('./ConnectionOrderService');
  * Onion cells stay 1420 bytes as logical units on a TCP stream, which TCP segments;
  * they are not packets and this number does not constrain them.
  */
-const OVERLAY_MTU = positiveInt(process.env.SOVEREIGN_OVERLAY_MTU, 1280);
+const DEFAULT_OVERLAY_MTU = 1280;
+/** A relay ends a connection that sends more than 2 KiB at once: a full packet and WireGuard's and DERP's own bytes. */
+const MAX_OVERLAY_MTU = 1900;
+const OVERLAY_MTU = overlayMtu(process.env.SOVEREIGN_OVERLAY_MTU);
 
 /** The UDP port every node binds for WireGuard. */
 const LISTEN_PORT = positiveInt(process.env.SOVEREIGN_WG_LISTEN_PORT, 51820);
@@ -90,6 +93,13 @@ const MAX_ENDPOINT_LENGTH = 64;
 function positiveInt(raw, fallback) {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
+function overlayMtu(raw) {
+  const mtu = positiveInt(raw, DEFAULT_OVERLAY_MTU);
+  if (mtu <= MAX_OVERLAY_MTU) return mtu;
+  console.warn(`[Netmap] SOVEREIGN_OVERLAY_MTU=${mtu} is more than a relay carries; using ${MAX_OVERLAY_MTU}`);
+  return MAX_OVERLAY_MTU;
 }
 
 function nonNegativeInt(raw, fallback) {
@@ -1001,6 +1011,7 @@ async function buildNetmap(nodeId, onHangUp = null) {
 
 module.exports = {
   OVERLAY_MTU,
+  overlayMtu,
   LISTEN_PORT,
   KEEPALIVE_SECONDS,
   MAX_STALENESS_SECONDS,

@@ -173,6 +173,23 @@ function metadataLines(device: ProfileDeviceResponse): string[] {
   return lines;
 }
 
+/** Leaves room for WireGuard's own headers on the narrowest mobile networks we know of (packets of 1300 bytes or less). */
+const SLOW_MOBILE_MTU = 1200;
+
+/**
+ * The same profile with smaller packets, for mobile networks that drop full-size ones without saying so:
+ * there the connection comes up and then nearly stops as soon as something is copied.
+ */
+export function buildSlowMobileConfig(
+  keys: { privateKey: string; presharedKey: string },
+  device: ProfileDeviceResponse,
+  awg?: AmneziaWgInfo
+): string {
+  const usual = awg ? buildAmneziaConfig(keys, device, awg) : buildProfileConfig(keys, device);
+  const line = `MTU = ${SLOW_MOBILE_MTU - (awg?.params.s4 ?? 0)}`;
+  return awg ? usual.replace(/^MTU = .*$/m, line) : usual.replace(/^Address = .*$/m, `$&\n${line}`);
+}
+
 function configText(
   keys: { privateKey: string; presharedKey: string },
   device: ProfileDeviceResponse,
@@ -236,7 +253,11 @@ export function strictConfigFileName(name: string): string {
   return `${fileStem(name, 28)}-443.conf`;
 }
 
-/** The AmneziaWG profile's file name: the same stem plus "-awg", at most 32 characters. */
+/** The smaller-packets profile's file name: the same stem plus "-mobile", at most 32 characters. */
+export function slowMobileConfigFileName(name: string): string {
+  return `${fileStem(name, 25)}-mobile.conf`;
+}
+
 /** The text a VLESS device imports: its share link, as the server built it. */
 export function buildVlessLink(device: ProfileDeviceResponse): string {
   const link = device.vless?.link ?? '';
@@ -244,6 +265,7 @@ export function buildVlessLink(device: ProfileDeviceResponse): string {
   return link;
 }
 
+/** The AmneziaWG profile's file name: the same stem plus "-awg", at most 32 characters. */
 export function amneziaConfigFileName(name: string): string {
   return `${fileStem(name, 28)}-awg.conf`;
 }

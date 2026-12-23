@@ -133,16 +133,17 @@ async function seedPostgresDatabase(pool) {
   // 6. Initial Audit Log if empty
   const auditRes = await pool.query('SELECT count(*) as count FROM audit_events');
   if (parseInt(auditRes.rows[0].count, 10) === 0) {
-    await pool.query(`
-      INSERT INTO audit_events (
-        event_type, severity, actor_user_id, actor_username,
-        target_id, target_type, message, ip_address
-      ) VALUES (
-        'SYSTEM_INIT', 'info', 'usr-admin', 'system',
-        'database', 'system', 'NeroNet Enterprise Management Console database initialized.',
-        '127.0.0.1'
-      )
-    `);
+    const { AuditChainService } = require('../services/AuditChainService');
+    await AuditChainService.appendEvent(
+      {
+        eventType: 'SYSTEM_INIT',
+        actorUserId: 'usr-admin',
+        targetId: 'database',
+        targetType: 'system',
+        message: 'NeroNet Enterprise Management Console database initialized.'
+      },
+      pool
+    );
   }
 
   // 7. Initial Metrics if empty

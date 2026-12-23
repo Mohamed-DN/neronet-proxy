@@ -2,8 +2,11 @@ package transport
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -130,7 +133,7 @@ func TestAChangeOfNetworkForgetsTheOldPaths(t *testing.T) {
 	l := newClimbLab(t)
 	l.send(t, l.from(UDP), 1)
 	l.reflexive.answers = map[netip.AddrPort]stunAnswer{
-		netip.MustParseAddrPort("192.0.2.1:8443"): {netip.MustParseAddrPort("203.0.113.9:4000"), l.at},
+		netip.MustParseAddrPort("192.0.2.1:8443"): {addr: netip.MustParseAddrPort("203.0.113.9:4000"), at: l.at},
 	}
 	l.NetworkChanged()
 	if got := l.Addresses(); len(got) != 0 {
@@ -180,6 +183,76 @@ func TestAnUnansweredHandshakeGoesOverPathsLearnedLater(t *testing.T) {
 	eventually("a path learned later never got the handshake", func() bool { return udp.count() == 1 })
 }
 
+// A node that has just started gets several device lists within a second, each with more addresses of its peers. One that
+// arrived while the answer to a handshake waited for its turn on the next path withdrew it: the answer had gone only to an
+// address of the other home network, and both sides stayed silent for the 5 s WireGuard waits before it tries again.
+func TestAnAnswerOnItsWayGoesOverNewPathsToo(t *testing.T) {
+	withSpec(t)
+	key := strings.Repeat("01", 32)
+	m := NewMux(Config{}, []string{UDP}, WithStagger(50*time.Millisecond))
+	udp := &placesTransport{sent: map[string]int{}}
+	m.open[UDP] = udp
+	paths := func(addrs ...string) (specs []PathSpec) {
+		for _, a := range addrs {
+			specs = append(specs, PathSpec{Transport: UDP, Address: a})
+		}
+		return specs
+	}
+	const inside, outside, late, gone = "192.168.2.2:51820", "198.18.2.2:51820", "198.18.2.2:51821", "198.18.2.9:51820"
+	if err := m.SetPeerPaths(key, paths(inside, gone, outside)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Send([][]byte{wirePacket(msgResponse, sizeResponse)}, cameFrom(t, m, key, outside)); err != nil {
+		t.Fatal(err)
+	}
+	// The handshake it answers is noticed first: that ends the race, not the wait of its copies.
+	if !m.ConfirmAuthenticated(key, "udp://"+outside) {
+		t.Fatal("the path the handshake came on was not confirmed")
+	}
+	if err := m.SetPeerPaths(key, paths(inside, outside, late)); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(3 * time.Second); udp.count(outside) == 0 || udp.count(late) == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the answer never went to the other addresses: %v", udp.sent)
+		}
+	}
+	if n := udp.count(gone); n != 0 {
+		t.Fatalf("%d packet(s) went to an address the peer no longer has", n)
+	}
+}
+
+// cameFrom is the endpoint of a packet that came from addr, a peer nothing was heard of for long.
+func cameFrom(t *testing.T, m *Mux, key, addr string) *endpoint {
+	t.Helper()
+	inner, err := conn.NewStdNetBind().ParseEndpoint(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := newConcrete(UDP, inner)
+	ep.peer.Store(m.peerByKey(key))
+	return ep
+}
+
+// placesTransport counts what it is asked to send by address.
+type placesTransport struct {
+	fakeTransport
+	sent map[string]int
+}
+
+func (p *placesTransport) Send(bufs [][]byte, ep conn.Endpoint) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sent[ep.DstToString()] += len(bufs)
+	return nil
+}
+
+func (p *placesTransport) count(addr string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sent[addr]
+}
+
 // withSpec registers a UDP transport for one test; this package's tests otherwise run without any.
 func withSpec(t *testing.T) {
 	t.Helper()
@@ -196,4 +269,74 @@ func withSpec(t *testing.T) {
 		delete(registry, UDP)
 		registryMu.Unlock()
 	})
+}
+
+func TestAnOutsideAddressHasOneSteadyPort(t *testing.T) {
+	at := time.Now()
+	m := NewMux(Config{}, []string{UDP})
+	m.now = func() time.Time { return at }
+	r := &m.reflexive
+	r.open, r.answers = map[[12]byte]stunQuestion{}, map[netip.AddrPort]stunAnswer{}
+	// answer is what a server says 20 seconds after the last one, and it returns the addresses the node then declares.
+	answer := func(server, seen string) []netip.AddrPort {
+		t.Helper()
+		at = at.Add(20 * time.Second)
+		q := mustQuestion(t)
+		r.open[[12]byte(q[8:20])] = stunQuestion{netip.MustParseAddrPort(server), at}
+		from, err := conn.NewStdNetBind().ParseEndpoint(server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.takeSTUNAnswer(answerTo(t, q, seen), from)
+		return m.Addresses()
+	}
+	const one, two = "192.0.2.1:8443", "192.0.2.2:8443"
+	want := func(got []netip.AddrPort, addresses ...string) {
+		t.Helper()
+		var out []string
+		for _, a := range got {
+			out = append(out, a.String())
+		}
+		if !slices.Equal(out, addresses) {
+			t.Fatalf("declared %v, not %v", out, addresses)
+		}
+	}
+	want(answer(one, "203.0.113.9:4000"), "203.0.113.9:4000")
+	want(answer(two, "203.0.113.9:4000"), "203.0.113.9:4000")
+	// Another port for every destination, and new ones every time.
+	for port := 5000; port < 5006; port++ {
+		want(answer(one, fmt.Sprintf("203.0.113.9:%d", port)), "203.0.113.9:4000")
+		want(answer(two, fmt.Sprintf("203.0.113.9:%d", port+100)), "203.0.113.9:4000")
+	}
+	// The same with one server only: the first move could be a router that was restarted, the next ones are not.
+	at = at.Add(stunValidFor + time.Second)
+	want(m.Addresses())
+	want(answer(one, "203.0.113.9:6000"), "203.0.113.9:6000")
+	want(answer(one, "203.0.113.9:6001"), "203.0.113.9:6001")
+	want(answer(one, "203.0.113.9:6002"), "203.0.113.9:6001")
+	want(answer(one, "203.0.113.9:6003"), "203.0.113.9:6001")
+	// Steady again, and another address is told at once.
+	want(answer(one, "203.0.113.9:6003"), "203.0.113.9:6003")
+	want(answer(one, "203.0.113.10:7000"), "203.0.113.10:7000")
+}
+
+// Names that cannot be resolved cost the time of one, not of each.
+func TestAskingWithoutDNSIsShort(t *testing.T) {
+	old := net.DefaultResolver
+	t.Cleanup(func() { net.DefaultResolver = old })
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	var relays []Relay
+	for _, name := range []string{"a", "b", "c", "d"} {
+		relays = append(relays, Relay{Region: name, URL: "https://" + name + ".example:8443"})
+	}
+	m := NewMux(Config{Relays: relays}, []string{UDP})
+	m.open[UDP] = &asked{}
+	begun := time.Now()
+	m.AskAddress(context.Background())
+	if took := time.Since(begun); took > stunResolveFor+time.Second {
+		t.Fatalf("took %v", took)
+	}
 }

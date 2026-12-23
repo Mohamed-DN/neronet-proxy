@@ -42,6 +42,7 @@ export function Attempts({ touches, mayDecide, onBlock }: AttemptsProps) {
                   {touch.person && <span>{t('attempts.person', { name: touch.person })}</span>}
                   <span>{t('attempts.times', { count: touch.opened })}</span>
                   {!touch.source_node_id && <span>{t('attempts.stranger')}</span>}
+                  {touch.last_address && <span>{t('attempts.lastAddress', { address: touch.last_address })}</span>}
                   {touch.source_blocked && <Badge>{t('attempts.blocked')}</Badge>}
                 </p>
               </div>

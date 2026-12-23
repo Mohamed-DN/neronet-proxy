@@ -165,7 +165,7 @@ async function report(nodeId, { active, in_use: inUse, touches }) {
     return touches.length === 0 ? [] : keep(client, node, organizationId, touches, knownToIt);
   });
   for (const alarm of alarms) {
-    const who = alarm.source_name || 'An address that is no device of the network';
+    const who = alarm.source_name || 'An unknown address';
     await logAuditEvent({
       eventType: 'DECOY_TOUCHED',
       organizationId,
@@ -222,17 +222,19 @@ async function keep(client, node, organizationId, touches, knownToIt) {
     sum.opened += t.opened;
     sum.spoke += t.spoke;
     sum.first_seconds_ago = Math.max(sum.first_seconds_ago, t.first_seconds_ago);
+    if (t.last_seconds_ago < sum.last_seconds_ago) sum.peer_address = t.peer_address;
     sum.last_seconds_ago = Math.min(sum.last_seconds_ago, t.last_seconds_ago);
   }
   const alarms = [];
   for (const { device, ...t } of merged.values()) {
     const { rows } = await client.query(
       `INSERT INTO decoy_touches AS kept (id, decoy_id, source_node_id, source_name, source_address, person_user_id,
-                                          opened, spoke, first_at, last_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() - $9::bigint * INTERVAL '1 second', NOW() - $10::bigint * INTERVAL '1 second')
+                                          opened, spoke, first_at, last_at, last_address)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() - $9::bigint * INTERVAL '1 second', NOW() - $10::bigint * INTERVAL '1 second', $11)
        ON CONFLICT (decoy_id, source_address) WHERE reviewed_at IS NULL
        DO UPDATE SET opened = kept.opened + EXCLUDED.opened, spoke = kept.spoke + EXCLUDED.spoke,
-                     first_at = LEAST(kept.first_at, EXCLUDED.first_at), last_at = GREATEST(kept.last_at, EXCLUDED.last_at)
+                     first_at = LEAST(kept.first_at, EXCLUDED.first_at), last_at = GREATEST(kept.last_at, EXCLUDED.last_at),
+                     last_address = EXCLUDED.last_address
        RETURNING *`,
       [
         newId('dct'),
@@ -245,10 +247,12 @@ async function keep(client, node, organizationId, touches, knownToIt) {
         t.opened,
         t.spoke,
         t.first_seconds_ago,
-        t.last_seconds_ago
+        t.last_seconds_ago,
+        t.peer_address
       ]
     );
-    if (t.spoke === 0 || Number(rows[0].spoke) !== t.spoke) continue;
+    // One that came when the hour had no alarm left has it with a later attempt.
+    if (Number(rows[0].spoke) === 0 || rows[0].alarmed_at !== null) continue;
     const alarm = await client.query(
       `UPDATE decoy_touches SET alarmed_at = NOW()
         WHERE id = $1 AND (SELECT COUNT(*) FROM decoy_touches
@@ -273,6 +277,11 @@ async function list(organizationId, { seesHidden }) {
     pool.query(
       `SELECT t.id, t.decoy_id, d.kind, d.port, d.node_id, n.name AS device_name,
               t.source_node_id, COALESCE(s.name, t.source_name) AS source_name, t.source_address,
+              -- An address alone says nothing about who had it. That of a hidden device is not shown either.
+              CASE WHEN t.source_address = '' AND ($2 OR NOT EXISTS (
+                SELECT 1 FROM nodes h WHERE NOT ${visible('h')}
+                   AND (h.overlay_ipv4::inet = t.last_address::inet OR NULLIF(h.overlay_ipv6, '')::inet = t.last_address::inet)
+              )) THEN t.last_address END AS last_address,
               COALESCE(s.is_quarantined, FALSE) AS source_blocked, u.username AS person,
               LEAST(t.opened, 2147483647)::int AS opened, LEAST(t.spoke, 2147483647)::int AS spoke, t.first_at, t.last_at, t.reviewed_at
          FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id

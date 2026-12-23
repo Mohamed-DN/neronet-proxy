@@ -29,7 +29,7 @@ const NAMED_SITUATIONS = /^add\.method\.[a-z-]+\.title$/;
  * Names of the WireGuard app's own buttons, quoted as the app shows them. A person has to find
  * them by that name, so they are not jargon of ours.
  */
-const APP_LABELS = ['add.how.', 'add.awg.how.'];
+const APP_LABELS = ['add.how.', 'add.awg.how.', 'add.always.'];
 
 function strings(node: unknown, path = ''): Array<[string, string]> {
   if (typeof node === 'string') return [[path, node]];

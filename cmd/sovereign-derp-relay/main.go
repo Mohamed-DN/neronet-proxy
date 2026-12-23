@@ -62,9 +62,9 @@ func main() {
 	flag.StringVar(&cfg.CAFile, "ca-file", os.Getenv("SOVEREIGN_RELAY_CA_FILE"), "CA bundle for the control plane; system roots when empty")
 	flag.StringVar(&cfg.STUNAddr, "stun-addr", envOr("SOVEREIGN_RELAY_STUN_ADDR", "same"), "UDP address where nodes ask which public address they have, so that two behind routers can connect directly; \"same\" is the HTTPS port over UDP, \"off\" disables it")
 	flag.DurationVar(&cfg.Refresh, "refresh", 15*time.Second, "admission snapshot refresh interval")
-	mbit := flag.Uint64("device-mbit", envNumber("SOVEREIGN_RELAY_DEVICE_MBIT", derpwire.DefaultLimits.BytesPerSecond*8/1_000_000), "what one device may send through the relay, in Mbit/s; 0 is no limit")
-	perAddress := flag.Uint64("connections-per-address", envNumber("SOVEREIGN_RELAY_CONNECTIONS_PER_ADDRESS", uint64(derpwire.DefaultLimits.PerAddress)), "connections open at once from one address; 0 is no limit")
-	total := flag.Uint64("connections", envNumber("SOVEREIGN_RELAY_CONNECTIONS", uint64(derpwire.DefaultLimits.Total)), "connections open at once in all; 0 is no limit")
+	mbit := flag.Uint64("device-mbit", envNumber("SOVEREIGN_RELAY_DEVICE_MBIT", derpwire.DefaultLimits.BytesPerSecond*8/1_000_000), "what one device may send through the relay over all its connections, in Mbit/s; 0 is no limit")
+	perAddress := flag.Uint64("connections-per-address", envNumber("SOVEREIGN_RELAY_CONNECTIONS_PER_ADDRESS", uint64(derpwire.DefaultLimits.PerAddress)), "connections open at once from one address other than this computer's own; 0 is no limit, for a relay behind a proxy on another computer")
+	total := flag.Uint64("connections", envNumber("SOVEREIGN_RELAY_CONNECTIONS", uint64(derpwire.DefaultLimits.Total)), "connections admitted devices may have open at once in all; 0 is no limit")
 	flag.Parse()
 	cfg.Limits = derpwire.Limits{BytesPerSecond: *mbit * 1_000_000 / 8, PerAddress: int(*perAddress), Total: int(*total)}
 
@@ -277,6 +277,9 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 		},
 		TLSNextProto:      map[string]func(*http.Server, *tls.Conn, http.Handler){},
 		ReadHeaderTimeout: 10 * time.Second,
+		// For whoever asks /healthz and stays, or never ends what they send: a DERP connection is no longer the HTTP server's.
+		ReadTimeout: 10 * time.Second,
+		IdleTimeout: 10 * time.Second,
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()

@@ -86,7 +86,7 @@ router under its own name. Nothing starts until you enable it.
 | | |
 |---|---|
 | Opens | Nothing of its own: the relay listens on `127.0.0.1:8447`; the router hands it the connections whose SNI is the relay's name. Its certificate is signed by the CA the nodes pin for the console (see step 2); certbot, and TCP 80 for it, only when the nodes trust public CAs. |
-| STUN | Not offered: the relay does not implement STUN, so UDP 3478 stays closed and nothing here listens on it. |
+| STUN | Off in this package (`SOVEREIGN_RELAY_STUN_ADDR=off`), because the relay listens on loopback, where no node can ask. Nodes then learn no outside address from this relay, and two of them behind routers may stay on it. To turn it on see "Direct paths" below. |
 | Limits | 256 MiB / 50 % CPU, low CPU weight, idle IO class. |
 | The host sees | Ciphertext only: the relay forwards WireGuard packets between nodes and holds no mesh key. It sees which node keys connect and when, and their source addresses (127.0.0.1 behind the router). |
 | Remove | `systemctl disable --now neronet-gateway-relay`, remove `RELAY_SNI` from `swap.conf` and run `neronet-443-swap apply --yes` again (or `rollback`). |
@@ -116,6 +116,22 @@ router under its own name. Nothing starts until you enable it.
 4. Add `RELAY_SNI=relay.example.org` to `/etc/neronet-gateway/swap.conf` and run
    `neronet-443-swap plan` and `apply --yes` as above; the probes then also check that the relay name
    reaches the relay.
+
+### Direct paths
+
+Nodes ask for their outside address over UDP at the port of the relay's HTTPS address, 443. The router hands over TCP only,
+so the relay has to listen on UDP 443 itself (nothing else may use it, for example HTTP/3):
+
+1. `SOVEREIGN_RELAY_STUN_ADDR=0.0.0.0:443` in `/etc/neronet-gateway/relay.env`.
+2. `sudo systemctl edit neronet-gateway-relay`, for a port below 1024:
+
+   ```ini
+   [Service]
+   CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+   AmbientCapabilities=CAP_NET_BIND_SERVICE
+   ```
+
+3. Open UDP 443 in the firewall and restart the unit. Its log says "address discovery on UDP".
 
 `/healthz` on the relay answers 200 only with a valid admission snapshot and 503 otherwise.
 

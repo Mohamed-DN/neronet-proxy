@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS decoy_touches (
     source_name VARCHAR(255),
     -- Empty for everything that came from no device the one with the decoy has to do with.
     source_address VARCHAR(45) NOT NULL,
+    last_address VARCHAR(45) NOT NULL,
     person_user_id VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
     -- Connections opened, and those that then sent something.
     opened BIGINT NOT NULL,

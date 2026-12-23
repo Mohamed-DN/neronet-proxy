@@ -45,8 +45,9 @@ Open the program again to:
 On a machine without a screen, start it with `-from-another-computer` and open the printed address elsewhere. The
 files are in `/var/lib/neronet-server` on Linux as root, otherwise in the `NeroNet/server` folder of the user's
 settings. A setting you add to `.env` there is kept. A computer has one such server: from another folder or another
-account the program refuses, and names the folder it found. If that folder is gone, the data left behind can only be
-deleted, with `docker compose -p neronet-server down --volumes`.
+account the program refuses, and names the folder it found. If it finds data but
+no folder, look for the account that installed the server first. Data whose folder is really gone can only be deleted,
+with `docker compose -p neronet-server down --volumes`.
 
 ## Nodes
 

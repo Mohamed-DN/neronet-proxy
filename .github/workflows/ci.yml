@@ -289,7 +289,7 @@ jobs:
     env:
       VALKEY_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_joint
-      NEROFS_COMMIT: 42642c0c1a1f1ea5c41122ea04ef3391ae5db207
+      NEROFS_COMMIT: ef3e47fea66fe8c224cda4947f5538f0728bacad
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -311,7 +311,6 @@ jobs:
           key: nerofs-server-${{ runner.os }}-${{ env.NEROFS_COMMIT }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.nerofs.outputs.cache-hit != 'true'
         with:
           repository: Mohamed-DN/nerofs
           ref: ${{ env.NEROFS_COMMIT }}
@@ -332,15 +331,28 @@ jobs:
         working-directory: console/backend
         run: npm ci --no-audit --no-fund
 
-      - name: NFS client and tcpdump
+      - name: NFS client, tcpdump, and Samba for the bridge
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq nfs-common tcpdump
+          sudo apt-get install -yq --no-install-recommends nfs-common tcpdump nftables samba samba-vfs-modules
+          sudo systemctl disable --now smbd nmbd
+          python3 -m venv "$RUNNER_TEMP/smb"
+          "$RUNNER_TEMP/smb/bin/pip" install --quiet smbprotocol==1.17.0
 
       - name: Mount NeroFS through the mesh
         run: |
           sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
             python3 scripts/dev/test-nerofs-joint.py --node sovereign-node --nerofs nerofs-bin/nerofs-server
+
+      - name: Open the SMB bridge of NeroFS through the mesh
+        env:
+          DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_bridge
+          VALKEY_URL: redis://127.0.0.1:6379/1
+        run: |
+          psql postgresql://neronet:neronet_dev_password@127.0.0.1:5432/postgres -qc 'CREATE DATABASE neronet_bridge'
+          sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
+            python3 scripts/dev/test-nerofs-bridge.py --node sovereign-node --nerofs nerofs-bin/nerofs-server \
+            --source nerofs --python "$RUNNER_TEMP/smb/bin/python"
 
   backup-drill:
     name: backup-drill

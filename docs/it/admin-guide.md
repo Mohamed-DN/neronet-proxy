@@ -45,8 +45,9 @@ Riapri il programma per:
 Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono
 in `/var/lib/neronet-server` su Linux come root, altrimenti nella cartella `NeroNet/server` delle impostazioni
 dell'utente. Un'impostazione che aggiungi a quel `.env` resta. Un computer ha un solo server di questo tipo: da
-un'altra cartella o da un altro utente il programma si rifiuta e dice quale cartella ha trovato. Se quella cartella non
-c'è più, i dati rimasti si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
+un'altra cartella o da un altro utente il programma si rifiuta e dice quale cartella ha trovato. Se trova
+dati ma nessuna cartella, cerca prima l'utente che ha installato il server. I dati di una cartella che non c'è davvero
+più si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
 
 ## Nodi
 
