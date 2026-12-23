@@ -238,29 +238,12 @@ class OrgService {
   /**
    * Delete an organization (cannot delete org-default)
    */
-  static async deleteOrganization(orgId, actor) {
+  static async deleteOrganization(orgId, actor, { ipAddress } = {}) {
     if (orgId === 'org-default') {
       throw new Error('Cannot delete default organization');
     }
 
-    const pool = getPgPool();
-    const res = await pool.query('DELETE FROM organizations WHERE id = $1 RETURNING id, name', [orgId]);
-    if (res.rows.length === 0) {
-      return false;
-    }
-
-    logAuditEvent({
-      eventType: 'ORG_DELETE',
-      organizationId: res.rows[0].id,
-      severity: 'warn',
-      actorUserId: actor?.id,
-      actorUsername: actor?.username,
-      targetId: orgId,
-      targetType: 'organization',
-      message: `Organization ${res.rows[0].name} (${orgId}) deleted`
-    });
-
-    return true;
+    return Boolean(await require('./AccountRemoval').deleteOrganization(orgId, actor, { ipAddress }));
   }
 
   /**
@@ -315,7 +298,9 @@ class OrgService {
     // or if they belonged to none since they were removed from their last one: that also suspended the account.
     await pool.query(
       `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
-              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended' THEN 'active' ELSE status END
+              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended'
+                                 AND NOT suspended_before_removal THEN 'active' ELSE status END,
+              suspended_before_removal = FALSE
         WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
       [orgId, userId]
     );
@@ -361,34 +346,26 @@ class OrgService {
       throw new Error(`Invalid role: ${newRole}`);
     }
 
-    const pool = getPgPool();
-
-    // Check if changing last owner
-    const currentMemberRes = await pool.query(
-      'SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2',
-      [orgId, userId]
-    );
-
-    if (currentMemberRes.rows.length === 0) {
-      return null;
-    }
-
-    if (currentMemberRes.rows[0].role === 'owner' && newRole !== 'owner') {
-      const ownerCountRes = await pool.query(
-        "SELECT count(*)::int AS count FROM memberships WHERE organization_id = $1 AND role = 'owner'",
+    // The owners are locked, so that two of them stepping down at the same moment cannot leave none.
+    const res = await require('./EnrollmentService').transaction(async (client) => {
+      const owners = await client.query(
+        `SELECT m.user_id, u.status FROM memberships m JOIN users u ON u.id = m.user_id
+          WHERE m.organization_id = $1 AND m.role = 'owner' ORDER BY m.created_at, m.id FOR UPDATE OF m`,
         [orgId]
       );
-      if (ownerCountRes.rows[0].count <= 1) {
+      const isOwner = owners.rows.some((o) => o.user_id === userId);
+      // One who is suspended cannot run the organisation.
+      const another = owners.rows.some((o) => o.user_id !== userId && o.status === 'active');
+      if (newRole !== 'owner' && isOwner && !another) {
         throw new Error('Cannot demote the last owner of the organization');
       }
-    }
-
-    const res = await pool.query(
-      `UPDATE memberships SET role = $1, updated_at = NOW()
-       WHERE organization_id = $2 AND user_id = $3
-       RETURNING *`,
-      [newRole, orgId, userId]
-    );
+      return client.query(
+        `UPDATE memberships SET role = $1, updated_at = NOW()
+         WHERE organization_id = $2 AND user_id = $3
+         RETURNING *`,
+        [newRole, orgId, userId]
+      );
+    });
     if (!res.rows.length) return null;
 
     logAuditEvent({

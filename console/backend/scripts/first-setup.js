@@ -8,7 +8,8 @@ const bcrypt = require('bcryptjs');
 const { getPgPool, closeDatabase } = require('../db/index');
 const DeviceAdmission = require('../services/DeviceAdmission');
 const Gateways = require('../services/ProfileGatewayService');
-const { USERNAME_PATTERN, MAX_PASSWORD_LENGTH } = require('../services/InvitationService');
+const { USERNAME_PATTERN } = require('../services/InvitationService');
+const { passwordProblem } = require('../utils/passwordRule');
 const { logAuditEvent, settleAuditWrites } = require('../utils/audit');
 
 const ORG = 'org-default';
@@ -28,9 +29,7 @@ const audit = (eventType, targetType, targetId, message) =>
 
 async function nameAccount({ username, password }) {
   if (!USERNAME_PATTERN.test(username)) throw new Error('invalid username');
-  if (typeof password !== 'string' || password.length < 12 || password.length > MAX_PASSWORD_LENGTH) {
-    throw new Error('invalid password');
-  }
+  if (passwordProblem(password, { minLength: 12 })) throw new Error('invalid password');
   const { rows } = await getPgPool().query(
     `UPDATE users SET username = $1, password_hash = $2, updated_at = NOW()
       WHERE id = 'usr-admin' AND role = 'super-admin' AND NOT totp_enabled

@@ -68,6 +68,8 @@ export interface MeshNode {
   endpoints?: string[];
   /** 'profile' for a phone or computer that made its own keys; 'mesh' for an enrolled node. */
   device_kind?: 'mesh' | 'profile';
+  /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
+  only_me?: boolean | null;
   /** The endpoint a profile device dials, set on the gateway node only. */
   profile_gateway_endpoint?: string | null;
   /** True on a node that serves WireGuard profile devices (an organisation may have several). */

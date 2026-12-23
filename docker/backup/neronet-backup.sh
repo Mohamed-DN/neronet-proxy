@@ -174,6 +174,9 @@ state_put() { # key value
   mv "$STATE.new" "$STATE"
 }
 
+# The set tag of a snapshot object from restic's JSON
+SET_TAG_JQ='(.tags // [] | map(select(startswith("set:"))) | .[0] // "") | ltrimstr("set:")'
+
 # --- a backup cycle -----------------------------------------------------------
 
 backup_volume() {
@@ -226,7 +229,14 @@ check_dump() {
   primary dump "$_id" "/$DUMP" >"$_fifo" &
   _pid=$!
   _rc=0
-  _toc=$(pg_restore --list <"$_fifo") || _rc=$?
+  # The list is at the start of the dump. The rest has to be read as well: restic, stopped by a closed pipe, would
+  # report a good dump as a broken one, and only at the end does it say whether all of it could be read.
+  _toc=$({
+    _r=0
+    pg_restore --list || _r=$?
+    cat >/dev/null
+    exit "$_r"
+  } <"$_fifo") || _rc=$?
   wait "$_pid" || _rc=$?
   rm -f "$_fifo"
   [ "$_rc" -eq 0 ] || {
@@ -239,6 +249,35 @@ check_dump() {
   }
   _entries=$(printf '%s\n' "$_toc" | grep -vc '^;' || true)
   echo "dump snapshot $_id lists $_entries objects, including public.nodes"
+}
+
+# Remove what one cycle wrote, and what no snapshot uses: an attempt that broke off leaves such data behind.
+discard_set() { # set
+  _ids=$(primary snapshots --tag "$TAG,set:$1" --json | jq -r '.[].id') || return 1
+  # shellcheck disable=SC2086
+  [ -z "$_ids" ] || primary forget $_ids || return 1
+  primary prune
+}
+
+# Attempts that fail are repeated every NERONET_BACKUP_RETRY and must not fill the disk. The newest complete set among
+# them stays, in case the check was wrong and not the copy; everything else goes. The mark is in the repository, so that
+# a restore knows it too, and a container that replaces this one.
+clear_failed_sets() { # ok|failed
+  _cleared=0
+  # Locks of processes that are gone, no others: a restic that was killed leaves one.
+  primary unlock || return 1
+  _marked=$(primary snapshots --tag "$TAG,failed" --json | jq -r "map($SET_TAG_JQ) | unique | .[]") || return 1
+  if [ "$1" = failed ]; then
+    if snapshot_of primary "$SET" manifest >/dev/null 2>&1; then
+      step "set $SET marked as failed" primary tag --add failed --tag "$TAG,set:$SET" || return 1
+    else
+      _marked=$SET
+    fi
+  fi
+  for _old in $_marked; do
+    step "failed set $_old removed" discard_set "$_old" || _cleared=1
+  done
+  return "$_cleared"
 }
 
 retention() { # primary|secondary
@@ -279,18 +318,24 @@ distinct_repositories() {
 cycle() {
   SET=$(date -u +%Y%m%dT%H%M%SZ)
   _failed=0
+  _written=false
   state_put last_attempt_epoch "$(date +%s)"
   info "backup cycle $SET starting"
+  # Whole copies of the database, left by a cycle that was killed. The lock says that no other cycle is running.
+  rm -rf /work/backup.*
 
-  if ensure_repo primary &&
-    step "backend data snapshot" backup_volume &&
+  if ! ensure_repo primary; then
+    _failed=1
+  elif step "backend data snapshot" backup_volume &&
     step "gateway identity snapshot" backup_gateway &&
     step "database dump snapshot" backup_database &&
     step "dump read back" check_dump; then
     state_put primary_ok_epoch "$(date +%s)"
     state_put last_set "$SET"
+    if clear_failed_sets ok; then _written=true; else _failed=1; fi
   else
     _failed=1
+    clear_failed_sets failed || true
   fi
 
   # Retention and integrity checks run whether or not this cycle's backup succeeded:
@@ -308,6 +353,10 @@ cycle() {
     warn "this volume takes them too. Set it to another disk, a NAS, sftp or"
     warn "an S3 bucket (any restic repository URL) to keep a copy elsewhere."
     warn "################################################################"
+  elif [ "$_written" = false ]; then
+    # A copy of a failed set would count for the retention there and push a good one out.
+    state_put secondary skipped
+    warn "the secondary repository is left as it is, because this backup failed"
   else
     if ensure_repo secondary && distinct_repositories &&
       step "copy to the secondary repository" copy_to_secondary &&
@@ -434,14 +483,12 @@ cmd_status() {
     ok) echo "secondary copy:   ok, $(((_now - $(state_get secondary_ok_epoch)) / 60)) min ago" ;;
     none) echo "secondary copy:   NOT CONFIGURED, the backups exist on this host only" ;;
     failed) echo "secondary copy:   FAILED" ;;
+    skipped) echo "secondary copy:   not attempted, because the backup itself failed" ;;
     *) echo "secondary copy:   unknown" ;;
   esac
 }
 
 # --- choosing a set --------------------------------------------------------------
-
-# The set tag of a snapshot object from restic's JSON
-SET_TAG_JQ='(.tags // [] | map(select(startswith("set:"))) | .[0] // "") | ltrimstr("set:")'
 
 # resolve_set <repo> <latest | set id | snapshot id>  ->  the set id
 resolve_set() {
@@ -449,9 +496,10 @@ resolve_set() {
   _spec_repo=$2
   case $_spec in
     latest)
-      _set=$(repo "$_spec_repo" snapshots --tag "$TAG,manifest" --json | jq -r "sort_by(.time) | last | $SET_TAG_JQ") || return 1
+      _set=$(repo "$_spec_repo" snapshots --tag "$TAG,manifest" --json |
+        jq -r "map(select(.tags | index(\"failed\") | not)) | sort_by(.time) | last | $SET_TAG_JQ") || return 1
       [ -n "$_set" ] || {
-        err "the $_spec_repo repository has no backup set yet"
+        err "the $_spec_repo repository has no backup set that passed its check"
         return 1
       }
       ;;
@@ -505,13 +553,14 @@ cmd_sets() {
   _which=${1:-primary}
   _prog=$(
     cat <<EOF
-map({set: ($SET_TAG_JQ), kind: (if (.tags | index("db")) then "db" elif (.tags | index("volume")) then "volume" else "other" end), id: .short_id, time: .time})
+map({set: ($SET_TAG_JQ), failed: (.tags | index("failed") != null), kind: (if (.tags | index("db")) then "db" elif (.tags | index("volume")) then "volume" else "other" end), id: .short_id, time: .time})
 | map(select(.set != "")) | group_by(.set)
 | map({set: .[0].set, time: (map(.time) | max),
        db: ([.[] | select(.kind == "db") | .id] | first // "-"),
-       volume: ([.[] | select(.kind == "volume") | .id] | first // "-")})
+       volume: ([.[] | select(.kind == "volume") | .id] | first // "-"),
+       check: (if any(.failed) then "FAILED" else "" end)})
 | sort_by(.set) | reverse
-| ["SET", "TIME (UTC)", "DB SNAPSHOT", "VOLUME SNAPSHOT"], (.[] | [.set, (.time | .[0:19] | sub("T"; " ")), .db, .volume])
+| ["SET", "TIME (UTC)", "DB SNAPSHOT", "VOLUME SNAPSHOT", "CHECK"], (.[] | [.set, (.time | .[0:19] | sub("T"; " ")), .db, .volume, .check])
 | @tsv
 EOF
   )

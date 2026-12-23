@@ -65,9 +65,10 @@ describe('Crypto-shredding covers the secrets an organisation stores', () => {
     assert.ok(!row.totp_secret.includes(totpSeed), 'the seed is stored in the clear');
     assert.ok(CryptoShreddingService.isSealed(row.totp_secret));
 
+    const next = TotpService.generateTotp(totpSeed, { time: Date.now() + 30_000 });
     const again = await request(app)
       .post('/api/auth/login')
-      .send({ username: 'shred_real', password: PASSWORD, totp_code: TotpService.generateTotp(totpSeed) });
+      .send({ username: 'shred_real', password: PASSWORD, totp_code: next });
     assert.strictEqual(again.status, 200);
     assert.ok(again.body.token);
   });

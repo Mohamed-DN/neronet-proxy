@@ -288,6 +288,67 @@ func TestAConnectionOpenBeforeTheFilterStarted(t *testing.T) {
 	}
 }
 
+// The peer sent its question, the answer is still here and the node restarts: the peer waits and sends nothing more.
+func TestAnAnswerOwedFromBeforeTheFilterStarted(t *testing.T) {
+	const port, peerPort = 445, 6000
+	answer := func(nf *NetstackFilter, flags TCPFlags) bool {
+		return nf.IsAnswerPacket(tcpSelf, port, tcpPeer, peerPort, ProtocolTCP, flags)
+	}
+	started := func(outbound, inbound []CompiledFilterRule) *NetstackFilter {
+		nf := NewNetstackFilter()
+		nf.UpdatePolicy(tcpPolicy(outbound, inbound))
+		return nf
+	}
+
+	for _, flags := range []TCPFlags{TCPAck, TCPFin | TCPAck, TCPRst} {
+		nf := started(nil, onePort(port))
+		if !answer(nf, flags) {
+			t.Errorf("%#x: the peer never gets its answer", flags)
+		}
+		nf.UpdatePolicy(tcpPolicy(nil, nil))
+		if answer(nf, flags) {
+			t.Errorf("%#x: the answers outlive the rule that let the peer in", flags)
+		}
+	}
+
+	if nf := started(nil, onePort(port)); answer(nf, TCPSyn) || answer(nf, TCPSyn|TCPAck) || answer(nf, 0) {
+		t.Error("a packet that opens a connection, or does not show what it is, was taken for an answer")
+	}
+	if answer(started(nil, onePort(port+1)), TCPAck) {
+		t.Error("an answer from a port the peer may not open")
+	}
+	if answer(started(nil, []CompiledFilterRule{reachRule("100.64.0.2", ProtocolTCP, port, port, ActionDrop)}), TCPAck) {
+		t.Error("an answer from a port that is closed to the peer")
+	}
+	if answer(NewNetstackFilter(), TCPAck) {
+		t.Error("an answer without any policy")
+	}
+	if nf := started(nil, everyPort()); nf.IsAnswerPacket(tcpSelf, port, tcpPeer, peerPort, ProtocolUDP, TCPAck) {
+		t.Error("UDP has no connection that could have been open")
+	}
+	if nf := started(nil, everyPort()); nf.IsAnswerPacket(net.ParseIP("fd00::9"), port, tcpPeer, peerPort, ProtocolTCP, TCPAck) {
+		t.Error("an answer from an address that is not this node's")
+	}
+
+	nf := started(nil, onePort(port))
+	nf.strangers = time.Now()
+	if answer(nf, TCPAck) {
+		t.Error("a connection nobody opened is answered long after the start")
+	}
+
+	// This node opened it after the start, so it is not the peer's.
+	nf = started(onePort(peerPort), everyPort())
+	for _, flags := range []TCPFlags{TCPSyn, TCPAck} {
+		if err := nf.EvaluateOutboundPacket(tcpSelf, port, tcpPeer, peerPort, ProtocolTCP, flags); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nf.UpdatePolicy(tcpPolicy(nil, everyPort()))
+	if answer(nf, TCPAck) {
+		t.Error("this node's own connection outlived its rule")
+	}
+}
+
 func BenchmarkOutboundTCP(b *testing.B) {
 	nf := NewNetstackFilter()
 	nf.UpdatePolicy(tcpPolicy(onePort(22), nil))

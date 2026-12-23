@@ -54,6 +54,12 @@ describe('PortalLayout', () => {
     expect(screen.getByRole('link', { name: 'My devices' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('links to what the server keeps, for a member too', () => {
+    auth.user = MEMBER;
+    renderLayout('/me');
+    expect(screen.getByRole('link', { name: 'What this server keeps' })).toHaveAttribute('href', '/me/privacy');
+  });
+
   it('keeps language and theme in the account menu', async () => {
     auth.user = MEMBER;
     renderLayout();

@@ -21,6 +21,8 @@ export interface RegisterProfileDeviceInput {
   name: string;
   public_key: string;
   preshared_key: string;
+  /** Whether nobody else uses the device: what is opened to the person by name then opens on it too. */
+  only_me: boolean;
   /** ADR 0032: send all the device's traffic through this exit. Omitted for an overlay-only profile. */
   exit_node_id?: string;
   /** ADR 0036: how the device connects. Omitted for plain WireGuard. */
@@ -86,17 +88,35 @@ export function useRegisterProfileDevice(): UseMutationResult<
 > {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, public_key, preshared_key, exit_node_id, access_method }: RegisterProfileDeviceInput) =>
+    mutationFn: ({
+      name,
+      public_key,
+      preshared_key,
+      only_me,
+      exit_node_id,
+      access_method
+    }: RegisterProfileDeviceInput) =>
       apiPost<ProfileDeviceResponse>('/devices/profile', {
         name,
         public_key,
         preshared_key,
+        only_me,
         ...(exit_node_id ? { exit_node_id } : {}),
         ...(access_method && access_method !== 'wireguard' ? { access_method } : {})
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: nodesKey });
     }
+  });
+}
+
+/** Says of a device already added whether only its owner uses it. */
+export function useSetOnlyMe() {
+  const queryClient = useQueryClient();
+  return useMutation<unknown, ApiError, { id: string; onlyMe: boolean }>({
+    mutationFn: ({ id, onlyMe }) => apiPut(`/devices/${encodeURIComponent(id)}/only-me`, { only_me: onlyMe }),
+    // Also after a refusal: an administrator may have named the person meanwhile.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: nodesKey })
   });
 }
 

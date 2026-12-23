@@ -31,17 +31,22 @@ afterEach(() => {
 });
 
 describe('device hooks', () => {
-  it('register posts only name, public_key and preshared_key', async () => {
+  it('register posts only the name, the two public values and who uses it', async () => {
     const fetchMock = stubFetch({ device_id: 'dev-1', name: 'Work phone' });
     const { wrapper } = wrapperWith();
     const { result } = renderHook(() => useRegisterProfileDevice(), { wrapper });
 
-    result.current.mutate({ name: 'Work phone', public_key: 'PUB=', preshared_key: 'PSK=' });
+    result.current.mutate({ name: 'Work phone', public_key: 'PUB=', only_me: true, preshared_key: 'PSK=' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/devices\/profile$/);
-    expect(Object.keys(sentBody(fetchMock)).sort()).toEqual(['name', 'preshared_key', 'public_key']);
-    expect(sentBody(fetchMock)).toEqual({ name: 'Work phone', public_key: 'PUB=', preshared_key: 'PSK=' });
+    expect(Object.keys(sentBody(fetchMock)).sort()).toEqual(['name', 'only_me', 'preshared_key', 'public_key']);
+    expect(sentBody(fetchMock)).toEqual({
+      name: 'Work phone',
+      public_key: 'PUB=',
+      preshared_key: 'PSK=',
+      only_me: true
+    });
   });
 
   it('set gateway puts the node and endpoint it names', async () => {

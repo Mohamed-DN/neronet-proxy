@@ -4,13 +4,19 @@ const RegistrationPolicy = require('../services/RegistrationPolicy');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 
-const { loginLimiter, registerLimiter, mfaChallengeLimiter } = require('../middleware/rateLimit');
+const {
+  loginLimiter,
+  loginAddressLimiter,
+  oidcStartLimiter,
+  registerLimiter,
+  mfaChallengeLimiter
+} = require('../middleware/rateLimit');
 const router = express.Router();
 const { getPgPool } = require('../db/index');
 const { authenticateToken, verifyRefreshToken } = require('../middleware/auth');
 const { blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const { logAuditEvent } = require('../utils/audit');
-const { setAuthCookies, clearAuthCookies } = require('../utils/cookies');
+const { setAuthCookies, clearAuthCookies, setOidcCookie, takeOidcCookie } = require('../utils/cookies');
 const AlertService = require('../services/AlertService');
 const OidcService = require('../services/OidcService');
 const DuressService = require('../services/DuressService');
@@ -19,6 +25,7 @@ const logger = require('../utils/logger');
 const ConsoleSessionService = require('../services/ConsoleSessionService');
 const MfaSessionService = require('../services/MfaSessionService');
 const Browser = require('../services/BrowserContextService');
+const { passwordProblem } = require('../utils/passwordRule');
 const { SessionAuthorityError, authenticateConsoleRequest } = require('../services/SessionAuthority');
 const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('../utils/browserCredentials');
 const jwt = require('jsonwebtoken');
@@ -26,6 +33,13 @@ const { RESERVED_EMAIL } = require('../services/InvitationService');
 
 // Pre-computed constant-time dummy bcrypt hash to prevent timing side-channel attacks on non-existent usernames
 const DUMMY_BCRYPT_HASH = '$2a$10$wN3t8gX1ZkGkR0e2M8t0y.9gZ0n4p7s2e6u1v8w5x9y2z3a4b5c6d';
+
+const SIGN_IN_TIERS = [
+  ['password_hash', 'standard'],
+  ['password_hash_root', 'root'],
+  ['password_hash_stealth_wipe', 'stealth_wipe'],
+  ['password_hash_nuclear_wipe', 'nuclear_wipe']
+];
 
 /**
  * The account a sign-in name refers to. The name is a username or an email address:
@@ -46,15 +60,6 @@ async function findUserForSignIn(pool, identifier) {
   return byEmail.rows[0];
 }
 
-/**
- * Issue new session (access token + refresh token) and store in database
- */
-async function issueUserSession(req, res, user) {
-  const session = await ConsoleSessionService.issueSession({ user, ipAddress: req.ip });
-  setAuthCookies(req, res, session);
-  return { token: session.token, user: session.user };
-}
-
 // 1. Register User (Public)
 router.post('/register', registerLimiter, async (req, res, next) => {
   try {
@@ -72,12 +77,13 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     if (!username || !password) {
       return res.status(400).json({ error: 'Missing required registration fields' });
     }
+    const problem = passwordProblem(password);
+    if (problem) return res.status(400).json({ error: problem });
 
     const userId = `usr-${uuidv4().substring(0, 8)}`;
     const userRole = 'user';
     const userEmail = email || `${username}@sovereign.local`;
-    const salt = bcrypt.genSaltSync(10);
-    const passwordHash = bcrypt.hashSync(password, salt);
+    const passwordHash = await bcrypt.hash(password, 10);
 
     const pool = getPgPool();
     const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
@@ -134,7 +140,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 });
 
 // 2. Login User (Public - Strict bcrypt + constant-time dummy verification + MFA challenge)
-router.post('/login', loginLimiter, async (req, res, next) => {
+router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) => {
   try {
     const { username, password, totp_code, code } = req.body || {};
     const browser = browserOperation(req);
@@ -148,7 +154,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
 
     // Timing side-channel mitigation: If user doesn't exist, perform dummy bcrypt comparison
     if (!user) {
-      await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+      for (let i = 0; i < SIGN_IN_TIERS.length; i += 1) await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
       return res.status(401).json({ error: 'Invalid username or password' });
     }
 
@@ -156,26 +162,15 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     let passwordColumn;
     let accessTier = 'standard'; // 'standard', 'root', 'stealth_wipe', 'nuclear_wipe'
 
-    try {
-      if (user.password_hash && (await bcrypt.compare(password, user.password_hash))) {
+    // All of them, whatever the first ones say: the time of the answer would otherwise tell whether an account has
+    // hidden passwords, and which kind was typed. The first match wins.
+    for (const [column, tier] of SIGN_IN_TIERS) {
+      const same = await bcrypt.compare(password, user[column] || DUMMY_BCRYPT_HASH).catch(() => false);
+      if (same && user[column] && !isMatch) {
         isMatch = true;
-        passwordColumn = 'password_hash';
-        accessTier = 'standard';
-      } else if (user.password_hash_root && (await bcrypt.compare(password, user.password_hash_root))) {
-        isMatch = true;
-        passwordColumn = 'password_hash_root';
-        accessTier = 'root';
-      } else if (user.password_hash_stealth_wipe && (await bcrypt.compare(password, user.password_hash_stealth_wipe))) {
-        isMatch = true;
-        passwordColumn = 'password_hash_stealth_wipe';
-        accessTier = 'stealth_wipe';
-      } else if (user.password_hash_nuclear_wipe && (await bcrypt.compare(password, user.password_hash_nuclear_wipe))) {
-        isMatch = true;
-        passwordColumn = 'password_hash_nuclear_wipe';
-        accessTier = 'nuclear_wipe';
+        passwordColumn = column;
+        accessTier = tier;
       }
-    } catch (err) {
-      isMatch = false;
     }
 
     if (!isMatch) {
@@ -627,23 +622,33 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
 });
 
 // WP-303: OIDC SSO Endpoints
-router.get('/oidc/authorize', async (req, res, next) => {
+/** What went wrong, when it is for the person to read; the rest goes to the log. */
+function refuseOidc(res, status, err) {
+  if (err instanceof OidcService.OidcError || err instanceof SessionAuthorityError)
+    return res.status(err.status || status).json({ error: err.message });
+  logger.error(`Sign-in with an identity provider failed: ${err.message}`);
+  return res.status(status).json({ error: 'Sign-in with the identity provider failed' });
+}
+
+router.get('/oidc/authorize', oidcStartLimiter, async (req, res, next) => {
   try {
     const { organization_id, redirect_uri } = req.query;
     if (!organization_id || !redirect_uri) {
       return res.status(400).json({ error: 'Missing organization_id or redirect_uri' });
     }
-    const result = await OidcService.generateAuthorizationUrl(organization_id, redirect_uri);
+    const { pending, ...result } = await OidcService.generateAuthorizationUrl(organization_id, redirect_uri);
+    setOidcCookie(req, res, pending, OidcService.STATE_TTL_MS);
+    res.set('Cache-Control', 'no-store');
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(400).json({ error: err.message });
+    return refuseOidc(res, 400, err);
   }
 });
 
 router.post('/oidc/callback', loginLimiter, async (req, res, next) => {
   try {
-    // SSO issues a session through issueUserSession, which writes legacy cookies and
-    // returns a token. Until it is ported to issuance cookies, a v2 browser is refused.
+    // SSO writes legacy cookies and returns a token. Until it is ported to issuance
+    // cookies, a v2 browser is refused.
     if (Browser.browserProtocol(req))
       return res.status(400).json({ error: 'SSO sign-in is not available for browser-v2 sessions yet' });
     const { organization_id, code, state, redirect_uri } = req.body || {};
@@ -655,11 +660,18 @@ router.post('/oidc/callback', loginLimiter, async (req, res, next) => {
       organization_id,
       code,
       state,
-      redirect_uri
+      redirect_uri,
+      takeOidcCookie(req, res)
     );
-
-    const pool = getPgPool();
-    const session = await issueUserSession(req, res, user, pool);
+    const session = await MfaSessionService.signIn({
+      verifiedUser: user,
+      identityProvider: true,
+      accessTier: 'standard',
+      ipAddress: req.ip
+    });
+    res.set('Cache-Control', 'no-store');
+    if (session.mfa_required) return res.status(200).json({ ...session, mappedRole });
+    setAuthCookies(req, res, session);
 
     logAuditEvent({
       eventType: 'AUTH_SSO_LOGIN_SUCCESS',
@@ -673,12 +685,9 @@ router.post('/oidc/callback', loginLimiter, async (req, res, next) => {
       ipAddress: req.ip
     });
 
-    return res.status(200).json({
-      ...session,
-      mappedRole
-    });
+    return res.status(200).json({ token: session.token, user: session.user, mappedRole });
   } catch (err) {
-    return res.status(401).json({ error: err.message });
+    return refuseOidc(res, 401, err);
   }
 });
 

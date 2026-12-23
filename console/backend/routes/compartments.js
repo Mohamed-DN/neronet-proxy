@@ -6,6 +6,7 @@ const { changeRootGrant } = require('../services/ConsoleSessionService');
 const { setAuthCookies } = require('../utils/cookies');
 const { browserRotation, applyBrowserRotation } = require('../utils/browserCredentials');
 const { requireOrgRole, resolveUserOrg } = require('../middleware/rbac');
+const { vaultUnlockLimiter } = require('../middleware/rateLimit');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const CompartmentService = require('../services/CompartmentService');
@@ -45,7 +46,7 @@ router.get('/', async (req, res, next) => {
 
 // 1a. POST /api/compartments/unlock
 // Unlocks Ghost Vaults dynamically using root password or duress password
-router.post('/unlock', async (req, res, next) => {
+router.post('/unlock', vaultUnlockLimiter, async (req, res, next) => {
   try {
     const { password } = req.body || {};
     if (!password) {

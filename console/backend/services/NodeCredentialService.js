@@ -98,7 +98,7 @@ async function validateCredential(rawToken) {
     if (hold) return { ok: false, status: 403, ...DeviceAdmission.refusal(hold), quarantined: true };
 
     if (row.is_quarantined) {
-      return { ok: false, status: 403, error: 'node is quarantined', quarantined: true };
+      return { ok: false, status: 403, code: 'node_excluded', error: 'node is quarantined', quarantined: true };
     }
 
     // A node that an app sign-in enrolled is served only while its app stands (ADR 0040): a suspended or

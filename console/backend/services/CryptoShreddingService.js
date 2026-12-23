@@ -728,7 +728,11 @@ class CryptoShreddingService {
     await client.query('DELETE FROM app_sessions');
     await client.query('DELETE FROM app_device_codes');
     await client.query('DELETE FROM app_key_bans');
-    await client.query('DELETE FROM preauth_keys');
+    await client.query("DELETE FROM preauth_keys WHERE id <> 'pak_bootstrap_admin'");
+    // This one is written again from the configuration at every start, so what stays is that it is revoked.
+    await client.query(
+      "UPDATE preauth_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = 'pak_bootstrap_admin'"
+    );
     await client.query("UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'netmap'");
     afterCommit.push(() => AclEngine.bumpNetmap());
     afterCommit.push(() =>

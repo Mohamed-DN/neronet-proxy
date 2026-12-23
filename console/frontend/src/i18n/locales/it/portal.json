@@ -6,7 +6,8 @@
     "navDevices": "I miei dispositivi",
     "navDrop": "Invia un file",
     "adminConsole": "Console di amministrazione",
-    "signOut": "Esci"
+    "signOut": "Esci",
+    "privacy": "Che cosa conserva questo server"
   },
   "me": {
     "title": "I miei dispositivi",
@@ -38,7 +39,8 @@
       "connected": "Collegato",
       "lastSeen": "Non collegato, visto {{when}}",
       "never": "Mai collegato",
-      "waiting": "In attesa che un amministratore lo approvi"
+      "waiting": "In attesa che un amministratore lo approvi",
+      "expired": "Accesso scaduto: rifallo per usarlo ancora"
     },
     "remove": {
       "title": "Rimuovere {{name}}?",
@@ -53,6 +55,13 @@
       "title": "Rifare l'accesso di {{name}}?",
       "body": "L'accesso attuale smette di funzionare subito su {{name}}. Subito dopo ne crei uno nuovo, con lo stesso nome.",
       "confirm": "Sì, rifai l'accesso"
+    },
+    "onlyMe": {
+      "label": "Solo io uso {{name}}",
+      "yes": "Lo usi solo tu: ciò che è aperto a te per nome si apre anche qui.",
+      "no": "Lo usano anche altri: ciò che è aperto a te per nome qui non si apre.",
+      "namedByAdmin": "Un amministratore ha indicato chi lo usa. Chiedi a lui di cambiarlo.",
+      "failed": "La modifica non è stata salvata. Riprova."
     }
   },
   "downloads": {
@@ -89,7 +98,8 @@
       "macos": "Mac",
       "linux": "Linux",
       "thisOne": "Quello che stai usando",
-      "required": "Scegli il dispositivo."
+      "required": "Scegli il dispositivo.",
+      "limits": "Passa sempre dal tuo server, anche quando l'altro dispositivo è vicino. È collegato solo quando l'app è accesa."
     },
     "defaultName": {
       "ios": "iPhone di {{user}}",
@@ -272,7 +282,21 @@
           "activate": "Seleziona il profilo e attiva il collegamento."
         }
       },
-      "scan": "Inquadra il codice con l'app sul telefono."
+      "scan": "Inquadra il codice con l'app sul telefono.",
+      "closedSource": "Streisand è gratuita, ma il suo codice non è pubblico: ti fidi di chi la sviluppa."
+    },
+    "who": {
+      "legend": "Chi lo usa?",
+      "me": "Solo io",
+      "meBody": "Ciò che è aperto a te per nome si apre anche qui.",
+      "others": "Anche altri",
+      "othersBody": "Ciò che è aperto a te per nome qui non si apre.",
+      "required": "Scegli chi usa il dispositivo."
+    },
+    "always": {
+      "title": "Se vuoi, fallo collegare da solo",
+      "ios": "In {{app}} tocca il collegamento e poi \"Edit\". In fondo, sotto \"On-Demand Activation\", accendi \"Cellular\" e \"Wi-Fi\": così non devi ricordarti di attivarlo.",
+      "android": "Nelle impostazioni di Android cerca \"VPN\", tocca l'ingranaggio accanto a {{app}} e accendi \"VPN sempre attiva\": così non devi ricordarti di attivarlo."
     }
   },
   "homeScreen": {

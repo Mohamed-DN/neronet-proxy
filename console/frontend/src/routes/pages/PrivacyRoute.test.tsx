@@ -44,11 +44,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function open() {
+async function open(readOnly = false) {
   const view = renderUI(
     <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter>
-        <PrivacyRoute />
+        <PrivacyRoute readOnly={readOnly} />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -111,6 +111,12 @@ describe('privacy page', () => {
     await user.click(term('90 days'));
     await user.click(await screen.findByRole('button', { name: 'Delete and keep 90 days' }));
     expect(await screen.findByText(/was altered/)).toBeInTheDocument();
+  });
+
+  it('has no controls in the portal, not even for who runs the server', async () => {
+    await open(true);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   it('shows a member the same list without the controls', async () => {

@@ -43,7 +43,7 @@ function Lines({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The log's end and whether it holds addresses. Only who runs the server gets controls. */
-function LogSettings({ data }: { data: PrivacyData }) {
+function LogSettings({ data, readOnly }: { data: PrivacyData; readOnly: boolean }) {
   const { t, i18n } = useTranslation('privacy');
   const { notify } = useToast();
   const change = useChangePrivacy();
@@ -77,7 +77,7 @@ function LogSettings({ data }: { data: PrivacyData }) {
   return (
     <Card>
       <CardHeader as="h2" title={t('history.title')} description={t('history.body')} />
-      {data.may_change ? (
+      {data.may_change && !readOnly ? (
         <div className="space-y-4">
           <div className="space-y-2">
             <p className="text-body font-medium text-content">{t('history.term')}</p>
@@ -127,8 +127,8 @@ function LogSettings({ data }: { data: PrivacyData }) {
   );
 }
 
-/** Privacy (ADR 0052): what the server keeps about people and devices, and until when. */
-export default function PrivacyRoute() {
+/** Privacy (ADR 0052): what the server keeps about people and devices, and until when. The portal shows it to read. */
+export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean }) {
   const { t } = useTranslation('privacy');
   const query = usePrivacy();
   const days = (count: number) => t('keeps.days', { count });
@@ -142,7 +142,7 @@ export default function PrivacyRoute() {
         <ErrorState title={t('loadFailed')} error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <div className="space-y-4">
-          <LogSettings data={query.data} />
+          <LogSettings data={query.data} readOnly={readOnly} />
           <Card>
             <CardHeader as="h2" title={t('keeps.title')} />
             <ul className="divide-y divide-border-subtle">

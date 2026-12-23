@@ -195,6 +195,7 @@ export function AddResult({ result }: { result: AddResultData }) {
             <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             <span className="sr-only"> {t('downloads.newTab')}</span>
           </a>
+          {isVless && platform === 'ios' && <p className="mt-1 text-muted">{t('add.vless.closedSource')}</p>}
         </li>
 
         {isVless ? (
@@ -300,6 +301,12 @@ export function AddResult({ result }: { result: AddResultData }) {
             <li>{t(`${howKey}.${platform}.import`)}</li>
             <li>{t(`${howKey}.${platform}.activate`)}</li>
           </>
+        )}
+        {isMobilePlatform(platform) && !isVless && (
+          <li>
+            <p className="font-medium">{t('add.always.title')}</p>
+            <p className="mt-1 text-muted">{t(`add.always.${platform}`, { app: isAwg ? 'AmneziaWG' : 'WireGuard' })}</p>
+          </li>
         )}
       </ol>
       {isWss && result.strict && <StrictNetworkNotes />}

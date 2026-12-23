@@ -63,7 +63,7 @@ describe('MFA password and enrollment proof boundaries', () => {
     request(app)
       .post('/api/auth/mfa/setup')
       .auth(token, { type: 'bearer' })
-      .send({ current_code: TotpService.generateTotp(secret) });
+      .send({ current_code: TotpService.generateTotp(secret, { time: Date.now() + 30_000 }) });
   const verifySession = (token, secret) =>
     request(app)
       .post('/api/auth/mfa/verify')
@@ -134,6 +134,8 @@ describe('MFA password and enrollment proof boundaries', () => {
   it('binds replacement enrollment to its initiating full session family', async () => {
     const user = await account();
     const first = await directSession(user);
+    // As if the next code had come: one code signs in once.
+    await db.pool.query('UPDATE users SET totp_last_used_step=NULL WHERE id=$1', [user.id]);
     const second = await directSession(user);
     assert.notEqual(jwt.decode(first).sid, jwt.decode(second).sid);
     const setup = await setupSession(first, user.secret);

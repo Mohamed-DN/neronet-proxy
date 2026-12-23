@@ -7,6 +7,6 @@
 #
 # socat and tcpdump are the measuring instruments: a real TCP exchange and a capture
 # of what crossed each interface. coreutils is there for date's nanoseconds.
-FROM docker.io/library/alpine:3.20
+FROM docker.io/library/alpine:3.24.2
 RUN apk add --no-cache wireguard-tools iproute2 socat tcpdump coreutils
 ENTRYPOINT ["/bin/sh", "-c"]

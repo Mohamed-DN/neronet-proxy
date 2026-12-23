@@ -27,6 +27,7 @@ type fakeEngine struct {
 	calls  []string
 	stdin  []string
 	fail   string
+	acme   string // what the program that asks for certificates has written
 	absent error
 	there  []string // the folders of the containers there are; not nil means that there is data
 	early  int      // how often the gateway has not enrolled yet
@@ -60,6 +61,8 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 	case strings.Contains(line, "tar -C /repo -cf"):
 		_, err := io.WriteString(pipes.Out, "encrypted")
 		return "", err
+	case strings.HasPrefix(line, "logs") && strings.HasSuffix(line, "acme"):
+		return f.acme, nil
 	case strings.HasPrefix(line, "logs") && strings.HasSuffix(line, "gateway"):
 		return "x Node ID: pk_0123\n", nil
 	case strings.HasPrefix(line, "exec"):
@@ -198,13 +201,19 @@ func TestAFailedInstallationGoesOnWithTheSameSecrets(t *testing.T) {
 }
 
 func TestAMissingCertificateIsNamed(t *testing.T) {
-	e := &fakeEngine{fail: "--wait"}
-	i := open(t, t.TempDir(), e)
-	if err := i.Install(context.Background(), public, me); err != nil {
-		t.Fatal(err)
-	}
-	if s := finish(t, i); s.Problem == nil || s.Problem.Code != "no_certificate" {
-		t.Errorf("status %+v, problem %+v", s, s.Problem)
+	for log, named := range map[string]bool{"acme: the name does not point here": true, "": false} {
+		e := &fakeEngine{fail: "--wait", acme: log}
+		i := open(t, t.TempDir(), e)
+		if err := i.Install(context.Background(), public, me); err != nil {
+			t.Fatal(err)
+		}
+		s := finish(t, i)
+		if s.Phase != "failed" || (s.Problem != nil && s.Problem.Code == "no_certificate") != named {
+			t.Errorf("%q: status %+v, problem %+v", log, s, s.Problem)
+		}
+		if !named && !strings.Contains(s.Log, "the reason") {
+			t.Errorf("the reason is not shown: %+v", s)
+		}
 	}
 }
 
@@ -649,5 +658,16 @@ func TestTheLinkToACopyOpensOnce(t *testing.T) {
 	}
 	if w := get(a.Path); w.Code != http.StatusUnauthorized {
 		t.Errorf("a second time: %d", w.Code)
+	}
+}
+
+func TestAPasswordTheServerWouldRefuseIsRefusedAtOnce(t *testing.T) {
+	for password, ok := range map[string]bool{
+		strings.Repeat("a", 11): false, strings.Repeat("a", 12): true,
+		strings.Repeat("a", 72): true, strings.Repeat("a", 73): false, strings.Repeat("è", 37): false,
+	} {
+		if err := (Account{Username: "mira", Password: password}).check(); (err == nil) != ok {
+			t.Errorf("%d bytes: %v", len(password), err)
+		}
 	}
 }
