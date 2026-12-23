@@ -258,6 +258,24 @@ dispositivo sempre acceso, e qualcosa che non ha davvero.
 
 I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una trappola.
 
+### Avvisi sul telefono o sul computer
+
+**Impostazioni > Avvisi su questo telefono o computer** ti avvisa, anche con la console
+chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
+aspetta, o quando un gateway, un'uscita o un dispositivo che apre un'altra rete non risponde
+da 10 minuti. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
+essere avvisato.
+
+- Su iPhone o iPad metti prima la console sulla schermata Home (Condividi, Aggiungi alla
+  schermata Home) e aprila da lì. Apple permette gli avvisi solo così.
+- La console va aperta in HTTPS, con un certificato di cui il browser si fida, e il server
+  deve poter uscire su Internet.
+- Un avviso non contiene mai un nome o un indirizzo. Viaggia cifrato attraverso chi fa il
+  browser (Apple, Google, Mozilla o Microsoft), che vede l'indirizzo del tuo server e quando
+  è partito qualcosa.
+- Se esci dall'account, in quel browser si spengono. «Invia una prova» fa vedere se arrivano.
+- Un telefono perso continua a riceverli finché non lo disattivi in **I tuoi altri browser**.
+
 ### Quando un dispositivo non è collegato
 
 La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,

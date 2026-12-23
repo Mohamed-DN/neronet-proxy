@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+
+import { browserLabel } from './browserAlerts';
+
+type Handler = (event: Record<string, unknown>) => void;
+
+/** public/sw.js in a worker of its own, and what it shows or opens. */
+function worker(pages: Array<{ url: string; focus: () => void }> = []) {
+  const handlers: Record<string, Handler> = {};
+  const shown: Array<[string, NotificationOptions]> = [];
+  const openWindow = vi.fn();
+  const self = {
+    addEventListener: (name: string, handler: Handler) => (handlers[name] = handler),
+    location: { origin: 'https://nero.example' },
+    registration: {
+      showNotification: async (title: string, options: NotificationOptions) => shown.push([title, options])
+    },
+    clients: { matchAll: async () => pages, openWindow }
+  };
+  new Function('self', readFileSync('public/sw.js', 'utf8'))(self);
+  const fire = async (name: string, event: Record<string, unknown>) => {
+    let done: unknown;
+    handlers[name]?.({ ...event, waitUntil: (promise: unknown) => (done = promise) });
+    await done;
+  };
+  return { fire, shown, openWindow };
+}
+const message = (value: unknown) => ({ data: { json: () => value } });
+
+describe('an alert as it is shown', () => {
+  it('has words for what the server says, in the language of whoever asked for it', async () => {
+    const { fire, shown } = worker();
+    await fire('push', message({ kind: 'decoy', count: 2, language: 'it' }));
+    await fire('push', message({ kind: 'silent', count: 1, language: 'en' }));
+    expect(shown.map(([title, options]) => [title, options.data])).toEqual([
+      ['Qualcuno ha toccato una trappola (2)', '/decoys'],
+      ['A device others go through is silent', '/nodes']
+    ]);
+  });
+
+  it('shows something for whatever arrives, because the browser requires it', async () => {
+    const { fire, shown } = worker();
+    await fire('push', { data: null });
+    await fire('push', message({ kind: 'constructor' }));
+    await fire('push', message(null));
+    expect(shown.map(([title]) => title)).toEqual(Array(3).fill('Something is waiting for you'));
+  });
+
+  it('opens the page it is about, and leaves a page in use alone', async () => {
+    const focus = vi.fn();
+    const { fire, openWindow } = worker([{ url: 'https://nero.example/services?x=1', focus }]);
+    const click = (data: string) => fire('notificationclick', { notification: { close: () => {}, data } });
+    await click('/services');
+    expect(focus).toHaveBeenCalledOnce();
+    expect(openWindow).not.toHaveBeenCalled();
+    await click('/decoys');
+    expect(openWindow).toHaveBeenCalledWith('https://nero.example/decoys');
+  });
+});
+
+describe('the name of a browser', () => {
+  it.each([
+    [
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Version/26.1 Mobile/15E148 Safari/604.1',
+      'Safari (iPhone)'
+    ],
+    [
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0',
+      'Edge (Windows)'
+    ],
+    ['Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36', 'Chrome (Android)'],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0', 'Firefox (Linux)'],
+    ['curl', 'Browser']
+  ])('%s', (agent, name) => expect(browserLabel(agent)).toBe(name));
+});

@@ -36,6 +36,7 @@ func main() {
 	wgListenPort := config.BindIntFlag(flag.CommandLine, "wg-listen-port", "SOVEREIGN_NODE_WG_PORT", 0, "WireGuard UDP port this node binds; 0 takes the one the console names. Only for two nodes on one computer")
 	overlayEchoPort := config.BindIntFlag(flag.CommandLine, "overlay-echo-port", "SOVEREIGN_OVERLAY_ECHO_PORT", 0, "TCP port answering on this node's overlay address; 0 disables it")
 	stunServer := config.BindStringFlag(flag.CommandLine, "stun-server", "SOVEREIGN_STUN_SERVER", "", "STUN server (host:port) asked for this node's reflexive address; empty disables it")
+	publicEndpoint := config.BindStringFlag(flag.CommandLine, "public-endpoint", "SOVEREIGN_PUBLIC_ENDPOINT", "", "Address (or address:port) at which other nodes reach this one over UDP, when this computer sees only a private address of its own; without a port it is the WireGuard port")
 	whoisSocket := config.BindStringFlag(flag.CommandLine, "whois-socket", "SOVEREIGN_WHOIS_SOCKET", "", "Absolute path of a unix socket that tells services on this computer whose device an overlay address is; empty keeps it off")
 	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket, besides the node's own account")
 	metricsAddr := config.BindStringFlag(flag.CommandLine, "metrics-addr", "SOVEREIGN_METRICS_LISTEN_ADDR", "", "HTTP metrics listen address (e.g. 127.0.0.1:9090); empty disables metrics")
@@ -49,6 +50,11 @@ func main() {
 	location, err := declaredLocationOf()
 	if err != nil {
 		log.Fatalf("Invalid declared location: %v", err)
+	}
+
+	public, err := meshnode.ParsePublicEndpoint(*publicEndpoint)
+	if err != nil {
+		log.Fatalf("Invalid -public-endpoint: %v", err)
 	}
 
 	// The environment is read here and only here: the node takes what it needs in Params.
@@ -94,6 +100,7 @@ func main() {
 		OverlayEchoPort:  *overlayEchoPort,
 		WGListenPort:     uint16(*wgListenPort),
 		StunServer:       *stunServer,
+		PublicEndpoint:   public,
 		WhoisSocket:      *whoisSocket,
 		WhoisGroup:       *whoisGroup,
 		MetricsAddr:      *metricsAddr,

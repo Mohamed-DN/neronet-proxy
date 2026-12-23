@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,8 @@ const password = `a long "pass$word"`
 
 // fakeEngine answers as Compose would. fail names the command that goes wrong.
 type fakeEngine struct {
+	mu     sync.Mutex
+	slow   chan struct{} // the server is not up before this closes
 	calls  []string
 	stdin  []string
 	fail   string
@@ -46,6 +49,11 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 		stdin = string(b)
 	}
 	line := strings.Join(args, " ")
+	if f.slow != nil && strings.HasPrefix(line, "up") {
+		<-f.slow
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, line)
 	for _, name := range append(slices.Clone(files), envFile) {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
@@ -201,7 +209,13 @@ func TestAFailedInstallationGoesOnWithTheSameSecrets(t *testing.T) {
 }
 
 func TestAMissingCertificateIsNamed(t *testing.T) {
-	for log, named := range map[string]bool{"acme: the name does not point here": true, "": false} {
+	for log, named := range map[string]bool{
+		"acme: this pass failed; next attempt in 30s": true,
+		// The attempts had not begun, or one worked in the end: the server stopped for another reason.
+		"":                               false,
+		"acme: certificate for x from y": false,
+		"acme: this pass failed\nacme: published 1 for x": false,
+	} {
 		e := &fakeEngine{fail: "--wait", acme: log}
 		i := open(t, t.TempDir(), e)
 		if err := i.Install(context.Background(), public, me); err != nil {
@@ -214,6 +228,37 @@ func TestAMissingCertificateIsNamed(t *testing.T) {
 		if !named && !strings.Contains(s.Log, "the reason") {
 			t.Errorf("the reason is not shown: %+v", s)
 		}
+	}
+}
+
+func TestACertificateThatIsLateIsWaitedFor(t *testing.T) {
+	e := &fakeEngine{slow: make(chan struct{}), acme: "acme: this pass failed; next attempt in 30s"}
+	i := open(t, t.TempDir(), e)
+	if err := i.Install(context.Background(), public, me); err != nil {
+		t.Fatal(err)
+	}
+	says := func(what string) {
+		t.Helper()
+		for range 2000 {
+			s := i.Status()
+			if s.Phase != "working" {
+				t.Fatalf("it gave up: %+v", s)
+			}
+			if (s.Waiting != nil && s.Waiting.Code == what && s.Waiting.Detail == public.Address) || (s.Waiting == nil && what == "") {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("it does not say %q: %+v", what, i.Status())
+	}
+	says("waits_certificate")
+	e.mu.Lock()
+	e.acme += "\nacme: published 1 for x"
+	e.mu.Unlock()
+	says("")
+	close(e.slow)
+	if s := finish(t, i); s.Phase != "ready" || s.Waiting != nil {
+		t.Errorf("%+v, %+v", s, s.Problem)
 	}
 }
 
@@ -392,7 +437,7 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 	}
 	it, _, _ = strings.Cut(it, "\n};")
 	for _, code := range []string{"no_engine", "engine_stopped", "engine_denied", "windows_containers", "no_compose", "old_compose", "bad_name", "bad_address", "name_unknown",
-		"behind_router", "port_taken", "not_this_machine", "no_certificate", "bad_username", "bad_password", "busy", "already_there",
+		"behind_router", "port_taken", "not_this_machine", "no_certificate", "waits_certificate", "bad_username", "bad_password", "busy", "already_there",
 		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)

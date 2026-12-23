@@ -54,7 +54,8 @@ type Status struct {
 	Task    string   `json:"task,omitempty"`
 	Step    string   `json:"step,omitempty"`
 	Problem *Problem `json:"problem,omitempty"`
-	Log     string   `json:"log,omitempty"` // what the engine said, when something failed
+	Waiting *Problem `json:"waiting,omitempty"` // what a step that goes on has asked for and not got yet
+	Log     string   `json:"log,omitempty"`     // what the engine said, when something failed
 	URL     string   `json:"url,omitempty"`
 	Record  *Record  `json:"server,omitempty"`
 	Version string   `json:"version"`
@@ -111,14 +112,14 @@ func (i *Installer) begin(task string) error {
 		return &Problem{Code: "busy"}
 	}
 	i.busy = true
-	i.status.Phase, i.status.Task, i.status.Step, i.status.Problem, i.status.Log = "working", task, "", nil, ""
+	i.status.Phase, i.status.Task, i.status.Step, i.status.Problem, i.status.Waiting, i.status.Log = "working", task, "", nil, nil, ""
 	return nil
 }
 
 func (i *Installer) end(err error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	i.busy = false
+	i.busy, i.status.Waiting = false, nil
 	if err == nil {
 		i.status.Phase, i.status.Step = "ready", ""
 		return
@@ -297,14 +298,49 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 	i.step("start")
 	up, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
+	if s.Reach == Anywhere {
+		watching := make(chan struct{})
+		watch, stop := context.WithCancel(up)
+		go func() { defer close(watching); i.watchCertificate(watch, s) }()
+		defer func() { stop(); <-watching }()
+	}
 	_, err := i.compose(up, s, append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)...)
 	if err != nil && s.Reach == Anywhere {
 		// The usual reason on a public server, and one that no log line says in words a person can use.
-		if log, e := i.compose(ctx, s, "logs", "--no-log-prefix", "--tail", "40", "acme"); e == nil && strings.TrimSpace(log) != "" && !strings.Contains(log, "acme: published ") {
+		if log, refused := i.certificateRefused(ctx, s); refused {
 			return errors.Join(&Problem{Code: "no_certificate", Detail: s.Address}, &failure{err: err, output: shorten(log)})
 		}
 	}
 	return err
+}
+
+// certificateRefused tells whether an attempt at the certificate failed and none has worked since. A log without one
+// says nothing: the server stopped for another reason, perhaps before it asked.
+func (i *Installer) certificateRefused(ctx context.Context, s Settings) (string, bool) {
+	log, err := i.compose(ctx, s, "logs", "--no-log-prefix", "--tail", "40", "acme")
+	return log, err == nil && strings.LastIndex(log, "acme: this pass failed") > strings.LastIndex(log, "acme: published ")
+}
+
+// watchCertificate says what the start is waiting for. Attempts go on by themselves (docker/acme/acme-loop.sh): a name
+// or a router that is put right meanwhile is enough.
+func (i *Installer) watchCertificate(ctx context.Context, s Settings) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * i.wait):
+		}
+		_, refused := i.certificateRefused(ctx, s)
+		if ctx.Err() != nil {
+			return
+		}
+		i.set(func(st *Status) {
+			st.Waiting = nil
+			if refused {
+				st.Waiting = &Problem{Code: "waits_certificate", Detail: s.Address}
+			}
+		})
+	}
 }
 
 type setupAnswer struct {

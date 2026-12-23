@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
@@ -14,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -59,6 +61,9 @@ type Params struct {
 	AnyWGPort            bool   // take another UDP port when the console's cannot be opened; not for a node others name by its port
 	WGListenPort         uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
 	StunServer           string
+	// PublicEndpoint is where the operator says this node is reached over UDP, for a computer that sees only a private
+	// address of its own, like most rented servers. Without a port it is the node's own.
+	PublicEndpoint netip.AddrPort
 	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
 	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
 	// node's own account.
@@ -126,8 +131,10 @@ type Params struct {
 
 	// rotator, set by Run, lets the node replace its own key when asked and start again with it.
 	rotator *identityRotator
-	// readmitted, set by Run, starts the node again: it was out of the mesh when it started and is in it now.
-	readmitted func()
+	// startOver, set by Run, starts the node again: it could not register when it started and could now.
+	startOver func(*registered)
+	// registered is what a start uses instead of registering, once: the node has just done it.
+	registered *registered
 	// beatEvery replaces heartbeatInterval in tests.
 	beatEvery time.Duration
 
@@ -223,22 +230,30 @@ func Run(p Params) {
 	fmt.Println("Sovereign node stopped cleanly.")
 }
 
-// runUntil keeps the node running until stop, starting it again whenever its key was replaced
-// or it was let back into the mesh.
+// registered is a registration and the client that holds its credential.
+type registered struct {
+	key    [32]byte // the public key it was made with
+	client *control.Client
+	resp   *control.RegisterResponse
+}
+
+// runUntil keeps the node running until stop, starting it again whenever its key was replaced, or it registered after a
+// start that could not.
 func runUntil(stop func() <-chan os.Signal, p Params) error {
-	again := make(chan struct{}, 1)
-	startOver := func() {
+	again := make(chan *registered, 1) // nil when the key was replaced
+	p.startOver = func(reg *registered) {
 		select {
-		case again <- struct{}{}:
+		case again <- reg:
 		default:
 		}
 	}
-	p.readmitted = startOver
+	required := p.RequireRegistration
 	if p.Keypair == nil {
-		p.rotator = newIdentityRotator(p.IdentityPath, startOver)
+		p.rotator = newIdentityRotator(p.IdentityPath, func() { p.startOver(nil) })
 	}
 	h, err := Start(context.Background(), p)
 	for {
+		p.registered = nil
 		if errors.Is(err, errIdentityReplaced) {
 			<-again
 		} else if err != nil {
@@ -249,14 +264,15 @@ func runUntil(stop func() <-chan os.Signal, p Params) error {
 				log.Println("[SOVEREIGN-NODE] Shutting down mesh node...")
 				h.Stop()
 				return nil
-			case <-again:
+			case p.registered = <-again:
 				h.Stop()
 			}
 		}
 		// The control plane knows this node: the pre-auth key that enrolled it is spent, or would count again.
 		p.EnrolmentKey, p.OnEnrolled = "", nil
-		// Its peers know the new key only from the control plane, so there is no running without an answer.
-		p.RequireRegistration = true
+		// Its peers know a new key only from the control plane, so there is no running without an answer. With the old
+		// key the stored document still serves, should the control plane be gone again.
+		p.RequireRegistration = required || p.registered == nil
 		if h, err = startAgain(stop(), p); h == nil && err == nil {
 			return nil
 		}
@@ -295,6 +311,7 @@ func startAgain(stop <-chan os.Signal, p Params) (*Handle, error) {
 				return nil, r.err
 			}
 			log.Printf("[SOVEREIGN-NODE] The node could not start again: %v (trying again in %s)", r.err, delay)
+			p.registered = nil
 		}
 		select {
 		case <-stop:
@@ -423,6 +440,12 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		return fail(fmt.Errorf("Cannot set up the control plane connection: %v", err))
 	}
 	ctrlClient.SetAuthToken(p.RegistrationToken)
+	if p.registered != nil && p.registered.key != keypair.PublicKey {
+		p.registered = nil // the identity was replaced meanwhile, and nobody knows the new one yet
+	}
+	if p.registered != nil {
+		ctrlClient = p.registered.client
+	}
 	// A pre-auth key from the console, as issued ("nnk1:<key>:<fingerprint>"). Either
 	// this or the fleet token above enrols a new key; an enrolled node re-registers
 	// with neither, by proving it holds its key.
@@ -478,8 +501,16 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if p.RequireRegistration {
 		// A refusal is an answer, not an outage: waiting half a minute for it to change helps nobody.
 		attempts, stopOnRefusal = 3, true
+	} else if stored, err := readPersistedNetmap(netmapPathFor(p.IdentityPath)); err == nil && stored.fresh(time.Now()) {
+		// There is something to run on meanwhile, and the node goes on asking (awaitRegistration).
+		attempts = 2
 	}
-	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, attempts, stopOnRefusal)
+	var regResp *control.RegisterResponse
+	if p.registered != nil {
+		regResp = p.registered.resp
+	} else {
+		regResp, err = registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, attempts, stopOnRefusal)
+	}
 	if p.rotator.recover(err) {
 		return fail(errIdentityReplaced)
 	}
@@ -490,13 +521,16 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if err != nil {
 		log.Printf("[SOVEREIGN-NODE] Warning: Initial control plane registration failed: %v (operating in local standalone mode)", err)
 		leaveIfExcluded(err, p.IdentityPath)
-		if errors.Is(err, control.ErrExcluded) && p.readmitted != nil {
+		if p.startOver != nil {
 			go func() {
-				if awaitReadmission(ctx, ctrlClient, enrolment, role, declared, cmp.Or(p.beatEvery, heartbeatInterval)) {
+				register := func() (*control.RegisterResponse, error) {
+					return registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, 1, true)
+				}
+				if resp := awaitRegistration(ctx, register, netmaps, p.rotator, cmp.Or(p.beatEvery, heartbeatInterval)); resp != nil {
 					if p.OnEnrolled != nil {
 						p.OnEnrolled()
 					}
-					p.readmitted()
+					p.startOver(&registered{key: keypair.PublicKey, client: ctrlClient, resp: resp})
 				}
 			}()
 		}
@@ -1042,20 +1076,49 @@ func registerWithRetryN(
 	return nil, lastErr
 }
 
-// awaitReadmission asks, for as long as it takes, to be let into the mesh the node was put out of. It reports false
-// when ctx ended first.
-func awaitReadmission(ctx context.Context, client *control.Client, enrolment nodeEnrolment, role string, cap control.CapabilityDesc, every time.Duration) bool {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
+// awaitRegistration goes on asking, for as long as it takes, after a start that could not register: the control plane was
+// down, or had put the node out of the mesh. It answers nil when ctx ended first, or when the node starts again with
+// another key.
+func awaitRegistration(ctx context.Context, register func() (*control.RegisterResponse, error), netmaps *netmapHolder, rotator *identityRotator, every time.Duration) *control.RegisterResponse {
+	reason := ""
+	for wait := every; ; {
 		select {
 		case <-ctx.Done():
-			return false
-		case <-ticker.C:
+			return nil
+		// Spread, because after a power cut every node of a site asks from one address.
+		case <-time.After(wait/2 + rand.N(wait)):
 		}
-		if _, err := registerWithRetryN(ctx, client, enrolment, role, cap, 1, true); err == nil {
-			log.Printf("[SOVEREIGN-NODE] Let into the mesh: starting again")
-			return true
+		resp, err := register()
+		if err == nil {
+			log.Printf("[SOVEREIGN-NODE] Registered with the control plane: starting again")
+			return resp
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		status := (&RegistrationError{Err: err}).Status()
+		now := "no answer"
+		switch {
+		case errors.Is(err, control.ErrExcluded):
+			netmaps.exclude()
+			now, wait = "excluded", every
+		case status == http.StatusTooManyRequests:
+			now, wait = "too many requests", min(2*wait, 4*every)
+		case (&RegistrationError{Err: err}).Refused():
+			// A key that is not accepted: the answer rarely changes, and the control plane records every refusal.
+			now, wait = "refused", min(2*wait, 20*every)
+		default:
+			if status != 0 {
+				now = "status " + strconv.Itoa(status)
+			}
+			wait = every
+		}
+		if now != reason {
+			log.Printf("[SOVEREIGN-NODE] Still not registered: %v (asking again, the next lines only when the reason changes)", err)
+			reason = now
+		}
+		if rotator.recover(err) {
+			return nil
 		}
 	}
 }
@@ -1121,23 +1184,24 @@ func isLoopbackListen(addr string) bool {
 // is what happened to VLESS: options_test.go compares the two field by field.
 func (p Params) operatorOptions() dataplaneOptions {
 	return dataplaneOptions{
-		Mode:         p.DataplaneMode,
-		SpikeConfig:  p.SpikePeers,
-		EchoPort:     uint16(p.OverlayEchoPort),
-		WGListenPort: p.WGListenPort,
-		AnyWGPort:    p.AnyWGPort,
-		StunServer:   p.StunServer,
-		WhoisSocket:  p.WhoisSocket,
-		WhoisGroup:   p.WhoisGroup,
-		NoEndpoints:  p.NoEndpoints,
-		IdentityPath: p.IdentityPath,
-		Keypair:      p.Keypair,
-		ExitEnabled:  p.EnableExit,
-		AWGListen:    p.AWGListen,
-		ExitDNS:      p.ExitDNS,
-		AWGParams:    p.AWGParams,
-		MeshDNS:      p.MeshDNS,
-		PostQuantum:  p.PostQuantum,
+		Mode:           p.DataplaneMode,
+		SpikeConfig:    p.SpikePeers,
+		EchoPort:       uint16(p.OverlayEchoPort),
+		WGListenPort:   p.WGListenPort,
+		AnyWGPort:      p.AnyWGPort,
+		StunServer:     p.StunServer,
+		PublicEndpoint: p.PublicEndpoint,
+		WhoisSocket:    p.WhoisSocket,
+		WhoisGroup:     p.WhoisGroup,
+		NoEndpoints:    p.NoEndpoints,
+		IdentityPath:   p.IdentityPath,
+		Keypair:        p.Keypair,
+		ExitEnabled:    p.EnableExit,
+		AWGListen:      p.AWGListen,
+		ExitDNS:        p.ExitDNS,
+		AWGParams:      p.AWGParams,
+		MeshDNS:        p.MeshDNS,
+		PostQuantum:    p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,
 

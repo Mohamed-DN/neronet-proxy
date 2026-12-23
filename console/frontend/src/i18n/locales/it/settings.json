@@ -109,6 +109,28 @@
     "vlessRegenerateTitle": "Rigenerare le chiavi di VLESS?",
     "vlessRegenerateWarning": "I dispositivi che usano VLESS smetteranno di collegarsi finché non scaricano di nuovo il loro collegamento e lo importano nell'app. Gli altri dispositivi non cambiano."
   },
+  "alerts": {
+    "title": "Avvisi su questo telefono o computer",
+    "description": "Ti avvisa quando qualcuno tocca una trappola, quando un dispositivo o una richiesta ti aspetta, e quando un gateway o un'uscita non risponde più. Anche con questa pagina chiusa.",
+    "turnOn": "Attiva gli avvisi qui",
+    "on": "Qui gli avvisi sono attivi.",
+    "trial": "Invia una prova",
+    "trialSent": "Inviata. Arriva in pochi secondi. Se non arriva, controlla che questo telefono o computer permetta al browser di mostrare notifiche.",
+    "trialFailed": "La prova non è partita. Forse il server non riesce a uscire su Internet. Riprova tra un po'.",
+    "off": "Disattiva",
+    "offFor": "Disattiva gli avvisi su {{name}}",
+    "refused": "Gli avvisi non sono attivi: il browser non li ha permessi. Riprova e scegli Consenti.",
+    "notMember": "Questo account non è un membro di questa organizzazione, quindi non riceverebbe mai niente. Un amministratore può aggiungerlo ai membri.",
+    "turnOnFailed": "Non è stato possibile attivare gli avvisi. Riprova tra un po'.",
+    "failed": "Non disattivati. Riprova.",
+    "install": "Su iPhone o iPad metti prima questa pagina sulla schermata Home: tocca Condividi, poi Aggiungi alla schermata Home. Aprila da lì e torna a questa impostazione.",
+    "blocked": "Questo browser blocca le notifiche di questa pagina. Consentile nelle impostazioni del browser per questo sito, poi ricarica.",
+    "unsupported": "Questo browser non può mostrare avvisi da questa pagina. La pagina va aperta in HTTPS, con un certificato di cui il browser si fida.",
+    "others": "I tuoi altri browser",
+    "since": "Attivi dal {{date}}",
+    "lastFailed": "L'ultimo avviso non è arrivato",
+    "privacy": "Un avviso dice che tipo di cosa è successa, mai un nome o un indirizzo. Viaggia cifrato attraverso chi fa il browser (Apple, Google, Mozilla o Microsoft), che vede l'indirizzo del tuo server e quando è partito qualcosa, ma non che cosa. Se esci dall'account, qui gli avvisi si spengono."
+  },
   "admission": {
     "title": "Nuovi dispositivi",
     "description": "Come un dispositivo entra nella rete e quando va approvato di nuovo.",

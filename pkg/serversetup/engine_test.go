@@ -51,13 +51,14 @@ func settle(t *testing.T, what string, i *Installer, s Settings, err error) {
 	}
 	if now := i.Status(); err != nil || now.Phase != "ready" {
 		logs, _ := i.compose(ctx, s, "logs", "--tail", "60")
-		t.Fatalf("%s: %v, %+v, %+v\n%s\n%s", what, err, now, now.Problem, now.Log, logs)
+		there, _ := i.compose(ctx, s, "ps", "--all")
+		t.Fatalf("%s: %v, %+v, %+v\n%s\n%s\n%s", what, err, now, now.Problem, now.Log, there, logs)
 	}
 	t.Logf("%s took %s", what, time.Since(began).Round(time.Second))
 }
 
 func remove(t *testing.T, i *Installer, s Settings) {
-	if _, err := i.compose(ctx, s, "--profile", "backup", "--profile", "restore", "down", "--volumes"); err != nil {
+	if _, err := i.compose(ctx, s, "--profile", "*", "down", "--volumes"); err != nil {
 		t.Error(err)
 	}
 }
@@ -177,10 +178,11 @@ func TestEnginePublicServer(t *testing.T) {
 	for name, body := range map[string]string{
 		"pebble/config.json": string(config),
 		envFile: "NERONET_ACME_DIRECTORY=https://pebble:14000/dir\nNERONET_ACME_DIRECTORY_CA_FILE=./pebble/ca.crt\n" +
-			"NERONET_ACME_CA_CERTIFICATES=/run/secrets/acme_directory_ca\nNERONET_TLS_WATCH_INTERVAL=1\nNERONET_ACME_RETRY_INTERVAL=2\n",
+			"NERONET_ACME_CA_CERTIFICATES=/run/secrets/acme_directory_ca\nNERONET_TLS_WATCH_INTERVAL=1\n",
 		"test.yml": `services:
   pebble:
     image: ghcr.io/letsencrypt/pebble:2.10.1
+    profiles: [late]
     command: ["-config", "/test/config.json", "-strict=false"]
     environment: { PEBBLE_VA_NOSLEEP: "1", PEBBLE_WFE_NONCEREJECT: "0" }
     volumes:
@@ -219,7 +221,30 @@ func TestEnginePublicServer(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 		}
 	}()
+	// The authority cannot be reached before three attempts have failed, as when a name or a router is ready late. The
+	// times between them are those of a real server.
+	came := make(chan string, 1)
+	go func() {
+		for i.Status().Phase != "failed" {
+			if log, _ := i.compose(ctx, public, "logs", "acme"); strings.Count(log, "this pass failed") >= 3 {
+				waiting := i.Status().Waiting
+				if _, err := i.compose(ctx, public, "up", "--detach", "--no-deps", "pebble"); err != nil {
+					came <- err.Error()
+				} else if waiting == nil || waiting.Code != "waits_certificate" {
+					came <- "the guide does not say what it is waiting for"
+				} else {
+					came <- ""
+				}
+				return
+			}
+			time.Sleep(time.Second)
+		}
+		came <- "the installation ended before three attempts had failed"
+	}()
 	settle(t, "the installation", i, public, i.Install(ctx, public, me))
+	if problem := <-came; problem != "" {
+		t.Error(problem)
+	}
 	here := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, network, "127.0.0.1:443")

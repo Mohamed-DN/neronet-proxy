@@ -119,6 +119,14 @@ router under its own name. Nothing starts until you enable it.
 
 ### Direct paths
 
+Two things let other nodes reach this server without the relay, also when you run no relay here:
+
+1. UDP 51820 allowed in the server's firewall and in the provider's.
+2. `SOVEREIGN_PUBLIC_ENDPOINT` in `/etc/neronet-gateway/node.env`, when `ip addr` shows only a private address. Most cloud
+   providers translate the public one, and the server cannot see it.
+
+What follows is for nodes behind home routers, which find each other with the relay's help.
+
 Nodes ask for their outside address over UDP at the port of the relay's HTTPS address, 443. The router hands over TCP only,
 so the relay has to listen on UDP 443 itself (nothing else may use it, for example HTTP/3):
 

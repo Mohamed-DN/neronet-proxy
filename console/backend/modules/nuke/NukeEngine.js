@@ -885,7 +885,7 @@ async function executeOwnerGlobalCascadingWipe() {
     'system_metrics',
     'users',
     // Written while the rows above went.
-    ...(isPostgres() ? ['removed_node_keys', 'removed_sign_ins'] : [])
+    ...(isPostgres() ? ['removed_node_keys', 'removed_sign_ins', 'alerts_told', 'push_identity'] : [])
   ];
 
   // Every table is attempted, and a table that could not be emptied is reported: a
