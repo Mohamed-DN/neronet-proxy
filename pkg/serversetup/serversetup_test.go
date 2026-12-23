@@ -318,6 +318,58 @@ func TestTheGuideAnswersOnlyToItsKey(t *testing.T) {
 	}
 }
 
+// What this machine's own engine is found to be, where the caller knows: GitHub's Windows and macOS machines have an
+// engine for Windows containers and none.
+func TestTheEngineOfThisMachine(t *testing.T) {
+	want, known := os.LookupEnv("NERONET_TEST_ENGINE_PROBLEM")
+	if !known {
+		t.Skip("NERONET_TEST_ENGINE_PROBLEM is not set")
+	}
+	var p *Problem
+	if err := FindEngine(Project).Check(context.Background()); !errors.As(err, &p) || p.Code != want {
+		t.Fatalf("%v, want %s", err, want)
+	}
+}
+
+// Somebody installs Docker because the open guide says that it is missing, and then checks again.
+func TestAnEngineInstalledMeanwhileIsFound(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in is a shell script")
+	}
+	if runtime.GOOS == "darwin" && (commandLine{}).program() != "" {
+		t.Skip("this Mac has Docker where its installer puts it")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	e := FindEngine(Project)
+	code := func() string {
+		var p *Problem
+		if err := e.Check(context.Background()); err == nil {
+			return ""
+		} else if !errors.As(err, &p) {
+			t.Fatal(err)
+		}
+		return p.Code
+	}
+	if got := code(); got != "no_engine" {
+		t.Fatalf("without Docker: %q", got)
+	}
+	install := func(system string) {
+		script := "#!/bin/sh\ncase \"$*\" in *Server.Os*) echo " + system + ";; compose*) echo 2.40.0;; *) echo 28.0.0;; esac\n"
+		if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install("linux")
+	if got := code(); got != "" {
+		t.Fatalf("with Docker: %q", got)
+	}
+	install("windows")
+	if got := code(); got != "windows_containers" {
+		t.Fatalf("with Windows containers: %q", got)
+	}
+}
+
 func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 	page := string(guidePage)
 	en, it, ok := strings.Cut(page[strings.Index(page, "en: {"):], "\nit: {")
@@ -325,7 +377,7 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 		t.Fatal("the guide's texts are not where this test looks")
 	}
 	it, _, _ = strings.Cut(it, "\n};")
-	for _, code := range []string{"no_engine", "engine_stopped", "engine_denied", "no_compose", "old_compose", "bad_name", "bad_address", "name_unknown",
+	for _, code := range []string{"no_engine", "engine_stopped", "engine_denied", "windows_containers", "no_compose", "old_compose", "bad_name", "bad_address", "name_unknown",
 		"behind_router", "port_taken", "not_this_machine", "no_certificate", "bad_username", "bad_password", "busy", "already_there",
 		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {

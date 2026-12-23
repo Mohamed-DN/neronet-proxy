@@ -407,6 +407,32 @@ jobs:
       - name: Install, update, back up and move a server
         run: go test -tags engine -count=1 -timeout 20m -v -run TestEngine ./pkg/serversetup
 
+  # The same program on the systems whose GitHub machines have no engine for Linux containers: everything but the
+  # server itself.
+  server-program:
+    name: server-program (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            problem: windows_containers
+          - os: macos-latest
+            problem: no_engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Test the setup of a server
+        env:
+          NERONET_TEST_ENGINE_PROBLEM: ${{ matrix.problem }}
+        run: go test -count=1 ./pkg/serversetup ./cmd/neronet-server
+
   tls-acme:
     name: tls-acme
     runs-on: ubuntu-latest

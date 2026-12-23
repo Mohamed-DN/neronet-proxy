@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -35,20 +37,45 @@ type Pipes struct {
 }
 
 // commandLine is the Engine that runs docker, or podman where there is no docker.
-type commandLine struct{ program, project string }
+type commandLine struct{ project string }
 
-// FindEngine picks the engine of this machine. Everything the server owns there is under the name project.
-func FindEngine(project string) Engine {
-	for _, program := range []string{"docker", "podman"} {
-		if _, err := exec.LookPath(program); err == nil {
-			return commandLine{program, project}
+// FindEngine is the engine of this machine. Everything the server owns there is under the name project.
+func FindEngine(project string) Engine { return commandLine{project} }
+
+// dockerPlaces are where Docker's installers put the command, besides the PATH. A program that was already open does
+// not get the PATH an installer changes, and the guide is open while somebody installs Docker because it said so.
+func dockerPlaces() []string {
+	switch runtime.GOOS {
+	case "windows":
+		return []string{filepath.Join(os.Getenv("ProgramFiles"), "Docker", "Docker", "resources", "bin", "docker.exe")}
+	case "darwin":
+		places := []string{"/usr/local/bin/docker", "/Applications/Docker.app/Contents/Resources/bin/docker"}
+		if home, err := os.UserHomeDir(); err == nil {
+			places = append(places, filepath.Join(home, ".docker", "bin", "docker"))
+		}
+		return places
+	}
+	return nil
+}
+
+// program looks for the engine each time, so that one installed meanwhile is found. Empty when there is none.
+func (commandLine) program() string {
+	if path, err := exec.LookPath("docker"); err == nil {
+		return path
+	}
+	for _, place := range dockerPlaces() {
+		if path, err := exec.LookPath(place); err == nil {
+			return path
 		}
 	}
-	return commandLine{}
+	if path, err := exec.LookPath("podman"); err == nil {
+		return path
+	}
+	return ""
 }
 
 func (c commandLine) Check(ctx context.Context) error {
-	if c.program == "" {
+	if c.program() == "" {
 		return &Problem{Code: "no_engine"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -58,6 +85,10 @@ func (c commandLine) Check(ctx context.Context) error {
 			return &Problem{Code: "engine_denied"}
 		}
 		return &Problem{Code: "engine_stopped", Detail: lastLine(out)}
+	}
+	// Docker on Windows can run Windows programs instead, and then none of the server's.
+	if out, err := c.run(ctx, "", Pipes{}, "version", "--format", "{{.Server.Os}}"); err == nil && lastLine(out) == "windows" {
+		return &Problem{Code: "windows_containers"}
 	}
 	out, err := c.run(ctx, "", Pipes{}, "compose", "version", "--short")
 	if err != nil {
@@ -79,10 +110,14 @@ func (c commandLine) Compose(ctx context.Context, dir string, files []string, pi
 }
 
 func (c commandLine) run(ctx context.Context, dir string, pipes Pipes, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, c.program, args...)
+	program := c.program()
+	if program == "" {
+		return "", &Problem{Code: "no_engine"}
+	}
+	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = dir
 	cmd.Stdin = pipes.In
-	cmd.Env = cleanEnv(os.Environ())
+	cmd.Env = withPath(cleanEnv(os.Environ()), filepath.Dir(program))
 	cmd.WaitDelay = 5 * time.Second
 	hideWindow(cmd)
 	out := &tail{max: 256 << 10}
@@ -107,6 +142,18 @@ func cleanEnv(env []string) []string {
 		}
 	}
 	return kept
+}
+
+// withPath adds dir to the PATH: Docker looks there for the helpers it keeps beside itself, such as the one for
+// registry credentials.
+func withPath(env []string, dir string) []string {
+	for i, e := range env {
+		if name, value, _ := strings.Cut(e, "="); strings.EqualFold(name, "PATH") {
+			env[i] = name + "=" + value + string(os.PathListSeparator) + dir
+			return env
+		}
+	}
+	return append(env, "PATH="+dir)
 }
 
 // tail keeps the last part of what a command prints.
