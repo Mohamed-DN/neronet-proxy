@@ -3,6 +3,7 @@ import { Copy, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { formatDateTime } from '../i18n/format';
+import { readable } from '../routes/pages/services/homeModel';
 import { LENGTHS, LENGTH_KEYS, refusalOf, type Length } from '../routes/pages/services/serviceModel';
 import { useAskForService, useMyServices, type MyService } from '../services/queries/services';
 import { Button } from '../ui/Button';
@@ -20,8 +21,57 @@ import { addressOf, pageOf } from './serviceAddress';
 const OPEN_LINK =
   'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface-raised px-4 text-body font-medium text-content hover:bg-surface-hover focus-visible:outline-focus';
 
-function Granted({ service }: { service: Extract<MyService, { granted: true }> }) {
-  const { t, i18n } = useTranslation(['services', 'ui']);
+type GrantedService = Extract<MyService, { granted: true }>;
+
+/** A whole home (ADR 0061): there is no one address to open, but a way to write all of them. */
+function GrantedHome({ service, home }: { service: GrantedService; home: NonNullable<GrantedService['home']> }) {
+  const { t } = useTranslation('services');
+  return (
+    <div className="min-w-0">
+      <Heading service={service} />
+      <Where service={service} />
+      {service.available ? (
+        <>
+          <p className="mt-1 text-body text-content">{t('mine.home', readable(home.network, home.mapped))}</p>
+          {home.things.length > 0 && (
+            <ul className="mt-2 space-y-2">
+              {home.things.map((thing) => (
+                <li key={thing.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
+                  <CodeText copyable>{thing.host}</CodeText>
+                  <CodeText copyable>{thing.address}</CodeText>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <Unavailable service={service} />
+      )}
+    </div>
+  );
+}
+
+function Where({ service }: { service: GrantedService }) {
+  const { t, i18n } = useTranslation('services');
+  return (
+    <p className="mt-1 text-caption text-muted">
+      {t(service.home ? 'home.carrier.active' : 'mine.on', { device: service.device_name })}
+      {service.expires_at && ` · ${t('mine.until', { when: formatDateTime(i18n.language, service.expires_at) })}`}
+    </p>
+  );
+}
+
+function Unavailable({ service }: { service: GrantedService }) {
+  const { t } = useTranslation('services');
+  return (
+    <p className="mt-1 text-caption text-warning">
+      {t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}
+    </p>
+  );
+}
+
+function Granted({ service }: { service: GrantedService }) {
+  const { t } = useTranslation(['services', 'ui']);
   const { notify } = useToast();
   const page = pageOf(service);
   const address = page ?? addressOf(service, detectPlatform());
@@ -39,18 +89,13 @@ function Granted({ service }: { service: Extract<MyService, { granted: true }> }
     <>
       <div className="min-w-0">
         <Heading service={service} />
-        <p className="mt-1 text-caption text-muted">
-          {t('mine.on', { device: service.device_name })}
-          {service.expires_at && ` · ${t('mine.until', { when: formatDateTime(i18n.language, service.expires_at) })}`}
-        </p>
+        <Where service={service} />
         {service.available ? (
           <p className="mt-1 min-w-0 break-all">
             <CodeText>{address}</CodeText>
           </p>
         ) : (
-          <p className="mt-1 text-caption text-warning">
-            {t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}
-          </p>
+          <Unavailable service={service} />
         )}
       </div>
       {service.available &&
@@ -174,7 +219,9 @@ export default function MyServices() {
               key={service.id}
               className="flex flex-col gap-3 px-1 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              {service.granted ? (
+              {service.granted && service.home ? (
+                <GrantedHome service={service} home={service.home} />
+              ) : service.granted ? (
                 <Granted service={service} />
               ) : (
                 <>

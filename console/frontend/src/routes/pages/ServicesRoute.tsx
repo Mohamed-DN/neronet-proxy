@@ -15,13 +15,17 @@ import {
 import { mayDecideAccess } from '../../services/roles';
 import { Button, ConfirmDialog, EmptyState, ErrorState, PageHeader, Skeleton, useToast } from '../../ui';
 import { GiveAccessDialog } from './services/GiveAccessDialog';
+import { HomeNetworks } from './services/HomeNetworks';
+import { NetworkDialog } from './services/NetworkDialog';
 import { Refusal } from './services/Refusal';
 import { ServiceCard, accessName } from './services/ServiceCard';
 import { ServiceDialog } from './services/ServiceDialog';
 import { WaitingRequests } from './services/WaitingRequests';
+import { isHome, type Offer } from './services/homeModel';
 
 type Open =
   | { what: 'add' }
+  | { what: 'network'; offer: Offer }
   | { what: 'edit' | 'give' | 'remove'; service: NetworkService }
   | { what: 'withdraw'; service: NetworkService; access: ServiceAccess };
 
@@ -39,6 +43,10 @@ export default function ServicesRoute() {
   const withdraw = useWithdrawAccess();
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
+  const saved = (name: string) => {
+    close();
+    notify(t('saved', { name }), { tone: 'success' });
+  };
 
   const ask = (next: Open) => {
     remove.reset();
@@ -52,6 +60,11 @@ export default function ServicesRoute() {
     </Button>
   );
   const list = services.data ?? [];
+  const homes = mayDecide && services.isSuccess && (
+    <HomeNetworks nodes={nodes} services={list} onOpen={(offer) => ask({ what: 'network', offer })} />
+  );
+  // A whole network has a form of its own.
+  const home = open?.what === 'edit' && isHome(open.service) ? open.service : null;
   const leaving = open?.what === 'withdraw' ? { who: accessName(t, open.access), name: open.service.name } : null;
 
   return (
@@ -63,7 +76,10 @@ export default function ServicesRoute() {
       ) : services.isError ? (
         <ErrorState title={t('loadFailed')} error={services.error} onRetry={() => void services.refetch()} />
       ) : list.length === 0 ? (
-        <EmptyState title={t('empty.title')} body={t('empty.body')} action={add || undefined} />
+        <div className="space-y-4">
+          <EmptyState title={t('empty.title')} body={t('empty.body')} action={add || undefined} />
+          {homes}
+        </div>
       ) : (
         <div className="space-y-4">
           <WaitingRequests services={list} mayDecide={mayDecide} />
@@ -80,19 +96,27 @@ export default function ServicesRoute() {
               />
             ))}
           </div>
+          {homes}
         </div>
       )}
 
-      {(open?.what === 'add' || open?.what === 'edit') && (
+      {(open?.what === 'network' || home) && (
+        <NetworkDialog
+          {...(home ? { home } : { offer: (open as { offer: Offer }).offer })}
+          people={people}
+          nodes={nodes}
+          services={list}
+          onClose={close}
+          onSaved={saved}
+        />
+      )}
+      {(open?.what === 'add' || (open?.what === 'edit' && !home)) && (
         <ServiceDialog
           service={open.what === 'edit' ? open.service : undefined}
           people={people}
           nodes={nodes}
           onClose={close}
-          onSaved={(name) => {
-            close();
-            notify(t('saved', { name }), { tone: 'success' });
-          }}
+          onSaved={saved}
         />
       )}
       {open?.what === 'give' && (
@@ -102,7 +126,15 @@ export default function ServicesRoute() {
         open={open?.what === 'remove'}
         onOpenChange={(next) => !next && !remove.isPending && close()}
         title={open?.what === 'remove' ? t('remove.title', { name: open.service.name }) : ''}
-        description={t(open?.what === 'remove' && open.service.lan_host ? 'remove.lanBody' : 'remove.body')}
+        description={t(
+          open?.what !== 'remove'
+            ? 'remove.body'
+            : isHome(open.service)
+              ? 'remove.networkBody'
+              : open.service.lan_host
+                ? 'remove.lanBody'
+                : 'remove.body'
+        )}
         confirmLabel={t('remove.confirm')}
         tone="danger"
         busy={remove.isPending}

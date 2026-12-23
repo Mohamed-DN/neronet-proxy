@@ -17,7 +17,8 @@
     "ssh": "Terminale (SSH)",
     "printer": "Stampante",
     "camera": "Telecamera",
-    "other": "Altro"
+    "other": "Altro",
+    "network": "Tutta la rete"
   },
   "length": {
     "hour": "1 ora",
@@ -95,7 +96,8 @@
     "namedRule": "Resta fuori per la regola «{{rule}}».",
     "rule": "Resta fuori per una regola di accesso.",
     "subnet": "Resta fuori perché il dispositivo è in un'altra sotto-rete.",
-    "blocked": "Resta fuori perché il dispositivo è bloccato."
+    "blocked": "Resta fuori perché il dispositivo è bloccato.",
+    "outdated": "Prima aggiorna NeroNet su {{devices}}: quella versione non conosce ancora le reti intere."
   },
   "requests": {
     "title_one": "{{count}} persona chiede di entrare",
@@ -110,7 +112,8 @@
     "title": "Rimuovere {{name}}?",
     "body": "Il programma continua a funzionare. L'elenco delle persone sparisce e da quel momento decidono solo le tue regole di accesso: in una rete aperta, entrano tutti.",
     "confirm": "Rimuovi",
-    "lanBody": "In casa continua a funzionare. Da fuori non la raggiunge più nessuno."
+    "lanBody": "In casa continua a funzionare. Da fuori non la raggiunge più nessuno.",
+    "networkBody": "In casa non cambia nulla. Da fuori nessuno raggiunge più questa rete, nemmeno chi la sta usando adesso."
   },
   "withdraw": {
     "title": "Togliere {{who}} da {{name}}?",
@@ -138,7 +141,8 @@
     "askLength": "Per quanto tempo?",
     "askReason": "Perché? (facoltativo)",
     "send": "Invia la richiesta",
-    "sent": "Richiesta inviata."
+    "sent": "Richiesta inviata.",
+    "home": "Da fuori {{network}} diventa {{mapped}}."
   },
   "errors": {
     "failed": "Non è cambiato nulla. Riprova tra poco.",
@@ -159,6 +163,51 @@
     "too_many_requests": "Hai troppe richieste in attesa. Aspetta prima una risposta.",
     "invalid_address": "L'indirizzo è fatto di quattro numeri, per esempio 192.168.1.50.",
     "no_home_network": "Questo dispositivo non apre la sua rete di casa.",
-    "outside_home_network": "Questo indirizzo non è nella rete di casa del dispositivo."
+    "outside_home_network": "Questo indirizzo non è nella rete di casa del dispositivo.",
+    "network_not_offered": "Questo dispositivo non apre tutta la sua rete, o non più. Prima attivalo lì.",
+    "network_has_service": "Questo dispositivo apre già questa rete.",
+    "network_name_taken": "Un altro posto ha già questo nome.",
+    "invalid_names": "Dai a ogni cosa un nome con una lettera o un numero, diverso per ognuna.",
+    "no_range_left": "Ci sono troppe reti aperte. Rimuovine una prima.",
+    "too_many_devices": "Questo posto ha già abbastanza dispositivi di riserva.",
+    "last_device": "È l'unico dispositivo che apre questa rete. Rimuovi la rete, se non serve più."
+  },
+  "home": {
+    "title": "Case e uffici, tutto intero",
+    "body": "Scegli per ogni dispositivo: solo lui, oppure anche tutto quello che c'è nella sua rete.",
+    "none": "Un dispositivo può aprire tutta la rete in cui si trova: il NAS, la stampante, il router. Ancora nessuno la offre, perché prima deve dire di sì chi gestisce il dispositivo: per il tuo server NeroNet nella guida del server, alla voce «Tutta la rete di casa»; per un altro server quando lo aggiungi, alla voce Dispositivi.",
+    "isOpen": "{{network}}, aperta come «{{name}}»",
+    "isClosed": "{{network}}, solo questo dispositivo",
+    "openWhole": "Apri tutta la rete",
+    "openNamed": "Apri tutta la rete {{network}} di {{device}}",
+    "addTitle": "Apri tutta la rete di {{device}}",
+    "addBody": "{{network}}: tutto quello che c'è, non solo il dispositivo.",
+    "place": "Dove si trova questo dispositivo?",
+    "placeHint": "Una rete con questi indirizzi è già aperta. È normale, quasi tutti i router usano gli stessi. Possono restare aperte tutte e due.",
+    "placeNear": "I due dispositivi escono su Internet dallo stesso indirizzo, quindi probabilmente sono nello stesso posto.",
+    "another": "In un altro posto",
+    "same": "Nello stesso posto di {{name}}",
+    "join": "Fallo aiutare",
+    "joinBody": "{{device}} fa da riserva per {{name}}: se {{carrier}} è spento, entro circa un minuto subentra lui. Persone e indirizzi restano gli stessi.",
+    "open": "Apri",
+    "name": "Come chiami questo posto?",
+    "nameHint": "È anche la parte finale dei nomi delle cose che ci sono.",
+    "namePlaceholder": "Casa",
+    "things": "Nomi per le cose che ci sono (facoltativi)",
+    "thingsHint": "Un nome si ricorda meglio di un indirizzo. Il resto si raggiunge comunque con l'indirizzo.",
+    "thingName": "Nome {{number}}",
+    "thingAddress": "Indirizzo in casa {{number}}",
+    "addThing": "Aggiungi un nome",
+    "dropThing": "Togli il nome {{name}}",
+    "opens": "Le persone che scegli raggiungono tutto quello che c'è in questa rete: la pagina del router, le telecamere, le stampanti e i computer, anche quelli senza password. Per aprire una cosa sola usa «Aggiungi un servizio».",
+    "keeps": "{{device}} invece resta chiuso, e niente in casa può iniziare un collegamento verso di te. Il ping non funziona, e gli elenchi che si riempiono da soli, come AirPrint, restano vuoti: scrivi l'indirizzo o il nome.",
+    "where": "Da fuori {{network}} diventa {{mapped}}.",
+    "carrier": {
+      "active": "La apre {{device}}.",
+      "ready": "{{device}} è di riserva.",
+      "offline": "{{device}} non risponde.",
+      "notOffered": "{{device}} non permette più di aprire la sua rete. Riattivalo lì."
+    },
+    "leave": "{{device}} non apre più {{name}}"
   }
 }

@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '../../../i18n/format';
 import type { NetworkService, ServiceAccess } from '../../../services/queries/services';
 import { Badge, Button, Card, CardHeader, CodeText, IconButton } from '../../../ui';
+import { HomeDetails } from './HomeDetails';
+import { isHome } from './homeModel';
 
 export const accessName = (t: TFunction<'services'>, access: ServiceAccess): string =>
   access.subject === 'everyone' ? t('access.everyone') : ((access.username ?? access.device_name) as string);
@@ -18,6 +20,7 @@ function troubleOf(t: TFunction<'services'>, access: ServiceAccess): string | nu
       ? t('trouble.namedRule', { rule: access.kept_out_by_rule.description })
       : t('trouble.rule');
   }
+  if (access.outdated?.length) return t('trouble.outdated', { devices: access.outdated.join(', ') });
   return t(access.other_subnet ? 'trouble.subnet' : 'trouble.blocked');
 }
 
@@ -56,14 +59,19 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
       />
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-muted">
         <Badge>{t(`kind.${service.kind}`)}</Badge>
-        <span>
-          {service.lan_host
-            ? t('card.behind', { device: service.device_name, address: `${service.lan_host}:${service.lan_port}` })
-            : t('card.on', { device: service.device_name })}
-        </span>
-        <CodeText>{`${service.address ?? '?'}:${service.port}${service.protocol === 'UDP' ? '/udp' : ''}`}</CodeText>
+        {!isHome(service) && (
+          <>
+            <span>
+              {service.lan_host
+                ? t('card.behind', { device: service.device_name, address: `${service.lan_host}:${service.lan_port}` })
+                : t('card.on', { device: service.device_name })}
+            </span>
+            <CodeText>{`${service.address ?? '?'}:${service.port}${service.protocol === 'UDP' ? '/udp' : ''}`}</CodeText>
+          </>
+        )}
         {service.requestable && <span>{t('card.requestable')}</span>}
       </p>
+      {isHome(service) && <HomeDetails home={service} mayDecide={mayDecide} />}
       {service.lan_state && service.lan_state !== 'answers' && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
