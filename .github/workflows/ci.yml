@@ -354,6 +354,77 @@ jobs:
             python3 scripts/dev/test-nerofs-bridge.py --node sovereign-node --nerofs nerofs-bin/nerofs-server \
             --source nerofs --python "$RUNNER_TEMP/smb/bin/python"
 
+  # A real screen through a real mesh, seen and used from a real browser (ADR 0057).
+  desk-joint:
+    name: desk-joint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      valkey:
+        image: valkey/valkey:9.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: neronet
+          POSTGRES_PASSWORD: neronet_dev_password
+          POSTGRES_DB: neronet_desk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      VALKEY_URL: redis://127.0.0.1:6379
+      DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_desk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: console/backend/package-lock.json
+
+      - name: Build the node and neronet-desk
+        run: go build -o . ./cmd/sovereign-node ./cmd/neronet-desk
+
+      - name: Control plane dependencies
+        working-directory: console/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Screen server, windows and browser
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+          sudo env "PATH=$PATH" npx playwright install --with-deps chromium
+
+      - name: Share a screen through the mesh
+        run: |
+          sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
+            python3 scripts/dev/test-desk.py --node sovereign-node --desk neronet-desk --pictures desk-pictures
+
+      - name: Pictures of both screens
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desk-pictures
+          path: desk-pictures
+          if-no-files-found: ignore
+
   backup-drill:
     name: backup-drill
     runs-on: ubuntu-latest

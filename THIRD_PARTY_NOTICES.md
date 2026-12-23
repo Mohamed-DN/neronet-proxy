@@ -11,8 +11,9 @@ which fixes an upstream defect and says which and why.
 | `third_party/tailscale` | https://github.com/tailscale/tailscale (module `tailscale.com`) | `7d96cf5a62efb0c2f7b0414a81a650ab247ee927` | BSD-3-Clause, plus `PATENTS` | `derp`, `derp/derphttp`, `derp/derpserver`, `net/stun`, `disco` and their dependency closure (see `CARVE_MANIFEST.txt`) | **No.** Carved and tested, not yet wired into `cmd/sovereign-node` or `cmd/sovereign-derp-relay`, which use `pkg/derp`. |
 | `third_party/amneziawg-go` | https://github.com/amnezia-vpn/amneziawg-go | tag `v0.2.19` | MIT | see its `PATCHES.md` | Yes, with the `awg` build tag: `cmd/sovereign-node`. |
 | `third_party/tailscale-wireguard-go` | https://github.com/tailscale/wireguard-go | `037db92a21ff029fdd609d7e321392f19c387e08` | MIT; the assembly in `tsasm` is BSD-3-Clause (its files carry the text) | `device` and what it needs, see its `PATCHES.md` | **Yes.** The WireGuard engine of every node. |
+| `pkg/desk/web/novnc` | https://github.com/novnc/noVNC, npm package `@novnc/novnc` 1.7.0 (`sha512-ucEJOx4T2avIRCleodk7YobZj5O2Ga2AeLfQ69A/yjG9HHba2+PDgwSkN3FttrmG+70ZGx21sElNFouK13RzyA==`) | tag `v1.7.0` | MPL-2.0; `vendor/pako` is MIT, `core/crypto/des.js` BSD-style | `core` and `vendor`, unchanged | **Yes.** `cmd/neronet-desk` serves it to the browser. |
 
-The last two are not carved by the script: their `PATCHES.md` lists the one patch each carries and
+The two WireGuard engines are not carved by the script: their `PATCHES.md` lists the one patch each carries and
 how to update them.
 
 ## Status

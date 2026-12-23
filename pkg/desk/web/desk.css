@@ -1,0 +1,73 @@
+/* The colours are the console's (console/frontend/src/styles/tokens.css). */
+:root {
+  color-scheme: light dark;
+  --sheet: #eff0f0;
+  --plate: #ffffff;
+  --ink: #161617;
+  --muted: #525457;
+  --enamel: #161617;
+  --paper: #ffffff;
+  --signal: #ffcc00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sheet: #161617;
+    --plate: #242527;
+    --ink: #eff0f0;
+    --muted: #b4b7ba;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 15px/1.5 Overpass, system-ui, sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+  background: var(--enamel);
+  border-bottom: 6px solid var(--signal);
+  color: var(--paper);
+}
+header strong { font-size: 17px; }
+#mode { color: var(--signal); }
+.space { flex: 1; }
+#mode { white-space: nowrap; }
+#tools { display: flex; gap: 6px; padding: 4px; margin: -4px; overflow-x: auto; }
+#keyboard { display: none; }
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--sheet);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+header button { min-height: 36px; padding: 0 12px; background: #3e3f42; color: var(--paper); }
+header button[aria-pressed='true'] { background: var(--signal); color: #161617; }
+button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+@media (pointer: coarse) { header button { min-height: 44px; } }
+@media (pointer: coarse), (max-width: 760px) { #keyboard { display: block; } }
+@media (max-width: 760px) {
+  header { flex-wrap: wrap; }
+  #tools { flex-basis: 100%; }
+}
+main { position: relative; flex: 1; min-height: 0; }
+#card { max-width: 480px; margin: 12vh auto 0; padding: 24px; background: var(--plate); }
+#card h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2; font-weight: 800; }
+#card p { margin: 0 0 20px; font-size: 17px; color: var(--muted); }
+#screen { position: absolute; inset: 0; background: #161617; }
+#typing { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; resize: none; }
