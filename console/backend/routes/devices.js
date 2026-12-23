@@ -21,6 +21,7 @@ const AclEngine = require('../services/AclEngine');
 const ExitService = require('../services/ExitService');
 const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain } = require('../utils/meshNames');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
+const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
 const DeviceNameService = require('../services/DeviceNameService');
 const AccessMethodService = require('../services/AccessMethodService');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
@@ -31,7 +32,6 @@ router.use(resolveUserOrg);
 const requireAdmin = requireRole('super-admin', 'admin');
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const OVERLAY = ['100.64.0.0/10'];
-const ENDPOINT = /^[A-Za-z0-9.[\]:-]{1,255}:([0-9]{1,5})$/;
 
 function isKey(value) {
   if (typeof value !== 'string') return false;
@@ -45,11 +45,6 @@ function isKey(value) {
 function wireguardKey(stored) {
   const hex = normalisePublicKeyHex(stored);
   return hex ? Buffer.from(hex, 'hex').toString('base64') : null;
-}
-
-function validEndpoint(value) {
-  const m = typeof value === 'string' ? ENDPOINT.exec(value) : null;
-  return Boolean(m) && Number(m[1]) >= 1 && Number(m[1]) <= 65535;
 }
 
 // The strict-network tunnel (docker-compose.wss.yml, ADR 0032 draft method wg-wss). Its
@@ -98,34 +93,6 @@ function gatewayView(row) {
   };
 }
 
-// Run `work` in one transaction that also moves the netmap version, so every gateway and
-// node learns the change on its next fetch.
-async function withNetmapTransaction(work) {
-  const client = await getPgPool().connect();
-  try {
-    await client.query('BEGIN');
-    const result = await work(client);
-    await AclEngine.bumpNetmap(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
-// Make `nodeId` the organisation's one default gateway, inside the caller's transaction.
-async function markDefault(client, org, nodeId) {
-  await client.query(
-    `UPDATE nodes SET is_default_profile_gateway = FALSE
-      WHERE COALESCE(organization_id, 'org-default') = $1 AND is_default_profile_gateway AND id <> $2`,
-    [org, nodeId]
-  );
-  await client.query('UPDATE nodes SET is_default_profile_gateway = TRUE WHERE id = $1', [nodeId]);
-}
-
 // The gateways that serve this organisation's profile devices, the default first, with
 // how many devices each serves and when it was last heard from.
 router.get('/gateways', async (req, res, next) => {
@@ -171,18 +138,7 @@ router.put('/gateway', requireAdmin, async (req, res, next) => {
     ).rows[0];
     if (!node) return res.status(404).json({ error: `no node ${node_id}` });
 
-    const isDefault = await withNetmapTransaction(async (client) => {
-      const before = await ProfileGatewayService.gateways(org, client);
-      const already = before.some((g) => g.id === node.id && g.is_default_profile_gateway);
-      const otherDefault = before.some((g) => g.id !== node.id && g.is_default_profile_gateway);
-      await client.query('UPDATE nodes SET profile_gateway_endpoint = $1 WHERE id = $2', [endpoint, node.id]);
-      if (already) return true;
-      if (wantDefault === true || !otherDefault) {
-        await markDefault(client, org, node.id);
-        return true;
-      }
-      return false;
-    });
+    const isDefault = await assign(org, node.id, endpoint, wantDefault === true);
 
     await logAuditEvent({
       eventType: 'PROFILE_GATEWAY_SET',

@@ -1,0 +1,126 @@
+package serversetup
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"golang.org/x/mod/semver"
+)
+
+// project is the name of everything the server owns in the container engine. Not "neronet": a server somebody
+// started from the repository may have that one, and the two must never touch each other's data.
+const project = "neronet-server"
+
+// minCompose is the first Compose with `!reset` and `!override`.
+const minCompose = "v2.24.4"
+
+// Engine runs the container engine of the machine.
+type Engine interface {
+	// Check says what keeps the engine from being used, as a *Problem, or nil.
+	Check(ctx context.Context) error
+	// Compose runs one Compose command in dir on these files and returns what it printed.
+	Compose(ctx context.Context, dir string, files []string, stdin string, args ...string) (string, error)
+}
+
+// commandLine is the Engine that runs docker, or podman where there is no docker.
+type commandLine struct{ program string }
+
+// FindEngine picks the engine of this machine.
+func FindEngine() Engine {
+	for _, program := range []string{"docker", "podman"} {
+		if _, err := exec.LookPath(program); err == nil {
+			return commandLine{program}
+		}
+	}
+	return commandLine{}
+}
+
+func (c commandLine) Check(ctx context.Context) error {
+	if c.program == "" {
+		return &Problem{Code: "no_engine"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if out, err := c.run(ctx, "", "", "version", "--format", "{{.Server.Version}}"); err != nil {
+		if strings.Contains(strings.ToLower(out), "permission denied") {
+			return &Problem{Code: "engine_denied"}
+		}
+		return &Problem{Code: "engine_stopped", Detail: lastLine(out)}
+	}
+	out, err := c.run(ctx, "", "", "compose", "version", "--short")
+	if err != nil {
+		return &Problem{Code: "no_compose"}
+	}
+	v := "v" + strings.TrimPrefix(lastLine(out), "v")
+	if semver.IsValid(v) && semver.Compare(v, minCompose) < 0 {
+		return &Problem{Code: "old_compose", Detail: v}
+	}
+	return nil
+}
+
+func (c commandLine) Compose(ctx context.Context, dir string, files []string, stdin string, args ...string) (string, error) {
+	all := []string{"compose", "--project-name", project, "--ansi", "never", "--env-file", envFile}
+	for _, f := range files {
+		all = append(all, "--file", f)
+	}
+	return c.run(ctx, dir, stdin, append(all, args...)...)
+}
+
+func (c commandLine) run(ctx context.Context, dir, stdin string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, c.program, args...)
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Env = cleanEnv(os.Environ())
+	cmd.WaitDelay = 5 * time.Second
+	hideWindow(cmd)
+	out := &tail{max: 256 << 10}
+	cmd.Stdout, cmd.Stderr = out, out
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return out.String(), err
+}
+
+// cleanEnv leaves out what would win over the server's own .env.
+func cleanEnv(env []string) []string {
+	kept := env[:0:0]
+	for _, e := range env {
+		if name := strings.ToUpper(e); !strings.HasPrefix(name, "NERONET_") && !strings.HasPrefix(name, "SOVEREIGN_") &&
+			!strings.HasPrefix(name, "POSTGRES_") && !strings.HasPrefix(name, "COMPOSE_") && !strings.HasPrefix(name, "RESTIC_") {
+			kept = append(kept, e)
+		}
+	}
+	return kept
+}
+
+// tail keeps the last part of what a command prints.
+type tail struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.buf.Write(p)
+	if over := t.buf.Len() - t.max; over > 0 {
+		t.buf.Next(over)
+	}
+	return len(p), nil
+}
+
+func (t *tail) String() string { return t.buf.String() }
+
+func lastLine(s string) string {
+	s = strings.TrimSpace(s)
+	return strings.TrimSpace(s[strings.LastIndexByte(s, '\n')+1:])
+}
+
+var errNoAnswer = errors.New("the server gave no answer")
+
+var _ io.Writer = (*tail)(nil)
