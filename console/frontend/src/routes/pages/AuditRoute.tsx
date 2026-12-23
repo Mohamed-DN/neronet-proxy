@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
 import { Check, Copy, Download, Lock, Plus, Search, Share2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -100,7 +100,7 @@ export default function AuditRoute() {
         const actor = (e.actor_username || '').toLowerCase();
         const ip = (e.ip_address || '').toLowerCase();
         const target = (e.target_id || '').toLowerCase();
-        const seq = String(e.sequence_num);
+        const seq = String(e.sequence_num ?? '');
         return (
           msg.includes(q) ||
           type.includes(q) ||
@@ -129,7 +129,7 @@ export default function AuditRoute() {
       'ip_address'
     ];
     const rows = filteredEvents.map((e) => [
-      e.sequence_num,
+      e.sequence_num ?? '',
       `"${e.created_at}"`,
       `"${e.event_type}"`,
       `"${e.severity || 'info'}"`,
@@ -209,16 +209,24 @@ export default function AuditRoute() {
     }
   };
 
+  // Only the platform administrator gets the number of an entry; for the others its type and time name it.
+  const nameOf = useCallback(
+    (key: 'aria.inspect' | 'detailModal.title', e: AuditEvent) =>
+      e.sequence_num == null
+        ? t(`${key}Unnumbered`, { type: e.event_type, time: new Date(e.created_at).toLocaleString() })
+        : t(key, { seq: e.sequence_num }),
+    [t]
+  );
+  const numbered = events.some((e) => e.sequence_num != null);
+
   // Table Columns
-  const columns: Array<TableColumn<AuditEvent>> = useMemo(
-    () => [
+  const columns = useMemo(() => {
+    const all: Array<TableColumn<AuditEvent>> = [
       {
         id: 'sequence',
         header: t('columns.seq'),
         cell: (e) => (
-          <span className="font-mono font-bold text-accent">
-            {e.sequence_num === undefined ? '—' : `#${e.sequence_num}`}
-          </span>
+          <span className="font-mono font-bold text-accent">{e.sequence_num == null ? '—' : `#${e.sequence_num}`}</span>
         ),
         width: '80px'
       },
@@ -281,8 +289,8 @@ export default function AuditRoute() {
             size="sm"
             variant="secondary"
             onClick={() => setDetailEvent(e)}
-            aria-label={t('aria.inspect', { seq: e.sequence_num })}
-            data-testid={`inspect-event-${e.sequence_num}`}
+            aria-label={nameOf('aria.inspect', e)}
+            data-testid={`inspect-event-${e.sequence_num ?? e.id}`}
           >
             {t('actions.inspect')}
           </Button>
@@ -290,9 +298,9 @@ export default function AuditRoute() {
         numeric: true,
         width: '100px'
       }
-    ],
-    [t]
-  );
+    ];
+    return numbered ? all : all.filter((column) => column.id !== 'sequence' && column.id !== 'chain_hash');
+  }, [t, nameOf, numbered]);
 
   if (isLoading && events.length === 0) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -718,7 +726,7 @@ export default function AuditRoute() {
         <Dialog
           open={Boolean(detailEvent)}
           onOpenChange={(open) => !open && setDetailEvent(null)}
-          title={t('detailModal.title', { seq: detailEvent.sequence_num })}
+          title={nameOf('detailModal.title', detailEvent)}
           size="lg"
           footer={
             <Button variant="secondary" onClick={() => setDetailEvent(null)}>
