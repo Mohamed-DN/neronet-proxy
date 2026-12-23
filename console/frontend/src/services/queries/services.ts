@@ -51,6 +51,8 @@ export interface HomeCarrier {
   active: boolean;
   /** Whether its machine still agrees. */
   offers: boolean;
+  /** Whether it is where the active one is, by the address the Internet sees. Only then does it take over. */
+  beside: boolean;
   online: boolean;
 }
 

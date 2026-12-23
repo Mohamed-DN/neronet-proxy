@@ -29,7 +29,13 @@ export function HomeDetails({ home, mayDecide }: { home: Home; mayDecide: boolea
       )}
       <ul className="space-y-1">
         {carriers.map((carrier) => {
-          const trouble = !carrier.offers ? 'notOffered' : !carrier.online ? 'offline' : null;
+          const trouble = !carrier.offers
+            ? 'notOffered'
+            : !carrier.online
+              ? 'offline'
+              : !carrier.beside
+                ? 'elsewhere'
+                : null;
           return (
             <li key={carrier.node_id} className="flex items-center justify-between gap-3 text-caption">
               <span className={trouble ? 'flex items-start gap-1.5 text-warning' : 'text-ink-muted'}>

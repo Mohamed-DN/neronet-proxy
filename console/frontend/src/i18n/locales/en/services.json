@@ -170,7 +170,8 @@
     "invalid_names": "Give each thing a name with a letter or a number, a different one for each.",
     "no_range_left": "There are too many networks open. Remove one first.",
     "too_many_devices": "This place already has enough devices that stand by.",
-    "last_device": "It is the only device that opens this network. Remove the network instead."
+    "last_device": "It is the only device that opens this network. Remove the network instead.",
+    "other_place": "The other devices are in another place now. Remove them first, or the network."
   },
   "home": {
     "title": "Homes and offices, whole",
@@ -188,7 +189,7 @@
     "another": "In another place",
     "same": "In the same place as {{name}}",
     "join": "Let it help",
-    "joinBody": "{{device}} stands by for {{name}}: within about a minute it takes over when {{carrier}} is off. The people and the addresses stay the same.",
+    "joinBody": "{{device}} stands by for {{name}}: within about a minute it takes over when {{carrier}} is off. Choose only a device that never leaves this place.",
     "open": "Open",
     "name": "What do you call this place?",
     "nameHint": "It is also the end of the names of the things there.",
@@ -200,12 +201,13 @@
     "addThing": "Add a name",
     "dropThing": "Remove the name {{name}}",
     "opens": "The people you choose reach everything in this network: the router's page, cameras, printers and computers, also those without a password. To open one thing only, use “Add a service”.",
-    "keeps": "{{device}} itself stays closed, and nothing at home can start a connection to you. Ping does not work, and lists that fill by themselves, such as AirPrint, stay empty: write the address or the name.",
+    "keeps": "Choose a device that never leaves this place. {{device}} itself stays closed, and nothing at home can start a connection to you. Ping does not work, and lists that fill by themselves, such as AirPrint, stay empty: write the address or the name.",
     "where": "From outside, {{network}} is {{mapped}}.",
     "carrier": {
       "active": "{{device}} opens it.",
       "ready": "{{device}} stands by.",
       "offline": "{{device}} does not answer.",
+      "elsewhere": "{{device}} will not take over: it does not seem to be in the same place.",
       "notOffered": "{{device}} no longer agrees to open its network. Switch it on there again."
     },
     "leave": "{{device}} no longer opens {{name}}"
