@@ -26,6 +26,7 @@ type meshServer struct {
 	excluded atomic.Int32 // 0 admitted, else the path that refuses
 	acls     atomic.Int32
 	beats    atomic.Int32
+	enrols   atomic.Int32
 }
 
 const (
@@ -70,6 +71,7 @@ func (s *meshServer) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(403, "node_excluded")
 			return
 		}
+		s.enrols.Add(1)
 		answer(control.RegisterResponse{AssignedNodeID: "n1", OverlayIPv4: "100.64.0.2", OverlayIPv6: "fd7a:115c:a1e0::2", Credential: "nnt1_x"})
 	case "/v4/control/heartbeat":
 		switch state {

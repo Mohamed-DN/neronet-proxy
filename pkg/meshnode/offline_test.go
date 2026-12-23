@@ -57,6 +57,10 @@ func TestANodeStartedWithoutTheControlPlaneHearsFromItLater(t *testing.T) {
 	eventually(t, "the node to beat, and to run on the new document", func() bool {
 		return s.beats.Load() > 0 && storedDocument(t, dir).Netmap.Version == 5
 	})
+	// Many nodes can sit behind one address, and the control plane limits what one address may ask.
+	if got := s.enrols.Load(); got != 1 {
+		t.Errorf("registered %d times to come back once", got)
+	}
 	stop <- os.Interrupt
 	if err := <-ended; err != nil {
 		t.Fatal(err)
@@ -74,7 +78,7 @@ func TestANodeOnItsStoredDocumentLeavesWhenItIsExcluded(t *testing.T) {
 	}})
 	h, err := Start(t.Context(), Params{
 		ControlURL: s.URL, IdentityPath: filepath.Join(dir, "node.key"),
-		DataplaneMode: string(dataplane.ModeNetstack), beatEvery: 20 * time.Millisecond, startOver: func() {},
+		DataplaneMode: string(dataplane.ModeNetstack), beatEvery: 20 * time.Millisecond, startOver: func(*registered) {},
 	})
 	if err != nil {
 		t.Fatal(err)

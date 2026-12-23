@@ -130,8 +130,8 @@ change:
 - **a restart while the control plane is down** runs on the stored netmap. Its age counts
   from the last heartbeat that called it current, stored at most 24 times in one bound, and
   not from the last change: a network where nothing changed for a day is as good as any.
-  Keys withdrawn since are stored with it. The node goes on asking for a registration every
-  15 seconds and, once it has one, starts again as a node that found the control plane. The
+  Keys withdrawn since are stored with it. The node goes on asking for a registration about
+  every 15 seconds and, once it has one, starts again with it. The
   desktop and phone apps do not do this yet: they need an answer to connect.
 
 #### 4.1 The contract, as built
