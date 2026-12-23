@@ -170,7 +170,8 @@
     "invalid_names": "Dai a ogni cosa un nome con una lettera o un numero, diverso per ognuna.",
     "no_range_left": "Ci sono troppe reti aperte. Rimuovine una prima.",
     "too_many_devices": "Questo posto ha già abbastanza dispositivi di riserva.",
-    "last_device": "È l'unico dispositivo che apre questa rete. Rimuovi la rete, se non serve più."
+    "last_device": "È l'unico dispositivo che apre questa rete. Rimuovi la rete, se non serve più.",
+    "other_place": "Gli altri dispositivi ora sono in un altro posto. Togli prima loro, oppure la rete."
   },
   "home": {
     "title": "Case e uffici, tutto intero",
@@ -188,7 +189,7 @@
     "another": "In un altro posto",
     "same": "Nello stesso posto di {{name}}",
     "join": "Fallo aiutare",
-    "joinBody": "{{device}} fa da riserva per {{name}}: se {{carrier}} è spento, entro circa un minuto subentra lui. Persone e indirizzi restano gli stessi.",
+    "joinBody": "{{device}} fa da riserva per {{name}}: se {{carrier}} è spento, entro circa un minuto subentra lui. Scegli solo un dispositivo che resta sempre lì.",
     "open": "Apri",
     "name": "Come chiami questo posto?",
     "nameHint": "È anche la parte finale dei nomi delle cose che ci sono.",
@@ -200,12 +201,13 @@
     "addThing": "Aggiungi un nome",
     "dropThing": "Togli il nome {{name}}",
     "opens": "Le persone che scegli raggiungono tutto quello che c'è in questa rete: la pagina del router, le telecamere, le stampanti e i computer, anche quelli senza password. Per aprire una cosa sola usa «Aggiungi un servizio».",
-    "keeps": "{{device}} invece resta chiuso, e niente in casa può iniziare un collegamento verso di te. Il ping non funziona, e gli elenchi che si riempiono da soli, come AirPrint, restano vuoti: scrivi l'indirizzo o il nome.",
+    "keeps": "Scegli un dispositivo che resta sempre lì. {{device}} invece resta chiuso, e niente in casa può iniziare un collegamento verso di te. Il ping non funziona, e gli elenchi che si riempiono da soli, come AirPrint, restano vuoti: scrivi l'indirizzo o il nome.",
     "where": "Da fuori {{network}} diventa {{mapped}}.",
     "carrier": {
       "active": "La apre {{device}}.",
       "ready": "{{device}} è di riserva.",
       "offline": "{{device}} non risponde.",
+      "elsewhere": "{{device}} non subentra: non sembra essere nello stesso posto.",
       "notOffered": "{{device}} non permette più di aprire la sua rete. Riattivalo lì."
     },
     "leave": "{{device}} non apre più {{name}}"

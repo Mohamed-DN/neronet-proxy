@@ -51,7 +51,8 @@ const KNOWN_REFUSALS = [
   'invalid_names',
   'no_range_left',
   'too_many_devices',
-  'last_device'
+  'last_device',
+  'other_place'
 ] as const;
 
 /** The key of the sentence for a refused change; `failed` when the server gave no reason we have words for. */

@@ -161,12 +161,8 @@ async function screenOf(node, identities) {
 
 /** For a whole network: the stored rule that closes all of it to an address, or null. */
 function networkDrop(stored, network, carriers) {
-  const { rulesFor } = require('./WholeNetwork');
-  return (source) => {
-    if (rulesFor(stored, source, network, carriers)) return null;
-    // The first rule that closes everything alone is the one to name.
-    return stored.find((rule) => !rulesFor([rule], source, network, carriers));
-  };
+  const judge = require('./WholeNetwork').judgeOf(stored, network, carriers);
+  return (source) => judge(source).by;
 }
 
 async function allAddresses(organizationId, client) {
@@ -392,7 +388,7 @@ async function changeCarrier(organizationId, serviceId, nodeId, { add, seesHidde
   const WholeNetwork = require('./WholeNetwork');
   return change(organizationId, async (client) => {
     const service = await requireService(client, organizationId, serviceId, seesHidden);
-    if (add) await requireDevice(client, organizationId, nodeId, seesHidden, { lock: true });
+    await requireDevice(client, organizationId, nodeId, seesHidden, { lock: add });
     await (add ? WholeNetwork.addCarrier : WholeNetwork.removeCarrier)(client, service, nodeId);
     return service;
   });
@@ -515,8 +511,10 @@ async function homesOf(services, seesHidden) {
   const homes = new Map(services.filter((s) => s.lan_network).map((s) => [s.id, []]));
   if (homes.size === 0) return homes;
   const { rows } = await getPgPool().query(
-    `SELECT c.service_id, n.id, n.name, n.last_heartbeat, n.is_quarantined, n.lan_whole, n.lan_networks, n.node_capabilities
+    `SELECT c.service_id, n.id, n.name, n.last_heartbeat, n.is_quarantined, n.lan_whole, n.lan_networks, n.node_capabilities,
+            n.id = s.node_id OR COALESCE(same_home(n.endpoints, now_there.endpoints), FALSE) AS beside
        FROM service_carriers c JOIN nodes n ON n.id = c.node_id
+       JOIN services s ON s.id = c.service_id JOIN nodes now_there ON now_there.id = s.node_id
       WHERE c.service_id = ANY($1) AND ($2 OR NOT ${hiddenNode('n')}) ORDER BY c.created_at, n.id`,
     [[...homes.keys()], seesHidden]
   );
@@ -527,6 +525,8 @@ async function homesOf(services, seesHidden) {
       node_id: n.id,
       name: n.name,
       active: n.id === service.node_id,
+      // Only a device at the public address of the one that carries the network takes over from it.
+      beside: n.beside,
       offers: WholeNetwork.offers(n, service.lan_network),
       online: !n.is_quarantined && Date.now() - heard.get(n.id) < WholeNetwork.GONE_AFTER_MS
     });

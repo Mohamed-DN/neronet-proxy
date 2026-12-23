@@ -74,7 +74,7 @@ const CASA: NetworkService = {
   lan_network: '192.168.1.0/24',
   mapped_network: '100.112.1.0/24',
   lan_names: [{ name: 'nas', host: '192.168.1.50' }],
-  carriers: [{ node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, online: true }]
+  carriers: [{ node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, beside: true, online: true }]
 };
 
 let nodes: unknown[];
@@ -347,9 +347,10 @@ describe('ServicesRoute', () => {
         {
           ...CASA,
           carriers: [
-            { node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, online: false },
-            { node_id: 'n-casa-mini', name: 'casa-mini', active: false, offers: true, online: true },
-            { node_id: 'n-old', name: 'old-pc', active: false, offers: false, online: true }
+            { node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, beside: true, online: false },
+            { node_id: 'n-casa-mini', name: 'casa-mini', active: false, offers: true, beside: true, online: true },
+            { node_id: 'n-old', name: 'old-pc', active: false, offers: false, beside: true, online: true },
+            { node_id: 'n-trip', name: 'laptop-away', active: false, offers: true, beside: false, online: true }
           ],
           access: [access({ devices_open: 0, outdated: ['cloud-gateway'] })]
         }
@@ -361,6 +362,7 @@ describe('ServicesRoute', () => {
       expect(card.getByText('casa-server does not answer.')).toBeInTheDocument();
       expect(card.getByText('casa-mini stands by.')).toBeInTheDocument();
       expect(card.getByText(/old-pc no longer agrees/)).toBeInTheDocument();
+      expect(card.getByText(/laptop-away will not take over/)).toBeInTheDocument();
       expect(card.getByText(/Update NeroNet on cloud-gateway first/)).toBeInTheDocument();
       await expectNoAxeViolations(container);
       await userEvent.click(card.getByRole('button', { name: 'old-pc no longer opens Casa' }));

@@ -578,6 +578,18 @@ async function compartmentsConnected(organizationId, vipA, vipB, accessTier = 's
   return peered.length > 0;
 }
 
+const matchedRule = (rule) => ({
+  id: rule.id,
+  priority: rule.priority,
+  source_cidr: rule.source_cidr,
+  destination_cidr: rule.destination_cidr,
+  protocol: rule.protocol,
+  port_start: rule.port_start,
+  port_end: rule.port_end,
+  action: rule.action,
+  description: rule.description
+});
+
 /**
  * Simulate packet evaluation against current ACL rules and mesh default policy.
  */
@@ -596,6 +608,25 @@ async function simulatePacket({
   const rules = candidateRules || (await listRules(organizationId));
   const proto = String(protocol).toUpperCase();
   const portNum = Number(port) || 0;
+
+  // An address that stands for something at home (ADR 0061).
+  const home = await require('./WholeNetwork').simulate({
+    organizationId,
+    source: source_ip,
+    destination: destination_ip,
+    protocol: proto,
+    port: portNum,
+    rules,
+    seesHidden: accessTier === 'root'
+  });
+  if (home) {
+    return {
+      verdict: home.verdict,
+      matched_rule: home.rule ? matchedRule(home.rule) : null,
+      reason: home.reason,
+      packet: { source_ip, destination_ip, protocol: proto, port: portNum }
+    };
+  }
 
   // The compartment boundary comes before every rule, as it does in compileFor.
   if ((await compartmentsConnected(organizationId, source_ip, destination_ip, accessTier)) === false) {
@@ -626,17 +657,7 @@ async function simulatePacket({
     // Match!
     return {
       verdict: rule.action,
-      matched_rule: {
-        id: rule.id,
-        priority: rule.priority,
-        source_cidr: rule.source_cidr,
-        destination_cidr: rule.destination_cidr,
-        protocol: rule.protocol,
-        port_start: rule.port_start,
-        port_end: rule.port_end,
-        action: rule.action,
-        description: rule.description
-      },
+      matched_rule: matchedRule(rule),
       reason: `Matched rule #${rule.priority} (${rule.id}): ${rule.action} ${rule.protocol} from ${rule.source_cidr} to ${rule.destination_cidr}`,
       packet: {
         source_ip,
