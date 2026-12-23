@@ -36,6 +36,10 @@ services:
       dockerfile: docker/xray/Dockerfile
     image: ${NERONET_XRAY_IMAGE:-neronet-xray:dev}
     restart: unless-stopped
+    # Bounded, as in docker-compose.yml.
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     networks:
       - neronet-isolated-mesh
     ports:

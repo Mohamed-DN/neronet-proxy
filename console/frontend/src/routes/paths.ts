@@ -20,6 +20,8 @@ export const ROUTES = {
   services: '/services',
   /** Doors nobody has a reason to touch, and who touched one (ADR 0051). */
   decoys: '/decoys',
+  /** What the server keeps, and for how long (ADR 0052). */
+  privacy: '/privacy',
   audit: '/audit',
   users: '/users',
   settings: '/settings',

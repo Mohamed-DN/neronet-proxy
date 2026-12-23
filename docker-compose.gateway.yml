@@ -22,6 +22,10 @@ services:
       dockerfile: docker/Dockerfile.node
     image: ${NERONET_NODE_IMAGE:-neronet-node:dev}
     restart: unless-stopped
+    # Bounded, as in docker-compose.yml.
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     networks:
       - neronet-isolated-mesh
     command: ["-control-url", "https://frontend:8443", "-country", "${NERONET_GATEWAY_COUNTRY:-IT}"]

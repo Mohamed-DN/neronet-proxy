@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Bell, ChevronDown, HelpCircle, LogOut, Send, Smartphone } from 'lucide-react';
+import { Bell, ChevronDown, EyeOff, HelpCircle, LogOut, Send, Smartphone } from 'lucide-react';
 
 import CommandMenu from '../command/CommandMenu';
 import { useAuth } from '../context/AuthContext';
@@ -76,6 +76,10 @@ export function AccountMenu() {
           {t('nav.items.drop')}
         </Link>
       )}
+      <Link to={ROUTES.privacy} className={MENU_ITEM}>
+        <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+        {t('nav.items.privacy')}
+      </Link>
       <Link to={ROUTES.glossary} className={MENU_ITEM}>
         <HelpCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
         {t('header.glossary')}

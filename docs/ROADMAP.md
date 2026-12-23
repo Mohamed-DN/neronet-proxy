@@ -20,7 +20,7 @@ weeks, L is more.
 |---|---|---|---|---|
 | Services ([ADR 0050](adr/0050-services.md)) | Photos, files or a desktop by name, with who may use it and until when; whoever is left out asks with one button | M | Access rules | - |
 | Reliable reconnection | Moving from Wi-Fi to mobile, the network comes back by itself | M | Data plane | - |
-| Privacy page and retention | What the server keeps about people and devices, for how long, and a button to shorten it. The audit trail has no end today | M | The chained trail has to stay verifiable | - |
+| Privacy page and retention ([ADR 0052](adr/0052-the-history-has-an-end.md)) | What the server keeps about people and devices, for how long, and a choice of when the log ends | M | The chained trail has to stay verifiable | - |
 | Decoys inside the network ([ADR 0051](adr/0051-decoys.md)) | A door nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
 | A server without a terminal | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
 | Alerts outside the console | Knowing that a device is down or a decoy was touched, through a channel the owner chooses | S | What the message reveals to the channel | - |

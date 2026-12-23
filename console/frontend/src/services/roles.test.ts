@@ -36,6 +36,7 @@ const MATRIX: Record<PageId, number[]> = {
   me: [1, 1, 1, 1, 1, 1, 1],
   meAdd: [1, 1, 1, 1, 1, 1, 1],
   drop: [1, 1, 1, 1, 1, 1, 1],
+  privacy: [1, 1, 1, 1, 1, 1, 1],
   glossary: [1, 1, 1, 1, 1, 1, 1]
 };
 

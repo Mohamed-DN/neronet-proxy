@@ -1,0 +1,71 @@
+{
+  "title": "Privacy",
+  "description": "What this server keeps about people and devices, and for how long.",
+  "loadFailed": "This page could not be loaded",
+  "history": {
+    "title": "Log",
+    "body": "Who signed in and who changed what. An entry past its time is deleted, and nobody can alter the rest without it showing.",
+    "term": "Keep the log for",
+    "d30": "30 days",
+    "d90": "90 days",
+    "d365": "1 year",
+    "forever": "No end",
+    "count_one": "{{count}} entry, from {{date}}.",
+    "count_other": "{{count}} entries, the oldest from {{date}}.",
+    "addresses": "Write network addresses",
+    "addressesBody": "The address somebody signs in or changes something from. It helps you recognise an intruder.",
+    "onlyOwner": "Only the person who runs the server can change this.",
+    "stopped": {
+      "legal_hold": "Nothing is being deleted: an organisation has asked to keep its data.",
+      "other": "Nothing is being deleted: the old part of the log was altered. Check it on the Log page first."
+    }
+  },
+  "confirm": {
+    "title": "Delete the older entries?",
+    "body": "Log entries older than {{term}} are deleted now, and from then on as they get old. They cannot be brought back.",
+    "button": "Delete and keep {{term}}"
+  },
+  "keeps": {
+    "title": "What it keeps",
+    "person": "Your name, e-mail and password",
+    "personBody": "The password only in a form that cannot be read back.",
+    "personTerm": "As long as the account exists",
+    "device": "Your devices",
+    "deviceBody": "Name, key, last contact and the address each one can be reached at.",
+    "deviceTerm": "As long as the device is in the network",
+    "traffic": "How much each device sent and received",
+    "trafficBody": "Only the amount, not with whom or what.",
+    "session": "Your sign-ins",
+    "sessionTerm_one": "{{count}} day after they end",
+    "sessionTerm_other": "{{count}} days after they end",
+    "apps": "The NeroNet apps signed in for you",
+    "appsBody": "Device name and system.",
+    "appsTerm": "90 days after you disconnect them, 1 year if you never do",
+    "requests": "Invitations and requests for access",
+    "requestsTerm": "{{count}} days after they are closed",
+    "decoys": "Which device tried a decoy",
+    "log": "The log",
+    "server": "Technical records of the web server",
+    "serverBody": "Which page was asked for and when, without who asked.",
+    "serverTerm": "The latest 30 MB",
+    "days": "{{count}} days",
+    "forever": "No end"
+  },
+  "never": {
+    "title": "What it does not keep",
+    "content": "What you send, and the sites you visit.",
+    "authors": "It sends nothing to those who make NeroNet: no statistics, no reports."
+  },
+  "outside": {
+    "title": "What stays outside",
+    "backup": "A backup keeps what was deleted here until you delete the backup.",
+    "copies_one": "The log is also copied to {{count}} other system, which follows its own rules.",
+    "copies_other": "The log is also copied to {{count}} other systems, which follow their own rules.",
+    "exported": "Logs downloaded earlier stay where they were saved.",
+    "names": "Browsing through a device's proxy asks Cloudflare or Quad9 for the names of the sites, encrypted. NeroNet writes none of them down."
+  },
+  "errors": {
+    "failed": "The change was not saved. Try again."
+  },
+  "saved": "Saved"
+}

@@ -24,6 +24,7 @@ export type PageId =
   | 'acls'
   | 'services'
   | 'decoys'
+  | 'privacy'
   | 'audit'
   | 'users'
   | 'settings'
@@ -61,6 +62,8 @@ export const ACCESS: Record<PageId, readonly ConsoleRole[]> = {
   services: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
   decoys: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
   onion: ['super-admin', 'owner', 'admin', 'network_admin'],
+  // Everybody the server knows something about may read what.
+  privacy: EVERYONE,
   audit: ['super-admin', 'owner', 'admin', 'auditor'],
   users: MANAGERS,
   settings: MANAGERS,

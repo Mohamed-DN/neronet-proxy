@@ -133,6 +133,27 @@ reporting, it is blocked, or its gateway does not answer. The Android app says w
 console did not answer, refused the phone or does not let it into the network, or whether
 no other device answered; on a computer `neronet-appctl status` says the same.
 
+## Privacy
+
+**Security, Privacy** lists what the server keeps about people and devices and until when.
+Everybody who can sign in can read it, from the account menu too. The super-admin sets two
+things there:
+
+- **How long the log is kept**: 30 days, 90 days, 1 year or no end. A new server starts with
+  90 days. A server that already had a log when it was updated keeps it for good until you
+  choose. A shorter term deletes at once and cannot be undone. The integrity check still
+  covers what is left.
+- **Whether network addresses are written.** Without them the log says who signed in and not
+  from where. The addresses of the open sessions are forgotten at once; those already in the
+  log go when its entries reach their term.
+
+Nothing is deleted while an organisation has a legal hold, or when the old part of the log was
+altered: check it on the Log page first. Backups, downloaded logs and the copies sent to a SIEM
+are not touched.
+
+The web server's own log has no visitor addresses, and every service keeps about 30 MB of
+logs. nginx still writes the address of a client that causes an error.
+
 ## Transports
 
 The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared key of

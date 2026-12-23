@@ -45,6 +45,7 @@ const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
 const decoysRoutes = require('./routes/decoys');
+const privacyRoutes = require('./routes/privacy');
 const appAuthRoutes = require('./routes/appAuth');
 const ModuleLoader = require('./services/ModuleLoader');
 const securityHeaders = require('./middleware/securityHeaders');
@@ -119,6 +120,7 @@ function createApp() {
   app.use('/api/drop', dropRoutes);
   app.use('/api/services', servicesRoutes);
   app.use('/api/decoys', decoysRoutes);
+  app.use('/api/privacy', privacyRoutes);
   app.use('/api/app-auth', appAuthRoutes);
 
   // Load and mount discrete feature modules (WP-107: nuke, onion, deniability)
@@ -160,6 +162,7 @@ async function initDatabase() {
     require('./services/AppAuthService').startSweeper();
     require('./services/ServiceAccess').startSweeper();
     require('./services/DecoyService').startSweeper();
+    require('./services/PrivacyService').startSweeper();
 
     // Organisation secrets stored before they were sealed with the organisation's
     // data key are sealed now, and data keys wrapped with a retiring KEK re-wrapped.

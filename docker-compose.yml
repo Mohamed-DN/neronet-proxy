@@ -20,6 +20,14 @@
 # NERONET_TLS_MODE=acme, docker-compose.acme.yml also publishes the HTTP-01
 # listener (host 8080 by default). A public deployment forwards public port 80 to it.
 
+x-logging: &logging
+  # The container runtime keeps a log for good unless told otherwise, and logs say who
+  # used the server and when. About 30 MB for a service, then the oldest part goes.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-node-build: &node-build
   # Every node-image service builds from the same recipe. Naming the image once
   # lets Compose build it a single time per `up --build`.
@@ -28,6 +36,7 @@ x-node-build: &node-build
     dockerfile: docker/Dockerfile.node
   image: ${NERONET_NODE_IMAGE:-neronet-node:dev}
   restart: unless-stopped
+  logging: *logging
   networks:
     - neronet-isolated-mesh
 
@@ -140,6 +149,7 @@ services:
   postgres:
     image: postgres:18.6-alpine3.24
     restart: unless-stopped
+    logging: *logging
     environment:
       - POSTGRES_USER=neronet
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -159,6 +169,7 @@ services:
   valkey:
     image: valkey/valkey:9.1-alpine
     restart: unless-stopped
+    logging: *logging
     volumes:
       - valkey_data:/data
     healthcheck:
@@ -176,6 +187,7 @@ services:
       context: ./console/backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *logging
     ports:
       - "127.0.0.1:${NERONET_API_PORT:-8081}:8081"
     depends_on:
@@ -263,6 +275,7 @@ services:
       context: ./console/frontend
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       # The reverse proxy allowed to name the real client (docker-compose.proxy.yml).
       - NERONET_TRUSTED_PROXY=${NERONET_TRUSTED_PROXY:-127.0.0.1}
@@ -402,6 +415,7 @@ services:
     <<: *backup
     profiles: ["backup"]
     restart: unless-stopped
+    logging: *logging
     # Long enough for a running cycle to finish; restic copes with being killed, but a
     # cycle that is allowed to end leaves nothing for the next one to clean up.
     stop_grace_period: 60s
@@ -467,6 +481,7 @@ services:
     profiles: ["debug-ports"]
     image: alpine/socat:1.8.0.1
     restart: unless-stopped
+    logging: *logging
     command: ["TCP-LISTEN:5432,fork,reuseaddr", "TCP:postgres:5432"]
     ports:
       - "127.0.0.1:${NERONET_POSTGRES_PORT:-5432}:5432"
@@ -480,6 +495,7 @@ services:
     profiles: ["debug-ports"]
     image: alpine/socat:1.8.0.1
     restart: unless-stopped
+    logging: *logging
     command: ["TCP-LISTEN:6379,fork,reuseaddr", "TCP:valkey:6379"]
     ports:
       - "127.0.0.1:${NERONET_VALKEY_PORT:-6379}:6379"

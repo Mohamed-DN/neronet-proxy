@@ -68,7 +68,7 @@ async function persistPair(client, user, family, ipAddress, root = false) {
   const expiry = new Date(jwt.decode(refreshToken).exp * 1000);
   await client.query(
     `INSERT INTO refresh_tokens(id,user_id,token_hash,expires_at,ip_address,revoked,revoked_at,session_id)
-     VALUES($1,$2,$3,$4,$5,FALSE,NULL,$6)`,
+     VALUES($1,$2,$3,$4,(SELECT $5 FROM privacy_settings WHERE record_addresses),FALSE,NULL,$6)`,
     [
       `tok-${uuidv4()}`,
       user.id,

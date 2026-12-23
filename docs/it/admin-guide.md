@@ -138,6 +138,27 @@ ha smesso di farlo, è bloccato, o il suo gateway non risponde. L'app Android di
 rifiutato il telefono o non lo lascia entrare nella rete, oppure se nessun altro dispositivo ha
 risposto; su un computer lo dice `neronet-appctl status`, in inglese.
 
+## Privacy
+
+**Sicurezza, Privacy** elenca che cosa conserva il server su persone e dispositivi, e fino a
+quando. Può leggerla chiunque abbia un account, anche dal menu dell'account. Il super-admin
+decide due cose:
+
+- **Per quanto si conserva il registro**: 30 giorni, 90 giorni, 1 anno o sempre. Un server
+  nuovo parte da 90 giorni. Un server che al momento dell'aggiornamento aveva già un registro
+  lo conserva per sempre finché non scegli. Un termine più breve cancella subito e non si può
+  annullare. Il controllo di integrità continua a coprire ciò che resta.
+- **Se scrivere gli indirizzi di rete.** Senza, il registro dice chi è entrato ma non da dove.
+  Gli indirizzi delle sessioni aperte si cancellano subito; quelli già nel registro spariscono
+  quando le loro voci scadono.
+
+Non si cancella nulla se un'organizzazione ha un blocco legale sui dati, o se la parte vecchia
+del registro è stata alterata: in quel caso controllala prima nella pagina Registro. Le copie di
+sicurezza, i registri scaricati e le copie inviate a un SIEM non vengono toccati.
+
+Il registro del server web non contiene gli indirizzi dei visitatori, e ogni servizio conserva
+circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoca un errore.
+
 ## Trasporti
 
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di

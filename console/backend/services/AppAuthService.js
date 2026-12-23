@@ -508,7 +508,8 @@ async function pollSignIn(body, { ip }) {
           device_name, scopes, access_hash, access_expires_at, refresh_hash, refresh_expires_at, request_ip,
           auth_epoch, absolute_expires_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, NOW() + make_interval(secs => $12), $13,
-               NOW() + make_interval(secs => $14), $15, $16, NOW() + make_interval(days => $17))`,
+               NOW() + make_interval(secs => $14),
+               (SELECT $15 FROM privacy_settings WHERE record_addresses), $16, NOW() + make_interval(days => $17))`,
         [
           sessionId,
           person.id,

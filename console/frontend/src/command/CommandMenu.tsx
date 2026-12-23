@@ -23,6 +23,7 @@ const PAGE_IDS: readonly RouteId[] = [
   'decoys',
   'acls',
   'audit',
+  'privacy',
   'users',
   'settings',
   'nuke',

@@ -499,6 +499,37 @@ paths:
           description: Kept again
 
   # ----------------------------------------------------------------------------
+  # Privacy: what the server keeps, and until when (ADR 0052)
+  # ----------------------------------------------------------------------------
+  /privacy:
+    get:
+      summary: What the server keeps and for how long, for everybody who can sign in
+      responses:
+        "200":
+          description: The terms; how much history there is only for the person who runs the server
+    put:
+      summary: Set how long the history is kept and whether it holds addresses (super-admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [history_days, record_addresses]
+              properties:
+                history_days:
+                  type: integer
+                  nullable: true
+                  enum: [30, 90, 365, null]
+                  description: Null keeps it for good. What is older is removed at once
+                record_addresses: { type: boolean }
+      responses:
+        "200":
+          description: >-
+            The new terms. `stopped` says why nothing was removed: `legal_hold`, or the reason
+            the old part of the history does not verify
+
+  # ----------------------------------------------------------------------------
   # Tamper-Evident Audit & DR Proof (WP-301, WP-306, WP-408)
   # ----------------------------------------------------------------------------
   /audit/events:
