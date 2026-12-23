@@ -174,7 +174,7 @@ describe('ADR 0029 A1: profile devices through a gateway', () => {
         await request(app)
           .get(`/api/nodes/${id}`)
           .set({ Authorization: `Bearer ${memberToken}` })
-      ).body.only_me;
+      ).body.node.only_me;
     assert.deepStrictEqual([await onlyMeOf(own.device_id), await onlyMeOf(shared.device_id)], [true, false]);
     assert.strictEqual((await DevicePersonService.peopleOf(orgA)).get(own.device_id).person_source, 'declared');
     assert.strictEqual((await DevicePersonService.describe(own.device_id, orgA)).declared, true);

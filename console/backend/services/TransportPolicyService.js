@@ -26,7 +26,7 @@ const CAPABILITY = 'derp-v2';
 const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // key-rotation-v1: the node can replace its own key when asked (ADR 0046).
 // signed-membership-v1: the node checks its peers against the owner's signed list (ADR 0047).
-// decoy-v1: the node can hold decoys and report who tries them (ADR 0051).
+// decoy-v1: the node can hold decoys and report who tries them (ADR 0055).
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',

@@ -439,7 +439,7 @@ paths:
           description: Denied
 
   # ----------------------------------------------------------------------------
-  # Decoys: ports nobody has a reason to use, and who tried one (ADR 0051)
+  # Decoys: ports nobody has a reason to use, and who tried one (ADR 0055)
   # ----------------------------------------------------------------------------
   /decoys:
     get:

@@ -1,4 +1,4 @@
-/** Decoys (ADR 0051): administrators place them, look at who tried one, and say which devices do so on purpose. */
+/** Decoys (ADR 0055): administrators place them, look at who tried one, and say which devices do so on purpose. */
 const express = require('express');
 const router = express.Router();
 const DecoyService = require('../services/DecoyService');

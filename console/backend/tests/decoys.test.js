@@ -1,4 +1,4 @@
-// Decoys (ADR 0051): who may try one, what a device says about its own, and when it is an alarm.
+// Decoys (ADR 0055): who may try one, what a device says about its own, and when it is an alarm.
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const request = require('supertest');

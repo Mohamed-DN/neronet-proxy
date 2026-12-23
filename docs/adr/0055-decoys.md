@@ -1,4 +1,4 @@
-# ADR 0051: Decoys, or doors nobody has a reason to open
+# ADR 0055: Decoys, or doors nobody has a reason to open
 
 - Status: Accepted
 - Date: 2026-12-22

@@ -1,4 +1,4 @@
--- ADR 0051: decoys. A TCP port of a device that nobody has a reason to use, and who tried it.
+-- ADR 0055: decoys. A TCP port of a device that nobody has a reason to use, and who tried it.
 CREATE TABLE IF NOT EXISTS decoys (
     id VARCHAR(64) PRIMARY KEY,
     organization_id VARCHAR(64) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,

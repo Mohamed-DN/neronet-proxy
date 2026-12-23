@@ -13,7 +13,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 )
 
-// Decoys (ADR 0051): the control plane names TCP ports of this node that nobody has a reason to use, the data plane
+// Decoys (ADR 0055): the control plane names TCP ports of this node that nobody has a reason to use, the data plane
 // answers and counts who tries them (dataplane.Decoys), and this file tells the control plane.
 //
 // A port where something really listens never becomes a decoy: the data plane would cut that service off. The node

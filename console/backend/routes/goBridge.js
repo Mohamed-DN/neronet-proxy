@@ -1040,7 +1040,7 @@ async function requireNode(req, res, next) {
 
 // POST /v4/control/decoys
 //
-// The decoys of a node as they are, and who tried them (ADR 0051). Believed only about the node's own decoys.
+// The decoys of a node as they are, and who tried them (ADR 0055). Believed only about the node's own decoys.
 router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, res) => {
   try {
     if (req.body.touches.some((t) => net.isIP(t.peer_address) === 0)) {

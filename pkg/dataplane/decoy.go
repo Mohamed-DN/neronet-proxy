@@ -13,7 +13,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/acl"
 )
 
-// Decoys (ADR 0051): TCP ports of this node that nobody has a reason to use. Whoever tries one is reported.
+// Decoys (ADR 0055): TCP ports of this node that nobody has a reason to use. Whoever tries one is reported.
 //
 // Nothing listens on them. A connection attempt is answered here, on the decrypted packet, without a socket and
 // without remembering it: the sequence number of the answer is a keyed hash of the connection (a SYN cookie), so the

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
 
-/** What a decoy looks like from outside. The server knows the same list and the port of each (ADR 0051). */
+/** What a decoy looks like from outside. The server knows the same list and the port of each (ADR 0055). */
 export const DECOY_KINDS = ['files', 'desktop', 'ssh', 'database', 'web', 'other'] as const;
 export type DecoyKind = (typeof DECOY_KINDS)[number];
 

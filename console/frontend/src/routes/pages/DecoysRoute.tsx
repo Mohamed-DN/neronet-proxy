@@ -25,7 +25,7 @@ import { PlaceDecoyDialog } from './decoys/PlaceDecoyDialog';
 
 type Open = { what: 'place' } | { what: 'remove'; decoy: Decoy } | { what: 'block'; touch: DecoyTouch };
 
-/** Decoys (ADR 0051): doors nobody has a reason to touch, and who touched one. */
+/** Decoys (ADR 0055): doors nobody has a reason to touch, and who touched one. */
 export default function DecoysRoute() {
   const { t, i18n } = useTranslation(['decoys', 'ui']);
   const auth = useContext(AuthContext);

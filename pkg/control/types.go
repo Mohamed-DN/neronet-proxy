@@ -295,7 +295,7 @@ type ProbeResult struct {
 	RTTMillis *float64 `json:"rtt_ms,omitempty"`
 }
 
-// DecoyReport is the body of POST /v4/control/decoys (ADR 0051): the decoys of this node as they are, and what
+// DecoyReport is the body of POST /v4/control/decoys (ADR 0055): the decoys of this node as they are, and what
 // happened to them since the last report that arrived. Times are ages, because the node's clock may be wrong.
 type DecoyReport struct {
 	Active []uint16 `json:"active" jsonschema:"maxItems=16"`
@@ -558,7 +558,7 @@ type NetmapSelf struct {
 	// DaitaMode communicates the active DAITA anti-AI traffic shaping mode ("off", "balanced", "paranoid").
 	DaitaMode string `json:"daita_mode,omitempty"`
 
-	// DecoyPorts are TCP ports of this node that nobody has a reason to use (ADR 0051). Sent only to a node that
+	// DecoyPorts are TCP ports of this node that nobody has a reason to use (ADR 0055). Sent only to a node that
 	// reported decoy-v1.
 	DecoyPorts []uint16 `json:"decoy_ports,omitempty" jsonschema:"maxItems=16"`
 

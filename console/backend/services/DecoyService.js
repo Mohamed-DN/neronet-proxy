@@ -1,5 +1,5 @@
 /**
- * Decoys (ADR 0051): ports of a device that nobody has a reason to use. The device answers there without a program
+ * Decoys (ADR 0055): ports of a device that nobody has a reason to use. The device answers there without a program
  * behind it, and says who tried (pkg/dataplane/decoy.go).
  */
 const crypto = require('crypto');
