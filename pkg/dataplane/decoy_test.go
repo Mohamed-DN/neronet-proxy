@@ -99,6 +99,38 @@ func TestADecoyTellsAKnockFromAConversation(t *testing.T) {
 	}
 }
 
+// TestADecoyLeavesOutWhoeverIsNoDevice: an exit carries the whole Internet, and what comes from there is not a device
+// of the network that tried something.
+func TestADecoyLeavesOutWhoeverIsNoDevice(t *testing.T) {
+	trap := newBothFamiliesNode(t, one4, one6, nil)
+	visitor := newBothFamiliesNode(t, two4, two6, nil)
+	knowEachOther(t, trap, visitor)
+	exit := visitor.peerEntry()
+	exit.AllowedIPs = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}
+	if err := trap.dev.SetPeers([]Peer{exit}); err != nil {
+		t.Fatal(err)
+	}
+	decoys := newTestDecoys(t, 3389)
+	trap.dev.SetDecoys(decoys)
+	try := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		// Without a decoy the port is refused by the node's own network stack, as any closed one.
+		if c, err := visitor.dev.DialContext(ctx, "tcp", net.JoinHostPort(one4, "3389")); err == nil {
+			_ = c.Close()
+		} else if ctx.Err() != nil {
+			t.Fatal("the packet did not arrive at all")
+		}
+	}
+	try()
+	if got := decoys.Take(); len(got) != 0 {
+		t.Fatalf("reported: %+v", got)
+	}
+	knowEachOther(t, trap, visitor)
+	try()
+	touchWithin(t, decoys, 1, 0)
+}
+
 // newBothFamiliesNode is a node with an IPv4 and an IPv6 address, as every enrolled node has.
 func newBothFamiliesNode(t *testing.T, v4, v6 string, filter PacketFilter) *testNode {
 	t.Helper()

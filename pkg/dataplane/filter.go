@@ -137,6 +137,8 @@ type filteredTUN struct {
 
 	// Decoys (decoy.go). Nil on a node that has none.
 	decoys atomic.Pointer[Decoys]
+	// peers holds the addresses a peer was given by themselves, not as part of a network (SetPeers).
+	peers atomic.Pointer[map[netip.Addr]bool]
 
 	// route is non-nil only on a gateway that runs an AmneziaWG device (awg.go): it holds
 	// both wrappers and says which one a relayed packet goes to.

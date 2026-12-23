@@ -52,7 +52,7 @@ export default function DecoysRoute() {
       {t('place')}
     </Button>
   );
-  const suspect = open?.what === 'block' ? (open.touch.source_name ?? open.touch.source_address) : '';
+  const suspect = open?.what === 'block' ? (open.touch.source_name ?? '') : '';
 
   return (
     <div className="space-y-6">
@@ -140,7 +140,7 @@ export default function DecoysRoute() {
                 {past.map((touch) => (
                   <li key={touch.id} className="text-body text-content">
                     {t(touch.spoke > 0 ? 'attempts.used' : 'attempts.looked', {
-                      who: touch.source_name ?? touch.source_address,
+                      who: touch.source_name ?? t('attempts.somebody'),
                       kind: t(`as.${touch.kind}`),
                       device: touch.device_name
                     })}

@@ -27,7 +27,7 @@ export function Attempts({ touches, mayDecide, onBlock }: AttemptsProps) {
       />
       <ul className="divide-y divide-border-subtle">
         {touches.map((touch) => {
-          const who = touch.source_name ?? touch.source_address;
+          const who = touch.source_name ?? t('attempts.somebody');
           const what = { who, kind: t(`as.${touch.kind}`), device: touch.device_name };
           return (
             <li key={touch.id} className="flex flex-wrap items-center justify-between gap-3 py-3">

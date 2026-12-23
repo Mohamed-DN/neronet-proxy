@@ -180,10 +180,10 @@ const hiddenNode = (alias) => `EXISTS (SELECT 1 FROM compartments c
   WHERE c.id = COALESCE(${alias}.compartment_id, 'cmp-' || COALESCE(${alias}.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
 
 /** A device of the organisation the caller may know of, or a 404: a hidden one answers like one that is not there. */
-async function requireDevice(client, organizationId, nodeId, seesHidden) {
+async function requireDevice(client, organizationId, nodeId, seesHidden, { lock = false } = {}) {
   const { rows } = await client.query(
     `SELECT n.id FROM nodes n WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2
-        AND ($3 OR NOT ${hiddenNode('n')})`,
+        AND ($3 OR NOT ${hiddenNode('n')})${lock ? ' FOR UPDATE' : ''}`,
     [nodeId, organizationId, seesHidden]
   );
   if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
@@ -199,7 +199,7 @@ async function requireService(client, organizationId, serviceId, seesHidden) {
   return rows[0];
 }
 
-/** A decoy answers on its port in place of whatever is there. */
+/** A decoy answers on its port in place of whatever is there. The caller holds the row of the device, as create in DecoyService does. */
 async function requireNoDecoy(client, { node_id: nodeId, protocol, port }) {
   if (protocol !== 'TCP') return;
   const { rows } = await client.query('SELECT 1 FROM decoys WHERE node_id = $1 AND port = $2', [nodeId, port]);
@@ -213,7 +213,7 @@ const portTaken = (err) => {
 
 async function create(organizationId, fields, grants, { actorId, seesHidden }) {
   return change(organizationId, async (client) => {
-    await requireDevice(client, organizationId, fields.node_id, seesHidden);
+    await requireDevice(client, organizationId, fields.node_id, seesHidden, { lock: true });
     await requireNoDecoy(client, fields);
     // Counted under the policy lock, which every change of this kind holds.
     const count = await client.query('SELECT COUNT(*)::int AS n FROM services WHERE organization_id = $1', [
@@ -247,6 +247,7 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
   return change(organizationId, async (client) => {
     const before = await requireService(client, organizationId, serviceId, seesHidden);
     const next = { ...before, ...fields };
+    await requireDevice(client, organizationId, next.node_id, seesHidden, { lock: true });
     await requireNoDecoy(client, next);
     const { rows } = await client
       .query(

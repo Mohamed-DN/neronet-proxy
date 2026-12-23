@@ -139,7 +139,7 @@ describe('DecoysRoute', () => {
         spoke: 0,
         source_node_id: null,
         source_name: null,
-        source_address: '100.64.0.99',
+        source_address: '',
         person: null
       }),
       touch({ id: 't-3', reviewed_at: new Date().toISOString(), device_name: 'old-server' })
@@ -147,7 +147,7 @@ describe('DecoysRoute', () => {
     const { container } = renderPage();
     const attempts = within(await screen.findByTestId('decoy-attempts'));
     expect(attempts.getByText('laptop tried to use the fake shared folder on nas')).toBeInTheDocument();
-    expect(attempts.getByText('100.64.0.99 looked at the fake shared folder on nas')).toBeInTheDocument();
+    expect(attempts.getByText('An unknown address looked at the fake shared folder on nas')).toBeInTheDocument();
     expect(attempts.getByText('device of anna')).toBeInTheDocument();
     expect(attempts.queryByText(/old-server/)).toBeNull();
     // An address that is no device can be neither blocked nor expected.

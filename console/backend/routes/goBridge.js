@@ -1043,8 +1043,12 @@ async function requireNode(req, res, next) {
 // The decoys of a node as they are, and who tried them (ADR 0055). Believed only about the node's own decoys.
 router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, res) => {
   try {
-    if (req.body.touches.some((t) => net.isIP(t.peer_address) === 0)) {
+    // An address with a zone passes isIP, and is no address of the mesh.
+    if (req.body.touches.some((t) => net.isIP(t.peer_address) === 0 || t.peer_address.includes('%'))) {
       return res.status(400).json({ error: 'peer_address is not an address' });
+    }
+    if ([...req.body.active, ...req.body.in_use].some((port) => port < 1 || port > 65535)) {
+      return res.status(400).json({ error: 'a port is a number from 1 to 65535' });
     }
     await DecoyService.report(req.node.id, req.body);
     return res.json({ ok: true });

@@ -8,6 +8,7 @@ const KNOWN = [
   'port_has_decoy',
   'too_many_decoys',
   'invalid_port',
+  'port_in_passing',
   'no_such_device',
   'no_such_decoy',
   'no_such_touch'

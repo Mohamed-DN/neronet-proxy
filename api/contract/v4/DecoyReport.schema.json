@@ -14,18 +14,22 @@
         },
         "opened": {
           "type": "integer",
+          "maximum": 4294967295,
           "minimum": 0
         },
         "spoke": {
           "type": "integer",
+          "maximum": 4294967295,
           "minimum": 0
         },
         "first_seconds_ago": {
           "type": "integer",
+          "maximum": 4294967295,
           "minimum": 0
         },
         "last_seconds_ago": {
           "type": "integer",
+          "maximum": 4294967295,
           "minimum": 0
         }
       },

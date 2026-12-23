@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS decoy_touches (
     source_node_id VARCHAR(64) REFERENCES nodes(id) ON DELETE SET NULL,
     -- As they were then: the device may be renamed or removed before anybody looks.
     source_name VARCHAR(255),
+    -- Empty for everything that came from no device the one with the decoy has to do with.
     source_address VARCHAR(45) NOT NULL,
     person_user_id VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
     -- Connections opened, and those that then sent something.
@@ -28,6 +29,8 @@ CREATE TABLE IF NOT EXISTS decoy_touches (
     spoke BIGINT NOT NULL,
     first_at TIMESTAMPTZ NOT NULL,
     last_at TIMESTAMPTZ NOT NULL,
+    -- When it became an event in the history. Their number an hour is limited.
+    alarmed_at TIMESTAMPTZ,
     reviewed_at TIMESTAMPTZ,
     reviewed_by VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL
 );

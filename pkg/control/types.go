@@ -308,10 +308,10 @@ type DecoyReport struct {
 type DecoyTouch struct {
 	PeerAddress     string `json:"peer_address" jsonschema:"maxLength=45"`
 	Port            uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
-	Opened          uint32 `json:"opened" jsonschema:"minimum=0"`
-	Spoke           uint32 `json:"spoke" jsonschema:"minimum=0"`
-	FirstSecondsAgo uint32 `json:"first_seconds_ago" jsonschema:"minimum=0"`
-	LastSecondsAgo  uint32 `json:"last_seconds_ago" jsonschema:"minimum=0"`
+	Opened          uint32 `json:"opened" jsonschema:"minimum=0,maximum=4294967295"`
+	Spoke           uint32 `json:"spoke" jsonschema:"minimum=0,maximum=4294967295"`
+	FirstSecondsAgo uint32 `json:"first_seconds_ago" jsonschema:"minimum=0,maximum=4294967295"`
+	LastSecondsAgo  uint32 `json:"last_seconds_ago" jsonschema:"minimum=0,maximum=4294967295"`
 }
 
 // RelayAdmissionSnapshot is the service-only answer of POST /v4/control/relay/admission:

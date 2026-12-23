@@ -17,6 +17,9 @@ const MAX_PER_DEVICE = 16; // the node refuses more
 /** How long it is remembered that a device tried a decoy. */
 const KEEP_DAYS = 90;
 const MAX_LISTED = 200;
+const MAX_ALARMS = 20;
+// Linux takes the near end of its own connections from here up, and a decoy would swallow the answers to them.
+const FIRST_PASSING_PORT = 32768;
 
 const newId = (prefix) => `${prefix}-${crypto.randomBytes(8).toString('hex')}`;
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
@@ -129,6 +132,16 @@ async function remove(organizationId, decoyId, { seesHidden }) {
   });
 }
 
+/**
+ * The addresses of single devices that a node was given with its peers. WireGuard brings it packets from others only
+ * through a peer that carries whole networks, and such an address says nothing about a device.
+ */
+async function addressesKnownTo(nodeId) {
+  const netmap = await require('./NetmapService').buildNetmap(nodeId);
+  const single = netmap.peers.flatMap((p) => p.allowed_ips).filter((ip) => /^[^:]*\/32$|:.*\/128$/.test(ip));
+  return single.map((ip) => ip.slice(0, ip.indexOf('/')));
+}
+
 /** What a node says about its own decoys (POST /v4/control/decoys). The id is that of the credential it came with. */
 async function report(nodeId, { active, in_use: inUse, touches }) {
   const known = await getPgPool().query(
@@ -138,6 +151,7 @@ async function report(nodeId, { active, in_use: inUse, touches }) {
   const node = known.rows[0];
   if (!node) return;
   const organizationId = node.organization_id;
+  const knownToIt = touches.length === 0 ? [] : await addressesKnownTo(node.id);
   const alarms = await transaction(async (client) => {
     const { rowCount } = await client.query(
       `UPDATE decoys d SET state = said.state
@@ -148,10 +162,10 @@ async function report(nodeId, { active, in_use: inUse, touches }) {
     );
     // Who may try a decoy depends on its state (attemptsFor).
     if (rowCount > 0) await moveVersion(client);
-    return touches.length === 0 ? [] : keep(client, node, organizationId, touches);
+    return touches.length === 0 ? [] : keep(client, node, organizationId, touches, knownToIt);
   });
   for (const alarm of alarms) {
-    const who = alarm.source_name || alarm.source_address;
+    const who = alarm.source_name || 'An address that is no device of the network';
     await logAuditEvent({
       eventType: 'DECOY_TOUCHED',
       organizationId,
@@ -171,8 +185,13 @@ async function report(nodeId, { active, in_use: inUse, touches }) {
   }
 }
 
-/** Store the touches; answers with those that are an alarm now and were none before. */
-async function keep(client, node, organizationId, touches) {
+/**
+ * Store the touches; answers with those that are an alarm now and were none before.
+ *
+ * A device can say what it likes about its own decoys, so the rows and the alarms it can cause are bounded: one row for
+ * a device it really has to do with, one for all other addresses together, and MAX_ALARMS an hour for a decoy.
+ */
+async function keep(client, node, organizationId, touches, knownToIt) {
   const decoys = await client.query('SELECT id, port FROM decoys WHERE node_id = $1', [node.id]);
   const decoyOn = new Map(decoys.rows.map((d) => [d.port, d.id]));
   const sources = await client.query(
@@ -181,7 +200,7 @@ async function keep(client, node, organizationId, touches) {
        FROM nodes n
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1
         AND (n.overlay_ipv4::inet = ANY($2::inet[]) OR NULLIF(n.overlay_ipv6, '')::inet = ANY($2::inet[]))`,
-    [organizationId, touches.map((t) => t.peer_address)]
+    [organizationId, touches.map((t) => t.peer_address).filter((ip) => knownToIt.includes(ip))]
   );
   const deviceAt = new Map(
     sources.rows.flatMap((n) => [
@@ -190,11 +209,23 @@ async function keep(client, node, organizationId, touches) {
     ])
   );
   const people = await require('./DevicePersonService').peopleOf(organizationId, client);
-  const alarms = [];
+  const merged = new Map();
   for (const t of touches) {
-    const decoyId = decoyOn.get(t.port);
     const device = deviceAt.get(t.peer_address);
-    if (!decoyId || device?.expected) continue;
+    if (!decoyOn.has(t.port) || device?.expected) continue;
+    const key = `${t.port} ${device?.id || ''}`;
+    const sum = merged.get(key);
+    if (!sum) {
+      merged.set(key, { ...t, device });
+      continue;
+    }
+    sum.opened += t.opened;
+    sum.spoke += t.spoke;
+    sum.first_seconds_ago = Math.max(sum.first_seconds_ago, t.first_seconds_ago);
+    sum.last_seconds_ago = Math.min(sum.last_seconds_ago, t.last_seconds_ago);
+  }
+  const alarms = [];
+  for (const { device, ...t } of merged.values()) {
     const { rows } = await client.query(
       `INSERT INTO decoy_touches AS kept (id, decoy_id, source_node_id, source_name, source_address, person_user_id,
                                           opened, spoke, first_at, last_at)
@@ -205,11 +236,11 @@ async function keep(client, node, organizationId, touches) {
        RETURNING *`,
       [
         newId('dct'),
-        decoyId,
+        decoyOn.get(t.port),
         device?.id || null,
         device?.name || null,
         // One row for a device, whichever of its addresses it used.
-        device?.v4 || t.peer_address,
+        device?.v4 || '',
         people.get(device?.id)?.person_id || null,
         t.opened,
         t.spoke,
@@ -217,7 +248,14 @@ async function keep(client, node, organizationId, touches) {
         t.last_seconds_ago
       ]
     );
-    if (t.spoke > 0 && Number(rows[0].spoke) === t.spoke) alarms.push({ ...rows[0], port: t.port });
+    if (t.spoke === 0 || Number(rows[0].spoke) !== t.spoke) continue;
+    const alarm = await client.query(
+      `UPDATE decoy_touches SET alarmed_at = NOW()
+        WHERE id = $1 AND (SELECT COUNT(*) FROM decoy_touches
+                            WHERE decoy_id = $2 AND alarmed_at > NOW() - INTERVAL '1 hour') < $3`,
+      [rows[0].id, rows[0].decoy_id, MAX_ALARMS]
+    );
+    if (alarm.rowCount > 0) alarms.push({ ...rows[0], port: t.port });
   }
   return alarms;
 }
@@ -236,7 +274,7 @@ async function list(organizationId, { seesHidden }) {
       `SELECT t.id, t.decoy_id, d.kind, d.port, d.node_id, n.name AS device_name,
               t.source_node_id, COALESCE(s.name, t.source_name) AS source_name, t.source_address,
               COALESCE(s.is_quarantined, FALSE) AS source_blocked, u.username AS person,
-              t.opened::int AS opened, t.spoke::int AS spoke, t.first_at, t.last_at, t.reviewed_at
+              LEAST(t.opened, 2147483647)::int AS opened, LEAST(t.spoke, 2147483647)::int AS spoke, t.first_at, t.last_at, t.reviewed_at
          FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
          LEFT JOIN nodes s ON s.id = t.source_node_id LEFT JOIN users u ON u.id = t.person_user_id
         WHERE d.organization_id = $1 AND ($2 OR (${visible('n')} AND (s.id IS NULL OR ${visible('s')})))
@@ -318,6 +356,7 @@ module.exports = {
   CAPABILITY,
   PORT_OF,
   KEEP_DAYS,
+  FIRST_PASSING_PORT,
   portsOf,
   attemptsFor,
   create,

@@ -64,6 +64,9 @@ router.post(
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       throw bad('port must be a whole number from 1 to 65535', 'invalid_port');
     }
+    if (port >= DecoyService.FIRST_PASSING_PORT) {
+      throw bad('ports from 32768 are used for the connections a device opens itself', 'port_in_passing');
+    }
     const decoy = await DecoyService.create(orgOf(req), { node_id: nodeId, kind, port }, actorOf(req));
     await audit(req, 'DECOY_PLACED', nodeId, `Decoy placed on ${decoy.device_name}, port ${port}`, {
       decoy_id: decoy.id,

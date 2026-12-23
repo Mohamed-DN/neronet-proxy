@@ -442,6 +442,15 @@ func (d *Device) SetPeers(peers []Peer) error {
 		return ErrClosed
 	}
 
+	given := map[netip.Addr]bool{}
+	for _, p := range peers {
+		for _, prefix := range p.AllowedIPs {
+			if prefix.IsSingleIP() {
+				given[prefix.Addr().Unmap()] = true
+			}
+		}
+	}
+
 	peers, awgPeers, err := d.partitionAWG(peers)
 	if err != nil {
 		return err
@@ -602,6 +611,7 @@ func (d *Device) SetPeers(peers []Peer) error {
 		return fmt.Errorf("dataplane: applying %d peer(s): %w", len(peers), err)
 	}
 	d.peerKeys = seen
+	d.filter.peers.Store(&given)
 	applied = true
 	if len(moved) > 0 {
 		go d.contact(moved)

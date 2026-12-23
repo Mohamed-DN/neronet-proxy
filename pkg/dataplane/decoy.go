@@ -23,7 +23,9 @@ import (
 // The two are told apart because they mean different things. A connection that is opened and left alone is what a
 // program that lists the devices of a network does; one that speaks wanted what it believed to be there.
 //
-// The source address cannot be forged: WireGuard lets a peer use its own addresses only, before a packet comes here.
+// The source address cannot be forged: WireGuard lets a peer use its own addresses only, before a packet comes here. A
+// peer that carries whole networks, an exit or a subnet router, has all of theirs, so a packet from an address that no
+// peer was given by itself is not for a decoy: the filter judges it like any other.
 
 const (
 	// MaxDecoys bounds the decoys of one node.
@@ -265,6 +267,9 @@ func (d *Device) SetDecoys(decoys *Decoys) {
 func (f *filteredTUN) decoyWrite(raw []byte, d *Decoys) bool {
 	pkt, ok := ParsePacket(raw)
 	if !ok || pkt.Protocol != ProtoTCP || pkt.Fragment || !d.has(pkt.DstPort) || !f.isLocal(pkt.Dst) {
+		return false
+	}
+	if peers := f.peers.Load(); peers == nil || !(*peers)[pkt.Src.Unmap()] {
 		return false
 	}
 	if reply := d.handle(raw, pkt); reply != nil {

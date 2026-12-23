@@ -241,14 +241,17 @@ describe('decoys', () => {
     await say(nas, { active: [445], touches: [touch({ port: 9999, spoke: 1 })] });
     assert.strictEqual((await alarms()).length, 0);
     assert.strictEqual((await listed()).touches.length, 0);
-    // An address that is no device of this network is kept as an address, without anybody else's name.
+    // An address that is no device of this network is kept without a name, its own or anybody else's.
     const foreign = await enrol('foreign', { org: OTHER });
     await say(nas, { active: [445], touches: [touch({ peer_address: foreign.v4, spoke: 1 })] });
     const [t] = (await listed()).touches;
-    assert.deepStrictEqual([t.source_name, t.source_node_id, t.source_address], [null, null, foreign.v4]);
+    assert.deepStrictEqual([t.source_name, t.source_node_id, t.source_address], [null, null, '']);
     for (const wrong of [
       { touches: [touch({ peer_address: 'nas' })] },
+      { touches: [touch({ peer_address: 'fe80::1%eth0' })] },
       { touches: [touch({ port: 0 })] },
+      { touches: [touch({ opened: 1e25 })] },
+      { active: [1e25] },
       { touches: [touch({ opened: -1 })] },
       { active: Array(17).fill(1) }
     ]) {
@@ -261,6 +264,44 @@ describe('decoys', () => {
     );
   });
 
+  it('cannot be flooded by the device that holds it', async () => {
+    await active();
+    const most = 4294967295;
+    const touches = Array.from({ length: 1023 }, (_, i) =>
+      touch({ peer_address: `203.0.${i >> 8}.${i & 255}`, opened: most, spoke: most })
+    );
+    assert.strictEqual((await say(nas, { active: [445], touches: [...touches, touch({ spoke: 1 })] })).status, 200);
+    const said = (await alarms()).map((a) => a.message).sort();
+    assert.deepStrictEqual(said, [
+      'An address that is no device of the network tried to use a decoy on nas, port 445',
+      'laptop tried to use a decoy on nas, port 445'
+    ]);
+    const list = await request(app).get('/api/decoys').set(as.admin);
+    assert.strictEqual(list.status, 200);
+    assert.deepStrictEqual(list.body.touches.map((t) => t.opened).sort(), [1, 2147483647]);
+    // A device of the network that the holder never hears from is not named either.
+    await rule({ source_cidr: `${laptop.v4}/32`, destination_cidr: `${nas.v4}/32`, port_start: 80, port_end: 80 });
+    const tv = await enrol('tv');
+    await say(nas, { active: [445], touches: [touch({ peer_address: tv.v4, spoke: 1 })] });
+    assert.ok((await listed()).touches.every((t) => t.source_name !== 'tv'));
+    // One device after another, looked at each time, ends at the limit for an hour.
+    for (let n = 0; n < 25; n++) {
+      await pool.query('UPDATE decoy_touches SET reviewed_at = NOW()');
+      await say(nas, { active: [445], touches: [touch({ spoke: 1 })] });
+    }
+    assert.strictEqual((await alarms()).length, 20);
+  });
+
+  it('and a service never get the same port, however close they come', async () => {
+    for (let port = 7000; port < 7015; port++) {
+      const [decoy, service] = await Promise.all([
+        place({ node_id: nas.id, kind: 'other', port }),
+        request(app).post('/api/services').set(as.admin).send({ node_id: nas.id, name: 'Shell', kind: 'ssh', port })
+      ]);
+      assert.deepStrictEqual([decoy.status, service.status].sort(), [201, 409], `port ${port}`);
+    }
+  });
+
   it('refuses what cannot work', async () => {
     const phone = await enrol('phone', { capabilities: [] });
     const code = async (body, who) => {
@@ -269,6 +310,7 @@ describe('decoys', () => {
     };
     assert.strictEqual(await code({ node_id: phone.id, kind: 'ssh' }), 'device_cannot');
     assert.strictEqual(await code({ node_id: nas.id, kind: 'other' }), 'invalid_port');
+    assert.strictEqual(await code({ node_id: nas.id, kind: 'other', port: 32768 }), 'port_in_passing');
     assert.strictEqual(await code({ node_id: nas.id, kind: 'toString' }), 'invalid_request');
     assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }, 'stranger'), 'no_such_device');
     assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }, 'auditor'), 403);

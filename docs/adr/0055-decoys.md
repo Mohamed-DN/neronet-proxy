@@ -25,7 +25,11 @@ people who run the network, who can block the device with one button.
    in the audit trail. A device that does this on purpose, such as a scanner, can be excepted;
    nothing is kept about it.
 3. **The source is certain.** WireGuard drops a packet whose source its sender does not own,
-   so the device named is the device that did it.
+   so the device named is the device that did it. An exit or a subnet router may send from
+   whole networks: what comes from an address that no device was given for itself does not
+   meet the decoy and goes to the filter. The console believes the device with the decoy only
+   about devices in its own network map, counts everything else in one line, and raises at
+   most 20 alarms an hour for one decoy.
 4. **An attempt has to arrive.** A node drops what its own policy does not allow before
    sending it, so on a network with rules nobody would hear of an attempt. The policy of a
    device that can already reach the one with the decoy therefore allows that one port, on
@@ -49,6 +53,7 @@ people who run the network, who can block the device with one button.
   either; the console offers only those that reported `decoy-v1`.
 - A node with a decoy reads its packets through one more queue, as a gateway does. A node
   without one is unchanged.
-- At most 16 decoys on a device. UDP has none.
+- At most 16 decoys on a device, below port 32768: a system takes the ports above for its
+  own connections. UDP has none.
 - While the control plane is unreachable the node keeps up to 1024 attempts and reports
   them later. A restart loses them.

@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS services (
     -- One list decides for a port, so a port has one service.
     UNIQUE (node_id, protocol, port)
 );
+-- Rules of the lists come before every access rule, with orders below 0. The console never accepted those for an access
+-- rule; if one got there otherwise, all move up together, so that their order stays.
+UPDATE acl_rules SET priority = LEAST(acl_rules.priority::bigint - lowest.priority, 2147483647)
+  FROM (SELECT MIN(priority)::bigint AS priority FROM acl_rules) lowest WHERE lowest.priority < 0;
+ALTER TABLE acl_rules DROP CONSTRAINT IF EXISTS acl_rules_priority_check;
+ALTER TABLE acl_rules ADD CONSTRAINT acl_rules_priority_check CHECK (priority >= 0);
+
 CREATE INDEX IF NOT EXISTS idx_services_organization ON services (organization_id);
 
 CREATE TABLE IF NOT EXISTS service_grants (
