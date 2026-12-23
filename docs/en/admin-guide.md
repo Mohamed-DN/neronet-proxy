@@ -174,7 +174,8 @@ no other device answered; on a computer `neronet-appctl status` says the same.
 The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared key of
 each pair rotates every two minutes; that rotation is classical cryptography. The handshake
 between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. Once every node
-is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels without it. Update
+is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels without it, and a
+console or relay whose TLS cannot do the same (the console's own nginx can). Update
 the console before the nodes, or restart them after it. With `required` a gateway also refuses
 stock WireGuard devices, whose handshake is classical with a pre-shared key: to serve them set
 `SOVEREIGN_POST_QUANTUM_PROFILES=true` on the gateway only, or have the node check your signed

@@ -2,6 +2,7 @@ package meshnode
 
 import (
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -63,6 +64,17 @@ func (m PostQuantumMode) checkMethods(p Params) error {
 		return fmt.Errorf("post-quantum mode %q cannot be kept with VLESS + REALITY on: its key exchange is classical", m)
 	}
 	return nil
+}
+
+// requireHybridControl holds the console to the promise of "required" as well: its netmap carries
+// the pre-shared keys. A console on this machine may be plain http, one elsewhere may not, not
+// even in a laboratory that allows it otherwise.
+func requireHybridControl(client *control.Client, url string) error {
+	if err := control.CheckURL(url); err != nil {
+		return fmt.Errorf("post-quantum mode %q: %w", PostQuantumRequired, err)
+	}
+	log.Printf("[SOVEREIGN-NODE] The console and the relays must agree on TLS 1.3 with ML-KEM (post-quantum mode %q)", PostQuantumRequired)
+	return client.RequireHybridTLS()
 }
 
 func withHybrid(c control.CapabilityDesc, mode PostQuantumMode) control.CapabilityDesc {

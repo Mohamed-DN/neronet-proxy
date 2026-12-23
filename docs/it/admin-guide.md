@@ -180,7 +180,8 @@ L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-co
 ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
 due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano. Quando
 tutti i nodi sono aggiornati, imposta `SOVEREIGN_POST_QUANTUM=required` su ciascuno per
-rifiutare i tunnel senza questa protezione. Aggiorna la console prima dei nodi, oppure riavviali
+rifiutare i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il
+nginx della console la offre). Aggiorna la console prima dei nodi, oppure riavviali
 dopo. Con `required` un gateway rifiuta anche i dispositivi con WireGuard standard, il cui
 handshake è classico con una chiave pre-condivisa: per servirli imposta
 `SOVEREIGN_POST_QUANTUM_PROFILES=true` solo sul gateway, oppure fai controllare al nodo la tua lista

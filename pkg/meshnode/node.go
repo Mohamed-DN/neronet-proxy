@@ -410,6 +410,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 	// Register with Control Plane
 	ctrlClient, err := newControlClient(p.ControlURL, p.ControlCA, p.AllowInsecureControl)
+	if err == nil && postQuantum == PostQuantumRequired {
+		err = requireHybridControl(ctrlClient, p.ControlURL)
+	}
 	if err != nil {
 		return fail(fmt.Errorf("Cannot set up the control plane connection: %v", err))
 	}
