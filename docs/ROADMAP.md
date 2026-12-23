@@ -431,7 +431,7 @@ where the differentiation is, and where external audit effort belongs.
 
 | Layer | Status | Next |
 |---|---|---|
-| Node to control plane TLS | Go's defaults negotiate hybrid X25519MLKEM768 (`949e441`) and a test guards it. The compose stack serves the control plane over plain HTTP, so no node negotiates it yet | TLS at the edge |
+| Node to control plane TLS | Go's defaults negotiate hybrid X25519MLKEM768 (`949e441`) and a test guards it. The compose stack serves HTTPS and nodes require it for a control plane on another machine | Refuse TLS 1.2, which cannot do it |
 | nginx edge | `ssl_ecdh_curve` set | Requires OpenSSL 3.5+ |
 | Data at rest | ChaCha20-Poly1305 / AES-256 | None. Grover halves 256 to 128 effective bits |
 | Tunnel KEX between nodes | X25519 + ML-KEM-768 when both nodes can; `SOVEREIGN_POST_QUANTUM=required` refuses the rest | Update every node, then `required` |

@@ -1,4 +1,4 @@
-# ADR 0048: Direct paths behind routers, relay limits and the tunnel engine
+# ADR 0051: Direct paths behind routers, relay limits and the tunnel engine
 
 Status: accepted. 22 December 2026.
 
@@ -29,6 +29,35 @@ a relay had no limit on what one device may use.
    and 8192 in all: `-device-mbit`, `-connections-per-address`, `-connections`, or
    `SOVEREIGN_RELAY_DEVICE_MBIT`, `_CONNECTIONS_PER_ADDRESS`, `_CONNECTIONS`; 0 is no limit.
 6. **The tunnel engine stays in Go.** See below.
+
+**The gateway lowers the segment size of a profile device's TCP connections** (`pkg/dataplane/mss.go`), so that a full
+packet is at most 1280 bytes on the wire. A stock WireGuard app is out of our reach: on a line of 1300 or 1280 bytes
+its uploads all but stopped, with a tunnel MTU of 1280, although the gateway's own packets already got through in
+pieces. A smaller `MTU` in the profile does the same, but only for profiles made from now on, and rules out IPv6
+inside the tunnel, which needs 1280. Upload / download in Mbit/s, simulated, phone MTU 1280, no rate limit:
+
+| Phone's line | Before this work | Packets may be cut | With the lower segment size |
+|---|---|---|---|
+| 1340 bytes and more | 547 / 547 | 546 / 547 | 547 / 546 |
+| 1300 bytes | 0.5 / 0 | 0.5 / 530 | 547 / 546 |
+| 1280 bytes | 0.5 / 234 | 0.5 / 546 | 546 / 548 |
+| 1280 bytes, pieces dropped | 0 / 0 | 0 / 539 | 547 / 547 |
+
+UDP is not touched. NeroNet's own nodes keep full packets between themselves.
+
+**Handshakes that cross.** Two nodes read of each other in the same netmap and start a handshake in the same moment.
+With the WireGuard library used until now (May 2026) an answer could be mixed with the handshake it crossed: one
+direction then stayed silent until a node noticed, up to 50 s in one CI run. Forced to cross in a test program, 365
+of 400 pairs ended that way. The library's October version and the engine in use since ADR 0050 don't mix them, and
+none of 400 pairs did, but nearly all of them waited five seconds for the next attempt. The engine now makes one end
+try again after half a second (patch 5 in `third_party/tailscale-wireguard-go/PATCHES.md`). The desktop apps' plain
+WireGuard profiles take the October version.
+
+**The console knows how a pair is connected** (`console/backend/services/PeerPaths.js`). Nodes already said on each
+heartbeat which path a peer was last heard on; the server threw it away. It now keeps each node's latest report for
+three minutes, in Valkey only: peer, and "direct" or the relay's id. No address, counter, time or history is kept.
+`GET /api/stats/topology` gives each link `transport` (`direct`, `relayed`, or null when neither end knows) and
+`transport_relay_id`.
 
 ## Result
 

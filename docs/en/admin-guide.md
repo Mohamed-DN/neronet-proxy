@@ -253,7 +253,7 @@ is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels with
 Two nodes connect directly over UDP when they can, also behind home routers, and through a
 DERP relay otherwise; a pair on the relay moves to a direct path as soon as one works. For
 this a relay answers STUN on UDP at the same port number as its HTTPS address, so open that
-port for UDP as well as TCP. See [ADR 0048](../adr/0048-direct-paths-and-relay-limits.md)
+port for UDP as well as TCP. See [ADR 0051](../adr/0051-direct-paths-and-relay-limits.md)
 for the relay's limits and how to change them. AmneziaWG-style obfuscation exists in
 the code and is not switched on by the node. There is no OpenVPN or VLESS transport.
 

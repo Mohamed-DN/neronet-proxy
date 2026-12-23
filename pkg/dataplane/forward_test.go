@@ -406,11 +406,11 @@ func TestForwardTableOutboundDropStopsConnectionsNotAnswers(t *testing.T) {
 	table.AddDevice(netip.MustParseAddr(deviceAddr), phone)
 	table.AddDevice(netip.MustParseAddr(otherAddr), laptop)
 
-	open := Packet{Version: 4, Protocol: ProtoTCP, Src: netip.MustParseAddr(deviceAddr), Dst: netip.MustParseAddr(otherAddr), SrcPort: 40000, DstPort: 9999}
+	open := Packet{Version: 4, Protocol: ProtoTCP, Src: netip.MustParseAddr(deviceAddr), Dst: netip.MustParseAddr(otherAddr), SrcPort: 40000, DstPort: 9999, TCPFlags: acl.TCPSyn}
 	if err := table.Decide(open); err != nil {
 		t.Fatalf("phone -> laptop:9999: %v", err)
 	}
-	answer := Packet{Version: 4, Protocol: ProtoTCP, Src: open.Dst, Dst: open.Src, SrcPort: 9999, DstPort: 40000}
+	answer := Packet{Version: 4, Protocol: ProtoTCP, Src: open.Dst, Dst: open.Src, SrcPort: 9999, DstPort: 40000, TCPFlags: acl.TCPSyn | acl.TCPAck}
 	if err := table.Decide(answer); err != nil {
 		t.Fatalf("the laptop's answer: %v", err)
 	}

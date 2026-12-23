@@ -44,6 +44,7 @@ const KeyRotation = require('../services/KeyRotation');
 const EnrollmentService = require('../services/EnrollmentService');
 const NativeTelemetry = require('../services/NativeTelemetry');
 const ProfileHandshake = require('../services/ProfileHandshake');
+const PeerPaths = require('../services/PeerPaths');
 const ChangeWatch = require('../services/ChangeWatch');
 const ProbeService = require('../services/ProbeService');
 const NodeLive = require('../services/NodeLive');
@@ -665,6 +666,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     if (auth.node && auth.node.id === nodeId) {
       await ProfileHandshake.record(nodeId, req.body.peer_paths);
       await ProfileHandshake.recordRtt(nodeId, req.body.peer_paths);
+      await PeerPaths.record(nodeId, req.body.peer_paths);
     }
 
     // An app device's own word about its connection method and its exit. Only the node's own

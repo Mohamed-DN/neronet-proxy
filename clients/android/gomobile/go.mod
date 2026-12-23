@@ -46,7 +46,7 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
-	golang.zx2c4.com/wireguard v0.0.0-20260522210424-ecfc5a8d5446 // indirect
+	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee // indirect
 	golang.zx2c4.com/wireguard/windows v1.0.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	gvisor.dev/gvisor v0.0.0-20260224225140-573d5e7127a8 // indirect
@@ -57,6 +57,9 @@ replace github.com/sovereign/proxy/v4 => ../../..
 
 // Same as the shared module: the AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).
 replace github.com/amnezia-vpn/amneziawg-go => ../../../third_party/amneziawg-go
+
+// The mesh engine with NeroNet's patches. A replace in the root module does not reach this one.
+replace github.com/tailscale/wireguard-go => ../../../third_party/tailscale-wireguard-go
 
 tool (
 	golang.org/x/mobile/cmd/gobind

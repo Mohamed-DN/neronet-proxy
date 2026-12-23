@@ -264,7 +264,7 @@ si collegano direttamente via UDP quando possono, anche dietro router di casa, e
 passano da un relay DERP; una coppia sul relay passa alla via diretta appena ce n'è una. Per
 questo il relay risponde a STUN in UDP sulla stessa porta del suo indirizzo HTTPS: apri quella
 porta in UDP oltre che in TCP. Limiti del relay e come cambiarli:
-[ADR 0048](../adr/0048-direct-paths-and-relay-limits.md). L'offuscamento stile AmneziaWG esiste nel codice e il
+[ADR 0051](../adr/0051-direct-paths-and-relay-limits.md). L'offuscamento stile AmneziaWG esiste nel codice e il
 nodo non lo attiva. Non esistono trasporti OpenVPN o VLESS.
 
 ## Disponibilità e backup

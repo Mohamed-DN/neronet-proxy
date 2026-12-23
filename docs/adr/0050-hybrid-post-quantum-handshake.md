@@ -68,8 +68,8 @@ still answers a peer that insists on hybrid.
 
 **Stock WireGuard clients stay classical and keep their static 256-bit pre-shared key.** It is random
 and not derived from X25519, so a recording is protected as long as that key stays secret. It
-reaches the gateway in the netmap: over plain HTTP it can be recorded too, which is a reason
-to put TLS in front of the console before anything else.
+reaches the gateway in the netmap, so a recording of the link to the console matters as much as one of the
+tunnel. Nodes require HTTPS there since the same release.
 
 **Agility.** The capability has a version. Another combination gets another name and runs beside this
 one until every node has it.
@@ -80,9 +80,8 @@ one until every node has it.
 - The two ends learn of a change from their own heartbeats, up to about 20 seconds apart. A live
   session keeps its keys through that gap. In it, a handshake started by the end that already knows is
   hybrid at once; one started by the other end is classical, is refused and is retried. If one end cannot
-  reach the console, that lasts until it can. The first version of this decision refused both: the Android
-  app, whose sign-in announces nothing and whose first connection does, then took 21.8 s to connect
-  and stayed on the relay, against 2.4 s before.
+  reach the console, that lasts until it can. The first version of this decision refused both, which left a
+  device that had just joined or been updated without a tunnel for up to one heartbeat.
 - After the switch a session keeps its old keys until it is renewed, at most 3 minutes.
 - A node put back to an older version registers without the capability and its peers go back to classical.
 
@@ -123,8 +122,8 @@ protection.
 
 In the order in which it should change:
 
-1. The link to the console is plain HTTP unless the operator puts TLS in front. With TLS, Go and the
-   nginx configuration agree on X25519MLKEM768, but both still accept TLS 1.2, which cannot.
+1. The link to the console is HTTPS, required for a console on another machine. Go and nginx agree on
+   X25519MLKEM768 there, but both still accept TLS 1.2, which cannot.
 2. The signature under each platform's own packages. The release manifest and the owner's device list
    ([ADR 0047](0047-signed-device-list.md)) already carry Ed25519 and ML-DSA-87 together.
 3. Node identity, the registration proof (X25519 with HMAC-SHA256) and key changes ([ADR 0046](0046-node-key-rotation.md)).

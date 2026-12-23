@@ -134,7 +134,7 @@ sh scripts/dev/stack.sh status
           <li>Secrets are never committed. The backend refuses to start in production on a missing or previously committed secret.</li>
           <li>Nodes authenticate with one enrolment token shared by the fleet. Per-node credentials are not implemented.</li>
           <li>The cryptographic code has had no external review.</li>
-          <li>The edge of the compose stack serves plain HTTP; TLS is not configured there.</li>
+          <li>The edge of the compose stack serves HTTPS with the certificate you give it.</li>
         </ul>
       </main>
     </div>

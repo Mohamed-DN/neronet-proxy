@@ -124,6 +124,15 @@ func (t *EgressTable) AddMeshRoute(p netip.Prefix) {
 	t.meshRoutes = append(t.meshRoutes, p.Masked())
 }
 
+// involves reports whether a client of an exit is at either end of p.
+func (t *EgressTable) involves(p Packet) bool {
+	if _, ok := t.clients[p.Src.Unmap()]; ok {
+		return true
+	}
+	_, ok := t.clients[p.Dst.Unmap()]
+	return ok
+}
+
 // Len reports how many client addresses the table holds.
 func (t *EgressTable) Len() int {
 	if t == nil {
@@ -314,7 +323,7 @@ func (ct *egressConntrack) record(p Packet, now time.Time) {
 	ct.mu.Lock()
 	defer ct.mu.Unlock()
 	flows, ttl := ct.table(p.Protocol)
-	flows.Put(k, k.client, now, now.Add(ttl))
+	flows.Put(k, k.client, now, now.Add(ttl), 0)
 }
 
 // isReply reports whether p answers a live flow a client opened.

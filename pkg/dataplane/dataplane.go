@@ -487,6 +487,9 @@ func (d *Device) SetPeers(peers []Peer) error {
 		if err != nil {
 			return err
 		}
+		// An address WireGuard learned since the last sample is made known to the Mux first, which otherwise would not
+		// recognise it below.
+		d.samplePaths(states)
 		for _, p := range states {
 			current[p.PublicKey] = p.Endpoint
 		}
@@ -562,7 +565,9 @@ func (d *Device) SetPeers(peers []Peer) error {
 		for _, aip := range p.AllowedIPs {
 			fmt.Fprintf(&b, "allowed_ip=%s\n", aip.String())
 		}
-		if p.Endpoint != "" {
+		// Not written when it is what the device had: a handshake may complete while this runs, and writing the old
+		// endpoint back would throw away the address it proved.
+		if p.Endpoint != "" && p.Endpoint != current[strings.ToLower(strings.TrimSpace(p.PublicKey))] {
 			fmt.Fprintf(&b, "endpoint=%s\n", p.Endpoint)
 		}
 		if p.PresharedKey != "" {

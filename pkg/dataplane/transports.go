@@ -74,6 +74,11 @@ func (d *Device) SampleAuthenticatedPaths() []PathStatus {
 	if err != nil {
 		return nil
 	}
+	return d.samplePaths(peers)
+}
+
+// samplePaths takes in what the device says about its peers now.
+func (d *Device) samplePaths(peers []PeerStatus) []PathStatus {
 	d.authMu.Lock()
 	defer d.authMu.Unlock()
 	if d.authPaths == nil {

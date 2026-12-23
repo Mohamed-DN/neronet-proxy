@@ -72,6 +72,7 @@ type Peer struct {
 		zeroKeyMaterial         *Timer
 		persistentKeepalive     *Timer
 		handshakeAttempts       atomic.Uint32
+		handshakesCrossed       atomic.Bool // retransmitHandshake was brought forward, see timersHandshakeAnswered
 		needAnotherKeepalive    atomic.Bool
 		sentLastMinuteHandshake atomic.Bool
 	}
