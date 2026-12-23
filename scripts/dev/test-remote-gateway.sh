@@ -31,5 +31,7 @@ exec timeout "$LIMIT" "$ENGINE" run --rm --cap-add NET_ADMIN \
     unzip -q -o /opt/xray/x.zip xray -d /opt/xray
     chmod +x /opt/xray/xray
     systemctl stop nginx 2>/dev/null || true
+    # The mounted repository belongs to another user, which git, asked for the version, refuses.
+    export GOFLAGS=-buildvcs=false
     XRAY_BIN=/opt/xray/xray SWAP_SCRIPT=/src/packaging/gateway/sbin/neronet-443-swap \
       go test -tags rgwit -count=1 -v -timeout 600s ./tests/remotegw/'
