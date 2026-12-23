@@ -560,29 +560,66 @@ describe('services', () => {
       assert.strictEqual((await onTv(80)).status, 201);
     });
 
-    it('ends the names as an administrator chooses, never with a domain the devices need from outside', async () => {
-      await make({ access: [person('anna')] });
+    describe('and their ending', () => {
       const end = (search_domain, who = 'admin') =>
         request(app).put(`/api/organizations/${ORG}`).set(as[who]).send({ search_domain });
-      const number = async () => (await NetmapService.buildNetmap('node-anna-phone')).version;
-      const before = await number();
-      assert.strictEqual((await end(' Casa.Example.com. ')).body.organization.search_domain, 'casa.example.com');
-      assert.deepStrictEqual(await namesOf('anna-phone'), [`photos.casa.example.com ${NAS} TCP 2342`]);
-      assert.notStrictEqual(await number(), before, 'the nodes have to fetch it');
-      for (const good of ['internal', 'casa.internal', 'home.arpa', 'casa.neronet']) {
-        assert.strictEqual((await end(good)).status, 200, good);
-      }
-      for (const bad of ['casa.local', 'local', 'a b.internal', '-a.internal', '10.0.0.1', 7, 'x..internal']) {
-        assert.deepStrictEqual(code(await end(bad)), [400, 'invalid_ending'], String(bad));
-      }
-      for (const whole of ['example.com', 'com', 'nas.casa']) {
-        assert.deepStrictEqual(code(await end(whole)), [400, 'whole_domain'], whole);
-      }
-      await pool.query(`UPDATE nodes SET profile_gateway_endpoint = 'gw.net.example.com:51820' WHERE id = 'node-tv'`);
-      assert.deepStrictEqual(code(await end('net.example.com')), [400, 'ending_covers_server']);
-      assert.strictEqual((await end('casa.internal', 'anna')).status, 403);
-      assert.strictEqual((await end(null)).body.organization.search_domain, null);
-      assert.deepStrictEqual(await namesOf('anna-phone'), [`photos.casa.neronet ${NAS} TCP 2342`]);
+      const netmap = () => NetmapService.buildNetmap('node-anna-phone');
+      const platform = (role) => pool.query('UPDATE users SET role = $1 WHERE id = $2', [role, person('admin').id]);
+
+      it('are as an administrator chooses, and a public domain only as who runs the installation does', async () => {
+        await platform('user');
+        await make({ access: [person('anna')] });
+        const before = (await netmap()).version;
+        assert.strictEqual((await end(' Home.Internal. ')).body.organization.search_domain, 'home.internal');
+        assert.deepStrictEqual(await namesOf('anna-phone'), [`photos.home.internal ${NAS} TCP 2342`]);
+        assert.notStrictEqual((await netmap()).version, before, 'the nodes have to fetch it');
+        for (const good of ['internal', 'home.arpa', 'casa.neronet']) {
+          assert.strictEqual((await end(good)).status, 200, good);
+        }
+        for (const theirs of ['www.bank.co.uk', 'casa.example.com']) {
+          assert.deepStrictEqual(code(await end(theirs)), [403, 'public_ending'], theirs);
+        }
+        assert.strictEqual((await end('casa.internal', 'anna')).status, 403);
+        await platform('super-admin');
+        assert.strictEqual((await end('casa.example.com')).status, 200);
+        for (const bad of ['casa.local', 'local', 'a b.internal', '-a.internal', '10.0.0.1', 7, 'x..internal']) {
+          assert.deepStrictEqual(code(await end(bad)), [400, 'invalid_ending'], String(bad));
+        }
+        for (const whole of ['example.com', 'com', 'nas.casa']) {
+          assert.deepStrictEqual(code(await end(whole)), [400, 'whole_domain'], whole);
+        }
+      });
+
+      it('never cover what the devices need from outside', async () => {
+        await platform('super-admin');
+        const gateway = (endpoint) =>
+          request(app).put('/api/devices/gateway').set(as.admin).send({ node_id: 'node-tv', endpoint });
+        assert.strictEqual((await gateway('gw.net.example.com:51820')).status, 200);
+        for (const ending of ['net.example.com', 'gw.net.example.com']) {
+          assert.deepStrictEqual(code(await end(ending)), [400, 'ending_covers_server'], ending);
+        }
+        assert.strictEqual((await end('casa.example.com')).status, 200);
+        assert.deepStrictEqual(code(await gateway('gw.casa.example.com:51820')), [400, 'ending_covers_server']);
+      });
+
+      it('go on working under the old one for 30 days, unless it was only just written', async () => {
+        await platform('super-admin');
+        await pool.query('UPDATE organizations SET search_domain = NULL, search_domain_since = NULL WHERE id = $1', [
+          ORG
+        ]);
+        const endings = async () => (await netmap()).dns.search_domains;
+        await end('wrong.example.com');
+        assert.deepStrictEqual(await endings(), ['wrong.example.com', 'casa.neronet', 'mesh', 'neronet']);
+        await end('casa.example.com');
+        assert.deepStrictEqual(await endings(), ['casa.example.com', 'casa.neronet', 'mesh', 'neronet']);
+        await pool.query("UPDATE organizations SET search_domain_since = NOW() - INTERVAL '2 days' WHERE id = $1", [
+          ORG
+        ]);
+        await end(null);
+        assert.deepStrictEqual(await endings(), ['casa.neronet', 'casa.example.com', 'mesh', 'neronet']);
+        await pool.query('UPDATE organizations SET old_search_domain_until = NOW() WHERE id = $1', [ORG]);
+        assert.deepStrictEqual(await endings(), ['casa.neronet', 'mesh', 'neronet']);
+      });
     });
 
     it('shows the name of the device while a gateway does not know those of services', async () => {

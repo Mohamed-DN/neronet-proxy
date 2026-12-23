@@ -170,6 +170,12 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/ServiceName"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
@@ -783,6 +789,30 @@
       "required": [
         "id",
         "name"
+      ]
+    },
+    "ServiceName": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address",
+        "protocol",
+        "port"
       ]
     },
     "SharedScreen": {

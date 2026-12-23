@@ -19,7 +19,7 @@ const { parseDeviceName, firstFreeName } = require('../utils/deviceName');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
 const ExitService = require('../services/ExitService');
-const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain } = require('../utils/meshNames');
+const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain, covers } = require('../utils/meshNames');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
 const DeviceNameService = require('../services/DeviceNameService');
@@ -116,6 +116,8 @@ router.get('/gateways', async (req, res, next) => {
   }
 });
 
+const hostOf = (endpoint) => endpoint.slice(0, endpoint.lastIndexOf(':')).toLowerCase();
+
 // Make a node of the caller's organisation a gateway for profile devices, or change its
 // endpoint. Other gateways stay. It becomes the default when `default` is true or when the
 // organisation has no default yet; the default is handed away only by making another
@@ -129,6 +131,13 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
       return res.status(400).json({ error: 'default must be a boolean' });
     }
     const org = orgOf(req);
+    const { rows: names } = await getPgPool().query('SELECT search_domain, slug FROM organizations WHERE id = $1', [
+      org
+    ]);
+    // Devices look for the gateway outside, so its name cannot be one that the mesh answers.
+    if (names[0] && covers(effectiveSearchDomain(names[0].search_domain, names[0].slug), hostOf(endpoint))) {
+      return res.status(400).json({ error: 'this name is one of the network itself', code: 'ending_covers_server' });
+    }
     const node = (
       await getPgPool().query(
         `SELECT id, name, public_key FROM nodes WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2

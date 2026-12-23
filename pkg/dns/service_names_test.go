@@ -67,6 +67,9 @@ func TestAServiceNameIsHiddenFromWhoMayNotOpenItsPort(t *testing.T) {
 		if got := answer("files.casa.mesh."); got.RCode != dnsmessage.RCodeSuccess {
 			t.Errorf("type %v: files: %v", qt, got.RCode)
 		}
+		if got := answer("casa.mesh."); got.RCode != dnsmessage.RCodeSuccess || len(got.Answers) != 0 {
+			t.Errorf("type %v: the ending itself: %v, %d answers", qt, got.RCode, len(got.Answers))
+		}
 		ghost := answer("ghost.casa.mesh.")
 		for _, hidden := range []string{"photos.casa.mesh.", "bank.casa.mesh.", "photos."} {
 			got := answer(hidden)
@@ -74,5 +77,33 @@ func TestAServiceNameIsHiddenFromWhoMayNotOpenItsPort(t *testing.T) {
 				t.Errorf("type %v: %s is told apart from a name that does not exist: %+v", qt, hidden, got)
 			}
 		}
+	}
+}
+
+// A device with an exit has its bare names asked there. A hidden one must go the same way as an unknown one.
+func TestAHiddenBareNameGoesToTheExitLikeAnUnknownOne(t *testing.T) {
+	s := serviceServer()
+	files := func(_ netip.Addr, d *Door) bool { return d != nil && d.Port == 445 }
+	for _, qt := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA, dnsmessage.TypeTXT, dnsmessage.TypeALL, 65} {
+		answer := func(name string) (dnsmessage.Header, bool) {
+			reply, forward := s.AnswerForExit(packQuery(t, name, qt), files)
+			var msg dnsmessage.Message
+			if err := msg.Unpack(reply); err != nil || len(msg.Answers)+len(msg.Authorities)+len(msg.Additionals) != 0 {
+				t.Fatalf("%s: %v, %+v", name, err, msg)
+			}
+			return msg.Header, forward
+		}
+		unknown, away := answer("ghost.")
+		if !away {
+			t.Errorf("type %v: an unknown bare name is not asked at the exit", qt)
+		}
+		for _, hidden := range []string{"photos.", "bank.", "nas."} {
+			if header, forward := answer(hidden); header != unknown || forward != away {
+				t.Errorf("type %v: %s: %+v, forwarded %v; unknown: %+v, %v", qt, hidden, header, forward, unknown, away)
+			}
+		}
+	}
+	if _, forward := s.AnswerForExit(packQuery(t, "files.", dnsmessage.TypeA), files); forward {
+		t.Error("a name the device may open was asked outside")
 	}
 }

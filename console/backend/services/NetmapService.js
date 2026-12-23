@@ -513,7 +513,9 @@ function sortAllowedIPs(list) {
 }
 
 function computeDNSName(name, explicitDnsName, domain) {
-  if (explicitDnsName) return explicitDnsName;
+  // Older rows hold a whole name: its ending is the organisation's, which may have another by now.
+  const label = String(explicitDnsName || '').split('.')[0];
+  if (label) return domain ? `${label}.${domain}` : label;
   if (!name) return undefined;
   const slug = slugLabel(name);
   if (!slug) return undefined;
@@ -537,7 +539,7 @@ function meshNameOf({ name, dns_name: stored, device_kind: kind, search_domain: 
  */
 async function compileNetmap(nodeId) {
   const selfRows = await query(
-    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
+    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, CASE WHEN o.old_search_domain_until > NOW() THEN o.old_search_domain END AS old_search_domain, o.slug as org_slug
        FROM nodes n
        LEFT JOIN organizations o ON n.organization_id = o.id
       WHERE n.id = $1`,
@@ -988,7 +990,7 @@ async function compileNetmap(nodeId) {
     revoked_keys: revokedKeys.slice().sort(),
     dns: {
       magic_dns: true,
-      search_domains: [searchDomain, 'mesh', 'neronet'],
+      search_domains: [...new Set([searchDomain, self.old_search_domain, 'mesh', 'neronet'].filter(Boolean))],
       nameservers: ['100.64.0.1'],
       ...(serviceNames.length > 0 ? { services: serviceNames } : {})
     },

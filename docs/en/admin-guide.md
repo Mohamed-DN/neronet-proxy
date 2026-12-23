@@ -278,7 +278,9 @@ is made from the name you give the service, and you can write another.
 - Only who may use the service learns the name. For anybody else it does not exist.
 - It goes when you remove the service. Nothing else can take it for 30 days, so that nobody who
   still has it saved ends up in the wrong place; the same program can have it back at once.
-- The ending is the domain of the network, set in **Settings**. A web page opened by name still
+- You choose the ending in **Settings**: a private one such as `casa.internal`, or, if you run this
+  NeroNet, a part of a domain of yours such as `casa.example.com`. Old names work for 30 days
+  after a change. A web page opened by name still
   shows the browser's warning when its certificate is for another name.
 
 #### Printers and cameras at home

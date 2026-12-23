@@ -37,6 +37,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_services_org_dns_label ON services (organi
 ALTER TABLE services DROP CONSTRAINT IF EXISTS services_dns_label_check;
 ALTER TABLE services ADD CONSTRAINT services_dns_label_check CHECK (dns_label IS NULL OR lan_network IS NULL);
 
+-- The names under the ending an organisation had before go on working for a while. When the one it has now was chosen
+-- says whether that one was in use at all, or put right a moment later.
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS search_domain_since TIMESTAMPTZ;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS old_search_domain VARCHAR(255);
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS old_search_domain_until TIMESTAMPTZ;
+
 -- A name that is given up rests for a while: programs go on sending saved passwords to it, and the next service would
 -- receive them. The same program on the same device may have it back at once.
 CREATE TABLE IF NOT EXISTS resting_service_names (

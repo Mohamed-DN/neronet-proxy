@@ -290,7 +290,9 @@ che dai al servizio, e puoi scriverne un altro.
 - Conosce il nome solo chi può usare il servizio. Per tutti gli altri non esiste.
 - Sparisce quando rimuovi il servizio. Per 30 giorni nient'altro può prenderlo, così chi lo ha
   ancora salvato non finisce nel posto sbagliato; lo stesso programma può riaverlo subito.
-- La parte finale è il dominio della rete, che scegli nelle **Impostazioni**. Una pagina web
+- Il finale lo scegli nelle **Impostazioni**: uno privato come `casa.internal` oppure, se gestisci
+  tu questo NeroNet, una parte di un tuo dominio come `casa.example.com`. Dopo un cambio i nomi
+  vecchi funzionano per 30 giorni. Una pagina web
   aperta con il nome mostra ancora l'avviso del browser se il suo certificato è per un altro nome.
 
 #### Stampanti e telecamere di casa

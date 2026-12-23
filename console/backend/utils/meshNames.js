@@ -35,9 +35,10 @@ const PRIVATE_ENDING = /(^|\.)(internal|home\.arpa|neronet|mesh)$/;
 /**
  * What an administrator wrote as the ending of the names, checked. The resolver answers for everything under it, so the
  * whole of darknero.com would hide the site and the mail of that name from every phone: of a public domain it takes a
- * part, such as casa.darknero.com. `hosts` are the names the network needs from outside, which must stay out of it.
+ * part, such as casa.darknero.com. A public one could be anybody's, and their site would lead into the mesh: until the
+ * owner of the name has proved it by a DNS record, only who runs the installation chooses one. `hosts` are the names the network needs from outside, which must stay out of it.
  */
-function parseEnding(value, hosts = []) {
+function parseEnding(value, { hosts = [], mayUsePublic = false } = {}) {
   if (value === null || value === '') return null;
   const refuse = (code, message) => Object.assign(new Error(message), { status: 400, code });
   const ending =
@@ -59,11 +60,19 @@ function parseEnding(value, hosts = []) {
   if (labels.length < 3 && !PRIVATE_ENDING.test(ending)) {
     throw refuse('whole_domain', `use a part of the domain, such as casa.${ending}`);
   }
-  if (hosts.some((h) => h === ending || h.endsWith(`.${ending}`))) {
+  if (!mayUsePublic && !PRIVATE_ENDING.test(ending)) {
+    throw Object.assign(refuse('public_ending', 'only who runs the installation chooses a public domain'), {
+      status: 403
+    });
+  }
+  if (hosts.some((h) => covers(ending, h))) {
     throw refuse('ending_covers_server', `${ending} is needed to reach NeroNet itself`);
   }
   return ending;
 }
+
+/** Whether the mesh would answer for a host of the outside, so that nobody in it could reach that host. */
+const covers = (ending, host) => host === ending || host.endsWith(`.${ending}`);
 
 const LABEL_MAX = 63;
 
@@ -103,6 +112,7 @@ module.exports = {
   meshDnsEnabled,
   effectiveSearchDomain,
   parseEnding,
+  covers,
   slugLabel,
   isReservedLabel,
   labelWithSuffix

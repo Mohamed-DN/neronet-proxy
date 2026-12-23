@@ -203,8 +203,20 @@ class OrgService {
       params.push(default_daita_mode);
     }
     if (search_domain !== undefined) {
-      updates.push(`search_domain = $${idx++}`);
-      params.push(parseEnding(search_domain, await OrgService.outsideHosts(orgId)));
+      const ending = parseEnding(search_domain, {
+        hosts: await OrgService.outsideHosts(orgId),
+        mayUsePublic: actor?.role === 'super-admin'
+      });
+      // The names people have saved go on working for 30 days, unless this puts right what was only just written.
+      const lately = "search_domain_since > NOW() - INTERVAL '1 day'";
+      updates.push(
+        `old_search_domain = CASE WHEN ${lately} THEN old_search_domain
+           ELSE COALESCE(NULLIF(search_domain, ''), slug || '.neronet') END`,
+        `old_search_domain_until = CASE WHEN ${lately} THEN old_search_domain_until ELSE NOW() + INTERVAL '30 days' END`,
+        'search_domain_since = NOW()',
+        `search_domain = $${idx++}`
+      );
+      params.push(ending);
     }
 
     if (require_device_approval !== undefined) {

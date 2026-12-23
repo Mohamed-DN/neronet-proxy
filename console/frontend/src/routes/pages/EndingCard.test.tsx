@@ -32,7 +32,7 @@ describe('EndingCard', () => {
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
     await userEvent.type(field(), '.Casa.Example.com');
     expect(screen.getByText(/nerofs\.casa\.example\.com/)).toBeInTheDocument();
-    expect(screen.getByText(/old names stop working/)).toBeInTheDocument();
+    expect(screen.getByText(/old names go on working for 30 days/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(fetch).toHaveBeenCalled());

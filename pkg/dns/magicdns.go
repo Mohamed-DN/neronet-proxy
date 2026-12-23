@@ -219,10 +219,10 @@ func (s *Server) AnswerFor(reqBytes []byte, visible Visible) (reply []byte, forw
 
 // AnswerForExit is AnswerFor for a device that has an exit. The one difference: a
 // single-label name that is not a mesh name at all (`printer`) is forwarded, so the caller
-// can ask the exit's resolver, which may know the LAN behind the exit. A name the mesh
-// has, including one this asker's policy hides, is answered here exactly as AnswerFor
-// does, and a dotted name under a mesh domain stays NXDOMAIN: none of those is ever
-// forwarded.
+// can ask the exit's resolver, which may know the LAN behind the exit. So is one that this
+// asker's policy hides: the exit learns what the asker typed, and the asker nothing. A name
+// the asker may see is answered here exactly as AnswerFor does, and a dotted name under a
+// mesh domain stays NXDOMAIN: neither is ever forwarded.
 func (s *Server) AnswerForExit(reqBytes []byte, visible Visible) (reply []byte, forward bool) {
 	return s.answerFor(reqBytes, visible, true)
 }
@@ -292,7 +292,6 @@ func (s *Server) answerFor(reqBytes []byte, visible Visible, forwardBare bool) (
 	} else if isMeshDomain {
 		// In-mesh forward query
 		entry, found := s.lookupName(qName)
-		exists := found
 		if found {
 			entry = s.visibleEntry(entry, visible)
 			found = entry != nil
@@ -333,9 +332,13 @@ func (s *Server) answerFor(reqBytes []byte, visible Visible, forwardBare bool) (
 					}
 				}
 			}
-		} else if forwardBare && !exists && !strings.Contains(qName, ".") {
+		} else if s.isEnding(qName) {
+			// Not NXDOMAIN: a cache may take that for everything below it as well (RFC 8020).
+			s.leaksPrevented.Add(1)
+		} else if forwardBare && !strings.Contains(qName, ".") {
 			// A device with an exit asked for a bare name the mesh does not have: the exit's
-			// resolver may know it (a printer on the LAN behind the exit). The NXDOMAIN is
+			// resolver may know it (a printer on the LAN behind the exit). One that the policy
+			// hides goes the same way, or the asker could tell the two apart. The NXDOMAIN is
 			// only the fallback if the query cannot be relayed.
 			forward = true
 			resp.Header.RCode = dnsmessage.RCodeNameError
@@ -402,6 +405,13 @@ func (s *Server) isMeshQuery(name string) bool {
 		}
 	}
 	return false
+}
+
+// isEnding is whether a name is one of the endings of the mesh itself, such as casa.internal.
+func (s *Server) isEnding(name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return strings.Contains(name, ".") && slices.Contains(s.searchDomains, name)
 }
 
 // isMeshIPReverse checks if a PTR query is within the mesh CGNAT (100.64.0.0/10) or ULA (fd00::/8).

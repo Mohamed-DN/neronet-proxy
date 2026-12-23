@@ -152,9 +152,10 @@
     "body": "Ogni dispositivo e ogni servizio ha un nome da aprire al posto di un indirizzo. Tu scegli come finiscono questi nomi.",
     "field": "Finale",
     "hint": "Per esempio {{example}}. Usa un finale privato come casa.internal, oppure una parte di un dominio tuo. Lascialo vuoto per quello abituale.",
-    "change": "I nomi vecchi smettono di funzionare entro un minuto. Chi ne ha salvato uno deve scrivere quello nuovo.",
+    "change": "I nomi vecchi funzionano ancora per 30 giorni. Chi ne ha salvato uno può scrivere intanto quello nuovo.",
     "invalid_ending": "Scrivi un dominio come casa.internal. I finali in .local non funzionano: telefoni e computer li tengono per sé.",
     "whole_domain": "Tutto {{ending}} nasconderebbe il suo sito e la sua posta ai dispositivi della rete. Usa una sua parte, per esempio casa.{{ending}}.",
-    "ending_covers_server": "Ai dispositivi serve un indirizzo sotto {{ending}} per raggiungere NeroNet stesso. Usa un'altra parte, per esempio casa.{{ending}}."
+    "ending_covers_server": "Ai dispositivi serve un indirizzo sotto {{ending}} per raggiungere NeroNet stesso. Usa un'altra parte, per esempio casa.{{ending}}.",
+    "public_ending": "Un dominio pubblico come {{ending}} può sceglierlo solo chi gestisce questo NeroNet: potrebbe essere di qualcun altro. Usa un finale privato come casa.internal, oppure chiedi a chi lo gestisce."
   }
 }

@@ -26,7 +26,8 @@ a configuration file.
    function that judges packets, for that one port: a block, a quarantine, an ended access and a
    closed sub-network hide the name as they stop the traffic. A hidden name gets the answer of one
    that does not exist, for every type of question, over UDP and TCP. A visible one that has no
-   record of the type asked for gets an empty answer.
+   record of the type asked for gets an empty answer. A device with an exit has bare names it may not
+   see asked there, exactly as unknown ones.
 4. **One name, one thing.** Devices and services of an organisation share the names. A device
    that joins or is renamed cannot take the name of a service; if a document held both, the
    service would win.
@@ -35,10 +36,15 @@ a configuration file.
 6. **Some names are never given**: `wpad`, `isatap`, `localhost`, `local` and those of digits only.
    Computers ask for them by themselves with the ending of the network behind, and whoever had
    `wpad` would be the proxy of every PC. The nodes refuse them too, whatever the document says.
-7. **The ending is that of the organisation**: its search domain, or `<name>.neronet`. A node
-   takes no service name under another ending, nor for an address outside the mesh, so the console
-   cannot redirect a public site.
-8. **The pages show the new name once it works everywhere.** A gateway declares
+7. **The ending is that of the organisation**: its search domain, or `<name>.neronet`. An
+   administrator of the organisation chooses a private one (`.internal`, `home.arpa`, `.neronet`).
+   A part of a public domain could be anybody's, and their site would lead into the mesh, so only
+   who runs the installation sets one, until a record in the DNS can prove whose it is. Never a
+   whole domain of two parts, nor one that covers the console or a gateway. The nodes take no
+   service name under another ending, nor for an address outside the mesh.
+8. **A new ending does not break the old names.** They work for 30 days more, unless the ending
+   was changed less than a day before: that puts a mistake right.
+9. **The pages show the new name once it works everywhere.** A gateway declares
    `service-names-v1`. While one that serves phones does not, people go on seeing the name of the
    device, and the card of the service says what to update.
 

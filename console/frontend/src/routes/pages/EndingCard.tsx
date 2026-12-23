@@ -7,7 +7,7 @@ import { useUpdateOrganizationSettings } from '../../services/queries/users';
 import type { Organization } from '../../services/types';
 import { Button, Card, CardHeader, FormField, Input } from '../../ui';
 
-const REFUSALS = ['invalid_ending', 'whole_domain', 'ending_covers_server'] as const;
+const REFUSALS = ['invalid_ending', 'whole_domain', 'public_ending', 'ending_covers_server'] as const;
 
 /** How the names of devices and services end: a private ending, or a part of a domain of one's own (ADR 0062). */
 export function EndingCard({ organization }: { organization: Organization }) {
