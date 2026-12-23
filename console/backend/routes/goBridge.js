@@ -118,7 +118,7 @@ async function resolveOwnerId(client) {
   }
 
   const { rows: admins } = await client.query(
-    "SELECT id FROM users WHERE role = 'super-admin' ORDER BY created_at LIMIT 1"
+    "SELECT id FROM users WHERE role = 'super-admin' ORDER BY (status = 'active') DESC, created_at LIMIT 1"
   );
 
   if (admins.length === 0) {
@@ -233,7 +233,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       // A revoked key stays out. It used to register again and get a new credential. An app that is only
       // suspended is not on this list for good: it is told below to be approved again, which is a different
       // answer (the app keeps its keys on one and throws them away on the other).
-      if (await AppAuthService.revokedForGood(publicKeyHex, client)) {
+      const refusedForGood = () => {
         const refusal = EnrollmentService.denied(403, 'this key has been revoked');
         refusal.auditEvent = {
           eventType: 'node.revoked_key_register_refused',
@@ -244,8 +244,11 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
           message: `Registration refused for ${nodeId}: its key is revoked`,
           ipAddress: req.ip
         };
-        throw refusal;
-      }
+        return refusal;
+      };
+      if (await AppAuthService.revokedForGood(publicKeyHex, client)) throw refusedForGood();
+      // After that list has forgotten it, a removed device comes back only with an enrolment key made since.
+      const removed = existing.length === 0 ? await RevocationEngine.removedAt(publicKeyHex, client) : null;
 
       // An app that was signed out or cut for reusing a token stays out after the 24 hour revoked-key
       // list has forgotten it: the app sessions remember which installation keys were revoked.
@@ -275,6 +278,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         }
 
         consumedKey = comesBack ? null : preauthResult.key;
+        if (removed && !(consumedKey.created_at > removed)) throw refusedForGood();
         ownerId = comesBack ? existing[0].user_id || (await resolveOwnerId(client)) : preauthResult.key.owner_id;
         organizationId = comesBack ? null : preauthResult.key.organization_id || null;
         givenName = comesBack ? null : preauthResult.key.device_name || null;
@@ -289,6 +293,8 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         // pre-auth key has been spent. Owner and organisation stay as enrolled.
         ownerId = existing[0].user_id || (await resolveOwnerId(client));
       } else {
+        // The token of the fleet never changes, so it says nothing about a device somebody removed.
+        if (removed) throw refusedForGood();
         const auth = checkEnrolmentToken(req);
         if (!auth.ok) {
           throw EnrollmentService.denied(auth.status, auth.error);
@@ -544,6 +550,9 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         }
       }
 
+      // The proof just given is the node's; a credential from before may be in other hands, where it would be renewed
+      // for as long as it is used.
+      await NodeCredentialService.revokeNodeCredentials(nodeId, client);
       const cred = await NodeCredentialService.mintCredential(nodeId, 24, client);
       const telemetrySession = await NativeTelemetry.startSession(client, nodeId);
 

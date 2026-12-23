@@ -6,7 +6,11 @@ const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
 const { authenticateToken, requireRole, requireSelfOrAdmin } = require('../middleware/auth');
 const { logAuditEvent } = require('../utils/audit');
-const { revokeUserSessions } = require('../services/ConsoleSessionService');
+const { revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
+const AccountRemoval = require('../services/AccountRemoval');
+const EnrollmentService = require('../services/EnrollmentService');
+const { RemovalError } = require('../services/MemberRemoval');
+const { retryDeadlock } = require('../utils/retryDeadlock');
 
 router.use(authenticateToken);
 
@@ -168,14 +172,42 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
     }
 
     if (updates.length > 0) {
+      const own = req.user.id === req.params.id;
+      const suspends = req.user.role === 'super-admin' && req.body.status && req.body.status !== 'active';
       updates.push('updated_at = NOW()');
       params.push(req.params.id);
-      await pool.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
+      await retryDeadlock(() =>
+        EnrollmentService.transaction(async (client) => {
+          if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
+          await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
+          // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
+          // person who changes their own password keeps the session they did it in.
+          if (suspends || req.body.password) {
+            await revokeUserSessionsWithClient(client, req.params.id, {
+              keepSessionId: own && !suspends ? req.sessionAuthority.sessionId : null
+            });
+          }
+        })
+      );
+      if (req.body.password) {
+        logAuditEvent({
+          eventType: 'USER_PASSWORD_CHANGE',
+          organizationId: existingRes.rows[0].organization_id,
+          severity: 'warn',
+          actorUserId: req.user.id,
+          actorUsername: req.user.username,
+          targetId: req.params.id,
+          targetType: 'user',
+          message: `Password of ${existingRes.rows[0].username} changed by ${req.user.username}; other sessions ended`,
+          ipAddress: req.ip
+        });
+      }
     }
 
     const updatedRes = await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id]);
     return res.status(200).json({ user: formatUser(updatedRes.rows[0]) });
   } catch (err) {
+    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });
@@ -183,14 +215,11 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
 // 5. Delete User (Super-Admin only)
 router.delete('/:id', requireRole('super-admin'), async (req, res, next) => {
   try {
-    const pool = getPgPool();
-    const existingRes = await pool.query('DELETE FROM users WHERE id = $1 RETURNING id, username, organization_id', [
-      req.params.id
-    ]);
-    if (existingRes.rows.length === 0) {
+    const deleted = await AccountRemoval.deleteAccount(req.params.id, req.user);
+    if (!deleted) {
       return res.status(404).json({ error: 'User not found' });
     }
-    const existing = existingRes.rows[0];
+    const existing = deleted.user;
 
     logAuditEvent({
       eventType: 'USER_DELETE',
@@ -200,12 +229,16 @@ router.delete('/:id', requireRole('super-admin'), async (req, res, next) => {
       actorUsername: req.user.username,
       targetId: req.params.id,
       targetType: 'user',
-      message: `User ${existing.username} (${req.params.id}) deleted by ${req.user.username}`,
-      ipAddress: req.ip
+      message:
+        `User ${existing.username} (${req.params.id}) deleted by ${req.user.username}: ` +
+        `${deleted.removed.length} devices revoked, ${deleted.kept.length} machines others depend on passed to an owner`,
+      ipAddress: req.ip,
+      metadata: { removed: deleted.removed, kept: deleted.kept }
     });
 
     return res.status(200).json({ success: true, message: 'User deleted successfully' });
   } catch (err) {
+    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });

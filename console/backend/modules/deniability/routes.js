@@ -4,6 +4,9 @@ const bcrypt = require('bcryptjs');
 const { getPgPool } = require('../../db/index');
 const { authenticateToken } = require('../../middleware/auth');
 const { logAuditEvent } = require('../../utils/audit');
+const { retryDeadlock } = require('../../utils/retryDeadlock');
+const EnrollmentService = require('../../services/EnrollmentService');
+const { revokeUserSessionsWithClient } = require('../../services/ConsoleSessionService');
 
 // Request field -> column, in the order sign-in tries them.
 const TIERS = [
@@ -66,9 +69,14 @@ router.post('/setup-passwords', authenticateToken, async (req, res, next) => {
       setClauses.push(`${p.column} = $${queryArgs.length}`);
     }
     queryArgs.push(req.user.id);
-    await pool.query(
-      `UPDATE users SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${queryArgs.length}`,
-      queryArgs
+    await retryDeadlock(() =>
+      EnrollmentService.transaction(async (client) => {
+        await client.query(
+          `UPDATE users SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${queryArgs.length}`,
+          queryArgs
+        );
+        await revokeUserSessionsWithClient(client, req.user.id, { keepSessionId: req.sessionAuthority.sessionId });
+      })
     );
 
     logAuditEvent({

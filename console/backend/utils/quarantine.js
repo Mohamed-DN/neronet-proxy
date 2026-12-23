@@ -34,7 +34,15 @@ function manualReason(given) {
   return reason;
 }
 
+// The reason a person gave for revoking a device. The console's own reasons decide whether a key may come back, so
+// nobody can type one of them.
+function revocationReason(given) {
+  const reason = typeof given === 'string' ? given.trim() : '';
+  return !reason || /^(quarantine|app_suspended|admission):/i.test(reason) ? 'node_revoked' : reason;
+}
+
 module.exports = {
+  revocationReason,
   AUTO_QUARANTINE_REASON,
   ADMISSION_WAIT_REASONS,
   NOT_A_JUDGEMENT,

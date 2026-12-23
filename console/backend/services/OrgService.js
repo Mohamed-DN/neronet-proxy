@@ -243,21 +243,21 @@ class OrgService {
       throw new Error('Cannot delete default organization');
     }
 
-    const pool = getPgPool();
-    const res = await pool.query('DELETE FROM organizations WHERE id = $1 RETURNING id, name', [orgId]);
-    if (res.rows.length === 0) {
-      return false;
-    }
+    const deleted = await require('./AccountRemoval').deleteOrganization(orgId, actor);
+    if (!deleted) return false;
 
     logAuditEvent({
       eventType: 'ORG_DELETE',
-      organizationId: res.rows[0].id,
+      organizationId: deleted.id,
       severity: 'warn',
       actorUserId: actor?.id,
       actorUsername: actor?.username,
       targetId: orgId,
       targetType: 'organization',
-      message: `Organization ${res.rows[0].name} (${orgId}) deleted`
+      message:
+        `Organization ${deleted.name} (${orgId}) deleted: ${deleted.removed.length} devices revoked, ` +
+        `${deleted.suspended.length} accounts without another organisation suspended`,
+      metadata: { removed: deleted.removed, suspended: deleted.suspended }
     });
 
     return true;

@@ -134,4 +134,4 @@ async function removeMember(orgId, userId, actor) {
   );
 }
 
-module.exports = { RemovalError, removeMember };
+module.exports = { RemovalError, heirOf, removeMember };

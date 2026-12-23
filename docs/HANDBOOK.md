@@ -709,7 +709,9 @@ path `/v4/control/circuit` already selects. The open questions are in
 
 Revoked keys travel in the heartbeat response for a retention window (24 hours by
 default), and a node that receives a new one re-syncs its policy. Revoking a peering
-agreement and destroying a user both put keys in the window. Three cases remain open:
+agreement and destroying a user both put keys in the window. The window only tells the
+nodes; the control plane remembers a removed device for good and refuses it at
+registration (ADR 0017). Three cases remain open:
 
 1. The owner withdraws one shared device. The peer's sessions must close and the route
    be withdrawn. With no data plane in use there is no tunnel to close yet.

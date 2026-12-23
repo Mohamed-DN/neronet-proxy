@@ -246,8 +246,11 @@ async function revokeUserSessions(userId, { returnAuditContext = false } = {}) {
   return returnAuditContext ? { revokedCount, organizationId } : revokedCount;
 }
 
-/** The same inside the caller's transaction, which holds the lifecycle lock. */
-async function revokeUserSessionsWithClient(client, userId) {
+/**
+ * The same inside the caller's transaction, which holds the lifecycle lock. `keepSessionId` is the session of the person
+ * who asks, when they change their own password: they just proved who they are in it.
+ */
+async function revokeUserSessionsWithClient(client, userId, { keepSessionId = null } = {}) {
   // Exclusive account admission serializes the cut with creation of new families.
   const user = await client.query('SELECT id, organization_id FROM users WHERE id=$1 FOR UPDATE', [userId]);
   if (!user.rowCount) throw new SessionAuthorityError(404, 'User not found');
@@ -261,12 +264,14 @@ async function revokeUserSessionsWithClient(client, userId) {
   await client.query('SELECT id FROM console_sessions WHERE user_id=$1 ORDER BY id FOR UPDATE', [userId]);
   await client.query(
     `UPDATE console_sessions SET revoked_at=COALESCE(revoked_at,NOW()),
-       revocation_reason=COALESCE(revocation_reason,'account_revocation') WHERE user_id=$1`,
-    [userId]
+       revocation_reason=COALESCE(revocation_reason,'account_revocation')
+      WHERE user_id=$1 AND ($2::uuid IS NULL OR id<>$2::uuid)`,
+    [userId, keepSessionId]
   );
   const result = await client.query(
-    'UPDATE refresh_tokens SET revoked=TRUE,revoked_at=NOW() WHERE user_id=$1 AND (revoked=FALSE OR revoked IS NULL)',
-    [userId]
+    `UPDATE refresh_tokens SET revoked=TRUE,revoked_at=NOW()
+      WHERE user_id=$1 AND (revoked=FALSE OR revoked IS NULL) AND ($2::uuid IS NULL OR session_id IS DISTINCT FROM $2::uuid)`,
+    [userId, keepSessionId]
   );
   const revokedCount = result.rowCount || 0;
   // The apps this person approved lose their nodes with their sessions: an app that never asks for
