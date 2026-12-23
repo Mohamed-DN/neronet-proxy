@@ -61,6 +61,9 @@ type Params struct {
 	AnyWGPort            bool   // take another UDP port when the console's cannot be opened; not for a node others name by its port
 	WGListenPort         uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
 	StunServer           string
+	// PublicEndpoint is where the operator says this node is reached over UDP, for a computer that sees only a private
+	// address of its own, like most rented servers. Without a port it is the node's own.
+	PublicEndpoint netip.AddrPort
 	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
 	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
 	// node's own account.
@@ -229,6 +232,7 @@ func Run(p Params) {
 
 // registered is a registration and the client that holds its credential.
 type registered struct {
+	key    [32]byte // the public key it was made with
 	client *control.Client
 	resp   *control.RegisterResponse
 }
@@ -436,6 +440,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		return fail(fmt.Errorf("Cannot set up the control plane connection: %v", err))
 	}
 	ctrlClient.SetAuthToken(p.RegistrationToken)
+	if p.registered != nil && p.registered.key != keypair.PublicKey {
+		p.registered = nil // the identity was replaced meanwhile, and nobody knows the new one yet
+	}
 	if p.registered != nil {
 		ctrlClient = p.registered.client
 	}
@@ -523,7 +530,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					if p.OnEnrolled != nil {
 						p.OnEnrolled()
 					}
-					p.startOver(&registered{client: ctrlClient, resp: resp})
+					p.startOver(&registered{key: keypair.PublicKey, client: ctrlClient, resp: resp})
 				}
 			}()
 		}
@@ -1177,23 +1184,24 @@ func isLoopbackListen(addr string) bool {
 // is what happened to VLESS: options_test.go compares the two field by field.
 func (p Params) operatorOptions() dataplaneOptions {
 	return dataplaneOptions{
-		Mode:         p.DataplaneMode,
-		SpikeConfig:  p.SpikePeers,
-		EchoPort:     uint16(p.OverlayEchoPort),
-		WGListenPort: p.WGListenPort,
-		AnyWGPort:    p.AnyWGPort,
-		StunServer:   p.StunServer,
-		WhoisSocket:  p.WhoisSocket,
-		WhoisGroup:   p.WhoisGroup,
-		NoEndpoints:  p.NoEndpoints,
-		IdentityPath: p.IdentityPath,
-		Keypair:      p.Keypair,
-		ExitEnabled:  p.EnableExit,
-		AWGListen:    p.AWGListen,
-		ExitDNS:      p.ExitDNS,
-		AWGParams:    p.AWGParams,
-		MeshDNS:      p.MeshDNS,
-		PostQuantum:  p.PostQuantum,
+		Mode:           p.DataplaneMode,
+		SpikeConfig:    p.SpikePeers,
+		EchoPort:       uint16(p.OverlayEchoPort),
+		WGListenPort:   p.WGListenPort,
+		AnyWGPort:      p.AnyWGPort,
+		StunServer:     p.StunServer,
+		PublicEndpoint: p.PublicEndpoint,
+		WhoisSocket:    p.WhoisSocket,
+		WhoisGroup:     p.WhoisGroup,
+		NoEndpoints:    p.NoEndpoints,
+		IdentityPath:   p.IdentityPath,
+		Keypair:        p.Keypair,
+		ExitEnabled:    p.EnableExit,
+		AWGListen:      p.AWGListen,
+		ExitDNS:        p.ExitDNS,
+		AWGParams:      p.AWGParams,
+		MeshDNS:        p.MeshDNS,
+		PostQuantum:    p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,
 

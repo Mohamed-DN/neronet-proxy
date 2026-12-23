@@ -39,6 +39,9 @@ type dataplaneOptions struct {
 	// behind other networks have a candidate to try.
 	StunServer string
 
+	// PublicEndpoint is Params.PublicEndpoint.
+	PublicEndpoint netip.AddrPort
+
 	// WhoisSocket and WhoisGroup are Params.WhoisSocket and Params.WhoisGroup.
 	WhoisSocket string
 	WhoisGroup  string
@@ -260,6 +263,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
+	manager.publicEndpoint = opts.PublicEndpoint
 	manager.postQuantum, manager.pqProfiles = opts.PostQuantum, opts.PostQuantumProfiles
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()

@@ -67,6 +67,36 @@ func TestANodeStartedWithoutTheControlPlaneHearsFromItLater(t *testing.T) {
 	}
 }
 
+// The registration belongs to the key it was made with. If the identity is another one when the node starts again, that
+// one registers for itself: its peers would never hear of it otherwise.
+func TestARegistrationIsNotUsedWithAnotherKey(t *testing.T) {
+	s := newMeshServer(t)
+	s.excluded.Store(isDown)
+	dir := t.TempDir()
+	storeDocument(t, dir, persistedNetmap{FetchedAtUnix: time.Now().Unix(), Netmap: &control.NetmapResponse{
+		Version: 4, MaxStalenessSeconds: 86400, Self: control.NetmapSelf{OverlayIPv4: "100.64.0.2", MTU: 1380},
+	}})
+	stop := make(chan os.Signal, 1)
+	ended := make(chan error, 1)
+	key := filepath.Join(dir, "node.key")
+	go func() {
+		ended <- runUntil(func() <-chan os.Signal { return stop }, Params{
+			ControlURL: s.URL, IdentityPath: key,
+			DataplaneMode: string(dataplane.ModeNetstack), beatEvery: 20 * time.Millisecond,
+		})
+	}()
+	time.Sleep(2 * time.Second)
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	s.excluded.Store(0)
+	eventually(t, "the new key to be registered too", func() bool { return s.enrols.Load() == 2 && s.beats.Load() > 0 })
+	stop <- os.Interrupt
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Put out of the mesh while it ran on what it had stored.
 func TestANodeOnItsStoredDocumentLeavesWhenItIsExcluded(t *testing.T) {
 	s := newMeshServer(t)

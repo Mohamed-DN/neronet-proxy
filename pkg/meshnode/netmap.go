@@ -1,6 +1,7 @@
 package meshnode
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -138,6 +139,8 @@ type netmapManager struct {
 
 	// noEndpoints: the node declares no UDP address (Params.NoEndpoints).
 	noEndpoints bool
+	// publicEndpoint is Params.PublicEndpoint.
+	publicEndpoint netip.AddrPort
 
 	// fallback, when non-nil, is the DERP relay fallback manager. It is updated
 	// with fresh relay URLs every time a netmap is applied.
@@ -899,10 +902,39 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 		return nil
 	}
 	if m.mux == nil {
-		return discoverEndpoints(m.port(), m.stunServer)
+		return append(m.statedEndpoint(), discoverEndpoints(m.port(), m.stunServer)...)
 	}
-	local := discoverEndpoints(m.port(), "")
+	local := append(m.statedEndpoint(), discoverEndpoints(m.port(), "")...)
 	return append(local, m.outsideAddresses(local)...)
+}
+
+// statedEndpoint is the address the operator gave, first in the list: a peer outside can dial no other.
+func (m *netmapManager) statedEndpoint() []control.EndpointDesc {
+	port := cmp.Or(m.publicEndpoint.Port(), m.port())
+	if !m.publicEndpoint.Addr().IsValid() || port == 0 {
+		return nil
+	}
+	return []control.EndpointDesc{{IPAddress: m.publicEndpoint.Addr().String(), Port: uint32(port), Protocol: "udp"}}
+}
+
+// ParsePublicEndpoint reads Params.PublicEndpoint, "address" or "address:port".
+func ParsePublicEndpoint(s string) (netip.AddrPort, error) {
+	if s == "" {
+		return netip.AddrPort{}, nil
+	}
+	at, err := netip.ParseAddrPort(s)
+	if err != nil {
+		var addr netip.Addr
+		if addr, err = netip.ParseAddr(s); err != nil {
+			return netip.AddrPort{}, fmt.Errorf("%q is not an address or address:port", s)
+		}
+		at = netip.AddrPortFrom(addr, 0)
+	}
+	at = netip.AddrPortFrom(at.Addr().Unmap(), at.Port())
+	if a := at.Addr(); !a.IsGlobalUnicast() || a.Zone() != "" || isOverlayAddr(a) {
+		return netip.AddrPort{}, fmt.Errorf("%s is not an address other computers can reach", a)
+	}
+	return at, nil
 }
 
 // HasDeclarableAddress says whether an interface of this computer has an address a peer could dial (the list the node
@@ -917,7 +949,7 @@ func (m *netmapManager) canDeclare() bool {
 	if m.noEndpoints || m.port() == 0 {
 		return false
 	}
-	return m.stunServer != "" || len(discoverEndpoints(m.port(), "")) > 0
+	return m.stunServer != "" || m.publicEndpoint.Addr().IsValid() || len(discoverEndpoints(m.port(), "")) > 0
 }
 
 // profileFlows is how many live flows a gateway remembers for a profile device, in each direction.
