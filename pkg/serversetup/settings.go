@@ -209,6 +209,8 @@ func writeEnv(dir string, s Settings) error {
 		fmt.Fprintf(&b, "NERONET_PUBLIC_DOMAIN=%s\nNERONET_CONSOLE_ORIGIN=%s\n", s.Address, s.URL())
 		// The guide asks for this before it installs anything.
 		b.WriteString("NERONET_ACME_AGREE_TOS=true\nNERONET_CONSOLE_PUBLIC_PORT=443\n")
+	} else {
+		fmt.Fprintf(&b, "NERONET_GATEWAY_BIND=%s\n", s.Address)
 	}
 	return writeFile(filepath.Join(dir, envFile), []byte(b.String()), 0o600)
 }

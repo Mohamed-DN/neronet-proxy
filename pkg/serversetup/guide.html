@@ -27,7 +27,7 @@ input[type=text], input[type=password] { width:100%; font:inherit; color:inherit
 .tick { display:flex; gap:.6rem; margin-top:1.1rem }
 .tick input { margin-top:.3rem; accent-color:var(--ink) }
 button, a.button { font:inherit; font-weight:600; min-height:2.75rem; padding:.5rem 1.1rem; border-radius:6px; border:1px solid var(--strong); background:none; color:var(--ink); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center }
-.main { background:var(--ink); color:var(--on); border-color:var(--ink) }
+.main, a.button.main { background:var(--ink); color:var(--on); border-color:var(--ink) }
 button:disabled { opacity:.5; cursor:default }
 .row { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:1.5rem }
 :focus-visible { outline:3px solid var(--signal); outline-offset:2px }
@@ -69,7 +69,7 @@ en: {
   user: "User name", userHelp: "3 or more letters or numbers, without spaces.", pass: "Password", passHelp: "At least 12 characters. Nobody can read it back, us included.", pass2: "The same password again", differ: "The two passwords are not the same.",
   install: "Install", working: "Installing", workingBody: "It takes a few minutes, mostly for the download. Leave this page and the program open.",
   steps: { files:"Preparing the files", download:"Downloading NeroNet", start:"Starting the server", account:"Making your account", phones:"Opening the way for phones", backup:"Turning on daily backups" },
-  failed: "Something stopped the installation", failedBody: "What was done is kept. Put it right and try again.", retry: "Try again", details: "Technical details",
+  failed: "Something stopped the installation", failedBody: "What was done is kept. Put it right and try again.", retry: "Try again", unknown: "Try again. If it stops here a second time, the technical details say why.", details: "Technical details",
   ready: "Your server is ready", readyBody: "Sign in with the account you made, then add your devices from the site.", open: "Open NeroNet",
   homeCert: "At first the browser will warn about the certificate: your server made it itself. Continue only on this address.",
   sheet: "Save the recovery sheet", sheetBody: "If this computer breaks, the sheet is what opens your backups. Keep it somewhere else, where only you can read it.", save: "Save the sheet",
@@ -111,7 +111,7 @@ it: {
   user: "Nome utente", userHelp: "Almeno 3 lettere o numeri, senza spazi.", pass: "Password", passHelp: "Almeno 12 caratteri. Nessuno può rileggerla, nemmeno noi.", pass2: "Ripeti la password", differ: "Le due password non sono uguali.",
   install: "Installa", working: "Installazione in corso", workingBody: "Servono alcuni minuti, soprattutto per scaricare. Lascia aperti questa pagina e il programma.",
   steps: { files:"Preparo i file", download:"Scarico NeroNet", start:"Avvio il server", account:"Creo il tuo account", phones:"Apro la strada ai telefoni", backup:"Attivo i backup automatici" },
-  failed: "Qualcosa ha fermato l'installazione", failedBody: "Quello che è stato fatto resta. Sistema il problema e riprova.", retry: "Riprova", details: "Dettagli tecnici",
+  failed: "Qualcosa ha fermato l'installazione", failedBody: "Quello che è stato fatto resta. Sistema il problema e riprova.", retry: "Riprova", unknown: "Riprova. Se si ferma di nuovo qui, i dettagli tecnici dicono perché.", details: "Dettagli tecnici",
   ready: "Il tuo server è pronto", readyBody: "Entra con l'account che hai creato, poi aggiungi i tuoi dispositivi dal sito.", open: "Apri NeroNet",
   homeCert: "All'inizio il browser avviserà del certificato: l'ha creato il tuo server. Continua solo su questo indirizzo.",
   sheet: "Salva il foglio di recupero", sheetBody: "Se questo computer si rompe, il foglio serve ad aprire i tuoi backup. Tienilo altrove, dove puoi leggerlo solo tu.", save: "Salva il foglio",
@@ -165,7 +165,9 @@ async function call(method, path, body) {
 }
 function show(...children) { view.replaceChildren(...children.flat().filter(Boolean)); const h = view.querySelector("h1"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.style.outline = "none"; } }
 function note(problem, bad = true) {
-  const [title, body, href, label] = T.p[problem.code] || T.p.other;
+  // A step that failed for a reason nobody foresaw: the technical details below have the rest.
+  const known = T.p[problem.code] || ((problem.code || "").startsWith("failed_") ? [T.p.other[0], T.unknown] : T.p.other);
+  const [title, body, href, label] = known;
   const fill = (s) => s.replace("{d}", problem.detail || problem.message || "");
   return el("div", { className: "note " + (bad ? "bad" : "warn"), role: bad ? "alert" : "status" }, el("b", {}, fill(title)), fill(body),
     href && el("p", {}, el("a", { href, target: "_blank", rel: "noreferrer" }, label)));
