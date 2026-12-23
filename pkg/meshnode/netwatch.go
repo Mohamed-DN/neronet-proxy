@@ -100,7 +100,7 @@ func (m *netmapManager) watchNetwork(ctx context.Context, client *control.Client
 	w := &netWatch{key: networkKey}
 	w.look(time.Now())
 	start := time.Now()
-	m.askAddress(ctx)
+	go m.askAddress(ctx)
 	asked, soon := start, 0
 	ticker := time.NewTicker(netWatchInterval)
 	defer ticker.Stop()
@@ -129,7 +129,8 @@ func (m *netmapManager) watchNetwork(ctx context.Context, client *control.Client
 			continue
 		}
 		asked = now
-		m.askAddress(ctx)
+		// Not here: without DNS it takes seconds, and the next look would take them for sleep.
+		go m.askAddress(ctx)
 	}
 }
 

@@ -2,8 +2,10 @@ package transport
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -130,7 +132,7 @@ func TestAChangeOfNetworkForgetsTheOldPaths(t *testing.T) {
 	l := newClimbLab(t)
 	l.send(t, l.from(UDP), 1)
 	l.reflexive.answers = map[netip.AddrPort]stunAnswer{
-		netip.MustParseAddrPort("192.0.2.1:8443"): {netip.MustParseAddrPort("203.0.113.9:4000"), l.at},
+		netip.MustParseAddrPort("192.0.2.1:8443"): {addr: netip.MustParseAddrPort("203.0.113.9:4000"), at: l.at},
 	}
 	l.NetworkChanged()
 	if got := l.Addresses(); len(got) != 0 {
@@ -196,4 +198,74 @@ func withSpec(t *testing.T) {
 		delete(registry, UDP)
 		registryMu.Unlock()
 	})
+}
+
+func TestAnOutsideAddressHasOneSteadyPort(t *testing.T) {
+	at := time.Now()
+	m := NewMux(Config{}, []string{UDP})
+	m.now = func() time.Time { return at }
+	r := &m.reflexive
+	r.open, r.answers = map[[12]byte]stunQuestion{}, map[netip.AddrPort]stunAnswer{}
+	// answer is what a server says 20 seconds after the last one, and it returns the addresses the node then declares.
+	answer := func(server, seen string) []netip.AddrPort {
+		t.Helper()
+		at = at.Add(20 * time.Second)
+		q := mustQuestion(t)
+		r.open[[12]byte(q[8:20])] = stunQuestion{netip.MustParseAddrPort(server), at}
+		from, err := conn.NewStdNetBind().ParseEndpoint(server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.takeSTUNAnswer(answerTo(t, q, seen), from)
+		return m.Addresses()
+	}
+	const one, two = "192.0.2.1:8443", "192.0.2.2:8443"
+	want := func(got []netip.AddrPort, addresses ...string) {
+		t.Helper()
+		var out []string
+		for _, a := range got {
+			out = append(out, a.String())
+		}
+		if !slices.Equal(out, addresses) {
+			t.Fatalf("declared %v, not %v", out, addresses)
+		}
+	}
+	want(answer(one, "203.0.113.9:4000"), "203.0.113.9:4000")
+	want(answer(two, "203.0.113.9:4000"), "203.0.113.9:4000")
+	// Another port for every destination, and new ones every time.
+	for port := 5000; port < 5006; port++ {
+		want(answer(one, fmt.Sprintf("203.0.113.9:%d", port)), "203.0.113.9:4000")
+		want(answer(two, fmt.Sprintf("203.0.113.9:%d", port+100)), "203.0.113.9:4000")
+	}
+	// The same with one server only: the first move could be a router that was restarted, the next ones are not.
+	at = at.Add(stunValidFor + time.Second)
+	want(m.Addresses())
+	want(answer(one, "203.0.113.9:6000"), "203.0.113.9:6000")
+	want(answer(one, "203.0.113.9:6001"), "203.0.113.9:6001")
+	want(answer(one, "203.0.113.9:6002"), "203.0.113.9:6001")
+	want(answer(one, "203.0.113.9:6003"), "203.0.113.9:6001")
+	// Steady again, and another address is told at once.
+	want(answer(one, "203.0.113.9:6003"), "203.0.113.9:6003")
+	want(answer(one, "203.0.113.10:7000"), "203.0.113.10:7000")
+}
+
+// Names that cannot be resolved cost the time of one, not of each.
+func TestAskingWithoutDNSIsShort(t *testing.T) {
+	old := net.DefaultResolver
+	t.Cleanup(func() { net.DefaultResolver = old })
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	var relays []Relay
+	for _, name := range []string{"a", "b", "c", "d"} {
+		relays = append(relays, Relay{Region: name, URL: "https://" + name + ".example:8443"})
+	}
+	m := NewMux(Config{Relays: relays}, []string{UDP})
+	m.open[UDP] = &asked{}
+	begun := time.Now()
+	m.AskAddress(context.Background())
+	if took := time.Since(begun); took > stunResolveFor+time.Second {
+		t.Fatalf("took %v", took)
+	}
 }
