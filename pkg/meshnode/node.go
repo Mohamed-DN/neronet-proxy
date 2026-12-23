@@ -56,6 +56,7 @@ type Params struct {
 	XrayConfig           string
 	SpikePeers           string
 	OverlayEchoPort      int
+	AnyWGPort            bool   // take another UDP port when the console's cannot be opened; not for a node others name by its port
 	WGListenPort         uint16 // this node's WireGuard UDP port when the operator fixes it; 0 takes the console's
 	StunServer           string
 	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
@@ -1074,6 +1075,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		SpikeConfig:  p.SpikePeers,
 		EchoPort:     uint16(p.OverlayEchoPort),
 		WGListenPort: p.WGListenPort,
+		AnyWGPort:    p.AnyWGPort,
 		StunServer:   p.StunServer,
 		WhoisSocket:  p.WhoisSocket,
 		WhoisGroup:   p.WhoisGroup,

@@ -50,7 +50,7 @@ func (r *refusing) Send(bufs [][]byte, _ conn.Endpoint) error {
 
 func TestABatchTooBigForThePathGoesOneByOne(t *testing.T) {
 	r := &refusing{}
-	if err := (&bind{r}).Send(make([][]byte, 5), nil); err != nil || r.sent != 5 {
+	if err := (&bind{Bind: r}).Send(make([][]byte, 5), nil); err != nil || r.sent != 5 {
 		t.Fatalf("%d of 5 sent, %v", r.sent, err)
 	}
 }
