@@ -8,6 +8,7 @@
 package device
 
 import (
+	"bytes"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -106,7 +107,15 @@ func expiredRetransmitHandshake(peer *Peer) {
 		peer.noteSessionHandshakeStopped()
 	} else {
 		peer.timers.handshakeAttempts.Add(1)
-		peer.device.log.Verbosef("%s - Handshake did not complete after %d seconds, retrying (try %d)", peer, int(RekeyTimeout.Seconds()), peer.timers.handshakeAttempts.Load()+1)
+		if peer.timers.handshakesCrossed.Swap(false) {
+			peer.device.log.Verbosef("%s - Handshakes crossed, starting another", peer)
+			// The response just sent counts as a sent handshake and would hold this one back for RekeyTimeout.
+			peer.handshake.mutex.Lock()
+			peer.handshake.lastSentHandshake = time.Time{}
+			peer.handshake.mutex.Unlock()
+		} else {
+			peer.device.log.Verbosef("%s - Handshake did not complete after %d seconds, retrying (try %d)", peer, int(RekeyTimeout.Seconds()), peer.timers.handshakeAttempts.Load()+1)
+		}
 
 		/* We clear the endpoint address src address, in case this is the cause of trouble. */
 		peer.markEndpointSrcForClearing()
@@ -206,10 +215,29 @@ func (peer *Peer) timersHandshakeComplete(hybrid bool) {
 	if peer.timersActive() {
 		peer.timers.retransmitHandshake.Del()
 	}
+	peer.timers.handshakesCrossed.Store(false)
 	peer.timers.handshakeAttempts.Store(0)
 	peer.timers.sentLastMinuteHandshake.Store(false)
 	peer.lastHandshakeHybrid.Store(hybrid)
 	peer.lastHandshakeNano.Store(time.Now().UnixNano())
+}
+
+/* Should be called after a handshake response is sent.
+ *
+ * When both ends start a handshake at once, each drops its own to answer the other's, and then refuses the
+ * answer to the one it dropped: neither has a session until one starts again after RekeyTimeout. So the end
+ * with the lower key starts again much sooner, unless a packet proves the session first. */
+func (peer *Peer) timersHandshakeAnswered() {
+	if !peer.timersActive() || !peer.timers.retransmitHandshake.IsPending() {
+		return // nothing of ours was under way
+	}
+	peer.device.staticIdentity.RLock()
+	own := peer.device.staticIdentity.publicKey
+	peer.device.staticIdentity.RUnlock()
+	if bytes.Compare(own[:], peer.handshake.remoteStatic[:]) < 0 {
+		peer.timers.handshakesCrossed.Store(true)
+		peer.timers.retransmitHandshake.Mod(CrossedHandshakeTimeout)
+	}
 }
 
 /* Should be called after an ephemeral key is created, which is before sending a handshake response or after receiving a handshake response. */
@@ -244,6 +272,7 @@ func (peer *Peer) timersInit() {
 }
 
 func (peer *Peer) timersStart() {
+	peer.timers.handshakesCrossed.Store(false)
 	peer.timers.handshakeAttempts.Store(0)
 	peer.timers.sentLastMinuteHandshake.Store(false)
 	peer.timers.needAnotherKeepalive.Store(false)
