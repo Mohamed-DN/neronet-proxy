@@ -14,7 +14,8 @@ import android.os.Process
 object VpnTurn {
     enum class Owner { NODE, PROFILE }
 
-    private const val OLD_VPN_MS = 3_000L
+    /** Two of these stay below the seconds a start may take before the app calls it failed. */
+    private const val ANDROID_MS = 3_000L
 
     private var owner: Owner? = null
     private var turns = 0
@@ -29,20 +30,25 @@ object VpnTurn {
      * is refused. A start can wait long for a gateway's name, and taking over what came up meanwhile, while that one
      * is ending this one, would leave neither.
      *
-     * When there is none to replace, Android may still be clearing up after the last one. It does that by the name of
-     * the interface, and the new one gets the same name: it then ends up without its address, connected and useless.
-     * So the old network has to be gone first.
+     * Android sets a VPN's routes up, and clears them away, some time after the interface came or went, and by the name
+     * of the interface, which the next one gets again. Started and stopped faster than that, it still puts up and takes
+     * down the ones from before while the last one runs: for seconds traffic goes beside a VPN that is called connected.
+     * So this returns when Android has the new one in its list, and before one that replaces nothing the list must be
+     * empty. Neither wait is longer than [ANDROID_MS].
      */
     fun <T : Any> take(context: Context, by: Owner, since: Int, establish: () -> T?): T? {
-        if (!synchronized(this) { up }) awaitOldVpnGone(context)
-        return synchronized(this) {
+        if (!synchronized(this) { up }) waitUntil { ownVpns(context).isEmpty() }
+        val before = ownVpns(context)
+        val made = synchronized(this) {
             if (turns != since && owner != by) return null
             establish()?.also {
                 owner = by
                 turns++
                 up = true
             }
-        }
+        } ?: return null
+        waitUntil { (ownVpns(context) - before).isNotEmpty() }
+        return made
     }
 
     /** How many interfaces there have been. */
@@ -58,16 +64,24 @@ object VpnTurn {
     @Synchronized
     fun isOf(who: Owner): Boolean = owner == who
 
-    private fun awaitOldVpnGone(context: Context) {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
-        val end = System.nanoTime() + OLD_VPN_MS * 1_000_000
-        while (System.nanoTime() < end && cm.hasOwnVpn()) Thread.sleep(20)
+    private fun waitUntil(done: () -> Boolean) {
+        val end = System.nanoTime() + ANDROID_MS * 1_000_000
+        while (!done() && System.nanoTime() < end) Thread.sleep(20)
     }
 
+    /**
+     * The app's VPN networks, each with its interface: one that replaces another can keep the network, never the
+     * interface. A test puts its own in place.
+     */
+    internal var ownVpns: (Context) -> Set<Pair<Any, String?>> = ::listedVpns
+
     // Before Android 11 the system does not say whose VPN it is.
-    private fun ConnectivityManager.hasOwnVpn(): Boolean = allNetworks.any {
-        val caps = getNetworkCapabilities(it)
-        caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || caps.ownerUid == Process.myUid())
+    private fun listedVpns(context: Context): Set<Pair<Any, String?>> {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return emptySet()
+        return cm.allNetworks.filter {
+            val caps = cm.getNetworkCapabilities(it)
+            caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || caps.ownerUid == Process.myUid())
+        }.mapTo(mutableSetOf()) { it to cm.getLinkProperties(it)?.interfaceName }
     }
 }

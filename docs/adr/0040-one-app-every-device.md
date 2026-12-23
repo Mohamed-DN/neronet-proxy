@@ -782,6 +782,10 @@ thread-local slot (Android gives apps one, `TLS_SLOT_APP`), so the signal handle
   would be taken over just as it is ending the profile, which left neither.
 - **What the app shows** follows what is up. After a switch to a profile that cannot start, the one from before is still
   up and is shown again, blocking interface included; "off" ends whatever is up.
+- **Off and on at once.** Android sets up and clears away a VPN's routes later than the interface, by its name, and the
+  next interface has the same name. After five quick restarts it was seen creating and removing the networks of the
+  earlier ones while the last one ran, and for up to three seconds new connections went beside a VPN that was shown as
+  connected. The app now waits until Android lists each new VPN, and until the last one is gone, 3 s at most each.
 - **Gateways given as an address** are not looked up, so such a profile starts without a network and waits for one.
 - **The test.** `android-app-e2e.sh` brings a real profile up against a stock WireGuard gateway (`scripts/ci/wgecho`),
   before, after and in turn with the node, and fails when the app has had more than one process or left a core file.
