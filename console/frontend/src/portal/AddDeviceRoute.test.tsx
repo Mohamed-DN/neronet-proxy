@@ -390,30 +390,6 @@ describe('AddDeviceRoute, a phone after the first connection', () => {
     await createFor(/Mac/);
     await screen.findByRole('heading', { level: 2, name: 'Connect Mac' });
     expect(screen.queryByText('If you like, let it connect by itself')).toBeNull();
-    expect(screen.queryByText('Copies nearly stop on the mobile network')).toBeNull();
-  });
-
-  it('offers the same access with smaller packets, as a code and as a file', async () => {
-    setUserAgent(UA.windows);
-    stubApi();
-    const files: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      files.push(this.download);
-    });
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:config'), revokeObjectURL: vi.fn() }));
-    const qrcode = (await import('qrcode')).default;
-    vi.mocked(qrcode.toDataURL).mockClear();
-    renderAdd();
-    const user = await createFor(/Android/);
-
-    await user.click(await screen.findByText('Trouble connecting?'));
-    await screen.findByRole('img', { name: "QR code for anna's Android on slow mobile networks" });
-    const codes = vi.mocked(qrcode.toDataURL).mock.calls.map(([value]) => String(value));
-    const small = codes.find((code) => code.includes('MTU = 1200'));
-    expect(small?.replace('MTU = 1200\n', '')).toBe(codes.find((code) => !code.includes('MTU')));
-
-    await user.click(screen.getByRole('button', { name: 'Download the profile for slow mobile networks' }));
-    expect(files).toEqual(['anna-s-android-mobile.conf']);
   });
 });
 

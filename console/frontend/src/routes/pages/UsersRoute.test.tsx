@@ -404,7 +404,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
 
     // Fill name
-    const nameInput = screen.getByPlaceholderText(/Rossi home/i);
+    const nameInput = screen.getByPlaceholderText(/Acme Defense Cyber/i);
     await user.type(nameInput, 'Galactic Defense Alliance');
 
     // Submit

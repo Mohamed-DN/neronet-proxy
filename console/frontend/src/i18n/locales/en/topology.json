@@ -1,6 +1,6 @@
 {
   "title": "Network map",
-  "description": "Pick a device to see what it reaches, and by which way.",
+  "description": "Each line is a group and each stop a device: pick one to see what it reaches.",
   "searchPlaceholder": "Search by name, ID or network address…",
   "columns": {
     "node": "Device",
@@ -30,8 +30,7 @@
     "listMode": "List"
   },
   "canvas": {
-    "hint": "Pick a device to follow its connections: a barrier marks where a rule stops them.",
-    "hintMany": "There are many connections: pick a device to see its own. Those a rule blocks are always drawn.",
+    "hint": "Pick a device to see the lines that leave it, with a barrier where a rule stops it.",
     "linkTitle": "Connection",
     "cutAction": "Block connection",
     "restoreAction": "Unblock connection",
@@ -113,16 +112,14 @@
   },
   "legend": {
     "links": "Connections",
-    "notMeasured": "Direct and relayed paths are not measured yet. They will appear with the first measurements.",
+    "notMeasured": "Direct and relayed paths are not measured yet, so they show “—”.",
     "states": "Device status",
     "station": {
       "service": "In service",
       "interrupted": "Interrupted",
       "unmeasured": "Not measured",
       "blocked": "Blocked"
-    },
-    "linksOf": "Connections of {{name}}",
-    "only": "Highlight only these, or go back to all"
+    }
   },
   "search": {
     "results": "Matching devices",
@@ -144,8 +141,7 @@
     "pathGateway": "Through the gateway {{name}}",
     "pathGatewayUnknown": "Through the profile gateway",
     "pathMeasured": "Direct: {{direct}}, through a relay: {{relayed}}",
-    "openConnection": "Connection details",
-    "show": "Show details"
+    "openConnection": "Connection details"
   },
   "line": {
     "label": "Line",

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Link2 } from 'lucide-react';
 
 import type { TopologyLink, TopologyNode } from '../../../services/types';
-import { WAY_TONE, wayStroke } from '../../../charts/ways';
 import { cn } from '../../../ui/cn';
 import { StationSymbol, type StationKind } from '../../../ui/StationSymbol';
 import type { LinkState } from '../topologyGraph';
@@ -30,7 +29,24 @@ const VIA_TRUNK = 41;
 /** Rows of one branch shown before "show the others". */
 export const BRANCH_LIMIT = 6;
 
+const TONE: Record<LinkState, string> = {
+  direct: 'text-success',
+  relayed: 'text-success',
+  unmeasured: 'text-ink-muted',
+  offline: 'text-ink-muted',
+  quarantined: 'text-danger',
+  blocked: 'text-danger'
+};
+
 const stroke = { fill: 'none', stroke: 'currentColor', strokeLinejoin: 'round' } as const;
+
+/** The stroke of a line in one state. */
+function lineOf(state: LinkState) {
+  if (state === 'offline')
+    return { ...stroke, strokeWidth: 4, strokeDasharray: '0.5 7', strokeLinecap: 'round' } as const;
+  if (state === 'unmeasured') return { ...stroke, strokeWidth: 2.5 } as const;
+  return { ...stroke, strokeWidth: 5 } as const;
+}
 
 /** A short piece of line in one state, with its barrier when it stops: for the legend and the details. */
 export function RouteSample({ state, className }: { state: LinkState; className?: string }) {
@@ -43,17 +59,10 @@ export function RouteSample({ state, className }: { state: LinkState; className?
       aria-hidden="true"
       focusable="false"
       data-route-sample={state}
-      className={cn('shrink-0', WAY_TONE[state], className)}
+      className={cn('shrink-0', TONE[state], className)}
     >
-      <path d={state === 'blocked' ? 'M1 8H15M29 8H43' : stopped ? 'M1 8H20' : 'M1 8H43'} {...wayStroke(state)} />
-      {stopped && <path d={state === 'blocked' ? 'M17 1V15M27 1V15' : 'M22 1V15'} {...stroke} strokeWidth={4} />}
-      {/* An isolated device is a stop with a bar; a rule cuts the line in the middle. */}
-      {state === 'quarantined' && (
-        <>
-          <circle cx="35" cy="8" r="6" {...stroke} strokeWidth={2.25} />
-          <path d="M31.5 8h7" {...stroke} strokeWidth={2.75} />
-        </>
-      )}
+      <path d={stopped ? 'M1 8H29' : 'M1 8H43'} {...lineOf(state)} />
+      {stopped && <path d="M31 1V15" {...stroke} strokeWidth={5} />}
       {state === 'relayed' && (
         <rect x="16" y="2" width="12" height="12" rx="4" className="fill-plate" stroke="currentColor" strokeWidth={3} />
       )}
@@ -79,8 +88,8 @@ function Elbow({ state, last, trunk, through }: { state: LinkState; last: boolea
       {through && <path d={`M${TRUNK} 0V48`} {...stroke} strokeWidth={5} className="text-ink" />}
       {!last && <path d={`M${trunk} 0V48`} {...stroke} strokeWidth={5} className="text-ink" />}
       {last && <path d={`M${trunk} 0V${24 - BEND}`} {...stroke} strokeWidth={5} className="text-ink" />}
-      <path d={`M${trunk} ${24 - BEND}L${trunk + BEND} 24H${end}`} {...wayStroke(state)} className={WAY_TONE[state]} />
-      {stopped && <path d="M60 15V33" {...stroke} strokeWidth={5} className={WAY_TONE[state]} />}
+      <path d={`M${trunk} ${24 - BEND}L${trunk + BEND} 24H${end}`} {...lineOf(state)} className={TONE[state]} />
+      {stopped && <path d="M60 15V33" {...stroke} strokeWidth={5} className={TONE[state]} />}
     </svg>
   );
 }

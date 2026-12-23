@@ -180,14 +180,3 @@
       top 260ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
-
-/* The connections of a small network: those of another device step back while one is looked at. */
-.map-way {
-  transition: opacity 140ms linear;
-}
-.map-way[data-faint] {
-  opacity: 0.18;
-}
-.map-way [data-way-hit]:hover {
-  stroke: rgb(var(--color-signal) / 0.45);
-}

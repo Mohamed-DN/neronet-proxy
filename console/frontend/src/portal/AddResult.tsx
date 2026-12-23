@@ -8,7 +8,6 @@ import { QrCode } from '../devices/QrCode';
 import {
   amneziaConfigFileName,
   configFileName,
-  slowMobileConfigFileName,
   strictConfigFileName,
   type AccessMethod,
   type StrictNetwork
@@ -50,8 +49,6 @@ export interface AddResultData {
   method?: AccessMethod;
   /** The profile text. It holds the device's secret and lives in memory only. */
   config: string;
-  /** The same profile with smaller packets, for a phone on a mobile network where copies stop. Memory only. */
-  slowMobile?: string;
   /** The profile for networks that block VPNs, when the installation offers it. Memory only. */
   strict: { info: StrictNetwork; config: string } | null;
 }
@@ -75,7 +72,6 @@ export function AddResult({ result }: { result: AddResultData }) {
   const { t } = useTranslation('portal');
   const { notify } = useToast();
   const headingId = useId();
-  const slowId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const { platform, sameDevice } = result;
   const showQr = isMobilePlatform(platform) && !sameDevice;
@@ -391,32 +387,6 @@ export function AddResult({ result }: { result: AddResultData }) {
               {t('add.result.copy')}
             </Button>
           </div>
-          {result.slowMobile && (
-            <section aria-labelledby={slowId} className="space-y-3 border-t border-border-subtle pt-4">
-              <h3 id={slowId} className="text-body font-medium text-content">
-                {t('add.slowMobile.title')}
-              </h3>
-              <p className="max-w-prose text-body text-muted">{t('add.slowMobile.body')}</p>
-              {showQr && (
-                <div className="flex justify-center rounded-card bg-surface-raised p-4 [&_img]:h-auto [&_img]:max-w-full">
-                  <QrCode
-                    value={result.slowMobile}
-                    label={t('add.slowMobile.qrAlt', { name: result.name })}
-                    size={288}
-                  />
-                </div>
-              )}
-              <Button
-                variant="secondary"
-                size="lg"
-                icon={Download}
-                onClick={() => saveTextFile(result.slowMobile ?? '', slowMobileConfigFileName(result.name))}
-                className="w-full sm:w-auto"
-              >
-                {t('add.slowMobile.download')}
-              </Button>
-            </section>
-          )}
           {method === 'wireguard' && result.strict && (
             <StrictNetworkSection
               strict={result.strict.info}

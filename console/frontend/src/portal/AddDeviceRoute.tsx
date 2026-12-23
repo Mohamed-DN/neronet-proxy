@@ -9,7 +9,6 @@ import {
   buildAmneziaConfig,
   buildVlessLink,
   buildProfileConfig,
-  buildSlowMobileConfig,
   buildStrictNetworkConfig,
   type AccessMethod
 } from '../devices/wgConfig';
@@ -166,11 +165,9 @@ export default function AddDeviceRoute() {
       // The profile text follows the method the server confirmed; an answer without what that
       // method needs is a failure, never a profile that would not connect.
       let config: string;
-      let slowMobile: string | undefined;
       if (method === 'amneziawg') {
         if (!device.amneziawg?.endpoint || !device.amneziawg.params) throw new Error('amneziawg answer incomplete');
         config = buildAmneziaConfig(keys, device, device.amneziawg);
-        slowMobile = buildSlowMobileConfig(keys, device, device.amneziawg);
       } else if (method === 'vless-reality') {
         config = buildVlessLink(device);
       } else if (method === 'wireguard-wss') {
@@ -178,7 +175,6 @@ export default function AddDeviceRoute() {
         config = strict.config;
       } else {
         config = buildProfileConfig(keys, device);
-        slowMobile = buildSlowMobileConfig(keys, device);
       }
       setResult({
         deviceId: device.device_id,
@@ -188,7 +184,6 @@ export default function AddDeviceRoute() {
         exitName: device.exit?.name,
         method,
         config,
-        slowMobile: isMobilePlatform(platform) ? slowMobile : undefined,
         strict
       });
     } catch (error) {

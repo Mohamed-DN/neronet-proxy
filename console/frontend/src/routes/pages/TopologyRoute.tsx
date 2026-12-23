@@ -19,8 +19,6 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { EmptyState, ErrorState, NotMeasured, Skeleton } from '../../ui/States';
 import { ResponseValue } from './liveValues';
 import { StationStatus, StationSymbol } from '../../ui/StationSymbol';
-import { ALL_WAYS_MAX, RingMap } from '../../charts/RingMap';
-import { RING_MAX } from '../../charts/ringLayout';
 import { TransitMap, mapTone } from '../../charts/TransitMap';
 import { StationRow, StationRowList } from '../../ui/StationRow';
 import { Table, type TableColumn } from '../../ui/Table';
@@ -50,16 +48,9 @@ import {
   withFleetFacts,
   type LinkState
 } from './topologyGraph';
-import {
-  DeviceDetails,
-  InspectorFrame,
-  detailsAreStacked,
-  LinkDetails,
-  showDetails,
-  stateLabelKey
-} from './mesh/MeshInspector';
+import { DeviceDetails, InspectorFrame, detailsAreStacked, LinkDetails, stateLabelKey } from './mesh/MeshInspector';
 import { RouteSample } from './mesh/RouteMap';
-import { isStopped, routesFrom, wayId, waysToDraw } from './mesh/routes';
+import { isStopped, routesFrom } from './mesh/routes';
 import { EditorPanel, MapEditorBar } from './mapEditor/MapEditorBar';
 import { toEditorLines } from './mapEditor/editorModel';
 import { MapEditorDialogs, useMapEditor } from './mapEditor/useMapEditor';
@@ -82,6 +73,8 @@ interface SelectedLink {
   source: string;
   target: string;
 }
+
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 // Stable references so a query still loading its first page does not hand
 // every dependent useMemo a fresh empty array on every render.
@@ -109,7 +102,6 @@ export function TopologyRoute() {
   const [activeResult, setActiveResult] = useState(0);
   const [groupBy, setGroupBy] = useState<GroupBy>('compartment');
   const [lineKey, setLineKey] = useState<string>(ALL_LINES);
-  const [statusFilter, setStatusFilter] = useState<StationStatusKind | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<SelectedLink | null>(null);
 
@@ -202,7 +194,7 @@ export function TopologyRoute() {
       buildTransit(grouped, now, {
         noSubnetLabel: otherLabel,
         // A gateway several lines share is drawn once, only where the lines are sub-networks.
-        shareHubs: byLine && nodes.length <= COLLAPSE_ABOVE[size] && (nodes.length > RING_MAX || editor.active),
+        shareHubs: byLine && nodes.length <= COLLAPSE_ABOVE[size],
         links,
         compartments: byLine ? editorCompartments : undefined,
         includeEmpty: editor.active
@@ -216,12 +208,6 @@ export function TopologyRoute() {
   // A line that left the inventory leaves the filter too.
   const pickedLine = !editor.active && model.lines.some((line) => line.key === lineKey) ? lineKey : null;
   const collapsed = pickedLine === null && model.lines.length > 1 && nodes.length > COLLAPSE_ABOVE[size];
-
-  // Few enough stops to draw the connections themselves: as a circle line, or beside the line on a phone.
-  const shownCount = model.lines
-    .filter((line) => pickedLine === null || line.key === pickedLine)
-    .reduce((sum, line) => sum + line.stations.length, 0);
-  const small = !editor.active && !collapsed && shownCount >= 2 && shownCount <= RING_MAX;
 
   const statusWord = (status: StationStatusKind) => t(`legend.station.${status}`);
   const { lines: mapLines, hubs: mapHubs } = useMemo(() => {
@@ -260,26 +246,13 @@ export function TopologyRoute() {
     () => new Set(query ? searchNodes(nodes, query, Number.POSITIVE_INFINITY).map((node) => node.id) : []),
     [nodes, query]
   );
+  const faint = useMemo(
+    () => (query ? new Set(nodes.filter((node) => !matchIds.has(node.id)).map((node) => node.id)) : undefined),
+    [nodes, query, matchIds]
+  );
 
   // --- Connections --------------------------------------------------------------
   const stateOf = useMemo(() => new Map(nodes.map((node) => [node.id, nodeState(node, now)])), [nodes, now]);
-  const statusOf = (node: TopologyNode): StationStatusKind => STATE_STATION[stateOf.get(node.id) ?? 'unmeasured'];
-  const statusCounts = STATUS_ORDER.map((status) => ({
-    status,
-    count: nodes.filter((node) => statusOf(node) === status).length
-  })).filter(({ count }) => count > 0);
-  // A state nobody is in any more stops filtering by itself.
-  const onlyStatus =
-    statusCounts.length > 1 && statusCounts.some((s) => s.status === statusFilter) ? statusFilter : null;
-  const faint = new Set(
-    nodes
-      .filter((node) => (query && !matchIds.has(node.id)) || (onlyStatus && statusOf(node) !== onlyStatus))
-      .map((node) => node.id)
-  );
-  // On a map of one stop per line, a line steps back when none of its devices is asked for.
-  if (collapsed && faint.size > 0)
-    for (const line of model.lines)
-      if (line.stations.every((station) => faint.has(station.id))) faint.add(`line:${line.key}`);
   const stateOfLink = (link: TopologyLink) =>
     linkState(link, nodeById.get(link.source), nodeById.get(link.target), now);
   const linkCounts = useMemo(() => {
@@ -288,6 +261,7 @@ export function TopologyRoute() {
     return counts;
   }, [links, nodeById, now]);
   const measured = links.some((link) => typeof link.transport === 'string' && link.transport !== '');
+  const permittedCount = links.length - linkCounts.blocked;
 
   const selectedNode = selectedNodeId ? (nodeById.get(selectedNodeId) ?? null) : null;
   const branches = useMemo(
@@ -304,10 +278,7 @@ export function TopologyRoute() {
                 branch.stops.filter((stop) => isStopped(stop.state)).map((stop) => stop.node.id)
               )
             ),
-            stoppedLabel: t('route.stopped'),
-            relayed: new Set(
-              branches.flatMap((branch) => branch.stops.filter((s) => s.state === 'relayed').map((s) => s.node.id))
-            )
+            stoppedLabel: t('route.stopped')
           }
         : undefined,
     [selectedNodeId, branches, editor.active, t]
@@ -318,35 +289,6 @@ export function TopologyRoute() {
         ((link.source === selectedLink.source && link.target === selectedLink.target) ||
           (link.source === selectedLink.target && link.target === selectedLink.source))
     );
-
-  // What the key under the map counts: the picked device's connections, or all of them.
-  const keyCounts = selectedNodeId
-    ? LINK_STATES.map((state) => ({
-        state,
-        count: branches.flatMap((branch) => branch.stops).filter((stop) => stop.state === state).length
-      }))
-    : LINK_STATES.map((state) => ({ state, count: linkCounts[state] }));
-  const drawnNodes = useMemo(
-    () =>
-      new Map(
-        mapLines.flatMap((line) =>
-          line.stations.flatMap((station) => {
-            const node = nodeById.get(station.id);
-            return node ? [[node.id, node] as const] : [];
-          })
-        )
-      ),
-    [mapLines, nodeById]
-  );
-  const ways = small
-    ? waysToDraw(
-        drawnNodes,
-        links,
-        now,
-        (from, to, state) => `${from.name || from.id} — ${to.name || to.id}: ${t(`linkState.${state}`)}`
-      )
-    : [];
-  const crowded = small && ways.length > ALL_WAYS_MAX;
 
   // --- Selection --------------------------------------------------------------
   const selectNode = useCallback((id: string) => {
@@ -374,16 +316,12 @@ export function TopologyRoute() {
     // On a map drawn as one stop per line, or on another line, the device is not there yet.
     if (collapsed || pickedLine !== null) setLineKey(lineOf.get(id) ?? ALL_LINES);
     // Where the details open under the map they are what comes into view (see InspectorFrame).
-    if (small || !detailsAreStacked()) showStation(id);
+    if (!detailsAreStacked()) showStation(id);
   };
   const openStation = (id: string) => {
     if (id.startsWith('line:')) setLineKey(id.slice('line:'.length));
     else if (id === selectedNodeId) clearSelection();
-    else {
-      selectNode(id);
-      // On a small screen the bar with the name comes up over the map: keep the stop clear of it.
-      if (small && detailsAreStacked()) showStation(id);
-    }
+    else selectNode(id);
   };
   const selectLink = useCallback((link: TopologyLink) => {
     setSelectedLink({ source: link.source, target: link.target });
@@ -391,11 +329,6 @@ export function TopologyRoute() {
     setLinkActionError(null);
     setLinkNotice(null);
   }, []);
-  const selectedWay = selectedLink ? wayId(selectedLink.source, selectedLink.target) : undefined;
-  const openWay = (id: string) => {
-    const link = links.find((candidate) => wayId(candidate.source, candidate.target) === id);
-    if (link) selectLink(link);
-  };
   const closeInspector = () => {
     const returnTo = selectedNodeId ?? selectedLink?.source;
     clearSelection();
@@ -423,8 +356,8 @@ export function TopologyRoute() {
   const readPair = async (pair: SelectedLink): Promise<boolean | undefined> => {
     const { data, isError } = await topologyQuery.refetch();
     if (isError) return undefined;
-    const key = wayId(pair.source, pair.target);
-    const link = data?.links?.find((candidate) => wayId(candidate.source, candidate.target) === key);
+    const key = pairKey(pair.source, pair.target);
+    const link = data?.links?.find((candidate) => pairKey(candidate.source, candidate.target) === key);
     return link && link.is_visible !== false;
   };
 
@@ -725,8 +658,17 @@ export function TopologyRoute() {
           }
         />
 
-        {topology?.policy_is_open && (
-          <div className="mesh-summary">
+        <div className="mesh-summary" aria-label={t('radial.summary')}>
+          <span>
+            <strong>{nodes.length}</strong> {t('stats.nodes')}
+          </span>
+          <span>
+            <strong>{permittedCount}</strong> {t('radial.allowedPairs')}
+          </span>
+          <span>
+            <strong>{linkCounts.blocked}</strong> {t('radial.blockedPairs')}
+          </span>
+          {topology?.policy_is_open && (
             <details className="mesh-policy-disclosure">
               <summary>
                 <ShieldAlert aria-hidden="true" size={14} />
@@ -734,8 +676,9 @@ export function TopologyRoute() {
               </summary>
               <p>{t('policyOpenNotice')}</p>
             </details>
-          </div>
-        )}
+          )}
+          <span className="mesh-summary-end">{isUnlocked ? t('vault.unlockedBadge') : t('vault.lockedBadge')}</span>
+        </div>
 
         {editor.active && (
           <div className="space-y-4 py-3">
@@ -823,7 +766,7 @@ export function TopologyRoute() {
                   </div>
                 </div>
               )}
-              {!editor.active && lineOptions.length > 2 && (nodes.length > RING_MAX || pickedLine !== null) && (
+              {!editor.active && lineOptions.length > 2 && (
                 <div className="mesh-toolbar-group">
                   <span className="mesh-toolbar-label">{t('line.label')}</span>
                   <div className="w-48">
@@ -836,84 +779,19 @@ export function TopologyRoute() {
                   </div>
                 </div>
               )}
-              <span className="mesh-toolbar-end">{isUnlocked ? t('vault.unlockedBadge') : t('vault.lockedBadge')}</span>
             </div>
             <div className="mesh-workspace">
               <div className="mesh-map-panel" ref={mapRef}>
-                {statusCounts.length > 0 && (
-                  <ul aria-label={t('legend.states')} className="mesh-key mesh-key--states">
-                    {statusCounts.map(({ status, count }) => {
-                      const words = (
-                        <>
-                          <StationSymbol kind={status} size={16} className={mapTone(status) ?? 'text-ink'} />
-                          {statusWord(status)} <strong>{count}</strong>
-                        </>
-                      );
-                      return (
-                        <li key={status}>
-                          {statusCounts.length > 1 ? (
-                            <button
-                              type="button"
-                              aria-pressed={onlyStatus === status}
-                              title={t('legend.only')}
-                              onClick={() => setStatusFilter(onlyStatus === status ? null : status)}
-                            >
-                              {words}
-                            </button>
-                          ) : (
-                            words
-                          )}
-                        </li>
-                      );
-                    })}
-                    {nodes.some((node) => nodeKind(node) === 'gateway') && (
-                      <li>
-                        <StationSymbol kind="interchange" size={16} className="text-ink" />
-                        {t('kind.gateway')}
-                      </li>
-                    )}
-                  </ul>
-                )}
-                {small && size !== 'phone' ? (
-                  <RingMap
-                    lines={mapLines}
-                    ways={{ ways, selected: selectedWay, onOpen: openWay }}
-                    onOpenStation={openStation}
-                    picked={picked}
-                    faint={faint}
-                    label={t('title')}
-                    help={t('mirror.help')}
-                  />
-                ) : (
-                  <TransitMap
-                    lines={mapLines}
-                    hubs={mapHubs}
-                    onOpenStation={openStation}
-                    edit={editor.active ? editor.mapEdit : undefined}
-                    picked={picked}
-                    faint={faint}
-                    ways={small ? { ways, selected: selectedWay, onOpen: openWay } : undefined}
-                    label={t('title')}
-                    help={t('mirror.help')}
-                  />
-                )}
-                {small && (selectedNode || selectedLinkData) && (
-                  // Only where the details open under the map (see TopologyRoute.css).
-                  <div className="mesh-picked">
-                    <span className="min-w-0 truncate font-bold">
-                      {selectedNode
-                        ? selectedNode.name || selectedNode.id
-                        : [linkSourceNode, linkTargetNode].map((node) => node?.name || node?.id).join(' — ')}
-                    </span>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => showDetails(document.querySelector<HTMLElement>('.mesh-inspector'))}
-                    >
-                      {t('inspector.show')}
-                    </Button>
-                  </div>
-                )}
+                <TransitMap
+                  lines={mapLines}
+                  hubs={mapHubs}
+                  onOpenStation={openStation}
+                  edit={editor.active ? editor.mapEdit : undefined}
+                  picked={picked}
+                  faint={faint}
+                  label={t('title')}
+                  help={t('mirror.help')}
+                />
                 {collapsed && <p className="mesh-note">{t('line.collapsed')}</p>}
                 {single && (
                   <div className="mesh-single" role="note">
@@ -924,36 +802,39 @@ export function TopologyRoute() {
                     </Button>
                   </div>
                 )}
-                {links.length > 0 && (
-                  <>
-                    <h2 className="mesh-key-title">
-                      {selectedNode
-                        ? t('legend.linksOf', { name: selectedNode.name || selectedNode.id })
-                        : t('legend.links')}
-                    </h2>
-                    <ul className="mesh-key">
-                      {keyCounts
-                        .filter(({ count }) => count > 0)
-                        .map(({ state, count }) => (
-                          <li key={state} data-link-count={state}>
-                            <RouteSample state={state} />
-                            {t(`linkState.${state}`)} <strong>{count}</strong>
-                          </li>
-                        ))}
-                    </ul>
-                  </>
-                )}
                 {!single && !collapsed && !selectedNode && !selectedLink && (
-                  <p className="mesh-note">{t(crowded ? 'canvas.hintMany' : 'canvas.hint')}</p>
+                  <p className="mesh-note">{t('canvas.hint')}</p>
                 )}
-                {!measured && links.length > 0 && <p className="mesh-note">{t('legend.notMeasured')}</p>}
+                <ul aria-label={t('legend.states')} className="mesh-key">
+                  {STATUS_ORDER.map((status) => (
+                    <li key={status}>
+                      <StationSymbol kind={status} size={14} className={mapTone(status) ?? 'text-ink'} />
+                      {statusWord(status)}
+                    </li>
+                  ))}
+                  <li>
+                    <StationSymbol kind="interchange" size={14} className="text-ink" />
+                    {t('kind.gateway')}
+                  </li>
+                </ul>
+                <ul aria-label={t('legend.links')} className="mesh-key">
+                  {LINK_STATES.map((state) => (
+                    <li key={state} data-link-count={state}>
+                      <RouteSample state={state} />
+                      {t(`linkState.${state}`)}{' '}
+                      <strong>
+                        {!measured && (state === 'direct' || state === 'relayed') ? '—' : linkCounts[state]}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+                {!measured && <p className="mesh-note">{t('legend.notMeasured')}</p>}
                 <p className="mesh-note">{t('graph.scopedCounts')}</p>
               </div>
 
               {(selectedLink && selectedLinkData) || selectedNode ? (
                 <InspectorFrame
                   subject={selectedLink ? `${selectedLink.source} ${selectedLink.target}` : (selectedNodeId ?? '')}
-                  stayOnMap={small}
                   onClose={closeInspector}
                 >
                   {selectedLink && selectedLinkData ? (

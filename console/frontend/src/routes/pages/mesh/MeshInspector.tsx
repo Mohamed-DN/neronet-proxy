@@ -2,12 +2,11 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Link2, Scissors, X } from 'lucide-react';
 import type { TopologyLink, TopologyNode } from '../../../services/types';
-import { mapTone } from '../../../charts/TransitMap';
 import { Badge } from '../../../ui/Badge';
 import { Button } from '../../../ui/Button';
 import { CodeText } from '../../../ui/CodeText';
 import { prefersReducedMotion } from '../../../ui/motion';
-import { StationStatus } from '../../../ui/StationSymbol';
+import { STATION_TONE, StationStatus } from '../../../ui/StationSymbol';
 import { GlossaryHint } from '../../GlossaryHint';
 import { formatRelativeTime } from '../../../i18n/format';
 import { STATE_STATION, nodeKind, type LinkState, type NodeKind, type NodeState } from '../topologyGraph';
@@ -106,8 +105,7 @@ export function DeviceDetails(props: DeviceDetailsProps) {
             symbolOf={(peer) => {
               const status = STATE_STATION[props.stateOf(peer.id)];
               const gateway = status === 'service' && nodeKind(peer) === 'gateway';
-              // The same symbol in the same colour as on the map.
-              return { symbol: gateway ? 'interchange' : status, tone: mapTone(status) ?? 'text-ink' };
+              return { symbol: gateway ? 'interchange' : status, tone: STATION_TONE[gateway ? 'interchange' : status] };
             }}
             onStop={props.onPeer}
             onLink={props.onLink}
@@ -218,36 +216,26 @@ export function LinkDetails(props: LinkDetailsProps) {
 const STACKED = '(max-width: 1280px)';
 export const detailsAreStacked = () => window.matchMedia?.(STACKED).matches ?? false;
 
-/** Brings the details into view, and the focus with them. */
-export function showDetails(panel: HTMLElement | null | undefined) {
-  panel?.focus({ preventScroll: true });
-  panel?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-}
-
 export interface InspectorFrameProps {
   /** What the details are about; when it changes, they are brought to the person. */
   subject: string;
-  /** Under a map that draws the connections themselves, the map stays in view until the details are asked for. */
-  stayOnMap?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }
 
-export function InspectorFrame({ subject, stayOnMap = false, onClose, children }: InspectorFrameProps) {
+export function InspectorFrame({ subject, onClose, children }: InspectorFrameProps) {
   const { t } = useTranslation('topology');
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const stacked = detailsAreStacked();
     // Picking a device from inside the panel removes the button that had the focus.
     const lost = document.activeElement === null || document.activeElement === document.body;
-    if (stacked && stayOnMap && !lost) return;
-    if (stacked) showDetails(panel.current);
-    else {
-      if (lost) panel.current?.focus({ preventScroll: true });
+    if (stacked || lost) panel.current?.focus({ preventScroll: true });
+    if (stacked) {
+      panel.current?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    } else {
       panel.current?.scrollTo?.({ top: 0 });
     }
-    // Only a new subject moves the page, not a change of layout.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject]);
   return (
     <aside ref={panel} tabIndex={-1} className="mesh-inspector" aria-label={t('nodeDrawer.title')}>

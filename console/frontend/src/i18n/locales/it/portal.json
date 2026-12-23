@@ -297,12 +297,6 @@
       "title": "Se vuoi, fallo collegare da solo",
       "ios": "In {{app}} tocca il collegamento e poi \"Edit\". In fondo, sotto \"On-Demand Activation\", accendi \"Cellular\" e \"Wi-Fi\": così non devi ricordarti di attivarlo.",
       "android": "Nelle impostazioni di Android cerca \"VPN\", tocca l'ingranaggio accanto a {{app}} e accendi \"VPN sempre attiva\": così non devi ricordarti di attivarlo."
-    },
-    "slowMobile": {
-      "title": "Sulla rete mobile le copie quasi si fermano",
-      "body": "Alcune reti mobili scartano i pacchetti grandi. Aggiungi all'app questo secondo profilo, che li usa più piccoli, e attivalo al posto del primo.",
-      "qrAlt": "Codice QR per {{name}} su reti mobili lente",
-      "download": "Scarica il profilo per reti mobili lente"
     }
   },
   "homeScreen": {

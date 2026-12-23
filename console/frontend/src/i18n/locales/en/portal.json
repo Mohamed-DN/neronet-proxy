@@ -297,12 +297,6 @@
       "title": "If you like, let it connect by itself",
       "ios": "In {{app}}, tap the connection and then \"Edit\". At the bottom, under \"On-Demand Activation\", turn on \"Cellular\" and \"Wi-Fi\": then you do not have to remember to switch it on.",
       "android": "In the Android settings search for \"VPN\", tap the gear next to {{app}} and turn on \"Always-on VPN\": then you do not have to remember to switch it on."
-    },
-    "slowMobile": {
-      "title": "Copies nearly stop on the mobile network",
-      "body": "Some mobile networks drop large packets. Add this second profile to the app, which uses smaller ones, and turn it on instead of the first.",
-      "qrAlt": "QR code for {{name}} on slow mobile networks",
-      "download": "Download the profile for slow mobile networks"
     }
   },
   "homeScreen": {
