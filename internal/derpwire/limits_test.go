@@ -81,7 +81,7 @@ func TestConnectionLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	var strangers []*arrival
-	for range mostWaiting + 5 {
+	for range limited.limits.mostWaiting() + 5 {
 		c, a := from("127.0.0.1")
 		if c == nil {
 			t.Fatal("a stranger's connections keep others out")
@@ -209,6 +209,76 @@ func TestADeviceKeepsItsNewestConnections(t *testing.T) {
 		_ = p.Close()
 	}
 	eventually(t, func() bool { return open() == 1 })
+}
+
+func TestConnectionsOfADeviceThatComeTogetherDoNotStay(t *testing.T) {
+	g := newGate(0)
+	arrivals := make([]*arrival, 200)
+	start := make(chan struct{})
+	for i := range arrivals {
+		arrivals[i] = &arrival{}
+		c := &gatedConn{Conn: arrivals[i], gate: g, done: make(chan struct{})}
+		go func() {
+			<-start
+			if err := g.enter(c); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	close(start)
+	open := func() (n int) {
+		for _, a := range arrivals {
+			if !a.closed.Load() {
+				n++
+			}
+		}
+		return n
+	}
+	eventually(t, func() bool { return open() <= connectionsPerKey })
+	time.Sleep(50 * time.Millisecond)
+	if n := open(); n != connectionsPerKey {
+		t.Fatalf("%d connections stay open, not the newest %d", n, connectionsPerKey)
+	}
+}
+
+func TestTheAllowanceIsNotRefilledByComingBack(t *testing.T) {
+	const rate = 1000
+	g := newGate(rate)
+	k := [32]byte{1}
+	come := func() *gatedConn {
+		t.Helper()
+		c := &gatedConn{Conn: &arrival{}, gate: g, key: k, done: make(chan struct{})}
+		if err := g.enter(c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	first := come()
+	first.device.bucket.take(rate/2, time.Now())
+	_ = first.Close()
+	second := come()
+	if wait := second.device.bucket.take(rate/2, time.Now()); wait < 300*time.Millisecond {
+		t.Fatalf("a device that came back sends its half second's worth again after %v", wait)
+	}
+	_ = second.Close()
+	eventually(t, func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return len(g.devices) == 0
+	})
+}
+
+func TestARestartedRelayHasRoomForItsDevicesToComeTogether(t *testing.T) {
+	limited := DefaultLimits.Listen(nil)
+	for i := range 2500 {
+		a := &arrival{from: &net.TCPAddr{IP: net.IPv4(192, 0, byte(i>>8), byte(i))}}
+		if limited.enter(a) == nil {
+			t.Fatal("refused")
+		}
+	}
+	if n := limited.Refused(); n > 0 {
+		t.Fatalf("%d of 2500 devices were pushed out", n)
+	}
 }
 
 func TestAFrameNoPacketNeedsEndsTheConnection(t *testing.T) {

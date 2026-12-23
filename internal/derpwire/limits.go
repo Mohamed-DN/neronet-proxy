@@ -26,8 +26,14 @@ type Limits struct {
 var DefaultLimits = Limits{BytesPerSecond: 25_000_000, PerAddress: 256, Total: 8192}
 
 // mostWaiting is how many connections may be open that no admitted device has proved to be its own. A new one then takes
-// the place of the oldest: a device needs a fraction of a second to be admitted, one that stays silent goes first.
-const mostWaiting = 1024
+// the place of the oldest: a device needs a fraction of a second to be admitted, one that stays silent goes first. It is
+// half of Total, so that the devices of a relay that has just restarted, who all come at once, do not push each other out.
+func (l Limits) mostWaiting() int {
+	if l.Total == 0 {
+		return DefaultLimits.Total / 2
+	}
+	return max(1024, l.Total/2)
+}
 
 // sendQueue is how many packets the relay keeps for a device that receives more slowly than others send. Upstream keeps
 // 32, less than TCP sends at once on a line with some delay, and one stream over the relay got 6 to 66 Mbit/s for it where
@@ -93,7 +99,7 @@ func (l *LimitedListener) enter(nc net.Conn) *limitedConn {
 	l.open[c.from]++
 	c.place = l.waiting.PushBack(c)
 	var oldest *limitedConn
-	if l.waiting.Len() > mostWaiting {
+	if l.waiting.Len() > l.limits.mostWaiting() {
 		oldest = l.waiting.Front().Value.(*limitedConn)
 	}
 	l.mu.Unlock()

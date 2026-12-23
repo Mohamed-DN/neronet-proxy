@@ -59,14 +59,13 @@ func (g *gate) enter(c *gatedConn) error {
 		g.devices[c.key] = d
 	}
 	d.open = append(d.open, c)
-	var oldest *gatedConn
-	if len(d.open) > connectionsPerKey {
-		oldest = d.open[0]
-	}
+	// They leave the list here and not when they have closed, or those that come meanwhile would pick the same ones.
+	tooMany := slices.Clone(d.open[:max(0, len(d.open)-connectionsPerKey)])
+	d.open = slices.Delete(d.open, 0, len(tooMany))
 	c.device = d
 	g.mu.Unlock()
-	if oldest != nil {
-		go oldest.Close() // it may wait for a write to a dead connection
+	for _, old := range tooMany {
+		go old.Close() // it may wait for a write to a dead connection
 	}
 	return nil
 }
@@ -85,9 +84,24 @@ func (g *gate) leave(c *gatedConn) {
 	if i := slices.Index(d.open, c); i >= 0 {
 		d.open = slices.Delete(d.open, i, i+1)
 	}
-	if len(d.open) == 0 && g.devices[c.key] == d {
-		delete(g.devices, c.key)
+	g.forget(c.key, d)
+}
+
+// forget drops a device without connections, once its allowance is full again: one that comes back earlier finds what it
+// had left. Called with g.mu held.
+func (g *gate) forget(k [32]byte, d *device) {
+	if len(d.open) > 0 || g.devices[k] != d {
+		return
 	}
+	if wait := d.bucket.full(time.Now()); wait > 0 {
+		time.AfterFunc(wait, func() {
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			g.forget(k, d)
+		})
+		return
+	}
+	delete(g.devices, k)
 }
 
 // bucket holds half a second's worth, so that a page or a small file is not slowed down at all.
@@ -111,6 +125,16 @@ func (b *bucket) take(n int, now time.Time) time.Duration {
 		return 0
 	}
 	return time.Duration(-b.level / b.rate * float64(time.Second))
+}
+
+// full returns how long the bucket takes to fill up when nothing more is taken.
+func (b *bucket) full(now time.Time) time.Duration {
+	if b.rate <= 0 {
+		return 0
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.at.Add(time.Duration((b.rate/2 - b.level) / b.rate * float64(time.Second))).Sub(now)
 }
 
 // gatedConn is a client's connection after TLS.

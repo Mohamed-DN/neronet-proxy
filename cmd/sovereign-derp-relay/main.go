@@ -277,7 +277,8 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 		},
 		TLSNextProto:      map[string]func(*http.Server, *tls.Conn, http.Handler){},
 		ReadHeaderTimeout: 10 * time.Second,
-		// For whoever asks /healthz and stays: a DERP connection is no longer the HTTP server's.
+		// For whoever asks /healthz and stays, or never ends what they send: a DERP connection is no longer the HTTP server's.
+		ReadTimeout: 10 * time.Second,
 		IdleTimeout: 10 * time.Second,
 	}
 	runCtx, cancel := context.WithCancel(ctx)

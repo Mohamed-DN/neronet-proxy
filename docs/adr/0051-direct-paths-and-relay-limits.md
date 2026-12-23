@@ -29,8 +29,8 @@ a relay had no limit on what one device may use.
 5. **A relay has limits.** 200 Mbit/s per device, over all its connections; 256 connections per address (a /64 of
    IPv6); 8192 connections of admitted devices in all: `-device-mbit`, `-connections-per-address`, `-connections`, or
    `SOVEREIGN_RELAY_DEVICE_MBIT`, `_CONNECTIONS_PER_ADDRESS`, `_CONNECTIONS`; 0 is no limit. A device keeps its four
-   newest connections. Those that no admitted device has proved to be its own are counted apart, and beyond 1024 a new
-   one replaces the oldest. Connections from the relay's own computer have no limit per address, because a proxy there
+   newest connections. Those that no admitted device has proved to be its own are counted apart, and beyond half of that
+   number a new one replaces the oldest. Connections from the relay's own computer have no limit per address, because a proxy there
    brings everybody; for a proxy on another computer set it to 0. A frame larger than 2 KiB ends the connection.
 6. **The tunnel engine stays in Go.** See below.
 
@@ -87,7 +87,7 @@ A relay that cannot be reached is tried again after half a second and then less 
 | A router that picks a port per destination, with any router | relay | relay |
 | Change of network, peer behind a router | over 60 s | 1.4 to 3.3 s |
 
-The local line is no gain of this work: the engine of ADR 0045 came in between, the machine was somewhat faster in the
+The local line is no gain of this work: the engine of ADR 0050 came in between, the machine was somewhat faster in the
 later run (the line alone: 4.7 and 6.6 Gbit/s), and with the same engine on both sides a second comparison found 2.6 before
 and 2.4 after with one stream, 1.5 and 2.1 with eight.
 
@@ -98,7 +98,7 @@ Two hosts, one line, no filter and no NeroNet around the engine; MTU 1280, two r
 | Engine | Gbit/s | CPU seconds per GB, both ends |
 |---|---|---|
 | wireguard-go, upstream | 4.3 | 5.3 |
-| wireguard-go, Tailscale's fork (what the node uses, ADR 0045) | 5.4 to 5.9 | 3.8 to 3.9 |
+| wireguard-go, Tailscale's fork (what the node uses, ADR 0050) | 5.4 to 5.9 | 3.8 to 3.9 |
 | GotaTun 0.11.0, Rust | 1.5 to 1.6 | 11.8 to 12.1 |
 
 GotaTun passed an outside review in February 2026 (version 0.2.0) without a serious finding, but replacing
