@@ -670,26 +670,51 @@ func TestBlockedOutputHoldsNothingUp(t *testing.T) {
 
 func TestRepeatedRefusalsAreCounted(t *testing.T) {
 	var lines []event
-	o := newOutput(writer(func(p []byte) {
+	o := newOutput(collect(&lines), t.Logf)
+	for i := range 6 {
+		o.Record("refused", fmt.Sprint(refusedWait, " ", 9-i), event{Person: "a", Device: "phone"})
+	}
+	o.Record("refused", refusedBusy, event{Person: "a", Device: "phone"})
+	o.Record("refused", refusedWait+" 1", event{Person: "a", Device: "tablet"})
+	o.Record("refused", refusedWait+" 1", event{Person: "b", Device: "phone"})
+	o.count("a phone wait") // the minute is over
+	o.Record("refused", refusedWait+" 1", event{Person: "a", Device: "phone"})
+	o.Record("refused", refusedWait+" 1", event{Person: "a", Device: "phone"})
+	o.flush() // the program stops
+	var got []int
+	for _, l := range lines {
+		got = append(got, l.Skipped)
+	}
+	if fmt.Sprint(got) != "[0 0 0 0 5 0 1]" || lines[4].Device != "phone" || lines[4].Reason != refusedWait+" 4" {
+		t.Errorf("%v\n%+v", got, lines)
+	}
+}
+
+func TestMissingLinesAreInTheRecord(t *testing.T) {
+	var lines []event
+	paused := make(chan struct{})
+	record := collect(&lines)
+	o := newOutput(writer(func(p []byte) { <-paused; record(p) }), t.Logf)
+	for range 2000 {
+		o.Record("opened", "", event{Person: "a"})
+	}
+	close(paused)
+	for len(o.queue) > 0 {
+		time.Sleep(time.Millisecond)
+	}
+	o.Record("ended", "", event{Person: "a"})
+	o.flush()
+	written := len(lines) - 2
+	if gap := lines[written]; gap.Event != "lines-missing" || gap.Skipped != 2000-written || lines[written+1].Event != "ended" {
+		t.Errorf("%d written, then %+v", written, lines[written:])
+	}
+}
+
+func collect(lines *[]event) writer {
+	return func(p []byte) {
 		var e event
 		_ = json.Unmarshal(p, &e)
-		lines = append(lines, e)
-	}), t.Logf)
-	for range 5 {
-		o.Record("refused", refusedWait+" 2", event{Person: "a"})
-	}
-	o.Record("refused", refusedWait+" 1", event{Person: "a"})
-	o.Record("refused", refusedBusy, event{Person: "a"})
-	o.Record("refused", refusedWait+" 1", event{Person: "b"})
-	o.mu.Lock()
-	was := o.refused["a wait"]
-	was.written = was.written.Add(-time.Minute)
-	o.refused["a wait"] = was
-	o.mu.Unlock()
-	o.Record("refused", refusedWait+" 1", event{Person: "a"})
-	o.flush()
-	if len(lines) != 4 || lines[3].Skipped != 5 {
-		t.Errorf("%+v", lines)
+		*lines = append(*lines, e)
 	}
 }
 
