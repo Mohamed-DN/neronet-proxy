@@ -103,8 +103,8 @@ func inboundOnly(local, peer string, port uint16, extraOut ...acl.CompiledFilter
 }
 
 var (
-	phoneSYN   = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.2"), Dst: mustAddr("100.64.0.1"), SrcPort: 40000, DstPort: 9999}
-	nodeSYNACK = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("100.64.0.2"), SrcPort: 9999, DstPort: 40000}
+	phoneSYN   = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.2"), Dst: mustAddr("100.64.0.1"), SrcPort: 40000, DstPort: 9999, TCPFlags: acl.TCPSyn}
+	nodeSYNACK = Packet{Version: 4, Protocol: ProtoTCP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("100.64.0.2"), SrcPort: 9999, DstPort: 40000, TCPFlags: acl.TCPSyn | acl.TCPAck}
 )
 
 func TestACLFilterAnswersAFlowItsInboundRuleLetIn(t *testing.T) {
@@ -144,7 +144,8 @@ func TestACLFilterAnswerNeedsTheExactReverseFlow(t *testing.T) {
 	}
 }
 
-func TestACLFilterExplicitDropStillBlocksTheAnswer(t *testing.T) {
+// A DROP says whom the node may not open a connection to; the one it was allowed to accept is still answered.
+func TestACLFilterOutboundDropStopsConnectionsNotAnswers(t *testing.T) {
 	drop := acl.CompiledFilterRule{
 		AllowedPeerVIP: net.ParseIP("100.64.0.2"),
 		Protocol:       acl.ProtocolALL,
@@ -158,8 +159,24 @@ func TestACLFilterExplicitDropStillBlocksTheAnswer(t *testing.T) {
 	if err := f.Inbound(phoneSYN); err != nil {
 		t.Fatalf("inbound was rejected: %v", err)
 	}
+	if err := f.Outbound(nodeSYNACK); err != nil {
+		t.Fatalf("the answer was dropped: %v", err)
+	}
+	opening := nodeSYNACK
+	for _, flags := range []acl.TCPFlags{acl.TCPSyn, acl.TCPSyn | acl.TCPFin, acl.TCPSyn | acl.TCPRst} {
+		opening.TCPFlags = flags
+		if err := f.Outbound(opening); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
+			t.Fatalf("the node opened a connection through a DROP (%#x): %v", flags, err)
+		}
+	}
+	hidden := nodeSYNACK
+	hidden.TCPFlags = 0
+	if err := f.Outbound(hidden); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
+		t.Fatalf("a packet that hides its flags passed a DROP: %v", err)
+	}
+	nf.UpdatePolicy(inboundOnly("100.64.0.1", "100.64.0.3", 9999, drop))
 	if err := f.Outbound(nodeSYNACK); !errors.Is(err, acl.ErrOutboundBlockedDrop) {
-		t.Fatalf("an explicit outbound DROP did not drop the answer: %v", err)
+		t.Fatalf("the answer outlived the inbound rule: %v", err)
 	}
 }
 
@@ -311,5 +328,57 @@ func TestACLFilterExitFlowTableIsBounded(t *testing.T) {
 	}
 	if n := len(f.xflow); n != 1 {
 		t.Fatalf("expired flows were not swept: %d in the table", n)
+	}
+}
+
+func TestParsePacketRefusesATCPHeaderCutBeforeItsFlags(t *testing.T) {
+	packet := func(proto, fragment0, fragment1 byte, payload int) []byte {
+		head := []byte{0x45, 0, 0, byte(20 + payload), 0, 0, fragment0, fragment1, 64, proto, 0, 0, 100, 64, 0, 1, 100, 64, 0, 2}
+		return append(head, make([]byte, payload)...)
+	}
+	for name, c := range map[string]struct {
+		raw  []byte
+		want bool
+	}{
+		"first part, 8 bytes":       {packet(ProtoTCP, 0x20, 0, 8), false},
+		"second part, from byte 8":  {packet(ProtoTCP, 0, 1, 12), false},
+		"first part, whole header":  {packet(ProtoTCP, 0x20, 0, 24), true},
+		"later part, from byte 24":  {packet(ProtoTCP, 0, 3, 16), true},
+		"first part of a datagram":  {packet(ProtoUDP, 0x20, 0, 8), true},
+		"second part of a datagram": {packet(ProtoUDP, 0, 1, 8), true},
+	} {
+		if _, ok := ParsePacket(c.raw); ok != c.want {
+			t.Errorf("%s: taken = %v, want %v", name, ok, c.want)
+		}
+	}
+}
+
+func TestParsePacketReadsTheTCPFlags(t *testing.T) {
+	header := make([]byte, 20)
+	header[13] = 0x12 | 0x40 // SYN, ACK and one that does not matter
+	v4 := append([]byte{0x45, 0, 0, 40, 0, 0, 0, 0, 64, ProtoTCP, 0, 0, 100, 64, 0, 1, 100, 64, 0, 2}, header...)
+	v6 := make([]byte, 40, 60)
+	v6[0], v6[5], v6[6] = 0x60, 20, ProtoTCP
+	v6 = append(v6, header...)
+	for _, raw := range [][]byte{v4, v6} {
+		at := len(raw) - 7
+		for in, want := range map[byte]acl.TCPFlags{
+			0x52: acl.TCPSyn | acl.TCPAck, 0x02: acl.TCPSyn, 0x11: acl.TCPFin | acl.TCPAck, 0x00: acl.TCPAck,
+		} {
+			raw[at] = in
+			if p, ok := ParsePacket(raw); !ok || p.TCPFlags != want {
+				t.Errorf("version %d, flags %#x: read as %#x, %v", raw[0]>>4, in, p.TCPFlags, ok)
+			}
+		}
+		// Without the flags nobody can say what the packet is.
+		short := append([]byte(nil), raw[:len(raw)-7]...)
+		if short[0]>>4 == 4 {
+			short[3] -= 7
+		} else {
+			short[5] -= 7
+		}
+		if p, ok := ParsePacket(short); !ok || p.TCPFlags != 0 {
+			t.Errorf("version %d, no flags: read as %#x, %v", short[0]>>4, p.TCPFlags, ok)
+		}
 	}
 }

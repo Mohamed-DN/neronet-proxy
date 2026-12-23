@@ -36,6 +36,7 @@ type entry[K comparable] struct {
 	key     K
 	owner   netip.Addr
 	expires time.Time
+	mark    uint8
 	links   [2]struct{ older, newer *entry[K] }
 }
 
@@ -52,38 +53,57 @@ func New[K comparable](max int) *Table[K] {
 	}
 }
 
-// Put adds a flow of owner, or refreshes it, and makes it live until expires.
-func (t *Table[K]) Put(key K, owner netip.Addr, now, expires time.Time) {
+// Put adds a flow of owner, or refreshes it, and makes it live until expires. The mark is the caller's own note about
+// the flow. It reports whether a live flow had to make room.
+func (t *Table[K]) Put(key K, owner netip.Addr, now, expires time.Time, mark uint8) (evicted bool) {
 	for i := 0; i < reclaim && t.all.oldest != nil && !now.Before(t.all.oldest.expires); i++ {
 		t.remove(t.all.oldest)
 	}
 	if e, ok := t.flows[key]; ok {
 		if e.owner == owner {
-			e.expires = expires
+			e.expires, e.mark = expires, mark
 			t.all.renew(e)
 			t.owners[owner].renew(e)
-			return
+			return false
 		}
 		t.remove(e)
 	}
 	if t.all.n >= t.max {
-		t.remove(t.largest().oldest)
+		oldest := t.largest().oldest
+		evicted = now.Before(oldest.expires)
+		t.remove(oldest)
 	}
 	c := t.owners[owner]
 	if c == nil {
 		c = &chain[K]{which: inOwner}
 		t.owners[owner] = c
 	}
-	e := &entry[K]{key: key, owner: owner, expires: expires}
+	e := &entry[K]{key: key, owner: owner, expires: expires, mark: mark}
 	t.flows[key] = e
 	t.all.add(e)
 	c.add(e)
+	return evicted
 }
 
 // Live reports whether the flow is there and has not expired.
 func (t *Table[K]) Live(key K, now time.Time) bool {
 	e, ok := t.flows[key]
 	return ok && now.Before(e.expires)
+}
+
+// Mark is the mark of a live flow, 0 if there is none.
+func (t *Table[K]) Mark(key K, now time.Time) uint8 {
+	if e, ok := t.flows[key]; ok && now.Before(e.expires) {
+		return e.mark
+	}
+	return 0
+}
+
+// Delete takes the flow away, if it is there.
+func (t *Table[K]) Delete(key K) {
+	if e, ok := t.flows[key]; ok {
+		t.remove(e)
+	}
 }
 
 // Len is how many flows are held, expired ones not yet taken away included.

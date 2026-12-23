@@ -36,6 +36,62 @@ func addrOf(ip net.IP) netip.Addr {
 	return a.Unmap()
 }
 
+// TCPFlags are the flags of a TCP packet that say where in its connection it stands. Zero is for a caller that does
+// not know them.
+type TCPFlags uint8
+
+const (
+	TCPFin TCPFlags = 0x01
+	TCPSyn TCPFlags = 0x02
+	TCPRst TCPFlags = 0x04
+	TCPAck TCPFlags = 0x10
+)
+
+// opens is the first packet of a connection: only it says which end opened it. Some systems also take one with a FIN
+// for that.
+func (f TCPFlags) opens() bool { return f&(TCPSyn|TCPAck) == TCPSyn }
+
+// ends is a packet after which the connection is over, or one half of it.
+func (f TCPFlags) ends() bool { return f&(TCPFin|TCPRst) != 0 }
+
+const (
+	defaultFlowTTL = 120 * time.Second
+	// tcpFlowTTL is how long a silent TCP connection is remembered. Systems check a silent one after two hours, and
+	// a server may have something to say to a quiet client at any time.
+	tcpFlowTTL = 3 * time.Hour
+)
+
+// Marks of a flow in the brief table.
+const (
+	// markEnded: a FIN or RST was seen. The connection is not taken for an open one again.
+	markEnded = 1
+)
+
+// flows are remembered conversations. Each table has one lifetime (flowtable), so open TCP connections have their own:
+// lasting holds those, brief everything else, also a TCP connection that is only being opened or that has ended.
+type flows struct {
+	brief, lasting *flowtable.Table[flow]
+}
+
+func newFlows(room int) flows {
+	half := max(room/2, 1)
+	return flows{brief: flowtable.New[flow](half), lasting: flowtable.New[flow](half)}
+}
+
+func (t flows) live(f flow, now time.Time) bool {
+	return f.proto == ProtocolTCP && t.lasting.Live(f, now) || t.brief.Live(f, now)
+}
+
+func (t flows) forget(f flow) {
+	t.brief.Delete(f)
+	t.lasting.Delete(f)
+}
+
+// isConnection is false for a later fragment too: it has no ports and tells nothing about its connection.
+func (f flow) isConnection() bool {
+	return f.proto == ProtocolTCP && (f.srcPort != 0 || f.dstPort != 0)
+}
+
 // NetstackFilter enforces compiled ACL rules inside client bridge netstack
 type NetstackFilter struct {
 	mu     sync.RWMutex
@@ -44,12 +100,16 @@ type NetstackFilter struct {
 	outbound, inbound map[netip.Addr][]CompiledFilterRule
 	// conntrack holds the packets expected in return for the ones an outbound rule let out, by the peer they
 	// come from.
-	conntrack    *flowtable.Table[flow]
-	conntrackTTL time.Duration
+	conntrack flows
+	// How long a flow lives after its last packet, and an open TCP connection.
+	conntrackTTL, tcpTTL time.Duration
+	// strangers is until when a TCP packet in the middle of a connection the filter has never seen, and that the peer
+	// may not open, is taken for one this node opened before the filter started. Later it would be remembered.
+	strangers time.Time
 	// answers holds the flows an inbound rule let in, for a mesh node's own filter or,
 	// at a gateway, a profile device's (ADR 0029): the node may answer them although no
 	// outbound rule names the other end. Each is the flow as it arrived, by the peer that opened it.
-	answers *flowtable.Table[flow]
+	answers flows
 	// exitRoute: this node sends its internet traffic through the mesh exit it chose (ADR 0032 addendum). The
 	// packet filter then lets TCP and UDP to public addresses out, and their replies in; the exit applies the
 	// rules the organisation wrote, so the check is not made twice with a policy that has no internet in it.
@@ -69,17 +129,19 @@ func NewNetstackFilter() *NetstackFilter { return NewNetstackFilterFor(flowtable
 // one filter for every profile device, so it gives each less.
 func NewNetstackFilterFor(room int) *NetstackFilter {
 	return &NetstackFilter{
-		conntrack:    flowtable.New[flow](room),
-		conntrackTTL: 120 * time.Second,
-		answers:      flowtable.New[flow](room),
+		conntrack:    newFlows(room),
+		conntrackTTL: defaultFlowTTL,
+		tcpTTL:       tcpFlowTTL,
+		strangers:    time.Now().Add(tcpFlowTTL),
+		answers:      newFlows(room),
 	}
 }
 
-// SetConntrackTTL configures the stateful connection tracking timeout
+// SetConntrackTTL configures the stateful connection tracking timeout, for TCP connections as well.
 func (nf *NetstackFilter) SetConntrackTTL(ttl time.Duration) {
 	nf.mu.Lock()
 	defer nf.mu.Unlock()
-	nf.conntrackTTL = ttl
+	nf.conntrackTTL, nf.tcpTTL = ttl, ttl
 }
 
 // UpdatePolicy installs a new compiled policy received from control plane. It applies to the flows already open as
@@ -115,7 +177,7 @@ func (nf *NetstackFilter) ConntrackCount() int {
 	nf.mu.Lock()
 	defer nf.mu.Unlock()
 	nf.purgeExpiredLocked()
-	return nf.conntrack.Len()
+	return nf.conntrack.brief.Len() + nf.conntrack.lasting.Len()
 }
 
 // EvaluateOutbound tests whether a client may initiate an outbound connection
@@ -125,6 +187,11 @@ func (nf *NetstackFilter) EvaluateOutbound(destVIP net.IP, proto Protocol, port 
 
 // EvaluateOutbound4Tuple tests outbound connection and records 4-tuple conntrack state
 func (nf *NetstackFilter) EvaluateOutbound4Tuple(srcVIP net.IP, srcPort uint16, destVIP net.IP, destPort uint16, proto Protocol) error {
+	return nf.EvaluateOutboundPacket(srcVIP, srcPort, destVIP, destPort, proto, 0)
+}
+
+// EvaluateOutboundPacket is EvaluateOutbound4Tuple for a packet whose TCP flags are known.
+func (nf *NetstackFilter) EvaluateOutboundPacket(srcVIP net.IP, srcPort uint16, destVIP net.IP, destPort uint16, proto Protocol, flags TCPFlags) error {
 	nf.mu.RLock()
 	policy, rules := nf.policy, nf.outbound[addrOf(destVIP)]
 	nf.mu.RUnlock()
@@ -140,7 +207,7 @@ func (nf *NetstackFilter) EvaluateOutbound4Tuple(srcVIP net.IP, srcPort uint16, 
 		if srcVIP == nil {
 			srcVIP = policy.OverlayIPv4
 		}
-		nf.recordSent(srcVIP, srcPort, destVIP, destPort, proto)
+		nf.recordSent(srcVIP, srcPort, destVIP, destPort, proto, flags)
 		return nil
 	default:
 		return fmt.Errorf("%w: %s:%d/%s", ErrOutboundBlockedDrop, destVIP.String(), destPort, proto)
@@ -149,7 +216,7 @@ func (nf *NetstackFilter) EvaluateOutbound4Tuple(srcVIP net.IP, srcPort uint16, 
 
 // EvaluateInbound tests whether an inbound packet/stream from a peer is permitted
 func (nf *NetstackFilter) EvaluateInbound(srcVIP net.IP, srcPort uint16, destPort uint16, proto Protocol) error {
-	_, err := nf.evaluateInbound(srcVIP, srcPort, nil, destPort, proto)
+	_, err := nf.evaluateInbound(srcVIP, srcPort, nil, destPort, proto, 0)
 	return err
 }
 
@@ -163,16 +230,68 @@ func (nf *NetstackFilter) EvaluateInbound(srcVIP net.IP, srcPort uint16, destPor
 // flow, and the node's further packets in that flow stay under its outbound rules: a
 // rule deleted or a DROP written later still cuts them.
 func (nf *NetstackFilter) EvaluateInboundAnswerable(srcVIP net.IP, srcPort uint16, dstVIP net.IP, destPort uint16, proto Protocol) error {
-	byConntrack, err := nf.evaluateInbound(srcVIP, srcPort, dstVIP, destPort, proto)
-	if err != nil || byConntrack {
+	return nf.EvaluateInboundPacket(srcVIP, srcPort, dstVIP, destPort, proto, 0)
+}
+
+// EvaluateInboundPacket is EvaluateInboundAnswerable for a packet whose TCP flags are known.
+//
+// The first packet of a connection is judged by the inbound rules alone, and the connection is then the peer's, even on
+// ports this node used before. In a connection this node opened, a later packet that a rule lets in makes no answer
+// either: a rule written against the node's own connections must still cut them.
+func (nf *NetstackFilter) EvaluateInboundPacket(srcVIP net.IP, srcPort uint16, dstVIP net.IP, destPort uint16, proto Protocol, flags TCPFlags) error {
+	byConntrack, err := nf.evaluateInbound(srcVIP, srcPort, dstVIP, destPort, proto, flags)
+	if err != nil || byConntrack && !flags.ends() {
 		return err
 	}
 	arrived := flowOf(srcVIP, srcPort, dstVIP, destPort, proto)
 	now := time.Now()
 	nf.mu.Lock()
-	nf.answers.Put(arrived, arrived.src, now, now.Add(nf.conntrackTTL))
-	nf.mu.Unlock()
+	defer nf.mu.Unlock()
+	known := arrived.isConnection() && flags != 0
+	switch {
+	case known && flags.opens():
+		nf.conntrack.forget(arrived)
+	case known && nf.conntrack.live(arrived, now):
+		// Only while the node may still send: else the peer could shorten the memory that keeps this from being its own.
+		// And only once: the peer must not keep the way back open alone.
+		if byConntrack && nf.conntrack.brief.Mark(arrived, now) != markEnded {
+			nf.putLocked(nf.conntrack, arrived, now, flags)
+		}
+		return nil
+	case byConntrack:
+		return nil
+	}
+	nf.putAnswerLocked(arrived, now, flags)
 	return nil
+}
+
+// putLocked remembers a flow, or that it is still used.
+func (nf *NetstackFilter) putLocked(t flows, f flow, now time.Time, flags TCPFlags) {
+	mark := uint8(0)
+	if f.isConnection() && flags != 0 && (flags&TCPSyn == 0 || flags.ends() && !flags.opens()) {
+		if !flags.ends() && t.brief.Mark(f, now) != markEnded {
+			t.brief.Delete(f)
+			t.lasting.Put(f, f.src, now, now.Add(nf.tcpTTL), 0)
+			return
+		}
+		mark = markEnded
+	}
+	t.lasting.Delete(f)
+	t.brief.Put(f, f.src, now, now.Add(nf.conntrackTTL), mark)
+}
+
+// putAnswerLocked remembers a flow the peer opened. While a connection nobody saw being opened may be taken for this
+// node's, the peer's are not forgotten: each is kept as long as an open one, and when one had to make room that time is
+// over.
+func (nf *NetstackFilter) putAnswerLocked(arrived flow, now time.Time, flags TCPFlags) {
+	if !arrived.isConnection() || !now.Before(nf.strangers) {
+		nf.putLocked(nf.answers, arrived, now, flags)
+		return
+	}
+	nf.answers.brief.Delete(arrived)
+	if nf.answers.lasting.Put(arrived, arrived.src, now, now.Add(nf.tcpTTL), 0) {
+		nf.strangers = now
+	}
 }
 
 // IsAnswer reports whether a packet this node sends, srcVIP:srcPort -> dstVIP:dstPort,
@@ -182,13 +301,31 @@ func (nf *NetstackFilter) IsAnswer(srcVIP net.IP, srcPort uint16, dstVIP net.IP,
 	arrived := flowOf(dstVIP, dstPort, srcVIP, srcPort, proto)
 	nf.mu.RLock()
 	defer nf.mu.RUnlock()
-	return nf.answers.Live(arrived, time.Now()) &&
+	return nf.answers.live(arrived, time.Now()) &&
 		firstMatch(nf.inbound[arrived.src], dstVIP, proto, srcPort) == ActionAccept
+}
+
+// IsAnswerPacket is IsAnswer for a packet whose TCP flags are known: the first one of a connection is no answer, and
+// after the last one the flow is soon forgotten.
+func (nf *NetstackFilter) IsAnswerPacket(srcVIP net.IP, srcPort uint16, dstVIP net.IP, dstPort uint16, proto Protocol, flags TCPFlags) bool {
+	if flags.opens() || !nf.IsAnswer(srcVIP, srcPort, dstVIP, dstPort, proto) {
+		return false
+	}
+	if flags.ends() {
+		arrived := flowOf(dstVIP, dstPort, srcVIP, srcPort, proto)
+		now := time.Now()
+		nf.mu.Lock()
+		if nf.answers.live(arrived, now) {
+			nf.putAnswerLocked(arrived, now, flags)
+		}
+		nf.mu.Unlock()
+	}
+	return true
 }
 
 // evaluateInbound also reports whether conntrack, rather than a rule, let the packet in. Without a destination
 // address the packet is taken to be for the node's own.
-func (nf *NetstackFilter) evaluateInbound(srcVIP net.IP, srcPort uint16, dstVIP net.IP, destPort uint16, proto Protocol) (bool, error) {
+func (nf *NetstackFilter) evaluateInbound(srcVIP net.IP, srcPort uint16, dstVIP net.IP, destPort uint16, proto Protocol, flags TCPFlags) (bool, error) {
 	nf.mu.RLock()
 	defer nf.mu.RUnlock()
 	if nf.policy == nil {
@@ -199,8 +336,8 @@ func (nf *NetstackFilter) evaluateInbound(srcVIP net.IP, srcPort uint16, dstVIP 
 	}
 	arrived := flowOf(srcVIP, srcPort, dstVIP, destPort, proto)
 
-	// 1. The reply to a packet this node sent, while the rules still let it send there.
-	if nf.conntrack.Live(arrived, time.Now()) &&
+	// 1. The reply to a packet this node sent, while the rules still let it send there. A new connection is no reply.
+	if !flags.opens() && nf.conntrack.live(arrived, time.Now()) &&
 		firstMatch(nf.outbound[arrived.src], srcVIP, proto, srcPort) == ActionAccept {
 		return true, nil
 	}
@@ -220,32 +357,46 @@ func (nf *NetstackFilter) evaluateInbound(srcVIP net.IP, srcPort uint16, dstVIP 
 // packet without ports, such as ICMP, is answered by one without ports.
 //
 // A packet in a flow the peer opened makes nothing expected: the peer's packets in it stay under the inbound rules,
-// also when those change. A TCP connection stays the peer's while either end uses it. Without connections the same
-// ports may be used from both ends, so once the rules refuse the peer, its flow is forgotten when it expires and a
-// packet from this node then opens one of its own.
-func (nf *NetstackFilter) recordSent(src net.IP, srcPort uint16, dst net.IP, dstPort uint16, proto Protocol) {
+// also when those change. A TCP connection stays the peer's while either end uses it, until this node opens a new one
+// on the same ports. Without connections the same ports may be used from both ends, so once the rules refuse the peer,
+// its flow is forgotten when it expires and a packet from this node then opens one of its own.
+func (nf *NetstackFilter) recordSent(src net.IP, srcPort uint16, dst net.IP, dstPort uint16, proto Protocol, flags TCPFlags) {
 	reverse := flowOf(dst, dstPort, src, srcPort, proto)
 	now := time.Now()
-	// A TCP packet without ports is a later fragment, which tells nothing about its connection.
-	connection := proto == ProtocolTCP && (srcPort != 0 || dstPort != 0)
+	connection := reverse.isConnection()
 
 	// The rules are matched before the lock that every packet waits for.
-	nf.mu.RLock()
-	refused := !connection && nf.answers.Live(reverse, now) &&
-		firstMatch(nf.inbound[reverse.src], dst, proto, srcPort) != ActionAccept
-	nf.mu.RUnlock()
+	refused := false
+	if !connection {
+		nf.mu.RLock()
+		refused = nf.answers.live(reverse, now) &&
+			firstMatch(nf.inbound[reverse.src], dst, proto, srcPort) != ActionAccept
+		nf.mu.RUnlock()
+	}
 
 	nf.mu.Lock()
 	defer nf.mu.Unlock()
-	table := nf.conntrack
-	// A flow this node opened stays its own, even if the peer's packets came in by a rule for a while.
-	if !nf.conntrack.Live(reverse, now) && nf.answers.Live(reverse, now) {
-		if refused {
+	switch {
+	case connection && flags.opens():
+		nf.answers.forget(reverse)
+	case nf.conntrack.live(reverse, now):
+		// A flow this node opened stays its own, even if the peer's packets came in by a rule for a while.
+	case nf.answers.live(reverse, now):
+		if !refused {
+			nf.putAnswerLocked(reverse, now, flags)
+		}
+		return
+	case connection && flags != 0:
+		// Nobody saw who opened it. If the rules let the peer, it counts as the peer's, and a later rule still ends it.
+		if firstMatch(nf.inbound[reverse.src], dst, proto, srcPort) == ActionAccept {
+			nf.putAnswerLocked(reverse, now, flags)
 			return
 		}
-		table = nf.answers
+		if !now.Before(nf.strangers) {
+			return
+		}
 	}
-	table.Put(reverse, reverse.src, now, now.Add(nf.conntrackTTL))
+	nf.putLocked(nf.conntrack, reverse, now, flags)
 }
 
 // PurgeExpiredConntrack removes expired conntrack entries
@@ -258,8 +409,10 @@ func (nf *NetstackFilter) PurgeExpiredConntrack() {
 func (nf *NetstackFilter) purgeExpiredLocked() {
 	now := time.Now()
 	live := func(_ flow, expires time.Time) bool { return now.Before(expires) }
-	nf.conntrack.Keep(live)
-	nf.answers.Keep(live)
+	for _, t := range []flows{nf.conntrack, nf.answers} {
+		t.brief.Keep(live)
+		t.lasting.Keep(live)
+	}
 }
 
 // CanOpenTo reports whether the outbound rules would let this node open a connection

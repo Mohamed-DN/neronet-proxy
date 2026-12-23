@@ -19,11 +19,11 @@ func at(s int) time.Time { return start.Add(time.Duration(s) * time.Second) }
 
 func TestAFlowLivesUntilItExpiresAndARefreshExtendsIt(t *testing.T) {
 	tab := New[int](10)
-	tab.Put(1, one, at(0), at(10))
+	tab.Put(1, one, at(0), at(10), 0)
 	if !tab.Live(1, at(9)) || tab.Live(1, at(10)) || tab.Live(2, at(0)) {
 		t.Fatal("wrong before the refresh")
 	}
-	tab.Put(1, one, at(9), at(19))
+	tab.Put(1, one, at(9), at(19), 0)
 	if !tab.Live(1, at(18)) || tab.Len() != 1 {
 		t.Fatal("the refresh did not extend it")
 	}
@@ -31,13 +31,13 @@ func TestAFlowLivesUntilItExpiresAndARefreshExtendsIt(t *testing.T) {
 
 func TestAFullTableTakesFromTheOwnerWithTheMost(t *testing.T) {
 	tab := New[int](6)
-	tab.Put(100, two, at(0), at(100))
-	tab.Put(101, two, at(0), at(100))
+	tab.Put(100, two, at(0), at(100), 0)
+	tab.Put(101, two, at(0), at(100), 0)
 	for i := 1; i <= 4; i++ {
-		tab.Put(i, one, at(i), at(100))
+		tab.Put(i, one, at(i), at(100), 0)
 	}
-	tab.Put(1, one, at(5), at(100)) // refreshed, so 2 is now the oldest of the largest
-	tab.Put(200, three, at(5), at(100))
+	tab.Put(1, one, at(5), at(100), 0) // refreshed, so 2 is now the oldest of the largest
+	tab.Put(200, three, at(5), at(100), 0)
 	for key, want := range map[int]bool{1: true, 2: false, 100: true, 101: true, 200: true} {
 		if tab.Live(key, at(6)) != want {
 			t.Errorf("flow %d: live = %v, want %v", key, !want, want)
@@ -48,10 +48,10 @@ func TestAFullTableTakesFromTheOwnerWithTheMost(t *testing.T) {
 func TestExpiredFlowsAreTakenAwayWhileTheTableIsUsed(t *testing.T) {
 	tab := New[int](1000)
 	for i := range 400 {
-		tab.Put(i, one, at(0), at(10))
+		tab.Put(i, one, at(0), at(10), 0)
 	}
 	for i := range 100 {
-		tab.Put(1000+i, two, at(20), at(30))
+		tab.Put(1000+i, two, at(20), at(30), 0)
 	}
 	if tab.Len() != 100 {
 		t.Fatalf("%d flows held, want the 100 live ones", tab.Len())
@@ -64,7 +64,7 @@ func TestTheChainsStayConsistent(t *testing.T) {
 	owners := []netip.Addr{one, two, three}
 	tab := New[int](50)
 	for step := range 20000 {
-		tab.Put(random.Intn(120), owners[random.Intn(3)], at(step/10), at(step/10+random.Intn(8)))
+		tab.Put(random.Intn(120), owners[random.Intn(3)], at(step/10), at(step/10+random.Intn(8)), 0)
 		if step%997 == 0 {
 			tab.Keep(func(key int, _ time.Time) bool { return key%5 != 0 })
 		}
@@ -100,10 +100,10 @@ func BenchmarkPut(b *testing.B) {
 		b.Run(strconv.Itoa(held), func(b *testing.B) {
 			tab := New[int](DefaultMax)
 			for i := range held {
-				tab.Put(i, one, at(0), at(1000))
+				tab.Put(i, one, at(0), at(1000), 0)
 			}
 			for i := 0; b.Loop(); i++ {
-				tab.Put(i%held, one, at(1), at(1000))
+				tab.Put(i%held, one, at(1), at(1000), 0)
 			}
 		})
 	}
