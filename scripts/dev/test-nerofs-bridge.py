@@ -32,9 +32,15 @@ spec.loader.exec_module(joint)
 check, until, sh, CUT_LIMIT = joint.check, joint.until, joint.sh, joint.CUT_LIMIT
 
 SMB_PORT, OTHER_PORT = 445, 9090
-in_namespace = joint.inside
-# The bridge's services belong to the machine and not to a namespace, so the server's node runs there too.
-joint.inside = lambda host, *args: list(map(str, args)) if host == 'server' else in_namespace(host, *args)
+
+
+def inside(host, *args):
+    # The bridge's services belong to the machine and not to a namespace, so the server's node runs there too. The others
+    # need their own /sys, which `ip netns exec` gives them: a node looks there for an interface left over from before.
+    return [*([] if host == 'server' else ['ip', 'netns', 'exec', joint.netns(host)]), *map(str, args)]
+
+
+joint.inside = inside
 
 
 class Lab(joint.Lab):
