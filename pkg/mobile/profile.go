@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -63,8 +64,19 @@ func StartProfile(tunFD int, settings string, p Protector) (*Profile, error) {
 }
 
 func startProfile(dev tun.Device, bind conn.Bind, settings string, protect sockmark.Protector) (*Profile, error) {
-	wg := device.NewDevice(dev, &protectedBind{Bind: bind, protect: protect}, device.NewLogger(device.LogLevelError, "[profile] "))
-	if err := wg.IpcSet(settings); err != nil {
+	// The engine logs a settings line it cannot read as it is, and a line can be a key.
+	var configured atomic.Bool
+	logger := device.NewLogger(device.LogLevelError, "[profile] ")
+	logged := logger.Errorf
+	logger.Errorf = func(format string, args ...any) {
+		if configured.Load() {
+			logged(format, args...)
+		}
+	}
+	wg := device.NewDevice(dev, &protectedBind{Bind: bind, protect: protect}, logger)
+	err := wg.IpcSet(settings)
+	configured.Store(true)
+	if err != nil {
 		wg.Close()
 		// The error can quote the line that was refused, and a line can be a key.
 		return nil, errors.New("the profile's settings were refused")

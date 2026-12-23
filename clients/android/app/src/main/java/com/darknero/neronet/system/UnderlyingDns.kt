@@ -2,7 +2,10 @@ package com.darknero.neronet.system
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import java.net.InetAddress
+import java.net.UnknownHostException
 
 /**
  * The resolvers of the network the phone is on, leaving out the VPN's own: the node resolves names (the console, the
@@ -12,11 +15,29 @@ import android.net.NetworkCapabilities
 fun underlyingDnsServers(context: Context): List<String> {
     val cm = context.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
     val seen = LinkedHashSet<String>()
-    for (network in cm.allNetworks) {
-        val caps = cm.getNetworkCapabilities(network) ?: continue
-        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+    for (network in cm.networksOutsideVpn()) {
         cm.getLinkProperties(network)?.dnsServers?.forEach { it.hostAddress?.let(seen::add) }
     }
     return seen.toList()
+}
+
+/**
+ * The addresses of [host] as the phone's own network gives them, also while the app's VPN is up and carries nothing:
+ * the system lets the app that owns the VPN use the networks beneath it. Throws UnknownHostException.
+ */
+fun lookUpOutsideVpn(context: Context, host: String): List<InetAddress> {
+    val networks = context.getSystemService(ConnectivityManager::class.java)?.networksOutsideVpn().orEmpty()
+    for (network in networks) {
+        try {
+            return network.getAllByName(host).toList()
+        } catch (e: UnknownHostException) {
+            // Another network may know it, a company's Wi-Fi for one.
+        }
+    }
+    throw UnknownHostException(host)
+}
+
+private fun ConnectivityManager.networksOutsideVpn(): List<Network> = allNetworks.filter {
+    val caps = getNetworkCapabilities(it)
+    caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }

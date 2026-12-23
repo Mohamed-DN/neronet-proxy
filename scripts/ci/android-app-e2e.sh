@@ -460,6 +460,32 @@ o=$(e2e profile_down) || o=
 if [ "$(echo "$o" | jget ok)" = true ] && no_vpn; then pass "the profile is down, no VPN left"; else fail "the profile did not go down: $o"; fi
 if peer_probe "$WG_ADDR" after-profile; then fail "the gateway still answers after the profile was taken down"; else pass "the gateway is no longer reachable"; fi
 
+step "a profile started again at once, a gateway with an unknown name, and both at the same moment"
+o=$(e2e profile_up) || o=
+o=$(e2e profile_restart) || o=
+if [ "$(echo "$o" | jget ok)" = true ] && peer_probe "$WG_ADDR" after-restart; then pass "five times off and on with nothing in between, and the gateway answers"; else fail "off and on at once: $o"; fi
+o=$(e2e profile_unknown_name) || o=
+if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget without_vpn)" = 0 ] && peer_probe "$WG_ADDR" after-unknown; then
+  pass "the VPN that was up stayed while the name was looked up, and the retry works: $o"
+else
+  fail "an unknown name while a profile is up: $o"
+fi
+o=$(e2e profile_down) || o=
+no_vpn || fail "a VPN is left"
+o=$(e2e profile_unknown_name) || o=
+if [ "$(echo "$o" | jget ok)" = true ] && peer_probe "$WG_ADDR" after-retry; then pass "an unknown name with nothing up, then the retry: $o"; else fail "the retry after an unknown name: $o"; fi
+o=$(e2e profile_down) || o=
+no_vpn || fail "a VPN is left"
+for first in node profile node profile; do
+  o=$(e2e both first $first) || o=
+  n=$(echo "$o" | jget node) p=$(echo "$o" | jget profile)
+  [ "$n" = true ] && target=$PEER_ADDR || target=$WG_ADDR
+  if [ "$n" != "$p" ] && [ "$(vpn_count)" = 1 ] && peer_probe "$target" "both-$first"; then pass "$first first: one is left and answers: $o"; else fail "$first first: $o"; fi
+  o=$(e2e profile_down) || o=
+  o=$(e2e disconnect) || o=
+  no_vpn || fail "a VPN is left"
+done
+
 step "ten more connections of the node and of the profile in the same process"
 # A crash of the native code ends the process without a word from Go, and shows only as a new process id.
 PID0=$(adb shell pidof $PKG | tr -d '\r')

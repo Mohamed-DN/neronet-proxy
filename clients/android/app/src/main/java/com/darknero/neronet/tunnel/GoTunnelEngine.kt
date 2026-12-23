@@ -8,10 +8,13 @@ import com.darknero.neronet.mobile.Mobile
 import com.darknero.neronet.mobile.Profile
 import com.darknero.neronet.mobile.Protector
 import com.darknero.neronet.system.ProfileVpnService
+import com.darknero.neronet.system.VpnTurn
+import com.darknero.neronet.system.lookUpOutsideVpn
 import com.wireguard.android.backend.BackendException
 import com.wireguard.android.backend.BackendException.Reason
 import com.wireguard.config.Config
 import java.net.InetAddress
+import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -24,8 +27,7 @@ import kotlinx.coroutines.withTimeout
  * The WireGuard library's GoBackend does the same with a native library of its own, but that is a second Go runtime in
  * the process, and two of them corrupt each other on Android: both keep their state in the same thread-local slot. So
  * only its Java classes are used (reading a profile, the reasons of a failure), and libwg-go.so is left out of the APK.
- * The behaviour follows GoBackend: one tunnel at a time, the one before goes down first and comes back if the new one
- * cannot start.
+ * One tunnel at a time, as with GoBackend; but the one before stays up until the new interface has replaced it.
  */
 class GoTunnelEngine(
     private val context: Context,
@@ -58,16 +60,9 @@ class GoTunnelEngine(
 
     override suspend fun up(profileId: String, config: Config) = withContext(backendThread) {
         if (synchronized(lock) { running?.let { it.id == profileId && it.config === config } } == true) return@withContext
-        val before = takeDown()
         try {
             start(profileId, config)
         } catch (e: Exception) {
-            // What ran before comes back: it can be the interface that blocks traffic after a drop.
-            try {
-                if (before != null) start(before.id, before.config)
-            } catch (again: Exception) {
-                e.addSuppressed(again)
-            }
             if (synchronized(lock) { running } == null) ProfileVpnService.stop()
             throw e
         }
@@ -108,6 +103,10 @@ class GoTunnelEngine(
         return was
     }
 
+    /**
+     * Whatever runs keeps running until the new interface is there, so that a drop that is being blocked stays blocked
+     * while the gateway's name is looked up, however long that takes.
+     */
     private suspend fun start(profileId: String, config: Config) {
         // Loads the Go library; the VPN permission and the interface are not worth asking for without it.
         try {
@@ -119,30 +118,49 @@ class GoTunnelEngine(
         val service = try {
             withTimeout(SERVICE_START_MS) { ProfileVpnService.start(context) }
         } catch (e: TimeoutCancellationException) {
+            ProfileVpnService.giveUp(context)
             throw BackendException(Reason.UNABLE_TO_START_VPN).initCause(e)
         }
-        resolveEndpoints(config)
-        val settings = config.toWgUserspaceString()
-        val tun = service.interfaceFor("nn_$profileId", config).establish()
+        val settings = withAddresses(config).toWgUserspaceString()
+        val tun = VpnTurn.take(VpnTurn.Owner.PROFILE) { service.interfaceFor("nn_$profileId", config).establish() }
             ?: throw BackendException(Reason.TUN_CREATION_ERROR)
-        tookOver()
+        val before = takeDown()
         val profile = try {
             // The descriptor is the library's from here, also when it cannot start.
             Mobile.startProfile(tun.detachFd().toLong(), settings, Protector { fd -> service.protect(fd.toInt()) })
         } catch (e: Exception) {
-            throw BackendException(Reason.GO_ACTIVATION_ERROR_CODE, -1).initCause(e)
+            val failure = BackendException(Reason.GO_ACTIVATION_ERROR_CODE, -1).initCause(e)
+            // The interface went with it. What ran before comes back: it can be the one that blocks traffic.
+            try {
+                if (before != null) start(before.id, before.config)
+            } catch (again: Exception) {
+                failure.addSuppressed(again)
+            }
+            throw failure
         }
         synchronized(lock) { running = Running(profileId, config, profile) }
+        if (!VpnTurn.isOf(VpnTurn.Owner.PROFILE)) {
+            // The node made its interface in the meantime, and this one carries nothing any more.
+            takeDown()
+            throw BackendException(Reason.UNABLE_TO_START_VPN)
+        }
         listener?.invoke(profileId, true)
+        tookOver()
     }
 
-    /** Looks the gateways' names up before the interface exists; the answers are kept by the config. */
-    private suspend fun resolveEndpoints(config: Config) {
-        val endpoints = config.peers.mapNotNull { it.endpoint.orElse(null) }
-        repeat(DNS_TRIES) { attempt ->
-            val missing = endpoints.firstOrNull { !it.resolved.isPresent } ?: return
-            if (attempt == DNS_TRIES - 1) throw BackendException(Reason.DNS_RESOLUTION_FAILURE, missing.host)
-            delay(DNS_RETRY_MS)
+    /** [config] with addresses in place of the gateways' names, looked up outside the tunnel. */
+    private suspend fun withAddresses(config: Config): Config {
+        repeat(DNS_TRIES - 1) {
+            try {
+                return TunnelConfigs.withAddresses(config) { lookUpOutsideVpn(context, it) }
+            } catch (e: UnknownHostException) {
+                delay(DNS_RETRY_MS)
+            }
+        }
+        try {
+            return TunnelConfigs.withAddresses(config) { lookUpOutsideVpn(context, it) }
+        } catch (e: UnknownHostException) {
+            throw BackendException(Reason.DNS_RESOLUTION_FAILURE, e.message.orEmpty()).initCause(e)
         }
     }
 

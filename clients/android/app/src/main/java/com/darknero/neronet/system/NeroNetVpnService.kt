@@ -37,6 +37,8 @@ class NeroNetVpnService : VpnService() {
             }
             else -> scope.launch {
                 nodes.connect(establish = ::establishFor, protect = { fd -> protect(fd) })
+                // A profile made its interface in the meantime, and the node's carries nothing any more.
+                if (!VpnTurn.isOf(VpnTurn.Owner.NODE)) nodes.disconnect()
                 // A connection that did not come up leaves nothing running.
                 if (!nodes.state.value.status.connected) stopSelf()
             }
@@ -62,7 +64,7 @@ class NeroNetVpnService : VpnService() {
         plan.routes.forEach { builder.addRoute(it.address, it.bits) }
         plan.dnsServers.forEach { builder.addDnsServer(it) }
         plan.searchDomains.forEach { builder.addSearchDomain(it) }
-        val pfd = builder.establish() ?: throw VpnPermissionMissing()
+        val pfd = VpnTurn.take(VpnTurn.Owner.NODE) { builder.establish() } ?: throw VpnPermissionMissing()
         // As if the person had turned the profile off, so that its kill switch does not take the interface back.
         NeroNetApplication.from(this).tunnels.disconnect()
         return pfd.detachFd()
@@ -94,8 +96,9 @@ class NeroNetVpnService : VpnService() {
         /** A profile's interface has replaced the node's. Without a node there is nothing to do. */
         fun endAfterProfile(app: NeroNetApplication) {
             app.applicationScope.launch(Dispatchers.IO) {
+                if (!VpnTurn.isOf(VpnTurn.Owner.PROFILE)) return@launch
                 app.nodes.disconnect()
-                app.stopService(Intent(app, NeroNetVpnService::class.java))
+                if (VpnTurn.isOf(VpnTurn.Owner.PROFILE)) app.stopService(Intent(app, NeroNetVpnService::class.java))
             }
         }
 

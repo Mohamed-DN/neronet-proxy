@@ -1,10 +1,14 @@
 package com.darknero.neronet.tunnel
 
 import com.wireguard.config.Config
+import com.wireguard.config.InetEndpoint
 import com.wireguard.config.InetNetwork
 import com.wireguard.config.Interface
 import com.wireguard.config.Peer
 import com.wireguard.crypto.KeyPair
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.UnknownHostException
 
 /** The configurations the app brings up besides the profile itself. */
 object TunnelConfigs {
@@ -54,6 +58,29 @@ object TunnelConfigs {
             AppRuleMode.ALL -> Unit
         }
         return Config.Builder().setInterface(builder.build()).addPeers(config.peers).build()
+    }
+
+    /**
+     * [config] with the address of each gateway in place of its name, found with [lookUp], which throws
+     * UnknownHostException. IPv4 first, as the WireGuard app does: behind DNS64 the IPv6 answer is a translation that
+     * changes with the network.
+     */
+    fun withAddresses(config: Config, lookUp: (String) -> List<InetAddress>): Config {
+        val peers = config.peers.map { peer ->
+            val endpoint = peer.endpoint.orElse(null) ?: return@map peer
+            val host = endpoint.host.removePrefix("[").removeSuffix("]")
+            val found = lookUp(host)
+            val address = found.firstOrNull { it is Inet4Address } ?: found.firstOrNull() ?: throw UnknownHostException(host)
+            val text = address.hostAddress.orEmpty().substringBefore('%')
+            val builder = Peer.Builder()
+                .setPublicKey(peer.publicKey)
+                .addAllowedIps(peer.allowedIps)
+                .setEndpoint(InetEndpoint.parse(if (address is Inet4Address) "$text:${endpoint.port}" else "[$text]:${endpoint.port}"))
+            peer.preSharedKey.ifPresent { builder.setPreSharedKey(it) }
+            peer.persistentKeepalive.ifPresent { builder.setPersistentKeepalive(it) }
+            builder.build()
+        }
+        return Config.Builder().setInterface(config.`interface`).addPeers(peers).build()
     }
 
     /** The prefixes the interface of [config] routes into the tunnel, as written in the config. */

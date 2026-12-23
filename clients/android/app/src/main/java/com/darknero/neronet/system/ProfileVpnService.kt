@@ -18,6 +18,9 @@ class ProfileVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // After stop() the system keeps the service for as long as it is bound to it, and a start that comes in that time
+        // reaches the same one, without onCreate.
+        current.complete(this)
         // The app names the service when it starts it. The system's always-on VPN, and a restart after the process
         // ended, do not.
         if (intent?.component?.packageName != packageName) onAlwaysOn?.invoke()
@@ -51,6 +54,11 @@ class ProfileVpnService : VpnService() {
             val service = current
             if (live() == null) context.startService(Intent(context, ProfileVpnService::class.java))
             return service.await()
+        }
+
+        /** After a start that was not answered in time: whatever still comes of it is not wanted. */
+        fun giveUp(context: Context) {
+            context.stopService(Intent(context, ProfileVpnService::class.java))
         }
 
         fun stop() {

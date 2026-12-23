@@ -115,6 +115,56 @@ class E2eActivity : Activity() {
                 val up = st && app.tunnels.state.value.phase is TunnelPhase.Connected
                 json(up).put("phase", app.tunnels.state.value.phase.toString()).put("routed_ms", if (up) routedAfterMs() else -1)
             }
+            // Off and on again with nothing in between, five times: the system may still hold the service of the last one.
+            "profile_restart" -> {
+                val id = app.profiles.profiles.value.first().id
+                var done = 0
+                while (done < 5) {
+                    app.tunnels.disconnect()
+                    if (!waitFor(30, 1) { app.tunnels.state.value.phase == TunnelPhase.Disconnected }) break
+                    app.tunnels.connect(id)
+                    if (!profileSettled(id)) break
+                    done++
+                }
+                json(done == 5).put("done", done).put("phase", app.tunnels.state.value.phase.toString()).put("routed_ms", routedAfterMs())
+            }
+            // A gateway whose name nobody knows, then at once the real one. What is up when it starts has to stay up
+            // meanwhile: without_vpn counts the moments in which the app had no VPN.
+            "profile_unknown_name" -> {
+                val good = app.profiles.profiles.value.first().id
+                val bad = app.profiles.add(File(filesDir, "e2e/profile.conf").readText().replace(Regex("Endpoint = .*"), "Endpoint = no-such-gateway.invalid:51877"))
+                val upBefore = app.tunnels.state.value.phase is TunnelPhase.Connected
+                val cm = getSystemService(ConnectivityManager::class.java)
+                var without = 0
+                app.tunnels.connect(bad)
+                val refused = waitFor(60, 50) {
+                    if (upBefore && cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) without++
+                    app.tunnels.state.value.phase is TunnelPhase.Error
+                }
+                val reason = app.tunnels.state.value.phase.toString()
+                app.tunnels.connect(good)
+                val up = profileSettled(good)
+                app.profiles.delete(bad)
+                json(refused && up).put("refused", reason).put("without_vpn", without)
+                    .put("phase", app.tunnels.state.value.phase.toString()).put("routed_ms", if (up) routedAfterMs() else -1)
+            }
+            // The node and the profile in the same moment: one of them must be left, and carry the traffic.
+            "both" -> {
+                val id = app.profiles.profiles.value.first().id
+                if (arg("first") == "node") NeroNetVpnService.start(this)
+                app.tunnels.connect(id)
+                if (arg("first") != "node") NeroNetVpnService.start(this)
+                var same = 0
+                var last = ""
+                val settled = waitFor(60) {
+                    val now = "${nodes.state.value.status.phase} ${app.tunnels.state.value.phase::class.simpleName}"
+                    same = if (now == last) same + 1 else 0
+                    last = now
+                    same >= 20
+                }
+                json(settled).put("node", nodes.state.value.status.connected)
+                    .put("profile", app.tunnels.state.value.phase is TunnelPhase.Connected).put("phases", last)
+            }
             "profile_down" -> {
                 app.tunnels.disconnect()
                 val st = waitFor(30) { app.tunnels.state.value.phase == TunnelPhase.Disconnected }
@@ -167,11 +217,17 @@ class E2eActivity : Activity() {
         return if (routed) System.currentTimeMillis() - start else -1
     }
 
-    private fun waitFor(seconds: Int, done: () -> Boolean): Boolean {
+    private fun profileSettled(id: String): Boolean {
+        val tunnels = NeroNetApplication.from(this).tunnels
+        waitFor(30, 20) { tunnels.state.value.phase.let { it is TunnelPhase.Connected && it.profileId == id || it is TunnelPhase.Error } }
+        return tunnels.state.value.phase.let { it is TunnelPhase.Connected && it.profileId == id }
+    }
+
+    private fun waitFor(seconds: Int, everyMs: Long = 250, done: () -> Boolean): Boolean {
         val end = System.currentTimeMillis() + seconds * 1000L
         while (System.currentTimeMillis() < end) {
             if (done()) return true
-            Thread.sleep(250)
+            Thread.sleep(everyMs)
         }
         return false
     }

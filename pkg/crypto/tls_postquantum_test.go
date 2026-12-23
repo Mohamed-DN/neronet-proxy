@@ -130,8 +130,9 @@ func TestNoCurvePreferencesPinnedInSource(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		// This file names the symbol in prose and in the pattern above.
-		if strings.HasSuffix(path, "tls_postquantum_test.go") {
+		// Tests are not shipped, and those of the refusals need a server that is classical on purpose. This file
+		// also names the symbol in prose and in the pattern above.
+		if strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
 

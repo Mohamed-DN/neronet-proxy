@@ -773,6 +773,11 @@ thread-local slot (Android gives apps one, `TLS_SLOT_APP`), so the signal handle
   The release APK is 11.8 MB (12344819 bytes, was 9.4 MB), the debug APK 27.1 MB (28449653 bytes); the budgets stay.
 - **The node and a profile.** When one starts, the other is taken down and says so; before, the one that had lost its
   interface went on being shown as connected.
+- **Looking a gateway up.** The interface that is up, the kill switch's blocking one included, stays until the new one
+  replaces it, and names are looked up on the network beneath the VPN. GoBackend took it down first, so while the name
+  was looked up, for some seconds, traffic could leave outside the VPN.
+- **Both at once.** Android does not tell a service that another one of the same app replaced its interface. `VpnTurn`
+  remembers which made one last, and the other ends.
 - **The test.** `android-app-e2e.sh` brings a real profile up against a stock WireGuard gateway (`scripts/ci/wgecho`),
   before, after and in turn with the node, and fails when the app has had more than one process or left a core file.
   At the end it ends the app with a signal and checks that this is noticed.

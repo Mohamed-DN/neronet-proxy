@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +127,7 @@ func TestAProfileThatCannotStartSaysNoSecretAndLeavesNothing(t *testing.T) {
 		settings string
 		protect  bool
 	}{
+		"a key where no key belongs":  {secret + "\n", true},
 		"settings that are refused":   {"private_key=" + secret + "zz\n", true},
 		"a socket left in the tunnel": {"private_key=" + secret + "\n", false},
 	} {
@@ -133,7 +136,19 @@ func TestAProfileThatCannotStartSaysNoSecretAndLeavesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The engine writes its log to the standard output it finds.
+			out, err := os.Create(filepath.Join(t.TempDir(), "out"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer out.Close()
+			stdout := os.Stdout
+			os.Stdout = out
 			p, err := startProfile(dev, peekedBind{conn.NewDefaultBind()}, c.settings, func(int) bool { return c.protect })
+			os.Stdout = stdout
+			if logged, _ := os.ReadFile(out.Name()); strings.Contains(string(logged), secret) {
+				t.Error("the log holds the private key")
+			}
 			if err == nil {
 				p.Stop()
 				t.Fatal("the profile came up")
