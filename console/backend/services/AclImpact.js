@@ -65,14 +65,18 @@ function pacer(budgetMs, cancelled) {
 }
 
 /**
- * How prepared `rules` (in evaluation order) judge what `src` sends to `dst` for one protocol: the
- * port ranges a rule accepts, or the default does, and those a DROP rule blocks by name.
+ * The port ranges on which `src` may open a connection to `dst`, by prepared `rules` in evaluation
+ * order: those a rule accepts, or the default does.
+ *
+ * Only this direction counts. The filter judges a connection by who opens it, and lets the answers
+ * out even past a DROP on what the other end sends (pkg/dataplane/aclfilter.go, Outbound), so a rule
+ * from `dst` to `src` does not end what `src` opens.
+ *
  * ICMP has no ports; the filter judges it as port 0, so it is the single range 0 to 0.
  */
-function judge(rules, openByDefault, src, dst, protocol) {
+function reachable(rules, openByDefault, src, dst, protocol) {
   let undecided = [{ start: 0, end: protocol === 'ICMP' ? 0 : LAST_PORT }];
   const open = [];
-  const dropped = [];
   for (const rule of rules) {
     if (undecided.length === 0) break;
     if (rule.protocol !== 'ALL' && rule.protocol !== protocol) continue;
@@ -86,32 +90,14 @@ function judge(rules, openByDefault, src, dst, protocol) {
         left.push(range);
         continue;
       }
-      (accepts ? open : dropped).push({ start: from, end: to });
+      if (accepts) open.push({ start: from, end: to });
       if (range.start < from) left.push({ start: range.start, end: from - 1 });
       if (to < range.end) left.push({ start: to + 1, end: range.end });
     }
     undecided = left;
   }
   if (openByDefault) open.push(...undecided);
-  return { open: merge(open), dropped: merge(dropped) };
-}
-
-/** Client ports every system picks from: Linux 32768 to 60999, Windows and macOS from 49152. */
-const CLIENT_PORTS = { start: 49152, end: 60999 };
-
-/**
- * The port ranges on which `src` can open a connection to `dst` and be answered.
- *
- * An answer is let out past the default block, but not past a DROP that names it
- * (pkg/dataplane/aclfilter.go, Outbound). It goes to the caller's own port, so a rule that
- * blocks every port from `dst` to `src` also ends what `src` opens, and one that blocks a
- * single service does not.
- */
-function reachable(rules, openByDefault, src, dst, protocol) {
-  const answers = judge(rules, openByDefault, dst, src, protocol).dropped;
-  const port = protocol === 'ICMP' ? { start: 0, end: 0 } : CLIENT_PORTS;
-  if (answers.some((range) => range.start <= port.start && range.end >= port.end)) return [];
-  return judge(rules, openByDefault, src, dst, protocol).open;
+  return merge(open);
 }
 
 /** The same for rules as they are stored. */
@@ -177,9 +163,8 @@ async function connectedCompartments() {
 
 /** What changes from `src` to `dst` between the two sides. */
 function outcome(sides, src, dst) {
-  const names = (rule, from, to) => rule.sources.has(from) && rule.destinations.has(to);
   const [was, will] = sides.map((side) => {
-    const rules = side.rules.filter((rule) => names(rule, src, dst) || names(rule, dst, src));
+    const rules = side.rules.filter((rule) => rule.sources.has(src) && rule.destinations.has(dst));
     return Object.fromEntries(PROTOCOLS.map((p) => [p, reachable(rules, side.open, src, dst, p)]));
   });
   const lost = Object.fromEntries(PROTOCOLS.map((p) => [p, subtract(was[p], will[p])]));
@@ -228,7 +213,7 @@ async function compare({
     sides.push({ rules: prepared, open: AclEngine.opensByDefault(rules, defaultPolicy) });
   }
   const everyRule = sides.flatMap((side) => side.rules);
-  // The answer for a pair depends only on which rules name it, each way, and most pairs are
+  // The answer for a pair depends only on which rules name it, in this direction, and most pairs are
   // named by the same few: each such set is worked out once. One bit for each rule.
   const bitsOf = (end, address) => BigInt(`0b0${everyRule.map((rule) => (rule[end].has(address) ? 1 : 0)).join('')}`);
   const sends = new Map();
@@ -242,7 +227,7 @@ async function compare({
   const naming = (src, dst) => (sends.get(src) & receives.get(dst)).toString(36);
   const known = new Map();
   const outcomeOf = (src, dst) => {
-    const key = `${naming(src, dst)}|${naming(dst, src)}`;
+    const key = naming(src, dst);
     if (!known.has(key)) known.set(key, outcome(sides, src, dst));
     return known.get(key);
   };

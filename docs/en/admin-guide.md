@@ -173,8 +173,10 @@ What to know before writing a rule:
   rules that let the chosen devices in, the one that blocks everybody else, and, where it
   is needed, the one that keeps the others as they are, as one change
   (`POST /api/acl/rules/batch`).
-- **A block works both ways.** Blocking every port from A to B also stops what B opens
-  towards A, because A's answers are blocked.
+- **A block is about who opens the connection.** Blocking A towards B stops what A opens;
+  B can still open connections to A and get its answers. To cut two devices apart, block
+  both directions, as the map does. A node that has not been updated yet still drops those
+  answers too, so it blocks more, never less.
 - **Order.** The lowest number is judged first, from 1 to 65535; of two rules with one
   number, the older. ICMP has no ports.
 - **Whose rule it is.** A rule belongs to the organisation of who writes it. Only the

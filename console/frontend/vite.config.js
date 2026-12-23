@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -12,8 +15,28 @@ import react from '@vitejs/plugin-react';
  */
 const apiTarget = process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8081';
 
+/** Names the service worker's cache after the offline page it holds (see public/sw.js). */
+function offlinePageVersion() {
+  let outDir;
+  return {
+    name: 'offline-page-version',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const worker = resolve(outDir, 'sw.js');
+      const source = readFileSync(worker, 'utf8');
+      if (!source.includes("'neronet-offline-dev'")) throw new Error('sw.js has no cache name to replace');
+      const page = readFileSync(resolve(outDir, 'offline.html'));
+      const hash = createHash('sha256').update(page).digest('hex').slice(0, 12);
+      writeFileSync(worker, source.replace("'neronet-offline-dev'", `'neronet-offline-${hash}'`));
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), offlinePageVersion()],
   /*
    * Spelled out because Vitest 3 on Vite 6 resolved `react-router` to its CommonJS
    * build (the `node` condition) while `react-router/dom` resolved to the ES build.

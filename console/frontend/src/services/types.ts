@@ -369,7 +369,8 @@ export interface AclDefaultPolicyResponse {
 
 export interface AuditEvent {
   id?: string | number;
-  sequence_num: number;
+  /** Sent to the platform administrator only, like the fingerprints. */
+  sequence_num?: number;
   prev_hash?: string;
   entry_hash?: string;
   chain_hash?: string;

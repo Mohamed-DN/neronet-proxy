@@ -226,6 +226,8 @@
   --color-surface-hover: 235 186 0;
   --color-warning: var(--color-ink);
   --color-danger: 122 0 16;
+  --color-danger-strong: 92 0 12;
+  --color-danger-contrast: 255 255 255;
   --color-success: var(--color-ink);
 }
 

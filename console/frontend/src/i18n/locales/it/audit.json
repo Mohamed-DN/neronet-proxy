@@ -121,7 +121,8 @@
     "entryHash": "Impronta di questa voce",
     "ipAddress": "Da quale indirizzo IP",
     "userAgent": "Programma usato",
-    "metadata": "Dati tecnici dell'evento (JSON)"
+    "metadata": "Dati tecnici dell'evento (JSON)",
+    "titleUnnumbered": "Dettagli dell'evento {{type}}, {{time}}"
   },
   "empty": {
     "title": "Nessun evento registrato",
@@ -140,6 +141,7 @@
     "severity": "Filtra per gravità",
     "inspect": "Mostra i dettagli dell'evento n. {{seq}}",
     "copyHash": "Copia l'impronta",
-    "removeTarget": "Rimuovi la destinazione {{name}}"
+    "removeTarget": "Rimuovi la destinazione {{name}}",
+    "inspectUnnumbered": "Mostra i dettagli dell'evento {{type}}, {{time}}"
   }
 }

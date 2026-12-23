@@ -232,7 +232,7 @@
     "nobody": "Nobody chosen: no device will be able to reach it.",
     "what": "What may they use?",
     "noService": "Choose at least one service.",
-    "outgoing": "The block works both ways: {{target}} will not reach the devices left out either.",
+    "outgoing": "This is about who may reach it: {{target}} goes on reaching the other devices as it does now.",
     "noRoom": "There is no order number left before your first rule or after your last one. Change that rule's number, then try again.",
     "save": "Protect this device",
     "rule": {
@@ -240,7 +240,6 @@
       "block": "Nobody else reaches {{target}}",
       "keepOpen": "The other devices stay as they are"
     },
-    "outgoingNone": "The block works both ways: {{target}} will not be able to start connections to the other devices.",
     "tooMany": "This takes {{count}} rules, and at most {{max}} can be saved together. Choose fewer devices or services."
   },
   "otherOrganization": "Another organisation",

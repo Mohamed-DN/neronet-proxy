@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useDevicePerson, useSetDevicePerson } from '../../../services/queries/nodes';
+import { ApiError } from '../../../services/apiClient';
 import type { DevicePerson } from '../../../services/types';
-import { Button, Card, CardHeader, FormField, Select } from '../../../ui';
+import { Button, Card, CardHeader, ErrorState, FormField, Select } from '../../../ui';
 
 /** Radix refuses an empty value for an option. */
 const NOBODY = 'nobody';
@@ -25,9 +26,20 @@ function Current({ person }: { person: DevicePerson }) {
 /** Whose device it is. Services on the network, such as NeroFS, decide by it whose files the device gets. */
 export function DevicePersonCard({ id }: { id: string }) {
   const { t } = useTranslation('nodes');
-  const { data: person } = useDevicePerson(id);
+  const { data: person, error, refetch } = useDevicePerson(id);
   const save = useSetDevicePerson(id);
   const [picked, setPicked] = useState<string | null>(null);
+  // 404 is a server without the feature and 403 a role that may not choose: the card stays away. Any
+  // other failure is said, or a device would look as if nobody could be chosen for it.
+  const away = error instanceof ApiError && (error.status === 404 || error.status === 403);
+  if (!person && error && !away) {
+    return (
+      <Card>
+        <CardHeader as="h2" title={t('person.title')} />
+        <ErrorState className="mt-3" onRetry={() => void refetch()} />
+      </Card>
+    );
+  }
   if (!person?.members) return null;
 
   const saved = person.assigned?.id ?? NOBODY;
