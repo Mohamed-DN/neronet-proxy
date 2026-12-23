@@ -202,6 +202,13 @@ function NothingLeft([string]$when) {
   if ($left.Count -eq 0) { Pass "${when}: nothing is left (service, files, pipe, state directory, PATH entry, registry key, NRPT rule, adapter, WFP filters, Programs entry)" }
   else { Fail "${when}: left behind: $($left -join ', ')" }
 }
+# Windows sets whole ranges of UDP ports aside for Hyper-V and WSL, others at each start, and nothing can open those.
+function FreeUdpPort {
+  foreach ($port in 51899, 41899, 31899, 21899) {
+    try { $socket = [Net.Sockets.UdpClient]::new($port); $socket.Dispose(); return $port } catch { Write-Host "UDP $port cannot be opened: $($_.Exception.Message)" }
+  }
+  throw 'no UDP port for the peer'
+}
 function SvcPid { return [int](Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").ProcessId }
 function SvcCommandLine { return (Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").PathName }
 
@@ -213,7 +220,7 @@ function Diag([string]$why) {
   Write-Host '-- addresses'
   Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.InterfaceAlias) $($_.IPAddress)/$($_.PrefixLength) $($_.AddressState) $($_.SkipAsSource)" }
   Write-Host '-- udp sockets of the two WireGuard ports'
-  Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 51820, 51899 } | ForEach-Object { Write-Host "  $($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }
+  Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 51820, $peerPort } | ForEach-Object { Write-Host "  $($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }
   Write-Host '-- UDP ports Windows has set aside (Hyper-V, WSL, Docker): no program can open one'
   netsh int ipv4 show excludedportrange protocol=udp | ForEach-Object { Write-Host "  $_" }
   Write-Host '-- the console, for both nodes'
@@ -228,15 +235,15 @@ function Diag([string]$why) {
     pktmon stop 2>&1 | Out-Null
     pktmon filter remove 2>&1 | Out-Null
     pktmon filter add wg1 -p 51820 2>&1 | Out-Null
-    pktmon filter add wg2 -p 51899 2>&1 | Out-Null
+    pktmon filter add wg2 -p $peerPort 2>&1 | Out-Null
     pktmon start --capture --comp all --type all --pkt-size 0 -f $etl 2>&1 | Out-Null
     $r = PeerEcho "${peerAddr}:$echoPort" 'diag'
     Start-Sleep -Seconds 12
     pktmon stop 2>&1 | Out-Null
     pktmon etl2txt $etl -o $txt 2>&1 | Out-Null
-    Write-Host "-- capture of UDP 51820/51899 during one more attempt (echo: $($r.Out))"
+    Write-Host "-- capture of UDP 51820/$peerPort during one more attempt (echo: $($r.Out))"
     if (Test-Path $txt) {
-      $lines = @(Get-Content $txt | Where-Object { $_ -match 'Drop|Reason|5182[0-9]|51899' })
+      $lines = @(Get-Content $txt | Where-Object { $_ -match "Drop|Reason|5182[0-9]|$peerPort" })
       Write-Host "  $($lines.Count) lines"
       $lines | Select-Object -First 80 | ForEach-Object { Write-Host "  $($_.Trim())" }
     }
@@ -294,12 +301,21 @@ try {
 
   Step 'a mesh node as the peer'
   $env:SOVEREIGN_REGISTRATION_TOKEN = $regToken
+  $peerPort = FreeUdpPort
   $peerOut = Join-Path $work 'peer.out'; $peerErr = Join-Path $work 'peer.err'
-  $procs += Start-Process -FilePath (Join-Path $Bin 'sovereign-node.exe') -WorkingDirectory $work -PassThru -WindowStyle Hidden `
-    -ArgumentList '-control-url', $console, '-dataplane', 'netstack', '-overlay-echo-port', "$echoPort", '-wg-listen-port', '51899', '-identity', (Join-Path $work 'peer.key'), '-socks-addr', '127.0.0.1:1081', '-http-addr', '127.0.0.1:8088' `
+  $peer = Start-Process -FilePath (Join-Path $Bin 'sovereign-node.exe') -WorkingDirectory $work -PassThru -WindowStyle Hidden `
+    -ArgumentList '-control-url', $console, '-dataplane', 'netstack', '-overlay-echo-port', "$echoPort", '-wg-listen-port', "$peerPort", '-identity', (Join-Path $work 'peer.key'), '-socks-addr', '127.0.0.1:1081', '-http-addr', '127.0.0.1:8088' `
     -RedirectStandardOutput $peerOut -RedirectStandardError $peerErr
   Remove-Item Env:\SOVEREIGN_REGISTRATION_TOKEN
-  Pass 'sovereign-node started (netstack, WireGuard on UDP 51899, overlay echo on 9999)'
+  $procs += $peer
+  # Every later check speaks to this process: without it they would all fail, minutes later and for no visible reason.
+  $peerUp = $false
+  for ($i = 0; $i -lt 60 -and -not $peerUp -and -not $peer.HasExited; $i++) {
+    $peerUp = [bool](Get-NetUDPEndpoint -LocalPort $peerPort -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -eq $peer.Id })
+    if (-not $peerUp) { Start-Sleep -Milliseconds 500 }
+  }
+  if (-not $peerUp) { TailLog $peerErr 40; throw "sovereign-node did not open UDP $peerPort" }
+  Pass "sovereign-node started (netstack, WireGuard on UDP $peerPort, overlay echo on 9999)"
 
   $appd = Join-Path $dest 'neronet-appd.exe'
   if ($Msi) {
