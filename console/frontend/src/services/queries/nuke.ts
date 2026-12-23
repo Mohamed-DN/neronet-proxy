@@ -184,6 +184,8 @@ export function useSetupOwnerDms() {
       passphrase: string;
       heartbeat_interval_seconds: number;
       webhook_url?: string;
+      // The administrator's own, asked again.
+      password: string;
     }) => {
       return apiRequest<any>('/nuke/owner-dms/setup', {
         method: 'POST',

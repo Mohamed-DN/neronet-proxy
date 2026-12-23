@@ -188,6 +188,19 @@ docker compose exec backend node scripts/unlock-administrator.js <user name>
 If the dead man's switch of the whole platform is armed, it went on running meanwhile and erases everything when it runs
 out. The command says until when: sign in and check in to it straight away, or set it again.
 
+### The dead man's switch of the whole platform
+
+It erases everything on the server when nobody checks in to it in time. There is one, the one that was set last. Setting
+it asks for the administrator's own password and takes from 1 to 366 days (`POST /api/nuke/owner-dms/setup`); the audit
+trail records who did it and whose it replaced, and every platform administrator sees it under **Permanent data erasure > Presence check and signals**.
+It goes with the account of whoever set it. Once it has run out it cannot be stopped: a server that is switched off
+half way goes on when it starts again.
+
+**When updating:** earlier versions could stop half way for good. A switch of the platform that ran out like that is
+turned off by the update, and one of a single person stays off. The page of the platform's switch, and
+`GET /api/nuke/personal-dms/status` for a person's own, say that it ran out without effect. Set it again if you still
+want it.
+
 ## Access policy
 
 Nodes of one organisation only ever peer with each other. Within an organisation, ACL

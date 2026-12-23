@@ -238,6 +238,23 @@ async function reportValkeyState() {
   return health;
 }
 
+/** Remove every key of this installation. In a shared server (NAMESPACE) only its own. */
+async function clearValkey() {
+  inMemoryBlacklist.clear();
+  const client = valkeyClient;
+  if (!client || !isConnected) throw new Error('not connected');
+  if (!prefix) {
+    await client.flushdb();
+    return;
+  }
+  let cursor = '0';
+  do {
+    const [next, keys] = await client.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 500);
+    if (keys.length > 0) await client.unlink(...keys);
+    cursor = next;
+  } while (cursor !== '0');
+}
+
 function closeValkey() {
   if (valkeyClient) {
     try {
@@ -274,6 +291,7 @@ module.exports = {
   publishTopologyEvent,
   subscribeTopologyEvents,
   blacklistToken,
+  clearValkey,
   isTokenBlacklisted,
   checkValkeyHealth,
   closeValkey,

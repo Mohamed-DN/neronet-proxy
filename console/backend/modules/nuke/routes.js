@@ -6,7 +6,7 @@ const CanaryService = require('../../services/CanaryService');
 const { deletionRefusal } = require('../../services/AccountRemoval');
 const { RemovalError } = require('../../services/MemberRemoval');
 const bcrypt = require('bcryptjs');
-const { isPostgres, getPgPool, getDatabase } = require('../../db/index');
+const { isPostgres, getPgPool } = require('../../db/index');
 const { logAuditEvent } = require('../../utils/audit');
 const { dmsUnlockLimiter } = require('../../middleware/rateLimit');
 
@@ -152,22 +152,7 @@ router.get('/user/status', authenticateToken, async (req, res, next) => {
 // 1. Setup Personal DMS
 router.post('/personal-dms/setup', authenticateToken, async (req, res, next) => {
   try {
-    const { passphrase, heartbeat_interval_seconds } = req.body || {};
-
-    if (!passphrase || passphrase === undefined || heartbeat_interval_seconds === undefined) {
-      return res.status(400).json({
-        error: 'Missing passphrase or heartbeat_interval_seconds'
-      });
-    }
-
-    const interval = Number(heartbeat_interval_seconds);
-    if (isNaN(interval) || interval <= 0) {
-      return res.status(400).json({
-        error: 'heartbeat_interval_seconds must be positive'
-      });
-    }
-
-    const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body);
+    const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body || {});
     return res.status(200).json(await withTimerWarning(result, req.user.id));
   } catch (err) {
     next(err);
@@ -228,25 +213,36 @@ router.get('/personal-dms/status', authenticateToken, async (req, res, next) => 
 // TIER 2: Network Owner Dead Man's Switch (Super-Admin Only)
 // =============================================================================
 
+/** The caller's own password, asked again. Null when it is right; a wrong one goes into the audit trail. */
+async function passwordRefusal(req, eventType, what) {
+  const password = req.body?.password;
+  if (!password || typeof password !== 'string') return { status: 400, error: 'password is required to confirm' };
+
+  const { rows } = await getPgPool().query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+  const hash = rows[0]?.password_hash;
+  if (hash && (await bcrypt.compare(password, hash))) return null;
+
+  await logAuditEvent({
+    eventType,
+    // Platform-wide, no single tenant.
+    organizationId: null,
+    severity: 'critical',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    message: `${what}: password did not verify`,
+    ipAddress: req.ip
+  });
+  return { status: 401, error: 'password did not verify' };
+}
+
 // 1. Setup Owner DMS
 router.post('/owner-dms/setup', authenticateToken, requireRole('super-admin'), async (req, res, next) => {
   try {
-    const { passphrase, heartbeat_interval_seconds } = req.body || {};
+    // The switch decides when everything is erased, or that it no longer is: a session alone must not.
+    const refused = await passwordRefusal(req, 'NUKE_SWITCH_REJECTED', "Dead man's switch of the platform not set");
+    if (refused) return res.status(refused.status).json({ error: refused.error });
 
-    if (!passphrase || passphrase === undefined || heartbeat_interval_seconds === undefined) {
-      return res.status(400).json({
-        error: 'Missing passphrase or heartbeat_interval_seconds'
-      });
-    }
-
-    const interval = Number(heartbeat_interval_seconds);
-    if (isNaN(interval) || interval <= 0) {
-      return res.status(400).json({
-        error: 'heartbeat_interval_seconds must be positive'
-      });
-    }
-
-    const result = await NukeEngine.setupOwnerDMS(req.user.id, req.body);
+    const result = await NukeEngine.setupOwnerDMS(req.user.id, req.body, { ipAddress: req.ip });
     return res.status(200).json(result);
   } catch (err) {
     next(err);
@@ -298,7 +294,7 @@ const GLOBAL_WIPE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
 
 router.post('/owner-dms/trigger', authenticateToken, requireRole('super-admin'), async (req, res, next) => {
   try {
-    const { confirmation_phrase: phrase, password } = req.body || {};
+    const { confirmation_phrase: phrase } = req.body || {};
 
     if (phrase !== GLOBAL_WIPE_PHRASE) {
       return res.status(400).json({
@@ -307,31 +303,8 @@ router.post('/owner-dms/trigger', authenticateToken, requireRole('super-admin'),
       });
     }
 
-    if (!password) {
-      return res.status(400).json({ error: 'password is required to confirm a global wipe' });
-    }
-
-    const rows = await runNukeQuery(
-      'SELECT password_hash FROM users WHERE id = $1',
-      [req.user.id],
-      'SELECT password_hash FROM users WHERE id = ?',
-      [req.user.id]
-    );
-
-    const hash = rows[0]?.password_hash;
-    if (!hash || !(await bcrypt.compare(password, hash))) {
-      await logAuditEvent({
-        eventType: 'NUKE_WIPE_REJECTED',
-        // Global cascading wipe: platform-wide, no single tenant.
-        organizationId: null,
-        severity: 'critical',
-        actorUserId: req.user.id,
-        actorUsername: req.user.username,
-        message: 'Global cascading wipe rejected: password did not verify',
-        ipAddress: req.ip
-      });
-      return res.status(401).json({ error: 'password did not verify' });
-    }
+    const refused = await passwordRefusal(req, 'NUKE_WIPE_REJECTED', 'Global cascading wipe rejected');
+    if (refused) return res.status(refused.status).json({ error: refused.error });
 
     // Written before the wipe runs, because the wipe clears the audit table and an
     // event recorded afterwards would be the only row in an otherwise empty ledger
@@ -353,16 +326,6 @@ router.post('/owner-dms/trigger', authenticateToken, requireRole('super-admin'),
     next(err);
   }
 });
-
-async function runNukeQuery(pgSql, pgParams, sqliteSql, sqliteParams) {
-  if (isPostgres()) {
-    const res = await getPgPool().query(pgSql, pgParams);
-    return res.rows;
-  }
-  return getDatabase()
-    .prepare(sqliteSql)
-    .all(...sqliteParams);
-}
 
 // =============================================================================
 // WP-302: Governance & Crypto-Shredding (NeroNuke v2)
@@ -551,18 +514,7 @@ router.get('/status', authenticateToken, async (req, res, next) => {
       }
     }
 
-    // Owner DMS check
-    let ownerArmed = false;
-    try {
-      if (actor.platform) {
-        const dmsRes = await pool.query('SELECT armed FROM owner_dead_man_switch WHERE id = 1');
-        if (dmsRes.rows.length > 0) {
-          ownerArmed = Boolean(dmsRes.rows[0].armed);
-        }
-      }
-    } catch (_) {
-      // Table might not exist or empty
-    }
+    const ownerArmed = Boolean(actor.platform) && (await NukeEngine.getOwnerDMSStatus()).configured;
 
     return res.status(200).json({
       armed: pendingApprovals.length > 0 || ownerArmed,

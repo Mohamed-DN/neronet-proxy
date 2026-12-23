@@ -157,6 +157,8 @@
     "description": "Se il proprietario non conferma di essere presente entro il tempo impostato, tutti i dati della rete vengono cancellati in automatico. Non si può annullare.",
     "heartbeatReset": "Confermo di esserci: ferma il conto alla rovescia",
     "heartbeatDesc": "Inserisci la password principale del proprietario per riavviare il conto alla rovescia.",
+    "setBy": "Impostata da {{name}}, {{date}}. Senza conferma, tutto viene cancellato il {{deadline}}.",
+    "ranOut": "Il conto alla rovescia è scaduto senza cancellare nulla. Ora è spento.",
     "passphraseLabel": "Password principale del proprietario",
     "passphrasePlaceholder": "Password principale del proprietario",
     "heartbeatDone": "Battito confermato. Il conto alla rovescia è ripartito.",
