@@ -135,7 +135,10 @@ export function ResponsiveDetail({
                   {header}
                   <IconButton icon={X} label={t('dialog.close')} onClick={onClose} />
                 </div>
-                <div className="p-4">{children}</div>
+                <div className="p-4">
+                  {sign}
+                  {children}
+                </div>
                 {footer && <div className="flex justify-end gap-2 border-t border-border-subtle p-4">{footer}</div>}
               </>
             ) : (
