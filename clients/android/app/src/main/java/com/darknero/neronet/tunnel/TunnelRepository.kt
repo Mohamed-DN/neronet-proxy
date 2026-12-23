@@ -30,11 +30,22 @@ class TunnelRepository(
     private val machine = MutableStateFlow(MachineState())
     val state: StateFlow<MachineState> = machine.asStateFlow()
 
-    private val effects = Channel<TunnelEffect>(Channel.UNLIMITED)
+    /** An effect and its place in the order they were asked for. */
+    private class Queued(val number: Int, val effect: TunnelEffect)
+
+    private val effects = Channel<Queued>(Channel.UNLIMITED)
     private var ticker: Job? = null
 
     /** Effects sent and not finished; under [lock], with the state they belong to. */
     private var pending = 0
+
+    private var lastNumber = 0
+
+    /** The number of the last stop; under [lock], like [current]. */
+    private var lastStop = 0
+
+    /** What runs now. */
+    private var current: Queued? = null
 
     /** The profile whose interface was made to block traffic; only the effects touch it. */
     private var blockingFor: String? = null
@@ -42,13 +53,14 @@ class TunnelRepository(
     init {
         engine.setListener { profileId, up ->
             val now = clock.elapsedMs()
-            dispatch(
+            if (!up || !startAbandoned()) dispatch(
                 if (up) TunnelEvent.BackendUp(profileId, now) else TunnelEvent.BackendDown(profileId, now, killSwitchFor(profileId)),
             )
         }
         scope.launch {
-            for (effect in effects) {
-                run(effect)
+            for (queued in effects) {
+                synchronized(lock) { current = queued }
+                run(queued.effect)
                 showWhatRuns()
             }
         }
@@ -100,7 +112,9 @@ class TunnelRepository(
             machine.value = next.state
             if (next.effect != TunnelEffect.None) {
                 pending++
-                effects.trySend(next.effect)
+                val queued = Queued(++lastNumber, next.effect)
+                if (next.effect is TunnelEffect.StopTunnel) lastStop = queued.number
+                effects.trySend(queued)
             }
         }
         if (TunnelStateMachine.needsTicks(machine.value.phase)) startTicker()
@@ -117,10 +131,20 @@ class TunnelRepository(
         }
     }
 
+    /**
+     * True for a start that was turned off, or given up as too slow, after it was asked for. What becomes of it is not an
+     * answer to a newer start of the same profile, which waits behind it.
+     */
+    private fun startAbandoned(): Boolean = synchronized(lock) {
+        current?.let { it.effect is TunnelEffect.StartTunnel && it.number < lastStop } ?: false
+    }
+
     private suspend fun run(effect: TunnelEffect) {
         when (effect) {
             TunnelEffect.None -> Unit
             is TunnelEffect.StartTunnel -> {
+                // Its stop is already in the queue: started now it could take over from the node, only to go down again.
+                if (startAbandoned()) return
                 val profile = profileLookup(effect.profileId)
                 if (profile == null) {
                     dispatch(TunnelEvent.BackendFailed(effect.profileId, TunnelError.PROFILE_MISSING, starting = true))
@@ -129,11 +153,11 @@ class TunnelRepository(
                 try {
                     engine.up(effect.profileId, configFor(effect.profileId, profile))
                     blockingFor = null
-                    dispatch(TunnelEvent.BackendUp(effect.profileId, clock.elapsedMs()))
+                    if (!startAbandoned()) dispatch(TunnelEvent.BackendUp(effect.profileId, clock.elapsedMs()))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    dispatch(TunnelEvent.BackendFailed(effect.profileId, tunnelErrorOf(e), starting = true))
+                    if (!startAbandoned()) dispatch(TunnelEvent.BackendFailed(effect.profileId, tunnelErrorOf(e), starting = true))
                 }
             }
             is TunnelEffect.BlockTraffic -> {
