@@ -26,10 +26,10 @@ and prints the per-class test counts and both APK sizes. Gradle caches go to the
 
 The script fails when an APK is over budget:
 
-| APK | Budget | Measured in version 1.0.0 |
+| APK | Budget | Measured on 23 December 2026 |
 |---|---|---|
-| debug (`app/build/outputs/apk/debug/app-debug.apk`, all ABIs) | 28.0 MB (29360128 bytes; 24.0 MB before the Go node) | 26.7 MB (27961387 bytes, with the Go node) |
-| release (`app/build/outputs/apk/release/app-release-unsigned.apk`, R8, arm64-v8a and armeabi-v7a) | 14.0 MB (14680064 bytes) | 9.4 MB (9381218 bytes, with the Go node for arm64 only) |
+| debug (`app/build/outputs/apk/debug/app-debug.apk`, all ABIs) | 28.0 MB (29360128 bytes; 24.0 MB before the Go node) | 27.1 MB (28449653 bytes, with the Go library for three processors) |
+| release (`app/build/outputs/apk/release/app-release-unsigned.apk`, R8, arm64-v8a and armeabi-v7a) | 14.0 MB (14680064 bytes) | 11.8 MB (12344819 bytes, with the Go library for both) |
 
 Pinned versions: Gradle 8.10.2, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk and targetSdk 35,
 minSdk 26, Compose BOM 2024.12.01 (Material 3 1.3.1), `activity-compose` 1.9.3,
@@ -86,7 +86,7 @@ so that gomobile is not a requirement of the shared Go module). It runs the test
 before it binds. Set `NERONET_SKIP_AAR=1` to reuse a library that is already built. The library holds arm64-v8a,
 armeabi-v7a and x86_64 (the emulator). WireGuard profiles run on it too: the WireGuard library's own native code is a
 second Go runtime, two of them in one process corrupt each other, and it is left out of the APK. The native libraries are compressed in the APK (`useLegacyPackaging`), which is what keeps the
-release APK at 9.4 MB.
+release APK at 11.8 MB.
 
 The app's side is in `node/` (the repository, the plan for the interface, the Keystore-wrapped secret of the node's key
 store), `system/NeroNetVpnService.kt` and `ui/node/`. `src/debug/` holds `E2eActivity`, the hands of the end-to-end test

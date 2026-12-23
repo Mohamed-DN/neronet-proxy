@@ -49,6 +49,7 @@ RELAY_PORT=8443
 CONSOLE=http://127.0.0.1:$API_PORT
 HTTPS=https://127.0.0.1:$TLS_PORT
 ECHO_PORT=9999
+PEER_METRICS_PORT=9091
 # A stock WireGuard gateway for the profile mode; the emulator reaches the runner at 10.0.2.2.
 WG_PORT=51877
 WG_ADDR=10.77.0.1
@@ -153,7 +154,7 @@ if [ "$PHASE" = stack ]; then
 
   # The peer: a mesh node with the overlay echo, enrolled through the https console like the phone.
   (cd "$WORK" && exec env "SOVEREIGN_REGISTRATION_TOKEN=$REG_TOKEN" nohup "$REPO/bin/sovereign-node" -control-url "$HTTPS" -control-ca "$WORK/ca.crt" -dataplane netstack \
-    -overlay-echo-port $ECHO_PORT -wg-listen-port 51899 -identity "$WORK/peer.key" -socks-addr 127.0.0.1:1081 -http-addr 127.0.0.1:8088 \
+    -overlay-echo-port $ECHO_PORT -wg-listen-port 51899 -metrics-addr 127.0.0.1:$PEER_METRICS_PORT -identity "$WORK/peer.key" -socks-addr 127.0.0.1:1081 -http-addr 127.0.0.1:8088 \
     </dev/null >"$WORK/peer.out" 2>"$WORK/peer.err") &
   PIDS="$PIDS $!"
   pass "sovereign-node started as the peer (netstack, WireGuard on UDP 51899, overlay echo on $ECHO_PORT)"
@@ -383,6 +384,10 @@ for ((i = 0; i < 60; i += 3)); do
   sleep 3
 done
 if peer_probe "$PEER_ADDR" hello-address; then pass "real TCP to $PEER_ADDR:$ECHO_PORT through the app's VPN, echoed back (first tries ok=$ok)"; else fail "the peer is not reachable by address"; fi
+
+step "the key exchange of the tunnel, as the peer counts it"
+kx=$(curl -s --max-time 5 "http://127.0.0.1:$PEER_METRICS_PORT/metrics" | grep '^sovereign_node_tunnel_sessions' | tr '\n' ' ')
+if [[ $kx == *'"hybrid"} 1 '* && $kx == *'"classical"} 0 '* ]]; then pass "the phone's tunnel is hybrid, X25519 with ML-KEM-768: $kx"; else fail "the phone's tunnel is not hybrid only: '$kx'"; fi
 
 step "the peer by name (the node answers mesh names inside the interface)"
 o=$(e2e resolve name "$LABEL.mesh") || o=

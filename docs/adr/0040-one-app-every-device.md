@@ -770,6 +770,7 @@ thread-local slot (Android gives apps one, `TLS_SLOT_APP`), so the signal handle
 - **32-bit Arm.** The library is now built for `armeabi-v7a` as well, because profiles need it there. The node's
   heartbeat counters were plain 64-bit fields, which are not aligned on a 32-bit processor: the first heartbeat ended
   the process. `build-aar.sh` runs the tests of the node on a 32-bit processor (x86). No 32-bit phone was tried.
+  The release APK is 11.8 MB (12344819 bytes, was 9.4 MB), the debug APK 27.1 MB (28449653 bytes); the budgets stay.
 - **The node and a profile.** When one starts, the other is taken down and says so; before, the one that had lost its
   interface went on being shown as connected.
 - **The test.** `android-app-e2e.sh` brings a real profile up against a stock WireGuard gateway (`scripts/ci/wgecho`),
