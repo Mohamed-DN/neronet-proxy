@@ -160,6 +160,37 @@ describe('The person behind a device', () => {
     assert.strictEqual(await personOf('node-laptop'), null);
   });
 
+  it('tells an administrator who was named, who signed in, who counts and who may be named', async () => {
+    const get = (who) =>
+      request(app)
+        .get('/api/nodes/node-laptop/person')
+        .set({ Authorization: `Bearer ${fx.tokens[who]}` });
+    assert.strictEqual((await put('ownerA', 'node-laptop', { user_id: fx.ids.memberA })).status, 200);
+    const named = (await get('ownerA')).body;
+    assert.strictEqual(named.assigned.id, fx.ids.memberA);
+    assert.strictEqual(named.person_id, fx.ids.memberA);
+    assert.ok(named.members.some((m) => m.id === fx.ids.memberA && m.username));
+    assert.ok(!named.members.some((m) => m.id === fx.ids.ownerB), 'nobody of another organisation');
+    assert.deepStrictEqual(Object.keys(named.members[0]).sort(), ['id', 'username']);
+
+    await signIn('as-describe', 'node-laptop', fx.ids.ownerA);
+    try {
+      const both = (await get('ownerA')).body;
+      assert.deepStrictEqual(
+        both.signed_in.map((p) => p.id),
+        [fx.ids.ownerA]
+      );
+      assert.strictEqual(both.person_id, null);
+    } finally {
+      await pool.query("DELETE FROM app_sessions WHERE id = 'as-describe'");
+      await put('ownerA', 'node-laptop', { user_id: null });
+    }
+    assert.strictEqual((await get('ownerA')).body.assigned, null);
+    for (const [who, status] of Object.entries({ netAdminA: 403, auditorA: 403, memberA: 403, adminB: 404 })) {
+      assert.strictEqual((await get(who)).status, status, who);
+    }
+  });
+
   it('forgets a person whose account is suspended, and says so at once', async () => {
     await put('adminA', 'node-laptop', { user_id: fx.ids.memberA }).expect(200);
     await signIn('s1', 'node-router', fx.ids.memberA);

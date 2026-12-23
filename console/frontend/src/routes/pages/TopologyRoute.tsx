@@ -41,6 +41,7 @@ import {
   useCreateAclRule,
   useDeleteAclRule,
   useLockGhostVaults,
+  useNodes,
   useTopology,
   useUnlockGhostVaults
 } from '../../services/queries';
@@ -66,7 +67,8 @@ import {
   LINK_STATES,
   NODE_KINDS,
   STATE_STATION,
-  UNFOLD_SCALE
+  UNFOLD_SCALE,
+  withFleetFacts
 } from './topologyGraph';
 import {
   MeshMap,
@@ -182,7 +184,12 @@ export function TopologyRoute() {
     return () => observer.disconnect();
   }, [canvasElement]);
 
-  const topology = topologyQuery.data;
+  const fleet = useNodes().data;
+  const inventory = topologyQuery.data;
+  const topology = useMemo(
+    () => inventory && { ...inventory, nodes: withFleetFacts(inventory.nodes ?? [], fleet) },
+    [inventory, fleet]
+  );
   const labelOf = useCompartmentLabel();
   const rawNodes = topology?.nodes ?? EMPTY_NODES;
   // The default sub-network's database name never reaches the legend, map, table or detail panel.
@@ -958,7 +965,7 @@ export function TopologyRoute() {
                       title={row.name || row.id}
                       meta={[t(stateLabelKey(state)), row.overlay_ipv4, row.compartment_name]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(', ')}
                       onSelect={() => navigate(nodePath(row.id))}
                     />
                   );

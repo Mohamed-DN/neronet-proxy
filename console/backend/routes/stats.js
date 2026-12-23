@@ -633,7 +633,15 @@ async function auditLogsHandler(req, res, next) {
       rows = qRes.rows;
     }
 
+    // The place in the chain and its fingerprint. Only for the platform's administrator: the
+    // numbering is shared, so it would tell one organisation how busy the others are.
+    const chain = (r) =>
+      req.user.role === 'super-admin' && r.sequence_num !== null && r.sequence_num !== undefined
+        ? { sequence_num: Number(r.sequence_num), prev_hash: r.prev_hash, entry_hash: r.entry_hash }
+        : {};
+
     const logs = rows.map((r) => ({
+      ...chain(r),
       id: `audit-${r.id.toString().padStart(4, '0')}`,
       timestamp: r.created_at,
       // The console reads created_at and actor_username, the column names. Both

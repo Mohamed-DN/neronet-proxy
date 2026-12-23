@@ -51,6 +51,34 @@ async function peopleOf(organizationId, client = getPgPool()) {
 }
 
 /**
+ * What an administrator needs to choose the person of a device: who was named, who signed in on it, who
+ * therefore counts (null for nobody), and who may be named.
+ */
+async function describe(nodeId, organizationId) {
+  const org = organizationId || 'org-default';
+  const pool = getPgPool();
+  const { rows } = await pool.query(
+    `SELECT n.person_user_id, (SELECT username FROM users WHERE id = n.person_user_id) AS person_username,
+            COALESCE((SELECT json_agg(DISTINCT jsonb_build_object('id', u.id, 'username', u.username))
+                        FROM app_sessions s JOIN users u ON u.id = s.user_id
+                       WHERE s.node_id = n.id AND s.revoked_at IS NULL AND ${ACTIVE_MEMBER}), '[]') AS signed_in
+       FROM nodes n WHERE n.id = $2`,
+    [org, nodeId]
+  );
+  const members = await pool.query(`SELECT u.id, u.username FROM users u WHERE ${ACTIVE_MEMBER} ORDER BY u.username`, [
+    org
+  ]);
+  const { person_user_id: id, person_username: username, signed_in: signedIn } = rows[0];
+  const counts = (await peopleOf(org)).get(nodeId);
+  return {
+    assigned: id ? { id, username } : null,
+    signed_in: signedIn,
+    person_id: counts ? counts.person_id : null,
+    members: members.rows
+  };
+}
+
+/**
  * Name the person of a device, or nobody with null. The person must be an active member of the device's
  * organisation. Returns false when they are not.
  */
@@ -123,4 +151,4 @@ async function isMember(organizationId, userId, client = getPgPool()) {
   return rowCount === 1;
 }
 
-module.exports = { assign, peopleOf, isMember, identitiesOf };
+module.exports = { assign, describe, peopleOf, isMember, identitiesOf };

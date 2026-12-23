@@ -50,7 +50,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'network',
     // Cloud PC is listed here and shown only when its feature flag is on.
-    items: [{ id: 'topology' }, { id: 'nodes' }, { id: 'subnets' }, { id: 'cloudpc' }]
+    items: [{ id: 'overview' }, { id: 'topology' }, { id: 'nodes' }, { id: 'subnets' }, { id: 'cloudpc' }]
   },
   {
     key: 'access',
@@ -89,7 +89,7 @@ export function locate(pathname: string): { group: NavGroupKey | null; id: Route
       if (matches(pathname, ROUTES[item.id])) return { group: group.key, id: item.id };
     }
   }
-  for (const id of ['overview', 'settings', 'glossary', 'me', 'drop'] as const) {
+  for (const id of ['settings', 'glossary', 'me', 'drop'] as const) {
     if (matches(pathname, ROUTES[id])) return { group: null, id };
   }
   return null;

@@ -189,7 +189,7 @@ export default function AddDeviceRoute() {
   if (result) {
     return (
       <>
-        <PageHeader title={t('add.title')} />
+        <PageHeader title={t('add.title')} className="mb-7" />
         <AddResult result={result} />
       </>
     );
@@ -197,14 +197,14 @@ export default function AddDeviceRoute() {
 
   return (
     <>
-      <PageHeader title={t('add.title')} description={t('add.description')} />
+      <PageHeader title={t('add.title')} description={t('add.description')} className="mb-7" />
 
       {alert && (
         <div
           ref={alertRef}
           role="alert"
           tabIndex={-1}
-          className="mb-6 flex items-start gap-2 rounded-card border border-danger/40 bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
+          className="mb-6 flex items-start gap-2 rounded-card bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
         >
           <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
           <p>{t(`add.error.${alert}`)}</p>

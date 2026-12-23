@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { Button } from './Button';
 import { cn } from './cn';
 import { Dialog, type DialogProps } from './Dialog';
 import { IconButton } from './IconButton';
@@ -25,14 +26,24 @@ export interface ResponsiveDetailProps {
   /** Shown in the tablet's detail column while nothing is selected. */
   placeholder?: React.ReactNode;
   dialogSize?: DialogProps['size'];
+  /**
+   * How a desktop opens the item: a dialog over the list, or a page of its own
+   * for an item that has more to it than a dialog holds.
+   */
+  desktop?: 'dialog' | 'page';
+  /** The item's name, drawn as a sign. It takes the place of the plain title where the item has a screen of its own. */
+  sign?: React.ReactNode;
+  /** The words of the way back to the list, on a desktop page. */
+  backLabel?: string;
+  testId?: string;
   /** The detail itself. */
   children: React.ReactNode;
 }
 
 /**
- * One list, three ways to open an item from it (docs/design/DIRECTION-2026-11.md).
+ * One list, three ways to open an item from it (docs/design/DIRECTION-2026-12.md).
  *
- *  - desktop: the list, and the item in a dialog over it, as before.
+ *  - desktop: the list, and the item in a dialog over it or on a page of its own.
  *  - tablet: master-detail. The list on the left (about 40%), the item on the
  *    right in the same view, no modal.
  *  - phone: the list; choosing a row replaces it with the item full-screen and a
@@ -52,6 +63,10 @@ export function ResponsiveDetail({
   footer,
   placeholder,
   dialogSize = 'lg',
+  desktop = 'dialog',
+  sign,
+  backLabel,
+  testId,
   children
 }: ResponsiveDetailProps) {
   const { t } = useTranslation('ui');
@@ -61,13 +76,13 @@ export function ResponsiveDetail({
   // When an item opens beside or over the list, a reader and a keyboard follow
   // it: focus goes to its heading. Not on a desktop, where the dialog does that.
   useEffect(() => {
-    if (!open || size === 'desktop') return;
+    if (!open || (size === 'desktop' && desktop === 'dialog')) return;
     // After the page's own focus move (PageFrame runs after this effect, on a route change).
     const frame = requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [open, size]);
+  }, [open, size, desktop]);
 
-  if (size === 'desktop') {
+  if (size === 'desktop' && desktop === 'dialog') {
     return (
       <>
         {lead}
@@ -88,15 +103,17 @@ export function ResponsiveDetail({
     );
   }
 
+  // The list and its h1 are gone while an item has the whole screen, so the item is the h1 then.
+  const Heading = size === 'tablet' ? 'h2' : 'h1';
   const header = (
     <>
-      <h2
+      <Heading
         ref={heading}
         tabIndex={-1}
-        className="min-w-0 flex-1 truncate text-title font-semibold text-ink outline-none focus-visible:shadow-none"
+        className="min-w-0 flex-1 truncate text-title font-bold text-ink outline-none focus-visible:shadow-none"
       >
         {title}
-      </h2>
+      </Heading>
       {description && <span className="sr-only">{description}</span>}
     </>
   );
@@ -110,7 +127,7 @@ export function ResponsiveDetail({
           <aside
             data-detail-pane=""
             aria-label={open ? title : undefined}
-            className="sticky top-[calc(var(--top-bar-height,5rem)+1rem)] max-h-[calc(100dvh-var(--top-bar-height,5rem)-2rem)] min-w-0 overflow-y-auto rounded-card border border-border bg-plate"
+            className="sticky top-[calc(var(--top-bar-height,5rem)+1rem)] max-h-[calc(100dvh-var(--top-bar-height,5rem)-2rem)] min-w-0 overflow-y-auto rounded-card bg-plate"
           >
             {open ? (
               <>
@@ -130,7 +147,7 @@ export function ResponsiveDetail({
     );
   }
 
-  // Phone.
+  // A phone, and a desktop whose items have a page of their own.
   if (!open) {
     return (
       <>
@@ -140,16 +157,33 @@ export function ResponsiveDetail({
     );
   }
 
+  if (size === 'desktop') {
+    return (
+      <section aria-label={title} data-detail-screen="" data-testid={testId}>
+        <Button variant="ghost" icon={ArrowLeft} onClick={onClose} className="-ml-4 mb-3">
+          {backLabel ?? t('detail.back')}
+        </Button>
+        <h1 ref={heading} tabIndex={-1} className={cn(sign ? 'sr-only' : 'mb-6 text-display font-extrabold')}>
+          {title}
+        </h1>
+        {sign}
+        {children}
+        {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
+      </section>
+    );
+  }
+
   return (
-    <section aria-label={title} data-detail-screen="">
+    <section aria-label={title} data-detail-screen="" data-testid={testId}>
       <div
         className={cn(
-          'sticky top-[var(--top-bar-height,0px)] z-sticky -mx-4 mb-4 flex items-center gap-1 border-b border-rule bg-sheet px-2 py-1'
+          'sticky top-[var(--top-bar-height,0px)] z-sticky -mx-4 mb-4 flex items-center gap-1 bg-sheet px-2 py-1'
         )}
       >
         <IconButton icon={ArrowLeft} label={t('detail.back')} onClick={onClose} />
         {header}
       </div>
+      {sign}
       {children}
       {footer && <StickyActionBar>{footer}</StickyActionBar>}
     </section>

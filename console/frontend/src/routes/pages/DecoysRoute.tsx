@@ -55,7 +55,7 @@ export default function DecoysRoute() {
   const suspect = open?.what === 'block' ? (open.touch.source_name ?? open.touch.source_address) : '';
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title={t('title')}
         description={t('description')}
@@ -192,6 +192,6 @@ export default function DecoysRoute() {
       >
         <DecoyRefusal error={block.error} />
       </ConfirmDialog>
-    </>
+    </div>
   );
 }

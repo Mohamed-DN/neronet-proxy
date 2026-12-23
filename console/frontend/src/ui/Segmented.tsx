@@ -47,7 +47,7 @@ export function Segmented<V extends string>({ options, value, onChange, label, c
       ref={group}
       role="radiogroup"
       aria-label={label}
-      className={cn('inline-flex flex-wrap items-center rounded-control border border-rule bg-plate p-0.5', className)}
+      className={cn('inline-flex flex-wrap items-center rounded-control bg-surface-sunken p-1', className)}
     >
       {options.map((option, index) => {
         const active = index === selected;
@@ -61,8 +61,8 @@ export function Segmented<V extends string>({ options, value, onChange, label, c
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => move(event, index)}
             className={cn(
-              'h-8 whitespace-nowrap rounded-control px-3 max-xl:h-11 text-caption focus-visible:outline-focus',
-              active ? 'bg-ink font-semibold text-sheet' : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
+              'h-8 whitespace-nowrap font-medium rounded-control px-3 max-xl:h-11 text-caption focus-visible:outline-focus',
+              active ? 'bg-ink font-bold text-sheet' : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
             )}
           >
             {option.label}

@@ -512,32 +512,23 @@ export default function NukeRoute() {
           }
         />
 
-        {/* Top 4 Stat Cards */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <Stat label={t('stats.keysStatus')} value={keysLabel(overview?.keys_status)} hint={t('stats.keysHint')} />
-          </Card>
-          <Card>
-            <Stat
-              label={t('stats.legalHolds')}
-              value={overview?.active_legal_holds ?? legalHolds.filter((h) => h.active).length}
-              hint={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : t('stats.noHolds')}
-            />
-          </Card>
-          <Card>
-            <Stat
-              label={t('stats.dualAuthGate')}
-              value={overview?.pending_authorizations ?? dualAuthRequests.filter((r) => r.status === 'pending').length}
-              hint={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : t('stats.allClear')}
-            />
-          </Card>
-          <Card>
-            <Stat
-              label={t('stats.deadManSwitch')}
-              value={dmsLabel(overview?.owner_dms_armed)}
-              hint={t('stats.dmsHint')}
-            />
-          </Card>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
+          <Stat label={t('stats.keysStatus')} value={keysLabel(overview?.keys_status)} hint={t('stats.keysHint')} />
+          <Stat
+            label={t('stats.legalHolds')}
+            value={overview?.active_legal_holds ?? legalHolds.filter((h) => h.active).length}
+            hint={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : t('stats.noHolds')}
+          />
+          <Stat
+            label={t('stats.dualAuthGate')}
+            value={overview?.pending_authorizations ?? dualAuthRequests.filter((r) => r.status === 'pending').length}
+            hint={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : t('stats.allClear')}
+          />
+          <Stat
+            label={t('stats.deadManSwitch')}
+            value={dmsLabel(overview?.owner_dms_armed)}
+            hint={t('stats.dmsHint')}
+          />
         </div>
 
         {/* Tabs */}
@@ -818,13 +809,13 @@ export default function NukeRoute() {
           }
         >
           <div className="flex flex-col gap-4 py-2">
-            <div className="p-3 rounded bg-danger-subtle/30 border border-danger/40 text-caption text-danger flex items-start gap-2">
+            <div className="p-3 rounded bg-danger-subtle/30 text-caption text-danger flex items-start gap-2">
               <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
               <span>{t('dualAuth.approveModal.warning')}</span>
             </div>
 
             {approveTargetHold && (
-              <div className="p-3 rounded bg-warning-subtle/30 border border-warning/40 text-caption text-warning flex items-start gap-2">
+              <div className="p-3 rounded bg-warning-subtle/30 text-caption text-warning flex items-start gap-2">
                 <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
                 <span>
                   {t('dualAuth.approveModal.holdBlocked')} ({approveTargetHold.reason})
@@ -1054,7 +1045,7 @@ export default function NukeRoute() {
           }
         >
           <form onSubmit={handlePurgeSubmit} className="flex flex-col gap-4 py-2">
-            <div className="p-3 bg-danger-subtle/30 border border-danger/50 rounded text-caption text-danger font-bold">
+            <div className="p-3 bg-danger-subtle/30 rounded text-caption text-danger font-bold">
               {t('dms.emergencyModal.warning')}
             </div>
 

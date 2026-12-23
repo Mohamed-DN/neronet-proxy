@@ -2,7 +2,7 @@
 
 # Console colour tokens
 
-The values live in `console/frontend/src/styles/tokens.css` and are the single source of truth. Tailwind maps every colour utility onto them, so a token change reaches the whole console. The palette is the transit-map direction in [`DIRECTION-2026-11.md`](DIRECTION-2026-11.md): the new roles are `sheet`, `plate`, `ink`, `ink-muted`, `rule` and `signal`, plus six line colours; the older names (`surface`, `content`, `accent`, `border`, `focus`) are aliases that resolve onto them, and a pair listed under an alias is measured on the value it resolves to. Re-generate this file with `node scripts/design/contrast.mjs --write`.
+The values live in `console/frontend/src/styles/tokens.css` and are the single source of truth. Tailwind maps every colour utility onto them, so a token change reaches the whole console. The palette is the station-signage direction in [`DIRECTION-2026-12.md`](DIRECTION-2026-12.md): the new roles are `sheet`, `plate`, `ink`, `ink-muted`, `rule` and `signal`, plus six line colours; the older names (`surface`, `content`, `accent`, `border`, `focus`) are aliases that resolve onto them, and a pair listed under an alias is measured on the value it resolves to. Re-generate this file with `node scripts/design/contrast.mjs --write`.
 
 Targets follow WCAG 2.1 AA: 4.5:1 for text, 3:1 for the boundary of a user interface component, for a focus indicator, for a line colour and for a chart series against its plot background. A background written `danger@10/plate` is the danger colour at 10% opacity over the plate, which is what `bg-danger/10` paints. Pairs marked `-` separate two areas that are already distinguishable without them, or (the signal alone on the light sheet) are shown to explain a design decision; they cannot fail the run. Any other pair below its target exits 1.
 
@@ -12,103 +12,105 @@ The signal (`#F5C211`) is 1.5:1 on the light sheet, so it cannot be a focus ring
 
 | Foreground | Background | Value | On | Ratio | Target | Result | Used for |
 |---|---|---|---|---:|---:|---|---|
-| `ink` | `sheet` | `#15232d` | `#f2f4f3` | 14.51:1 | 4.5:1 | pass | Body text on the page |
-| `ink` | `plate` | `#15232d` | `#ffffff` | 16.03:1 | 4.5:1 | pass | Body text on a plate |
-| `ink` | `surface-sunken` | `#15232d` | `#e8eceb` | 13.46:1 | 4.5:1 | pass | Text in an input or well |
-| `ink` | `surface-hover` | `#15232d` | `#e6eae9` | 13.21:1 | 4.5:1 | pass | Text on a hovered row or menu item |
-| `ink-muted` | `sheet` | `#4e5d66` | `#f2f4f3` | 6.17:1 | 4.5:1 | pass | Secondary text on the page |
-| `ink-muted` | `plate` | `#4e5d66` | `#ffffff` | 6.81:1 | 4.5:1 | pass | Secondary text on a plate |
-| `ink-muted` | `surface-sunken` | `#4e5d66` | `#e8eceb` | 5.72:1 | 4.5:1 | pass | Secondary text in a well |
-| `ink-muted` | `surface-hover` | `#4e5d66` | `#e6eae9` | 5.62:1 | 4.5:1 | pass | Secondary text on a hovered row |
-| `content-subtle` | `sheet` | `#5c6b74` | `#f2f4f3` | 4.99:1 | 4.5:1 | pass | Hints and placeholders on the page |
-| `content-subtle` | `plate` | `#5c6b74` | `#ffffff` | 5.51:1 | 4.5:1 | pass | Hints and placeholders on a plate |
-| `content-subtle` | `surface-sunken` | `#5c6b74` | `#e8eceb` | 4.63:1 | 4.5:1 | pass | Placeholder inside an input |
-| `content-subtle` | `surface-hover` | `#5c6b74` | `#e6eae9` | 4.54:1 | 4.5:1 | pass | Hint on a hovered row |
-| `content-inverse` | `surface-inverse` | `#f2f4f3` | `#15232d` | 14.51:1 | 4.5:1 | pass | Text on an inverted surface (tooltip) |
-| `accent` | `accent-subtle` | `#15232d` | `#e0e6e8` | 12.71:1 | 4.5:1 | pass | Selected row and accent text on its tint |
-| `accent` | `surface-sunken` | `#15232d` | `#e8eceb` | 13.46:1 | 4.5:1 | pass | Link text in a well |
-| `accent-contrast` | `accent` | `#f2f4f3` | `#15232d` | 14.51:1 | 4.5:1 | pass | Label on a primary button (ink plate) |
-| `accent-contrast` | `accent-strong` | `#f2f4f3` | `#2f424f` | 9.44:1 | 4.5:1 | pass | Label on a hovered primary button |
-| `on-signal` | `signal` | `#15232d` | `#f5c211` | 9.62:1 | 4.5:1 | pass | Selected text, label on a signal fill |
-| `success` | `sheet` | `#126e34` | `#f2f4f3` | 5.75:1 | 4.5:1 | pass | success text on the page |
-| `success` | `plate` | `#126e34` | `#ffffff` | 6.35:1 | 4.5:1 | pass | success text on a plate |
-| `success` | `surface-sunken` | `#126e34` | `#e8eceb` | 5.33:1 | 4.5:1 | pass | success text in a well |
-| `success` | `surface-hover` | `#126e34` | `#e6eae9` | 5.24:1 | 4.5:1 | pass | success text on a hovered row |
-| `success` | `success-subtle` | `#126e34` | `#e3eee7` | 5.34:1 | 4.5:1 | pass | success badge on its tint token |
-| `success` | `success@10/sheet` | `#126e34` | `#dce7e0` | 5.01:1 | 4.5:1 | pass | success text on bg-success/10 over the page |
-| `success` | `success@10/plate` | `#126e34` | `#e7f1eb` | 5.50:1 | 4.5:1 | pass | success text on bg-success/10 over a plate |
-| `success` | `success@15/sheet` | `#126e34` | `#d0e0d6` | 4.63:1 | 4.5:1 | pass | success text on bg-success/15 over the page |
-| `success` | `success@15/plate` | `#126e34` | `#dbe9e1` | 5.07:1 | 4.5:1 | pass | success text on bg-success/15 over a plate |
-| `success-contrast` | `success` | `#ffffff` | `#126e34` | 6.35:1 | 4.5:1 | pass | Label on a solid success fill |
-| `success-contrast` | `success-strong` | `#ffffff` | `#0e5a2a` | 8.35:1 | 4.5:1 | pass | Label on a hovered solid success fill |
-| `warning` | `sheet` | `#9b4708` | `#f2f4f3` | 5.76:1 | 4.5:1 | pass | warning text on the page |
-| `warning` | `plate` | `#9b4708` | `#ffffff` | 6.37:1 | 4.5:1 | pass | warning text on a plate |
-| `warning` | `surface-sunken` | `#9b4708` | `#e8eceb` | 5.34:1 | 4.5:1 | pass | warning text in a well |
-| `warning` | `surface-hover` | `#9b4708` | `#e6eae9` | 5.25:1 | 4.5:1 | pass | warning text on a hovered row |
-| `warning` | `warning-subtle` | `#9b4708` | `#f3e9e1` | 5.32:1 | 4.5:1 | pass | warning badge on its tint token |
-| `warning` | `warning@10/sheet` | `#9b4708` | `#e9e3dc` | 5.00:1 | 4.5:1 | pass | warning text on bg-warning/10 over the page |
-| `warning` | `warning@10/plate` | `#9b4708` | `#f5ede6` | 5.50:1 | 4.5:1 | pass | warning text on bg-warning/10 over a plate |
-| `warning` | `warning@15/sheet` | `#9b4708` | `#e5dad0` | 4.63:1 | 4.5:1 | pass | warning text on bg-warning/15 over the page |
-| `warning` | `warning@15/plate` | `#9b4708` | `#f0e3da` | 5.06:1 | 4.5:1 | pass | warning text on bg-warning/15 over a plate |
-| `warning-contrast` | `warning` | `#ffffff` | `#9b4708` | 6.37:1 | 4.5:1 | pass | Label on a solid warning fill |
-| `warning-contrast` | `warning-strong` | `#ffffff` | `#7c3806` | 8.66:1 | 4.5:1 | pass | Label on a hovered solid warning fill |
-| `danger` | `sheet` | `#b71c1c` | `#f2f4f3` | 5.95:1 | 4.5:1 | pass | danger text on the page |
-| `danger` | `plate` | `#b71c1c` | `#ffffff` | 6.57:1 | 4.5:1 | pass | danger text on a plate |
-| `danger` | `surface-sunken` | `#b71c1c` | `#e8eceb` | 5.52:1 | 4.5:1 | pass | danger text in a well |
-| `danger` | `surface-hover` | `#b71c1c` | `#e6eae9` | 5.42:1 | 4.5:1 | pass | danger text on a hovered row |
-| `danger` | `danger-subtle` | `#b71c1c` | `#f6e4e4` | 5.36:1 | 4.5:1 | pass | danger badge on its tint token |
-| `danger` | `danger@10/sheet` | `#b71c1c` | `#ecdede` | 5.03:1 | 4.5:1 | pass | danger text on bg-danger/10 over the page |
-| `danger` | `danger@10/plate` | `#b71c1c` | `#f8e8e8` | 5.54:1 | 4.5:1 | pass | danger text on bg-danger/10 over a plate |
-| `danger` | `danger@15/sheet` | `#b71c1c` | `#e9d4d3` | 4.64:1 | 4.5:1 | pass | danger text on bg-danger/15 over the page |
-| `danger` | `danger@15/plate` | `#b71c1c` | `#f4dddd` | 5.08:1 | 4.5:1 | pass | danger text on bg-danger/15 over a plate |
-| `danger-contrast` | `danger` | `#ffffff` | `#b71c1c` | 6.57:1 | 4.5:1 | pass | Label on a solid danger fill |
-| `danger-contrast` | `danger-strong` | `#ffffff` | `#991b1b` | 8.31:1 | 4.5:1 | pass | Label on a hovered solid danger fill |
-| `info` | `sheet` | `#6d28d9` | `#f2f4f3` | 6.43:1 | 4.5:1 | pass | info text on the page |
-| `info` | `plate` | `#6d28d9` | `#ffffff` | 7.10:1 | 4.5:1 | pass | info text on a plate |
-| `info` | `surface-sunken` | `#6d28d9` | `#e8eceb` | 5.96:1 | 4.5:1 | pass | info text in a well |
-| `info` | `surface-hover` | `#6d28d9` | `#e6eae9` | 5.86:1 | 4.5:1 | pass | info text on a hovered row |
-| `info` | `info-subtle` | `#6d28d9` | `#ede5fa` | 5.82:1 | 4.5:1 | pass | info badge on its tint token |
-| `info` | `info@10/sheet` | `#6d28d9` | `#e5e0f0` | 5.50:1 | 4.5:1 | pass | info text on bg-info/10 over the page |
-| `info` | `info@10/plate` | `#6d28d9` | `#f0eafb` | 6.04:1 | 4.5:1 | pass | info text on bg-info/10 over a plate |
-| `info` | `info@15/sheet` | `#6d28d9` | `#ded5ef` | 5.03:1 | 4.5:1 | pass | info text on bg-info/15 over the page |
-| `info` | `info@15/plate` | `#6d28d9` | `#e9dff9` | 5.54:1 | 4.5:1 | pass | info text on bg-info/15 over a plate |
-| `info-contrast` | `info` | `#ffffff` | `#6d28d9` | 7.10:1 | 4.5:1 | pass | Label on a solid info fill |
-| `info-contrast` | `info-strong` | `#ffffff` | `#5b21b6` | 8.98:1 | 4.5:1 | pass | Label on a hovered solid info fill |
-| `border-strong` | `sheet` | `#75858e` | `#f2f4f3` | 3.46:1 | 3:1 | pass | Control outline on the page |
-| `border-strong` | `plate` | `#75858e` | `#ffffff` | 3.82:1 | 3:1 | pass | Control outline on a plate |
-| `border-strong` | `surface-sunken` | `#75858e` | `#e8eceb` | 3.20:1 | 3:1 | pass | Control outline on a well |
-| `ink` | `sheet` | `#15232d` | `#f2f4f3` | 14.51:1 | 3:1 | pass | Focus ring, inner ink band, on the page |
-| `ink` | `plate` | `#15232d` | `#ffffff` | 16.03:1 | 3:1 | pass | Focus ring, inner ink band, on a plate |
-| `ink` | `surface-sunken` | `#15232d` | `#e8eceb` | 13.46:1 | 3:1 | pass | Focus ring, inner ink band, on a well |
-| `ink` | `surface-hover` | `#15232d` | `#e6eae9` | 13.21:1 | 3:1 | pass | Focus ring, inner ink band, on a hovered row |
-| `signal` | `ink` | `#f5c211` | `#15232d` | 9.62:1 | 3:1 | pass | Focus ring, signal against the ink band |
-| `signal` | `sheet` | `#f5c211` | `#f2f4f3` | 1.51:1 | - | n/a | Signal alone on the page: not enough, hence two-tone |
-| `signal` | `plate` | `#f5c211` | `#ffffff` | 1.67:1 | - | n/a | Signal alone on a plate: not enough, hence two-tone |
-| `accent` | `surface-sunken` | `#15232d` | `#e8eceb` | 13.46:1 | 3:1 | pass | Selected control fill on a well |
-| `line-red` | `sheet` | `#d1495b` | `#f2f4f3` | 3.95:1 | 3:1 | pass | Line colour red on the page |
-| `line-red` | `plate` | `#d1495b` | `#ffffff` | 4.36:1 | 3:1 | pass | Line colour red on a plate |
-| `line-red` | `surface-sunken` | `#d1495b` | `#e8eceb` | 3.66:1 | 3:1 | pass | Line colour red on a well |
-| `line-green` | `sheet` | `#1e7f6d` | `#f2f4f3` | 4.41:1 | 3:1 | pass | Line colour green on the page |
-| `line-green` | `plate` | `#1e7f6d` | `#ffffff` | 4.87:1 | 3:1 | pass | Line colour green on a plate |
-| `line-green` | `surface-sunken` | `#1e7f6d` | `#e8eceb` | 4.09:1 | 3:1 | pass | Line colour green on a well |
-| `line-blue` | `sheet` | `#2b59c3` | `#f2f4f3` | 5.73:1 | 3:1 | pass | Line colour blue on the page |
-| `line-blue` | `plate` | `#2b59c3` | `#ffffff` | 6.33:1 | 3:1 | pass | Line colour blue on a plate |
-| `line-blue` | `surface-sunken` | `#2b59c3` | `#e8eceb` | 5.31:1 | 3:1 | pass | Line colour blue on a well |
-| `line-orange` | `sheet` | `#ba7609` | `#f2f4f3` | 3.34:1 | 3:1 | pass | Line colour orange on the page |
-| `line-orange` | `plate` | `#ba7609` | `#ffffff` | 3.70:1 | 3:1 | pass | Line colour orange on a plate |
-| `line-orange` | `surface-sunken` | `#ba7609` | `#e8eceb` | 3.10:1 | 3:1 | pass | Line colour orange on a well |
-| `line-violet` | `sheet` | `#7b4bb7` | `#f2f4f3` | 5.38:1 | 3:1 | pass | Line colour violet on the page |
+| `ink` | `sheet` | `#161617` | `#eff0f0` | 15.84:1 | 4.5:1 | pass | Body text on the page |
+| `ink` | `plate` | `#161617` | `#ffffff` | 18.08:1 | 4.5:1 | pass | Body text on a plate |
+| `ink` | `surface-sunken` | `#161617` | `#e6e7e8` | 14.61:1 | 4.5:1 | pass | Text in an input or well |
+| `ink` | `surface-hover` | `#161617` | `#e8e9ea` | 14.88:1 | 4.5:1 | pass | Text on a hovered row or menu item |
+| `ink-muted` | `sheet` | `#525457` | `#eff0f0` | 6.65:1 | 4.5:1 | pass | Secondary text on the page |
+| `ink-muted` | `plate` | `#525457` | `#ffffff` | 7.60:1 | 4.5:1 | pass | Secondary text on a plate |
+| `ink-muted` | `surface-sunken` | `#525457` | `#e6e7e8` | 6.13:1 | 4.5:1 | pass | Secondary text in a well |
+| `ink-muted` | `surface-hover` | `#525457` | `#e8e9ea` | 6.25:1 | 4.5:1 | pass | Secondary text on a hovered row |
+| `content-subtle` | `sheet` | `#5e6063` | `#eff0f0` | 5.52:1 | 4.5:1 | pass | Hints and placeholders on the page |
+| `content-subtle` | `plate` | `#5e6063` | `#ffffff` | 6.31:1 | 4.5:1 | pass | Hints and placeholders on a plate |
+| `content-subtle` | `surface-sunken` | `#5e6063` | `#e6e7e8` | 5.09:1 | 4.5:1 | pass | Placeholder inside an input |
+| `content-subtle` | `surface-hover` | `#5e6063` | `#e8e9ea` | 5.19:1 | 4.5:1 | pass | Hint on a hovered row |
+| `content-inverse` | `surface-inverse` | `#eff0f0` | `#161617` | 15.84:1 | 4.5:1 | pass | Text on an inverted surface (tooltip) |
+| `accent` | `accent-subtle` | `#161617` | `#dee0e1` | 13.65:1 | 4.5:1 | pass | Selected row and accent text on its tint |
+| `accent` | `surface-sunken` | `#161617` | `#e6e7e8` | 14.61:1 | 4.5:1 | pass | Link text in a well |
+| `accent-contrast` | `accent` | `#eff0f0` | `#161617` | 15.84:1 | 4.5:1 | pass | Label on a primary button (ink plate) |
+| `accent-contrast` | `accent-strong` | `#eff0f0` | `#3e3f42` | 9.22:1 | 4.5:1 | pass | Label on a hovered primary button |
+| `on-signal` | `signal` | `#161617` | `#ffcc00` | 11.96:1 | 4.5:1 | pass | The band, selected text, label on a signal fill |
+| `paper` | `enamel` | `#ffffff` | `#161617` | 18.08:1 | 4.5:1 | pass | Text on the sign bar |
+| `signal` | `enamel` | `#ffcc00` | `#161617` | 11.96:1 | 3:1 | pass | The current group on the sign bar |
+| `success` | `sheet` | `#006b3a` | `#eff0f0` | 5.81:1 | 4.5:1 | pass | success text on the page |
+| `success` | `plate` | `#006b3a` | `#ffffff` | 6.64:1 | 4.5:1 | pass | success text on a plate |
+| `success` | `surface-sunken` | `#006b3a` | `#e6e7e8` | 5.36:1 | 4.5:1 | pass | success text in a well |
+| `success` | `surface-hover` | `#006b3a` | `#e8e9ea` | 5.46:1 | 4.5:1 | pass | success text on a hovered row |
+| `success` | `success-subtle` | `#006b3a` | `#ddefe5` | 5.55:1 | 4.5:1 | pass | success badge on its tint token |
+| `success` | `success@10/sheet` | `#006b3a` | `#d7e3de` | 5.04:1 | 4.5:1 | pass | success text on bg-success/10 over the page |
+| `success` | `success@10/plate` | `#006b3a` | `#e6f0eb` | 5.70:1 | 4.5:1 | pass | success text on bg-success/10 over a plate |
+| `success` | `success@15/sheet` | `#006b3a` | `#cbdcd5` | 4.66:1 | 4.5:1 | pass | success text on bg-success/15 over the page |
+| `success` | `success@15/plate` | `#006b3a` | `#d9e9e1` | 5.28:1 | 4.5:1 | pass | success text on bg-success/15 over a plate |
+| `success-contrast` | `success` | `#ffffff` | `#006b3a` | 6.64:1 | 4.5:1 | pass | Label on a solid success fill |
+| `success-contrast` | `success-strong` | `#ffffff` | `#00522c` | 9.36:1 | 4.5:1 | pass | Label on a hovered solid success fill |
+| `warning` | `sheet` | `#9e3e00` | `#eff0f0` | 5.85:1 | 4.5:1 | pass | warning text on the page |
+| `warning` | `plate` | `#9e3e00` | `#ffffff` | 6.68:1 | 4.5:1 | pass | warning text on a plate |
+| `warning` | `surface-sunken` | `#9e3e00` | `#e6e7e8` | 5.40:1 | 4.5:1 | pass | warning text in a well |
+| `warning` | `surface-hover` | `#9e3e00` | `#e8e9ea` | 5.50:1 | 4.5:1 | pass | warning text on a hovered row |
+| `warning` | `warning-subtle` | `#9e3e00` | `#fae8da` | 5.61:1 | 4.5:1 | pass | warning badge on its tint token |
+| `warning` | `warning@10/sheet` | `#9e3e00` | `#e7ded8` | 5.04:1 | 4.5:1 | pass | warning text on bg-warning/10 over the page |
+| `warning` | `warning@10/plate` | `#9e3e00` | `#f5ece6` | 5.73:1 | 4.5:1 | pass | warning text on bg-warning/10 over a plate |
+| `warning` | `warning@15/sheet` | `#9e3e00` | `#e3d5cc` | 4.66:1 | 4.5:1 | pass | warning text on bg-warning/15 over the page |
+| `warning` | `warning@15/plate` | `#9e3e00` | `#f0e2d9` | 5.28:1 | 4.5:1 | pass | warning text on bg-warning/15 over a plate |
+| `warning-contrast` | `warning` | `#ffffff` | `#9e3e00` | 6.68:1 | 4.5:1 | pass | Label on a solid warning fill |
+| `warning-contrast` | `warning-strong` | `#ffffff` | `#7a3000` | 9.33:1 | 4.5:1 | pass | Label on a hovered solid warning fill |
+| `danger` | `sheet` | `#b20e1c` | `#eff0f0` | 6.19:1 | 4.5:1 | pass | danger text on the page |
+| `danger` | `plate` | `#b20e1c` | `#ffffff` | 7.06:1 | 4.5:1 | pass | danger text on a plate |
+| `danger` | `surface-sunken` | `#b20e1c` | `#e6e7e8` | 5.71:1 | 4.5:1 | pass | danger text in a well |
+| `danger` | `surface-hover` | `#b20e1c` | `#e8e9ea` | 5.81:1 | 4.5:1 | pass | danger text on a hovered row |
+| `danger` | `danger-subtle` | `#b20e1c` | `#fae2e2` | 5.73:1 | 4.5:1 | pass | danger badge on its tint token |
+| `danger` | `danger@10/sheet` | `#b20e1c` | `#e9d9db` | 5.18:1 | 4.5:1 | pass | danger text on bg-danger/10 over the page |
+| `danger` | `danger@10/plate` | `#b20e1c` | `#f7e7e8` | 5.90:1 | 4.5:1 | pass | danger text on bg-danger/10 over a plate |
+| `danger` | `danger@15/sheet` | `#b20e1c` | `#e6ced0` | 4.74:1 | 4.5:1 | pass | danger text on bg-danger/15 over the page |
+| `danger` | `danger@15/plate` | `#b20e1c` | `#f3dbdd` | 5.38:1 | 4.5:1 | pass | danger text on bg-danger/15 over a plate |
+| `danger-contrast` | `danger` | `#ffffff` | `#b20e1c` | 7.06:1 | 4.5:1 | pass | Label on a solid danger fill |
+| `danger-contrast` | `danger-strong` | `#ffffff` | `#920c18` | 9.18:1 | 4.5:1 | pass | Label on a hovered solid danger fill |
+| `info` | `sheet` | `#1652a8` | `#eff0f0` | 6.55:1 | 4.5:1 | pass | info text on the page |
+| `info` | `plate` | `#1652a8` | `#ffffff` | 7.48:1 | 4.5:1 | pass | info text on a plate |
+| `info` | `surface-sunken` | `#1652a8` | `#e6e7e8` | 6.04:1 | 4.5:1 | pass | info text in a well |
+| `info` | `surface-hover` | `#1652a8` | `#e8e9ea` | 6.16:1 | 4.5:1 | pass | info text on a hovered row |
+| `info` | `info-subtle` | `#1652a8` | `#e0eaf8` | 6.16:1 | 4.5:1 | pass | info badge on its tint token |
+| `info` | `info@10/sheet` | `#1652a8` | `#d9e0e9` | 5.63:1 | 4.5:1 | pass | info text on bg-info/10 over the page |
+| `info` | `info@10/plate` | `#1652a8` | `#e8eef6` | 6.41:1 | 4.5:1 | pass | info text on bg-info/10 over a plate |
+| `info` | `info@15/sheet` | `#1652a8` | `#ced8e5` | 5.19:1 | 4.5:1 | pass | info text on bg-info/15 over the page |
+| `info` | `info@15/plate` | `#1652a8` | `#dce5f2` | 5.89:1 | 4.5:1 | pass | info text on bg-info/15 over a plate |
+| `info-contrast` | `info` | `#ffffff` | `#1652a8` | 7.48:1 | 4.5:1 | pass | Label on a solid info fill |
+| `info-contrast` | `info-strong` | `#ffffff` | `#103e82` | 10.33:1 | 4.5:1 | pass | Label on a hovered solid info fill |
+| `border-strong` | `sheet` | `#7c7f83` | `#eff0f0` | 3.52:1 | 3:1 | pass | Control outline on the page |
+| `border-strong` | `plate` | `#7c7f83` | `#ffffff` | 4.02:1 | 3:1 | pass | Control outline on a plate |
+| `border-strong` | `surface-sunken` | `#7c7f83` | `#e6e7e8` | 3.25:1 | 3:1 | pass | Control outline on a well |
+| `ink` | `sheet` | `#161617` | `#eff0f0` | 15.84:1 | 3:1 | pass | Focus ring, inner ink band, on the page |
+| `ink` | `plate` | `#161617` | `#ffffff` | 18.08:1 | 3:1 | pass | Focus ring, inner ink band, on a plate |
+| `ink` | `surface-sunken` | `#161617` | `#e6e7e8` | 14.61:1 | 3:1 | pass | Focus ring, inner ink band, on a well |
+| `ink` | `surface-hover` | `#161617` | `#e8e9ea` | 14.88:1 | 3:1 | pass | Focus ring, inner ink band, on a hovered row |
+| `signal` | `ink` | `#ffcc00` | `#161617` | 11.96:1 | 3:1 | pass | Focus ring, signal against the ink band |
+| `signal` | `sheet` | `#ffcc00` | `#eff0f0` | 1.32:1 | - | n/a | Signal alone on the page: not enough, hence two-tone |
+| `signal` | `plate` | `#ffcc00` | `#ffffff` | 1.51:1 | - | n/a | Signal alone on a plate: not enough, hence two-tone |
+| `accent` | `surface-sunken` | `#161617` | `#e6e7e8` | 14.61:1 | 3:1 | pass | Selected control fill on a well |
+| `line-red` | `sheet` | `#d62839` | `#eff0f0` | 4.36:1 | 3:1 | pass | Line colour red on the page |
+| `line-red` | `plate` | `#d62839` | `#ffffff` | 4.97:1 | 3:1 | pass | Line colour red on a plate |
+| `line-red` | `surface-sunken` | `#d62839` | `#e6e7e8` | 4.02:1 | 3:1 | pass | Line colour red on a well |
+| `line-green` | `sheet` | `#008060` | `#eff0f0` | 4.32:1 | 3:1 | pass | Line colour green on the page |
+| `line-green` | `plate` | `#008060` | `#ffffff` | 4.93:1 | 3:1 | pass | Line colour green on a plate |
+| `line-green` | `surface-sunken` | `#008060` | `#e6e7e8` | 3.98:1 | 3:1 | pass | Line colour green on a well |
+| `line-blue` | `sheet` | `#145cc8` | `#eff0f0` | 5.42:1 | 3:1 | pass | Line colour blue on the page |
+| `line-blue` | `plate` | `#145cc8` | `#ffffff` | 6.19:1 | 3:1 | pass | Line colour blue on a plate |
+| `line-blue` | `surface-sunken` | `#145cc8` | `#e6e7e8` | 5.00:1 | 3:1 | pass | Line colour blue on a well |
+| `line-orange` | `sheet` | `#b27006` | `#eff0f0` | 3.53:1 | 3:1 | pass | Line colour orange on the page |
+| `line-orange` | `plate` | `#b27006` | `#ffffff` | 4.03:1 | 3:1 | pass | Line colour orange on a plate |
+| `line-orange` | `surface-sunken` | `#b27006` | `#e6e7e8` | 3.25:1 | 3:1 | pass | Line colour orange on a well |
+| `line-violet` | `sheet` | `#7b4bb7` | `#eff0f0` | 5.21:1 | 3:1 | pass | Line colour violet on the page |
 | `line-violet` | `plate` | `#7b4bb7` | `#ffffff` | 5.94:1 | 3:1 | pass | Line colour violet on a plate |
-| `line-violet` | `surface-sunken` | `#7b4bb7` | `#e8eceb` | 4.99:1 | 3:1 | pass | Line colour violet on a well |
-| `line-sky` | `sheet` | `#3c8eb6` | `#f2f4f3` | 3.31:1 | 3:1 | pass | Line colour sky on the page |
-| `line-sky` | `plate` | `#3c8eb6` | `#ffffff` | 3.66:1 | 3:1 | pass | Line colour sky on a plate |
-| `line-sky` | `surface-sunken` | `#3c8eb6` | `#e8eceb` | 3.07:1 | 3:1 | pass | Line colour sky on a well |
-| `pulse-light@85/line-red` | `line-red` | `#f8e4e6` | `#d1495b` | 3.58:1 | 3:1 | pass | Live-flow pulse (light tint) on the red line |
-| `pulse-light@85/line-green` | `line-green` | `#ddece9` | `#1e7f6d` | 4.00:1 | 3:1 | pass | Live-flow pulse (light tint) on the green line |
-| `pulse-light@85/line-blue` | `line-blue` | `#dfe6f6` | `#2b59c3` | 5.06:1 | 3:1 | pass | Live-flow pulse (light tint) on the blue line |
-| `pulse-dark@85/line-orange` | `line-orange` | `#2e2f28` | `#ba7609` | 3.66:1 | 3:1 | pass | Live-flow pulse (dark tint) on the orange line |
+| `line-violet` | `surface-sunken` | `#7b4bb7` | `#e6e7e8` | 4.80:1 | 3:1 | pass | Line colour violet on a well |
+| `line-sky` | `sheet` | `#3486ae` | `#eff0f0` | 3.56:1 | 3:1 | pass | Line colour sky on the page |
+| `line-sky` | `plate` | `#3486ae` | `#ffffff` | 4.06:1 | 3:1 | pass | Line colour sky on a plate |
+| `line-sky` | `surface-sunken` | `#3486ae` | `#e6e7e8` | 3.28:1 | 3:1 | pass | Line colour sky on a well |
+| `pulse-light@85/line-red` | `line-red` | `#f9dfe1` | `#d62839` | 3.95:1 | 3:1 | pass | Live-flow pulse (light tint) on the red line |
+| `pulse-light@85/line-green` | `line-green` | `#d9ece7` | `#008060` | 4.02:1 | 3:1 | pass | Live-flow pulse (light tint) on the green line |
+| `pulse-light@85/line-blue` | `line-blue` | `#dce7f7` | `#145cc8` | 4.95:1 | 3:1 | pass | Live-flow pulse (light tint) on the blue line |
+| `pulse-dark@85/line-orange` | `line-orange` | `#2d2414` | `#b27006` | 3.79:1 | 3:1 | pass | Live-flow pulse (dark tint) on the orange line |
 | `pulse-light@85/line-violet` | `line-violet` | `#ebe4f4` | `#7b4bb7` | 4.79:1 | 3:1 | pass | Live-flow pulse (light tint) on the violet line |
-| `pulse-dark@85/line-sky` | `line-sky` | `#1b3342` | `#3c8eb6` | 3.59:1 | 3:1 | pass | Live-flow pulse (dark tint) on the sky line |
+| `pulse-dark@85/line-sky` | `line-sky` | `#1b272e` | `#3486ae` | 3.75:1 | 3:1 | pass | Live-flow pulse (dark tint) on the sky line |
 | `chart-1` | `plate` | `#1d4ed8` | `#ffffff` | 6.70:1 | 3:1 | pass | Chart series 1 |
 | `chart-2` | `plate` | `#d97706` | `#ffffff` | 3.19:1 | 3:1 | pass | Chart series 2 |
 | `chart-3` | `plate` | `#047857` | `#ffffff` | 5.48:1 | 3:1 | pass | Chart series 3 |
@@ -117,10 +119,10 @@ The signal (`#F5C211`) is 1.5:1 on the light sheet, so it cannot be a focus ring
 | `chart-6` | `plate` | `#dc2626` | `#ffffff` | 4.83:1 | 3:1 | pass | Chart series 6 |
 | `chart-7` | `plate` | `#3f6212` | `#ffffff` | 7.08:1 | 3:1 | pass | Chart series 7 |
 | `chart-8` | `plate` | `#475569` | `#ffffff` | 7.58:1 | 3:1 | pass | Chart series 8 |
-| `rule` | `sheet` | `#c9d2d6` | `#f2f4f3` | 1.39:1 | - | n/a | Separator, carries no information |
-| `rule` | `plate` | `#c9d2d6` | `#ffffff` | 1.54:1 | - | n/a | Plate outline, carries no information |
-| `border-subtle` | `plate` | `#dee4e7` | `#ffffff` | 1.28:1 | - | n/a | Row separator inside a plate |
-| `surface-hover` | `plate` | `#e6eae9` | `#ffffff` | 1.21:1 | - | n/a | Hover tint on a row |
+| `rule` | `sheet` | `#ced0d2` | `#eff0f0` | 1.35:1 | - | n/a | Separator, carries no information |
+| `rule` | `plate` | `#ced0d2` | `#ffffff` | 1.55:1 | - | n/a | Plate outline, carries no information |
+| `border-subtle` | `plate` | `#dee0e1` | `#ffffff` | 1.32:1 | - | n/a | Row separator inside a plate |
+| `surface-hover` | `plate` | `#e8e9ea` | `#ffffff` | 1.22:1 | - | n/a | Hover tint on a row |
 
 ### Light: chart series separation
 
@@ -137,115 +139,117 @@ The closest pair of the eight categorical series, in CIE L\*a\*b\* distance, und
 
 | Foreground | Background | Value | On | Ratio | Target | Result | Used for |
 |---|---|---|---|---:|---:|---|---|
-| `ink` | `sheet` | `#e8eef0` | `#0e1a22` | 15.06:1 | 4.5:1 | pass | Body text on the page |
-| `ink` | `plate` | `#e8eef0` | `#16252f` | 13.37:1 | 4.5:1 | pass | Body text on a plate |
-| `ink` | `surface-sunken` | `#e8eef0` | `#0a141b` | 15.87:1 | 4.5:1 | pass | Text in an input or well |
-| `ink` | `surface-hover` | `#e8eef0` | `#1f323f` | 11.30:1 | 4.5:1 | pass | Text on a hovered row or menu item |
-| `ink-muted` | `sheet` | `#a3b3ba` | `#0e1a22` | 8.17:1 | 4.5:1 | pass | Secondary text on the page |
-| `ink-muted` | `plate` | `#a3b3ba` | `#16252f` | 7.25:1 | 4.5:1 | pass | Secondary text on a plate |
-| `ink-muted` | `surface-sunken` | `#a3b3ba` | `#0a141b` | 8.61:1 | 4.5:1 | pass | Secondary text in a well |
-| `ink-muted` | `surface-hover` | `#a3b3ba` | `#1f323f` | 6.12:1 | 4.5:1 | pass | Secondary text on a hovered row |
-| `content-subtle` | `sheet` | `#8c9ea7` | `#0e1a22` | 6.36:1 | 4.5:1 | pass | Hints and placeholders on the page |
-| `content-subtle` | `plate` | `#8c9ea7` | `#16252f` | 5.65:1 | 4.5:1 | pass | Hints and placeholders on a plate |
-| `content-subtle` | `surface-sunken` | `#8c9ea7` | `#0a141b` | 6.70:1 | 4.5:1 | pass | Placeholder inside an input |
-| `content-subtle` | `surface-hover` | `#8c9ea7` | `#1f323f` | 4.77:1 | 4.5:1 | pass | Hint on a hovered row |
-| `content-inverse` | `surface-inverse` | `#0e1a22` | `#e8eef0` | 15.06:1 | 4.5:1 | pass | Text on an inverted surface (tooltip) |
-| `accent` | `accent-subtle` | `#e8eef0` | `#1f323f` | 11.30:1 | 4.5:1 | pass | Selected row and accent text on its tint |
-| `accent` | `surface-sunken` | `#e8eef0` | `#0a141b` | 15.87:1 | 4.5:1 | pass | Link text in a well |
-| `accent-contrast` | `accent` | `#0e1a22` | `#e8eef0` | 15.06:1 | 4.5:1 | pass | Label on a primary button (ink plate) |
-| `accent-contrast` | `accent-strong` | `#0e1a22` | `#cfd9dd` | 12.29:1 | 4.5:1 | pass | Label on a hovered primary button |
-| `on-signal` | `signal` | `#15232d` | `#f5c211` | 9.62:1 | 4.5:1 | pass | Selected text, label on a signal fill |
-| `success` | `sheet` | `#4ade80` | `#0e1a22` | 10.13:1 | 4.5:1 | pass | success text on the page |
-| `success` | `plate` | `#4ade80` | `#16252f` | 8.99:1 | 4.5:1 | pass | success text on a plate |
-| `success` | `surface-sunken` | `#4ade80` | `#0a141b` | 10.68:1 | 4.5:1 | pass | success text in a well |
-| `success` | `surface-hover` | `#4ade80` | `#1f323f` | 7.60:1 | 4.5:1 | pass | success text on a hovered row |
-| `success` | `success-subtle` | `#4ade80` | `#1c3b39` | 6.95:1 | 4.5:1 | pass | success badge on its tint token |
-| `success` | `success@10/sheet` | `#4ade80` | `#142e2b` | 8.28:1 | 4.5:1 | pass | success text on bg-success/10 over the page |
-| `success` | `success@10/plate` | `#4ade80` | `#1b3837` | 7.23:1 | 4.5:1 | pass | success text on bg-success/10 over a plate |
-| `success` | `success@15/sheet` | `#4ade80` | `#173730` | 7.41:1 | 4.5:1 | pass | success text on bg-success/15 over the page |
-| `success` | `success@15/plate` | `#4ade80` | `#1e413b` | 6.43:1 | 4.5:1 | pass | success text on bg-success/15 over a plate |
-| `success-contrast` | `success` | `#0e1a22` | `#4ade80` | 10.13:1 | 4.5:1 | pass | Label on a solid success fill |
-| `success-contrast` | `success-strong` | `#0e1a22` | `#86efac` | 12.57:1 | 4.5:1 | pass | Label on a hovered solid success fill |
-| `warning` | `sheet` | `#fbbf24` | `#0e1a22` | 10.58:1 | 4.5:1 | pass | warning text on the page |
-| `warning` | `plate` | `#fbbf24` | `#16252f` | 9.39:1 | 4.5:1 | pass | warning text on a plate |
-| `warning` | `surface-sunken` | `#fbbf24` | `#0a141b` | 11.14:1 | 4.5:1 | pass | warning text in a well |
-| `warning` | `surface-hover` | `#fbbf24` | `#1f323f` | 7.93:1 | 4.5:1 | pass | warning text on a hovered row |
-| `warning` | `warning-subtle` | `#fbbf24` | `#31372e` | 7.33:1 | 4.5:1 | pass | warning badge on its tint token |
-| `warning` | `warning@10/sheet` | `#fbbf24` | `#262b22` | 8.67:1 | 4.5:1 | pass | warning text on bg-warning/10 over the page |
-| `warning` | `warning@10/plate` | `#fbbf24` | `#2d342e` | 7.66:1 | 4.5:1 | pass | warning text on bg-warning/10 over a plate |
-| `warning` | `warning@15/sheet` | `#fbbf24` | `#323322` | 7.71:1 | 4.5:1 | pass | warning text on bg-warning/15 over the page |
-| `warning` | `warning@15/plate` | `#fbbf24` | `#383c2d` | 6.79:1 | 4.5:1 | pass | warning text on bg-warning/15 over a plate |
-| `warning-contrast` | `warning` | `#0e1a22` | `#fbbf24` | 10.58:1 | 4.5:1 | pass | Label on a solid warning fill |
-| `warning-contrast` | `warning-strong` | `#0e1a22` | `#fde047` | 13.39:1 | 4.5:1 | pass | Label on a hovered solid warning fill |
-| `danger` | `sheet` | `#f87171` | `#0e1a22` | 6.38:1 | 4.5:1 | pass | danger text on the page |
-| `danger` | `plate` | `#f87171` | `#16252f` | 5.67:1 | 4.5:1 | pass | danger text on a plate |
-| `danger` | `surface-sunken` | `#f87171` | `#0a141b` | 6.73:1 | 4.5:1 | pass | danger text in a well |
-| `danger` | `surface-hover` | `#f87171` | `#1f323f` | 4.79:1 | 4.5:1 | pass | danger text on a hovered row |
-| `danger` | `danger-subtle` | `#f87171` | `#312e37` | 4.82:1 | 4.5:1 | pass | danger badge on its tint token |
-| `danger` | `danger@10/sheet` | `#f87171` | `#25232a` | 5.61:1 | 4.5:1 | pass | danger text on bg-danger/10 over the page |
-| `danger` | `danger@10/plate` | `#f87171` | `#2d2d36` | 4.93:1 | 4.5:1 | pass | danger text on bg-danger/10 over a plate |
-| `danger` | `danger@15/sheet` | `#f87171` | `#31272e` | 5.20:1 | 4.5:1 | pass | danger text on bg-danger/15 over the page |
-| `danger` | `danger@15/plate` | `#f87171` | `#383039` | 4.60:1 | 4.5:1 | pass | danger text on bg-danger/15 over a plate |
-| `danger-contrast` | `danger` | `#0e1a22` | `#f87171` | 6.38:1 | 4.5:1 | pass | Label on a solid danger fill |
-| `danger-contrast` | `danger-strong` | `#0e1a22` | `#fca5a5` | 9.30:1 | 4.5:1 | pass | Label on a hovered solid danger fill |
-| `info` | `sheet` | `#aa8efa` | `#0e1a22` | 6.69:1 | 4.5:1 | pass | info text on the page |
-| `info` | `plate` | `#aa8efa` | `#16252f` | 5.94:1 | 4.5:1 | pass | info text on a plate |
-| `info` | `surface-sunken` | `#aa8efa` | `#0a141b` | 7.05:1 | 4.5:1 | pass | info text in a well |
-| `info` | `surface-hover` | `#aa8efa` | `#1f323f` | 5.02:1 | 4.5:1 | pass | info text on a hovered row |
-| `info` | `info-subtle` | `#aa8efa` | `#283247` | 4.86:1 | 4.5:1 | pass | info badge on its tint token |
-| `info` | `info@10/sheet` | `#aa8efa` | `#1e2638` | 5.73:1 | 4.5:1 | pass | info text on bg-info/10 over the page |
-| `info` | `info@10/plate` | `#aa8efa` | `#253043` | 5.03:1 | 4.5:1 | pass | info text on bg-info/10 over a plate |
-| `info` | `info@15/sheet` | `#aa8efa` | `#252b42` | 5.30:1 | 4.5:1 | pass | info text on bg-info/15 over the page |
-| `info` | `info@15/plate` | `#aa8efa` | `#2c354d` | 4.62:1 | 4.5:1 | pass | info text on bg-info/15 over a plate |
-| `info-contrast` | `info` | `#0e1a22` | `#aa8efa` | 6.69:1 | 4.5:1 | pass | Label on a solid info fill |
-| `info-contrast` | `info-strong` | `#0e1a22` | `#c8b9fd` | 9.93:1 | 4.5:1 | pass | Label on a hovered solid info fill |
-| `border-strong` | `sheet` | `#6c8290` | `#0e1a22` | 4.40:1 | 3:1 | pass | Control outline on the page |
-| `border-strong` | `plate` | `#6c8290` | `#16252f` | 3.91:1 | 3:1 | pass | Control outline on a plate |
-| `border-strong` | `surface-sunken` | `#6c8290` | `#0a141b` | 4.64:1 | 3:1 | pass | Control outline on a well |
-| `ink` | `sheet` | `#e8eef0` | `#0e1a22` | 15.06:1 | 3:1 | pass | Focus ring, inner ink band, on the page |
-| `ink` | `plate` | `#e8eef0` | `#16252f` | 13.37:1 | 3:1 | pass | Focus ring, inner ink band, on a plate |
-| `ink` | `surface-sunken` | `#e8eef0` | `#0a141b` | 15.87:1 | 3:1 | pass | Focus ring, inner ink band, on a well |
-| `ink` | `surface-hover` | `#e8eef0` | `#1f323f` | 11.30:1 | 3:1 | pass | Focus ring, inner ink band, on a hovered row |
-| `signal` | `sheet` | `#f5c211` | `#0e1a22` | 10.60:1 | 3:1 | pass | Focus ring, signal, on the page |
-| `signal` | `plate` | `#f5c211` | `#16252f` | 9.41:1 | 3:1 | pass | Focus ring, signal, on a plate |
-| `signal` | `surface-sunken` | `#f5c211` | `#0a141b` | 11.17:1 | 3:1 | pass | Focus ring, signal, on a well |
-| `accent` | `surface-sunken` | `#e8eef0` | `#0a141b` | 15.87:1 | 3:1 | pass | Selected control fill on a well |
-| `line-red` | `sheet` | `#d1495b` | `#0e1a22` | 4.05:1 | 3:1 | pass | Line colour red on the page |
-| `line-red` | `plate` | `#d1495b` | `#16252f` | 3.59:1 | 3:1 | pass | Line colour red on a plate |
-| `line-red` | `surface-sunken` | `#d1495b` | `#0a141b` | 4.27:1 | 3:1 | pass | Line colour red on a well |
-| `line-green` | `sheet` | `#1e7f6d` | `#0e1a22` | 3.62:1 | 3:1 | pass | Line colour green on the page |
-| `line-green` | `plate` | `#1e7f6d` | `#16252f` | 3.22:1 | 3:1 | pass | Line colour green on a plate |
-| `line-green` | `surface-sunken` | `#1e7f6d` | `#0a141b` | 3.82:1 | 3:1 | pass | Line colour green on a well |
-| `line-blue` | `sheet` | `#406ac9` | `#0e1a22` | 3.47:1 | 3:1 | pass | Line colour blue on the page |
-| `line-blue` | `plate` | `#406ac9` | `#16252f` | 3.08:1 | 3:1 | pass | Line colour blue on a plate |
-| `line-blue` | `surface-sunken` | `#406ac9` | `#0a141b` | 3.65:1 | 3:1 | pass | Line colour blue on a well |
-| `line-orange` | `sheet` | `#e08e0b` | `#0e1a22` | 6.76:1 | 3:1 | pass | Line colour orange on the page |
-| `line-orange` | `plate` | `#e08e0b` | `#16252f` | 6.00:1 | 3:1 | pass | Line colour orange on a plate |
-| `line-orange` | `surface-sunken` | `#e08e0b` | `#0a141b` | 7.13:1 | 3:1 | pass | Line colour orange on a well |
-| `line-violet` | `sheet` | `#8458bc` | `#0e1a22` | 3.45:1 | 3:1 | pass | Line colour violet on the page |
-| `line-violet` | `plate` | `#8458bc` | `#16252f` | 3.06:1 | 3:1 | pass | Line colour violet on a plate |
-| `line-violet` | `surface-sunken` | `#8458bc` | `#0a141b` | 3.63:1 | 3:1 | pass | Line colour violet on a well |
-| `line-sky` | `sheet` | `#3d8fb8` | `#0e1a22` | 4.89:1 | 3:1 | pass | Line colour sky on the page |
-| `line-sky` | `plate` | `#3d8fb8` | `#16252f` | 4.34:1 | 3:1 | pass | Line colour sky on a plate |
-| `line-sky` | `surface-sunken` | `#3d8fb8` | `#0a141b` | 5.16:1 | 3:1 | pass | Line colour sky on a well |
-| `pulse-light@85/line-red` | `line-red` | `#f8e4e6` | `#d1495b` | 3.58:1 | 3:1 | pass | Live-flow pulse (light tint) on the red line |
-| `pulse-light@85/line-green` | `line-green` | `#ddece9` | `#1e7f6d` | 4.00:1 | 3:1 | pass | Live-flow pulse (light tint) on the green line |
-| `pulse-light@85/line-blue` | `line-blue` | `#e2e9f7` | `#406ac9` | 4.18:1 | 3:1 | pass | Live-flow pulse (light tint) on the blue line |
-| `pulse-dark@85/line-orange` | `line-orange` | `#333328` | `#e08e0b` | 4.89:1 | 3:1 | pass | Live-flow pulse (dark tint) on the orange line |
+| `ink` | `sheet` | `#f2f2f1` | `#141415` | 16.44:1 | 4.5:1 | pass | Body text on the page |
+| `ink` | `plate` | `#f2f2f1` | `#1f2021` | 14.57:1 | 4.5:1 | pass | Body text on a plate |
+| `ink` | `surface-sunken` | `#f2f2f1` | `#0d0d0e` | 17.34:1 | 4.5:1 | pass | Text in an input or well |
+| `ink` | `surface-hover` | `#f2f2f1` | `#2d2e30` | 12.13:1 | 4.5:1 | pass | Text on a hovered row or menu item |
+| `ink-muted` | `sheet` | `#b0b2b4` | `#141415` | 8.66:1 | 4.5:1 | pass | Secondary text on the page |
+| `ink-muted` | `plate` | `#b0b2b4` | `#1f2021` | 7.67:1 | 4.5:1 | pass | Secondary text on a plate |
+| `ink-muted` | `surface-sunken` | `#b0b2b4` | `#0d0d0e` | 9.13:1 | 4.5:1 | pass | Secondary text in a well |
+| `ink-muted` | `surface-hover` | `#b0b2b4` | `#2d2e30` | 6.39:1 | 4.5:1 | pass | Secondary text on a hovered row |
+| `content-subtle` | `sheet` | `#9c9ea1` | `#141415` | 6.85:1 | 4.5:1 | pass | Hints and placeholders on the page |
+| `content-subtle` | `plate` | `#9c9ea1` | `#1f2021` | 6.08:1 | 4.5:1 | pass | Hints and placeholders on a plate |
+| `content-subtle` | `surface-sunken` | `#9c9ea1` | `#0d0d0e` | 7.23:1 | 4.5:1 | pass | Placeholder inside an input |
+| `content-subtle` | `surface-hover` | `#9c9ea1` | `#2d2e30` | 5.06:1 | 4.5:1 | pass | Hint on a hovered row |
+| `content-inverse` | `surface-inverse` | `#141415` | `#f2f2f1` | 16.44:1 | 4.5:1 | pass | Text on an inverted surface (tooltip) |
+| `accent` | `accent-subtle` | `#f2f2f1` | `#2d2e30` | 12.13:1 | 4.5:1 | pass | Selected row and accent text on its tint |
+| `accent` | `surface-sunken` | `#f2f2f1` | `#0d0d0e` | 17.34:1 | 4.5:1 | pass | Link text in a well |
+| `accent-contrast` | `accent` | `#141415` | `#f2f2f1` | 16.44:1 | 4.5:1 | pass | Label on a primary button (ink plate) |
+| `accent-contrast` | `accent-strong` | `#141415` | `#d4d4d2` | 12.40:1 | 4.5:1 | pass | Label on a hovered primary button |
+| `on-signal` | `signal` | `#161617` | `#ffcc00` | 11.96:1 | 4.5:1 | pass | The band, selected text, label on a signal fill |
+| `paper` | `enamel` | `#ffffff` | `#09090a` | 19.90:1 | 4.5:1 | pass | Text on the sign bar |
+| `signal` | `enamel` | `#ffcc00` | `#09090a` | 13.16:1 | 3:1 | pass | The current group on the sign bar |
+| `success` | `sheet` | `#4ade80` | `#141415` | 10.57:1 | 4.5:1 | pass | success text on the page |
+| `success` | `plate` | `#4ade80` | `#1f2021` | 9.37:1 | 4.5:1 | pass | success text on a plate |
+| `success` | `surface-sunken` | `#4ade80` | `#0d0d0e` | 11.15:1 | 4.5:1 | pass | success text in a well |
+| `success` | `surface-hover` | `#4ade80` | `#2d2e30` | 7.80:1 | 4.5:1 | pass | success text on a hovered row |
+| `success` | `success-subtle` | `#4ade80` | `#1c382a` | 7.31:1 | 4.5:1 | pass | success badge on its tint token |
+| `success` | `success@10/sheet` | `#4ade80` | `#192820` | 8.82:1 | 4.5:1 | pass | success text on bg-success/10 over the page |
+| `success` | `success@10/plate` | `#4ade80` | `#23332b` | 7.63:1 | 4.5:1 | pass | success text on bg-success/10 over a plate |
+| `success` | `success@15/sheet` | `#4ade80` | `#1c3225` | 7.86:1 | 4.5:1 | pass | success text on bg-success/15 over the page |
+| `success` | `success@15/plate` | `#4ade80` | `#253d2f` | 6.74:1 | 4.5:1 | pass | success text on bg-success/15 over a plate |
+| `success-contrast` | `success` | `#141415` | `#4ade80` | 10.57:1 | 4.5:1 | pass | Label on a solid success fill |
+| `success-contrast` | `success-strong` | `#141415` | `#86efac` | 13.11:1 | 4.5:1 | pass | Label on a hovered solid success fill |
+| `warning` | `sheet` | `#ffa054` | `#141415` | 9.13:1 | 4.5:1 | pass | warning text on the page |
+| `warning` | `plate` | `#ffa054` | `#1f2021` | 8.09:1 | 4.5:1 | pass | warning text on a plate |
+| `warning` | `surface-sunken` | `#ffa054` | `#0d0d0e` | 9.63:1 | 4.5:1 | pass | warning text in a well |
+| `warning` | `surface-hover` | `#ffa054` | `#2d2e30` | 6.74:1 | 4.5:1 | pass | warning text on a hovered row |
+| `warning` | `warning-subtle` | `#ffa054` | `#422e20` | 6.33:1 | 4.5:1 | pass | warning badge on its tint token |
+| `warning` | `warning@10/sheet` | `#ffa054` | `#2c221b` | 7.70:1 | 4.5:1 | pass | warning text on bg-warning/10 over the page |
+| `warning` | `warning@10/plate` | `#ffa054` | `#352d26` | 6.69:1 | 4.5:1 | pass | warning text on bg-warning/10 over a plate |
+| `warning` | `warning@15/sheet` | `#ffa054` | `#37291e` | 6.95:1 | 4.5:1 | pass | warning text on bg-warning/15 over the page |
+| `warning` | `warning@15/plate` | `#ffa054` | `#413329` | 6.02:1 | 4.5:1 | pass | warning text on bg-warning/15 over a plate |
+| `warning-contrast` | `warning` | `#141415` | `#ffa054` | 9.13:1 | 4.5:1 | pass | Label on a solid warning fill |
+| `warning-contrast` | `warning-strong` | `#141415` | `#ffbc84` | 11.20:1 | 4.5:1 | pass | Label on a hovered solid warning fill |
+| `danger` | `sheet` | `#ff8080` | `#141415` | 7.58:1 | 4.5:1 | pass | danger text on the page |
+| `danger` | `plate` | `#ff8080` | `#1f2021` | 6.72:1 | 4.5:1 | pass | danger text on a plate |
+| `danger` | `surface-sunken` | `#ff8080` | `#0d0d0e` | 8.00:1 | 4.5:1 | pass | danger text in a well |
+| `danger` | `surface-hover` | `#ff8080` | `#2d2e30` | 5.60:1 | 4.5:1 | pass | danger text on a hovered row |
+| `danger` | `danger-subtle` | `#ff8080` | `#462628` | 5.52:1 | 4.5:1 | pass | danger badge on its tint token |
+| `danger` | `danger@10/sheet` | `#ff8080` | `#2c1f20` | 6.53:1 | 4.5:1 | pass | danger text on bg-danger/10 over the page |
+| `danger` | `danger@10/plate` | `#ff8080` | `#352a2b` | 5.70:1 | 4.5:1 | pass | danger text on bg-danger/10 over a plate |
+| `danger` | `danger@15/sheet` | `#ff8080` | `#372425` | 6.00:1 | 4.5:1 | pass | danger text on bg-danger/15 over the page |
+| `danger` | `danger@15/plate` | `#ff8080` | `#412e2f` | 5.22:1 | 4.5:1 | pass | danger text on bg-danger/15 over a plate |
+| `danger-contrast` | `danger` | `#141415` | `#ff8080` | 7.58:1 | 4.5:1 | pass | Label on a solid danger fill |
+| `danger-contrast` | `danger-strong` | `#141415` | `#ffa4a4` | 9.73:1 | 4.5:1 | pass | Label on a hovered solid danger fill |
+| `info` | `sheet` | `#8ab6ff` | `#141415` | 8.96:1 | 4.5:1 | pass | info text on the page |
+| `info` | `plate` | `#8ab6ff` | `#1f2021` | 7.94:1 | 4.5:1 | pass | info text on a plate |
+| `info` | `surface-sunken` | `#8ab6ff` | `#0d0d0e` | 9.45:1 | 4.5:1 | pass | info text in a well |
+| `info` | `surface-hover` | `#8ab6ff` | `#2d2e30` | 6.61:1 | 4.5:1 | pass | info text on a hovered row |
+| `info` | `info-subtle` | `#8ab6ff` | `#223048` | 6.45:1 | 4.5:1 | pass | info badge on its tint token |
+| `info` | `info@10/sheet` | `#8ab6ff` | `#20242c` | 7.57:1 | 4.5:1 | pass | info text on bg-info/10 over the page |
+| `info` | `info@10/plate` | `#8ab6ff` | `#2a2f37` | 6.55:1 | 4.5:1 | pass | info text on bg-info/10 over a plate |
+| `info` | `info@15/sheet` | `#8ab6ff` | `#262c38` | 6.81:1 | 4.5:1 | pass | info text on bg-info/15 over the page |
+| `info` | `info@15/plate` | `#8ab6ff` | `#2f3742` | 5.85:1 | 4.5:1 | pass | info text on bg-info/15 over a plate |
+| `info-contrast` | `info` | `#141415` | `#8ab6ff` | 8.96:1 | 4.5:1 | pass | Label on a solid info fill |
+| `info-contrast` | `info-strong` | `#141415` | `#acccff` | 11.25:1 | 4.5:1 | pass | Label on a hovered solid info fill |
+| `border-strong` | `sheet` | `#7e8185` | `#141415` | 4.70:1 | 3:1 | pass | Control outline on the page |
+| `border-strong` | `plate` | `#7e8185` | `#1f2021` | 4.17:1 | 3:1 | pass | Control outline on a plate |
+| `border-strong` | `surface-sunken` | `#7e8185` | `#0d0d0e` | 4.96:1 | 3:1 | pass | Control outline on a well |
+| `ink` | `sheet` | `#f2f2f1` | `#141415` | 16.44:1 | 3:1 | pass | Focus ring, inner ink band, on the page |
+| `ink` | `plate` | `#f2f2f1` | `#1f2021` | 14.57:1 | 3:1 | pass | Focus ring, inner ink band, on a plate |
+| `ink` | `surface-sunken` | `#f2f2f1` | `#0d0d0e` | 17.34:1 | 3:1 | pass | Focus ring, inner ink band, on a well |
+| `ink` | `surface-hover` | `#f2f2f1` | `#2d2e30` | 12.13:1 | 3:1 | pass | Focus ring, inner ink band, on a hovered row |
+| `signal` | `sheet` | `#ffcc00` | `#141415` | 12.18:1 | 3:1 | pass | Focus ring, signal, on the page |
+| `signal` | `plate` | `#ffcc00` | `#1f2021` | 10.79:1 | 3:1 | pass | Focus ring, signal, on a plate |
+| `signal` | `surface-sunken` | `#ffcc00` | `#0d0d0e` | 12.85:1 | 3:1 | pass | Focus ring, signal, on a well |
+| `accent` | `surface-sunken` | `#f2f2f1` | `#0d0d0e` | 17.34:1 | 3:1 | pass | Selected control fill on a well |
+| `line-red` | `sheet` | `#e24856` | `#141415` | 4.64:1 | 3:1 | pass | Line colour red on the page |
+| `line-red` | `plate` | `#e24856` | `#1f2021` | 4.11:1 | 3:1 | pass | Line colour red on a plate |
+| `line-red` | `surface-sunken` | `#e24856` | `#0d0d0e` | 4.90:1 | 3:1 | pass | Line colour red on a well |
+| `line-green` | `sheet` | `#168e6e` | `#141415` | 4.50:1 | 3:1 | pass | Line colour green on the page |
+| `line-green` | `plate` | `#168e6e` | `#1f2021` | 3.99:1 | 3:1 | pass | Line colour green on a plate |
+| `line-green` | `surface-sunken` | `#168e6e` | `#0d0d0e` | 4.74:1 | 3:1 | pass | Line colour green on a well |
+| `line-blue` | `sheet` | `#4a80e2` | `#141415` | 4.80:1 | 3:1 | pass | Line colour blue on the page |
+| `line-blue` | `plate` | `#4a80e2` | `#1f2021` | 4.26:1 | 3:1 | pass | Line colour blue on a plate |
+| `line-blue` | `surface-sunken` | `#4a80e2` | `#0d0d0e` | 5.07:1 | 3:1 | pass | Line colour blue on a well |
+| `line-orange` | `sheet` | `#e08e0b` | `#141415` | 7.05:1 | 3:1 | pass | Line colour orange on the page |
+| `line-orange` | `plate` | `#e08e0b` | `#1f2021` | 6.25:1 | 3:1 | pass | Line colour orange on a plate |
+| `line-orange` | `surface-sunken` | `#e08e0b` | `#0d0d0e` | 7.44:1 | 3:1 | pass | Line colour orange on a well |
+| `line-violet` | `sheet` | `#8458bc` | `#141415` | 3.60:1 | 3:1 | pass | Line colour violet on the page |
+| `line-violet` | `plate` | `#8458bc` | `#1f2021` | 3.19:1 | 3:1 | pass | Line colour violet on a plate |
+| `line-violet` | `surface-sunken` | `#8458bc` | `#0d0d0e` | 3.80:1 | 3:1 | pass | Line colour violet on a well |
+| `line-sky` | `sheet` | `#3d8fb8` | `#141415` | 5.10:1 | 3:1 | pass | Line colour sky on the page |
+| `line-sky` | `plate` | `#3d8fb8` | `#1f2021` | 4.52:1 | 3:1 | pass | Line colour sky on a plate |
+| `line-sky` | `surface-sunken` | `#3d8fb8` | `#0d0d0e` | 5.38:1 | 3:1 | pass | Line colour sky on a well |
+| `pulse-light@85/line-red` | `line-red` | `#fbe4e6` | `#e24856` | 3.28:1 | 3:1 | pass | Live-flow pulse (light tint) on the red line |
+| `pulse-light@85/line-green` | `line-green` | `#dceee9` | `#168e6e` | 3.40:1 | 3:1 | pass | Live-flow pulse (light tint) on the green line |
+| `pulse-light@85/line-blue` | `line-blue` | `#e4ecfb` | `#4a80e2` | 3.23:1 | 3:1 | pass | Live-flow pulse (light tint) on the blue line |
+| `pulse-dark@85/line-orange` | `line-orange` | `#342815` | `#e08e0b` | 5.51:1 | 3:1 | pass | Live-flow pulse (dark tint) on the orange line |
 | `pulse-light@85/line-violet` | `line-violet` | `#ede6f5` | `#8458bc` | 4.20:1 | 3:1 | pass | Live-flow pulse (light tint) on the violet line |
-| `pulse-dark@85/line-sky` | `line-sky` | `#1b3342` | `#3d8fb8` | 3.64:1 | 3:1 | pass | Live-flow pulse (dark tint) on the sky line |
-| `chart-1` | `plate` | `#60a5fa` | `#16252f` | 6.17:1 | 3:1 | pass | Chart series 1 |
-| `chart-2` | `plate` | `#fbbf24` | `#16252f` | 9.39:1 | 3:1 | pass | Chart series 2 |
-| `chart-3` | `plate` | `#34d399` | `#16252f` | 8.15:1 | 3:1 | pass | Chart series 3 |
-| `chart-4` | `plate` | `#e879f9` | `#16252f` | 6.37:1 | 3:1 | pass | Chart series 4 |
-| `chart-5` | `plate` | `#67e8f9` | `#16252f` | 10.81:1 | 3:1 | pass | Chart series 5 |
-| `chart-6` | `plate` | `#f87171` | `#16252f` | 5.67:1 | 3:1 | pass | Chart series 6 |
-| `chart-7` | `plate` | `#bef264` | `#16252f` | 12.00:1 | 3:1 | pass | Chart series 7 |
-| `chart-8` | `plate` | `#94a3b8` | `#16252f` | 6.11:1 | 3:1 | pass | Chart series 8 |
-| `rule` | `sheet` | `#2e4250` | `#0e1a22` | 1.69:1 | - | n/a | Separator, carries no information |
-| `rule` | `plate` | `#2e4250` | `#16252f` | 1.50:1 | - | n/a | Plate outline, carries no information |
-| `border-subtle` | `plate` | `#243642` | `#16252f` | 1.25:1 | - | n/a | Row separator inside a plate |
-| `surface-hover` | `plate` | `#1f323f` | `#16252f` | 1.18:1 | - | n/a | Hover tint on a row |
+| `pulse-dark@85/line-sky` | `line-sky` | `#1c282f` | `#3d8fb8` | 4.17:1 | 3:1 | pass | Live-flow pulse (dark tint) on the sky line |
+| `chart-1` | `plate` | `#60a5fa` | `#1f2021` | 6.42:1 | 3:1 | pass | Chart series 1 |
+| `chart-2` | `plate` | `#fbbf24` | `#1f2021` | 9.78:1 | 3:1 | pass | Chart series 2 |
+| `chart-3` | `plate` | `#34d399` | `#1f2021` | 8.49:1 | 3:1 | pass | Chart series 3 |
+| `chart-4` | `plate` | `#e879f9` | `#1f2021` | 6.63:1 | 3:1 | pass | Chart series 4 |
+| `chart-5` | `plate` | `#67e8f9` | `#1f2021` | 11.26:1 | 3:1 | pass | Chart series 5 |
+| `chart-6` | `plate` | `#f87171` | `#1f2021` | 5.90:1 | 3:1 | pass | Chart series 6 |
+| `chart-7` | `plate` | `#bef264` | `#1f2021` | 12.49:1 | 3:1 | pass | Chart series 7 |
+| `chart-8` | `plate` | `#94a3b8` | `#1f2021` | 6.36:1 | 3:1 | pass | Chart series 8 |
+| `rule` | `sheet` | `#404245` | `#141415` | 1.83:1 | - | n/a | Separator, carries no information |
+| `rule` | `plate` | `#404245` | `#1f2021` | 1.62:1 | - | n/a | Plate outline, carries no information |
+| `border-subtle` | `plate` | `#323436` | `#1f2021` | 1.31:1 | - | n/a | Row separator inside a plate |
+| `surface-hover` | `plate` | `#2d2e30` | `#1f2021` | 1.20:1 | - | n/a | Hover tint on a row |
 
 ### Dark: chart series separation
 
@@ -262,7 +266,7 @@ The closest pair of the eight categorical series, in CIE L\*a\*b\* distance, und
 
 | Role | Meaning |
 |---|---|
-| `sheet` (`surface`) | The page behind everything else. Cool, never cream. |
+| `sheet` (`surface`) | The page behind everything else. A neutral grey. |
 | `plate` (`surface-raised`) | Raised surfaces: panels, table bodies, menus, dialogs. |
 | `surface-sunken` | Inputs, wells, code blocks, table headers. |
 | `surface-hover` | Hover tint for rows and menu items. |
@@ -275,6 +279,7 @@ The closest pair of the eight categorical series, in CIE L\*a\*b\* distance, und
 | `signal` (`focus`) | The one accent: the focus ring, "you are here", the selected station. Never text. |
 | `on-signal` | Text on a signal fill, such as selected text. |
 | `line-red` … `line-sky` | Six line colours for sub-networks and groups. Never status. Labels stay ink. |
+| `enamel` | The sign bar at the top and the tab bar of a phone. Near-black in both themes. |
 | `paper` | A printed surface: the ground of a QR code, white in both themes. |
 | `success` | Status only: in service. |
 | `warning` | Status only: degraded or needs attention. |

@@ -79,6 +79,13 @@ organisation never share a name: a second `Office NAS` becomes `Office NAS 2`. A
 that joined with a key without a name, or with the fleet token, is `Go-Node-` and eight
 characters of its key until it is renamed.
 
+### Whose device it is
+
+An owner or administrator can say on the device's page which person it belongs to. Services
+on the network that ask their node, such as NeroFS, give the device that person's files
+([Whose device is calling](../WHOIS.md)). A device on which somebody signed in with the
+app belongs to them without being told; a server or a shared device should belong to nobody.
+
 ### Approving devices, and keys that expire
 
 A device that joins with a pre-auth key waits until an administrator approves it

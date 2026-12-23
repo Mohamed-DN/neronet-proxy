@@ -1,12 +1,12 @@
 # The console design system
 
-The console is a management tool for banks and public bodies. It is meant to be
-sober, dense and calm: a screen an operator reads for eight hours, not a demo.
-Data comes first, colour carries meaning and nothing else, and a figure that
-was never measured says so.
+The console is for people who care about their privacy and run their own network:
+at home, with friends, in a small team. Most are not network engineers, and many
+open it on a phone. It says first what is happening and what to do next, colour
+carries meaning and nothing else, and a figure that was never measured says so.
 
-Its look is the one in [`DIRECTION-2026-11.md`](DIRECTION-2026-11.md): the network
-as a transit map. Where that file and this one differ on appearance (palette,
+Its look is the one in [`DIRECTION-2026-12.md`](DIRECTION-2026-12.md): the network
+as a transit map, with the station's signs around it. Where that file and this one differ on appearance (palette,
 type, shape, layout), the direction wins; the system rules below (tokens only,
 status is colour and shape and word, five data states, "not measured" is never
 zero) are unchanged. This file describes what is built, wave by wave.

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Bell, ChevronDown, EyeOff, HelpCircle, LogOut, Send, Smartphone } from 'lucide-react';
+import { ChevronDown, EyeOff, HelpCircle, LogOut, Send, Smartphone } from 'lucide-react';
 
 import CommandMenu from '../command/CommandMenu';
 import { useAuth } from '../context/AuthContext';
@@ -34,7 +34,7 @@ export function AccountMenu() {
         <>
           <span
             aria-hidden="true"
-            className="flex h-6 w-6 items-center justify-center rounded-pill bg-accent text-caption font-semibold text-accent-contrast"
+            className="flex h-7 w-7 items-center justify-center rounded-pill bg-signal text-caption font-extrabold text-on-signal"
           >
             {name[0]?.toUpperCase() ?? 'U'}
           </span>
@@ -44,7 +44,7 @@ export function AccountMenu() {
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
         </>
       }
-      triggerClassName="inline-flex h-9 max-xl:h-11 items-center gap-2 rounded-control border border-border bg-surface-sunken pl-1.5 pr-2 text-body text-ink transition-colors hover:bg-surface-hover focus-visible:outline-focus"
+      triggerClassName="inline-flex h-9 max-xl:h-11 items-center gap-2 rounded-control pl-1.5 pr-2 text-body text-ink transition-colors hover:bg-surface-hover focus-visible:outline-focus"
       panelClassName={MENU_CONTENT}
     >
       <div className="px-3 py-2">
@@ -101,32 +101,9 @@ export function AccountMenu() {
  * inside the bar's banner, not a banner of its own.
  */
 export default function Header({ onOpenEnrollModal }: HeaderProps) {
-  const { t } = useTranslation('chrome');
   return (
     <div className="flex min-w-0 items-center gap-2">
       <CommandMenu onAddDevice={onOpenEnrollModal} />
-
-      {/* A panel, not a bare toggle: Escape and a click outside close it, focus
-          moves into it when it opens and returns to the bell when it closes. */}
-      <Disclosure
-        kind="dialog"
-        align="end"
-        triggerLabel={t('header.notifications')}
-        trigger={<Bell aria-hidden="true" className="h-4 w-4" />}
-        triggerClassName="inline-flex h-9 w-9 max-xl:h-11 max-xl:w-11 items-center justify-center rounded-control border border-border bg-surface-sunken text-muted transition-colors hover:text-content focus-visible:outline-focus"
-        panelLabel={t('header.alerts')}
-        panelClassName="w-80 space-y-2 rounded-plate border border-border bg-plate p-3 shadow-overlay"
-      >
-        <div className="flex items-center justify-between border-b border-border-subtle pb-2 text-caption font-semibold">
-          <span className="text-content">{t('header.alerts')}</span>
-        </div>
-        {/* The two entries that used to be here were written into the markup: a
-            named node with an unsigned kernel module and another at 14%
-            battery, on every deployment. There is no notification feed behind
-            this control yet, and inventing one is worse than showing that it
-            is empty. */}
-        <p className="py-4 text-center text-caption text-muted">{t('header.noAlerts')}</p>
-      </Disclosure>
 
       <AccountMenu />
     </div>

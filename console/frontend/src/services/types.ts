@@ -261,6 +261,20 @@ export interface AclImpactPair {
   gained: AclPortRange[];
 }
 
+export interface PersonRef {
+  id: string;
+  username: string;
+}
+
+/** GET /nodes/:id/person */
+export interface DevicePerson {
+  assigned: PersonRef | null;
+  signed_in: PersonRef[];
+  /** Who counts for services on the network; null for nobody. */
+  person_id: string | null;
+  members: PersonRef[];
+}
+
 export type AclImpact =
   | { computed: false; reason: string; devices: number; every_organization?: boolean }
   | {

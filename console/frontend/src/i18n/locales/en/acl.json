@@ -243,5 +243,9 @@
     "outgoingNone": "The block works both ways: {{target}} will not be able to start connections to the other devices.",
     "tooMany": "This takes {{count}} rules, and at most {{max}} can be saved together. Choose fewer devices or services."
   },
-  "otherOrganization": "Another organisation"
+  "otherOrganization": "Another organisation",
+  "rest": "Everything else",
+  "appliedBy_one": "Applied by {{count}} device",
+  "appliedBy_other": "Applied by {{count}} devices",
+  "version": "Version {{version}}, goes up with every change"
 }

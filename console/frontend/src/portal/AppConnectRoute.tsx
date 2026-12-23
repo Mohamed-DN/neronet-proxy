@@ -171,7 +171,7 @@ export default function AppConnectRoute() {
       ref={alertRef}
       role="alert"
       tabIndex={-1}
-      className="flex items-start gap-2 rounded-control border border-danger/40 bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
+      className="flex items-start gap-2 rounded-control bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
     >
       <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
       <p>{t(`errors.${error}`)}</p>
@@ -318,7 +318,7 @@ export default function AppConnectRoute() {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader title={t('title')} description={t('description')} className="mb-7" />
       <div className="max-w-md">{body}</div>
     </>
   );

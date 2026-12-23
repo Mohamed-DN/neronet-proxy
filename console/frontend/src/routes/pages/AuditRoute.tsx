@@ -215,14 +215,18 @@ export default function AuditRoute() {
       {
         id: 'sequence',
         header: t('columns.seq'),
-        cell: (e) => <span className="font-mono font-bold text-accent">#{e.sequence_num}</span>,
+        cell: (e) => (
+          <span className="font-mono font-bold text-accent">
+            {e.sequence_num === undefined ? '—' : `#${e.sequence_num}`}
+          </span>
+        ),
         width: '80px'
       },
       {
         id: 'timestamp',
         header: t('columns.timestamp'),
         cell: (e) => (
-          <span className="font-mono text-xs text-muted tabular-nums whitespace-nowrap">
+          <span className="font-mono text-caption text-muted tabular-nums whitespace-nowrap">
             {new Date(e.created_at).toLocaleString()}
           </span>
         ),
@@ -251,20 +255,20 @@ export default function AuditRoute() {
         id: 'actor',
         header: t('columns.actor'),
         cell: (e) => (
-          <span className="font-mono text-xs font-semibold text-content">{e.actor_username || 'system'}</span>
+          <span className="font-mono text-caption font-semibold text-content">{e.actor_username || 'system'}</span>
         )
       },
       {
         id: 'message',
         header: t('columns.message'),
-        cell: (e) => <span className="text-xs text-muted line-clamp-1">{e.message}</span>
+        cell: (e) => <span className="text-caption text-muted line-clamp-1">{e.message}</span>
       },
       {
         id: 'chain_hash',
         header: t('columns.chainHash'),
         cell: (e) => {
           const hash = e.entry_hash || e.chain_hash || '';
-          if (!hash) return <span className="text-muted text-xs">—</span>;
+          if (!hash) return <span className="text-muted text-caption">—</span>;
           return <CodeText>{`${hash.slice(0, 8)}...${hash.slice(-4)}`}</CodeText>;
         },
         width: '140px'
@@ -344,7 +348,7 @@ export default function AuditRoute() {
       />
 
       {/* Stats Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
         <Stat label={t('stats.totalEvents')} value={events.length} hint={t('stats.eventsHint')} />
         <Stat
           label={t('stats.chainStatus')}
@@ -445,7 +449,7 @@ export default function AuditRoute() {
               data-testid={`verification-${verificationCoverage === 'valid' ? 'pass' : verificationCoverage}-card`}
             >
               <div
-                className={`flex items-center space-x-2 font-bold text-sm ${
+                className={`flex items-center space-x-2 font-bold text-body ${
                   verificationCoverage === 'valid'
                     ? 'text-success'
                     : verificationCoverage === 'empty'
@@ -460,8 +464,8 @@ export default function AuditRoute() {
                 )}
                 <span>{t(`verifyModal.${verificationCoverage}Headline`)}</span>
               </div>
-              <p className="text-xs text-muted leading-relaxed">{t(`verifyModal.${verificationCoverage}Desc`)}</p>
-              <div className="pt-2 border-t border-border/50 text-xs font-mono text-muted space-y-1">
+              <p className="text-caption text-muted leading-relaxed">{t(`verifyModal.${verificationCoverage}Desc`)}</p>
+              <div className="pt-2 border-t border-border/50 text-caption font-mono text-muted space-y-1">
                 <div>{t('verifyModal.eventsCount', { count: verifyResult.events_count ?? events.length })}</div>
                 {verificationCoverage !== 'empty' && (
                   <div>
@@ -492,16 +496,13 @@ export default function AuditRoute() {
               </div>
             </div>
           ) : (
-            <div
-              className="p-4 rounded-plate border border-danger/40 bg-danger/10 space-y-2"
-              data-testid="verification-tamper-card"
-            >
-              <div className="flex items-center space-x-2 text-danger font-bold text-sm">
+            <div className="p-4 rounded-plate bg-danger/10 space-y-2" data-testid="verification-tamper-card">
+              <div className="flex items-center space-x-2 text-danger font-bold text-body">
                 <ShieldAlert className="w-5 h-5 flex-shrink-0" />
                 <span>{t('verifyModal.tamperedHeadline')}</span>
               </div>
-              <p className="text-xs text-muted leading-relaxed">{t('verifyModal.tamperedDesc')}</p>
-              <div className="pt-2 border-t border-border/50 text-xs font-mono text-danger space-y-1">
+              <p className="text-caption text-muted leading-relaxed">{t('verifyModal.tamperedDesc')}</p>
+              <div className="pt-2 border-t border-border/50 text-caption font-mono text-danger space-y-1">
                 <div>{t('verifyModal.brokenSeq', { seq: verifyResult?.broken_at_sequence ?? '?' })}</div>
                 <div>{t('verifyModal.reason', { reason: verifyResult?.reason ?? t('verifyModal.defaultReason') })}</div>
               </div>
@@ -535,21 +536,21 @@ export default function AuditRoute() {
       >
         <div className="py-2 space-y-4">
           {checkpointError && (
-            <p role="alert" className="text-xs text-danger">
+            <p role="alert" className="text-caption text-danger">
               {checkpointError}
             </p>
           )}
-          <h4 className="text-xs font-bold font-mono text-muted">
+          <h4 className="text-caption font-bold font-mono text-muted">
             {t('checkpointModal.listTitle')} ({checkpoints.length})
           </h4>
           {checkpoints.length === 0 ? (
-            <p className="text-xs text-muted font-mono">{t('checkpointModal.empty')}</p>
+            <p className="text-caption text-muted font-mono">{t('checkpointModal.empty')}</p>
           ) : (
             <div className="max-h-56 overflow-y-auto space-y-2">
               {checkpoints.map((cp) => (
                 <div
                   key={cp.id}
-                  className="p-3 rounded-plate bg-surface border border-border text-xs font-mono space-y-1"
+                  className="p-3 rounded-plate bg-surface border border-border text-caption font-mono space-y-1"
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-accent">Checkpoint #{cp.sequence_num}</span>
@@ -581,8 +582,8 @@ export default function AuditRoute() {
         <div className="py-2 space-y-6">
           {/* Add SIEM Target Form */}
           <form onSubmit={handleAddSiem} className="p-4 rounded-plate bg-surface border border-border space-y-3">
-            <h4 className="text-xs font-bold font-mono text-content">{t('siemModal.addTitle')}</h4>
-            {siemError && <div className="p-2 rounded-control bg-danger/10 text-danger text-xs">{siemError}</div>}
+            <h4 className="text-caption font-bold font-mono text-content">{t('siemModal.addTitle')}</h4>
+            {siemError && <div className="p-2 rounded-control bg-danger/10 text-danger text-caption">{siemError}</div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField label={t('siemModal.nameLabel')} required>
                 <Input
@@ -639,17 +640,17 @@ export default function AuditRoute() {
 
           {/* Active Targets List */}
           <div className="space-y-2">
-            <h4 className="text-xs font-bold font-mono text-muted">
+            <h4 className="text-caption font-bold font-mono text-muted">
               {t('siemModal.activeTargets')} ({siemDestinations.length})
             </h4>
             {siemDestinations.length === 0 ? (
-              <p className="text-xs text-muted font-mono">{t('siemModal.noTargets')}</p>
+              <p className="text-caption text-muted font-mono">{t('siemModal.noTargets')}</p>
             ) : (
               <div className="space-y-2">
                 {siemDestinations.map((dest) => (
                   <div
                     key={dest.id}
-                    className="p-3 rounded-plate bg-surface border border-border flex items-center justify-between text-xs font-mono"
+                    className="p-3 rounded-plate bg-surface border border-border flex items-center justify-between text-caption font-mono"
                   >
                     <div>
                       <div className="font-bold text-content">{dest.name}</div>
@@ -688,7 +689,7 @@ export default function AuditRoute() {
         }
       >
         <div className="py-2 space-y-4">
-          <p className="text-xs text-muted leading-relaxed">{t('exportModal.complianceSeal')}</p>
+          <p className="text-caption text-muted leading-relaxed">{t('exportModal.complianceSeal')}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <Button
               variant="secondary"
@@ -725,7 +726,7 @@ export default function AuditRoute() {
             </Button>
           }
         >
-          <div className="py-2 space-y-4 text-xs font-mono">
+          <div className="py-2 space-y-4 text-caption font-mono">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <span className="text-muted block text-caption">{t('columns.timestamp')}</span>
@@ -741,7 +742,7 @@ export default function AuditRoute() {
 
             <div>
               <span className="text-muted block text-caption">{t('columns.message')}</span>
-              <p className="text-content font-sans text-xs mt-0.5">{detailEvent.message}</p>
+              <p className="text-content font-sans text-caption mt-0.5">{detailEvent.message}</p>
             </div>
 
             <div className="space-y-2 p-3 rounded-plate bg-surface border border-border">

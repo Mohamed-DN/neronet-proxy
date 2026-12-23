@@ -23,7 +23,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // The transit-map roles (docs/design/DIRECTION-2026-11.md). The older
+        // The transit-map roles (docs/design/DIRECTION-2026-12.md). The older
         // names below resolve onto the same values.
         sheet: token('sheet'),
         plate: token('plate'),
@@ -34,6 +34,7 @@ export default {
         rule: token('rule'),
         signal: token('signal'),
         'on-signal': token('on-signal'),
+        enamel: token('enamel'),
         paper: token('paper'),
         line: {
           red: token('line-red'),

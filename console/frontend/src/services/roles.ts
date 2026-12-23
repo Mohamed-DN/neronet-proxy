@@ -152,6 +152,12 @@ export function canDeclareLocation(user: RoleUser | null): boolean {
   return role === 'super-admin' || role === 'owner' || role === 'admin' || role === 'network_admin';
 }
 
+/** Who may say whose device it is: it can give the device that person's files, so not a network administrator. */
+export function canNamePerson(user: RoleUser | null): boolean {
+  const role = effectiveRole(user);
+  return role === 'super-admin' || role === 'owner' || role === 'admin';
+}
+
 /** The organisation roles a person can be invited into, highest first. Owner never is. */
 export type InvitableRole = 'admin' | 'network_admin' | 'auditor' | 'member';
 const INVITABLE: readonly InvitableRole[] = ['admin', 'network_admin', 'auditor', 'member'];

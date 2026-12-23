@@ -15,6 +15,7 @@ import { useToast } from '../ui/Toast';
 import { deviceStatus } from './deviceStatus';
 import { DeviceList } from './DeviceList';
 import DownloadApps from './DownloadApps';
+import { HomeScreenHint } from './HomeScreenHint';
 import SignedInApps from './SignedInApps';
 
 // Drawn after the devices, so it does not weigh on the first load of a phone.
@@ -86,7 +87,7 @@ export default function MeRoute() {
 
   return (
     <>
-      <PageHeader title={t('me.title')} description={t('me.description')} />
+      <PageHeader title={t('me.title')} description={t('me.description')} className="mb-7" />
 
       {nodes.isPending ? (
         <div className="space-y-3">
@@ -109,7 +110,7 @@ export default function MeRoute() {
           {blocked > 0 && (
             <p
               role="status"
-              className="mb-6 flex items-start gap-2 rounded-card border border-warning/40 bg-warning-subtle p-3 text-body text-content"
+              className="mb-6 flex items-start gap-2 rounded-card bg-warning-subtle p-3 text-body text-content"
             >
               <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
               <span>{t('me.blocked', { count: blocked })}</span>
@@ -144,10 +145,7 @@ export default function MeRoute() {
         onConfirm={confirmRemove}
       >
         {removeFailed && (
-          <p
-            role="alert"
-            className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-caption text-danger"
-          >
+          <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
             {t(`me.remove.${removeFailed}`, {
               name: removingName
             })}
@@ -160,6 +158,8 @@ export default function MeRoute() {
       </Suspense>
 
       <SignedInApps />
+
+      <HomeScreenHint />
 
       <DownloadApps />
 

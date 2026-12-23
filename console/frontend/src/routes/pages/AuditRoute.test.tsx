@@ -396,7 +396,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     vi.stubGlobal('fetch', setupFetchMock());
     renderAudit();
     await userEvent.setup().click(await screen.findByTestId('verify-chain-button'));
-    expect(await screen.findByTestId('verification-tamper-card')).toHaveClass('border-danger/40');
+    expect(await screen.findByTestId('verification-tamper-card')).toHaveClass('bg-danger/10');
     expect(screen.queryByTestId('verification-pass-card')).not.toBeInTheDocument();
   });
 

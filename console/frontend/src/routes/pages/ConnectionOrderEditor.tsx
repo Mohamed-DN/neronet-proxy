@@ -246,7 +246,7 @@ export function ConnectionOrderEditor({
                   }}
                   onDragEnd={() => setDragging(null)}
                   className={cn(
-                    'flex flex-wrap items-center gap-3 rounded-plate border border-rule bg-plate px-3 py-2',
+                    'flex flex-wrap items-center gap-3 rounded-plate bg-plate px-3 py-2',
                     dragging === item.id && 'opacity-60',
                     !item.enabled && 'text-ink-muted'
                   )}
@@ -297,7 +297,7 @@ export function ConnectionOrderEditor({
       )}
 
       {blocked && (
-        <div role="alert" className="space-y-1 rounded-plate border border-danger/40 bg-danger/10 p-3 text-body">
+        <div role="alert" className="space-y-1 rounded-plate bg-danger/10 p-3 text-body">
           <p className="font-medium">{t('blocked.title', { count: blocked.total })}</p>
           <p className="text-caption">{deviceNames(blocked.devices)}</p>
           <p className="text-caption text-subtle">{t('blocked.body')}</p>

@@ -6,6 +6,7 @@ export const queryKeys = {
   features: ['features'] as const,
   nodes: ['nodes'] as const,
   node: (id: string) => ['nodes', id] as const,
+  nodePerson: (id: string) => ['nodes', id, 'person'] as const,
   statsOverview: ['stats', 'overview'] as const,
   statsTimeseries: (range: string) => ['stats', 'timeseries', range] as const,
   statsTopology: ['stats', 'topology'] as const,

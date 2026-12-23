@@ -54,7 +54,7 @@ export default function ServicesRoute() {
   const leaving = open?.what === 'withdraw' ? { who: accessName(t, open.access), name: open.service.name } : null;
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader title={t('title')} description={t('description')} primaryAction={list.length > 0 ? add : undefined} />
 
       {services.isPending ? (
@@ -124,6 +124,6 @@ export default function ServicesRoute() {
       >
         <Refusal error={withdraw.error} />
       </ConfirmDialog>
-    </>
+    </div>
   );
 }

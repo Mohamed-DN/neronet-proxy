@@ -125,7 +125,7 @@ describe('Overview page: the network as a map', () => {
     stubApi({ nodes: THREE, overview: STATS });
     renderOverview();
 
-    expect(await screen.findByText('2 devices in service, one interrupted, none blocked.')).toBeInTheDocument();
+    expect(await screen.findByText('2 devices in service, one not connected, none blocked.')).toBeInTheDocument();
     expect(document.body.textContent ?? '').not.toContain('·');
   });
 
@@ -211,7 +211,7 @@ describe('Overview page: the network as a map', () => {
     expect(await view.findByRole('button', { name: 'Lab, 50 devices, In service' })).toBeInTheDocument();
     expect(view.getAllByRole('button')).toHaveLength(2);
     expect(screen.getByText(/each sub-network is a single stop/)).toBeInTheDocument();
-    expect(screen.getByText('65 devices in service, none interrupted, none blocked.')).toBeInTheDocument();
+    expect(screen.getByText('65 devices in service, none disconnected, none blocked.')).toBeInTheDocument();
   });
 
   it('shows the default sub-network under its translated name', async () => {
@@ -246,7 +246,7 @@ describe('Overview page: the network as a map', () => {
     expect(view.getByText('No sub-network')).toBeInTheDocument();
     expect(container.querySelectorAll('path[data-cap]')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Add a device' })).toBeInTheDocument();
-    expect(screen.getByText('1 device in service, none interrupted, none blocked.')).toBeInTheDocument();
+    expect(screen.getByText('1 device in service, none disconnected, none blocked.')).toBeInTheDocument();
   });
 
   it('shares a gateway between the lines it serves and ends an exit where its lines end', async () => {
@@ -378,7 +378,7 @@ describe('Overview page: the network as a map', () => {
     const user = userEvent.setup();
     renderOverview();
 
-    await user.click(await screen.findByRole('button', { name: '1h' }));
+    await user.click(await screen.findByRole('radio', { name: '1h' }));
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining('/stats/timeseries?range=1h'), expect.anything());

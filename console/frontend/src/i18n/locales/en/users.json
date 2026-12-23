@@ -123,7 +123,7 @@
   "bypassCount": "{{count}} apps outside the VPN",
   "bypassNone": "All traffic goes through the VPN",
   "sso": {
-    "title": "Company single sign-on (SSO)",
+    "title": "Single sign-on (SSO)",
     "body": "Company login systems (Keycloak, Okta, Microsoft Entra ID) check the password and pass the user's groups to the console.",
     "status": "Connection status",
     "groupsTitle": "How company groups become roles",

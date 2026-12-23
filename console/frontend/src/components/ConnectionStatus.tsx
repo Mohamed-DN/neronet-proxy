@@ -18,7 +18,7 @@ import { cn } from '../ui';
  * Silent when everything works. A permanent green badge trains an operator to
  * stop reading the corner it sits in.
  */
-export default function ConnectionStatus() {
+export default function ConnectionStatus({ className }: { className?: string }) {
   const { t } = useTranslation('chrome');
   const [state, setState] = useState<ConnectionState>(getConnectionState);
 
@@ -34,8 +34,9 @@ export default function ConnectionStatus() {
       role="status"
       aria-live="polite"
       className={cn(
-        'flex items-start gap-3 rounded-card border px-4 py-3 text-caption',
-        offline ? 'border-danger/40 bg-danger-subtle text-danger' : 'border-warning/40 bg-warning-subtle text-warning'
+        'flex items-start gap-3 rounded-card px-4 py-3 text-caption',
+        className,
+        offline ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning'
       )}
     >
       <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />

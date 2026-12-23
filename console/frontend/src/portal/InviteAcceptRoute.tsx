@@ -222,7 +222,7 @@ export default function InviteAcceptRoute() {
             ref={alertRef}
             role="alert"
             tabIndex={-1}
-            className="flex items-start gap-2 rounded-control border border-danger/40 bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
+            className="flex items-start gap-2 rounded-control bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
           >
             <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
             <p>{alert}</p>
@@ -238,7 +238,7 @@ export default function InviteAcceptRoute() {
 
   return (
     <div className="flex min-h-dvh items-start justify-center bg-surface px-4 py-8 font-sans sm:items-center">
-      <main className="w-full max-w-md space-y-6 rounded-card border border-border bg-surface-raised p-6 sm:p-8">
+      <main className="w-full max-w-md space-y-6 rounded-card bg-surface-raised p-6 sm:p-8">
         <div className="flex items-center justify-between gap-2">
           <Logo wordmark size="md" />
           <div className="flex items-center gap-1">

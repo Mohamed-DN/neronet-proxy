@@ -46,7 +46,7 @@ export default function SignedInApps() {
       {active.length === 0 ? (
         <p className="text-body text-muted">{t('list.empty')}</p>
       ) : (
-        <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface-raised">
+        <ul className="divide-y divide-border-subtle rounded-card bg-surface-raised">
           {active.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0 space-y-1">
@@ -98,10 +98,7 @@ export default function SignedInApps() {
         }}
       >
         {failed && (
-          <p
-            role="alert"
-            className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-caption text-danger"
-          >
+          <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
             {t('list.confirm.failed')}
           </p>
         )}

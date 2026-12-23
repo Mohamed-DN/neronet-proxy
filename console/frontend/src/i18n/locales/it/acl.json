@@ -243,5 +243,9 @@
     "outgoingNone": "Il blocco vale nei due sensi: {{target}} non potrà aprire collegamenti verso gli altri dispositivi.",
     "tooMany": "Servono {{count}} regole e se ne possono salvare al massimo {{max}} insieme. Scegli meno dispositivi o meno servizi."
   },
-  "otherOrganization": "Altra organizzazione"
+  "otherOrganization": "Altra organizzazione",
+  "rest": "Tutto il resto",
+  "appliedBy_one": "Applicate da {{count}} dispositivo",
+  "appliedBy_other": "Applicate da {{count}} dispositivi",
+  "version": "Versione {{version}}, sale a ogni modifica"
 }

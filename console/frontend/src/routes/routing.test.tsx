@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter, matchRoutes, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -245,13 +245,13 @@ describe('the shell', () => {
     const { router } = renderAt([ROUTES.overview]);
     await screen.findByRole('heading', { name: label('nav.items.overview') });
 
-    // Network group, then Devices: Enter opens it, the first ArrowDown enters
-    // the list on Map, the second moves to Devices, Enter follows the link.
-    screen.getByRole('button', { name: label('nav.groups.network') }).focus();
-    await userEvent.keyboard('{Enter}');
-    const link = await screen.findByRole('link', { name: new RegExp(label('nav.items.nodes')) });
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
-    await waitFor(() => expect(link).toHaveFocus());
+    // The pages of the group are stops in the band: Tab from one to the next, Enter follows it.
+    const stops = screen.getByRole('navigation', { name: label('nav.stops') });
+    within(stops)
+      .getByRole('link', { name: label('nav.items.topology') })
+      .focus();
+    await userEvent.tab();
+    expect(within(stops).getByRole('link', { name: new RegExp(label('nav.items.nodes')) })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
 
     const heading = await screen.findByRole('heading', { name: label('nav.items.nodes') });
@@ -264,7 +264,6 @@ describe('the shell', () => {
     const { router } = renderAt([ROUTES.overview]);
     await screen.findByRole('heading', { name: label('nav.items.overview') });
 
-    await userEvent.click(screen.getByRole('button', { name: label('nav.groups.network') }));
     await userEvent.click(await screen.findByRole('link', { name: new RegExp(label('nav.items.nodes')) }));
     await screen.findByRole('heading', { name: label('nav.items.nodes') });
 

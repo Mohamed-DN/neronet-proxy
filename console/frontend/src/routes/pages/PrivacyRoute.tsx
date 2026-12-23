@@ -134,7 +134,7 @@ export default function PrivacyRoute() {
   const days = (count: number) => t('keeps.days', { count });
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader title={t('title')} description={t('description')} />
       {query.isPending ? (
         <Skeleton lines={6} />
@@ -182,6 +182,6 @@ export default function PrivacyRoute() {
           </Lines>
         </div>
       )}
-    </>
+    </div>
   );
 }
