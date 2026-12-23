@@ -69,10 +69,13 @@ describe('connections between stops', () => {
     expect(middle(curveInside(top, { x: 140, y: 0, side: 'above' }, centre)).y).toBeGreaterThan(20);
   });
 
-  it('stay in the room left of a vertical line', () => {
-    for (const distance of [46, 200, 4000]) {
-      const arc = curveBeside({ x: 84, y: 0 }, { x: 84, y: distance }, 68);
-      expect(splitCurve(arc, 0.5)[0][3].x).toBeGreaterThanOrEqual(16 - 1e-6);
+  it('stay in the room left of a vertical line, and never run on each other', () => {
+    const reach = (distance: number, longest: number) =>
+      84 - splitCurve(curveBeside({ x: 84, y: 0 }, { x: 84, y: distance }, 68, longest), 0.5)[0][3].x;
+    for (const longest of [46, 368, 15 * 46]) {
+      expect(reach(longest, longest)).toBeLessThanOrEqual(68 + 1e-6);
+      for (let distance = 46; distance < longest; distance += 46)
+        expect(reach(distance + 46, longest) - reach(distance, longest)).toBeGreaterThan(3);
     }
   });
 });

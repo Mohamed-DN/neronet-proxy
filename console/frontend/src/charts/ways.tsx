@@ -77,9 +77,13 @@ export function curveInside(a: Point & { side: string }, b: Point & { side: stri
   return [a, mix(a, bend, 2 / 3), mix(b, bend, 2 / 3), b];
 }
 
-/** Between two stops of a vertical line: an arc on its left, wider the further apart they are. */
-export function curveBeside(a: Point, b: Point, room: number): Curve {
-  const reach = Math.min(room, 14 + Math.abs(a.y - b.y) * 0.2) * (4 / 3);
+/**
+ * Between two stops of a vertical line: an arc on its left, wider the further apart they are.
+ * `longest` is the greatest distance drawn: scaled to it, no two arcs from one stop run on each other.
+ */
+export function curveBeside(a: Point, b: Point, room: number, longest: number): Curve {
+  const perPixel = Math.min(0.25, (room - 12) / Math.max(1, longest));
+  const reach = (12 + Math.abs(a.y - b.y) * perPixel) * (4 / 3);
   return [a, { x: a.x - reach, y: a.y }, { x: b.x - reach, y: b.y }, b];
 }
 
