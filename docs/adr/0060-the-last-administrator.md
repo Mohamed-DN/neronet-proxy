@@ -16,10 +16,14 @@ configuration is written to the database again at every start.
 ## Decision
 
 1. **The last active platform administrator is never deleted or suspended.** An administrator, the owner of the account
-   and a timer get a refusal that says so. A timer tries again, so it takes effect once there is another administrator.
+   and a timer get a refusal that says so. A timer tries again, so it takes effect once there is another administrator;
+   whoever sets one that would be refused today is told so. A locked administrator counts as the last one too, while no
+   other is active.
 2. **A duress password locks that account instead.** Refusing openly would betray the person who typed it. So the answer
-   is that of a wrong password, their devices are revoked and removed, their sessions end, and every password of the
-   account stops working. The account itself stays, locked. Any other account is destroyed as before.
+   is that of a wrong password, their devices are revoked and removed, their sessions end, their own timers are taken
+   back, and every password of the account stops working. The account itself stays, locked. Any other account is
+   destroyed as before. The dead man's switch of the whole platform stays armed: it is meant for an administrator who can
+   no longer check in.
 3. **Only somebody with access to the server opens it again**, with `scripts/unlock-administrator.js`, which writes to
    the audit trail. The console offers nothing: whoever holds the person under duress may be looking at it.
 4. **An owner who destroys their own account follows the rules of a deletion.** The only owner of an organisation other

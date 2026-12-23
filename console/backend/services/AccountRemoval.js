@@ -16,17 +16,18 @@ const { retryDeadlock } = require('../utils/retryDeadlock');
 
 const DEFAULT_ORG = 'org-default';
 
-/** Whether nobody else could sign in as administrator of the platform. The caller holds the lifecycle lock. */
+/**
+ * Whether this is an administrator of the platform and nobody else could sign in as one. A locked account counts too:
+ * with it gone the server would make its first account again. The caller holds the lifecycle lock.
+ */
 async function isLastAdministrator(client, userId) {
-  const { rows } = await client.query(
-    "SELECT id FROM users WHERE role = 'super-admin' AND status = 'active' ORDER BY id FOR UPDATE"
-  );
-  return rows.length === 1 && rows[0].id === userId;
+  const { rows } = await client.query("SELECT id, status FROM users WHERE role = 'super-admin' ORDER BY id FOR UPDATE");
+  return rows.some((r) => r.id === userId) && !rows.some((r) => r.id !== userId && r.status === 'active');
 }
 
 async function requireAnotherAdministrator(client, userId) {
   if (await isLastAdministrator(client, userId)) {
-    throw new RemovalError('last_administrator', 'This is the only active administrator of the platform');
+    throw new RemovalError('last_administrator', 'This is the only administrator of the platform');
   }
 }
 
@@ -40,6 +41,39 @@ async function requireOrganisation(client, userId) {
   );
   if (rowCount > 0) {
     throw new RemovalError('no_organisation', 'The organisation of this person was deleted: add them to another one');
+  }
+}
+
+/** Throws for the only owner of an organisation other people use. */
+async function requireAnotherOwner(client, userId) {
+  const { rows } = await client.query(
+    `SELECT m.organization_id FROM memberships m
+      WHERE m.user_id = $1 AND m.role = 'owner' AND m.organization_id <> $2
+        AND NOT EXISTS (SELECT 1 FROM memberships o JOIN users u ON u.id = o.user_id AND u.status = 'active'
+                         WHERE o.organization_id = m.organization_id AND o.role = 'owner' AND o.user_id <> $1)
+        AND EXISTS (SELECT 1 FROM memberships o WHERE o.organization_id = m.organization_id AND o.user_id <> $1)
+      LIMIT 1`,
+    [userId, DEFAULT_ORG]
+  );
+  if (rows.length > 0) {
+    throw new RemovalError(
+      'last_owner',
+      `This person is the only owner of the organisation ${rows[0].organization_id}: add another owner first`
+    );
+  }
+}
+
+/** What would refuse the deletion of this account if it were tried now, or null. */
+async function deletionRefusal(userId) {
+  try {
+    await EnrollmentService.transaction(async (client) => {
+      await requireAnotherAdministrator(client, userId);
+      await requireAnotherOwner(client, userId);
+    });
+    return null;
+  } catch (err) {
+    if (err instanceof RemovalError) return err;
+    throw err;
   }
 }
 
@@ -86,23 +120,8 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
         await client.query('SELECT id, username, role, organization_id FROM users WHERE id = $1 FOR UPDATE', [userId])
       ).rows[0];
       if (!user) return null;
-      if (user.role === 'super-admin') await requireAnotherAdministrator(client, userId);
-
-      const alone = await client.query(
-        `SELECT m.organization_id FROM memberships m
-          WHERE m.user_id = $1 AND m.role = 'owner' AND m.organization_id <> $2
-            AND NOT EXISTS (SELECT 1 FROM memberships o JOIN users u ON u.id = o.user_id AND u.status = 'active'
-                             WHERE o.organization_id = m.organization_id AND o.role = 'owner' AND o.user_id <> $1)
-            AND EXISTS (SELECT 1 FROM memberships o WHERE o.organization_id = m.organization_id AND o.user_id <> $1)
-          LIMIT 1`,
-        [userId, DEFAULT_ORG]
-      );
-      if (alone.rowCount > 0) {
-        throw new RemovalError(
-          'last_owner',
-          `This person is the only owner of the organisation ${alone.rows[0].organization_id}: add another owner first`
-        );
-      }
+      await requireAnotherAdministrator(client, userId);
+      await requireAnotherOwner(client, userId);
 
       const kept = [];
       const unused = [];
@@ -224,6 +243,7 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
 module.exports = {
   deleteAccount,
   deleteOrganization,
+  deletionRefusal,
   isLastAdministrator,
   requireAnotherAdministrator,
   requireOrganisation

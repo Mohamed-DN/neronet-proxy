@@ -304,6 +304,14 @@ async function cancelScheduledUserDestruction(userId) {
   };
 }
 
+/** Takes back both timers a person can set on their own account, in the caller's transaction. PostgreSQL only. */
+async function disarmPersonalTimers(client, userId) {
+  await client.query('UPDATE users SET scheduled_deletion_at = NULL WHERE id = $1', [userId]);
+  await client.query("DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'personal_user'", [userId]);
+  inMemoryScheduledKills.delete(userId);
+  inMemoryDms.delete(`${userId}:personal_user`);
+}
+
 /**
  * Gets user self-destruct status.
  */
@@ -1070,6 +1078,7 @@ module.exports = {
   executeInstantUserDestruction,
   scheduleUserDestruction,
   cancelScheduledUserDestruction,
+  disarmPersonalTimers,
   getUserNukeStatus,
   setupPersonalDMS,
   unlockPersonalDMS,

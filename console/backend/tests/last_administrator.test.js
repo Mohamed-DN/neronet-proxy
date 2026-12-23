@@ -93,7 +93,33 @@ describe('Accounts that end by their own hand', () => {
     );
     await NukeEngine.checkExpiredDeadManSwitches();
     assert.ok(await exists('la-root'));
-    await pool.query("UPDATE dead_man_switch SET status = 'deactivated' WHERE id = 'dms-la-root'");
+    await pool.query("DELETE FROM dead_man_switch WHERE id = 'dms-la-root'");
+  });
+
+  it('whoever sets a timer that could not delete the account today is told so', async () => {
+    const root = await issueConsoleTestToken({
+      id: 'la-root',
+      username: 'la-root',
+      role: 'super-admin',
+      organization_id: 'org-default'
+    });
+    await organisation('la-timed');
+    const owner = await person('la-timed-owner', 'la-timed', 'owner');
+    const member = await person('la-timed-member', 'la-timed');
+    const inAnHour = new Date(Date.now() + 3600_000).toISOString();
+    for (const [token, code] of [
+      [root, 'last_administrator'],
+      [owner, 'last_owner'],
+      [member, undefined]
+    ]) {
+      const scheduled = await as(token, 'post', '/api/nuke/user/schedule', { scheduled_deletion_at: inAnHour });
+      assert.deepStrictEqual([scheduled.status, scheduled.body.warning?.code], [200, code]);
+      const armed = await as(token, 'post', '/api/nuke/personal-dms/setup', {
+        passphrase: 'a-phrase-to-check-in',
+        heartbeat_interval_seconds: 3600
+      });
+      assert.deepStrictEqual([armed.status, armed.body.warning?.code], [200, code]);
+    }
   });
 
   it('a duress password locks the last administrator, and destroys the account where there is another', async () => {
@@ -110,6 +136,24 @@ describe('Accounts that end by their own hand', () => {
     assert.ok(await isRevoked(key));
     assert.strictEqual(await one("SELECT 1 AS yes FROM nodes WHERE id = 'la-laptop'"), undefined);
     assert.strictEqual((await signIn('la-root', 'Standard-Pass-1!')).status, 401);
+
+    // Both timers of the test before were still running. Whoever is locked out cannot stop them.
+    const timers = await one(
+      `SELECT scheduled_deletion_at, (SELECT count(*)::int FROM dead_man_switch WHERE user_id = 'la-root') AS switches
+         FROM users WHERE id = 'la-root'`
+    );
+    assert.deepStrictEqual(timers, { scheduled_deletion_at: null, switches: 0 });
+    assert.strictEqual((await NukeEngine.getPersonalDMSStatus('la-root')).configured, false);
+    // One that is there all the same, from before this rule, deletes nothing either.
+    await pool.query("UPDATE users SET scheduled_deletion_at = NOW() - INTERVAL '1 hour' WHERE id = 'la-root'");
+    await pool.query(
+      `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, status, next_deadline_at, last_heartbeat_at)
+       VALUES ('dms-la-locked', 'la-root', 'personal_user', 'x', 86400, 'active', NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 days')`
+    );
+    await NukeEngine.checkExpiredDeadManSwitches();
+    assert.ok(await exists('la-root'), 'without it the server would make its first account again');
+    await pool.query("UPDATE users SET scheduled_deletion_at = NULL WHERE id = 'la-root'");
+    await pool.query("DELETE FROM dead_man_switch WHERE id = 'dms-la-locked'");
 
     assert.strictEqual(await unlock('la-nobody'), null);
     const password = await unlock('la-root');
@@ -203,6 +247,7 @@ describe('Accounts that end by their own hand', () => {
     await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'la-barred'");
     assert.strictEqual((await as(root, 'delete', '/api/organizations/la-closing')).status, 200);
 
+    assert.strictEqual((await as(root, 'put', '/api/users/la-barred', { status: 'suspended' })).status, 200);
     for (const id of ['la-worker', 'la-barred']) {
       const refused = await as(root, 'put', `/api/users/${id}`, { status: 'active' });
       assert.deepStrictEqual([refused.status, refused.body.code], [409, 'no_organisation'], id);

@@ -27,6 +27,7 @@ const { isLastAdministrator } = require('./AccountRemoval');
 const { revokeUserSessionsWithClient } = require('./ConsoleSessionService');
 const { bumpNetmap } = require('./AclEngine');
 const ModuleLoader = require('./ModuleLoader');
+const NukeEngine = require('../modules/nuke/NukeEngine');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const { retryDeadlock } = require('../utils/retryDeadlock');
@@ -55,6 +56,10 @@ async function orgRoleOf(user) {
   return user.role === 'super-admin' ? 'owner' : 'member';
 }
 
+/**
+ * Locks an account for good, its timers included: whoever is locked out can no longer check in, and one that ran out
+ * later would delete what the lock keeps.
+ */
 async function lockAccount(client, userId) {
   const unusable = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
   await client.query(
@@ -64,6 +69,7 @@ async function lockAccount(client, userId) {
       WHERE id = $2`,
     [unusable, userId]
   );
+  await NukeEngine.disarmPersonalTimers(client, userId);
   await revokeUserSessionsWithClient(client, userId);
 }
 

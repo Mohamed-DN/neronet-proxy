@@ -151,7 +151,11 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
       params.push(req.body.email);
     }
     if (req.body.status && req.user.role === 'super-admin') {
-      updates.push(`status = $${pIdx++}`, 'removed_from_organization_id = NULL', 'suspended_before_removal = FALSE');
+      updates.push(`status = $${pIdx++}`);
+      // Any other status leaves the account without an organisation, which is still to be known when it is opened again.
+      if (req.body.status === 'active') {
+        updates.push('removed_from_organization_id = NULL', 'suspended_before_removal = FALSE');
+      }
       params.push(req.body.status);
     }
     if (req.body.bypass_apps !== undefined) {
