@@ -6,8 +6,8 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"sync"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
