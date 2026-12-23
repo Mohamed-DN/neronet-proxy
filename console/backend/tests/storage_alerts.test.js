@@ -38,8 +38,8 @@ describe('alerts of the storage servers', () => {
       .post('/v4/control/heartbeat')
       .set('Authorization', `Bearer ${from.credential}`)
       .send({ node_id: node.id, storage });
-  const say = async (open, { server = 'srv-1', age = 0 } = {}) => {
-    const res = await beat(nas, [{ server, age_seconds: age, open }]);
+  const say = async (open, { server = 'srv-1', age = 0, ends } = {}) => {
+    const res = await beat(nas, [{ server, age_seconds: age, open, ends }]);
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
   };
   const read = (who = 'admin') => request(app).get('/api/storage').set('Authorization', `Bearer ${as[who]}`);
@@ -176,6 +176,34 @@ describe('alerts of the storage servers', () => {
     await pool.query('DELETE FROM alerts_told');
     await pool.query('UPDATE nodes SET is_quarantined = TRUE WHERE id = $1', [nas.id]);
     assert.deepStrictEqual(await told(), []);
+  });
+
+  it('gives a server that said it stops two hours', async () => {
+    await say([problem('disk-low')], { ends: 'stopped' });
+    assert.deepStrictEqual(await told(), ['storage 1']);
+    await quietFor('119 minutes');
+    const [stopped] = (await read()).body.servers;
+    assert.deepStrictEqual([stopped.stopped, stopped.silent, stopped.open], [true, false, [problem('disk-low')]]);
+    assert.deepStrictEqual(await told(), []);
+    await quietFor('121 minutes');
+    assert.deepStrictEqual(await told(), ['silent-storage 1']);
+    await say([]);
+    const [back] = (await read()).body.servers;
+    assert.deepStrictEqual([back.stopped, back.silent, back.open], [false, false, []]);
+  });
+
+  it('forgets a server that its owner turned off', async () => {
+    await say([problem('disk-low')]);
+    await say([], { server: 'srv-2' });
+    await told();
+    await say([], { ends: 'off' });
+    await say([], { ends: 'off', age: 600 });
+    assert.deepStrictEqual(
+      (await read()).body.servers.map((s) => s.server),
+      ['srv-2']
+    );
+    assert.deepStrictEqual(await told(), []);
+    assert.strictEqual((await pool.query('SELECT 1 FROM alerts_told WHERE ended_at IS NULL')).rowCount, 0);
   });
 
   it('tells when the server is silent, not when its device is', async () => {

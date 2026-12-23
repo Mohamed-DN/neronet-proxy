@@ -305,7 +305,7 @@
         },
         "age_seconds": {
           "type": "integer",
-          "maximum": 300,
+          "maximum": 7200,
           "minimum": 0
         },
         "open": {
@@ -314,6 +314,13 @@
           },
           "type": "array",
           "maxItems": 256
+        },
+        "ends": {
+          "type": "string",
+          "enum": [
+            "off",
+            "stopped"
+          ]
         }
       },
       "additionalProperties": false,

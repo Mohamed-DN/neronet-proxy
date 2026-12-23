@@ -22,7 +22,8 @@ to turn alerts on would be one too many for a home.
    keeps the last list and no history.
 5. **Silence is an alert too.** A server that repeats its list every minute and stops is not one that is well. After five
    minutes the administrators are told, but only while the device itself is heard: when the whole computer is off, that
-   is what the alerts of devices are about.
+   is what the alerts of devices are about. A server that stops on purpose says so first: one that is turned off is
+   forgotten, and one that stops for its backup at night has two hours to come back.
 6. **The answer is only "taken" or "not taken".** NeroFS learns nothing about the network, nor whether somebody was told.
 7. **Notices are shown and never told.** A phone that rings for good news is soon ignored.
 

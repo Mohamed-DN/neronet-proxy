@@ -212,15 +212,17 @@ type HeartbeatRequest struct {
 	LANShares []LANShareState `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
 
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
-	// for five minutes is left out, and absent is not the same as an empty list.
+	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
 	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
 }
 
 // StorageReport is the whole list of one storage server. The time is an age, because the node's clock may be wrong.
 type StorageReport struct {
 	Server     string           `json:"server" jsonschema:"maxLength=64,pattern=^[A-Za-z0-9_-]+$"`
-	AgeSeconds int              `json:"age_seconds" jsonschema:"minimum=0,maximum=300"`
+	AgeSeconds int              `json:"age_seconds" jsonschema:"minimum=0,maximum=7200"`
 	Open       []StorageProblem `json:"open" jsonschema:"maxItems=256"`
+	// Ends says that the server went silent on purpose: "off" for good, "stopped" for a while.
+	Ends string `json:"ends,omitempty" jsonschema:"enum=off,enum=stopped"`
 }
 
 // StorageProblem is one thing that is wrong now. The codes are the storage server's and never change meaning; the

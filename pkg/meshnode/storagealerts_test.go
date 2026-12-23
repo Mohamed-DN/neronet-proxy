@@ -89,6 +89,28 @@ func TestAStorageServerTellsTheNodeWhatIsWrong(t *testing.T) {
 	}
 }
 
+func TestAServerSaysThatItEnds(t *testing.T) {
+	s := newStorageAlerts()
+	hourAgo := time.Now().Add(-time.Hour)
+	for id, ends := range map[string]string{"a": storageOff, "b": storageStopped, "c": "", "d": "word-of-tomorrow"} {
+		list := storageList{Version: 1, Server: id, At: 100, Open: []control.StorageProblem{}, Ends: ends}
+		if err := s.take(list, hourAgo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := storageOf(s)
+	if len(got) != 2 || got[0].Ends != storageOff || got[1].Ends != storageStopped || got[1].AgeSeconds < 3600 {
+		t.Fatalf("an hour later the heartbeat has %+v", got)
+	}
+	// It is back.
+	if err := s.take(storageList{Version: 1, Server: "b", At: 200, Open: []control.StorageProblem{}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := storageOf(s); got[1].Ends != "" || got[1].AgeSeconds != 0 {
+		t.Errorf("after it came back: %+v", got)
+	}
+}
+
 func TestAnOldListNoLongerSpeaksForItsServer(t *testing.T) {
 	s := newStorageAlerts()
 	list := func(server string, at int64) storageList {

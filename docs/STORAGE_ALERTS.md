@@ -31,13 +31,14 @@ or `{"taken":false,"reason":"older than the last one"}`. The reason is for a log
 | `severity` | `urgent`, `warning` or `notice`. The first two are told, a notice is only shown. Any other word counts as `warning` |
 | `since` | Seconds since 1970 |
 | `subject` | A random id, in the form of `server`, that is the same for problems of the same data. Never a name or a path |
+| `ends` | Only when the server goes silent on purpose. `stopped`: an orderly stop, such as for a backup. Its problems stay, and its silence counts after two hours. `off`: its owner turned this off. The server is forgotten, with its problems. The next list without `ends` cancels either. Any other word is ignored |
 
 Send the whole list at each change and every 60 seconds. Fields the node does not know are ignored. A line may have
 64 KiB with its newline and a list 256 problems, and the node waits 5 seconds for it. It keeps the lists of four servers,
-in memory only.
+in memory only, and repeats a last word (`ends`) to the control plane for two hours, in case that is away.
 
-A list that is not taken does not count as a word of the server. One that has not spoken for five minutes, while its device has, is shown and told as one that does not answer. Turn
-the setting of the node off when you remove the storage server. After seven days without a word it is forgotten.
+A list that is not taken does not count as a word of the server. One that has not spoken for five minutes, while its device has, is shown and told as one that does not answer. A server that
+is removed without a word (`ends`) is told as silent once. After seven days without a word it is forgotten.
 
 ## Codes the console has words for
 

@@ -20,6 +20,8 @@ export interface StorageServer {
   heard_at: string;
   /** It has not spoken for five minutes, while its device has. What was wrong before may no longer be true. */
   silent: boolean;
+  /** It said that it stops for a while, such as for a backup. */
+  stopped: boolean;
   open: StorageProblem[];
 }
 

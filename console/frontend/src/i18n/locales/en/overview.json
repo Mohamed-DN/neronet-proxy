@@ -96,6 +96,8 @@
   "storage": {
     "title": "Storage",
     "fine": "All is well",
+    "stopped": "Stopped",
+    "stoppedBody": "NeroFS was stopped {{ago}}, perhaps for its backup. You are told if it is not back after two hours.",
     "silent": "Does not answer",
     "silentBody": "The computer is on, but NeroFS last answered {{ago}}. Check that it is running.",
     "severity": {

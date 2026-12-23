@@ -96,6 +96,8 @@
   "storage": {
     "title": "Archivio",
     "fine": "Tutto bene",
+    "stopped": "Fermo",
+    "stoppedBody": "NeroFS è stato fermato {{ago}}, forse per la copia di sicurezza. Se dopo due ore non è tornato, ricevi un avviso.",
     "silent": "Non risponde",
     "silentBody": "Il computer è acceso, ma NeroFS ha risposto l'ultima volta {{ago}}. Controlla che sia in funzione.",
     "severity": {

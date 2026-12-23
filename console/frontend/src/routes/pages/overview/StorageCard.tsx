@@ -53,13 +53,15 @@ export function StorageCard() {
               </Link>
               {server.silent ? (
                 <StatusBadge status="critical" label={t('storage.silent')} />
+              ) : server.stopped ? (
+                <StatusBadge status="unknown" label={t('storage.stopped')} />
               ) : (
                 server.open.length === 0 && <StatusBadge status="ok" label={t('storage.fine')} />
               )}
             </div>
-            {server.silent && (
+            {(server.silent || server.stopped) && (
               <p className="mt-1 max-w-[70ch] text-body text-ink">
-                {t('storage.silentBody', { ago: ago(server.heard_at) })}
+                {t(server.silent ? 'storage.silentBody' : 'storage.stoppedBody', { ago: ago(server.heard_at) })}
               </p>
             )}
             {server.open.length > 0 && (

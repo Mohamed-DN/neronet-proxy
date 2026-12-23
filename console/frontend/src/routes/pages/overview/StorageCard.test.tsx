@@ -15,6 +15,7 @@ const server = (extra: Partial<StorageServer>): StorageServer => ({
   server: 's1',
   heard_at: new Date(Date.now() - 20 * 60_000).toISOString(),
   silent: false,
+  stopped: false,
   open: [],
   ...extra
 });
@@ -69,6 +70,13 @@ describe('the storage servers on the overview', () => {
     ]);
     expect(attic).toHaveTextContent('atticAll is well');
     await expectNoAxeViolations(container);
+  });
+
+  it('says that a server was stopped on purpose', async () => {
+    show([server({ stopped: true })]);
+    expect(await screen.findByText('Stopped')).toBeInTheDocument();
+    expect(screen.getByText(/NeroFS was stopped 20 minutes ago/)).toBeInTheDocument();
+    expect(screen.queryByText('All is well')).toBeNull();
   });
 
   it('tells a silent server from one that is well', async () => {

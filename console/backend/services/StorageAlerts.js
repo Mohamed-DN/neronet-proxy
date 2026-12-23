@@ -12,6 +12,8 @@ const DEFAULT_ORG = 'org-default';
 const MAX_PER_NODE = 4;
 /** A server repeats its list every minute. After this long without one it does not answer. */
 const SILENT_MINUTES = 5;
+/** One that said it stops, such as for its backup at night, has this long to come back. */
+const STOPPED_MINUTES = 120;
 /** After this long it was put away. */
 const FORGOTTEN_DAYS = 7;
 /** A list that says the same is written again only to keep its time fresh, not at every heartbeat. */
@@ -21,7 +23,7 @@ const REFRESH_SECONDS = 30;
  * The server is silent, not the device: the device was heard in the last two minutes. The time of a list can be one and
  * a half minutes behind that of its device, so a device that goes away takes its servers with it without a word.
  */
-const SILENT = `(s.heard_at < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
+const SILENT = `(s.heard_at < NOW() - make_interval(mins => CASE WHEN s.stopped THEN ${STOPPED_MINUTES} ELSE ${SILENT_MINUTES} END)
   AND n.last_heartbeat > NOW() - INTERVAL '2 minutes' AND '${CAPABILITY}' = ANY(n.node_capabilities))`;
 const REMEMBERED = `s.heard_at > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'`;
 
@@ -29,13 +31,18 @@ const REMEMBERED = `s.heard_at > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'`;
 async function record(nodeId, reports) {
   if (!isPostgres() || reports.length === 0) return;
   const pool = getPgPool();
+  // The owner turned it off: nothing it said before counts any more, and its silence means nothing.
+  const off = reports.filter((r) => r.ends === 'off').map((r) => r.server);
+  if (off.length > 0) {
+    await pool.query('DELETE FROM storage_servers WHERE node_id = $1 AND server = ANY($2)', [nodeId, off]);
+  }
   const { rowCount } = await pool.query(
-    `INSERT INTO storage_servers AS s (node_id, server, heard_at, open)
-     SELECT DISTINCT ON (r.server) $1, r.server, NOW() - make_interval(secs => r.age_seconds), r.open
-       FROM jsonb_to_recordset($2::jsonb) AS r(server text, age_seconds int, open jsonb)
-     ON CONFLICT (node_id, server) DO UPDATE SET heard_at = EXCLUDED.heard_at, open = EXCLUDED.open
-       WHERE s.open <> EXCLUDED.open OR s.heard_at < EXCLUDED.heard_at - INTERVAL '${REFRESH_SECONDS} seconds'`,
-    [nodeId, JSON.stringify(reports)]
+    `INSERT INTO storage_servers AS s (node_id, server, heard_at, open, stopped)
+     SELECT DISTINCT ON (r.server) $1, r.server, NOW() - make_interval(secs => r.age_seconds), r.open, r.ends IS NOT NULL
+       FROM jsonb_to_recordset($2::jsonb) AS r(server text, age_seconds int, open jsonb, ends text)
+     ON CONFLICT (node_id, server) DO UPDATE SET heard_at = EXCLUDED.heard_at, open = EXCLUDED.open, stopped = EXCLUDED.stopped
+       WHERE s.open <> EXCLUDED.open OR s.stopped <> EXCLUDED.stopped OR s.heard_at < EXCLUDED.heard_at - INTERVAL '${REFRESH_SECONDS} seconds'`,
+    [nodeId, JSON.stringify(reports.filter((r) => r.ends !== 'off'))]
   );
   if (rowCount === 0) return;
   await pool.query(
@@ -48,7 +55,7 @@ async function record(nodeId, reports) {
 /** The storage servers and what is wrong with each, for the people who run the network. */
 async function list(organizationId, { seesHidden }) {
   const { rows } = await getPgPool().query(
-    `SELECT s.node_id, n.name AS device_name, s.server, s.heard_at, ${SILENT} AS silent, s.open
+    `SELECT s.node_id, n.name AS device_name, s.server, s.heard_at, ${SILENT} AS silent, s.stopped, s.open
        FROM storage_servers s JOIN nodes n ON n.id = s.node_id
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ${REMEMBERED}
         AND ($2 OR NOT EXISTS (SELECT 1 FROM compartments c WHERE c.is_hidden

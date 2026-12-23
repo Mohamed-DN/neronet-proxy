@@ -36,6 +36,8 @@ const (
 	// storageFresh is how long a list speaks for its server, which repeats it every minute. The control plane takes
 	// one that is older for the silence of the server.
 	storageFresh = 5 * time.Minute
+	// storageEnded is how long the last word of a server that ends is repeated, in case the control plane is away then.
+	storageEnded = 2 * time.Hour
 	// storageOrder is how long an older list is refused. A clock that was set back makes every new list look old, and they
 	// must be taken again before their server counts as silent.
 	storageOrder = 2 * time.Minute
@@ -51,6 +53,8 @@ type storageList struct {
 	Server  string                   `json:"server"`
 	At      int64                    `json:"at"`
 	Open    []control.StorageProblem `json:"open"`
+	// Ends announces silence on purpose: storageOff or storageStopped. Any other word is that of a newer server.
+	Ends string `json:"ends"`
 }
 
 func (l *storageList) check() error {
@@ -74,9 +78,22 @@ func (l *storageList) check() error {
 	return nil
 }
 
+const (
+	storageOff     = "off"
+	storageStopped = "stopped"
+)
+
 type heldStorageList struct {
 	storageList
 	heard time.Time
+}
+
+// speaks is whether the list still stands for its server after this time.
+func (h heldStorageList) speaks(age time.Duration) bool {
+	if h.Ends != "" {
+		return age <= storageEnded
+	}
+	return age <= storageFresh
 }
 
 // storageAlerts is the last list of each storage server on this computer. A nil one holds nothing.
@@ -91,10 +108,13 @@ func (s *storageAlerts) take(l storageList, now time.Time) error {
 	if err := l.check(); err != nil {
 		return err
 	}
+	if l.Ends != storageOff && l.Ends != storageStopped {
+		l.Ends = ""
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, h := range s.held {
-		if now.Sub(h.heard) > storageFresh {
+		if !h.speaks(now.Sub(h.heard)) {
 			delete(s.held, id)
 		}
 	}
@@ -116,8 +136,8 @@ func (s *storageAlerts) report(request *control.HeartbeatRequest) {
 	defer s.mu.Unlock()
 	now := time.Now()
 	for _, h := range s.held {
-		if age := now.Sub(h.heard); age <= storageFresh {
-			request.Storage = append(request.Storage, control.StorageReport{Server: h.Server, AgeSeconds: int(age.Seconds()), Open: h.Open})
+		if age := now.Sub(h.heard); h.speaks(age) {
+			request.Storage = append(request.Storage, control.StorageReport{Server: h.Server, AgeSeconds: int(age.Seconds()), Open: h.Open, Ends: h.Ends})
 		}
 	}
 	slices.SortFunc(request.Storage, func(a, b control.StorageReport) int { return strings.Compare(a.Server, b.Server) })

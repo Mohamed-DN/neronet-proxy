@@ -6,5 +6,7 @@ CREATE TABLE IF NOT EXISTS storage_servers (
     server VARCHAR(64) NOT NULL,
     heard_at TIMESTAMPTZ NOT NULL,
     open JSONB NOT NULL DEFAULT '[]',
+    -- It said that it stops for a while. One that was turned off for good has no row.
+    stopped BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (node_id, server)
 );
