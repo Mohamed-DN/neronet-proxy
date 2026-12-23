@@ -33,6 +33,9 @@ import {
   type TableColumn
 } from '../../ui';
 
+// The page's own buttons have long names in Italian: on a narrow phone they take two lines instead of being cut.
+const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
+
 export default function AuditRoute() {
   const { t } = useTranslation(['audit', 'ui']);
 
@@ -328,6 +331,7 @@ export default function AuditRoute() {
           isPlatformAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button
+                className={WRAPPING}
                 variant="secondary"
                 onClick={() => {
                   refetchVerify();
@@ -335,20 +339,35 @@ export default function AuditRoute() {
                 }}
                 data-testid="verify-chain-button"
               >
-                <ShieldCheck className="w-4 h-4 mr-2 text-success" />
-                <span>{t('actions.verifyChain')}</span>
+                <ShieldCheck className="w-4 h-4 mr-2 shrink-0 text-success" />
+                <span className="whitespace-normal text-start">{t('actions.verifyChain')}</span>
               </Button>
-              <Button variant="secondary" onClick={() => setCheckpointModalOpen(true)} data-testid="checkpoints-button">
-                <Lock className="w-4 h-4 mr-2" />
-                <span>{t('actions.createCheckpoint')}</span>
+              <Button
+                className={WRAPPING}
+                variant="secondary"
+                onClick={() => setCheckpointModalOpen(true)}
+                data-testid="checkpoints-button"
+              >
+                <Lock className="w-4 h-4 mr-2 shrink-0" />
+                <span className="whitespace-normal text-start">{t('actions.createCheckpoint')}</span>
               </Button>
-              <Button variant="secondary" onClick={() => setSiemModalOpen(true)} data-testid="siem-button">
-                <Share2 className="w-4 h-4 mr-2" />
-                <span>{t('actions.siemTargets')}</span>
+              <Button
+                className={WRAPPING}
+                variant="secondary"
+                onClick={() => setSiemModalOpen(true)}
+                data-testid="siem-button"
+              >
+                <Share2 className="w-4 h-4 mr-2 shrink-0" />
+                <span className="whitespace-normal text-start">{t('actions.siemTargets')}</span>
               </Button>
-              <Button variant="primary" onClick={() => setExportModalOpen(true)} data-testid="export-audit-button">
-                <Download className="w-4 h-4 mr-2" />
-                <span>{t('actions.exportLog')}</span>
+              <Button
+                className={WRAPPING}
+                variant="primary"
+                onClick={() => setExportModalOpen(true)}
+                data-testid="export-audit-button"
+              >
+                <Download className="w-4 h-4 mr-2 shrink-0" />
+                <span className="whitespace-normal text-start">{t('actions.exportLog')}</span>
               </Button>
             </div>
           ) : undefined

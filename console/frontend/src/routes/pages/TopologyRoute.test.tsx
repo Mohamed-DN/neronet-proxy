@@ -854,8 +854,8 @@ describe('Topology canvas: cutting links and staying readable at scale', () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         if (url.includes('/api/acl/rules') && init?.method === 'POST') {
           const body = JSON.parse((init.body as string) || '{}');
-          posted.push(body);
-          return jsonResponse({ rule: { id: `acl-${posted.length}`, ...body }, epoch: 2 });
+          posted.push(...body.rules);
+          return jsonResponse({ rules: body.rules, epoch: 2 }, 201);
         }
         if (url.includes('/api/acl/rules')) {
           return jsonResponse({ rules: [], epoch: 1, policy_is_open: true, count: 0 });
@@ -1018,30 +1018,41 @@ describe('Topology canvas: cutting links and staying readable at scale', () => {
 function serveMap(options: {
   rules?: Array<Record<string, unknown>>;
   links?: TopologyLink[];
-  onPost?: (body: Record<string, unknown>, index: number) => Promise<Response>;
+  /** What the map says once rules were written or deleted; without it, the same as before. */
+  linksAfter?: TopologyLink[];
+  onPost?: () => Promise<Response>;
   onDelete?: (id: string) => Promise<Response>;
   posted?: Array<Record<string, unknown>>;
   deleted?: string[];
 }) {
-  const { rules = [], links = mockLinks, posted = [], deleted = [], onPost, onDelete } = options;
+  const { rules = [], links = mockLinks, linksAfter = links, posted = [], deleted = [], onPost, onDelete } = options;
+  let changed = false;
   return vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes('/api/acl/rules/') && init?.method === 'DELETE') {
       const id = decodeURIComponent(url.split('/').pop() ?? '');
       deleted.push(id);
+      changed = true;
       return onDelete ? onDelete(id) : jsonResponse({ deleted: id, epoch: 3, policy_is_open: true });
     }
-    if (url.includes('/api/acl/rules') && init?.method === 'POST') {
+    // Both directions are one save: a single rule by itself is refused here.
+    if (url.endsWith('/api/acl/rules/batch') && init?.method === 'POST') {
       const body = JSON.parse((init.body as string) || '{}');
-      posted.push(body);
-      return onPost
-        ? onPost(body, posted.length)
-        : jsonResponse({ rule: { id: `acl-${posted.length}`, ...body }, epoch: 2 });
+      posted.push(...body.rules);
+      if (onPost) return onPost();
+      changed = true;
+      return jsonResponse({ rules: body.rules, epoch: 2 }, 201);
     }
+    if (init?.method === 'POST') return jsonResponse({ error: 'unexpected' }, 500);
     if (url.includes('/api/acl/rules')) {
       return jsonResponse({ rules, epoch: 2, policy_is_open: true, count: rules.length });
     }
     if (url.includes('/api/stats/topology')) {
-      return jsonResponse({ nodes: mockStandardNodes, links, total_nodes: 2, policy_is_open: true });
+      return jsonResponse({
+        nodes: mockStandardNodes,
+        links: changed ? linksAfter : links,
+        total_nodes: 2,
+        policy_is_open: true
+      });
     }
     if (url.includes('/api/compartments')) {
       return jsonResponse({ compartments: mockStandardCompartments });
@@ -1077,60 +1088,96 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     await waitFor(() => expect(posted).toHaveLength(2));
   });
 
-  it('a second rule that fails deletes the first and says the link was not blocked', async () => {
-    const deleted: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      serveMap({
-        deleted,
-        onPost: (body, index) =>
-          index === 1
-            ? jsonResponse({ rule: { id: 'acl-1', ...body }, epoch: 2 })
-            : jsonResponse({ error: 'control plane busy' }, 500)
-      })
-    );
-
-    const user = userEvent.setup();
-    renderTopology();
-
+  const cut = [{ ...(mockLinks[0] as TopologyLink), is_visible: false }];
+  const block = async (user: ReturnType<typeof userEvent.setup>) => {
     await openConnection(user, 'Rome Gateway Alpha', 'Berlin Exit Bravo');
     await user.click(screen.getByRole('button', { name: 'Block connection' }));
-    await user.click(
-      within(await screen.findByRole('dialog', { name: 'Block this connection?' })).getByRole('button', {
-        name: 'Block connection'
-      })
-    );
-
-    await waitFor(() => expect(deleted).toEqual(['acl-1']));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The connection was not blocked. Try again shortly.');
+    const dialog = await screen.findByRole('dialog', { name: 'Block this connection?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Block connection' }));
+  };
+  const pairRule = (id: string, rest: Record<string, unknown>) => ({
+    id,
+    source_cidr: '10.200.0.1/32',
+    destination_cidr: '10.200.0.2/32',
+    action: 'DROP',
+    protocol: 'ALL',
+    ...rest
   });
 
-  it('a rollback that also fails names the rule that still blocks one direction', async () => {
-    vi.stubGlobal(
-      'fetch',
-      serveMap({
-        onPost: (body, index) =>
-          index === 1
-            ? jsonResponse({ rule: { id: 'acl-1', ...body }, epoch: 2 })
-            : jsonResponse({ error: 'control plane busy' }, 500),
-        onDelete: () => jsonResponse({ error: 'control plane busy' }, 500)
-      })
-    );
+  it('a save the server refuses says the link was not blocked, and leaves nothing to undo', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('fetch', serveMap({ deleted, onPost: () => jsonResponse({ error: 'control plane busy' }, 500) }));
+    renderTopology();
+    await block(userEvent.setup());
 
+    expect(await screen.findByRole('alert')).toHaveTextContent('The connection was not blocked. Try again shortly.');
+    expect(deleted).toEqual([]);
+  });
+
+  it('goes before an earlier rule that allows the pair, and says blocked once the map does', async () => {
+    const posted: Array<Record<string, unknown>> = [];
+    const rules = [pairRule('acl-allow', { action: 'ACCEPT', priority: 10 })];
+    vi.stubGlobal('fetch', serveMap({ rules, posted, linksAfter: cut }));
+    renderTopology();
+    await block(userEvent.setup());
+
+    expect(await screen.findByText('Connection blocked.')).toBeInTheDocument();
+    expect(posted.map((rule) => rule.priority)).toEqual([9, 9]);
+    expect(screen.getByRole('button', { name: 'Unblock connection' })).toBeInTheDocument();
+  });
+
+  it('never says blocked while the map still shows the pair open', async () => {
+    vi.stubGlobal('fetch', serveMap({}));
+    renderTopology();
+    await block(userEvent.setup());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('the map does not confirm the block');
+    expect(screen.queryByText('Connection blocked.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Block connection' })).toBeInTheDocument();
+  });
+
+  it('writes nothing when a rule that allows is already first', async () => {
+    const posted: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', serveMap({ rules: [pairRule('acl-allow', { action: 'ACCEPT', priority: 1 })], posted }));
+    renderTopology();
+    await block(userEvent.setup());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('already has order number 1');
+    expect(posted).toEqual([]);
+  });
+
+  it('still offers to block a pair with a rule for one direction only, and then stops both', async () => {
+    const posted: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', serveMap({ rules: [pairRule('acl-one-way', { priority: 20 })], posted, linksAfter: cut }));
+    renderTopology();
+    await block(userEvent.setup());
+
+    expect(await screen.findByText('Connection blocked.')).toBeInTheDocument();
+    expect(posted.map((rule) => rule.source_cidr)).toEqual(['10.200.0.1/32', '10.200.0.2/32']);
+  });
+
+  it('unblocks without touching a disabled rule or one for a single port', async () => {
+    const deleted: string[] = [];
+    const rules = [
+      pairRule('acl-off', { enabled: false }),
+      pairRule('acl-ssh', { protocol: 'TCP', port_start: 22, port_end: 22 }),
+      pairRule('acl-all', {})
+    ];
+    const fetchMock = serveMap({ rules, links: cut, linksAfter: mockLinks, deleted });
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.endsWith('/api/acl/rules') && deleted.length > 0
+        ? jsonResponse({ rules: rules.slice(0, 2), epoch: 3, policy_is_open: true, count: 2 })
+        : fetchMock(url, init)
+    );
     const user = userEvent.setup();
     renderTopology();
-
     await openConnection(user, 'Rome Gateway Alpha', 'Berlin Exit Bravo');
-    await user.click(screen.getByRole('button', { name: 'Block connection' }));
-    await user.click(
-      within(await screen.findByRole('dialog', { name: 'Block this connection?' })).getByRole('button', {
-        name: 'Block connection'
-      })
-    );
+    const unblock = screen.getByRole('button', { name: 'Unblock connection' });
+    await waitFor(() => expect(unblock).toBeEnabled());
+    await user.click(unblock);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Only one direction was blocked. Open Access rules and remove rule acl-1, or try again.'
-    );
+    expect(await screen.findByText('Connection unblocked.')).toBeInTheDocument();
+    expect(deleted).toEqual(['acl-all']);
   });
 
   it('unblocking names the rules still present after the refetch', async () => {
