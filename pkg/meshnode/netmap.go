@@ -144,6 +144,8 @@ type netmapManager struct {
 	noEndpoints bool
 	// publicEndpoint is Params.PublicEndpoint.
 	publicEndpoint netip.AddrPort
+	// publishedPort is Params.WGPublishedPort.
+	publishedPort uint16
 
 	// fallback, when non-nil, is the DERP relay fallback manager. It is updated
 	// with fresh relay URLs every time a netmap is applied.
@@ -919,7 +921,7 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 // STUN mark because the control plane reads that as "reachable from outside": it puts those first and keeps only
 // eight addresses, so on a server with many container networks an unmarked public address was sorted out of the list.
 func (m *netmapManager) statedEndpoint() []control.EndpointDesc {
-	port := cmp.Or(m.publicEndpoint.Port(), m.port())
+	port := cmp.Or(m.publicEndpoint.Port(), m.publishedPort, m.port())
 	if !m.publicEndpoint.Addr().IsValid() || port == 0 {
 		return nil
 	}
