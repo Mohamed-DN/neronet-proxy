@@ -14,8 +14,8 @@ zero) are unchanged. This file describes what is built, wave by wave.
 The mark, the wordmark, the app icon and the voice are in the [brand guide](../brand/BRAND.md); the
 `Logo` primitive in `src/ui/Logo.tsx` draws them, and the dev gallery (`/__design`) has a Brand section.
 
-The [radial mesh topology](mesh-topology.md) describes how the network map
-separates policy connections from observed paths and lists its current limits.
+[The network map](mesh-topology.md) describes what each mark on the metro map stands for, and how
+connections a rule allows are kept apart from paths somebody measured.
 
 Three files hold the system:
 

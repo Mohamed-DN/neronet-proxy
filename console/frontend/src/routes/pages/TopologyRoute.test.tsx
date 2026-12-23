@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -112,13 +112,15 @@ function renderTopology(initialEntries = ['/topology'], theme: 'light' | 'dark' 
   );
 }
 
-/** The device list that mirrors the map for keyboards; its buttons start with the device name. */
-function mirrorButton(name: string) {
-  return screen.findByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s?,`) });
+/** A stop on the map; its name for a screen reader starts with the device name. */
+async function station(name: string) {
+  return within(await screen.findByTestId('transit-map')).getByRole('button', {
+    name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s?,`)
+  });
 }
 
 async function openDevice(user: ReturnType<typeof userEvent.setup>, name: string) {
-  (await mirrorButton(name)).focus();
+  (await station(name)).focus();
   await user.keyboard('{Enter}');
   return screen.getByRole('complementary');
 }
@@ -128,8 +130,32 @@ async function openConnection(user: ReturnType<typeof userEvent.setup>, from: st
   await user.click(within(inspector).getByRole('button', { name: `Connection: ${from} — ${to}` }));
 }
 
-const shapeOf = (container: HTMLElement, id: string) =>
-  container.querySelector(`[data-node-id="${id}"] .mesh-node-shape`)?.getAttribute('d');
+const stops = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLElement>('[data-station-id]')].map((stop) => stop.dataset.stationId);
+
+/** The lines that leave the picked device: each branch with its kind and the devices on it. */
+const branches = () =>
+  [...screen.getByTestId('route-map').querySelectorAll<HTMLElement>('[data-branch]')].map((branch) => ({
+    key: branch.dataset.branch,
+    devices: [...branch.querySelectorAll('li > button:first-of-type')].map((stop) => stop.textContent)
+  }));
+
+const device = (id: string, name: string, over: Partial<TopologyNode> = {}): TopologyNode => ({
+  ...mockStandardNodes[0]!,
+  id,
+  name,
+  role: 'CLIENT_ORIGIN',
+  ...over
+});
+
+function serveTopology(nodes: TopologyNode[], links: TopologyLink[]) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url.includes('/api/stats/topology') ? jsonResponse({ nodes, links }) : jsonResponse({})
+    )
+  );
+}
 
 describe('Network map: readable, honest and keyboard-first', () => {
   beforeEach(() => {
@@ -153,245 +179,99 @@ describe('Network map: readable, honest and keyboard-first', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('opens a dense thirteen-device mesh with the exceptions only, and every allowed line on request', async () => {
-    const nodes = Array.from({ length: 13 }, (_, index) => ({
-      ...mockStandardNodes[0]!,
-      id: `overview-${index}`,
-      name: `Overview ${index}`
-    }));
-    const links = nodes.flatMap((source, index) =>
-      nodes.slice(index + 1).map((target) => ({ source: source.id, target: target.id }))
-    );
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('/api/stats/topology') ? jsonResponse({ nodes, links }) : jsonResponse({})
-      )
-    );
+  it('draws one stop per device and opens its lines from the keyboard, with one step in the tab order', async () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
-    await screen.findByRole('heading', { name: 'Groups' });
-    expect(container.querySelectorAll('[data-mesh-link]')).toHaveLength(0);
-    expect(
-      screen.getByText('The rules allow almost every connection, so the map shows only the exceptions.')
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show all 78 allowed connections' }));
-    expect(container.querySelectorAll('[data-mesh-link]')).toHaveLength(78);
-    expect(screen.getByRole('button', { name: /Allowed, not measured/ })).toHaveAttribute('aria-pressed', 'true');
-  });
+    const rome = await station('Rome Gateway Alpha');
+    const berlin = await station('Berlin Exit Bravo');
+    expect(stops(container)).toHaveLength(2);
+    expect(container.querySelectorAll('[data-station-id][tabindex="0"]')).toHaveLength(1);
 
-  it('offers counted group filters without moving the remaining devices or losing search focus', async () => {
-    const user = userEvent.setup();
-    const { container } = renderTopology();
-    await mirrorButton('Rome Gateway Alpha');
-    const legend = screen.getByRole('region', { name: 'Groups' });
-    expect(within(legend).getByRole('checkbox', { name: /Corporate Ops.*2/ })).toBeChecked();
-    const before = shapeOf(container, 'svrn-node-rome');
-    const search = screen.getByRole('combobox', { name: /Search by name, ID or network address/i });
-    await user.type(search, 'Rome');
-    expect(search).toHaveFocus();
-    expect(shapeOf(container, 'svrn-node-rome')).toBe(before);
-    await user.click(within(legend).getByRole('checkbox', { name: /Corporate Ops.*2/ }));
-    expect(container.querySelector('[data-node-id]')).not.toBeInTheDocument();
-    await user.click(within(legend).getByRole('checkbox', { name: /Corporate Ops.*2/ }));
-    expect(shapeOf(container, 'svrn-node-rome')).toBe(before);
-  });
+    const [first, second] = stops(container)[0] === 'svrn-node-rome' ? [rome, berlin] : [berlin, rome];
+    first.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(second).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(first).toHaveFocus();
+    await user.keyboard('{End}{Enter}');
+    expect(second).toHaveAttribute('aria-pressed', 'true');
+    const details = screen.getByRole('complementary');
+    expect(within(details).getByRole('heading', { level: 2 })).toBeVisible();
 
-  it('keeps the drawing out of the tab order and opens details from the device list', async () => {
-    const user = userEvent.setup();
-    const { container } = renderTopology();
-    await screen.findByRole('heading', { name: 'Groups' });
-    expect(container.querySelector('[data-mesh-canvas]')).toHaveAttribute('aria-hidden', 'true');
-    expect(container.querySelectorAll('[data-mesh-canvas] [tabindex]')).toHaveLength(0);
-    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-    await openDevice(user, 'Rome Gateway Alpha');
     await user.click(screen.getByRole('button', { name: 'Close details' }));
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-    expect(await mirrorButton('Rome Gateway Alpha')).toHaveFocus();
+    expect(second).toHaveFocus();
   });
 
-  it('moves through devices with the arrow keys and rings the focused device on the map', async () => {
-    const user = userEvent.setup();
-    const { container } = renderTopology();
-    const first = await mirrorButton('Berlin Exit Bravo');
-    first.focus();
-    await waitFor(() =>
-      expect(container.querySelector('[data-node-id="svrn-node-berlin"] .mesh-ring--focus')).toBeInTheDocument()
-    );
-    await user.keyboard('{ArrowDown}');
-    expect(await mirrorButton('Rome Gateway Alpha')).toHaveFocus();
-    expect(container.querySelector('[data-node-id="svrn-node-rome"] .mesh-ring--focus')).toBeInTheDocument();
-    expect(container.querySelector('[data-node-id="svrn-node-berlin"] .mesh-ring--focus')).not.toBeInTheDocument();
-    await user.keyboard('{Enter}');
-    expect(
-      within(screen.getByRole('complementary')).getByRole('heading', { name: 'Rome Gateway Alpha' })
-    ).toBeVisible();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-  });
-
-  it('paints the selected label above every device without changing the order of the list', async () => {
-    const user = userEvent.setup();
-    const { container } = renderTopology();
-    await mirrorButton('Rome Gateway Alpha');
-    const orderBefore = [...container.querySelectorAll('[data-node-id]')].map((node) =>
-      node.getAttribute('data-node-id')
-    );
-    await openDevice(user, 'Rome Gateway Alpha');
-    const orderAfter = [...container.querySelectorAll('[data-node-id]')].map((node) =>
-      node.getAttribute('data-node-id')
-    );
-    expect(orderAfter).toEqual(orderBefore);
-    const overlay = container.querySelector('[data-selected-label]');
-    expect(overlay).toHaveTextContent('Rome Gateway Alpha');
-    const groups = [...container.querySelectorAll('[data-node-id]')];
-    expect(
-      groups[groups.length - 1]!.compareDocumentPosition(overlay!) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    const selected = container.querySelector('[data-node-id][data-selected="true"]')!;
-    expect(selected.querySelector('.mesh-node-label')).not.toBeInTheDocument();
-  });
-
-  it('explores one and two policy hops in the details while denied devices stay outside', async () => {
-    const nodes = Array.from({ length: 4 }, (_, index) => ({
-      ...mockStandardNodes[0]!,
-      id: `neighbor-${index}`,
-      name: `Neighbor ${index}`
-    }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('/api/stats/topology')
-          ? jsonResponse({
-              nodes,
-              links: [
-                { source: 'neighbor-0', target: 'neighbor-1' },
-                { source: 'neighbor-1', target: 'neighbor-2' },
-                { source: 'neighbor-0', target: 'neighbor-3', is_visible: false }
-              ]
-            })
-          : jsonResponse({})
-      )
-    );
-    const user = userEvent.setup();
-    renderTopology();
-    await openDevice(user, 'Neighbor 0');
-    const neighborhood = within(screen.getByRole('group', { name: 'Connected devices' }));
-    expect(neighborhood.getByRole('button', { name: /^Neighbor 1 Allowed, not measured/ })).toBeInTheDocument();
-    expect(neighborhood.queryByRole('button', { name: /^Neighbor 2/ })).not.toBeInTheDocument();
-    await user.click(neighborhood.getByRole('button', { name: 'Up to 2 steps' }));
-    expect(neighborhood.getByRole('button', { name: /^Neighbor 2 Through another device/ })).toBeInTheDocument();
-    // A denied pair is never a step on a path; it is listed as blocked so it can be unblocked.
-    expect(neighborhood.getByRole('button', { name: /^Neighbor 3 Blocked by a rule/ })).toBeInTheDocument();
-    await user.click(neighborhood.getByRole('button', { name: /^Neighbor 2/ }));
-    expect(within(screen.getByRole('complementary')).getByRole('heading', { name: 'Neighbor 2' })).toBeInTheDocument();
-  });
-
-  it('keeps the path to a second-hop device emphasised instead of fading its connecting line', async () => {
-    const nodes = Array.from({ length: 4 }, (_, index) => ({
-      ...mockStandardNodes[0]!,
-      id: `hop-${index}`,
-      name: `Hop ${index}`
-    }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('/api/stats/topology')
-          ? jsonResponse({
-              nodes,
-              links: [
-                { source: 'hop-0', target: 'hop-1' },
-                { source: 'hop-1', target: 'hop-2' },
-                { source: 'hop-2', target: 'hop-3' }
-              ]
-            })
-          : jsonResponse({})
-      )
+  it('shows direct, relayed, gateway and blocked ways as different branches once measured', async () => {
+    serveTopology(
+      [
+        device('me', 'Laptop'),
+        device('nas', 'NAS'),
+        device('far', 'Far server'),
+        device('gw', 'Office gateway', { is_profile_gateway: true }),
+        device('phone', 'Phone', { device_kind: 'profile', gateway_node_id: 'gw' }),
+        device('cam', 'Camera')
+      ],
+      [
+        { source: 'me', target: 'nas', transport: 'direct' },
+        { source: 'far', target: 'me', transport: 'derp', relay_id: 'relay-fra' },
+        { source: 'me', target: 'gw' },
+        { source: 'me', target: 'phone' },
+        { source: 'me', target: 'cam', is_visible: false },
+        { source: 'nas', target: 'cam' }
+      ]
     );
     const user = userEvent.setup();
     const { container } = renderTopology();
-    await openDevice(user, 'Hop 0');
-    const opacity = (label: string) =>
-      Number(container.querySelector(`[data-mesh-link][data-label="${label}"] path[opacity]`)!.getAttribute('opacity'));
-    expect(opacity('Hop 0 — Hop 1')).toBeGreaterThan(0.9);
-    expect(opacity('Hop 1 — Hop 2')).toBeLessThan(0.5);
-    await user.click(
-      within(screen.getByRole('group', { name: 'Connected devices' })).getByRole('button', { name: 'Up to 2 steps' })
-    );
-    expect(opacity('Hop 0 — Hop 1')).toBeGreaterThan(0.9);
-    expect(opacity('Hop 1 — Hop 2')).toBeGreaterThan(0.9);
-    expect(opacity('Hop 2 — Hop 3')).toBeLessThan(0.5);
+    await openDevice(user, 'Laptop');
+    expect(branches()).toEqual([
+      { key: 'direct', devices: ['NAS, Direct'] },
+      { key: 'via:gw', devices: ['Phone, Allowed, not measured'] },
+      { key: 'via:relay-fra', devices: ['Far server, Through a relay'] },
+      { key: 'unmeasured', devices: ['Office gateway, Allowed, not measured'] },
+      { key: 'blocked', devices: ['Camera, Blocked by a rule'] }
+    ]);
+    expect(screen.getByRole('region', { name: 'Through Office gateway, 1' })).toBeInTheDocument();
+
+    // On the map only the stop a rule stops carries a barrier, and it says so in words.
+    expect([...container.querySelectorAll<HTMLElement>('[data-stopped]')].map((s) => s.dataset.stationId)).toEqual([
+      'cam'
+    ]);
+    expect(await station('Camera')).toHaveAccessibleName(/not reachable from here$/);
+
+    // From a branch to the next device, and to the connection itself.
+    await user.click(within(screen.getByTestId('route-map')).getByRole('button', { name: /^NAS/ }));
+    expect(within(screen.getByRole('complementary')).getByRole('heading', { name: 'NAS' })).toBeVisible();
+    expect(screen.getByRole('complementary')).toHaveFocus();
   });
 
   it('never shows a configured mode as a measured path, and says so with a dash rather than 0', async () => {
-    const { container } = renderTopology();
-    await screen.findByRole('heading', { name: 'Groups' });
-    // mode: 'derp' is a preference nothing measures; an isolated end decides the line.
-    expect(container.querySelector('[data-mesh-link]')).toHaveAttribute('data-mesh-link', 'quarantined');
-    expect(container.querySelector('[data-mesh-link="relayed"]')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Through a relay —' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Direct —' })).toBeInTheDocument();
-    expect(screen.getByText('Direct and relayed paths are not measured yet, so they show “—”.')).toBeInTheDocument();
-    expect(screen.queryByText('Control server')).not.toBeInTheDocument();
-  });
-
-  it('draws relayed, direct and blocked lines with different dashes and marks once measured', async () => {
-    const nodes = Array.from({ length: 4 }, (_, index) => ({
-      ...mockStandardNodes[0]!,
-      id: `t-${index}`,
-      name: `T ${index}`,
-      is_healthy: true,
-      is_quarantined: false
-    }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('/api/stats/topology')
-          ? jsonResponse({
-              nodes,
-              links: [
-                { source: 't-0', target: 't-1', transport: 'direct' },
-                { source: 't-1', target: 't-2', transport: 'derp' },
-                { source: 't-2', target: 't-3', is_visible: false }
-              ]
-            })
-          : jsonResponse({})
-      )
-    );
-    const { container } = renderTopology();
-    await screen.findByRole('heading', { name: 'Groups' });
-    const line = (state: string) => container.querySelector(`[data-mesh-link="${state}"] .mesh-link-line`)!;
-    expect(line('direct').getAttribute('stroke-dasharray')).toBeNull();
-    expect(line('relayed').getAttribute('stroke-dasharray')).toBe('7 4');
-    expect(line('blocked').getAttribute('stroke-dasharray')).toBe('5 4');
-    expect(container.querySelector('[data-mesh-link="relayed"] .mesh-link-mark--relayed')).toBeInTheDocument();
-    expect(container.querySelector('[data-mesh-link="blocked"] .mesh-link-mark--blocked')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Through a relay 1' })).toBeInTheDocument();
-  });
-
-  it('gives gateways, profile devices and ordinary devices their own shape and filter', async () => {
-    const nodes = [
-      { ...mockStandardNodes[0]!, id: 'gw', name: 'Gateway', role: 'CLIENT_ORIGIN', is_profile_gateway: true },
-      { ...mockStandardNodes[0]!, id: 'phone', name: 'Phone', role: 'CLIENT_ORIGIN', device_kind: 'profile' },
-      { ...mockStandardNodes[0]!, id: 'laptop', name: 'Laptop', role: 'CLIENT_ORIGIN' }
-    ];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('/api/stats/topology') ? jsonResponse({ nodes, links: [] }) : jsonResponse({})
-      )
-    );
     const user = userEvent.setup();
     const { container } = renderTopology();
-    expect(await mirrorButton('Gateway')).toHaveAccessibleName(/Gateway or exit/);
-    expect(await mirrorButton('Phone')).toHaveAccessibleName(/Profile device, Not measured/);
-    expect(await mirrorButton('Laptop')).toHaveAccessibleName(/, Device, In service/);
-    expect(shapeOf(container, 'gw')).toMatch(/^M [-\d.e]+ [-\d.e]+ L /);
-    expect(shapeOf(container, 'phone')).toMatch(/ H /);
-    expect(shapeOf(container, 'laptop')).toMatch(/ A /);
-    await user.click(screen.getByRole('button', { name: 'Profile device 1' }));
-    expect(screen.getByRole('button', { name: 'Profile device 1' })).toHaveAttribute('aria-pressed', 'false');
-    expect(container.querySelector('[data-node-id="phone"]')).not.toBeInTheDocument();
+    await openDevice(user, 'Rome Gateway Alpha');
+    // mode: 'derp' is a preference nothing measures; an isolated end decides the line.
+    expect(branches().map((branch) => branch.key)).toEqual(['quarantined']);
+    expect(container.querySelector('[data-link-count="relayed"]')).toHaveTextContent('Through a relay —');
+    expect(container.querySelector('[data-link-count="direct"]')).toHaveTextContent('Direct —');
+    expect(screen.getByText('Direct and relayed paths are not measured yet, so they show “—”.')).toBeInTheDocument();
+  });
+
+  it('gives gateways, profile devices and ordinary devices their own words', async () => {
+    serveTopology(
+      [
+        device('gw', 'Gateway', { is_profile_gateway: true }),
+        device('phone', 'Phone', { device_kind: 'profile' }),
+        device('laptop', 'Laptop')
+      ],
+      []
+    );
+    const user = userEvent.setup();
+    renderTopology();
+    expect(await station('Gateway')).toHaveAccessibleName(/Gateway or exit/);
+    expect(await station('Phone')).toHaveAccessibleName(/Profile device/);
+    await openDevice(user, 'Laptop');
+    expect(screen.getByText(/^No line leaves from here/)).toBeInTheDocument();
   });
 
   it('reports a device with problems accurately in the details and in the list view', async () => {
@@ -403,138 +283,78 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect(screen.getByText('Interrupted')).toBeInTheDocument();
   });
 
-  it('draws each six-device pair once with a modest curve', async () => {
-    const nodes = Array.from({ length: 6 }, (_, index) => ({
-      ...mockStandardNodes[0],
-      id: `peer-${index}`,
-      name: `Peer ${index}`
-    }));
-    const links = nodes.flatMap((source, index) =>
-      nodes.slice(index + 1).map((target) => ({ source: source.id, target: target.id, is_visible: true }))
-    );
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('/api/stats/topology')
-          ? jsonResponse({ nodes, links })
-          : url.includes('/api/compartments')
-            ? jsonResponse({ compartments: mockStandardCompartments })
-            : jsonResponse({})
-      )
-    );
-    const { container } = renderTopology();
-    await screen.findByRole('heading', { name: 'Groups' });
-    const paths = [...container.querySelectorAll('[data-mesh-link] .mesh-link-line')];
-    expect(paths).toHaveLength(15);
-    for (const path of paths) expect(path.getAttribute('d')).toMatch(/^M [-\d.e ]+ Q [-\d.e ]+$/);
-  });
-
-  it('renders counted groups and distinct positions in the hundred-device fixture', async () => {
-    const nodes = Array.from({ length: 100 }, (_, index) => ({
-      ...mockStandardNodes[0],
-      id: `peer-${index}`,
-      compartment_id: `group-${index % 10}`,
-      compartment_name: `Group ${index % 10}`
-    }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('/api/stats/topology') ? jsonResponse({ nodes, links: [] }) : jsonResponse({})
-      )
-    );
-    const { container } = renderTopology();
-    await screen.findByRole('heading', { name: 'Groups' });
-    const legend = screen.getByRole('region', { name: 'Groups' });
-    expect(within(legend).getAllByRole('checkbox')).toHaveLength(11);
-    const devices = [...container.querySelectorAll('[data-node-id]')];
-    expect(devices).toHaveLength(100);
-    expect(new Set(devices.map((device) => device.querySelector('.mesh-node-shape')!.getAttribute('d'))).size).toBe(
-      100
-    );
-    expect(container.querySelectorAll('.mesh-hull')).toHaveLength(10);
-  });
-
-  it('folds a group into a bubble without losing its count, and a search opens it again', async () => {
+  it('finds a device, marks the others faint and opens its details', async () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
-    await user.click(await screen.findByRole('button', { name: /^Collapse Corporate Ops/ }));
-    expect(container.querySelector('[data-node-id="svrn-node-rome"]')).not.toBeInTheDocument();
-    expect(container.querySelector('[data-mesh-bubble="cmp-standard"]')).toHaveTextContent('2');
-    expect(screen.getByRole('button', { name: /^Show Corporate Ops/ })).toBeInTheDocument();
-    await user.type(screen.getByRole('combobox', { name: /Search by name, ID or network address/i }), 'Rome');
-    expect(container.querySelector('[data-node-id="svrn-node-rome"]')).toHaveAttribute('data-match', 'true');
-  });
-
-  it('keeps health warnings visible and named before and after folding a group', async () => {
-    const user = userEvent.setup();
-    const { container } = renderTopology();
-    const expanded = await screen.findByRole('button', { name: /^Collapse Corporate Ops/ });
-    expect(within(expanded).getByText('With problems: 1')).toBeInTheDocument();
-    expect(within(expanded).getByText('Isolated: 1')).toBeInTheDocument();
-    await user.click(expanded);
-    const group = screen.getByRole('button', { name: /^Show Corporate Ops/ });
-    expect(group).toHaveAccessibleName(/With problems: 1.*Isolated: 1/);
-    expect(container.querySelector('[data-mesh-bubble]')).toHaveTextContent('With problems: 1, Isolated: 1');
-  });
-
-  it('finds a device, centres the map on it and opens its details', async () => {
-    const user = userEvent.setup();
-    const { container } = renderTopology();
-    await mirrorButton('Berlin Exit Bravo');
-    const scene = container.querySelector('[data-mesh-canvas] > g[transform]')!;
-    const before = scene.getAttribute('transform');
+    await station('Berlin Exit Bravo');
     const search = screen.getByRole('combobox', { name: /Search by name, ID or network address/i });
     await user.type(search, 'berl');
+    expect(search).toHaveFocus();
     expect(screen.getByRole('option', { name: /Berlin Exit Bravo/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('1 device found')).toBeInTheDocument();
-    expect(container.querySelector('[data-node-id="svrn-node-rome"]')).toHaveClass('mesh-node--dimmed');
+    expect(container.querySelector('[data-station-id="svrn-node-rome"]')).toHaveAttribute('data-faint', 'true');
+    expect(container.querySelector('[data-station-id="svrn-node-berlin"]')).not.toHaveAttribute('data-faint');
     await user.keyboard('{Enter}');
     expect(within(screen.getByRole('complementary')).getByRole('heading', { name: 'Berlin Exit Bravo' })).toBeVisible();
-    expect(scene.getAttribute('transform')).not.toBe(before);
-    expect(scene.getAttribute('transform')).toMatch(/scale\(1\.8\)/);
   });
 
-  it('zooms with the wheel after loading and after remounting the canvas', async () => {
-    const user = userEvent.setup();
-    const originalPoint = globalThis.DOMPoint;
-    vi.stubGlobal(
-      'DOMPoint',
-      class {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        matrixTransform() {
-          return { x: this.x, y: this.y };
-        }
-      }
+  it('draws a hundred devices as stops, and folds a longer list of ways until asked', async () => {
+    const nodes = Array.from({ length: 100 }, (_, i) =>
+      device(`n-${i}`, `Node ${String(i).padStart(2, '0')}`, {
+        compartment_id: `group-${i % 10}`,
+        compartment_name: `Group ${i % 10}`,
+        country: i < 40 ? 'DE' : i < 70 ? 'IT' : null
+      })
     );
-    try {
-      const { container } = renderTopology();
-      await screen.findByRole('heading', { name: 'Groups' });
-      const zoom = () => {
-        const svg = container.querySelector('[data-mesh-canvas]')!;
-        Object.defineProperty(svg, 'getScreenCTM', { value: () => ({ inverse: () => ({}) }) });
-        const scene = svg.querySelector(':scope > g[transform]')!;
-        const before = scene.getAttribute('transform');
-        const wheel = new WheelEvent('wheel', {
-          bubbles: true,
-          cancelable: true,
-          clientX: 400,
-          clientY: 300,
-          deltaY: -100
-        });
-        fireEvent(svg, wheel);
-        expect(wheel.defaultPrevented).toBe(true);
-        expect(scene.getAttribute('transform')).not.toBe(before);
-      };
-      zoom();
-      await user.click(screen.getByRole('button', { name: /^List$/i }));
-      await user.click(screen.getByRole('button', { name: /^Map$/i }));
-      zoom();
-    } finally {
-      vi.stubGlobal('DOMPoint', originalPoint);
-    }
+    serveTopology(
+      nodes,
+      nodes.slice(1).map((node, i) => ({ source: 'n-0', target: node.id, is_visible: i !== 0 }))
+    );
+    const user = userEvent.setup();
+    const { container } = renderTopology();
+    await station('Node 00');
+    expect(stops(container)).toHaveLength(100);
+    expect(container.querySelectorAll('[data-line]')).toHaveLength(10);
+    await openDevice(user, 'Node 00');
+    expect(branches().map((branch) => branch.devices.length)).toEqual([6, 1]);
+    await user.click(screen.getByRole('button', { name: 'Show 92 more devices' }));
+    expect(branches().map((branch) => branch.devices.length)).toEqual([98, 1]);
+
+    // One line by itself, then the same devices grouped by country with one line for the unknown ones.
+    await user.click(screen.getByRole('combobox', { name: 'Line' }));
+    await user.click(screen.getByRole('option', { name: 'Group 3' }));
+    expect(stops(container)).toHaveLength(10);
+    await user.click(screen.getByRole('combobox', { name: 'Group by' }));
+    await user.click(screen.getByRole('option', { name: 'Country' }));
+    expect(stops(container)).toHaveLength(100);
+    expect(container.querySelectorAll('[data-line]')).toHaveLength(3);
+    expect(screen.getByTestId('transit-map')).toHaveTextContent(/Location unknown\s*30 devices/);
+  });
+
+  it('draws a map too large to read as one stop per line, and opens a line from it', async () => {
+    const nodes = Array.from({ length: 320 }, (_, i) =>
+      device(`n-${i}`, `Node ${i}`, { compartment_id: `group-${i % 4}`, compartment_name: `Group ${i % 4}` })
+    );
+    serveTopology(nodes, []);
+    const user = userEvent.setup();
+    const { container } = renderTopology();
+    expect(await screen.findByText(/each line is one stop/)).toBeInTheDocument();
+    expect(stops(container)).toEqual(['line:group-0', 'line:group-1', 'line:group-2', 'line:group-3']);
+    await user.click(container.querySelector('[data-station-id="line:group-2"]')!);
+    expect(stops(container)).toHaveLength(80);
+    // A search reaches a device on a line that is not drawn.
+    await user.type(
+      screen.getByRole('combobox', { name: /Search by name, ID or network address/i }),
+      'Node 301{Enter}'
+    );
+    expect(await station('Node 301')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it.each(['light', 'dark'] as const)('has no accessibility violation with a device picked (%s)', async (theme) => {
+    const user = userEvent.setup();
+    const { container } = renderTopology(['/topology'], theme);
+    await openDevice(user, 'Rome Gateway Alpha');
+    await expectNoAxeViolations(container);
   });
 
   it('tells a lone device what to do next', async () => {
@@ -951,67 +771,6 @@ describe('Topology canvas: cutting links and staying readable at scale', () => {
 
     await waitFor(() => expect([...deleted].sort()).toEqual(['acl-a', 'acl-b']));
   });
-
-  it("9. A large fleet is grouped into clusters and shows a node's connections only once it is selected", async () => {
-    const many: TopologyNode[] = Array.from({ length: 30 }, (_, i) => ({
-      id: `n-${i}`,
-      name: `Node ${i}`,
-      role: 'CLIENT_ORIGIN',
-      country: i % 2 === 0 ? 'DE' : 'IT',
-      overlay_ipv4: `100.64.1.${i + 1}`,
-      is_healthy: true,
-      is_quarantined: false,
-      latency_ms: null,
-      compartment_id: null,
-      compartment_name: '',
-      is_ghost_vault: false
-    }));
-    const fullMesh: TopologyLink[] = [];
-    for (let a = 0; a < many.length; a += 1) {
-      for (let b = a + 1; b < many.length; b += 1) {
-        // One pair has been cut: that is the kind of exception that must stay visible.
-        const cut = a === 1 && b === 2;
-        fullMesh.push({ source: many[a]!.id, target: many[b]!.id, mode: 'direct', is_visible: !cut });
-      }
-    }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url.includes('/api/acl/rules')) {
-          return jsonResponse({ rules: [], epoch: 1, policy_is_open: true, count: 0 });
-        }
-        if (url.includes('/api/stats/topology')) {
-          return jsonResponse({ nodes: many, links: fullMesh, total_nodes: many.length, policy_is_open: true });
-        }
-        if (url.includes('/api/compartments')) {
-          return jsonResponse({ compartments: [] });
-        }
-        return jsonResponse({});
-      }) as unknown as typeof fetch
-    );
-
-    const user = userEvent.setup();
-    const { container } = renderTopology();
-
-    // Compartment is the default; this large unassigned group starts as one bubble.
-    expect(await screen.findByRole('button', { name: 'Show Unassigned' })).toBeInTheDocument();
-    expect(container.querySelector('[data-mesh-bubble]')).toHaveTextContent('30');
-    expect(container.querySelector('[data-node-id]')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('combobox', { name: 'Group by' }));
-    await user.click(screen.getByRole('option', { name: 'Country' }));
-    expect(screen.getByRole('checkbox', { name: 'DE 15' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'IT 15' })).toBeChecked();
-
-    // A dense mesh opens with its exceptions only: the one blocked pair.
-    const drawn = () =>
-      [...container.querySelectorAll('[data-mesh-link]')].map((link) => link.getAttribute('data-label'));
-    expect(drawn()).toEqual(['Node 1 — Node 2']);
-
-    // Selection adds every allowed pair of Node 0 without drawing the full mesh.
-    await openDevice(user, 'Node 0');
-    await waitFor(() => expect(drawn().filter((label) => label!.startsWith('Node 0 —'))).toHaveLength(29));
-    expect(drawn().length).toBeLessThan(40);
-  });
 });
 
 /** Serves the map and the rule list; `rules` and the write handlers are per test. */
@@ -1227,7 +986,7 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     vi.stubGlobal('fetch', serveMap({}));
 
     const { container, unmount } = renderTopology(['/topology'], theme);
-    await mirrorButton('Rome Gateway Alpha');
+    await station('Rome Gateway Alpha');
     await expectNoAxeViolations(container, theme);
     unmount();
   });

@@ -22,6 +22,8 @@ one person who runs a network, not to a department.
    This is the navigation of the group, on every screen size. A new page is one entry in
    `routes/navModel.ts` and gets its stop by itself.
 3. **Lines that mean something.** A line is drawn only where it says something:
+   - on the network map a line is a group, a stop is a device, and the lines that leave the picked
+     device show how it reaches the others (`mesh/RouteMap.tsx`, see [the map](mesh-topology.md));
    - a rule is a line between two devices that arrives, or stops at a barrier (`acl/RuleLine.tsx`);
    - a device's sign is a line that goes on, breaks up or ends at the station (`nodes/DeviceSign.tsx`);
    - steps to do are a line laid as far as the work has come (`overview/FirstSteps.tsx`);

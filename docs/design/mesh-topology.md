@@ -1,42 +1,59 @@
-# Radial mesh topology
+# The network map
 
-The topology page places coordination at the centre and groups peer nodes around
-it. This is a map layout: peer traffic does not pass through the control plane.
-Connections use straight segments with a clear gap behind the coordination
-annotation. They stop short of peer node bodies; they do not bend around the
-centre or attach to it.
+The network page is a metro map. It is a drawing of what the API says, not a
+decoration: every mark on it stands for a fact, and what nobody measured is
+drawn as not measured.
 
-Groups default to compartments; region and role are alternatives. Groups with
-more than 16 members start collapsed. Search reveals matching nodes. Operators
-can expand groups, select nodes, pan, zoom, and use the accessible list.
-The graph uses the available page width. Selecting a peer or policy pair opens
-an inspector beside the graph, without covering neighbours. Closing it restores
-the overview and returns keyboard focus to the graph. Health warnings remain
-visible in both expanded and folded groups.
+| On the map              | It stands for                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| A coloured line         | A group: a sub-network, or a country or a role when the person groups by those   |
+| A stop                  | A device, with the symbol of its state                                           |
+| An interchange          | A gateway or exit                                                                |
+| A yellow name           | The device the person picked                                                     |
+| A barrier before a stop | The picked device does not reach that one: a rule, or one of the two is isolated |
 
-## What a connection means
+## Why the connections are not all drawn
 
-- **Allowed connections** come from the policy view. Cutting or restoring a link
-  still uses ACL rules. Permission alone does not prove reachability.
-- **Observed paths** require authenticated peer measurements. Those measurements
-  are not available in the current API, so this view explicitly says **not
-  measured** and draws no peer paths. A manually configured link mode is not a
-  transport observation.
-- A node that is unhealthy is labelled unhealthy in both the inspector and list;
-  quarantine remains a separate state.
+In a mesh almost every device reaches every other: a hundred devices make 4,950
+pairs. The map draws the groups, and the connections of **one** device at a time.
+Pick a stop and the panel shows the lines that leave it (`mesh/RouteMap.tsx`):
 
-The centre represents coordination, not a router or DERP relay. Relay selection,
-UDP/DERP failover, handshake freshness and traffic counters need the transport
-work package before they can be shown as observed facts.
+- **direct**: a full line that arrives;
+- **through a gateway or relay**: the line enters an interchange and leaves from there;
+- **allowed, not measured**: a thin line;
+- **a device is off**: a dotted line;
+- **blocked**: a line that ends at a barrier, before the device.
 
-## Verification and limits
+Each has its own drawing and its own words, so none depends on colour. A branch
+lists six devices and then offers the others.
 
-Component tests exercise grouping, search, keyboard selection, policy actions,
-vault visibility, health labels and the absence of invented path measurements.
-The semantic class merger also preserves foreground colours independently of
-custom font sizes; browser contrast must be checked after theme transitions end.
+`mesh/routes.ts` decides the branches. A path is direct or relayed only when a
+device measured it; a configured preference (`mode`, or a `relay_id` with nothing
+measured) is never shown as a path. A device that uses the WireGuard app always
+passes through the gateway that serves it, so it is drawn behind that gateway.
+No other device is ever drawn as a step on the way, because ordinary devices do
+not forward traffic for each other. While no measurement arrives, the counts of
+direct and relayed paths show "—", not 0.
 
-Large browser fixtures validate the display, not a fleet of real VPN tunnels.
-Server aggregation and peer telemetry remain separate work. The console's
-existing narrow-window guard still requires a desktop viewport of at least
-1024 pixels; mobile console usability remains open.
+## Size
+
+The map wraps to the width it has, so there is no zoom and nothing to drag. When
+a line wraps, the names beside a turn face away from it and no line crosses a name.
+Above 40 devices on a phone, 150 on a tablet and 300 on a desktop each line is
+drawn as one stop with its count; opening it, or searching for a device, shows
+its stops. Below 1280 pixels the panel opens under the map and is brought into view.
+
+## Without seeing the map
+
+- The map is one step in the tab order. The arrow keys, Home and End move between
+  stops, Enter picks one, and closing the panel returns to the stop it came from.
+- A stop says its name, kind and state, and "not reachable from here" when it carries
+  a barrier. The branches are headed lists that say the state of each connection.
+- "List" shows the same devices as a table, or as rows on a phone.
+
+## Checks and limits
+
+`routes.test.ts`, `TopologyRoute.test.tsx`, `TransitMap.test.tsx` and
+`transitLayout.test.ts` cover the branches, the keyboard, the barrier, blocking and
+unblocking a pair, hidden groups, and maps of 1 to 320 devices. They check the
+display with made-up inventories, not a fleet of real tunnels.
