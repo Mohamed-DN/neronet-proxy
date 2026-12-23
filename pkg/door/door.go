@@ -1,0 +1,300 @@
+package door
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	headerLimit    = 4096
+	headerPatience = 5 * time.Second
+	// perDevice is more than a browser opens for a page full of pictures, and too few to use the door up.
+	perDevice = 128
+	inAll     = 4096
+)
+
+// Config is what a door is made with.
+type Config struct {
+	// Certificate answers with the certificate in use now.
+	Certificate func() (*tls.Certificate, error)
+	// NodeUID is the user the node runs as. Nobody else may bring a connection. Negative turns the check off, for a
+	// system whose sockets do not say who is at the other end.
+	NodeUID int
+	// Closed are programs of NeroNet that no page may lead to (Service.Check).
+	Closed []netip.AddrPort
+	// KeyChanged is told of a service whose program shows another key.
+	KeyChanged func(service string)
+	Logf       func(format string, args ...any)
+}
+
+// Door serves the pages.
+type Door struct {
+	certificate func() (*tls.Certificate, error)
+	nodeUID     int
+	closed      []netip.AddrPort
+	keyChanged  func(string)
+	logf        func(string, ...any)
+	loopback    net.IP
+
+	pages atomic.Pointer[map[string]*page] // by id
+	mu    sync.Mutex
+	open  map[string]int // connections of each device
+	all   int
+}
+
+// New makes a door that has no page yet.
+func New(c Config) *Door {
+	d := &Door{certificate: c.Certificate, nodeUID: c.NodeUID, closed: c.Closed, keyChanged: c.KeyChanged, logf: c.Logf,
+		loopback: net.IPv4(127, 0, 0, 2), open: make(map[string]int)}
+	if d.logf == nil {
+		d.logf = log.Printf
+	}
+	d.pages.Store(&map[string]*page{})
+	return d
+}
+
+// SetServices replaces what the door serves. One that may not be served is left out and named in the error; the others
+// work. A service that did not change keeps its connections.
+func (d *Door) SetServices(services []Service) error {
+	before, next, names := *d.pages.Load(), make(map[string]*page, len(services)), make(map[string]string)
+	var refused []error
+	for _, s := range services {
+		if err := s.Check(d.closed); err != nil {
+			refused = append(refused, err)
+			continue
+		}
+		if other, taken := names[s.Name]; taken || next[s.ID] != nil {
+			refused = append(refused, fmt.Errorf("service %s: %s has that name or id already", s.ID, other))
+			continue
+		}
+		names[s.Name] = s.ID
+		if was := before[s.ID]; was != nil && same(was.Service, s) {
+			next[s.ID] = was
+		} else {
+			next[s.ID] = newPage(s, d)
+		}
+	}
+	d.pages.Store(&next)
+	for id, was := range before {
+		if next[id] != was {
+			was.proxy.Transport.(*http.Transport).CloseIdleConnections()
+		}
+	}
+	return errors.Join(refused...)
+}
+
+func same(a, b Service) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
+}
+
+// visitor is one connection of a device. The node ends it by closing its side.
+type visitor struct {
+	net.Conn
+	read  *bufio.Reader
+	visit Visit
+	page  *page
+	once  sync.Once
+	left  func()
+}
+
+func (v *visitor) Read(b []byte) (int, error) { return v.read.Read(b) }
+func (v *visitor) Close() error {
+	v.once.Do(v.left)
+	return v.Conn.Close()
+}
+
+type visitorKey struct{}
+
+func visitOf(ctx context.Context) Visit { return ctx.Value(visitorKey{}).(*visitor).visit }
+
+// Serve takes the connections the node brings until ctx ends.
+func (d *Door) Serve(ctx context.Context, from net.Listener) error {
+	in := &entrance{Listener: from, ready: make(chan net.Conn), done: make(chan struct{})}
+	server := &http.Server{
+		Handler:           http.HandlerFunc(d.serve),
+		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          log.New(io.Discard, "", 0), // handshakes that fail, with whatever was sent
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: d.greet},
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			if t, ok := c.(*tls.Conn); ok {
+				c = t.NetConn()
+			}
+			return context.WithValue(ctx, visitorKey{}, c)
+		},
+	}
+	stop := context.AfterFunc(ctx, func() {
+		close(in.done)
+		_ = from.Close()
+		_ = server.Close()
+	})
+	defer stop()
+	go d.receive(in)
+	if err := server.ServeTLS(in, "", ""); ctx.Err() == nil {
+		return err
+	}
+	return nil
+}
+
+// entrance gives the web server the connections whose header has been read.
+type entrance struct {
+	net.Listener
+	ready chan net.Conn
+	done  chan struct{}
+	err   error
+}
+
+func (e *entrance) Accept() (net.Conn, error) {
+	c, ok := <-e.ready
+	if !ok {
+		return nil, e.err
+	}
+	return c, nil
+}
+
+func (d *Door) receive(in *entrance) {
+	var waiting sync.WaitGroup
+	defer func() {
+		waiting.Wait()
+		close(in.ready)
+	}()
+	for {
+		c, err := in.Listener.Accept()
+		if err != nil {
+			in.err = err
+			return
+		}
+		waiting.Go(func() {
+			v, err := d.admit(c)
+			if err != nil {
+				d.logf("a connection was not taken: %v", err)
+				_ = c.Close()
+				return
+			}
+			select {
+			case in.ready <- v:
+			case <-in.done:
+				_ = v.Close()
+			}
+		})
+	}
+}
+
+// admit reads who comes for what.
+func (d *Door) admit(c net.Conn) (*visitor, error) {
+	if d.nodeUID >= 0 {
+		uid, err := uidOf(c)
+		if err != nil || uid != d.nodeUID {
+			return nil, fmt.Errorf("it was brought by user %d and not by the node (%v)", uid, err)
+		}
+	}
+	_ = c.SetReadDeadline(time.Now().Add(headerPatience))
+	read := bufio.NewReaderSize(c, headerLimit)
+	line, err := read.ReadSlice('\n')
+	if err != nil {
+		return nil, fmt.Errorf("no header: %w", err)
+	}
+	v := &visitor{Conn: c, read: read}
+	if err := json.Unmarshal(line, &v.visit); err != nil {
+		return nil, errors.New("the header is none")
+	}
+	if err := v.visit.check(); err != nil {
+		return nil, err
+	}
+	_ = c.SetReadDeadline(time.Time{})
+	if v.page = (*d.pages.Load())[v.visit.Service]; v.page == nil {
+		return nil, fmt.Errorf("there is no service %q here", v.visit.Service)
+	}
+	device := v.visit.Device
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.open[device] >= perDevice || d.all >= inAll {
+		return nil, fmt.Errorf("device %q has %d connections open, of %d in all", device, d.open[device], d.all)
+	}
+	d.open[device]++
+	d.all++
+	v.left = func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.all--
+		if d.open[device]--; d.open[device] == 0 {
+			delete(d.open, device)
+		}
+	}
+	return v, nil
+}
+
+// greet refuses a handshake for any other name than that of the service the node let the device in for.
+func (d *Door) greet(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+	v, ok := hello.Conn.(*visitor)
+	if !ok || !strings.EqualFold(strings.TrimSuffix(hello.ServerName, "."), v.page.Name) {
+		return nil, errors.New("another name")
+	}
+	certificate, err := d.certificate()
+	if err != nil {
+		d.logf("no certificate: %v", err)
+		return nil, err
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}, Certificates: []tls.Certificate{*certificate}}, nil
+}
+
+func (d *Door) serve(w http.ResponseWriter, r *http.Request) {
+	v := r.Context().Value(visitorKey{}).(*visitor)
+	start, seen := time.Now(), &counted{ResponseWriter: w, status: http.StatusOK}
+	// Never the path, the query or a cookie: this is a log of who used which page, not of what they read there.
+	defer func() {
+		d.logf("service %s device %s: %d, %d bytes, %d ms", v.visit.Service, v.visit.Device, seen.status, seen.bytes, time.Since(start).Milliseconds())
+	}()
+	// The page as it is now: the connection may be older than a change.
+	page := (*d.pages.Load())[v.visit.Service]
+	host := r.Host
+	if h, port, err := net.SplitHostPort(host); err == nil && port == "443" {
+		host = h
+	}
+	// At each request: with a certificate for all the names a browser uses one connection for several of them, and does it
+	// again on a connection of its own when it is told so.
+	if page == nil || page.Name != v.page.Name || !strings.EqualFold(strings.TrimSuffix(host, "."), page.Name) {
+		say(seen, r, http.StatusMisdirectedRequest, saysElsewhere)
+		return
+	}
+	page.serve(seen, r)
+}
+
+// counted notes what was answered.
+type counted struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+}
+
+func (c *counted) WriteHeader(status int) {
+	if status >= 200 || status == http.StatusSwitchingProtocols {
+		c.status = status
+	}
+	c.ResponseWriter.WriteHeader(status)
+}
+
+func (c *counted) Write(b []byte) (int, error) {
+	n, err := c.ResponseWriter.Write(b)
+	c.bytes += int64(n)
+	return n, err
+}
+
+// Unwrap lets the proxy flush, and take the connection over for a WebSocket.
+func (c *counted) Unwrap() http.ResponseWriter { return c.ResponseWriter }

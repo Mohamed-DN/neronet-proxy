@@ -1,0 +1,134 @@
+package door
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"sync/atomic"
+	"time"
+)
+
+// listLimit is far more than a list of pages needs.
+const listLimit = 4 << 20
+
+// Files keeps a door in step with the files it is run from: the certificate, its key, and the list of services.
+type Files struct {
+	Certificate, Key, Services string
+	Logf                       func(format string, args ...any)
+
+	current atomic.Pointer[tls.Certificate]
+	seen    [3][]byte
+}
+
+// Load reads the files, and must work once before the door opens. Services that may not be served are said in the log and
+// stop nothing else.
+func (f *Files) Load(d *Door) error {
+	if _, err := f.loadCertificate(); err != nil {
+		return err
+	}
+	_, err := f.loadServices(d)
+	return err
+}
+
+// Get is for Config.Certificate.
+func (f *Files) Get() (*tls.Certificate, error) {
+	if c := f.current.Load(); c != nil {
+		return c, nil
+	}
+	return nil, errors.New("no certificate was read yet")
+}
+
+// Follow looks at the files again and again until ctx ends. What it cannot read or use changes nothing: the door goes on
+// with what it had.
+func (f *Files) Follow(ctx context.Context, d *Door, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	var last string
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		renewed, first := f.loadCertificate()
+		changed, second := f.loadServices(d)
+		if renewed {
+			f.Logf("the certificate was renewed and is good until %s", f.current.Load().Leaf.NotAfter.UTC().Format(time.DateOnly))
+		}
+		if changed {
+			f.Logf("the list of services changed")
+		}
+		now := ""
+		if err := errors.Join(first, second); err != nil {
+			now = err.Error()
+		}
+		if now != "" && now != last {
+			f.Logf("the door goes on with what it had: %s", now)
+		}
+		last = now
+	}
+}
+
+func (f *Files) loadCertificate() (bool, error) {
+	certificate, err := read(f.Certificate)
+	if err != nil {
+		return false, err
+	}
+	key, err := read(f.Key)
+	if err != nil {
+		return false, err
+	}
+	if bytes.Equal(certificate, f.seen[0]) && bytes.Equal(key, f.seen[1]) {
+		return false, nil
+	}
+	pair, err := tls.X509KeyPair(certificate, key)
+	if err != nil {
+		// Also while the two files are being replaced one after the other.
+		return false, fmt.Errorf("certificate %s: %w", f.Certificate, err)
+	}
+	if time.Now().After(pair.Leaf.NotAfter) {
+		return false, fmt.Errorf("certificate %s ended on %s", f.Certificate, pair.Leaf.NotAfter.UTC().Format(time.DateOnly))
+	}
+	f.current.Store(&pair)
+	f.seen[0], f.seen[1] = certificate, key
+	return true, nil
+}
+
+func (f *Files) loadServices(d *Door) (bool, error) {
+	list, err := read(f.Services)
+	if err != nil {
+		return false, err
+	}
+	if f.seen[2] != nil && bytes.Equal(list, f.seen[2]) {
+		return false, nil
+	}
+	var services []Service
+	strict := json.NewDecoder(bytes.NewReader(list))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(&services); err != nil {
+		return false, fmt.Errorf("services %s: %w", f.Services, err)
+	}
+	f.seen[2] = list
+	if err := d.SetServices(services); err != nil {
+		f.Logf("left out: %v", err)
+	}
+	return true, nil
+}
+
+func read(path string) ([]byte, error) {
+	file, err := os.Open(path) //nolint:gosec // the operator names it
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	b, err := io.ReadAll(io.LimitReader(file, listLimit+1))
+	if err == nil && len(b) > listLimit {
+		err = fmt.Errorf("%s is too long", path)
+	}
+	return b, err
+}
