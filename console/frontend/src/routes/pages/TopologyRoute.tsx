@@ -802,7 +802,9 @@ export function TopologyRoute() {
                     </Button>
                   </div>
                 )}
-                {!single && !selectedNode && !selectedLink && <p className="mesh-note">{t('canvas.hint')}</p>}
+                {!single && !collapsed && !selectedNode && !selectedLink && (
+                  <p className="mesh-note">{t('canvas.hint')}</p>
+                )}
                 <ul aria-label={t('legend.states')} className="mesh-key">
                   {STATUS_ORDER.map((status) => (
                     <li key={status}>
