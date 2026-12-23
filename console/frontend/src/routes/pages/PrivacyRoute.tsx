@@ -176,6 +176,7 @@ export default function PrivacyRoute() {
           </Lines>
           <Lines title={t('outside.title')}>
             <li>{t('outside.backup')}</li>
+            <li>{t('outside.alerts')}</li>
             <li>{t('outside.exported')}</li>
             <li>{t('outside.names')}</li>
             {!!query.data.history?.copies && <li>{t('outside.copies', { count: query.data.history.copies })}</li>}

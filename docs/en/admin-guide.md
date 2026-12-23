@@ -222,6 +222,22 @@ something it does not really have.
 
 Phones, and devices with an older NeroNet, cannot hold a decoy.
 
+### Alerts on your phone or computer
+
+**Settings > Alerts on this phone or computer** tells you, also while the console is closed,
+that somebody used a decoy, that a device or a request for access waits for you, or that a
+gateway, an exit or a device that opens another network has not answered for 10 minutes. A
+laptop that is switched off raises none. Turn it on in each browser where you want to be told.
+
+- On an iPhone or iPad first put the console on the Home Screen (Share, Add to Home Screen)
+  and open it from there. Apple allows alerts only that way.
+- The console must be open over HTTPS with a certificate the browser trusts, and the server
+  must be able to reach the Internet.
+- An alert never contains a name or an address. It travels encrypted through the maker of the
+  browser (Apple, Google, Mozilla or Microsoft), who sees your server's address and when
+  something was sent.
+- Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
+
 ### When a device is not connected
 
 Its page says why in words and what to try: it never reported to the console, it stopped

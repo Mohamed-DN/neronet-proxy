@@ -1,4 +1,5 @@
 import { apiRequest } from './apiClient';
+import { unsubscribeBrowser } from './browserAlerts';
 import {
   beginSessionIntent,
   captureSession,
@@ -190,6 +191,8 @@ export async function fetchCurrentUser(): Promise<ConsoleUser | null> {
 }
 
 export async function signOut(): Promise<void> {
+  // Whoever uses this browser next is not told what waits for the person who leaves.
+  void unsubscribeBrowser();
   if (BROWSER_PROTOCOL) {
     // After a reload nothing is held in memory yet; the adopted selection still names it.
     const family = adoptedSelection();

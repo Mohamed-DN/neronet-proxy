@@ -499,6 +499,53 @@ paths:
           description: Kept again
 
   # ----------------------------------------------------------------------------
+  # Alerts outside the console, in an administrator's own browsers (ADR 0056)
+  # ----------------------------------------------------------------------------
+  /alerts:
+    get:
+      summary: The key a browser subscribes with, and your own browsers that are told
+      responses:
+        "200":
+          description: >-
+            `public_key` and `browsers`; `endpoint_hash` is the SHA-256 of a subscription's endpoint, by which
+            a browser finds itself, and `failed_at` is set while its last alert did not get through
+  /alerts/browser:
+    put:
+      summary: Tell this browser from now on
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subscription, label, language]
+              properties:
+                subscription:
+                  type: object
+                  description: What PushSubscription.toJSON() returns. Only the push services of the browser makers are taken
+                label: { type: string, maxLength: 64 }
+                language: { type: string, enum: [en, it] }
+      responses:
+        "200":
+          description: The id of the browser
+        "400":
+          description: "`unknown_push_service`, or a wrong label or language"
+        "409":
+          description: Too many browsers
+  /alerts/browser/{id}:
+    delete:
+      summary: Stop telling one of your browsers
+      responses:
+        "200":
+          description: Stopped
+  /alerts/browser/{id}/trial:
+    post:
+      summary: Send a trial to one of your browsers
+      responses:
+        "200":
+          description: "`outcome`: `sent`, `failed`, or `gone` when the browser no longer wants any"
+
+  # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)
   # ----------------------------------------------------------------------------
   /privacy:
