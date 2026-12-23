@@ -490,6 +490,52 @@ jobs:
       - name: Install, update, back up and move a server
         run: go test -tags engine -count=1 -timeout 20m -v -run TestEngine ./pkg/serversetup
 
+  # The package for a rented server, built and run as such a server runs it: real systemd, real sandbox, both processors.
+  server-package:
+    name: server-package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    env:
+      # An older package to update from and to go back to.
+      OLDER_COMMIT: 95248963
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the version comes from the tags
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Podman
+        run: command -v podman || { sudo apt-get update -qq; sudo apt-get install -y -qq podman; }
+
+      - name: Build the older package
+        run: |
+          git worktree add "$RUNNER_TEMP/older" "$OLDER_COMMIT"
+          sudo sh "$RUNNER_TEMP/older/scripts/dev/build-neronet-gateway-package.sh"
+          cp "$RUNNER_TEMP/older/dist/gateway/"neronet-gateway_*_"$(dpkg --print-architecture)".deb "$RUNNER_TEMP/older.deb"
+
+      - name: Build this one
+        run: sudo sh scripts/dev/build-neronet-gateway-package.sh
+
+      - name: Run it under systemd, update to it and go back
+        run: sudo env "PATH=$PATH" sh scripts/dev/test-neronet-gateway-systemd.sh "$RUNNER_TEMP/older.deb"
+
+      - name: Keep the package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: neronet-gateway-${{ matrix.os }}
+          path: |
+            dist/gateway/*.deb
+            dist/gateway/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
   # The same program on the systems whose GitHub machines have no engine for Linux containers: everything but the
   # server itself.
   server-program:

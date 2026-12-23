@@ -1,10 +1,12 @@
 #!/bin/sh
-# Usage: test-neronet-gateway-systemd.sh
+# Usage: test-neronet-gateway-systemd.sh [<older package.deb>]
 #
 # Runs the neronet-gateway units under a real systemd (PID 1 of a throw-away privileged
-# container, amd64) to check what static inspection cannot:
+# container, of this machine's architecture) to check what static inspection cannot:
 #   - the hardened node unit really starts with the real binary (ProtectSystem=strict, the system
 #     call filter, an empty capability set, memory limit applied);
+#   - under that sandbox the node still tells the control plane the addresses it is reached at;
+#   - with an older package given: an update from it and the way back keep the node's identity and settings;
 #   - Xray, under its own user, runs exactly while the node's configuration file exists: not
 #     before, restarted when the file changes, stopped when it is removed, and not started at all
 #     for a unit the operator did not enable;
@@ -30,11 +32,21 @@ die() {
 	exit 1
 }
 
-set -- "$DIST"/neronet-gateway_*_amd64.deb
-[ -f "$1" ] || die "no amd64 package in $DIST"
+OLDER=${1:-}
+[ -z "$OLDER" ] || [ -f "$OLDER" ] || die "no such package: $OLDER"
+case $(uname -m) in
+x86_64) ARCH=amd64 ;;
+aarch64 | arm64) ARCH=arm64 ;;
+*) die "no package for $(uname -m)" ;;
+esac
+set -- "$DIST"/neronet-gateway_*_"$ARCH".deb
+[ -f "$1" ] || die "no $ARCH package in $DIST"
 DEB=$(basename "$1")
+command -v go >/dev/null 2>&1 || die "go is not installed"
 
 WORK=$(mktemp -d)
+[ -z "$OLDER" ] || cp "$OLDER" "$WORK/older.deb"
+(cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go test -c -tags rgwit -o "$WORK/remotegw.test" ./tests/remotegw)
 trap 'pm rm -f -t 2 "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
 if ! pm image exists "$IMGTAG" 2>/dev/null; then
@@ -69,6 +81,35 @@ step "systemd is PID 1"
 systemctl is-system-running --wait >/dev/null 2>&1 || true
 systemctl --version | head -1
 
+if [ -f /w/older.deb ]; then
+	step "update from an older package and back: identity and settings stay"
+	run_of() { # the running program is the one the installed package brought
+		wait_until 20 "the node of $1" active neronet-gateway-node.service
+		wait_until 15 "the node process of $1" sh -c 'cmp -s /proc/$(systemctl show -p MainPID --value neronet-gateway-node.service)/exe /usr/lib/neronet-gateway/sovereign-node'
+	}
+	kept() { sha256sum /etc/neronet-gateway/node.env /etc/neronet-gateway/relay.env /etc/neronet-gateway/relay/credential /var/lib/neronet-gateway/node_identity.key; }
+	apt-get update -qq >/dev/null
+	apt-get install -y -qq --no-install-recommends /w/older.deb >/dev/null
+	echo '# a line of the operator' | tee -a /etc/neronet-gateway/node.env >>/etc/neronet-gateway/relay.env
+	echo kept >/etc/neronet-gateway/relay/credential
+	systemctl daemon-reload
+	systemctl start neronet-gateway-node.service
+	run_of "the older package"
+	wait_until 20 "an identity" test -s /var/lib/neronet-gateway/node_identity.key
+	before=$(kept)
+	older=$(dpkg-query -W -f '${Version}' neronet-gateway)
+	for deb in /pkg/"$DEB" /w/older.deb; do
+		dpkg -i --force-confold "$deb" >/dev/null 2>&1 || die "dpkg -i $deb"
+		systemctl restart neronet-gateway-node.service
+		run_of "$(dpkg-query -W -f '${Version}' neronet-gateway)"
+		[ "$(kept)" = "$before" ] || die "identity or settings changed with $deb"
+		echo "$(dpkg-query -W -f '${Version}' neronet-gateway): runs, identity and settings as before"
+	done
+	[ "$(dpkg-query -W -f '${Version}' neronet-gateway)" = "$older" ] || die "not back on the older package"
+	systemctl stop neronet-gateway-node.service
+	dpkg -P neronet-gateway >/dev/null 2>&1
+fi
+
 step "install"
 apt-get install -y -qq --no-install-recommends /pkg/"$DEB" >/dev/null 2>&1 || {
 	apt-get update -qq >/dev/null; apt-get install -y -qq --no-install-recommends /pkg/"$DEB" >/dev/null; }
@@ -99,6 +140,12 @@ ss -Hltnup | awk '{print $1, $5, $7}' | sort -u
 ss -Hltnup | awk '{print $1, $5, $7}' | sort -u
 ss -Hltn | awk '{print $4}' | grep -E '^(0.0.0.0|\*|\[::\]):' && die "a TCP listener on a public address" || true
 journalctl -u neronet-gateway-node.service --no-pager -n 8 | cut -c1-200
+
+step "the node tells where it is reached, from inside its sandbox"
+NODE_UNIT=neronet-gateway-node.service /w/remotegw.test -test.run '^TestTheInstalledUnitDeclaresItsAddresses$' -test.v 2>&1 | tee /tmp/unit.log
+grep -q '^--- PASS: TestTheInstalledUnitDeclaresItsAddresses' /tmp/unit.log || die "the node does not declare its addresses"
+systemctl start neronet-gateway-node.service
+wait_until 20 "node active again" active neronet-gateway-node.service
 
 step "Xray is not started without the file, nor without being enabled"
 systemctl enable --now neronet-gateway-xray.path >/dev/null 2>&1
