@@ -185,6 +185,66 @@ describe('Audit and topology routes check the caller', () => {
     await pool.query("DELETE FROM acl_rules WHERE id IN ('acl-roles-allow', 'acl-roles-other')");
   });
 
+  const IN_PAIR = "description = 'Node explicit isolation' AND source_cidr IN ('100.64.88.11/32', '100.64.88.12/32')";
+  const link = (token, visible, ends = ['node-roles-a1', 'node-roles-a2']) =>
+    request(app)
+      .post('/api/stats/topology/link')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ source_node_id: ends[0], target_node_id: ends[1], is_visible: visible });
+
+  it("an organisation's administrator never removes a platform-wide isolation rule", async () => {
+    await pool.query(
+      `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, action, description, enabled, organization_id)
+       VALUES ('acl-roles-platform', 5, '100.64.88.11/32', '100.64.88.12/32', 'DROP', 'Node explicit isolation', TRUE, NULL)`
+    );
+    assert.strictEqual((await link(netAdminA, true)).status, 200);
+    assert.strictEqual(await count(`SELECT count(*) AS n FROM acl_rules WHERE ${IN_PAIR}`), 1);
+
+    assert.strictEqual((await link(superAdmin, true)).status, 200);
+    assert.strictEqual(await count(`SELECT count(*) AS n FROM acl_rules WHERE ${IN_PAIR}`), 0);
+  });
+
+  it('counts devices without an organisation as the default one', async () => {
+    await addNode('node-roles-n1', 'usr-roles-super', null, 31);
+    await addNode('node-roles-n2', 'usr-roles-super', null, 32);
+    await pool.query(
+      `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, action, enabled, organization_id)
+       VALUES ('acl-roles-default', 4, '100.64.88.31/32', '100.64.88.32/32', 'ACCEPT', TRUE, 'org-default')`
+    );
+    assert.strictEqual((await link(superAdmin, false, ['node-roles-n1', 'node-roles-n2'])).status, 200);
+    const { rows } = await pool.query(
+      "SELECT priority, organization_id FROM acl_rules WHERE description = 'Node explicit isolation' AND source_cidr = '100.64.88.31/32'"
+    );
+    assert.deepStrictEqual(rows, [{ priority: 3, organization_id: 'org-default' }]);
+  });
+
+  it('refuses a cut, and its removal, that a saved policy test forbids', async () => {
+    const expectation = (verdict) =>
+      pool.query(
+        `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect, description, created_by)
+         VALUES ('apt-roles', 'org-roles-a', '100.64.88.11', '100.64.88.12', 'TCP', 22, $1, '', 'usr-roles-netadmin-a')
+         ON CONFLICT (id) DO UPDATE SET expect = $1`,
+        [verdict]
+      );
+    await pool.query(
+      `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, action, enabled, organization_id)
+       VALUES ('acl-roles-allow', 100, '100.64.88.11/32', '100.64.88.12/32', 'ACCEPT', TRUE, 'org-roles-a')`
+    );
+    await expectation('ACCEPT');
+    const cut = await link(netAdminA, false);
+    assert.strictEqual(cut.status, 409);
+    assert.strictEqual(cut.body.error, 'policy_tests_failed');
+    assert.strictEqual(await count(`SELECT count(*) AS n FROM acl_rules WHERE ${IN_PAIR}`), 0);
+
+    await pool.query("DELETE FROM acl_policy_tests WHERE id = 'apt-roles'");
+    assert.strictEqual((await link(netAdminA, false)).status, 200);
+    await expectation('DROP');
+    assert.strictEqual((await link(netAdminA, true)).body.error, 'policy_tests_failed');
+    assert.strictEqual(await count(`SELECT count(*) AS n FROM acl_rules WHERE ${IN_PAIR}`), 2);
+    await pool.query("DELETE FROM acl_policy_tests WHERE id = 'apt-roles'");
+    await pool.query("DELETE FROM acl_rules WHERE id = 'acl-roles-allow'");
+  });
+
   // The socket sends an event with no organisation to the platform super-admin only,
   // so a link change never reached the organisation whose nodes it was about.
   it("sends a link change to the organisation's network admins", async () => {

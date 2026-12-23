@@ -87,17 +87,17 @@ function mergeUpdate(existing, updates) {
  * The enabled rules that would apply to organisationId's nodes after `change`.
  *
  * change: { kind: 'create', rule } | { kind: 'create-many', rules } | { kind: 'update', rule }
- *         | { kind: 'delete', id } | null.
+ *         | { kind: 'delete', id } | { kind: 'replace', removedIds, rules } | null.
  * For create and update, every rule is already normalised and carries organization_id.
  */
 async function candidateRules(organizationId, change) {
   let rules = await AclEngine.listRules(organizationId);
   if (!change) return rules;
 
-  const removedId = change.kind === 'delete' ? change.id : change.rule && change.rule.id;
-  rules = rules.filter((r) => r.id !== removedId);
+  const removed = new Set(change.removedIds || [change.kind === 'delete' ? change.id : change.rule && change.rule.id]);
+  rules = rules.filter((r) => !removed.has(r.id));
 
-  const added = change.kind === 'create-many' ? change.rules : change.kind === 'delete' ? [] : [change.rule];
+  const added = change.rules || (change.kind === 'delete' ? [] : [change.rule]);
   for (const r of added) {
     const applies = r.organization_id === null || r.organization_id === organizationId;
     if (r.enabled && applies) rules.push(r);
@@ -168,6 +168,7 @@ async function failingTests({ organizationId, rules, defaultPolicy, tests = null
  *   { kind: 'create-many', rules }    the same, all of one organisation
  *   { kind: 'update', rule }          the merged rule after the update
  *   { kind: 'delete', id, organizationId }
+ *   { kind: 'replace', removedIds, rules, organizationId }   some rules go, others come, in one save
  *   { kind: 'default-policy', organizationId, defaultPolicy }
  */
 async function failuresFor(change) {
@@ -175,7 +176,9 @@ async function failuresFor(change) {
     const rules = await candidateRules(change.organizationId, null);
     return failingTests({ organizationId: change.organizationId, rules, defaultPolicy: change.defaultPolicy });
   }
-  const ruleOrg = change.kind === 'delete' ? change.organizationId : (change.rule || change.rules[0]).organization_id;
+  const ruleOrg = ['delete', 'replace'].includes(change.kind)
+    ? change.organizationId
+    : (change.rule || change.rules[0]).organization_id;
   const failures = [];
   for (const orgId of await organisationsReachedBy(ruleOrg)) {
     const rules = await candidateRules(orgId, change);
