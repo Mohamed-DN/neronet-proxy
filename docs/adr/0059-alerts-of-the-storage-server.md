@@ -34,4 +34,5 @@ to turn alerts on would be one too many for a home.
 - A device that was taken over can raise false alarms, at most one in ten minutes. It names itself in the console, and
   blocking it ends them. The price: a second real problem of the same device can be told ten minutes late.
 - A computer that is switched off raises no alert, unless others go through it.
-- Tried with a program that stands in for NeroFS, which does not have its side yet.
+- Tried with a real NeroFS in every run of the checks (`scripts/dev/test-nerofs-alerts.py`), not yet with its installed
+  package and the rights of its service.

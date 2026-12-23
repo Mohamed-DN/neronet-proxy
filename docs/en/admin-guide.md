@@ -374,9 +374,10 @@ If NeroFS runs on a device and the two are linked, the **Overview** shows how it
 what is wrong and what to do, or that NeroFS does not answer. Real problems also come as alerts,
 notes do not. An alert never says the name of a file.
 
-The link is off until whoever runs that computer turns it on
-([What is wrong with the storage](../STORAGE_ALERTS.md)). It also takes a version of NeroFS that
-can use it, and there is none yet.
+The link is off until whoever runs that computer turns it on, on both sides: the node with
+`-storage-socket`, NeroFS with `nerofs alerts neronet on`
+([What is wrong with the storage](../STORAGE_ALERTS.md)). It takes a NeroFS
+of 23 December 2026 or later.
 
 ### When a device is not connected
 
