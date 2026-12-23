@@ -529,7 +529,7 @@ func TestAServerMovesToAnotherMachine(t *testing.T) {
 			t.Errorf("%s is not the old server's", secret.name)
 		}
 	}
-	order := []int{e.at("down --volumes"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("UPDATE mesh_epochs"), e.at("up --detach --no-build --wait --wait-timeout")}
+	order := []int{e.at("down --volumes"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("settle-db"), e.at("up --detach --no-build --wait --wait-timeout")}
 	if order[0] < 0 || !slices.IsSorted(order) {
 		t.Errorf("order %v of %q", order, e.calls)
 	}

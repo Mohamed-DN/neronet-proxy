@@ -505,6 +505,8 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
       assert.strictEqual(res.status, 401);
       assert.strictEqual(res.body.error, 'Invalid owner passphrase');
+      const trail = await dbHelper.pool.query("SELECT 1 FROM audit_events WHERE event_type = 'NUKE_CHECK_IN_REJECTED'");
+      assert.strictEqual(trail.rowCount, 1);
     });
 
     it('should accept owner heartbeat with valid passphrase, publishing no warrant canary', async () => {

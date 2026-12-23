@@ -89,6 +89,11 @@ describe('Limits on the endpoints that verify a secret', () => {
     });
   });
 
+  it('refuses the sixth guess at the switch of the platform, on whichever route', { timeout: PROBE_TIMEOUT_MS }, () => {
+    const r = probe('platformSwitch');
+    assert.deepStrictEqual(r.codes, [...Array(5).fill(401), 429, 429, 429]);
+  });
+
   it('refuses the ninth guess at the hidden password, whatever the address', { timeout: PROBE_TIMEOUT_MS }, () => {
     const r = probe('vaultUnlock');
     assert.deepStrictEqual(r.codes, [...Array(8).fill(401), 429]);

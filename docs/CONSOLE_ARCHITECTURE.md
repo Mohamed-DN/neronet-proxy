@@ -132,7 +132,7 @@ The NeroNuke system provides irreversible data sanitization for high-risk operat
 - Super-Admin sets a passphrase hash and heartbeat interval (from 1 to 366 days), and confirms with their own password.
 - The deadline is tracked server-side in PostgreSQL.
 - **Zero Warnings:** The system never sends reminders or countdown alerts.
-- **Trigger Action:** When expired, the system initiates a cascading wipe of all PostgreSQL tables, clears the Valkey cache (`FLUSHDB`, or only its own keys where `SOVEREIGN_VALKEY_NAMESPACE` is set), sends an optional canary alert webhook. The switch goes last: a wipe that is interrupted, or could not empty a table, starts again within a minute.
+- **Trigger Action:** When expired, the system initiates a cascading wipe of all PostgreSQL tables, clears the Valkey cache (its own keys only: the server may be shared), sends an optional canary alert webhook. The switch goes last: a wipe that is interrupted, or could not empty a table, starts again within a minute.
 
 #### Tier 3: Warrant Canary
 - At each successful owner heartbeat, the system publishes a cryptographically signed declaration at `/.well-known/canary.txt` signed with the owner's Ed25519 private key.

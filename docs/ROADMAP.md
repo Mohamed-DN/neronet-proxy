@@ -41,6 +41,8 @@ weeks, L is more.
 
 ### Later
 
+A way to turn the dead man's switch of the platform off: today it can only be replaced by one with another deadline.
+
 New work on NeroNet's own apps and installers comes after everything above (owner,
 2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
 the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE

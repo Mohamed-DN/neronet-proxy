@@ -238,21 +238,23 @@ async function reportValkeyState() {
   return health;
 }
 
-/** Remove every key of this installation. In a shared server (NAMESPACE) only its own. */
+// Everything this backend writes, so a new kind of key belongs here too. The server may be shared: nothing else is touched.
+const KEY_KINDS = ['blacklist:token:', 'ratelimit:', 'challenge:', 'paths:node:', 'hb:'];
+
+/** Remove every key of this installation. */
 async function clearValkey() {
   inMemoryBlacklist.clear();
   const client = valkeyClient;
   if (!client || !isConnected) throw new Error('not connected');
-  if (!prefix) {
-    await client.flushdb();
-    return;
+  const literal = prefix.replace(/[\\*?[\]]/g, '\\$&');
+  for (const kind of KEY_KINDS) {
+    let cursor = '0';
+    do {
+      const [next, keys] = await client.scan(cursor, 'MATCH', `${literal}${kind}*`, 'COUNT', 500);
+      if (keys.length > 0) await client.unlink(...keys);
+      cursor = next;
+    } while (cursor !== '0');
   }
-  let cursor = '0';
-  do {
-    const [next, keys] = await client.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 500);
-    if (keys.length > 0) await client.unlink(...keys);
-    cursor = next;
-  } while (cursor !== '0');
 }
 
 function closeValkey() {

@@ -43,6 +43,20 @@ podman compose restart frontend
 Un ripristino reale porta anche avanti i contatori di versione in `mesh_epochs`, così nessun nodo scambia
 le regole ripristinate per una versione che ha già.
 
+Ridà anche a ogni interruttore dell'uomo morto attivo tutto il suo tempo, almeno un giorno, e li elenca: intanto nessuno
+poteva confermare la presenza, e uno già scaduto cancellerebbe il server ripristinato un minuto dopo l'avvio. Elenca
+anche gli account con una data di eliminazione. Questi restano come sono, e quello con la data già passata viene
+eliminato all'avvio.
+
+Lo stesso vale per un server **rimasto spento più a lungo di quanto il suo interruttore permetta**. Se non volete che si
+cancelli, avviate solo il database e sistematelo prima del backend:
+
+```sh
+podman compose up -d --wait postgres
+podman compose --profile restore run --rm --no-deps backup-restore settle-db
+podman compose up -d
+```
+
 Se fallisce, lasciate gli scrittori fermi, controllate errore, repository, set e
 segreti dell'installazione; riprovate un set valido. Schema e dati devono coincidere
 prima del riavvio. Il dump PostgreSQL online è transazionalmente coerente; i file

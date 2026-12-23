@@ -10,6 +10,7 @@
 #   restore-db       restore the database of a set
 #   restore-volume   restore the backend data directory of a set
 #   restore-gateway  restore the phone gateway's identity of a set, when the set has one
+#   settle-db        after a restore, or a long time switched off: give the dead man's switches their time again
 #   verify-volume    compare the backend data directory of a set with the live one
 #   digest           print row counts and checksums of the database the PG* variables name
 #
@@ -692,6 +693,12 @@ cmd_verify_db() {
   return "$_rc"
 }
 
+# With the backend stopped: it acts on overdue switches a minute after it starts.
+cmd_settle_db() {
+  require_project
+  psql -X -q -1 -v ON_ERROR_STOP=1 -f "$SHARE/settle-db.sql"
+}
+
 cmd_digest() {
   _scope=key
   _upto=-1
@@ -721,9 +728,10 @@ case $cmd in
   restore-gateway) cmd_restore_gateway "$@" ;;
   verify-volume) cmd_verify_volume "$@" ;;
   verify-db) cmd_verify_db "$@" ;;
+  settle-db) cmd_settle_db ;;
   digest) cmd_digest "$@" ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

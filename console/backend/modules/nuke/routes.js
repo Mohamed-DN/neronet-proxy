@@ -177,6 +177,7 @@ async function handlePersonalUnlock(req, res, next) {
   }
 }
 
+// One budget with the switch of the platform below: each of them checks a secret of this account.
 // The limiter runs after authentication because it meters the account, not the
 // address: the passphrase belongs to the account, so a caller who moves to another
 // address must not be handed a fresh budget.
@@ -213,6 +214,19 @@ router.get('/personal-dms/status', authenticateToken, async (req, res, next) => 
 // TIER 2: Network Owner Dead Man's Switch (Super-Admin Only)
 // =============================================================================
 
+function auditRejection(req, eventType, message) {
+  return logAuditEvent({
+    eventType,
+    // Platform-wide, no single tenant.
+    organizationId: null,
+    severity: 'critical',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    message,
+    ipAddress: req.ip
+  });
+}
+
 /** The caller's own password, asked again. Null when it is right; a wrong one goes into the audit trail. */
 async function passwordRefusal(req, eventType, what) {
   const password = req.body?.password;
@@ -222,51 +236,59 @@ async function passwordRefusal(req, eventType, what) {
   const hash = rows[0]?.password_hash;
   if (hash && (await bcrypt.compare(password, hash))) return null;
 
-  await logAuditEvent({
-    eventType,
-    // Platform-wide, no single tenant.
-    organizationId: null,
-    severity: 'critical',
-    actorUserId: req.user.id,
-    actorUsername: req.user.username,
-    message: `${what}: password did not verify`,
-    ipAddress: req.ip
-  });
+  await auditRejection(req, eventType, `${what}: password did not verify`);
   return { status: 401, error: 'password did not verify' };
 }
 
 // 1. Setup Owner DMS
-router.post('/owner-dms/setup', authenticateToken, requireRole('super-admin'), async (req, res, next) => {
-  try {
-    // The switch decides when everything is erased, or that it no longer is: a session alone must not.
-    const refused = await passwordRefusal(req, 'NUKE_SWITCH_REJECTED', "Dead man's switch of the platform not set");
-    if (refused) return res.status(refused.status).json({ error: refused.error });
+router.post(
+  '/owner-dms/setup',
+  authenticateToken,
+  requireRole('super-admin'),
+  dmsUnlockLimiter,
+  async (req, res, next) => {
+    try {
+      // The switch decides when everything is erased, or that it no longer is: a session alone must not.
+      const refused = await passwordRefusal(req, 'NUKE_SWITCH_REJECTED', "Dead man's switch of the platform not set");
+      if (refused) return res.status(refused.status).json({ error: refused.error });
 
-    const result = await NukeEngine.setupOwnerDMS(req.user.id, req.body, { ipAddress: req.ip });
-    return res.status(200).json(result);
-  } catch (err) {
-    next(err);
+      const result = await NukeEngine.setupOwnerDMS(req.user.id, req.body, { ipAddress: req.ip });
+      return res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
   }
-});
+);
 
 // 2. Owner Heartbeat
-router.post('/owner-dms/heartbeat', authenticateToken, requireRole('super-admin'), async (req, res, next) => {
-  try {
-    const { passphrase } = req.body || {};
+router.post(
+  '/owner-dms/heartbeat',
+  authenticateToken,
+  requireRole('super-admin'),
+  dmsUnlockLimiter,
+  async (req, res, next) => {
+    try {
+      const { passphrase } = req.body || {};
 
-    if (!passphrase) {
-      return res.status(401).json({ error: 'Invalid owner passphrase' });
-    }
+      if (!passphrase) {
+        return res.status(401).json({ error: 'Invalid owner passphrase' });
+      }
 
-    const result = await NukeEngine.heartbeatOwnerDMS(req.user.id, passphrase);
-    return res.status(200).json(result);
-  } catch (err) {
-    if (err.status === 401) {
-      return res.status(401).json({ error: 'Invalid owner passphrase' });
+      const result = await NukeEngine.heartbeatOwnerDMS(req.user.id, passphrase);
+      return res.status(200).json(result);
+    } catch (err) {
+      if (err.status === 401) {
+        await auditRejection(
+          req,
+          'NUKE_CHECK_IN_REJECTED',
+          'Check-in to the switch of the platform rejected: wrong passphrase'
+        );
+        return res.status(401).json({ error: 'Invalid owner passphrase' });
+      }
+      next(err);
     }
-    next(err);
   }
-});
+);
 
 // 3. Owner Status
 router.get('/owner-dms/status', authenticateToken, requireRole('super-admin'), async (req, res, next) => {
@@ -292,40 +314,46 @@ router.get('/owner-dms/status', authenticateToken, requireRole('super-admin'), a
 // stolen access token alone.
 const GLOBAL_WIPE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
 
-router.post('/owner-dms/trigger', authenticateToken, requireRole('super-admin'), async (req, res, next) => {
-  try {
-    const { confirmation_phrase: phrase } = req.body || {};
+router.post(
+  '/owner-dms/trigger',
+  authenticateToken,
+  requireRole('super-admin'),
+  dmsUnlockLimiter,
+  async (req, res, next) => {
+    try {
+      const { confirmation_phrase: phrase } = req.body || {};
 
-    if (phrase !== GLOBAL_WIPE_PHRASE) {
-      return res.status(400).json({
-        error: 'confirmation_phrase does not match',
-        required_phrase: GLOBAL_WIPE_PHRASE
+      if (phrase !== GLOBAL_WIPE_PHRASE) {
+        return res.status(400).json({
+          error: 'confirmation_phrase does not match',
+          required_phrase: GLOBAL_WIPE_PHRASE
+        });
+      }
+
+      const refused = await passwordRefusal(req, 'NUKE_WIPE_REJECTED', 'Global cascading wipe rejected');
+      if (refused) return res.status(refused.status).json({ error: refused.error });
+
+      // Written before the wipe runs, because the wipe clears the audit table and an
+      // event recorded afterwards would be the only row in an otherwise empty ledger
+      // with nothing to place it against.
+      await logAuditEvent({
+        eventType: 'NUKE_WIPE_EXECUTED',
+        // Global cascading wipe: platform-wide, no single tenant.
+        organizationId: null,
+        severity: 'critical',
+        actorUserId: req.user.id,
+        actorUsername: req.user.username,
+        message: 'Global cascading wipe authorised and starting',
+        ipAddress: req.ip
       });
+
+      const result = await NukeEngine.executeOwnerGlobalCascadingWipe();
+      return res.status(200).json(result);
+    } catch (err) {
+      next(err);
     }
-
-    const refused = await passwordRefusal(req, 'NUKE_WIPE_REJECTED', 'Global cascading wipe rejected');
-    if (refused) return res.status(refused.status).json({ error: refused.error });
-
-    // Written before the wipe runs, because the wipe clears the audit table and an
-    // event recorded afterwards would be the only row in an otherwise empty ledger
-    // with nothing to place it against.
-    await logAuditEvent({
-      eventType: 'NUKE_WIPE_EXECUTED',
-      // Global cascading wipe: platform-wide, no single tenant.
-      organizationId: null,
-      severity: 'critical',
-      actorUserId: req.user.id,
-      actorUsername: req.user.username,
-      message: 'Global cascading wipe authorised and starting',
-      ipAddress: req.ip
-    });
-
-    const result = await NukeEngine.executeOwnerGlobalCascadingWipe();
-    return res.status(200).json(result);
-  } catch (err) {
-    next(err);
   }
-});
+);
 
 // =============================================================================
 // WP-302: Governance & Crypto-Shredding (NeroNuke v2)

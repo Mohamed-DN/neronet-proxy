@@ -43,6 +43,19 @@ podman compose restart frontend
 A live restore also moves the version counters in `mesh_epochs` ahead, so that no node mistakes the restored
 rules for a version it already holds.
 
+It also gives every armed dead man's switch its whole time again, a day at least, and prints them: nobody could check in
+meanwhile, and an overdue one would erase the restored server a minute after it starts. It prints the accounts with a
+date for their deletion too. These are left as they are, and one whose date has passed is deleted at the start.
+
+The same goes for a server that was **switched off for longer than its dead man's switch allows**. If you do not want it
+erased, start the database alone and settle it before the backend:
+
+```sh
+podman compose up -d --wait postgres
+podman compose --profile restore run --rm --no-deps backup-restore settle-db
+podman compose up -d
+```
+
 On failure, leave writers stopped, check the error, repository, set and deployment
 secrets, and retry a known good set. Schema/data must match before writers restart.
 Online PostgreSQL dumps are transactionally consistent; backend files are a separate

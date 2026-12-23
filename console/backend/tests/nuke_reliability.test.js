@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { setupTestDatabase } = require('./helpers/db');
-const { initValkey, closeValkey, blacklistToken, isTokenBlacklisted } = require('../db/valkey');
+const { NAMESPACE, initValkey, closeValkey, blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const { settleAuditWrites } = require('../utils/audit');
 const NukeEngine = require('../modules/nuke/NukeEngine');
 const AclEngine = require('../services/AclEngine');
@@ -15,6 +15,8 @@ const { checkInReminder } = require('../scripts/unlock-administrator');
 // countdown was reset while the stored deadline -- the one the sweep reads -- ran
 // out. The sweep swallowed its own errors, and nothing stopped two runs from acting
 // on the same expired switch.
+
+const SETTLE = path.join(__dirname, '../../../docker/backup/settle-db.sql');
 
 describe("The dead man's switch fails loudly and destroys once", () => {
   let dbHelper;
@@ -230,11 +232,9 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     await addUserWithSwitch('usr-root-old', { expired: false });
     await pool.query("UPDATE dead_man_switch SET status = 'triggered' WHERE user_id = 'usr-dms-old'");
     await pool.query(
-      `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at, status)
-       VALUES ('dms-owner-master', 'usr-root-old', 'owner_global', 'x', 3600, NOW() - INTERVAL '30 days', 'triggered')`
-    );
-    await pool.query(
-      fs.readFileSync(path.join(__dirname, '../db/migrations/102_switches_that_ran_out.sql'), { encoding: 'utf8' })
+      `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at, status, erase_started_at)
+       VALUES ('dms-owner-master', 'usr-root-old', 'owner_global', 'x', 3600, NOW() - INTERVAL '30 days', 'triggered',
+               NOW() - INTERVAL '90 days')`
     );
     await NukeEngine.checkExpiredDeadManSwitches();
 
@@ -243,6 +243,29 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     const off = { configured: false, status: 'inactive', ran_out_without_effect: true };
     assert.deepStrictEqual(await NukeEngine.getPersonalDMSStatus('usr-dms-old'), off);
     assert.deepStrictEqual(await NukeEngine.getOwnerDMSStatus(), off);
+  });
+
+  it('gives the switches of a restored server their time again', async () => {
+    const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 172_800 };
+    await addUserWithSwitch('usr-dms-away', { expired: true });
+    await NukeEngine.setupOwnerDMS('usr-root-old', setting);
+    const settle = () => pool.query(fs.readFileSync(SETTLE, { encoding: 'utf8' }));
+    // Overdue in the backup, or caught by it while everything was being erased.
+    for (const change of ["status = 'active'", "status = 'triggered', erase_started_at = NOW()"]) {
+      await pool.query(
+        `UPDATE dead_man_switch SET next_deadline_at = NOW() - INTERVAL '1 year', ${change} WHERE switch_tier = 'owner_global'`
+      );
+      const shown = (await settle()).flatMap((result) => result.rows.map((row) => row['set by'] ?? null));
+      assert.ok(shown.includes('usr-root-old') && !shown.includes('usr-dms-old'), String(shown));
+      await NukeEngine.checkExpiredDeadManSwitches();
+      const status = await NukeEngine.getOwnerDMSStatus();
+      assert.deepStrictEqual([status.status, status.seconds_remaining > 172_700], ['active', true], change);
+    }
+    assert.ok((await NukeEngine.getPersonalDMSStatus('usr-dms-away')).seconds_remaining > 86_300);
+    // An older backup knows nothing of the mark.
+    await pool.query('ALTER TABLE dead_man_switch DROP COLUMN erase_started_at');
+    await settle();
+    await pool.query('ALTER TABLE dead_man_switch ADD COLUMN erase_started_at TIMESTAMPTZ');
   });
 
   // Last: it erases the database of these tests.
@@ -287,9 +310,12 @@ describe("The dead man's switch fails loudly and destroys once", () => {
 
     await initValkey().client.ping();
     await blacklistToken('a-token');
+    const foreign = ['somebody-else', `${NAMESPACE}:of-somebody-else`];
+    for (const key of foreign) await initValkey().client.set(key, '1', 'EX', 60);
     await Promise.all([NukeEngine.checkExpiredDeadManSwitches(), NukeEngine.checkExpiredDeadManSwitches()]);
     assert.strictEqual(await platformSwitch(), undefined);
     assert.deepStrictEqual(await people(), []);
     assert.strictEqual(await isTokenBlacklisted('a-token'), false, 'the caches are part of it');
+    assert.strictEqual(await initValkey().client.del(...foreign), 2, 'the keys of others are not');
   });
 });

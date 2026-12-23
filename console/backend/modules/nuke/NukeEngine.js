@@ -16,6 +16,9 @@ const inMemoryDms = new Map(); // key: `${userId}:${switchTier}` -> dmsRecord
 // Held while the switch of the platform is set, and while it erases everything.
 const PLATFORM_SWITCH_LOCK_ID = 1_060_001;
 const DAY = 86_400;
+// This version has begun to erase everything and is not done. An earlier one leaves no such mark, or one from before the
+// deadline: that stands still and may be set again.
+const ERASING = "(d.status = 'triggered' AND COALESCE(d.erase_started_at > d.next_deadline_at, FALSE))";
 const CHECK_IN =
   "UPDATE dead_man_switch SET last_heartbeat_at = NOW(), next_deadline_at = NOW() + heartbeat_interval_seconds * INTERVAL '1 second'";
 const SECONDS_LEFT = 'GREATEST(0, FLOOR(EXTRACT(EPOCH FROM next_deadline_at - NOW())))::float8 AS seconds_remaining';
@@ -568,9 +571,9 @@ async function setupOwnerDMS(superAdminUserId, settings, { ipAddress } = {}) {
     if (!actor) throw refusal(409, 'The account no longer exists');
     const { rows } = await client.query(
       `DELETE FROM dead_man_switch d USING users u
-        WHERE d.switch_tier = 'owner_global' AND u.id = d.user_id RETURNING d.status, u.username`
+        WHERE d.switch_tier = 'owner_global' AND u.id = d.user_id RETURNING d.status, u.username, ${ERASING} AS erasing`
     );
-    if (rows.some((row) => row.status === 'triggered')) {
+    if (rows.some((row) => row.erasing)) {
       throw refusal(409, 'The switch has run out and is erasing the platform');
     }
     await client.query(
@@ -641,11 +644,11 @@ async function getOwnerDMSStatus() {
   await ensureTables();
 
   const { rows } = await getPgPool().query(
-    `SELECT d.*, u.username, ${SECONDS_LEFT} FROM dead_man_switch d JOIN users u ON u.id = d.user_id
-      WHERE d.switch_tier = 'owner_global' ORDER BY d.status = 'deactivated' LIMIT 1`
+    `SELECT d.*, u.username, d.status = 'active' OR ${ERASING} AS armed, ${SECONDS_LEFT} FROM dead_man_switch d JOIN users u ON u.id = d.user_id
+      WHERE d.switch_tier = 'owner_global' ORDER BY armed DESC LIMIT 1`
   );
   const found = rows[0];
-  if (!found || found.status === 'deactivated') {
+  if (!found?.armed) {
     return {
       configured: false,
       status: 'inactive',
@@ -776,11 +779,13 @@ async function executeOwnerGlobalCascadingWipe() {
  */
 async function eraseIfDue() {
   const pool = getPgPool();
-  const due = `switch_tier = 'owner_global' AND (status = 'triggered' OR (status = 'active' AND next_deadline_at < NOW()))`;
-  if ((await pool.query(`SELECT 1 FROM dead_man_switch WHERE ${due}`)).rowCount === 0) return false;
+  const due = `d.switch_tier = 'owner_global' AND (${ERASING} OR (d.status = 'active' AND d.next_deadline_at < NOW()))`;
+  if ((await pool.query(`SELECT 1 FROM dead_man_switch d WHERE ${due}`)).rowCount === 0) return false;
 
   return withPlatformSwitch(async (client) => {
-    const claimed = await pool.query(`UPDATE dead_man_switch SET status = 'triggered' WHERE ${due}`);
+    const claimed = await pool.query(
+      `UPDATE dead_man_switch d SET status = 'triggered', erase_started_at = NOW() WHERE ${due}`
+    );
     if (claimed.rowCount === 0) return false;
     logger.warn('Owner Dead Man Switch expired! Triggering global cascading wipe...');
     await eraseEverything(client);
