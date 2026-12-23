@@ -161,10 +161,40 @@ func (nf *NetstackFilter) UpdatePolicy(p *CompiledPeerPolicy) {
 // SetIPv6 says which device each overlay IPv6 address belongs to, by the IPv4 address the rules name that device with.
 // It holds this node's own address too. A rule is about a device, so it then covers both its addresses. An IPv6 address
 // that is not here has no rules, and default deny drops it.
+//
+// The flows of an address that left its device are forgotten: they were the old device's, not the next one's.
 func (nf *NetstackFilter) SetIPv6(ipv4Of map[netip.Addr]netip.Addr) {
 	nf.mu.Lock()
 	defer nf.mu.Unlock()
+	left := map[netip.Addr]bool{}
+	for v6, v4 := range nf.ruleAddress {
+		if now, ok := ipv4Of[v6]; !ok || now != v4 {
+			left[v6] = true
+		}
+	}
 	nf.ruleAddress = ipv4Of
+	if len(left) == 0 {
+		return
+	}
+	stays := func(f flow, _ time.Time) bool { return !left[f.src] && !left[f.dst] }
+	for _, t := range []flows{nf.conntrack, nf.answers} {
+		t.brief.Keep(stays)
+		t.lasting.Keep(stays)
+	}
+}
+
+// RetireIPv6 takes away the addresses that SetIPv6 is about to give to another device or to none. Until then they have
+// no rules, so neither the old device nor the new one is judged by the other's while the peers change.
+func (nf *NetstackFilter) RetireIPv6(next map[netip.Addr]netip.Addr) {
+	nf.mu.RLock()
+	stay := make(map[netip.Addr]netip.Addr, len(nf.ruleAddress))
+	for v6, v4 := range nf.ruleAddress {
+		if next[v6] == v4 {
+			stay[v6] = v4
+		}
+	}
+	nf.mu.RUnlock()
+	nf.SetIPv6(stay)
 }
 
 // named is the address the rules know the device at a by.
