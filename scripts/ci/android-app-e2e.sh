@@ -262,7 +262,9 @@ overlay_up() { adb shell ip -o -4 addr 2>/dev/null | tr -d '\r' | grep -c 'inet 
 peer_probe() { # target text -> 0 when the peer echoed the text back
   local out
   out=$(e2e probe target "$1" port $ECHO_PORT text "$2") || return 1
-  [ "$(echo "$out" | jget ok)" = true ] && [ "$(echo "$out" | jget echo)" = "$2" ]
+  [ "$(echo "$out" | jget ok)" = true ] && [ "$(echo "$out" | jget echo)" = "$2" ] && return 0
+  echo "  no echo of '$2' at $(date -u +%T): $out" >&2
+  return 1
 }
 
 cleanup() {
@@ -278,7 +280,10 @@ cleanup() {
     echo "---- the first connection, as the phone and the peer saw it"
     grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
     grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
-    for f in wgecho.out wgecho.err backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
+    echo "---- every VPN interface of the run, as Android and the WireGuard gateway saw it"
+    grep -E ' [DI]/Vpn(Jni)? ' "$WORK/logcat.txt" | grep -v 'state=CONNECTING' | tail -150
+    grep -vE 'Routine|keepalive' "$WORK/wgecho.out" | tail -100
+    for f in wgecho.err backend.err peer.err relay.err relay.out tls-proxy.err; do echo "---- $f"; tail -30 "$WORK/$f" 2>/dev/null; done
   fi
 }
 trap cleanup EXIT
