@@ -43,6 +43,17 @@ func TestVerifyDownload(t *testing.T) {
 	if _, err := verifyDownload([]string{list, file}, nil); !errors.Is(err, release.ErrNoReleaseKey) {
 		t.Fatalf("without a trusted key: want ErrNoReleaseKey, got %v", err)
 	}
+	for version, want := range map[string]string{"v4.1.0": "", "v4.2.0-test.1": ", a version for trying out"} {
+		signed, err := release.Sign(key, version, "0123456789abcdef0123456789abcdef01234567", time.Now(), []string{file})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(list, signed)
+		said, err := verifyDownload([]string{list, file}, trusted)
+		if err != nil || said != "genuine: 1 file(s) of NeroNet "+version+want {
+			t.Fatalf("%s: %q, %v", version, said, err)
+		}
+	}
 	write(file, []byte("altered"))
 	if _, err := verifyDownload([]string{list, file}, trusted); !errors.Is(err, release.ErrFile) {
 		t.Fatalf("an altered file: want ErrFile, got %v", err)

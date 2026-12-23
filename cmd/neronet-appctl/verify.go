@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 
+	"golang.org/x/mod/semver"
+
 	"github.com/sovereign/proxy/v4/pkg/release"
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
@@ -41,5 +43,9 @@ func verifyDownload(args []string, trusted []sigbundle.Signer) (string, error) {
 			return "", err
 		}
 	}
-	return fmt.Sprintf("genuine: %d file(s) of NeroNet %s", fs.NArg()-1, m.Version), nil
+	said := fmt.Sprintf("genuine: %d file(s) of NeroNet %s", fs.NArg()-1, m.Version)
+	if semver.Prerelease(m.Version) != "" {
+		said += ", a version for trying out"
+	}
+	return said, nil
 }
