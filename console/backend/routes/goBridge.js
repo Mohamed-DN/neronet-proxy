@@ -24,7 +24,7 @@
 const express = require('express');
 
 const { getPgPool } = require('../db/index');
-const { allocateNextVip, normalisePublicKeyHex } = require('../utils/crypto');
+const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
 const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
@@ -37,6 +37,8 @@ const ControlPlaneKeyService = require('../services/ControlPlaneKeyService');
 const PreAuthKeyService = require('../services/PreAuthKeyService');
 const AppAuthService = require('../services/AppAuthService');
 const NodeCredentialService = require('../services/NodeCredentialService');
+const DeviceAdmission = require('../services/DeviceAdmission');
+const KeyRotation = require('../services/KeyRotation');
 const EnrollmentService = require('../services/EnrollmentService');
 const NativeTelemetry = require('../services/NativeTelemetry');
 const ProfileHandshake = require('../services/ProfileHandshake');
@@ -63,6 +65,7 @@ router.use(
     '/challenge': 'ChallengeResponse',
     '/register': 'RegisterResponse',
     '/heartbeat': 'HeartbeatResponse',
+    '/rotate-key': 'RotateKeyResponse',
     '/discover': 'DiscoverResponse',
     '/circuit': 'CircuitResponse',
     '/sync-acls': 'ACLSyncResponse',
@@ -80,6 +83,12 @@ router.use(
 function deriveNodeId(publicKeyHex) {
   return `pk_${publicKeyHex.slice(0, 16).toLowerCase()}`;
 }
+
+/** Whether the row was made by /register: only that path gives an id derived from the key. */
+const enrolledItself = (row) => row.id.startsWith('pk_') && (row.device_kind || 'mesh') === 'mesh';
+
+/** A refused node's answer; a held device also gets the code of its hold. */
+const authRefusal = (auth) => ({ error: auth.error, ...(auth.code ? { code: auth.code } : {}) });
 
 const PUBLIC_KEY_RE = /^[0-9a-f]{64}$/i;
 
@@ -165,7 +174,8 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       return res.status(400).json({ error: 'public_key_hex must be 64 hex characters' });
     }
 
-    const nodeId = deriveNodeId(publicKeyHex);
+    // The id a new node gets. One that replaced its key keeps the id it was enrolled with (ADR 0046).
+    let nodeId = deriveNodeId(publicKeyHex);
     // Proof of possession, for every registration. A public key is not a secret --
     // every peer receives it in its netmap -- so a registration that only named a key
     // let anyone holding the fleet token be issued the credential of a node they did
@@ -190,13 +200,32 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
     const result = await EnrollmentService.transaction(async (client, afterCommit) => {
       let ownerId = null;
       let organizationId = null;
+      // The pre-auth key this registration consumed, if any.
+      let consumedKey = null;
       let givenName = null;
       // Re-read only after the lifecycle barrier. A shred must see this entire
       // enrollment, or finish before any authorization or credential is consumed.
       const { rows: existing } = await client.query(
-        'SELECT overlay_ipv4, overlay_ipv6, role, ip_class, country_code, latitude, longitude, user_id, organization_id, is_healthy, is_quarantined FROM nodes WHERE id = $1 FOR UPDATE',
-        [nodeId]
+        'SELECT overlay_ipv4, overlay_ipv6, role, ip_class, country_code, latitude, longitude, user_id, organization_id, is_healthy, is_quarantined, id, admission_hold, key_expires_at, key_auto_renew, key_lifetime_days, profile_gateway_endpoint, device_kind FROM nodes WHERE public_key = ANY($1::text[]) FOR UPDATE',
+        [publicKeyForms(publicKeyHex)]
       );
+      if (await KeyRotation.retiredFrom(publicKeyHex, client)) {
+        throw Object.assign(EnrollmentService.denied(403, 'this key was replaced by a newer one'), {
+          code: 'key_rotated'
+        });
+      }
+      if (existing.length > 0) {
+        // Only a node that enrolled itself comes back with its key alone. The key of a device added in the console
+        // is in a file somebody carries around, and was never admitted here.
+        if (!enrolledItself(existing[0])) {
+          throw EnrollmentService.denied(403, 'this key belongs to a device added in the console');
+        }
+        nodeId = existing[0].id;
+      } else {
+        // The id is 64 bits of the key: another key can be made to have it, and must not be taken for the node.
+        const sameId = await client.query('SELECT 1 FROM nodes WHERE id = $1', [nodeId]);
+        if (sameId.rowCount > 0) throw EnrollmentService.denied(409, 'this node id belongs to another key');
+      }
 
       // A revoked key stays out. It used to register again and get a new credential. An app that is only
       // suspended is not on this list for good: it is told below to be approved again, which is a different
@@ -242,6 +271,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
           throw EnrollmentService.denied(preauthResult.status || 401, preauthResult.error);
         }
 
+        consumedKey = comesBack ? null : preauthResult.key;
         ownerId = comesBack ? existing[0].user_id || (await resolveOwnerId(client)) : preauthResult.key.owner_id;
         organizationId = comesBack ? null : preauthResult.key.organization_id || null;
         givenName = comesBack ? null : preauthResult.key.device_name || null;
@@ -355,12 +385,19 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
           ? await firstFreeName(client, { organizationId, name: givenName, exceptId: nodeId })
           : `Go-Node-${publicKeyHex.slice(0, 8)}`;
 
+      // Who admits the device (ADR 0045). A held one is enrolled like any other and stays out of every netmap
+      // until an administrator approves it.
+      const readmitted = existing.length > 0 && (await DeviceAdmission.onReturn(client, existing[0], consumedKey));
+      const admission =
+        existing.length > 0 ? null : await DeviceAdmission.forNewDevice(client, organizationId, consumedKey);
+
       // organization_id, like role and country, is set at first enrolment only.
       await client.query(
         `INSERT INTO nodes (
            id, user_id, name, role, ip_class, country_code, city, asn,
-           is_healthy, public_key, overlay_ipv4, overlay_ipv6, endpoints, organization_id, location_source
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, $9, $10, $11, $12::jsonb, $13, $14)
+           is_healthy, public_key, overlay_ipv4, overlay_ipv6, endpoints, organization_id, location_source,
+           admission_hold, key_expires_at, key_auto_renew, key_lifetime_days
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18)
          ON CONFLICT (id) DO UPDATE SET
            is_healthy = TRUE,
            updated_at = NOW()`,
@@ -378,7 +415,11 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
           overlayIpv6,
           endpointsJson,
           organizationId,
-          countryCode ? 'agent' : null
+          countryCode ? 'agent' : null,
+          admission?.hold ?? null,
+          admission?.expiresAt ?? null,
+          admission?.autoRenew ?? false,
+          admission?.lifetimeDays ?? null
         ]
       );
 
@@ -458,6 +499,37 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       // rules stay identical while the peers they expand to do not.
       if (existing.length === 0) {
         await AclEngine.bumpEpoch('acl', client);
+        if (admission.hold) {
+          const waitingOrganization = organizationId;
+          afterCommit.push(() => {
+            logAuditEvent({
+              eventType: 'NODE_AWAITS_APPROVAL',
+              organizationId: waitingOrganization,
+              severity: 'warn',
+              targetId: nodeId,
+              targetType: 'node',
+              message: `Device ${nodeId} joined with a pre-auth key and waits for approval`,
+              ipAddress: req.ip,
+              metadata: { preauth_key_id: consumedKey?.id ?? null, role }
+            });
+            NodeLive.notifyNodeUpdated(nodeId, { immediate: true });
+          });
+        }
+      } else if (readmitted) {
+        // Letting it back in has already moved the version its peers watch.
+        const readmittedOrganization = organizationId;
+        afterCommit.push(() =>
+          logAuditEvent({
+            eventType: 'NODE_APPROVE',
+            organizationId: readmittedOrganization,
+            severity: 'info',
+            targetId: nodeId,
+            targetType: 'node',
+            message: `Device ${nodeId} let back in by a pre-approved pre-auth key`,
+            ipAddress: req.ip,
+            metadata: { from: existing[0].admission_hold, preauth_key_id: consumedKey.id }
+          })
+        );
       } else if (!versionAdvanced) {
         // The peers re-fetch only when the version moves. A node that moved, or that was
         // unhealthy and is now back in every peer set (registration marks it healthy),
@@ -503,7 +575,9 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
       );
     }
     logger.error(`[GO-BRIDGE] Registration failed: ${err.message}`);
-    return res.status(err.status || 500).json({ error: publicMessage(err) });
+    return res
+      .status(err.status || 500)
+      .json({ error: publicMessage(err), ...(err.code && err.status ? { code: err.code } : {}) });
   }
 });
 
@@ -535,7 +609,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
   try {
     const auth = await checkNodeAuth(req);
     if (!auth.ok) {
-      return res.status(auth.status).json({ error: auth.error });
+      return res.status(auth.status).json(authRefusal(auth));
     }
 
     const nodeId = String(req.body.node_id || '').trim();
@@ -558,7 +632,11 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     // The node must exist before its heartbeat is buffered, otherwise an unknown id
     // accumulates state that no flush can ever apply.
     const known = await runQuery(
-      'SELECT is_quarantined, quarantine_reason, last_heartbeat FROM nodes WHERE id = $1',
+      `SELECT n.id, n.is_quarantined, n.quarantine_reason, n.last_heartbeat, n.admission_hold, n.key_expires_at,
+              n.key_auto_renew, n.key_lifetime_days, n.created_at, n.key_rotated_at, n.key_rotation_requested_at,
+              n.node_capabilities, n.profile_gateway_endpoint, o.device_key_rotation_days,
+              o.device_key_rotation_since, n.device_kind, n.organization_id
+         FROM nodes n LEFT JOIN organizations o ON o.id = n.organization_id WHERE n.id = $1`,
       [nodeId],
       'SELECT is_quarantined, quarantine_reason, last_heartbeat FROM nodes WHERE id = ?',
       [nodeId]
@@ -567,6 +645,9 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     if (known.length === 0) {
       return res.status(404).json({ error: `unknown node_id ${nodeId}` });
     }
+
+    // Being heard from is what keeps a renewing key alive. Only the node's own credential counts.
+    if (auth.node && auth.node.id === nodeId) await DeviceAdmission.renew(known[0]);
 
     // Relay homes the node reports. A report the control plane cannot use is ignored
     // inside; the beat itself is never refused for it.
@@ -706,6 +787,8 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       netmap_version: await NetmapService.getVersion()
     };
 
+    if (auth.node && (await KeyRotation.wanted(known[0]))) responsePayload.rotate_key = true;
+
     if (rotatedCred) {
       responsePayload.new_credential = rotatedCred.new_credential;
       responsePayload.credential_expires_at = rotatedCred.credential_expires_at;
@@ -715,6 +798,24 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
   } catch (err) {
     logger.error(`[GO-BRIDGE] Heartbeat failed: ${err.message}`);
     return res.status(err.status || 500).json({ error: publicMessage(err), ...(err.code ? { code: err.code } : {}) });
+  }
+});
+
+// POST /v4/control/rotate-key
+//
+// A node replaces its own key (ADR 0046). It takes the node's credential and proof that it holds both keys: a
+// copied credential, or a copied key, is not enough by itself.
+router.post('/rotate-key', validateRequest('RotateKeyRequest'), async (req, res) => {
+  try {
+    const auth = await checkNodeAuth(req);
+    if (!auth.ok) return res.status(auth.status).json(authRefusal(auth));
+    if (!auth.node) return res.status(401).json({ error: 'node credential required' });
+    return res.json(await KeyRotation.rotate(auth.node, req.body, req.ip));
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] Key rotation failed: ${err.message}`);
+    return res
+      .status(err.status || 500)
+      .json({ error: publicMessage(err), ...(err.code && err.status ? { code: err.code } : {}) });
   }
 });
 
@@ -731,7 +832,7 @@ router.post('/discover', validateRequest('DiscoverRequest'), async (req, res) =>
   try {
     const auth = await checkNodeAuth(req, { allowFleetToken: true });
     if (!auth.ok) {
-      return res.status(auth.status).json({ error: auth.error });
+      return res.status(auth.status).json(authRefusal(auth));
     }
 
     const targetCountry = String(req.body.target_country || '')
@@ -888,7 +989,7 @@ router.post('/changes', async (req, res) => {
 router.post('/probe/poll', async (req, res) => {
   try {
     const auth = await checkNodeAuth(req);
-    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    if (!auth.ok) return res.status(auth.status).json(authRefusal(auth));
     if (!auth.node) return res.status(401).json({ error: 'node credential required' });
     let hangedUp = false;
     res.on('close', () => {
@@ -910,7 +1011,7 @@ router.post('/probe/poll', async (req, res) => {
 router.post('/probe/result', async (req, res) => {
   try {
     const auth = await checkNodeAuth(req);
-    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    if (!auth.ok) return res.status(auth.status).json(authRefusal(auth));
     if (!auth.node) return res.status(401).json({ error: 'node credential required' });
     const body = req.body || {};
     const outcome = await ProbeService.answer(auth.node.id, body.request_id, body);
@@ -934,7 +1035,7 @@ router.post('/sync-acls', validateRequest('ACLSyncRequest'), async (req, res) =>
   try {
     const auth = await checkNodeAuth(req);
     if (!auth.ok) {
-      return res.status(auth.status).json({ error: auth.error });
+      return res.status(auth.status).json(authRefusal(auth));
     }
 
     const nodeId = String(req.body.node_id || '').trim();
@@ -974,7 +1075,7 @@ router.post('/sync-routes', validateRequest('RouteSyncRequest'), async (req, res
   try {
     const auth = await checkNodeAuth(req);
     if (!auth.ok) {
-      return res.status(auth.status).json({ error: auth.error });
+      return res.status(auth.status).json(authRefusal(auth));
     }
 
     const nodeId = String(req.body.node_id || '').trim();
@@ -1024,7 +1125,7 @@ router.post('/netmap', validateRequest('NetmapRequest'), async (req, res) => {
   try {
     const auth = await checkNodeAuth(req);
     if (!auth.ok) {
-      return res.status(auth.status).json({ error: auth.error });
+      return res.status(auth.status).json(authRefusal(auth));
     }
 
     const nodeId = String(req.body.node_id || '').trim();

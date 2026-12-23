@@ -1,10 +1,13 @@
 package control
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/crypto"
@@ -15,6 +18,18 @@ import (
 // GenerateNodeID formats static public key into hex Node ID
 func GenerateNodeID(pubKey [crypto.KeySize]byte) string {
 	return fmt.Sprintf("pk_%x", pubKey[:8])
+}
+
+// KeyFingerprint is what a person compares before approving a device: the first 128 bits of the SHA-256 of its
+// public key, in groups of four hex digits. The console shows the same text (keyFingerprint in routes/nodes.js).
+// The node id will not do: it is 64 bits of the key itself, short enough to look for another key that has it.
+func KeyFingerprint(pubKey [crypto.KeySize]byte) string {
+	sum := sha256.Sum256(pubKey[:])
+	groups := make([]string, 8)
+	for i := range groups {
+		groups[i] = hex.EncodeToString(sum[2*i : 2*i+2])
+	}
+	return strings.Join(groups, "-")
 }
 
 // EndpointDesc describes an address endpoint
@@ -314,6 +329,27 @@ type HeartbeatResponse struct {
 	NetmapVersion       uint64 `json:"netmap_version"`
 	NewCredential       string `json:"new_credential,omitempty"`
 	CredentialExpiresAt string `json:"credential_expires_at,omitempty"`
+
+	// RotateKey asks the node to replace its key now (RotateKey, ADR 0046). Only a node that
+	// announced RotationCapability is asked.
+	RotateKey bool `json:"rotate_key,omitempty"`
+}
+
+// RotateKeyRequest replaces the key of the node its credential names. OldProof is made with the key in use over
+// "rotate:<new key>", NewProof with the new key over "rotate:<old key>", both for the same Nonce.
+type RotateKeyRequest struct {
+	NodeID          string `json:"node_id"`
+	NewPublicKeyHex string `json:"new_public_key_hex"`
+	Nonce           string `json:"nonce"`
+	OldProof        string `json:"old_proof"`
+	NewProof        string `json:"new_proof"`
+}
+
+// RotateKeyResponse confirms that the new key is the node's key and the old one is refused from now on. The
+// node's credential is revoked with it: it registers again with the new key.
+type RotateKeyResponse struct {
+	Rotated bool   `json:"rotated"`
+	NodeID  string `json:"node_id"`
 }
 
 type DiscoverRequest struct {
@@ -689,4 +725,11 @@ type NetmapResponse struct {
 	TransportPolicyVersion string           `json:"transport_policy_version,omitempty"`
 	AllowedTransports      []string         `json:"allowed_transports,omitempty"`
 	RelayCandidates        []RelayCandidate `json:"relay_candidates,omitempty"`
+
+	// MembershipList is the owner's signed list of devices (ADR 0047), byte for byte as it was uploaded, for a node
+	// that announces MembershipCapability. The control plane stores it and cannot make one.
+	MembershipList string `json:"membership_list,omitempty"`
 }
+
+// MembershipCapability is announced by a node that checks its peers against the owner's signed list.
+const MembershipCapability = "signed-membership-v1"

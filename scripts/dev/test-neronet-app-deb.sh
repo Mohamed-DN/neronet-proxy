@@ -15,7 +15,7 @@ set -eu
 . "$(dirname "$0")/engine.sh"
 cd "$REPO_ROOT"
 
-GOIMG=docker.io/library/golang:1.26.12
+GOIMG=docker.io/library/golang:1.27.5
 DEBIMG=docker.io/library/debian:13-slim
 OUT=$REPO_ROOT/dist/app-deb
 rm -rf "$OUT"

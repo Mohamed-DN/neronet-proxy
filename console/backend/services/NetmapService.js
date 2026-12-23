@@ -32,6 +32,7 @@ const TransportPolicyService = require('./TransportPolicyService');
 const AclEngine = require('./AclEngine');
 const RouteEngine = require('./RouteEngine');
 const RevocationEngine = require('./RevocationEngine');
+const SignedDeviceList = require('./SignedDeviceList');
 const ExitService = require('./ExitService');
 const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
@@ -887,6 +888,10 @@ async function compileNetmap(nodeId) {
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;
 
+  const signedList = isPostgres()
+    ? await SignedDeviceList.forNode(self.organization_id || 'org-default', parseJsonColumn(self.node_capabilities, []))
+    : null;
+
   const selfDNS = computeDNSName(self.name, self.dns_name, searchDomain);
   if (selfDNS) {
     selfObj.dns_name = selfDNS;
@@ -910,6 +915,7 @@ async function compileNetmap(nodeId) {
     },
     ...(exitClients.length > 0 ? { exit_clients: exitClients } : {}),
     ...(appExitId ? { use_exit: appExitId } : {}),
+    ...(signedList ? { membership_list: signedList } : {}),
     ...(identities.length > 0 ? { identities } : {}),
     max_staleness_seconds: MAX_STALENESS_SECONDS,
     ...transports.document

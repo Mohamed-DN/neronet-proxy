@@ -105,6 +105,9 @@ type netmapManager struct {
 	fallback *derp.FallbackManager
 	mux      *transport.Mux
 
+	// membership checks every document against the owner's signed device list; nil when the node obeys none.
+	membership *membershipGuard
+
 	// pin is the node's own restriction of the peers' paths (transportpin.go); nil means none.
 	pin *transportPin
 
@@ -387,6 +390,11 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.applyMu.Lock()
 	defer m.applyMu.Unlock()
 
+	// From here on there is only the document the owner's list allows. The one that arrived is what is stored, so
+	// that a newer list can judge it again.
+	received := netmap
+	netmap = m.membership.admit(received)
+
 	listed := make(map[string]bool, len(netmap.RevokedKeys))
 	for _, key := range netmap.RevokedKeys {
 		listed[normaliseKey(key)] = true
@@ -476,7 +484,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// so rotating pre-shared keys are continuously derived and installed.
 	m.syncPSKPeers(peers)
 
-	if err := m.persist(netmap, fetchedAt); err != nil {
+	if err := m.persist(received, fetchedAt); err != nil {
 		// Persistence is what lets the node come back without a control plane. Losing
 		// it costs that and nothing else, so it is reported and not fatal.
 		log.Printf("[SOVEREIGN-NODE] Could not persist the netmap to %s: %v", m.path, err)
@@ -714,15 +722,7 @@ func (m *netmapManager) persist(netmap *control.NetmapResponse, fetchedAt time.T
 		return err
 	}
 
-	tmp := m.path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, m.path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return writeFileWhole(m.path, raw)
 }
 
 // Endpoints reports this node's candidate addresses for the heartbeat.

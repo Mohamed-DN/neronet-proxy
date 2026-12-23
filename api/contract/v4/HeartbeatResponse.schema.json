@@ -37,6 +37,9 @@
     },
     "credential_expires_at": {
       "type": "string"
+    },
+    "rotate_key": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false,
