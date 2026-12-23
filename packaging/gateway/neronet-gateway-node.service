@@ -64,9 +64,11 @@ SystemCallFilter=~@privileged @resources
 # cloud metadata service lives at 169.254.169.254), whatever the userspace checks decide.
 IPAddressDeny=169.254.0.0/16 fe80::/10
 # Keep the server's own services first: the node yields CPU, disk and memory.
+# The weight decides when they compete; the cap is only for a node that runs wild. At 50 % it held a line of 250 Mbit/s
+# at 34.
 MemoryMax=384M
 MemoryHigh=320M
-CPUQuota=50%
+CPUQuota=150%
 CPUWeight=20
 TasksMax=512
 IOSchedulingClass=idle
