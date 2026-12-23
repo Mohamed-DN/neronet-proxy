@@ -299,13 +299,17 @@ Five homes with the same addresses can be open at once.
 
 The people you choose reach everything there, also what has no password. The device that opens
 the network stays closed itself. A second device in the same place can stand by: open its
-network too, and answer "In the same place". Ping does not work, and lists that fill by
+network too, and answer "In the same place". Choose only devices that never leave the place: in
+another house the same addresses belong to somebody else. A stand-by takes over only while it
+reaches the Internet from the same address as the first one; the card says when it would not.
+If you use the signed list of devices, sign it again after you open a home. Ping does not work, and lists that fill by
 themselves, such as AirPrint, stay empty. To close it, take a person off the list, remove the
 card, or switch it off on the machine; open connections end at once.
 
 A node in a container sees only the container's addresses. Name those of the computer around it
-in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separated by commas, or its own programs are open too. The
-guide of the server does that for you.
+in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separated by commas, or its own programs are open too, and
+write the network itself: the gateway of the server does not accept `auto`. The guide of the
+server does all that for you.
 
 ### Decoys
 

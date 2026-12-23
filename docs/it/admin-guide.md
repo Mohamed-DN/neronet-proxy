@@ -313,14 +313,18 @@ case con gli stessi indirizzi possono essere aperte insieme.
 
 Le persone che scegli raggiungono tutto quello che c'è, anche quello senza password. Il
 dispositivo che apre la rete invece resta chiuso. Un secondo dispositivo nello stesso posto può
-fare da riserva: apri anche la sua rete e rispondi «Nello stesso posto». Il ping non funziona, e
+fare da riserva: apri anche la sua rete e rispondi «Nello stesso posto». Scegli solo dispositivi
+che restano sempre lì: in un'altra casa gli stessi indirizzi sono di qualcun altro. La riserva
+subentra solo se esce su Internet dallo stesso indirizzo del primo; se non può, la scheda lo dice.
+Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver aperto una casa. Il ping non funziona, e
 gli elenchi che si riempiono da soli, come AirPrint, restano vuoti. Per chiudere togli una
 persona dall'elenco, rimuovi la scheda o disattiva la funzione sulla macchina: i collegamenti
 aperti finiscono subito.
 
 Un nodo in un contenitore vede solo gli indirizzi del contenitore. Scrivi quelli del computer
 che lo ospita in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separati da virgole, altrimenti sono aperti anche
-i suoi programmi. La guida del server lo fa per te.
+i suoi programmi, e scrivi la rete per esteso: il gateway del server non accetta `auto`. La guida
+del server fa tutto questo per te.
 
 ### Trappole
 

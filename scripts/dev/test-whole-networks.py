@@ -13,6 +13,7 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
   names      the phone finds a thing by its name
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
+  large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
   takeover   another device of the same home carries on when the first one is gone
 
 Run as root on a disposable machine, with an empty database:
@@ -67,7 +68,7 @@ for port in map(int, sys.argv[2].split(',')):
 u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 u.bind(('0.0.0.0', 5000))
 while True:
-    data, peer = u.recvfrom(1500)
+    data, peer = u.recvfrom(65535)
     u.sendto(name + b' ' + data, peer)
 '''
 
@@ -79,8 +80,9 @@ s = socket.socket(socket.AF_INET, socket.SOCK_STREAM if kind == 'tcp' else socke
 s.settimeout(3)
 try:
     s.connect((host, port))
-    s.sendall(b'hello\\n')
-    print(s.recv(1500).decode().strip())
+    s.sendall(b'hello' + b'.' * int(sys.argv[4]) + b'\\n')
+    said = s.recv(65535).decode().strip()
+    print(said.rstrip('.') if said.count('.') == int(sys.argv[4]) else f'{len(said)} bytes')
 except OSError:
     pass
 '''
@@ -194,14 +196,19 @@ class Lab(joint.Lab):
             self.start(f'page{home}', inside(f'router{home}', sys.executable, '-c', THING, f'router{home}', WEB))
             # A program on the computer of the node itself, on every address it has.
             self.start(f'own{home}', inside(f'node{home}', sys.executable, '-c', THING, f'node{home}', OWN))
-            self.node[home] = self.join(f'node{home}', **self.consent(), **(
-                {'SOVEREIGN_PUBLIC_ENDPOINT': f'10.77.0.11:{GATEWAY_PORT}'} if home == 1 else {}))
+            self.node[home] = self.join(f'node{home}', **self.consent(), SOVEREIGN_PUBLIC_ENDPOINT=(
+                f'10.77.0.11:{GATEWAY_PORT}' if home == 1 else self.seen_at(home)))
         offered = [(n['lan_networks'], n['lan_whole']) for n in self.node.values()]
         check('each node finds the network it is in', offered == [([NETWORK], True)] * len(HOMES), offered)
 
     @staticmethod
     def consent():
         return {'SOVEREIGN_LAN_NETWORKS': 'auto', 'SOVEREIGN_LAN_WHOLE': 'true'}
+
+    @staticmethod
+    def seen_at(home):
+        """What the relays would say of every device of a home: here there is none, and no real Internet."""
+        return f'203.0.113.{home}:{GATEWAY_PORT}'
 
     def phone_up(self):
         self.api('PUT', '/devices/gateway', {
@@ -229,13 +236,13 @@ PersistentKeepalive = 25
         self.start('phone', inside('phone', self.options.neronet, 'up', profile))
 
     def ask(self, place, address, port=WEB, kind='tcp'):
-        return subprocess.run(inside(place, sys.executable, '-c', ASK, address, port, kind),
+        return subprocess.run(inside(place, sys.executable, '-c', ASK, address, port, kind, 0),
                               capture_output=True, text=True).stdout.strip()
 
     def everywhere(self, place, wanted, **how):
         """Asks all the addresses at once, as a person with five homes on the screen would."""
         asking = {address: subprocess.Popen(
-            inside(place, sys.executable, '-c', ASK, address, how.get('port', WEB), how.get('kind', 'tcp')),
+            inside(place, sys.executable, '-c', ASK, address, how.get('port', WEB), how.get('kind', 'tcp'), how.get('more', 0)),
             stdout=subprocess.PIPE, text=True) for address in wanted}
         return {address: p.communicate()[0].strip() for address, p in asking.items()}
 
@@ -286,6 +293,8 @@ def main(lab):
     check('and the page of each router', (got := lab.everywhere('phone', routers)) == routers, got)
     check('and gets an answer over UDP', (got := lab.everywhere('phone', nas, port=UDP, kind='udp')) == nas, got)
 
+    check('also to a large packet', (got := lab.everywhere('phone', nas, port=UDP, kind='udp', more=4000)) == nas, got)
+
     own = [there(services[h]['mapped_network'], 2) for h in HOMES]
     check('the program runs on the computer of the node', lab.ask('nas3', NODE, OWN) == 'node3 hello')
     got = lab.everywhere('phone', own, port=OWN)
@@ -326,7 +335,7 @@ def main(lab):
     check('and no other', others < 2)
     check('and lets no new one in', lab.ask('phone', fourth) == '')
 
-    spare = lab.join('spare2', **lab.consent())
+    spare = lab.join('spare2', **lab.consent(), SOVEREIGN_PUBLIC_ENDPOINT=lab.seen_at(2))
     lab.api('POST', f"/services/{services[2]['id']}/devices", {'node_id': spare['id']})
     time.sleep(5)
     check('with two devices in one home the first carries on', lab.ask('phone', second) == 'nas2 hello')
