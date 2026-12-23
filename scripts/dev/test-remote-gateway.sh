@@ -20,7 +20,7 @@ exec timeout "$LIMIT" "$ENGINE" run --rm --cap-add NET_ADMIN \
   -v "$(HOST_PATH "$REPO_ROOT"):/src" \
   -v neronet-gomod:/go/pkg/mod \
   -v neronet-gocache:/root/.cache/go-build \
-  -w /src docker.io/library/golang:1.26 sh -c '
+  -w /src docker.io/library/golang:1.27.5 sh -c '
     set -eu
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq >/dev/null
@@ -28,7 +28,7 @@ exec timeout "$LIMIT" "$ENGINE" run --rm --cap-add NET_ADMIN \
     mkdir -p /opt/xray
     curl -fsSL -o /opt/xray/x.zip "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-64.zip"
     echo "${XRAY_SHA256}  /opt/xray/x.zip" | sha256sum -c -
-    python3 -I -c "import zipfile; zipfile.ZipFile(\"/opt/xray/x.zip\").extract(\"xray\", \"/opt/xray\")"
+    unzip -q -o /opt/xray/x.zip xray -d /opt/xray
     chmod +x /opt/xray/xray
     systemctl stop nginx 2>/dev/null || true
     XRAY_BIN=/opt/xray/xray SWAP_SCRIPT=/src/packaging/gateway/sbin/neronet-443-swap \
