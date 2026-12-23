@@ -131,10 +131,10 @@
     "noMatchesTitle": "No events match"
   },
   "errors": {
-    "checkpoint": "The snapshot was not created. Try again shortly.",
-    "siem": "The destination was not added. Check the address and format, then try again.",
+    "checkpoint": "The snapshot was not created.",
+    "siem": "The destination was not added.",
     "siemRequired": "Write a name and an address.",
-    "siemRemove": "The destination was not removed. Try again."
+    "siemRemove": "The destination was not removed."
   },
   "aria": {
     "search": "Filter audit events search",

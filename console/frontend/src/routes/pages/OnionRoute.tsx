@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import { useNodes } from '../../services/queries';
 import { useToggleOnion } from '../../services/queries/onion';
 import type { MeshNode } from '../../services/types';
@@ -48,7 +49,7 @@ export default function OnionRoute() {
   if (nodesQuery.error && !nodesQuery.data) {
     return (
       <PageFrame>
-        <ErrorState body={t('error.load')} error={nodesQuery.error} onRetry={() => void nodesQuery.refetch()} />
+        <ErrorState title={t('error.load')} error={nodesQuery.error} onRetry={() => void nodesQuery.refetch()} />
       </PageFrame>
     );
   }
@@ -63,7 +64,7 @@ export default function OnionRoute() {
       {
         onError: (error) => {
           const moduleOff = error instanceof ApiError && error.status === 403;
-          setToggleError(moduleOff ? t('error.moduleOff') : t('error.save'));
+          setToggleError(moduleOff ? t('error.moduleOff') : because(t('error.save'), error));
         }
       }
     );

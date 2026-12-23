@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../services/because';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../i18n/format';
 import { useChangeOwnPassword } from '../services/queries/users';
@@ -65,7 +66,7 @@ export default function PasswordNote({ settings = false, className }: { settings
         </FormField>
         {change.isError && !unchanged && code !== 'own_password_wrong' && status !== 429 && (
           <p role="alert" className="text-body text-danger">
-            {t('passwordNote.failed')}
+            {because(t('passwordNote.failed'), change.error)}
           </p>
         )}
         <Button type="submit" variant="primary" loading={change.isPending} disabled={!own || [...chosen].length < 8}>

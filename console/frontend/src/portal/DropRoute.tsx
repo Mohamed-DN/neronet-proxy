@@ -21,6 +21,7 @@ import {
 } from '../drop/transfer';
 import { formatBytes, formatDateTime } from '../i18n/format';
 import { ApiError, apiPut } from '../services/apiClient';
+import { because } from '../services/because';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { PageHeader } from '../ui/PageHeader';
@@ -84,12 +85,7 @@ export default function DropRoute() {
           </p>
         </div>
       ) : config.isError ? (
-        <ErrorState
-          title={t('error.title')}
-          body={t('error.body')}
-          error={config.error}
-          onRetry={() => void config.refetch()}
-        />
+        <ErrorState title={t('error.title')} error={config.error} onRetry={() => void config.refetch()} />
       ) : !config.data.enabled ? (
         <EmptyState title={t('disabled.title')} body={t('disabled.body')} />
       ) : !config.data.available ? (
@@ -364,7 +360,7 @@ function sendFailure(error: unknown, t: (key: string, options?: Record<string, u
     if (error.status === 507) return t('send.full');
     if (error.status === 413) return t('send.tooLarge', { size });
   }
-  return t('send.failed');
+  return because(t('send.failed'), error);
 }
 
 function SendResultView({
@@ -484,7 +480,7 @@ function InboxSection({
             </p>
           </>
         ) : error && !items ? (
-          <ErrorState title={t('inbox.error.title')} body={t('inbox.error.body')} error={error} onRetry={onRetry} />
+          <ErrorState title={t('inbox.error.title')} error={error} onRetry={onRetry} />
         ) : !items || items.length === 0 ? (
           <EmptyState title={t('inbox.empty.title')} body={t('inbox.empty.body')} />
         ) : (
@@ -656,7 +652,7 @@ function receiveFailure(error: unknown, t: (key: string) => string): string {
     if (error.status === 410) return t('receive.gone');
   }
   if (error instanceof DropTransferError && (error.status === 404 || error.status === 401)) return t('receive.gone');
-  return t('receive.failed');
+  return because(t('receive.failed'), error);
 }
 
 function AdminSwitch({ enabled }: { enabled: boolean }) {
@@ -677,7 +673,7 @@ function AdminSwitch({ enabled }: { enabled: boolean }) {
       />
       {save.isError && (
         <p role="alert" className="mt-2 text-caption text-danger">
-          {t('admin.failed')}
+          {because(t('admin.failed'), save.error)}
         </p>
       )}
     </div>

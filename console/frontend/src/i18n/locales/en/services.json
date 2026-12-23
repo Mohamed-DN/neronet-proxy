@@ -145,7 +145,7 @@
     "home": "From outside, {{network}} is {{mapped}}."
   },
   "errors": {
-    "failed": "Nothing was changed. Try again in a moment.",
+    "failed": "Nothing was changed.",
     "policyTests": "Not saved: it would break these checks you set for the rules",
     "invalid_name": "Choose a name with at least one letter or number, up to 64 characters.",
     "invalid_port": "The port is a whole number from 1 to 65535.",

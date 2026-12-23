@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import { formatDateTime } from '../../i18n/format';
 import { useNodes } from '../../services/queries';
 import {
@@ -82,9 +83,8 @@ export default function RiskRoute() {
     return (
       <PageFrame>
         <ErrorState
-          body={t('error.load')}
+          title={t('error.load')}
           error={failure}
-          detail={failure?.message}
           onRetry={() => {
             void summaryQuery.refetch();
             void leaderboardQuery.refetch();
@@ -130,9 +130,9 @@ export default function RiskRoute() {
           setTarget(null);
           setNotice({ tone: 'success', text: t('block.done') });
         },
-        onError: () => {
+        onError: (error) => {
           setTarget(null);
-          setNotice({ tone: 'error', text: t('block.failed') });
+          setNotice({ tone: 'error', text: because(t('block.failed'), error) });
         }
       }
     );
@@ -245,7 +245,7 @@ export default function RiskRoute() {
             {t('feed')}
           </h2>
           {eventsQuery.error && !eventsQuery.data ? (
-            <ErrorState body={t('error.feed')} error={eventsQuery.error} onRetry={() => void eventsQuery.refetch()} />
+            <ErrorState title={t('error.feed')} error={eventsQuery.error} onRetry={() => void eventsQuery.refetch()} />
           ) : (eventsQuery.data ?? []).length === 0 ? (
             <EmptyState body={t('empty.feed')} />
           ) : (

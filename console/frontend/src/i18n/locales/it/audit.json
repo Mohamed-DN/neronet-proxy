@@ -131,10 +131,10 @@
     "noMatchesTitle": "Nessun evento corrisponde"
   },
   "errors": {
-    "checkpoint": "Snapshot non creato. Riprova tra poco.",
-    "siem": "Destinazione non aggiunta. Controlla indirizzo e formato, poi riprova.",
+    "checkpoint": "Snapshot non creato.",
+    "siem": "Destinazione non aggiunta.",
     "siemRequired": "Scrivi un nome e un indirizzo.",
-    "siemRemove": "La destinazione non è stata rimossa. Riprova."
+    "siemRemove": "La destinazione non è stata rimossa."
   },
   "aria": {
     "search": "Cerca eventi del registro",

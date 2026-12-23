@@ -1,5 +1,8 @@
+import type { TFunction } from 'i18next';
+
 import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import type { ServiceKind } from '../../../services/queries/services';
 
 /** The port each kind of service usually answers on. `other` has none. */
@@ -55,8 +58,9 @@ const KNOWN_REFUSALS = [
   'other_place'
 ] as const;
 
-/** The key of the sentence for a refused change; `failed` when the server gave no reason we have words for. */
-export function refusalOf(error: unknown): (typeof KNOWN_REFUSALS)[number] | 'failed' {
+/** Why a change was refused: the sentence for its code, or what can be said of any refusal. */
+export function refusalText(t: TFunction<'services'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
-  return KNOWN_REFUSALS.find((known) => known === code) ?? 'failed';
+  const known = KNOWN_REFUSALS.find((one) => one === code);
+  return known ? t(`errors.${known}`) : because(t('errors.failed'), error);
 }

@@ -182,11 +182,11 @@
     "passwordRequired": "Inserisci la password del super-amministratore."
   },
   "errors": {
-    "request": "La richiesta non è stata inviata. Controlla i campi e riprova.",
-    "approve": "Approvazione non riuscita. Riprova. Se l'errore continua, avvisa il responsabile della sicurezza.",
-    "impose": "Il blocco legale non è stato applicato. Riprova.",
-    "release": "Il blocco legale non è stato rimosso. Riprova.",
-    "reject": "La richiesta non è stata rifiutata. Riprova.",
+    "request": "La richiesta non è stata inviata.",
+    "approve": "Approvazione non riuscita.",
+    "impose": "Il blocco legale non è stato applicato.",
+    "release": "Il blocco legale non è stato rimosso.",
+    "reject": "La richiesta non è stata rifiutata.",
     "passphrase": "Password del proprietario non corretta. Riprova.",
     "purge": "Il server ha rifiutato la cancellazione. Controlla la password e riprova.",
     "phraseMismatch": "La frase non corrisponde. Scrivi esattamente {{phrase}}.",

@@ -251,7 +251,7 @@ describe('Sub-networks: plain language and honest failures', () => {
     expect(dialog.textContent).not.toMatch(/cannot be undone|non si può annullare/i);
   });
 
-  it('a failed change shows the main message, and the server text only as a detail line', async () => {
+  it('a failed change shows the main message, why, and none of the words of the server', async () => {
     const user = userEvent.setup();
     stubApi();
     const base = vi.mocked(fetch).getMockImplementation();
@@ -273,8 +273,9 @@ describe('Sub-networks: plain language and honest failures', () => {
     );
 
     const alert = await screen.findByRole('alert');
-    const main = within(alert).getByText('This was not completed. Try again shortly.');
-    expect(within(alert).getByText(/Compartment has members/)).not.toBe(main);
+    expect(within(alert).getByText('Nothing was changed')).toBeInTheDocument();
+    expect(within(alert).getByText(/^The server has a fault/)).toBeInTheDocument();
+    expect(within(alert).queryByText(/Compartment has members/)).not.toBeInTheDocument();
   });
 
   it.each(['light', 'dark'] as const)('has no axe violations with sub-networks in the %s theme', async (theme) => {

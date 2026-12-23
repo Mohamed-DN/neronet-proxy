@@ -35,7 +35,7 @@
     "title": "Revocare il collegamento con {{name}}?",
     "body": "La rete remota perde subito l'accesso.",
     "done": "Collegamento revocato.",
-    "failed": "Il collegamento non è stato revocato: la rete remota ha ancora accesso. Riprova."
+    "failed": "Il collegamento non è stato revocato: la rete remota ha ancora accesso."
   },
   "create": {
     "title": "Crea un collegamento con un'altra rete",
@@ -59,7 +59,7 @@
     "result": "Codice da copiare:",
     "copy": "Copia",
     "copied": "Copiato",
-    "failed": "Il codice non è stato creato. Controlla l'indirizzo e riprova.",
+    "failed": "Il codice non è stato creato.",
     "done": "Fatto"
   },
   "paste": {
@@ -68,7 +68,7 @@
     "placeholder": "Incolla qui il codice…",
     "submit": "Controlla e accetta il codice",
     "invalid": "Il codice non è valido o è danneggiato. Chiedi all'altra rete di inviarne uno nuovo.",
-    "failed": "Il collegamento non è stato accettato. Riprova.",
+    "failed": "Il collegamento non è stato accettato.",
     "accepted": "Codice accettato: il collegamento è stato creato.",
     "fingerprintTitle": "Conferma l'impronta dell'altra rete",
     "fingerprintBody": "Chiedi all'altro amministratore di leggerti questa impronta al telefono o di persona. Accetta solo se coincide.",
@@ -79,6 +79,6 @@
     "body": "Crea un codice e invialo all'amministratore dell'altra rete."
   },
   "error": {
-    "load": "Impossibile caricare i collegamenti. Riprova."
+    "load": "Impossibile caricare i collegamenti"
   }
 }

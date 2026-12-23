@@ -13,7 +13,7 @@
       "create": "Mostra i comandi",
       "howTo": "Apri un terminale sul server e incolla questi due comandi, uno dopo l'altro.",
       "expiry": "Il secondo comando contiene una chiave per un solo server. Vale una volta, entro 24 ore. Non condividerla.",
-      "failed": "La chiave non è stata creata. Riprova.",
+      "failed": "La chiave non è stata creata.",
       "name": "Nome del server",
       "nameHint": "Per esempio NAS ufficio. È il nome che vedrai ovunque.",
       "step1": "1. Prepara NeroNet (solo la prima volta)",

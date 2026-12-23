@@ -217,15 +217,18 @@ describe('ServicesRoute', () => {
     expect(sent[0]?.body).not.toHaveProperty('port');
   });
 
-  it('keeps the dialog open and says why when the port is taken', async () => {
-    refuse = { status: 409, body: { error: 'taken', code: 'port_has_service' } };
+  it.each([
+    [409, 'port_has_service', /already has a service/],
+    [403, 'administrators_only', /^Nothing was changed\. Your role does not allow it\. Ask an administrator/]
+  ])('keeps the dialog open and says why when the answer is %s %s', async (status, code, why) => {
+    refuse = { status, body: { error: 'refused', code } };
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
     await choose(/What is it/, 'Web page');
     await choose(/On which device/, 'nas');
     await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText(/already has a service/)).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText(why)).toHaveAttribute('role', 'alert');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 

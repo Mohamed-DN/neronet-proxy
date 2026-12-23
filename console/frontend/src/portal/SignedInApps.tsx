@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { because } from '../services/because';
 import { APP_CONNECT_PATH } from '../routes/paths';
 import { useAppSessions, useRevokeAppSession, type AppSession } from '../services/queries/appSessions';
 import { Badge } from '../ui/Badge';
@@ -20,7 +21,7 @@ export default function SignedInApps() {
   const revoke = useRevokeAppSession();
   const { notify } = useToast();
   const [asking, setAsking] = useState<AppSession | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   if (sessions.isPending || sessions.isError) return null;
 
@@ -63,7 +64,7 @@ export default function SignedInApps() {
               <Button
                 variant="secondary"
                 onClick={() => {
-                  setFailed(false);
+                  setFailed(null);
                   setAsking(s);
                 }}
               >
@@ -87,19 +88,19 @@ export default function SignedInApps() {
         onConfirm={() => {
           if (!asking) return;
           const name = asking.device_name;
-          setFailed(false);
+          setFailed(null);
           revoke.mutate(asking.id, {
             onSuccess: () => {
               setAsking(null);
               notify(t(forGood ? 'list.forGood.done' : 'list.confirm.done', { name }), { tone: 'success' });
             },
-            onError: () => setFailed(true)
+            onError: (error) => setFailed(because(t('list.confirm.failed'), error))
           });
         }}
       >
         {failed && (
           <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
-            {t('list.confirm.failed')}
+            {failed}
           </p>
         )}
       </ConfirmDialog>

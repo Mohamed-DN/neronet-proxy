@@ -2,6 +2,7 @@ import { useCallback, useContext, useMemo, useState } from 'react';
 import { Check, Copy, Download, Lock, Plus, Search, Share2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import {
   useAuditCheckpoints,
   useAuditEvents,
@@ -185,8 +186,8 @@ export default function AuditRoute() {
     try {
       await createCheckpoint.mutateAsync();
       setCheckpointModalOpen(false);
-    } catch {
-      setCheckpointError(t('errors.checkpoint'));
+    } catch (err) {
+      setCheckpointError(because(t('errors.checkpoint'), err));
     }
   };
 
@@ -207,8 +208,8 @@ export default function AuditRoute() {
       });
       setSiemName('');
       setSiemEndpoint('');
-    } catch {
-      setSiemError(t('errors.siem'));
+    } catch (err) {
+      setSiemError(because(t('errors.siem'), err));
     }
   };
 
@@ -310,7 +311,7 @@ export default function AuditRoute() {
   }
 
   if (error && events.length === 0) {
-    return <ErrorState detail={error.message} onRetry={() => refetch()} />;
+    return <ErrorState error={error} onRetry={() => refetch()} />;
   }
 
   const severityOptions: SelectOption[] = [
@@ -831,9 +832,9 @@ export default function AuditRoute() {
           try {
             await deleteSiem.mutateAsync(siemRemoveTarget.id);
             setSiemRemoveTarget(null);
-          } catch {
+          } catch (err) {
             setSiemRemoveTarget(null);
-            setSiemError(t('errors.siemRemove'));
+            setSiemError(because(t('errors.siemRemove'), err));
           }
         }}
       />

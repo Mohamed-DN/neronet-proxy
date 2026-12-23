@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
+import { because } from '../services/because';
 import { useSetOnlyMe } from '../services/queries/devices';
 import { isProfileGateway, useDeleteOwnDevice, useNodes } from '../services/queries/nodes';
 import type { MeshNode } from '../services/types';
@@ -42,7 +43,7 @@ export default function MeRoute() {
   const navigate = useNavigate();
   // The same confirmation serves both actions: removing a device, and making its access again.
   const [removing, setRemoving] = useState<{ node: MeshNode; rebuild: boolean } | null>(null);
-  const [removeFailed, setRemoveFailed] = useState<'failed' | 'gatewayInUse' | 'deviceBlocked' | null>(null);
+  const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   const removingNode = removing?.node ?? null;
   const rebuild = removing?.rebuild === true;
   const removingName = removingNode ? (removingNode.name ?? removingNode.hostname ?? t('me.unnamed')) : '';
@@ -62,10 +63,10 @@ export default function MeRoute() {
       onError: (error) =>
         setRemoveFailed(
           error instanceof ApiError && error.code === 'profile_gateway_in_use'
-            ? 'gatewayInUse'
+            ? t('me.remove.gatewayInUse', { name })
             : error instanceof ApiError && error.code === 'device_blocked'
-              ? 'deviceBlocked'
-              : 'failed'
+              ? t('me.remove.deviceBlocked', { name })
+              : because(t('me.remove.failed', { name }), error)
         )
     });
   };
@@ -76,11 +77,9 @@ export default function MeRoute() {
       {
         onError: (error) =>
           notify(
-            t(
-              error instanceof ApiError && error.code === 'person_named_by_admin'
-                ? 'me.onlyMe.namedByAdmin'
-                : 'me.onlyMe.failed'
-            ),
+            error instanceof ApiError && error.code === 'person_named_by_admin'
+              ? t('me.onlyMe.namedByAdmin')
+              : because(t('me.onlyMe.failed'), error),
             { tone: 'danger' }
           )
       }
@@ -115,12 +114,7 @@ export default function MeRoute() {
           </p>
         </div>
       ) : nodes.isError ? (
-        <ErrorState
-          title={t('me.error.title')}
-          body={t('me.error.body')}
-          error={nodes.error}
-          onRetry={() => void nodes.refetch()}
-        />
+        <ErrorState title={t('me.error.title')} error={nodes.error} onRetry={() => void nodes.refetch()} />
       ) : mine.length === 0 ? (
         <EmptyState title={t('me.empty.title')} body={t('me.empty.body')} action={addLink} />
       ) : (
@@ -166,9 +160,7 @@ export default function MeRoute() {
       >
         {removeFailed && (
           <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
-            {t(`me.remove.${removeFailed}`, {
-              name: removingName
-            })}
+            {removeFailed}
           </p>
         )}
       </ConfirmDialog>

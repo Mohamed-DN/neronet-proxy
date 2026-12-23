@@ -57,7 +57,7 @@
     "disconnected": "Collegamento rimosso.",
     "deleted": "Sotto-rete eliminata."
   },
-  "failed": "L'operazione non è stata completata. Riprova tra poco.",
+  "failed": "Non è cambiato nulla",
   "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare la prima sotto-rete.",
   "addFirst": "Aggiungi dispositivo"
 }

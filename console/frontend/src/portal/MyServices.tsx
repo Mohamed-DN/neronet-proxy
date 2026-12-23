@@ -2,9 +2,10 @@ import { useId, useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../services/because';
 import { formatDateTime } from '../i18n/format';
 import { readable } from '../routes/pages/services/homeModel';
-import { LENGTHS, LENGTH_KEYS, refusalOf, type Length } from '../routes/pages/services/serviceModel';
+import { LENGTHS, LENGTH_KEYS, refusalText, type Length } from '../routes/pages/services/serviceModel';
 import { useAskForService, useMyServices, type MyService } from '../services/queries/services';
 import { Button } from '../ui/Button';
 import { CodeText } from '../ui/CodeText';
@@ -186,7 +187,7 @@ function AskDialog({ service, onClose }: { service: MyService; onClose: () => vo
         </FormField>
         {ask.error && (
           <p role="alert" className="text-body text-danger">
-            {t(`errors.${refusalOf(ask.error)}`)}
+            {refusalText(t, ask.error)}
           </p>
         )}
       </form>
@@ -209,7 +210,7 @@ export default function MyServices() {
       </h2>
       {services.isError ? (
         <p className="flex flex-wrap items-center gap-3 text-body text-muted">
-          {t('mine.failed')}
+          {because(t('mine.failed'), services.error)}
           <Button onClick={() => void services.refetch()}>{t('mine.retry')}</Button>
         </p>
       ) : (

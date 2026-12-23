@@ -13,7 +13,7 @@
       "create": "Get the commands",
       "howTo": "Open a terminal on the server and paste these two commands, one after the other.",
       "expiry": "The second command holds a key for one server only. It works once, within 24 hours. Do not share it.",
-      "failed": "The key was not created. Try again.",
+      "failed": "The key was not created.",
       "name": "Name of the server",
       "nameHint": "For example Office NAS. It is the name you will see everywhere.",
       "step1": "1. Prepare NeroNet (only the first time)",

@@ -104,7 +104,7 @@ describe('MyServices', () => {
     expect(container.querySelector('section')).toBeNull();
     unmount();
     renderWith(null);
-    expect(await screen.findByText('Your services could not be loaded.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Your services could not be loaded\. \S/)).toBeInTheDocument();
   });
 });
 

@@ -634,7 +634,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     await user.click(confirmBtn);
 
     // Error is displayed
-    expect(await screen.findByText('Invalid master authorization password.')).toBeInTheDocument();
+    expect(await screen.findByText('Wrong password. Try again.')).toBeInTheDocument();
 
     // Vault remains locked
     expect((await screen.findAllByText('Hidden groups: not shown')).length).toBeGreaterThan(0);
@@ -958,7 +958,9 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     renderTopology();
     await block(userEvent.setup());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The connection was not blocked. Try again shortly.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The connection was not blocked. The server has a fault. Try again shortly.'
+    );
     expect(deleted).toEqual([]);
   });
 

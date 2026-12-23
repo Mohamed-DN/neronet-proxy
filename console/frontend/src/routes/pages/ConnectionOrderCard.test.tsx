@@ -134,7 +134,7 @@ describe('ConnectionOrderCard (Settings)', () => {
   it('offers a retry when the order cannot be loaded', async () => {
     stub(() => json({ error: 'boom' }, 500));
     inClient(<ConnectionOrderCard user={{ role: 'admin' }} />);
-    expect(await screen.findByText('Could not load the connection order. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the connection order')).toBeInTheDocument();
   });
 });
 

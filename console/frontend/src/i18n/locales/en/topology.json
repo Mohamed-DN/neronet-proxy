@@ -37,7 +37,7 @@
     "restoreAction": "Unblock connection",
     "cutExplain": "Blocking creates a rule that stops the two devices exchanging data, in both directions.",
     "needsOverlayIp": "To block this connection, both devices need a network address. Check the device details.",
-    "cutFailed": "The connection was not blocked. Try again shortly. If it continues, contact the network administrator.",
+    "cutFailed": "The connection was not blocked.",
     "cutNoRoom": "A rule that allows already has order number 1, so the block cannot come before it. Open it in Access rules, give it a higher number and try again.",
     "cutUnconfirmed": "The blocking rules were saved, but the map does not confirm the block. Check in Access rules.",
     "confirmTitle": "Block this connection?",

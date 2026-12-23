@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 
 /**
  * The code of a refusal. The lines API answers `{ error: code, message: sentence }`, which the
@@ -17,11 +18,9 @@ export function errorText(t: TFunction<'mapEditor'>, error: unknown): string {
   const code = errorCode(error);
   if (code === 'name_in_use') return t('lineMenu.nameInUse');
   if (code === 'name_required') return t('lineMenu.nameRequired');
-  if (error instanceof ApiError) {
-    const sentence = (error.details as { message?: unknown } | null)?.message;
-    if (typeof sentence === 'string' && sentence) return sentence;
-  }
-  return error instanceof Error ? error.message : String(error);
+  // The map moved on while the dialog was open.
+  if (code === 'nodes_not_in_source' || code === 'unknown_compartment') return t('ui:why.changed');
+  return because('', error);
 }
 
 export const isNameInUse = (error: unknown): boolean => errorCode(error) === 'name_in_use';

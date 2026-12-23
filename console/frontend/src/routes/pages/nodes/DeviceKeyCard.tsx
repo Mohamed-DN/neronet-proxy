@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import { useRotateKey, useSetKeyExpiry } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
 import { Button, Card, CardHeader, CodeText, ConfirmDialog, FormField, Select } from '../../../ui';
@@ -92,7 +93,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
         )}
         {save.isError && (
           <p role="alert" className="text-danger">
-            {t(inUse ? 'key.gatewayInUse' : 'actionFailed')}
+            {inUse ? t('key.gatewayInUse') : because(t('actionFailed'), save.error)}
           </p>
         )}
         {mayChange && device.key_rotation_supported && (
@@ -111,7 +112,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
             )}
             {rotate.isError && !signed && (
               <p role="alert" className="text-danger">
-                {t('actionFailed')}
+                {because(t('actionFailed'), rotate.error)}
               </p>
             )}
           </div>

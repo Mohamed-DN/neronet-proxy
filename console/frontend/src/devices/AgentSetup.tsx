@@ -3,6 +3,7 @@ import { CircleCheck, Loader } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { because } from '../services/because';
 import { useAuth } from '../context/AuthContext';
 import { nodePath } from '../routes/paths';
 import { useCreateRegistrationKey } from '../services/queries/devices';
@@ -77,7 +78,7 @@ export function AgentSetup() {
         <FormField
           label={t('devices.agent.name')}
           hint={t('devices.agent.nameHint')}
-          error={createKey.isError ? t('devices.agent.failed') : null}
+          error={createKey.isError ? because(t('devices.agent.failed'), createKey.error) : null}
           required
         >
           <Input

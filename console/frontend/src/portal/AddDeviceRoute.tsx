@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { AlertCircle } from 'lucide-react';
@@ -13,6 +14,7 @@ import {
   type AccessMethod
 } from '../devices/wgConfig';
 import { ApiError } from '../services/apiClient';
+import { because } from '../services/because';
 import { useProfileExits, useProfileMethods, useRegisterProfileDevice } from '../services/queries/devices';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
@@ -39,10 +41,14 @@ type AlertKind =
   | 'keyInUse'
   | 'exitNotPermitted'
   | 'exitGone'
-  | 'methodGone'
-  | 'generic';
+  | 'methodGone';
 
-function alertKindFor(error: unknown): AlertKind {
+function alertText(t: TFunction<'portal'>, error: unknown): string {
+  const kind = alertKindFor(error);
+  return kind ? t(`add.error.${kind}`) : because(t('add.error.generic'), error);
+}
+
+function alertKindFor(error: unknown): AlertKind | null {
   if (error instanceof KeyGenerationUnavailable) return 'noCrypto';
   if (error instanceof ApiError && error.status === 403 && error.code === 'exit_not_permitted')
     return 'exitNotPermitted';
@@ -53,10 +59,10 @@ function alertKindFor(error: unknown): AlertKind {
     if (reason === 'no_profile_gateway') return 'noGateway';
     if (reason === 'owner_has_blocked_device') return 'blockedOwner';
     if (reason === 'method_not_available') return 'methodGone';
-    // Only a taken key is "key already in use"; any other conflict is a plain retry.
-    return reason === 'public_key_in_use' ? 'keyInUse' : 'generic';
+    // Only a taken key is "key already in use"; any other conflict is told by its status.
+    return reason === 'public_key_in_use' ? 'keyInUse' : null;
   }
-  return 'generic';
+  return null;
 }
 
 /**
@@ -96,7 +102,7 @@ export default function AddDeviceRoute() {
   const [fullTunnel, setFullTunnel] = useState(false);
   const [exitId, setExitId] = useState<string | undefined>(undefined);
   const [chosenMethod, setChosenMethod] = useState<AccessMethod | null>(null);
-  const [alert, setAlert] = useState<AlertKind | null>(null);
+  const [alert, setAlert] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AddResultData | null>(null);
   const alertRef = useRef<HTMLDivElement>(null);
@@ -190,7 +196,7 @@ export default function AddDeviceRoute() {
       if (error instanceof ApiError && error.status === 400) {
         setNameError(t('add.nameRequired'));
       } else {
-        setAlert(alertKindFor(error));
+        setAlert(alertText(t, error));
       }
     } finally {
       setBusy(false);
@@ -218,7 +224,7 @@ export default function AddDeviceRoute() {
           className="mb-6 flex items-start gap-2 rounded-card bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
         >
           <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
-          <p>{t(`add.error.${alert}`)}</p>
+          <p>{alert}</p>
         </div>
       )}
 

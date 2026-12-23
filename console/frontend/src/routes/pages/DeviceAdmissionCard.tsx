@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import { useUpdateOrganizationSettings } from '../../services/queries/users';
 import type { Organization } from '../../services/types';
 import { Button, Card, CardHeader, FormField, Select, Switch } from '../../ui';
@@ -89,7 +90,7 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
         )}
         {update.isError && (
           <p role="alert" className="text-body text-danger">
-            {t('failed')}
+            {because(t('failed'), update.error)}
           </p>
         )}
       </form>

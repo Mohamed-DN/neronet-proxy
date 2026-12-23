@@ -122,15 +122,15 @@
   },
   "errors": {
     "portRange": "The last port must be at least 1 and not lower than the first port. For a single port, write the same number twice; for every port, 0 and 65535.",
-    "saveRule": "The rule was not saved. Check the addresses and try again.",
-    "deleteRule": "The rule was not deleted. Try again.",
-    "policyChange": "Could not change the rule for traffic with no rule. Nothing was changed. Try again.",
-    "simulation": "The test failed. Check the addresses and port.",
-    "saveTest": "The check was not saved. Try again.",
+    "saveRule": "The rule was not saved.",
+    "deleteRule": "The rule was not deleted.",
+    "policyChange": "The rule for traffic with no rule was not changed.",
+    "simulation": "The test failed.",
+    "saveTest": "The check was not saved.",
     "ends": "Choose where the traffic comes from and where it goes.",
     "address": "An address is not valid. Write it like 100.64.1.5 or 100.64.1.0/24.",
     "order": "The order must be a whole number from 1 to 65535.",
-    "protect": "Nothing was saved. Try again."
+    "protect": "Nothing was saved."
   },
   "policyTests": {
     "title": "Policy checks",
@@ -184,7 +184,7 @@
     "to": "to",
     "checking": "Checking what would change…",
     "incomplete": "Fill in the rule to see what would change.",
-    "failed": "Could not work out what would change. Check the rule before you save it.",
+    "failed": "Could not work out what would change.",
     "tooMany": "With {{count}} devices this preview is not worked out. Use the packet test to check single connections.",
     "tooComplex": "There are too many rules to work out this preview quickly. Use the packet test to check single connections.",
     "nothing": "Nothing changes: every device reaches the same devices as now.",

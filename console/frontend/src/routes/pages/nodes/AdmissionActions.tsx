@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import { useDecideAdmission } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
 import { Button, CodeText } from '../../../ui';
@@ -47,7 +48,7 @@ export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayD
       )}
       {decide.isError && (
         <p role="alert" className="text-caption text-danger">
-          {t(decided ? 'admission.alreadyDecided' : 'actionFailed')}
+          {decided ? t('admission.alreadyDecided') : because(t('actionFailed'), decide.error)}
         </p>
       )}
     </div>

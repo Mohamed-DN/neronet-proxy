@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import PasswordNote from '../../components/PasswordNote';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
 import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
@@ -73,7 +74,7 @@ export default function SettingsRoute() {
       });
       notify(t('saved'), { tone: 'success' });
     } catch (err) {
-      const message = err instanceof ApiError && err.status === 403 ? t('forbidden') : t('failed');
+      const message = err instanceof ApiError && err.status === 403 ? t('forbidden') : because(t('failed'), err);
       notify(message, { tone: 'danger' });
     }
   };
@@ -93,7 +94,7 @@ export default function SettingsRoute() {
     return (
       <div className="space-y-6">
         <PageHeader title={t('title')} />
-        <ErrorState title={t('loadError')} detail={org.error.message} onRetry={() => org.refetch()} />
+        <ErrorState title={t('loadError')} error={org.error} onRetry={() => org.refetch()} />
       </div>
     );
   }
@@ -181,11 +182,7 @@ export default function SettingsRoute() {
                 {modules.isLoading ? (
                   <Skeleton lines={3} />
                 ) : modules.isError ? (
-                  <ErrorState
-                    title={t('modulesError')}
-                    detail={modules.error.message}
-                    onRetry={() => modules.refetch()}
-                  />
+                  <ErrorState title={t('modulesError')} error={modules.error} onRetry={() => modules.refetch()} />
                 ) : (
                   <ul className="space-y-2">
                     {(modules.data ?? []).map((m) => (

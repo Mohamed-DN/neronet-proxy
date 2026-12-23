@@ -3,6 +3,7 @@ import { Play, Plus, Search, ShieldAlert, ShieldCheck, Trash2, Edit2 } from 'luc
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import { GlossaryHint } from '../GlossaryHint';
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';
@@ -278,7 +279,7 @@ export default function AclsRoute() {
     } catch (err: any) {
       const failures = policyTestFailuresOf(err);
       if (failures) setPolicyFailures(failures);
-      else setFormError(t('errors.saveRule'));
+      else setFormError(because(t('errors.saveRule'), err));
     }
   };
 
@@ -292,7 +293,7 @@ export default function AclsRoute() {
     } catch (err) {
       const failures = policyTestFailuresOf(err);
       if (failures) setDeleteFailures(failures);
-      else setDeleteError(t('errors.deleteRule'));
+      else setDeleteError(because(t('errors.deleteRule'), err));
     }
     setDeleteTarget(null);
   };
@@ -302,9 +303,9 @@ export default function AclsRoute() {
     try {
       await updateDefaultPolicy.mutateAsync(nextPolicy);
       setPolicyConfirmOpen(false);
-    } catch {
+    } catch (err) {
       setPolicyConfirmOpen(false);
-      setPolicyError(t('errors.policyChange'));
+      setPolicyError(because(t('errors.policyChange'), err));
     }
   };
 
@@ -318,8 +319,8 @@ export default function AclsRoute() {
         port: Number(simPort)
       });
       setSimResult(res);
-    } catch {
-      setSimError(t('errors.simulation'));
+    } catch (err) {
+      setSimError(because(t('errors.simulation'), err));
     }
   };
 
@@ -335,8 +336,8 @@ export default function AclsRoute() {
         port: simResult.packet.port,
         expect: simResult.verdict
       });
-    } catch {
-      setTestError(t('errors.saveTest'));
+    } catch (err) {
+      setTestError(because(t('errors.saveTest'), err));
     }
   };
 
@@ -421,7 +422,7 @@ export default function AclsRoute() {
   }
 
   if (error && !aclData) {
-    return <ErrorState detail={error.message} onRetry={() => refetch()} />;
+    return <ErrorState error={error} onRetry={() => refetch()} />;
   }
 
   const actionOptions: SelectOption[] = [

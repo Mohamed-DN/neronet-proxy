@@ -35,7 +35,7 @@
     "title": "Revoke the link with {{name}}?",
     "body": "The other network loses access immediately.",
     "done": "Link revoked.",
-    "failed": "The link was not revoked: the other network still has access. Try again."
+    "failed": "The link was not revoked: the other network still has access."
   },
   "create": {
     "title": "Create a code for another network",
@@ -59,7 +59,7 @@
     "result": "Code to copy:",
     "copy": "Copy",
     "copied": "Copied",
-    "failed": "The code was not created. Check the address and try again.",
+    "failed": "The code was not created.",
     "done": "Done"
   },
   "paste": {
@@ -68,7 +68,7 @@
     "placeholder": "Paste the code here…",
     "submit": "Check and accept the code",
     "invalid": "This code is invalid or damaged. Ask the other network to send a new one.",
-    "failed": "The link was not accepted. Try again.",
+    "failed": "The link was not accepted.",
     "accepted": "Code accepted: the link has been created.",
     "fingerprintTitle": "Confirm the other network's fingerprint",
     "fingerprintBody": "Ask the other administrator to read this fingerprint to you by phone or in person. Accept only if it matches.",
@@ -79,6 +79,6 @@
     "body": "Create a code and send it to the administrator of the other network."
   },
   "error": {
-    "load": "The links could not be loaded. Try again."
+    "load": "The links could not be loaded"
   }
 }

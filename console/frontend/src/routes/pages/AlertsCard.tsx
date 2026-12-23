@@ -1,7 +1,9 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { formatDate } from '../../i18n/format';
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import {
   useAlerts,
   useTryAlert,
@@ -11,9 +13,10 @@ import {
 } from '../../services/queries/alerts';
 import { Button, Card, CardHeader } from '../../ui';
 
-const whyNot = (error: Error) => {
-  if (error.name === 'NotAllowedError') return 'refused';
-  return error instanceof ApiError && error.code === 'not_a_member' ? 'notMember' : 'turnOnFailed';
+const whyNot = (t: TFunction<'settings'>, error: Error) => {
+  if (error.name === 'NotAllowedError') return t('alerts.refused');
+  if (error instanceof ApiError && error.code === 'not_a_member') return t('alerts.notMember');
+  return because(t('alerts.turnOnFailed'), error);
 };
 
 /**
@@ -43,8 +46,8 @@ export function AlertsCard({ leftOver = false }: { leftOver?: boolean }) {
     </Button>
   );
   const refusal =
-    (turnOn.isError && t(`alerts.${whyNot(turnOn.error)}`)) ||
-    (turnOff.isError && t('alerts.failed')) ||
+    (turnOn.isError && whyNot(t, turnOn.error)) ||
+    (turnOff.isError && because(t('alerts.failed'), turnOff.error)) ||
     ((trial.isError || (trial.data && trial.data.outcome !== 'sent')) && t('alerts.trialFailed'));
 
   return (

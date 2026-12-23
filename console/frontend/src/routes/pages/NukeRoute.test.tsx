@@ -487,7 +487,9 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     const releaseDialog = await screen.findByRole('dialog');
     await user.click(within(releaseDialog).getByRole('button', { name: /remove the legal hold/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The legal hold was not removed. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The legal hold was not removed. The server has a fault. Try again shortly.'
+    );
     expect(alertSpy).not.toHaveBeenCalled();
   });
 

@@ -57,7 +57,7 @@
     "installation": "This installation cannot be connected. Reinstall the app and try again.",
     "tooMany": "Too many attempts. Wait a few minutes and try again.",
     "unreachable": "The server cannot be reached. Check your connection and try again.",
-    "generic": "That did not work. Try again in a moment.",
+    "generic": "That did not work.",
     "codeRequired": "Type the code shown in the app to confirm.",
     "codeMismatch": "That code does not match the one on the app. If you did not start this, deny it.",
     "recoveryRequired": "Enter a recovery code to approve.",
@@ -75,7 +75,7 @@
       "body": "The app is signed out and its connection to your network is cut right away. To use it again, sign in again with a new code.",
       "confirm": "Sign out and cut it",
       "done": "{{name}} was signed out.",
-      "failed": "That did not work. Try again in a moment."
+      "failed": "That did not work."
     },
     "suspended": "Suspended",
     "suspendedNote": "Its approval ended. Open the app and sign in again, or remove it for good.",

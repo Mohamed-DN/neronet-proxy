@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useMatches } from 'react-router';
 
+import { because } from '../services/because';
 import ConnectionStatus from '../components/ConnectionStatus';
 import { BottomTabBar } from '../components/BottomTabBar';
 import SignBar from '../components/SignBar';
@@ -182,7 +183,7 @@ export function RootLayout() {
       >
         {Boolean(wipeFailed) && (
           <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
-            {t('wipe.failed')}
+            {because(t('wipe.failed'), wipeFailed)}
           </p>
         )}
       </ConfirmDialog>

@@ -66,7 +66,7 @@
     "names": "Browsing through a device's proxy asks Cloudflare or Quad9 for the names of the sites, encrypted. NeroNet writes none of them down."
   },
   "errors": {
-    "failed": "The change was not saved. Try again."
+    "failed": "The change was not saved."
   },
   "saved": "Saved"
 }

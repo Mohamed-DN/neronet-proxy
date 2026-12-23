@@ -145,7 +145,7 @@
     "home": "Da fuori {{network}} diventa {{mapped}}."
   },
   "errors": {
-    "failed": "Non è cambiato nulla. Riprova tra poco.",
+    "failed": "Non è cambiato nulla.",
     "policyTests": "Non salvato: romperebbe questi controlli che hai messo sulle regole",
     "invalid_name": "Scegli un nome con almeno una lettera o un numero, fino a 64 caratteri.",
     "invalid_port": "La porta è un numero intero da 1 a 65535.",
