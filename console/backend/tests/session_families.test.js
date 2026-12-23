@@ -259,7 +259,10 @@ describe('Durable console session families', () => {
 
   it('keeps full-session MFA confirmation inside its original family', async () => {
     const initial = await login(await account());
-    const setup = await request(app).post('/api/auth/mfa/setup').auth(initial.token, { type: 'bearer' }).send({});
+    const setup = await request(app)
+      .post('/api/auth/mfa/setup')
+      .auth(initial.token, { type: 'bearer' })
+      .send({ current_password: 'SessionFamily123!' });
     assert.equal(setup.status, 200);
     const confirmed = await request(app)
       .post('/api/auth/mfa/verify')

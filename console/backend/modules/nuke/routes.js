@@ -71,24 +71,41 @@ router.get('/state', authenticateToken, async (req, res, next) => {
   }
 });
 
-router.post('/user/self-destruct', authenticateToken, async (req, res, next) => {
-  try {
-    const { confirmation_text, disclaimer_accepted } = req.body || {};
+function requireDeletionPhrase(req, res, next) {
+  const { confirmation_text, disclaimer_accepted } = req.body || {};
 
-    if (!confirmation_text || confirmation_text !== 'DELETE MY ACCOUNT' || disclaimer_accepted !== true) {
-      return res.status(400).json({
-        error: "Confirmation phrase 'DELETE MY ACCOUNT' and disclaimer acceptance required"
-      });
-    }
-
-    const result = await NukeEngine.executeInstantUserDestruction(req.user.id, req.token, req.user.username);
-
-    return res.status(200).json(result);
-  } catch (err) {
-    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
-    next(err);
+  if (!confirmation_text || confirmation_text !== 'DELETE MY ACCOUNT' || disclaimer_accepted !== true) {
+    return res.status(400).json({
+      error: "Confirmation phrase 'DELETE MY ACCOUNT' and disclaimer acceptance required"
+    });
   }
+  return next();
+}
+
+// Also before a timer or a switch that would do it later: whoever holds a session must not leave one running.
+const confirmSelfDestruct = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_SELF_DESTRUCT_REJECTED',
+  what: 'Account not deleted',
+  freshSignIn: true
 });
+
+router.post(
+  '/user/self-destruct',
+  authenticateToken,
+  requireDeletionPhrase,
+  confirmSelfDestruct,
+  async (req, res, next) => {
+    try {
+      const result = await NukeEngine.executeInstantUserDestruction(req.user.id, req.token, req.user.username);
+
+      return res.status(200).json(result);
+    } catch (err) {
+      if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
+      next(err);
+    }
+  }
+);
 
 /**
  * A timer is accepted although nothing would let it delete the account today: that can change before it runs out. The
@@ -101,7 +118,7 @@ async function withTimerWarning(result, userId) {
 }
 
 // 2. Scheduled Kill
-router.post('/user/schedule', authenticateToken, async (req, res, next) => {
+router.post('/user/schedule', authenticateToken, confirmSelfDestruct, async (req, res, next) => {
   try {
     const { scheduled_deletion_at } = req.body || {};
 
@@ -150,7 +167,7 @@ router.get('/user/status', authenticateToken, async (req, res, next) => {
 // =============================================================================
 
 // 1. Setup Personal DMS
-router.post('/personal-dms/setup', authenticateToken, async (req, res, next) => {
+router.post('/personal-dms/setup', authenticateToken, confirmSelfDestruct, async (req, res, next) => {
   try {
     const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body || {});
     return res.status(200).json(await withTimerWarning(result, req.user.id));
@@ -391,11 +408,19 @@ router.get('/legal-hold', authenticateToken, async (req, res, next) => {
   }
 });
 
+const confirmErasure = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'NUKE_AUTHORIZATION_REJECTED',
+  what: 'Erasure neither requested nor approved',
+  freshSignIn: true
+});
+
 // 4. Request Dual-Authorization Destruction
 router.post(
   '/dual-auth/request',
   authenticateToken,
   requireGovernanceRole('owner', 'admin'),
+  confirmErasure,
   async (req, res, next) => {
     try {
       const { target_type, target_id, comment } = req.body || {};
@@ -425,6 +450,7 @@ router.post(
   '/dual-auth/approve/:id',
   authenticateToken,
   requireGovernanceRole('owner', 'admin'),
+  confirmErasure,
   async (req, res, next) => {
     try {
       const { comment } = req.body || {};

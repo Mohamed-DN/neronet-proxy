@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { setupTestDatabase } = require('./helpers/db');
+const { makeAccountsLongStanding } = require('./helpers/longStanding');
 const { CryptoShreddingService: service } = require('../services/CryptoShreddingService');
 const NodeCredentialService = require('../services/NodeCredentialService');
 const AclEngine = require('../services/AclEngine');
@@ -51,6 +52,7 @@ describe('Destruction governance serializes competing database operations', { ti
   before(async () => {
     db = await setupTestDatabase();
     pool = db.pool;
+    await makeAccountsLongStanding(pool);
     assert.match(db.dbName, /^neronet_t_/);
     assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, db.dbName);
   });

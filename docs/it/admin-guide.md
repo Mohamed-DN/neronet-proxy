@@ -202,7 +202,23 @@ impostato. Per impostarlo serve la password dell'amministratore stesso, e il tem
 amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
 scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Ogni sessione ha cinque
 tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
-chiesta anche prima di creare un altro amministratore di piattaforma e di cambiare la password a qualcuno.
+chiesta anche prima di creare o eliminare un altro amministratore di piattaforma, di cambiare la password a qualcuno e di
+impostare le password nascoste.
+
+### Per cancellare un'organizzazione servono due persone
+
+Un owner o un amministratore lo chiede e un altro approva, ognuno con la propria password. Entrambi devono avere
+l'account e quel ruolo da almeno 24 ore prima della richiesta, e una password che nessun altro ha scelto in quel tempo:
+così una persona con due account non vale per due. Chi entra con l'accesso dell'azienda qui non ha una password: esce,
+accede di nuovo e lo fa entro 5 minuti. Anche il modo in cui accede non deve essere cambiato in quelle 24 ore.
+
+Il giorno riparte per un account riaperto dopo una sospensione. Quando qualcuno diventa owner o amministratore, o riceve
+una password da un'altra persona, gli altri owner e amministratori che hanno attivato gli
+[avvisi](#avvisi-sul-telefono-o-sul-computer) vengono avvertiti: è il giorno in cui controllare.
+
+La propria password viene chiesta allo stesso modo prima che un owner elimini tutta la sua organizzazione, cosa che un
+blocco legale impedisce, e prima che chiunque elimini il proprio account, subito o con un timer o un controllo di
+presenza. Per fermare un timer non serve mai.
 
 Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
 [Backup e ripristino](backup-restore.md).
@@ -300,7 +316,8 @@ I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una tr
 **Impostazioni > Avvisi su questo telefono o computer** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
 aspetta, o quando un gateway, un'uscita o un dispositivo che apre un'altra rete non risponde
-da 10 minuti. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
+da 10 minuti. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
+una password nuova. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
 essere avvisato.
 
 - Su iPhone o iPad metti prima la console sulla schermata Home (Condividi, Aggiungi alla

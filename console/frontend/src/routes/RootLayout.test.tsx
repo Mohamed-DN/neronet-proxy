@@ -119,6 +119,19 @@ describe('account wipe in the shell', () => {
     await userEvent.type(screen.getByRole('textbox'), 'DELETE MY ACCOUNT');
     await waitFor(() => expect(confirmButton).toBeEnabled());
 
+    // The password goes with it, and what the server says about it is shown where it is typed.
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ error: 'no', code: 'own_password_wrong' }), { status: 400 })
+    );
+    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
+    await userEvent.type(screen.getByLabelText(/your own password/i), 'mine');
+    await userEvent.click(confirmButton);
+    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    const sent = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([url]) =>
+      String(url).includes('/nuke/user/self-destruct')
+    );
+    expect(JSON.parse(String(sent?.[1].body))).toMatchObject({ current_password: 'mine' });
+
     expect(confirm).not.toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
   });

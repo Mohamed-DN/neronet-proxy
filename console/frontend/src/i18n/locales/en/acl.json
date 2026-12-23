@@ -21,27 +21,15 @@
   "rowEdit": "Edit rule: {{name}}",
   "rowDelete": "Delete rule: {{name}}",
   "stats": {
-    "activeRules": "Rules in force",
-    "defaultPolicy": "Rule for all other traffic",
-    "policyEpoch": "Version of the rules",
-    "epochHint": "Goes up with every change. Devices pick it up at their next check.",
-    "enforcingNodes": "Devices enforcing the rules",
-    "hintPermissive": "No rule limits anything yet",
-    "hintZeroTrust": "Checked in order, lowest number first",
-    "hintStrict": "What no rule allows is blocked",
-    "hintPermissiveAllow": "What no rule covers is allowed",
     "valueOpen": "Everything allowed",
     "valueDeny": "Everything blocked",
-    "hintEnforcing": "Each device filters its own traffic",
-    "hintAllowList": "An allow rule exists, so the rest is blocked",
     "switchedOff_one": "{{count}} more is switched off",
     "switchedOff_other": "{{count}} more are switched off"
   },
   "statusBanner": {
     "openTitle": "The network is open: devices with no rule about them can reach each other",
     "openDesc": "The first allow rule you add closes everything it does not allow. To close one device and leave the rest as it is, use \"Protect a device\".",
-    "enforcedTitle": "Rules active on devices",
-    "enforcedDesc": "Rules are turned into a filter for each device and enforced on the device itself."
+    "enforcedTitle": "Rules active on devices"
   },
   "columns": {
     "priority": "Order",
@@ -51,15 +39,10 @@
     "action": "Decision",
     "description": "Description",
     "status": "Status",
-    "actions": "Actions",
-    "allPorts": "All ports"
+    "actions": "Actions"
   },
   "defaultPolicyCard": {
-    "title": "What happens to traffic no rule covers",
-    "description": "Applies to all devices in the organisation. Choose whether traffic with no rule is allowed or blocked.",
-    "openLabel": "Allow everything else",
     "openExpl": "Traffic with no matching rule between devices that are not quarantined is allowed.",
-    "denyLabel": "Block everything else",
     "denyExpl": "Traffic with no matching rule is dropped without notice. Every connection must be allowed by a rule.",
     "toggleToOpen": "Allow traffic with no rule",
     "toggleToDeny": "Block traffic with no rule",
@@ -164,7 +147,6 @@
     "deleteNamed": "Delete check {{packet}}",
     "deleteTitle": "Delete this check? Future rules will no longer have to respect it.",
     "deleteConfirm": "Delete the check",
-    "delete": "Delete the check",
     "saveFromSimulator": "Save as a check",
     "savedFromSimulator": "Saved as a check. Every future rule must respect this result.",
     "refusedTitle": "Not saved: it would break these checks. Change the rule or delete the check.",

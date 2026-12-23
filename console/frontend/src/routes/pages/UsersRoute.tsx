@@ -6,6 +6,7 @@ import AuthContext from '../../context/AuthContext';
 import type { ApiError } from '../../services/apiClient';
 import { effectiveRole, invitableRoles } from '../../services/roles';
 import { InvitationsPanel } from './invitations/InvitationsPanel';
+import { MembersPanel } from './members/MembersPanel';
 import {
   Building2,
   Lock,
@@ -17,6 +18,7 @@ import {
   Shield,
   Sliders,
   Trash2,
+  UserCheck,
   UserPlus,
   Users
 } from 'lucide-react';
@@ -44,6 +46,7 @@ import {
   IconButton,
   Input,
   NotMeasured,
+  OwnPasswordField,
   PageHeader,
   ResponsiveDetail,
   Select,
@@ -69,7 +72,15 @@ export default function UsersRoute() {
   const { t } = useTranslation(['users', 'ui', 'glossary', 'invitations']);
 
   // Queries
-  const { data: users = [], isLoading: isLoadingUsers, isError: isUsersError, refetch: refetchUsers } = useUsers();
+  // Which roles the server accepts: the accounts of every organisation are the platform administrator's (routes/users.js).
+  const auth = useContext(AuthContext);
+  const canAddUsers = effectiveRole(auth?.user ?? null) === 'super-admin';
+  const {
+    data: users = [],
+    isLoading: isLoadingUsers,
+    isError: isUsersError,
+    refetch: refetchUsers
+  } = useUsers({ enabled: canAddUsers });
   const { data: orgs = [], isLoading: isLoadingOrgs, refetch: refetchOrgs } = useOrganizations();
 
   // Mutations
@@ -89,7 +100,9 @@ export default function UsersRoute() {
   const [moreOpen, setMoreOpen] = useState(false);
 
   // Local State
-  const [activeTab, setActiveTab] = useState<'directory' | 'invitations' | 'organizations' | 'sso'>('directory');
+  const [activeTab, setActiveTab] = useState<'members' | 'directory' | 'invitations' | 'organizations' | 'sso'>(
+    canAddUsers ? 'directory' : 'members'
+  );
   const [inviteOpen, setInviteOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -102,9 +115,6 @@ export default function UsersRoute() {
   const [newRole, setNewRole] = useState<'super-admin' | 'user'>('user');
   const [newOrgId, setNewOrgId] = useState('');
 
-  // Which roles the server accepts for these actions (routes/users.js: create and delete are super-admin only).
-  const auth = useContext(AuthContext);
-  const canAddUsers = effectiveRole(auth?.user ?? null) === 'super-admin';
   // Owners and admins cannot create accounts, but they can invite people, who then choose their own password.
   const canInvite = invitableRoles(effectiveRole(auth?.user ?? null)).length > 0;
   const [actionError, setActionError] = useState<string | null>(null);
@@ -223,13 +233,15 @@ export default function UsersRoute() {
     }
   };
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = async (password: string) => {
     if (!selectedUserForDelete) return;
     setActionError(null);
     try {
-      await deleteUserMutation.mutateAsync(selectedUserForDelete.id);
+      await deleteUserMutation.mutateAsync({ userId: selectedUserForDelete.id, password });
       setSelectedUserForDelete(null);
     } catch {
+      // What is wrong with the password is said beside it, in the dialog.
+      if (selectedUserForDelete.role === 'super-admin') return;
       setSelectedUserForDelete(null);
       setActionError(t('deleteDialog.failed'));
     }
@@ -457,29 +469,43 @@ export default function UsersRoute() {
   );
 
   const tabItems: TabItem[] = [
+    ...(canAddUsers
+      ? [
+          {
+            value: 'directory',
+            label: (
+              <span className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                <span>{t('tabDirectory')}</span>
+              </span>
+            ),
+            badge: <span className="text-caption tabular-nums text-ink-muted">{users.length}</span>,
+            content:
+              size === 'tablet' ? (
+                <ResponsiveDetail
+                  open={Boolean(selectedPerson)}
+                  onClose={closePerson}
+                  title={selectedPerson?.username ?? ''}
+                  list={directoryCard}
+                  placeholder={t('pickPerson')}
+                >
+                  {personDetail}
+                </ResponsiveDetail>
+              ) : (
+                directoryCard
+              )
+          }
+        ]
+      : []),
     {
-      value: 'directory',
+      value: 'members',
       label: (
         <span className="flex items-center gap-2">
-          <Users className="h-4 w-4" />
-          <span>{t('tabDirectory')}</span>
+          <UserCheck className="h-4 w-4" />
+          <span>{t('members.title')}</span>
         </span>
       ),
-      badge: <span className="text-caption tabular-nums text-ink-muted">{users.length}</span>,
-      content:
-        size === 'tablet' ? (
-          <ResponsiveDetail
-            open={Boolean(selectedPerson)}
-            onClose={closePerson}
-            title={selectedPerson?.username ?? ''}
-            list={directoryCard}
-            placeholder={t('pickPerson')}
-          >
-            {personDetail}
-          </ResponsiveDetail>
-        ) : (
-          directoryCard
-        )
+      content: <MembersPanel />
     },
     {
       value: 'invitations',
@@ -586,7 +612,7 @@ export default function UsersRoute() {
                   icon={RefreshCw}
                   label={t('common.refresh', { ns: 'ui' })}
                   onClick={() => {
-                    refetchUsers();
+                    if (canAddUsers) refetchUsers();
                     refetchOrgs();
                   }}
                 />
@@ -705,20 +731,11 @@ export default function UsersRoute() {
           </FormField>
 
           {newRole === 'super-admin' && (
-            <FormField label={t('provisionDialog.ownPassword')} required>
-              <Input
-                type="password"
-                autoComplete="current-password"
-                value={ownPassword}
-                onChange={(e) => setOwnPassword(e.target.value)}
-              />
-            </FormField>
+            <OwnPasswordField value={ownPassword} onChange={setOwnPassword} error={createUserMutation.error} />
           )}
-          {createUserMutation.error && (
+          {createUserMutation.error && (createUserMutation.error as ApiError).code !== 'own_password_wrong' && (
             <p role="alert" className="text-caption text-danger">
-              {(createUserMutation.error as ApiError).code === 'own_password_wrong'
-                ? t('provisionDialog.ownWrong')
-                : createUserMutation.error.message}
+              {createUserMutation.error.message}
             </p>
           )}
 
@@ -853,7 +870,11 @@ export default function UsersRoute() {
       {/* MODAL 5: Delete user */}
       <ConfirmDialog
         open={Boolean(selectedUserForDelete)}
-        onOpenChange={(open) => !open && setSelectedUserForDelete(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setSelectedUserForDelete(null);
+          deleteUserMutation.reset();
+        }}
         title={t('deleteDialog.title', {
           name: selectedUserForDelete?.username ?? ''
         })}
@@ -865,8 +886,16 @@ export default function UsersRoute() {
         confirmLabel={t('deleteDialog.confirm')}
         tone="danger"
         busy={deleteUserMutation.isPending}
+        askPassword={selectedUserForDelete?.role === 'super-admin'}
+        passwordError={deleteUserMutation.error}
         onConfirm={handleConfirmDelete}
-      />
+      >
+        {selectedUserForDelete?.role === 'super-admin' && deleteUserMutation.error && (
+          <p role="alert" className="text-caption text-danger">
+            {t('deleteDialog.failed')}
+          </p>
+        )}
+      </ConfirmDialog>
 
       {/* MODAL 6: Create Organization Dialog */}
       <Dialog

@@ -605,6 +605,9 @@ type NetmapSelf struct {
 	// reported decoy-v1.
 	DecoyPorts []uint16 `json:"decoy_ports,omitempty" jsonschema:"maxItems=16"`
 
+	// SharedScreen is set when the console names a remote desktop in the browser on this node (ADR 0057).
+	SharedScreen *SharedScreen `json:"shared_screen,omitempty"`
+
 	// LANShares are the things of this node's own network it opens a port for (ADR 0058). Sent only to a node that
 	// reported lan-share-v1.
 	LANShares []LANShare `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
@@ -614,6 +617,21 @@ type NetmapSelf struct {
 
 	// Name is the short human-readable name of this node.
 	Name string `json:"name,omitempty"`
+}
+
+// SharedScreen says who may ask to see and use the screen of a node. The person in front of it still decides.
+type SharedScreen struct {
+	// Name is the mesh name under which the console links to the screen, "" when it has none.
+	Name   string        `json:"name,omitempty"`
+	People []ScreenGuest `json:"people"`
+	// Devices are those of these people.
+	Devices []ScreenGuest `json:"devices"`
+}
+
+// ScreenGuest is an account or a device, and the name that the person in front of the screen reads.
+type ScreenGuest struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // ConnectionOrigin is the scope a connection order was set at (ADR 0037): "default",

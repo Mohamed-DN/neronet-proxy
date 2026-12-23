@@ -259,7 +259,15 @@
     "neverOption": "Mai",
     "save": "Salva",
     "saved": "Salvato.",
-    "gatewayInUse": "Altri dispositivi passano da questo, quindi la sua chiave non può scadere. Prima spostali."
+    "gatewayInUse": "Altri dispositivi passano da questo, quindi la sua chiave non può scadere. Prima spostali.",
+    "changed": "Sostituita il {{date}}.",
+    "replace": "Sostituisci la chiave ora",
+    "replaceHint": "Il dispositivo si fa da solo una chiave nuova. I collegamenti cadono per un attimo e tornano; nome e indirizzo restano.",
+    "asked": "È stata chiesta una chiave nuova. Il dispositivo la crea la prossima volta che si fa sentire.",
+    "gateway": "La chiave di questo dispositivo è scritta nei profili dei telefoni che serve, quindi non si può sostituire.",
+    "signedTitle": "Sostituire una chiave che è nell'elenco firmato?",
+    "signedBody": "I dispositivi sono in un elenco firmato dal proprietario. Con una chiave nuova, questo viene rifiutato finché il proprietario non firma un elenco nuovo.",
+    "signedConfirm": "Sostituisci la chiave"
   },
   "person": {
     "title": "Di chi è il dispositivo",

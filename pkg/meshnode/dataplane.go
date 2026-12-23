@@ -46,9 +46,10 @@ type dataplaneOptions struct {
 	WGPublishedPort uint16 // Params.WGPublishedPort
 	WGAlsoPort      uint16 // Params.WGAlsoPort
 
-	// WhoisSocket and WhoisGroup are Params.WhoisSocket and Params.WhoisGroup.
+	// WhoisSocket, WhoisGroup and WhoisUID are the fields of Params with the same names.
 	WhoisSocket string
 	WhoisGroup  string
+	WhoisUID    int
 
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
@@ -383,7 +384,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		}
 	}
 	if opts.WhoisSocket != "" {
-		if err := serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup); err != nil {
+		if err := serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup, opts.WhoisUID); err != nil {
 			// A service that cannot ask refuses everybody. The mesh itself goes on.
 			log.Printf("[SOVEREIGN-NODE] %v", err)
 		} else {

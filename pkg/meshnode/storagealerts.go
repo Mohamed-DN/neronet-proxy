@@ -162,7 +162,7 @@ type storageAnswer struct {
 
 // serve takes lists on a unix socket until ctx ends. The socket is the access control, as for whois.
 func (s *storageAlerts) serve(ctx context.Context, path, group string) error {
-	ln, err := listenWhois(path, group)
+	ln, err := listenWhois(path, group, 0)
 	if err != nil {
 		return fmt.Errorf("storage alerts socket %s: %w", path, err)
 	}

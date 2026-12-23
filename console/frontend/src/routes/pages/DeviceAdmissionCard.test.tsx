@@ -42,6 +42,19 @@ describe('DeviceAdmissionCard', () => {
     await waitFor(() => expect(sent).toEqual([{ require_device_approval: false, device_key_lifetime_days: 180 }]));
   });
 
+  it('saves how often keys change only when that was changed', async () => {
+    const user = userEvent.setup();
+    show(
+      organization({ require_device_approval: true, device_key_lifetime_days: 180, device_key_rotation_days: null })
+    );
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(sent).toEqual([{ require_device_approval: true, device_key_lifetime_days: 180 }]));
+    await user.click(screen.getByRole('combobox', { name: 'Replace the key of each device every' }));
+    await user.click(await screen.findByRole('option', { name: '90 days' }));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(sent[1]).toMatchObject({ device_key_rotation_days: 90 }));
+  });
+
   it('is absent for a control plane without these settings', () => {
     show(organization({}));
     expect(screen.queryByText('New devices')).not.toBeInTheDocument();

@@ -13,10 +13,12 @@ import type {
 import { queryKeys } from './keys';
 
 /**
- * Fetch all registered users in the organization or global fleet.
+ * Every account of the installation. The server gives them to a platform administrator only; others read the people
+ * of their organisation (services/queries/members.ts).
  */
-export function useUsers(): UseQueryResult<UserAccount[], Error> {
+export function useUsers({ enabled = true } = {}): UseQueryResult<UserAccount[], Error> {
   return useQuery({
+    enabled,
     queryKey: queryKeys.users,
     queryFn: async ({ signal }) => {
       const res = await apiRequest<{ users?: UserAccount[] } | UserAccount[]>('/users', { signal });
@@ -70,9 +72,10 @@ export function useCreateUser() {
 export function useDeleteUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (userId: string) => {
+    mutationFn: async ({ userId, password }: { userId: string; password?: string }) => {
       await apiRequest(`/users/${encodeURIComponent(userId)}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        body: password ? { current_password: password } : undefined
       });
       return userId;
     },

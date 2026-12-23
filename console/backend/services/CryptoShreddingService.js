@@ -129,6 +129,9 @@ function gcmDecrypt(key, buf, aad) {
   return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]);
 }
 
+// How long somebody must have been an administrator to count as one of the two people an erasure takes.
+const AUTHORITY_HOURS = 24;
+
 class LegalHoldActiveError extends Error {
   constructor(message = 'Cannot shred organization while legal hold is active') {
     super(message);
@@ -154,8 +157,9 @@ class KeyShreddedError extends Error {
 }
 
 class GovernanceAccessError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
+    if (code) this.code = code;
     this.name = 'GovernanceAccessError';
     this.status = status;
   }
@@ -401,6 +405,31 @@ class CryptoShreddingService {
     return actor;
   }
 
+  /**
+   * Erasing for good takes two people. Somebody alone could make a second account, or give one of theirs the role, or
+   * choose a colleague's password, and be both: so whoever asks and whoever approves must have been what they are for a
+   * day before the request. The organisation's own sign-in counts too, since whoever sets it up can enter as anybody.
+   */
+  static async requireLongStandingAuthority(client, actor, { before = null } = {}) {
+    const { rows } = await client.query(
+      `SELECT GREATEST(u.authority_since,
+                       CASE WHEN u.role <> 'super-admin' THEN m.authority_since END,
+                       CASE WHEN u.password_hash = 'SSO_MANAGED_ACCOUNT' THEN COALESCE(c.updated_at, NOW()) END)
+                <= COALESCE($2::timestamptz, NOW()) - $3 * INTERVAL '1 hour' AS long_standing
+         FROM users u
+         LEFT JOIN memberships m ON m.user_id = u.id AND m.organization_id = $4
+         LEFT JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id
+        WHERE u.id = $1`,
+      [actor.id, before, AUTHORITY_HOURS, actor.organization_id]
+    );
+    if (rows[0]?.long_standing) return;
+    throw new GovernanceAccessError(
+      403,
+      `Both people must have had their account, password and role for ${AUTHORITY_HOURS} hours before the request`,
+      'authority_too_recent'
+    );
+  }
+
   static async listLegalHolds(userId) {
     const actor = await CryptoShreddingService.getGovernanceActor(userId);
     return (
@@ -530,7 +559,7 @@ class CryptoShreddingService {
   static async requestDestruction({ targetType, targetId, initiatorUserId, comment = '' }) {
     return governanceTransaction(async (client, afterCommit) => {
       await lockGovernanceTarget(client, targetType, targetId);
-      await CryptoShreddingService.authorizeGovernanceTarget(
+      const initiator = await CryptoShreddingService.authorizeGovernanceTarget(
         initiatorUserId,
         targetType,
         targetId,
@@ -538,6 +567,7 @@ class CryptoShreddingService {
         client
       );
       await CryptoShreddingService.checkDestructionHolds(targetType, targetId, client);
+      await CryptoShreddingService.requireLongStandingAuthority(client, initiator);
       const authId = `auth-${uuidv4().substring(0, 8)}`;
       const res = await client.query(
         `INSERT INTO nuke_authorizations (
@@ -574,15 +604,16 @@ class CryptoShreddingService {
       await client.query('SELECT id FROM users WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE', [
         [approverUserId, auth.initiator_user_id]
       ]);
-      await CryptoShreddingService.authorizeGovernanceTarget(
+      const approver = await CryptoShreddingService.authorizeGovernanceTarget(
         approverUserId,
         auth.target_type,
         auth.target_id,
         ['owner', 'admin'],
         client
       );
+      let initiator;
       try {
-        await CryptoShreddingService.authorizeGovernanceTarget(
+        initiator = await CryptoShreddingService.authorizeGovernanceTarget(
           auth.initiator_user_id,
           auth.target_type,
           auth.target_id,
@@ -602,6 +633,9 @@ class CryptoShreddingService {
         throw new DualAuthorizationRequiredError(
           'Dual-authorization violation: the approving administrator must be distinct from the initiating administrator'
         );
+      }
+      for (const person of [initiator, approver]) {
+        await CryptoShreddingService.requireLongStandingAuthority(client, person, { before: auth.created_at });
       }
       await lockGovernanceTarget(client, auth.target_type, auth.target_id);
       await CryptoShreddingService.checkDestructionHolds(auth.target_type, auth.target_id, client);
@@ -752,6 +786,7 @@ class CryptoShreddingService {
 }
 
 module.exports = {
+  AUTHORITY_HOURS,
   CryptoShreddingService,
   LegalHoldActiveError,
   DualAuthorizationRequiredError,

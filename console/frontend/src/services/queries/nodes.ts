@@ -195,6 +195,17 @@ export function useSetKeyExpiry() {
   });
 }
 
+/** Asks a device for a new key. `signAgain` accepts that the owner has to sign the list of devices again. */
+export function useRotateKey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, signAgain = false }: { id: string; signAgain?: boolean }) =>
+      apiPost<{ node: MeshNode }>(`/nodes/${encodeURIComponent(id)}/rotate-key`, signAgain ? { sign_again: true } : {}),
+    // Waited for, so that the button does not come back before the device shows that it was asked.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
+  });
+}
+
 /** Gives a device another name. Its name in the network (dns_name) follows. */
 export function useRenameNode() {
   const queryClient = useQueryClient();

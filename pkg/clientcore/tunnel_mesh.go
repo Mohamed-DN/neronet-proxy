@@ -38,6 +38,11 @@ type MeshConfig struct {
 	// has none to declare; the lab uses it to stand in for a phone.
 	NoEndpoints bool
 
+	// WhoisSocket, when set, is a unix socket on which this computer's own programs ask whose device is calling
+	// (docs/WHOIS.md): sharing the screen needs it. It is given to WhoisUID, the person the app belongs to.
+	WhoisSocket string
+	WhoisUID    int
+
 	// StateDir holds the node's stored netmap, so that it can start on the last document it had.
 	StateDir string
 
@@ -519,6 +524,8 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		Transport:           startPin,
 		AnyWGPort:           true, // nobody dials a device by a port written down somewhere
 		NoEndpoints:         t.cfg.NoEndpoints,
+		WhoisSocket:         t.cfg.WhoisSocket,
+		WhoisUID:            t.cfg.WhoisUID,
 		ClientReport:        t.ClientReport,
 		Keypair:             req.Key,
 		MeshDNS:             true,

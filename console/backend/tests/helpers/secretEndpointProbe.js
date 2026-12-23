@@ -23,6 +23,7 @@ const request = require('supertest');
 
 const scenarioName = process.argv[2] || 'unknown';
 const { setupTestDatabase } = require('./db');
+const { OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./longStanding');
 const { getValkeyClient } = require('../../db/valkey');
 const { createApp } = require('../../server');
 
@@ -49,6 +50,7 @@ function counterBacking() {
 async function anAccount() {
   const res = await dbHelper.pool.query("SELECT id, username, role FROM users WHERE role = 'super-admin' LIMIT 1");
   const row = res.rows[0];
+  await dbHelper.pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [OWN_PASSWORD_HASH, row.id]);
   return {
     user: row,
     token: await issueConsoleTestToken(
@@ -67,14 +69,15 @@ const scenarios = {
       request(app).post(`/api/${route}`).set('Authorization', `Bearer ${as}`).send(body);
     const guess = { password: 'a wrong guess', confirmation_phrase: 'DESTROY EVERYTHING PERMANENTLY' };
     const account = { username: 'second', role: 'super-admin', password: 'chosen-by-me', current_password: 'a guess' };
+    const hidden = { pwd_root: 'chosen-by-me', current_password: 'a guess' };
     const guesses = [];
     for (const [route, body] of [
       ['nuke/owner-dms/setup', guess],
       ['nuke/owner-dms/trigger', guess],
       ['users', account],
-      ['users', account],
+      ['auth/setup-passwords', hidden],
       ['nuke/owner-dms/setup', guess],
-      ['users', account],
+      ['auth/setup-passwords', hidden],
       ['nuke/owner-dms/setup', guess],
       ['nuke/owner-dms/trigger', guess]
     ]) {
@@ -106,7 +109,7 @@ const scenarios = {
     const setup = await request(app)
       .post('/api/nuke/personal-dms/setup')
       .set('Authorization', `Bearer ${token}`)
-      .send({ passphrase, heartbeat_interval_seconds: 3600 });
+      .send({ passphrase, heartbeat_interval_seconds: 3600, current_password: OWN_PASSWORD });
 
     const codes = [];
     for (let i = 0; i < 6; i++) {
@@ -140,7 +143,7 @@ const scenarios = {
     await request(app)
       .post('/api/nuke/personal-dms/setup')
       .set('Authorization', `Bearer ${token}`)
-      .send({ passphrase, heartbeat_interval_seconds: 3600 });
+      .send({ passphrase, heartbeat_interval_seconds: 3600, current_password: OWN_PASSWORD });
 
     const paths = [
       '/api/nuke/personal-dms/unlock',
@@ -179,7 +182,7 @@ const scenarios = {
     await request(app)
       .post('/api/nuke/personal-dms/setup')
       .set('Authorization', `Bearer ${admin.token}`)
-      .send({ passphrase, heartbeat_interval_seconds: 3600 });
+      .send({ passphrase, heartbeat_interval_seconds: 3600, current_password: OWN_PASSWORD });
 
     const exhausted = [];
     for (let i = 0; i < 6; i++) {

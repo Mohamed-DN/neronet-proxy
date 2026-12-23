@@ -90,6 +90,8 @@ export type MyService = { id: string; name: string; description: string; kind: S
       protocol: 'TCP' | 'UDP';
       port: number;
       device_name: string;
+      /** The device only leads to it: what answers is beside it, in the home network. */
+      at_home?: boolean;
       host: string;
       address: string;
       available: boolean;

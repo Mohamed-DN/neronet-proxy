@@ -422,6 +422,29 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
   });
 
+  it('asks for the own password before it deletes an administrator, and stays open when it is wrong', async () => {
+    const user = userEvent.setup();
+    renderUsers();
+    await screen.findByText('secops_admin');
+    const served = globalThis.fetch;
+    const sent: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if (init?.method !== 'DELETE') return served(input, init);
+      sent.push(JSON.parse(String(init.body)));
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'Incorrect current password', code: 'own_password_wrong' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      );
+    });
+    await user.click(nth(screen.getAllByRole('button', { name: /permanently delete the user/i }), 0));
+    await user.type(await screen.findByLabelText(/your own password/i), 'mine');
+    await user.click(screen.getByRole('button', { name: /permanently delete the account/i }));
+    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    expect(sent).toEqual([{ current_password: 'mine' }]);
+  });
+
   it('7. Renders organizations tab and creates a new organization', async () => {
     const user = userEvent.setup();
     renderUsers();
@@ -471,7 +494,10 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
   it('9. Only a platform administrator can add users, and an administrator reads why', async () => {
     renderUsers(['/users'], 'admin');
 
-    await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
+    // The accounts of every organisation are refused to them, so the page opens on the people of their own.
+    expect(await screen.findByRole('tab', { name: 'People in the network' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: /users & roles|users and roles/i })).not.toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).not.toContain('/api/users');
     expect(screen.queryByRole('button', { name: /add user/i })).not.toBeInTheDocument();
     expect(screen.getByText('Only a platform administrator can add users.')).toBeInTheDocument();
   });

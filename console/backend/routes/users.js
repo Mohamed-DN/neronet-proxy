@@ -183,6 +183,8 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
       if (problem) return res.status(400).json({ error: problem });
       updates.push(`password_hash = $${pIdx++}`);
       params.push(await bcrypt.hash(req.body.password, 10));
+      // Whoever chose the password can act as this person: for a while they do not count as a second one.
+      if (req.user.id !== req.params.id) updates.push('authority_since = NOW()');
     }
 
     if (updates.length > 0) {
@@ -228,7 +230,18 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
 });
 
 // 5. Delete User (Super-Admin only)
-router.delete('/:id', requireRole('super-admin'), async (req, res, next) => {
+// With an administrator goes the switch of the platform they had set, so a stolen session is not enough for that.
+const confirmAdministratorRemoval = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_DELETE_REJECTED',
+  what: 'Administrator not deleted',
+  freshSignIn: true,
+  when: async (req) => {
+    const { rows } = await getPgPool().query('SELECT role FROM users WHERE id = $1', [req.params.id]);
+    return rows[0]?.role === 'super-admin';
+  }
+});
+router.delete('/:id', requireRole('super-admin'), confirmAdministratorRemoval, async (req, res, next) => {
   try {
     const deleted = await AccountRemoval.deleteAccount(req.params.id, req.user, { ipAddress: req.ip });
     if (!deleted) {

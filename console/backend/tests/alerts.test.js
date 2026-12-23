@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { makeAccountsLongStanding, OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
 const { settleAuditWrites } = require('../utils/audit');
 const config = require('../config/env');
 const { createApp } = require('../server');
@@ -197,6 +198,7 @@ describe('alerts', () => {
   beforeEach(async () => {
     outcome = 'sent';
     heard = [];
+    await makeAccountsLongStanding(pool);
     await pool.query('DELETE FROM alert_browsers');
     await pool.query('DELETE FROM alerts_told');
     await pool.query('DELETE FROM decoy_touches');
@@ -417,6 +419,84 @@ describe('alerts', () => {
     await pool.query(
       `INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-alr-admin', 'usr-alr-admin', '${ORG}', 'admin')`
     );
+  });
+
+  describe('a new administrator', () => {
+    const add = (id, role = 'user') =>
+      pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+         VALUES ($1::text, $1::text, $1::text || '@alr.local', $2, $3, '${ORG}')`,
+        [id, OWN_PASSWORD_HASH, role]
+      );
+    const joins = (id, role) =>
+      pool.query(
+        `INSERT INTO memberships (id, user_id, organization_id, role, authority_since)
+         VALUES ('mem-' || $1::text, $1::text, '${ORG}', $2, NOW())`,
+        [id, role]
+      );
+    const tokenOf = (id, role) => issueConsoleTestToken({ id, username: id, role, organization_id: ORG });
+
+    it('is told of to the others who run the organisation, once, and not to people of another or to the new one', async () => {
+      await add('alr-runs');
+      await joins('alr-runs', 'owner');
+      await pool.query("UPDATE memberships SET authority_since = NOW() - INTERVAL '2 days' WHERE user_id = 'alr-runs'");
+      as.runs = await tokenOf('alr-runs', 'user');
+      await add('alr-fresh');
+      await joins('alr-fresh', 'member');
+      as.fresh = await tokenOf('alr-fresh', 'user');
+      for (const who of ['owner', 'admin', 'runs', 'stranger']) await turnOn(who);
+      assert.deepStrictEqual(await told(), [], 'a member is no news');
+
+      await pool.query("UPDATE memberships SET role = 'admin' WHERE user_id = 'alr-fresh'");
+      await turnOn('fresh');
+      await touch('t-new');
+      assert.deepStrictEqual(await told(), [
+        'admin: administrator 1',
+        'admin: decoy 1',
+        'owner: administrator 1',
+        'owner: decoy 1',
+        // They run the organisation without a role on the platform: what waits is not theirs to act on, this is.
+        'runs: administrator 1'
+      ]);
+      assert.deepStrictEqual(await told(), []);
+
+      await pool.query("UPDATE users SET role = 'super-admin', password_hash = $1 WHERE id = 'usr-alr-owner'", [
+        OWN_PASSWORD_HASH
+      ]);
+      const change = { password: 'chosen-by-another', current_password: OWN_PASSWORD };
+      const reset = (id, token) =>
+        request(app).put(`/api/users/${id}`).set('Authorization', `Bearer ${token}`).send(change);
+      await pool.query(
+        "UPDATE memberships SET authority_since = NOW() - INTERVAL '2 days' WHERE user_id = 'alr-fresh'"
+      );
+      assert.deepStrictEqual(await told(), []);
+      assert.strictEqual((await reset('alr-runs', as.runs)).status, 200);
+      assert.deepStrictEqual(await told(), [], 'their own password, changed by themselves');
+      assert.strictEqual((await reset('alr-fresh', as.owner)).status, 200);
+      assert.deepStrictEqual(await told(), [
+        'admin: administrator 1',
+        'owner: administrator 1',
+        'runs: administrator 1'
+      ]);
+      await pool.query("DELETE FROM users WHERE id IN ('alr-runs', 'alr-fresh')");
+    });
+
+    it('of the platform is told of to the others of the platform, wherever they are', async () => {
+      await pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'usr-alr-stranger'");
+      await pool.query("UPDATE users SET authority_since = NOW() - INTERVAL '2 days' WHERE id = 'usr-alr-stranger'");
+      as.stranger = await issueConsoleTestToken({
+        id: 'usr-alr-stranger',
+        username: 'alrstranger',
+        role: 'super-admin',
+        organization_id: OTHER
+      });
+      for (const who of ['owner', 'admin', 'stranger']) await turnOn(who);
+      await add('alr-second', 'super-admin');
+      await pool.query("UPDATE users SET authority_since = NOW() WHERE id = 'alr-second'");
+      assert.deepStrictEqual(await told(), ['owner: administrator 1', 'stranger: administrator 1']);
+      await pool.query("DELETE FROM users WHERE id = 'alr-second'");
+      await pool.query("UPDATE users SET role = 'admin' WHERE id = 'usr-alr-stranger'");
+    });
   });
 
   it('forgets a browser that is gone, and remembers one that could not be reached', async () => {

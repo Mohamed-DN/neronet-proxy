@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { setTimeout: delay } = require('node:timers/promises');
 const { setupTestDatabase } = require('./helpers/db');
+const { makeAccountsLongStanding } = require('./helpers/longStanding');
 const { createApp } = require('../server');
 const PreAuthKeyService = require('../services/PreAuthKeyService');
 const ControlPlaneKeyService = require('../services/ControlPlaneKeyService');
@@ -28,6 +29,7 @@ describe('Enrollment commits identity, authorization, credential and epochs toge
   before(async () => {
     db = await setupTestDatabase();
     pool = db.pool;
+    await makeAccountsLongStanding(pool);
     app = createApp();
     assert.match(db.dbName, /^neronet_t_/);
   });

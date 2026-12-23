@@ -111,7 +111,7 @@
   },
   "alerts": {
     "title": "Alerts on this phone or computer",
-    "description": "Tells you when somebody touches a decoy, when a device or a request waits for you, and when a gateway or an exit stops answering. Also while this page is closed.",
+    "description": "Tells you when somebody touches a decoy, when a device or a request waits for you, when a gateway or an exit stops answering, and when somebody else becomes an administrator. Also while this page is closed.",
     "turnOn": "Turn on alerts here",
     "on": "Alerts are on here.",
     "trial": "Send a trial",
@@ -141,7 +141,9 @@
     "lifetimeHint": "A device in use never expires. Gateways and exits never expire on their own.",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
-    "never": "Never"
+    "never": "Never",
+    "rotation": "Replace the key of each device every",
+    "rotationHint": "Devices do it by themselves, each at its own time of day. Phones with a store app and gateways that serve them keep their key."
   },
   "sections": "Settings sections"
 }

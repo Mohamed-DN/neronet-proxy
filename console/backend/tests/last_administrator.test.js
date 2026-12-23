@@ -29,7 +29,8 @@ describe('Accounts that end by their own hand', () => {
   const destroyMyself = (token) =>
     as(token, 'post', '/api/nuke/user/self-destruct', {
       confirmation_text: 'DELETE MY ACCOUNT',
-      disclaimer_accepted: true
+      disclaimer_accepted: true,
+      current_password: 'Standard-Pass-1!'
     });
   const isRevoked = async (key) =>
     Boolean(await one('SELECT 1 AS yes FROM revoked_keys WHERE public_key_hex = $1', [key]));
@@ -112,9 +113,13 @@ describe('Accounts that end by their own hand', () => {
       [owner, 'last_owner'],
       [member, undefined]
     ]) {
-      const scheduled = await as(token, 'post', '/api/nuke/user/schedule', { scheduled_deletion_at: inAnHour });
+      const scheduled = await as(token, 'post', '/api/nuke/user/schedule', {
+        scheduled_deletion_at: inAnHour,
+        current_password: 'Standard-Pass-1!'
+      });
       assert.deepStrictEqual([scheduled.status, scheduled.body.warning?.code], [200, code]);
       const armed = await as(token, 'post', '/api/nuke/personal-dms/setup', {
+        current_password: 'Standard-Pass-1!',
         passphrase: 'a-phrase-to-check-in',
         heartbeat_interval_seconds: 3600
       });
@@ -245,7 +250,10 @@ describe('Accounts that end by their own hand', () => {
     await person('la-worker', 'la-closing');
     await person('la-barred', 'la-closing');
     await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'la-barred'");
-    assert.strictEqual((await as(root, 'delete', '/api/organizations/la-closing')).status, 200);
+    assert.strictEqual(
+      (await as(root, 'delete', '/api/organizations/la-closing', { current_password: 'Standard-Pass-1!' })).status,
+      200
+    );
 
     assert.strictEqual((await as(root, 'put', '/api/users/la-barred', { status: 'suspended' })).status, 200);
     for (const id of ['la-worker', 'la-barred']) {

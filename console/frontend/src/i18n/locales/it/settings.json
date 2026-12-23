@@ -111,7 +111,7 @@
   },
   "alerts": {
     "title": "Avvisi su questo telefono o computer",
-    "description": "Ti avvisa quando qualcuno tocca una trappola, quando un dispositivo o una richiesta ti aspetta, e quando un gateway o un'uscita non risponde più. Anche con questa pagina chiusa.",
+    "description": "Ti avvisa quando qualcuno tocca una trappola, quando un dispositivo o una richiesta ti aspetta, quando un gateway o un'uscita non risponde più e quando un'altra persona diventa amministratore. Anche con questa pagina chiusa.",
     "turnOn": "Attiva gli avvisi qui",
     "on": "Qui gli avvisi sono attivi.",
     "trial": "Invia una prova",
@@ -141,7 +141,9 @@
     "lifetimeHint": "Un dispositivo in uso non scade mai. Gateway e uscite non scadono da soli.",
     "days_one": "{{count}} giorno",
     "days_other": "{{count}} giorni",
-    "never": "Mai"
+    "never": "Mai",
+    "rotation": "Sostituisci la chiave di ogni dispositivo ogni",
+    "rotationHint": "I dispositivi lo fanno da soli, ciascuno a un'ora sua. I telefoni con un'app dello store e i gateway che li servono tengono la loro chiave."
   },
   "sections": "Sezioni delle impostazioni"
 }

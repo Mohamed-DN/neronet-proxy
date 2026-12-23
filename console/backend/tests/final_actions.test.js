@@ -143,7 +143,10 @@ describe('Final administrative actions', () => {
     });
 
     it('refuses the last administrator of the platform, and the last owner others still need', async () => {
-      const last = await as(root, 'delete', '/api/users/fa-root');
+      await pool.query("UPDATE users SET password_hash = $1 WHERE id = 'fa-root'", [
+        bcrypt.hashSync('root-Password', 4)
+      ]);
+      const last = await as(root, 'delete', '/api/users/fa-root', { current_password: 'root-Password' });
       assert.strictEqual(last.status, 409);
       assert.strictEqual(last.body.code, 'last_administrator');
 
@@ -166,14 +169,14 @@ describe('Final administrative actions', () => {
   describe('deleting an organisation', () => {
     it('leaves nobody and no device in the default one', async () => {
       await organisation('fa-org-4');
-      const owner = await person('fa-owner-4', 'fa-org-4', 'owner');
+      const owner = await person('fa-owner-4', 'fa-org-4', 'owner', { password: 'root-Password' });
       const member = await person('fa-member-4', 'fa-org-4');
       await organisation('fa-org-5');
       await person('fa-both', 'fa-org-4');
       await join('fa-both', 'fa-org-5', 'auditor');
       const laptop = await device('fa-member-4', 'fa-org-4');
 
-      const res = await as(owner, 'delete', '/api/organizations/fa-org-4');
+      const res = await as(owner, 'delete', '/api/organizations/fa-org-4', { current_password: 'root-Password' });
       assert.strictEqual(res.status, 200, JSON.stringify(res.body));
 
       assert.strictEqual((await one("SELECT status FROM users WHERE id = 'fa-member-4'")).status, 'suspended');
@@ -186,9 +189,15 @@ describe('Final administrative actions', () => {
     });
 
     it('leaves an administrator of the platform at work', async () => {
+      await pool.query("UPDATE users SET password_hash = $1 WHERE id = 'fa-root'", [
+        bcrypt.hashSync('root-Password', 4)
+      ]);
       await organisation('fa-org-6');
       await person('fa-root-6', 'fa-org-6', 'owner', { platform: 'super-admin' });
-      assert.strictEqual((await as(root, 'delete', '/api/organizations/fa-org-6')).status, 200);
+      assert.strictEqual(
+        (await as(root, 'delete', '/api/organizations/fa-org-6', { current_password: 'root-Password' })).status,
+        200
+      );
       assert.strictEqual((await one("SELECT status FROM users WHERE id = 'fa-root-6'")).status, 'active');
     });
   });

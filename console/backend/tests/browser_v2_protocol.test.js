@@ -287,7 +287,7 @@ describe('Browser-v2 login, selection, refresh and logout use the selected issua
     const before = context.selected;
     const setup = await bound(context, request(app).post('/api/auth/mfa/setup'))
       .set('X-NeroNet-Browser-Issuance', before)
-      .send({});
+      .send({ current_password: password });
     assert.equal(setup.status, 200, JSON.stringify(setup.body));
     const operation = await admit(context, 'mfa');
     const verified = context.jar.take(

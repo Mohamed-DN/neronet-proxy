@@ -71,9 +71,11 @@ type Params struct {
 	WGAlsoPort uint16
 	// WhoisSocket is the absolute path of a unix socket on which the node tells local services whose device an
 	// overlay address is (whois.go); empty keeps it off. WhoisGroup is the group that may open it besides the
-	// node's own account.
+	// node's own account. WhoisUID, when it is not 0, is the user the socket is given to: the desktop app runs as
+	// root for one person, and the programs of that person ask.
 	WhoisSocket string
 	WhoisGroup  string
+	WhoisUID    int
 	// StorageSocket is the absolute path of a unix socket on which a storage server on this computer says what is wrong
 	// with it (storagealerts.go); empty keeps it off. WhoisGroup may open it too.
 	StorageSocket string
@@ -1210,6 +1212,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		WGAlsoPort:      p.WGAlsoPort,
 		WhoisSocket:     p.WhoisSocket,
 		WhoisGroup:      p.WhoisGroup,
+		WhoisUID:        p.WhoisUID,
 		NoEndpoints:     p.NoEndpoints,
 		IdentityPath:    p.IdentityPath,
 		Keypair:         p.Keypair,

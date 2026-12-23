@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { makeAccountsLongStanding } = require('./helpers/longStanding');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
@@ -71,6 +72,7 @@ describe('alerts of the storage servers', () => {
       ]);
       as[who] = await issueConsoleTestToken({ sub: id, id, username: id, role, organization_id: ORG });
     }
+    await makeAccountsLongStanding(pool); // a new administrator would be told of too
     nas = await enrol();
     other = await enrol();
     const ecdh = crypto.createECDH('prime256v1');

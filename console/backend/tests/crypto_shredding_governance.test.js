@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const request = require('supertest');
 
 const { setupTestDatabase } = require('./helpers/db');
+const { makeAccountsLongStanding, OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
 const { createApp } = require('../server');
 const config = require('../config/env');
 const {
@@ -28,6 +29,7 @@ describe('WP-302: Crypto-Shredding with Governance (NeroNuke v2)', () => {
   before(async () => {
     dbHelper = await setupTestDatabase();
     pool = dbHelper.pool;
+    await makeAccountsLongStanding(pool);
     app = createApp();
 
     testOrgId = 'org-shred-target';
@@ -45,18 +47,18 @@ describe('WP-302: Crypto-Shredding with Governance (NeroNuke v2)', () => {
     admin1Id = 'usr-admin-initiator';
     await pool.query(
       `INSERT INTO users (id, username, email, password_hash, role, organization_id)
-       VALUES ($1, 'initiator', 'initiator@test.net', 'hash', 'super-admin', $2)
+       VALUES ($1, 'initiator', 'initiator@test.net', $3, 'super-admin', $2)
        ON CONFLICT (id) DO NOTHING`,
-      [admin1Id, testOrgId]
+      [admin1Id, testOrgId, OWN_PASSWORD_HASH]
     );
 
     // Create Admin 2 (Second Approver)
     admin2Id = 'usr-admin-approver';
     await pool.query(
       `INSERT INTO users (id, username, email, password_hash, role, organization_id)
-       VALUES ($1, 'approver', 'approver@test.net', 'hash', 'super-admin', $2)
+       VALUES ($1, 'approver', 'approver@test.net', $3, 'super-admin', $2)
        ON CONFLICT (id) DO NOTHING`,
-      [admin2Id, testOrgId]
+      [admin2Id, testOrgId, OWN_PASSWORD_HASH]
     );
 
     admin1Token = await issueConsoleTestToken(
@@ -169,7 +171,8 @@ describe('WP-302: Crypto-Shredding with Governance (NeroNuke v2)', () => {
       .set('Authorization', `Bearer ${admin1Token}`)
       .send({
         target_type: 'organization',
-        target_id: testOrg2Id
+        target_id: testOrg2Id,
+        current_password: OWN_PASSWORD
       });
 
     assert.strictEqual(blockedReq.status, 403);
@@ -190,7 +193,8 @@ describe('WP-302: Crypto-Shredding with Governance (NeroNuke v2)', () => {
       .send({
         target_type: 'organization',
         target_id: testOrg2Id,
-        comment: 'End of contract decommission'
+        comment: 'End of contract decommission',
+        current_password: OWN_PASSWORD
       });
 
     assert.strictEqual(reqRes.status, 201);
@@ -200,7 +204,7 @@ describe('WP-302: Crypto-Shredding with Governance (NeroNuke v2)', () => {
     const selfApproveRes = await request(app)
       .post(`/api/nuke/dual-auth/approve/${authId}`)
       .set('Authorization', `Bearer ${admin1Token}`)
-      .send({ comment: 'Self approving' });
+      .send({ comment: 'Self approving', current_password: OWN_PASSWORD });
 
     assert.strictEqual(selfApproveRes.status, 403);
     assert.strictEqual(selfApproveRes.body.code, 'DUAL_AUTHORIZATION_REQUIRED');
@@ -209,7 +213,7 @@ describe('WP-302: Crypto-Shredding with Governance (NeroNuke v2)', () => {
     const secondApproveRes = await request(app)
       .post(`/api/nuke/dual-auth/approve/${authId}`)
       .set('Authorization', `Bearer ${admin2Token}`)
-      .send({ comment: 'Second admin verified and approved' });
+      .send({ comment: 'Second admin verified and approved', current_password: OWN_PASSWORD });
 
     assert.strictEqual(secondApproveRes.status, 200);
     assert.strictEqual(secondApproveRes.body.success, true);

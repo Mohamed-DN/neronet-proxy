@@ -5,7 +5,8 @@ stands for. NeroFS uses it to decide whose files a caller gets. The code is `pkg
 
 Turn it on with `-whois-socket /run/neronet/whois.sock` (`SOVEREIGN_WHOIS_SOCKET`) and, for a service that runs
 under another account, `-whois-group <group>` (`SOVEREIGN_WHOIS_GROUP`). The directory must exist and be writable by
-the node only. It is off by default and not available on Windows.
+the node only. It is off by default and not available on Windows. NeroNet's app for Linux, in whole-computer mode, has it
+on for its owner at `/run/neronet/whois-<uid>.sock`.
 
 ## Protocol
 
@@ -23,6 +24,9 @@ connection closes:
 `alive` line names a `seq` or `boot` you have no table for, connect again. `alive`
 comes every 2 s. `seq` grows by one with each table, within one `boot`. A list that is missing is empty. Ignore
 fields you do not know.
+
+On a computer whose screen is shared ([ADR 0057](adr/0057-remote-desktop.md)) the table also has `screen`: the computer's
+`name` in the mesh, the `people` who may ask for the screen and their `devices`, each with `id` and `name`.
 
 | Field | Meaning |
 |---|---|

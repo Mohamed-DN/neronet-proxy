@@ -15,7 +15,7 @@ const NODES = [
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
   { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'] }
 ];
-const USERS = [{ id: 'u-anna', username: 'anna' }];
+const MEMBERS = [{ user_id: 'u-anna', username: 'anna', role: 'member' }];
 
 const access = (extra: Partial<ServiceAccess>): ServiceAccess => ({
   id: 'acc-1',
@@ -70,7 +70,9 @@ beforeEach(() => {
       }
       if (path === '/services') return json({ services });
       if (path.startsWith('/nodes')) return json({ nodes: NODES, total: NODES.length });
-      if (path.startsWith('/users')) return json({ users: USERS });
+      // As the server does: the accounts are a platform administrator's, the members their organisation's.
+      if (path.startsWith('/users')) return json({ error: 'Forbidden' }, 403);
+      if (path === '/organizations/org-1/members') return json({ members: MEMBERS });
       return json({ error: 'not found' }, 404);
     })
   );
@@ -81,7 +83,9 @@ afterEach(() => vi.unstubAllGlobals());
 function renderPage(orgRole = 'admin') {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
-  const auth = { user: { id: 'u-me', username: 'me', role: 'user', org_role: orgRole } } as unknown as AuthValue;
+  const auth = {
+    user: { id: 'u-me', username: 'me', role: 'user', org_role: orgRole, organization_id: 'org-1' }
+  } as unknown as AuthValue;
   return renderUI(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={client}>
@@ -153,6 +157,16 @@ describe('ServicesRoute', () => {
       lan_port: 631,
       access: []
     });
+  });
+
+  it('proposes the port of Windows for the screen of a computer that is not in the network', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+    await choose(/What is it/, 'Remote desktop');
+    await choose(/On which device/, 'homebox');
+    expect(screen.getByText('Port 7610')).toBeInTheDocument();
+    await choose(/Where is it/, 'Elsewhere in its home network, such as a printer');
+    expect(screen.getByText('Port 3389')).toBeInTheDocument();
   });
 
   it('says where a thing of the home network is, and when it does not answer', async () => {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { setTimeout: delay } = require('node:timers/promises');
 const { setupTestDatabase } = require('./helpers/db');
+const { makeAccountsLongStanding } = require('./helpers/longStanding');
 const { createApp } = require('../server');
 const { CryptoShreddingService: service } = require('../services/CryptoShreddingService');
 const PreAuthKeyService = require('../services/PreAuthKeyService');
@@ -26,6 +27,7 @@ describe('Destruction governance includes in-flight enrollment', { timeout: 3000
   before(async () => {
     db = await setupTestDatabase();
     pool = db.pool;
+    await makeAccountsLongStanding(pool);
     app = createApp();
     assert.match(db.dbName, /^neronet_t_/);
   });

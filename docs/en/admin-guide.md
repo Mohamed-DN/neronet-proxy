@@ -196,7 +196,21 @@ trail records who did it and whose it replaced, and every platform administrator
 It goes with the account of whoever set it. Once it has run out it cannot be stopped: a server that is switched off
 half way goes on when it starts again. A session has five attempts in 15 minutes to check
 in, and five with the administrator's password. That password is also asked before another platform administrator is
-created and before somebody's password is changed.
+created or deleted, before somebody's password is changed and before the hidden passwords are set.
+
+### Erasing an organisation takes two people
+
+One owner or administrator asks for it and another approves, each with their own password. Both must have had their
+account and that role for 24 hours before the request, and a password that nobody else has chosen in that time, so that one
+person with two accounts is not two. People who sign in through the company have no password here: they sign out, sign in
+again and do it within 5 minutes. The way they sign in must not have been changed in those 24 hours either.
+
+The day starts again for an account that is opened again after a suspension. When somebody becomes an owner or
+administrator, or gets a password from another person, the other owners and administrators who turned on
+[alerts](#alerts-on-your-phone-or-computer) are told: that is the day in which to look into it.
+
+The own password is asked in the same way before an owner deletes their whole organisation, which a legal hold prevents,
+and before anybody deletes their account, now or with a timer or a presence check. Stopping a timer never needs it.
 
 A server that was switched off longer than that erases itself a minute after it starts: see
 [Backup and restore](backup-restore.md) before you start it.
@@ -287,7 +301,8 @@ Phones, and devices with an older NeroNet, cannot hold a decoy.
 
 **Settings > Alerts on this phone or computer** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
-gateway, an exit or a device that opens another network has not answered for 10 minutes. A
+gateway, an exit or a device that opens another network has not answered for 10 minutes. It
+also tells you that somebody else became an owner or administrator or was given a new password. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
 
 - On an iPhone or iPad first put the console on the Home Screen (Share, Add to Home Screen)

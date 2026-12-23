@@ -120,5 +120,14 @@
       "waiting": "In attesa dell’uscita",
       "active": "Non ancora verificata"
     }
+  },
+  "ownPassword": {
+    "label": "La tua password, per conferma",
+    "hint": "Se entri con l'accesso della tua azienda, lasciala vuota.",
+    "own_password_needed": "Scrivi la tua password.",
+    "own_password_wrong": "La tua password non è giusta.",
+    "sign_in_again": "Esci, accedi di nuovo e ripeti entro 5 minuti.",
+    "authority_too_recent": "Entrambe le persone devono essere amministratori, con la stessa password, da almeno 24 ore prima della richiesta.",
+    "too_many": "Troppi tentativi. Aspetta 15 minuti."
   }
 }

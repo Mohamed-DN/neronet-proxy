@@ -3,7 +3,8 @@ import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../../context/AuthContext';
-import { useNodes, useUsers } from '../../services/queries';
+import { useNodes } from '../../services/queries';
+import { usePeople } from '../../services/queries/members';
 import {
   useDeleteService,
   useServices,
@@ -33,7 +34,7 @@ export default function ServicesRoute() {
 
   const services = useServices();
   const { data: nodes = [] } = useNodes();
-  const { data: people = [] } = useUsers();
+  const people = usePeople(auth?.user);
   const remove = useDeleteService();
   const withdraw = useWithdrawAccess();
   const [open, setOpen] = useState<Open | null>(null);

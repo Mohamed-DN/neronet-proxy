@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,7 +16,7 @@ import {
   useTriggerOwnerWipe
 } from '../../services/queries';
 import type { DualAuthRequest, LegalHold } from '../../services/types';
-import { ConfirmDialog, useToast } from '../../ui';
+import { ConfirmDialog, OwnPasswordField, useToast } from '../../ui';
 import {
   Badge,
   Button,
@@ -115,6 +115,16 @@ export default function NukeRoute() {
 
   // Form states: Approve Destruction
   const [approveComment, setApproveComment] = useState('');
+  // The password of whoever asks for an erasure or approves one: gone as soon as neither dialog is open.
+  const [ownPassword, setOwnPassword] = useState('');
+  const forgetRequest = requestDestructionMutation.reset;
+  const forgetApproval = approveDestructionMutation.reset;
+  useEffect(() => {
+    if (requestModalOpen || approveTarget) return;
+    setOwnPassword('');
+    forgetRequest();
+    forgetApproval();
+  }, [requestModalOpen, approveTarget, forgetRequest, forgetApproval]);
   const [approveCertified, setApproveCertified] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
 
@@ -328,7 +338,8 @@ export default function NukeRoute() {
       await requestDestructionMutation.mutateAsync({
         target_type: reqTargetType,
         target_id: reqTargetId.trim(),
-        comment: reqComment.trim()
+        comment: reqComment.trim(),
+        current_password: ownPassword
       });
       setRequestModalOpen(false);
       setReqTargetId('');
@@ -352,7 +363,8 @@ export default function NukeRoute() {
     try {
       await approveDestructionMutation.mutateAsync({
         id: approveTarget.id,
-        comment: approveComment.trim()
+        comment: approveComment.trim(),
+        current_password: ownPassword
       });
       setApproveTarget(null);
     } catch {
@@ -797,6 +809,12 @@ export default function NukeRoute() {
                 required
               />
             </FormField>
+            <OwnPasswordField
+              value={ownPassword}
+              onChange={setOwnPassword}
+              optional
+              error={requestDestructionMutation.error}
+            />
           </form>
         </Dialog>
 
@@ -865,6 +883,13 @@ export default function NukeRoute() {
               />
               <span className="text-caption text-content">{t('dualAuth.approveModal.confirmationPrompt')}</span>
             </label>
+
+            <OwnPasswordField
+              value={ownPassword}
+              onChange={setOwnPassword}
+              optional
+              error={approveDestructionMutation.error}
+            />
 
             {approveError && <p className="text-caption text-danger">{approveError}</p>}
           </div>
