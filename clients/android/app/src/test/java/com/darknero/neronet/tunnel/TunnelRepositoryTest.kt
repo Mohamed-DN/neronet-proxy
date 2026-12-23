@@ -96,6 +96,104 @@ class TunnelRepositoryTest {
         assertEquals(TunnelPhase.Disconnected, phase(repo))
     }
 
+    // The engine keeps what is up until the new tunnel replaces it: the app must not call that "off".
+    @Test
+    fun aFailedSwitchShowsTheTunnelThatIsStillUpAndCanTurnItOff() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = repository(this, engine) { profile }
+        repo.connect("p1")
+        settle()
+
+        engine.upFailure = BackendException(Reason.DNS_RESOLUTION_FAILURE)
+        repo.connect("p2")
+        settle()
+        assertEquals("p1", (phase(repo) as TunnelPhase.Connected).profileId)
+
+        repo.disconnect()
+        settle()
+        assertEquals(TunnelPhase.Disconnected, phase(repo))
+        assertNull(engine.up)
+    }
+
+    @Test
+    fun aSwitchThatTimesOutAndThenFailsShowsTheTunnelThatIsStillUp() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = repository(this, engine) { profile }
+        repo.connect("p1")
+        settle()
+
+        engine.upDelayMs = 9_000
+        engine.upFailure = BackendException(Reason.DNS_RESOLUTION_FAILURE)
+        repo.connect("p2")
+        advanceTimeBy(7_250)
+        runCurrent()
+        assertEquals(TunnelPhase.Error(TunnelError.TIMEOUT, "p2"), phase(repo))
+        settle()
+        assertEquals("p1", (phase(repo) as TunnelPhase.Connected).profileId)
+    }
+
+    @Test
+    fun turningOffDuringASwitchLeavesNothingUp() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = repository(this, engine) { profile }
+        repo.connect("p1")
+        settle()
+
+        engine.upDelayMs = 5_000
+        engine.upFailure = BackendException(Reason.DNS_RESOLUTION_FAILURE)
+        repo.connect("p2")
+        advanceTimeBy(3_000)
+        runCurrent()
+        repo.disconnect()
+        settle()
+        assertEquals(TunnelPhase.Disconnected, phase(repo))
+        assertNull(engine.up)
+    }
+
+    @Test
+    fun aFailedSwitchWhileTrafficIsBlockedKeepsBlockingAndRetrying() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = TunnelRepository(engine, { profile }, FakeClock(testScheduler), backgroundScope, { true })
+        repo.connect("p1")
+        settle()
+        engine.drop("p1")
+        runCurrent()
+        assertTrue(phase(repo) is TunnelPhase.Reconnecting)
+
+        engine.upFailure = BackendException(Reason.DNS_RESOLUTION_FAILURE)
+        repo.connect("p2")
+        runCurrent()
+        assertEquals("p1", (phase(repo) as TunnelPhase.Reconnecting).profileId)
+        settle()
+        assertEquals("p1", (phase(repo) as TunnelPhase.Connected).profileId)
+    }
+
+    // The engine could not put the blocking interface back: saying that traffic is held would be wrong.
+    @Test
+    fun aRetryThatLosesTheBlockSaysSo() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = TunnelRepository(engine, { profile }, FakeClock(testScheduler), backgroundScope, { true })
+        repo.connect("p1")
+        settle()
+        engine.drop("p1")
+        runCurrent()
+        engine.up = null
+        engine.upFailures = 1
+        settle()
+        assertEquals(TunnelPhase.Error(TunnelError.VPN_REVOKED, "p1"), phase(repo))
+    }
+
+    @Test
+    fun offStopsATunnelTheStateDoesNotKnow() = runTest {
+        val engine = FakeTunnelEngine()
+        val repo = repository(this, engine)
+        engine.up = "p1"
+        repo.disconnect()
+        settle()
+        assertEquals(listOf("p1"), engine.downs)
+        assertEquals(TunnelPhase.Disconnected, phase(repo))
+    }
+
     @Test
     fun backendFailureBecomesItsError() = runTest {
         val engine = FakeTunnelEngine()
@@ -115,7 +213,7 @@ class TunnelRepositoryTest {
         repo.connect("p1")
         settle()
 
-        engine.emit("p1", false)
+        engine.drop("p1")
         runCurrent()
 
         assertEquals(TunnelPhase.Error(TunnelError.VPN_REVOKED, "p1"), phase(repo))

@@ -21,8 +21,8 @@ type Session interface {
 type Router struct {
 	mu             sync.RWMutex
 	sessions       map[[PubKeySize]byte]Session
-	routedPackets  uint64
-	droppedPackets uint64
+	routedPackets  atomic.Uint64
+	droppedPackets atomic.Uint64
 }
 
 // NewRouter creates a new DERP-v4 packet router
@@ -63,7 +63,7 @@ func (r *Router) RouteForward(srcPub [PubKeySize]byte, destPub [PubKeySize]byte,
 	r.mu.RUnlock()
 
 	if !ok {
-		atomic.AddUint64(&r.droppedPackets, 1)
+		r.droppedPackets.Add(1)
 		return ErrPeerNotFound
 	}
 
@@ -76,11 +76,11 @@ func (r *Router) RouteForward(srcPub [PubKeySize]byte, destPub [PubKeySize]byte,
 
 	err := destSess.SendFrame(recvFrame)
 	if err != nil {
-		atomic.AddUint64(&r.droppedPackets, 1)
+		r.droppedPackets.Add(1)
 		return err
 	}
 
-	atomic.AddUint64(&r.routedPackets, 1)
+	r.routedPackets.Add(1)
 	return nil
 }
 
@@ -93,5 +93,5 @@ func (r *Router) ActiveSessionsCount() int {
 
 // Metrics returns packet delivery counters
 func (r *Router) Metrics() (routed uint64, dropped uint64) {
-	return atomic.LoadUint64(&r.routedPackets), atomic.LoadUint64(&r.droppedPackets)
+	return r.routedPackets.Load(), r.droppedPackets.Load()
 }

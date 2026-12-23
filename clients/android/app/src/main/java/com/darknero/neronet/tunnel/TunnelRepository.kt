@@ -33,6 +33,12 @@ class TunnelRepository(
     private val effects = Channel<TunnelEffect>(Channel.UNLIMITED)
     private var ticker: Job? = null
 
+    /** Effects sent and not finished; under [lock], with the state they belong to. */
+    private var pending = 0
+
+    /** The profile whose interface was made to block traffic; only the effects touch it. */
+    private var blockingFor: String? = null
+
     init {
         engine.setListener { profileId, up ->
             val now = clock.elapsedMs()
@@ -41,13 +47,16 @@ class TunnelRepository(
             )
         }
         scope.launch {
-            for (effect in effects) run(effect)
+            for (effect in effects) {
+                run(effect)
+                showWhatRuns()
+            }
         }
     }
 
     fun connect(profileId: String) = dispatch(TunnelEvent.UserConnect(profileId, clock.elapsedMs()))
 
-    fun disconnect() = dispatch(TunnelEvent.UserDisconnect(clock.elapsedMs()))
+    fun disconnect() = dispatch(TunnelEvent.UserDisconnect(clock.elapsedMs(), engine.running()))
 
     fun cancel() = dispatch(TunnelEvent.UserCancel(clock.elapsedMs()))
 
@@ -75,13 +84,25 @@ class TunnelRepository(
         return clock.wallMs() - (clock.elapsedMs() - connected.sinceMs)
     }
 
-    private fun dispatch(event: TunnelEvent) {
-        val transition = synchronized(lock) {
+    /** The phase must not say "off" of a tunnel that is up. With more to do, a stop for one, it is too early to tell. */
+    private fun showWhatRuns() {
+        val running = engine.running()
+        val idle = synchronized(lock) { --pending == 0 }
+        if (idle && running != null) {
+            dispatch(TunnelEvent.EngineRuns(running, blockingFor == running, clock.elapsedMs()), onlyWhenIdle = true)
+        }
+    }
+
+    private fun dispatch(event: TunnelEvent, onlyWhenIdle: Boolean = false) {
+        synchronized(lock) {
+            if (onlyWhenIdle && pending > 0) return
             val next = TunnelStateMachine.reduce(machine.value, event)
             machine.value = next.state
-            next
+            if (next.effect != TunnelEffect.None) {
+                pending++
+                effects.trySend(next.effect)
+            }
         }
-        if (transition.effect != TunnelEffect.None) effects.trySend(transition.effect)
         if (TunnelStateMachine.needsTicks(machine.value.phase)) startTicker()
     }
 
@@ -102,50 +123,58 @@ class TunnelRepository(
             is TunnelEffect.StartTunnel -> {
                 val profile = profileLookup(effect.profileId)
                 if (profile == null) {
-                    dispatch(TunnelEvent.BackendFailed(effect.profileId, TunnelError.PROFILE_MISSING))
+                    dispatch(TunnelEvent.BackendFailed(effect.profileId, TunnelError.PROFILE_MISSING, starting = true))
                     return
                 }
                 try {
                     engine.up(effect.profileId, configFor(effect.profileId, profile))
+                    blockingFor = null
                     dispatch(TunnelEvent.BackendUp(effect.profileId, clock.elapsedMs()))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    dispatch(TunnelEvent.BackendFailed(effect.profileId, tunnelErrorOf(e)))
+                    dispatch(TunnelEvent.BackendFailed(effect.profileId, tunnelErrorOf(e), starting = true))
                 }
             }
             is TunnelEffect.BlockTraffic -> {
                 val profile = profileLookup(effect.profileId)
                 if (profile == null) {
-                    dispatch(TunnelEvent.BlockFailed(effect.profileId))
+                    blockFailed(effect.profileId)
                     return
                 }
                 try {
                     engine.block(effect.profileId, TunnelConfigs.blocking(configFor(effect.profileId, profile)))
+                    blockingFor = effect.profileId
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    dispatch(TunnelEvent.BlockFailed(effect.profileId))
+                    blockFailed(effect.profileId)
                 }
             }
             is TunnelEffect.RetryTunnel -> {
                 val profile = profileLookup(effect.profileId)
                 if (profile == null) {
-                    dispatch(TunnelEvent.BlockFailed(effect.profileId))
+                    blockFailed(effect.profileId)
                     return
                 }
                 try {
                     engine.up(effect.profileId, configFor(effect.profileId, profile))
+                    blockingFor = null
                     dispatch(TunnelEvent.TunnelRestored(effect.profileId, clock.elapsedMs()))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    // The library puts the blocking interface back when a start fails.
-                    dispatch(TunnelEvent.RetryFailed(effect.profileId, clock.elapsedMs()))
+                    // The engine puts the blocking interface back when a start fails. If that failed too, nothing is held.
+                    if (engine.running() == null) {
+                        dispatch(TunnelEvent.BlockFailed(effect.profileId))
+                    } else {
+                        dispatch(TunnelEvent.RetryFailed(effect.profileId, clock.elapsedMs()))
+                    }
                 }
             }
             is TunnelEffect.StopTunnel -> {
                 try {
+                    if (!effect.onlyThis) engine.running()?.takeIf { it != effect.profileId }?.let { engine.down(it) }
                     engine.down(effect.profileId)
                     dispatch(TunnelEvent.BackendDown(effect.profileId, clock.elapsedMs()))
                 } catch (e: CancellationException) {
@@ -154,6 +183,18 @@ class TunnelRepository(
                     dispatch(TunnelEvent.BackendFailed(effect.profileId, tunnelErrorOf(e)))
                 }
             }
+        }
+    }
+
+    /** The error that follows says that nothing is up, so nothing may be. */
+    private suspend fun blockFailed(profileId: String) {
+        dispatch(TunnelEvent.BlockFailed(profileId))
+        try {
+            engine.running()?.let { engine.down(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // It is still up then, and the phase will say so.
         }
     }
 }

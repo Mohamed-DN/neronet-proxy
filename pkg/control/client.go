@@ -213,6 +213,26 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 	return c, nil
 }
 
+// RequireHybridTLS makes this client refuse a control plane that does not agree on a
+// post-quantum key exchange together with an elliptic curve: TLS 1.3 with ML-KEM. The
+// netmap carries pre-shared keys, so a recording of a classical connection would give them
+// to whoever breaks the curve later. The relays reached with TransportTLSConfig are held to
+// the same. Call it before the first request.
+func (c *Client) RequireHybridTLS() error {
+	transport, ok := c.httpClient.Transport.(*http.Transport)
+	if !ok {
+		return errors.New("this client's TLS cannot be set")
+	}
+	cfg := &tls.Config{}
+	if transport.TLSClientConfig != nil {
+		cfg = transport.TLSClientConfig.Clone()
+	}
+	cfg.MinVersion = tls.VersionTLS13
+	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+	transport.TLSClientConfig = cfg
+	return nil
+}
+
 // newRequest builds a POST carrying the node credential, or the enrolment token
 // until the node has a credential.
 //

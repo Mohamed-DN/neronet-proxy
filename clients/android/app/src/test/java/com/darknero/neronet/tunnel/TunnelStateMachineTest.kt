@@ -147,7 +147,7 @@ class TunnelStateMachineTest {
         val connecting = machine(TunnelPhase.Connecting(a, 1_000), wantConnected = true)
         val t = reduce(connecting, TunnelEvent.Tick(8_000))
         assertEquals(machine(TunnelPhase.Error(TunnelError.TIMEOUT, a)), t.state)
-        assertEquals(TunnelEffect.StopTunnel(a), t.effect)
+        assertEquals(TunnelEffect.StopTunnel(a, onlyThis = true), t.effect)
     }
 
     // Connected(id)

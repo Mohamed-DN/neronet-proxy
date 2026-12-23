@@ -2,12 +2,15 @@ package com.darknero.neronet.tunnel
 
 import com.darknero.neronet.NeroNetProfile
 import com.wireguard.config.InetNetwork
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Base64
 
 class TunnelConfigsTest {
 
@@ -24,6 +27,33 @@ class TunnelConfigsTest {
             "[Peer]\nPublicKey = ${fakeKey(50)}\nEndpoint = gateway.example:51820\nAllowedIPs = 0.0.0.0/0, ::/0\n" +
             "PersistentKeepalive = 25\n",
     ).config
+
+    @Test
+    fun aGatewaysNameBecomesItsAddressAndTheRestStays() {
+        fun with(vararg found: String) = TunnelConfigs.withAddresses(real) { host ->
+            assertEquals("gateway.example", host)
+            found.map { InetAddress.getByName(it) }
+        }
+        assertEquals("192.0.2.7:51820", with("2001:db8::7", "192.0.2.7").peers[0].endpoint.get().toString())
+        val six = with("2001:db8::7")
+        assertEquals(51820, six.peers[0].endpoint.get().port)
+        assertEquals(InetAddress.getByName("2001:db8::7"), InetAddress.getByName(six.peers[0].endpoint.get().host.trim('[', ']')))
+        assertEquals(real.`interface`, six.`interface`)
+        assertEquals(real.peers[0].publicKey, six.peers[0].publicKey)
+        assertEquals(real.peers[0].allowedIps, six.peers[0].allowedIps)
+        assertEquals(25, six.peers[0].persistentKeepalive.get().toInt())
+        assertThrows(UnknownHostException::class.java) { with() }
+        // An address is known without a network.
+        for (address in listOf("192.0.2.9:51820", "[2001:db8::9]:51820")) {
+            val numeric = NeroNetProfile.parse(
+                "[Interface]\nPrivateKey = ${fakeKey(1)}\nAddress = 100.64.12.34/32\n" +
+                    "[Peer]\nPublicKey = ${fakeKey(50)}\nEndpoint = $address\nAllowedIPs = 100.64.0.0/10\n",
+            ).config
+            assertEquals(numeric, TunnelConfigs.withAddresses(numeric) { throw AssertionError("looked up $it") })
+        }
+        // The blocking interface has no gateway, so nothing is looked up for it.
+        TunnelConfigs.withAddresses(TunnelConfigs.blocking(real)) { throw AssertionError("looked up $it") }
+    }
 
     @Test
     fun blockRoutesAreAllTrafficOfBothFamilies() {

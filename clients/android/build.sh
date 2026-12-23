@@ -78,7 +78,9 @@ fi
 # APK budgets: debug at most 28.0 MB, release (R8, unsigned) at most 14.0 MB. The debug budget was 24.0 MB until the
 # Go node (pkg/mobile, 13 MB of native code per processor, arm64 and the emulator's x86_64) was added: the debug APK
 # measured 26.7 MB (27961387 bytes) with it, and 28.0 MB leaves about 5 percent. The release budget is unchanged: the
-# release APK measured 9.4 MB (9381218 bytes), as it carries arm64 only of the node's two processors.
+# release APK measured 9.4 MB (9381218 bytes), as it carried arm64 only of the node's two processors. With the library
+# for 32-bit Arm and without the WireGuard library's own native code: debug 27.1 MB (28449653), release 11.8 MB
+# (12344819).
 DEBUG_BUDGET_BYTES=29360128
 RELEASE_BUDGET_BYTES=14680064
 RELEASE_APK="$APP_DIR/build/outputs/apk/release/app-release-unsigned.apk"

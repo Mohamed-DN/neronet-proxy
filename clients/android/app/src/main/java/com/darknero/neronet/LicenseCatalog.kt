@@ -19,13 +19,13 @@ object LicenseCatalog {
             listOf("com.wireguard.android"),
         ),
         LicenseEntry(
-            "wireguard-go, inside the tunnel library",
+            "wireguard-go, inside the Go library",
             "MIT License",
             "mit-wireguard-go.txt",
             emptyList(),
         ),
         LicenseEntry(
-            "Go standard library, inside the tunnel library",
+            "Go standard library, inside the Go library",
             "BSD 3-Clause License",
             "bsd-3-go.txt",
             emptyList(),

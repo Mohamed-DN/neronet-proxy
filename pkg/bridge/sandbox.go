@@ -66,8 +66,8 @@ type SandboxPolicyConfig struct {
 // SandboxPolicyEngine enforces multi-layer isolation rules on outbound sockets
 type SandboxPolicyEngine struct {
 	config         SandboxPolicyConfig
-	blockedCounts  uint64
-	approvedCounts uint64
+	blockedCounts  atomic.Uint64
+	approvedCounts atomic.Uint64
 }
 
 // NewSandboxPolicyEngine creates a new sandbox engine with default enterprise isolation rules
@@ -108,27 +108,27 @@ func IsBlockedPort(port int) bool {
 func (e *SandboxPolicyEngine) ValidateEgress(ip net.IP, port int, batteryPct uint8, onBattery bool) error {
 	// 1. Battery check
 	if onBattery && batteryPct < e.config.MinBatteryLevel {
-		atomic.AddUint64(&e.blockedCounts, 1)
+		e.blockedCounts.Add(1)
 		return ErrBatteryLowBlocked
 	}
 
 	// 2. Port check
 	if _, blocked := e.config.BlockedPorts[port]; blocked {
-		atomic.AddUint64(&e.blockedCounts, 1)
+		e.blockedCounts.Add(1)
 		return fmt.Errorf("%w: port %d (%s)", ErrAbusePortBlocked, port, e.config.BlockedPorts[port])
 	}
 
 	// 3. Bogon IP check
 	if !e.config.AllowLAN && IsBogonIP(ip) {
-		atomic.AddUint64(&e.blockedCounts, 1)
+		e.blockedCounts.Add(1)
 		return fmt.Errorf("%w: %s", ErrBogonIPBlocked, ip.String())
 	}
 
-	atomic.AddUint64(&e.approvedCounts, 1)
+	e.approvedCounts.Add(1)
 	return nil
 }
 
 // Stats returns the number of approved and blocked connection attempts
 func (e *SandboxPolicyEngine) Stats() (approved uint64, blocked uint64) {
-	return atomic.LoadUint64(&e.approvedCounts), atomic.LoadUint64(&e.blockedCounts)
+	return e.approvedCounts.Load(), e.blockedCounts.Load()
 }

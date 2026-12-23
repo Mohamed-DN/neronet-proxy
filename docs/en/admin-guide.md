@@ -280,11 +280,13 @@ logs. nginx still writes the address of a client that causes an error.
 The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared key of
 each pair rotates every two minutes; that rotation is classical cryptography. The handshake
 between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. Once every node
-is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels without it. Update
+is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels without it, and a
+console or relay whose TLS cannot do the same (the console's own nginx can). Update
 the console before the nodes, or restart them after it. With `required` a gateway also refuses
 stock WireGuard devices, whose handshake is classical with a pre-shared key: to serve them set
 `SOVEREIGN_POST_QUANTUM_PROFILES=true` on the gateway only, or have the node check your signed
-device list. Both can go in `.env` for the compose stack. The apps have no such setting: they
+device list. With more than one gateway use the signed list: two gateways that both have the setting would
+still make a classical tunnel with each other if a dishonest console called one of them a stock device. Both can go in `.env` for the compose stack. The apps have no such setting: they
 use the hybrid handshake with every node that can. If you put your own reverse proxy in front of the
 console, it needs OpenSSL 3.5 or another TLS library with X25519MLKEM768 for that link to be
 hybrid too.

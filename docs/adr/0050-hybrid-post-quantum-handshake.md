@@ -71,7 +71,10 @@ than the control plane vouches for them:
   states the kind of each device, so this closes the case above.
 
 The log of each applied netmap counts the refused devices. A profile without a pre-shared key is refused in every mode.
-A node with `required` does not start with VLESS + REALITY configured, whose key exchange is classical. An unknown value stops the node: a typo
+A node with `required` does not start with VLESS + REALITY configured, whose key exchange is classical.
+It also refuses a console, and a `wss://` relay, that does not agree on TLS 1.3 with ML-KEM: the netmap carries
+pre-shared keys. Behind a reverse proxy that cannot do it the node registers nowhere and logs a TLS handshake
+failure. Plain http is accepted only for a console on the same machine, whatever `SOVEREIGN_ALLOW_INSECURE_CONTROL` says. An unknown value stops the node: a typo
 in `required` must not start a node that accepts less. A node set to `off` announces nothing and asks for nothing, but
 still answers a peer that insists on hybrid.
 
@@ -139,7 +142,7 @@ In the order in which it should change:
 1. The link to the console is HTTPS, required for a console on another machine, and hybrid when both ends
    can: nginx prefers X25519MLKEM768 since its image has OpenSSL 3.5, and Go offers it. The image before, 1.27 with
    OpenSSL 3.3, could not, and every connection to the console was classical. `scripts/dev/smoke.sh`
-   checks the group. Still classical: a client limited to TLS 1.2 or without ML-KEM, and whatever a reverse proxy in front of
+   checks the group. A node set to `required` insists on it. Still classical: a client limited to TLS 1.2 or without ML-KEM, and whatever a reverse proxy in front of
    the console agrees with its clients. The certificate itself is ECDSA.
 2. The signature under each platform's own packages. The release manifest and the owner's device list
    ([ADR 0047](0047-signed-device-list.md)) already carry Ed25519 and ML-DSA-87 together.
