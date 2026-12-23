@@ -1,0 +1,80 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createQueryClient } from '../../../services/queries';
+import type { StorageServer } from '../../../services/queries/storage';
+import { expectNoAxeViolations, renderUI } from '../../../test/harness';
+import { StorageCard } from './StorageCard';
+
+const HOUR_AGO = Math.floor(Date.now() / 1000) - 3600;
+const server = (extra: Partial<StorageServer>): StorageServer => ({
+  node_id: 'n1',
+  device_name: 'nas',
+  server: 's1',
+  heard_at: new Date(Date.now() - 20 * 60_000).toISOString(),
+  silent: false,
+  open: [],
+  ...extra
+});
+
+function show(servers: StorageServer[] | undefined) {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ servers }), { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const view = renderUI(
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter>
+        <StorageCard />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  return { ...view, fetchMock };
+}
+
+describe('the storage servers on the overview', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('says nothing where there is none', async () => {
+    const { fetchMock } = show([]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('says that all is well, or what is wrong, the worst first and each kind once', async () => {
+    const problem = (code: string, severity: string, subject: string) => ({ code, severity, since: HOUR_AGO, subject });
+    const { container } = show([
+      server({
+        open: [
+          problem('backup-unknown', 'notice', 'a'),
+          problem('disk-low', 'warning', 'a'),
+          problem('disk-low', 'warning', 'b'),
+          problem('constructor', 'dire', 'a'),
+          problem('disk-errors', 'urgent', 'a')
+        ]
+      }),
+      server({ node_id: 'n2', device_name: 'attic' })
+    ]);
+    const card = within(await screen.findByRole('region', { name: 'Storage' }));
+    const [nas, attic] = card.getAllByRole('listitem').filter((item) => within(item).queryByRole('link'));
+    expect(
+      within(nas!)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual([
+      expect.stringMatching(/^UrgentA disk gives errors1 hour ago/),
+      expect.stringMatching(/^WarningNeroFS reports a problem1 hour ago.*"constructor"/),
+      expect.stringMatching(/^WarningLittle room is left on a disk \(2\)1 hour ago/),
+      expect.stringMatching(/^NoteNobody checks the backups/)
+    ]);
+    expect(attic).toHaveTextContent('atticAll is well');
+    await expectNoAxeViolations(container);
+  });
+
+  it('tells a silent server from one that is well', async () => {
+    show([server({ silent: true })]);
+    expect(await screen.findByText('Does not answer')).toBeInTheDocument();
+    expect(screen.getByText(/NeroFS last answered 20 minutes ago/)).toBeInTheDocument();
+    expect(screen.queryByText('All is well')).toBeNull();
+  });
+});

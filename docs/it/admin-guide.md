@@ -292,6 +292,16 @@ essere avvisato.
 - Se esci dall'account, in quel browser si spengono. «Invia una prova» fa vedere se arrivano.
 - Un telefono perso continua a riceverli finché non lo disattivi in **I tuoi altri browser**.
 
+### Come sta l'archivio NeroFS
+
+Se su un dispositivo c'è NeroFS e i due sono collegati, la **Panoramica** mostra come sta: tutto
+bene, che cosa non va e che cosa fare, oppure che NeroFS non risponde. I problemi veri arrivano
+anche come avvisi, le note no. Un avviso non dice mai il nome di un file.
+
+Il collegamento è spento finché chi gestisce quel computer non lo accende
+([What is wrong with the storage](../STORAGE_ALERTS.md), in inglese). Serve anche una versione
+di NeroFS che lo sappia usare, e per ora non c'è ancora.
+
 ### Quando un dispositivo non è collegato
 
 La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,

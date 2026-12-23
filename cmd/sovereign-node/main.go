@@ -38,7 +38,8 @@ func main() {
 	stunServer := config.BindStringFlag(flag.CommandLine, "stun-server", "SOVEREIGN_STUN_SERVER", "", "STUN server (host:port) asked for this node's reflexive address; empty disables it")
 	publicEndpoint := config.BindStringFlag(flag.CommandLine, "public-endpoint", "SOVEREIGN_PUBLIC_ENDPOINT", "", "Address (or address:port) at which other nodes reach this one over UDP, when this computer sees only a private address of its own; without a port it is the WireGuard port")
 	whoisSocket := config.BindStringFlag(flag.CommandLine, "whois-socket", "SOVEREIGN_WHOIS_SOCKET", "", "Absolute path of a unix socket that tells services on this computer whose device an overlay address is; empty keeps it off")
-	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket, besides the node's own account")
+	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket and the storage socket, besides the node's own account")
+	storageSocket := config.BindStringFlag(flag.CommandLine, "storage-socket", "SOVEREIGN_STORAGE_SOCKET", "", "Absolute path of a unix socket on which a storage server on this computer (NeroFS) says what is wrong, for the alerts of the console; empty keeps it off")
 	metricsAddr := config.BindStringFlag(flag.CommandLine, "metrics-addr", "SOVEREIGN_METRICS_LISTEN_ADDR", "", "HTTP metrics listen address (e.g. 127.0.0.1:9090); empty disables metrics")
 	dropListen := config.BindStringFlag(flag.CommandLine, "drop-listen", "SOVEREIGN_DROP_LISTEN", "", "NeroDrop mailbox listen address for the console's reverse proxy (e.g. :8788); empty disables the mailbox")
 	dropDir := config.BindStringFlag(flag.CommandLine, "drop-dir", "SOVEREIGN_DROP_DIR", "/var/lib/neronet-drop", "Directory that holds NeroDrop ciphertext (a persistent volume)")
@@ -108,6 +109,7 @@ func main() {
 		PublicEndpoint:   public,
 		WhoisSocket:      *whoisSocket,
 		WhoisGroup:       *whoisGroup,
+		StorageSocket:    *storageSocket,
 		MetricsAddr:      *metricsAddr,
 		DropListen:       *dropListen,
 		DropDir:          *dropDir,

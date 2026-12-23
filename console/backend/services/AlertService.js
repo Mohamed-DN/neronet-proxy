@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 const { EXIT_ROLES } = require('./ExitService');
+const StorageAlerts = require('./StorageAlerts');
 const WebPush = require('./WebPush');
 const logger = require('../utils/logger');
 
@@ -33,6 +34,9 @@ const RETRY_MS = [0, 3_000, 15_000];
 const visible = `NOT EXISTS (SELECT 1 FROM compartments c
   WHERE c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
 
+/** Whether what a device says of its storage server is worth an alert. */
+const onStorage = `n.admission_hold IS NULL AND NOT n.is_quarantined AND ${StorageAlerts.REMEMBERED} AND ${visible}`;
+
 /** Everything that waits for an administrator now. $1: whether devices had time to report since this process began. */
 const OPEN = `
   SELECT 'decoy:' || t.id AS subject, 'decoy' AS kind, d.organization_id
@@ -53,7 +57,18 @@ const OPEN = `
      AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
      AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
      AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
-          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))`;
+          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))
+  UNION ALL
+  -- A new problem is news, a longer list is not. Hashed, because the parts together are longer than a subject may be.
+  SELECT DISTINCT 'storage:' || md5(concat_ws('/', n.id, s.server, p->>'code', p->>'subject')), 'storage',
+         COALESCE(n.organization_id, '${DEFAULT_ORG}')
+    FROM storage_servers s JOIN nodes n ON n.id = s.node_id, jsonb_array_elements(s.open) p
+   WHERE p->>'severity' <> 'notice' AND ${onStorage}
+  UNION ALL
+  SELECT 'silent-storage:' || md5(concat_ws('/', n.id, s.server)), 'silent-storage',
+         COALESCE(n.organization_id, '${DEFAULT_ORG}')
+    FROM storage_servers s JOIN nodes n ON n.id = s.node_id
+   WHERE $1 AND ${StorageAlerts.SILENT} AND ${onStorage}`;
 
 /**
  * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
@@ -198,11 +213,11 @@ async function sweep({ settled = true } = {}) {
           ended AS (UPDATE alerts_told a SET ended_at = NOW()
                      WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
                        -- Whether a device is silent is not known yet.
-                       AND ($1 OR a.subject NOT LIKE 'silent:%')),
+                       AND ($1 OR a.subject NOT LIKE 'silent%')),
           forgotten AS (DELETE FROM alerts_told a
                          WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
                            AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
-                           AND ($1 OR a.subject NOT LIKE 'silent:%')),
+                           AND ($1 OR a.subject NOT LIKE 'silent%')),
           -- New, back after an end and not told within the hour, or cut off once by a stop of the server.
           told AS (INSERT INTO alerts_told AS a (subject, organization_id) SELECT subject, organization_id FROM open
                    ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL,

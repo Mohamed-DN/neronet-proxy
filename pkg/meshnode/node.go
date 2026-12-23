@@ -69,6 +69,9 @@ type Params struct {
 	// node's own account.
 	WhoisSocket string
 	WhoisGroup  string
+	// StorageSocket is the absolute path of a unix socket on which a storage server on this computer says what is wrong
+	// with it (storagealerts.go); empty keeps it off. WhoisGroup may open it too.
+	StorageSocket string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
@@ -500,6 +503,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if mode != dataplane.ModeOff && p.ExternalTUN == nil {
 		declared = withLAN(declared, p.LANNetworks)
 	}
+	storage := p.listenForStorage(ctx)
+	declared = withStorage(declared, storage != nil)
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
@@ -618,7 +623,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					hbStart := time.Now()
 					hbCtx, hbCancel := context.WithTimeout(ctx, 5*time.Second)
 					hbResp, hbErr := ctrlClient.SendHeartbeatWithPosture(
-						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, clientReportDecorator(p.ClientReport),
+						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, storage.report, clientReportDecorator(p.ClientReport),
 					)
 					hbCancel()
 					metrics.RecordHeartbeat(time.Since(hbStart), hbErr == nil, hbResp != nil && hbResp.IsQuarantined)

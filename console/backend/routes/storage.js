@@ -1,0 +1,20 @@
+/** The storage servers of the network and what is wrong with them (ADR 0059), for the people who run it. */
+const express = require('express');
+const router = express.Router();
+const StorageAlerts = require('../services/StorageAlerts');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+
+router.use(authenticateToken);
+router.use(resolveUserOrg);
+
+router.get('/', requireOrgRole('owner', 'admin', 'network_admin', 'auditor'), async (req, res, next) => {
+  try {
+    const seesHidden = (req.user.compartment_access || req.user.access_tier) === 'root';
+    res.json(await StorageAlerts.list(req.user.organization_id || 'org-default', { seesHidden }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

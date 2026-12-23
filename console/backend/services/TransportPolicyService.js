@@ -14,6 +14,7 @@
 const crypto = require('node:crypto');
 const { getPgPool } = require('../db');
 const HomeNetwork = require('./HomeNetwork');
+const StorageAlerts = require('./StorageAlerts');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
 const { normalisePublicKeyHex } = require('../utils/crypto');
@@ -38,7 +39,8 @@ const KNOWN_CAPABILITIES = [
   'key-rotation-v1',
   'signed-membership-v1',
   'decoy-v1',
-  HomeNetwork.CAPABILITY
+  HomeNetwork.CAPABILITY,
+  StorageAlerts.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more

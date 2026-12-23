@@ -1,0 +1,119 @@
+package meshnode
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/control"
+)
+
+const diskLow = `{"version":1,"server":"srv-1","at":%d,"open":[{"code":"disk-low","severity":"warning","since":1797990000,"subject":"x1","later":"ignored"}],"later":1}`
+
+func storageOf(s *storageAlerts) []control.StorageReport {
+	var beat control.HeartbeatRequest
+	s.report(&beat)
+	return beat.Storage
+}
+
+func TestAStorageServerTellsTheNodeWhatIsWrong(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no unix socket with rights on Windows")
+	}
+	s := newStorageAlerts()
+	path := filepath.Join(t.TempDir(), "storage.sock")
+	if err := s.serve(t.Context(), path, ""); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 || info.Mode()&fs.ModeSocket == 0 {
+		t.Fatalf("the socket is %v, %v", info.Mode(), err)
+	}
+	say := func(line string) storageAnswer {
+		t.Helper()
+		c, err := net.Dial("unix", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		// The node may answer, and close, before a line that is too long is written out.
+		go func() { _, _ = c.Write([]byte(line + "\n")) }()
+		var out storageAnswer
+		raw, err := bufio.NewReader(c).ReadBytes('\n')
+		if err != nil || json.Unmarshal(raw, &out) != nil {
+			t.Fatalf("answer %q, %v", raw, err)
+		}
+		return out
+	}
+	if got := say(fmt.Sprintf(diskLow, 10)); !got.Taken {
+		t.Fatalf("not taken: %+v", got)
+	}
+	want := control.StorageProblem{Code: "disk-low", Severity: "warning", Since: 1797990000, Subject: "x1"}
+	if got := storageOf(s); len(got) != 1 || got[0].Server != "srv-1" || len(got[0].Open) != 1 || got[0].Open[0] != want {
+		t.Fatalf("the heartbeat has %+v", got)
+	}
+
+	for name, line := range map[string]string{
+		"an older list":     fmt.Sprintf(diskLow, 9),
+		"no list":           `{"version":1,"server":"srv-1","at":11}`,
+		"another version":   `{"version":2,"server":"srv-1","at":11,"open":[]}`,
+		"text for an id":    `{"version":1,"server":"my server","at":11,"open":[]}`,
+		"text for a code":   `{"version":1,"server":"srv-1","at":11,"open":[{"code":"The disk of Anna","severity":"urgent","since":1,"subject":"x"}]}`,
+		"a path as subject": `{"version":1,"server":"srv-1","at":11,"open":[{"code":"disk-low","severity":"urgent","since":1,"subject":"/home/anna"}]}`,
+		"no JSON":           `hello`,
+		"too long":          `{"version":1,"server":"` + strings.Repeat("a", storageMaxLine) + `"}`,
+	} {
+		if got := say(line); got.Taken || got.Reason == "" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if got := storageOf(s); len(got) != 1 || len(got[0].Open) != 1 {
+		t.Errorf("a refused list changed what is held: %+v", got)
+	}
+
+	// Over: an empty list is a list.
+	if got := say(`{"version":1,"server":"srv-1","at":12,"open":[]}`); !got.Taken {
+		t.Fatalf("%+v", got)
+	}
+	raw, _ := json.Marshal(storageOf(s))
+	if string(raw) != `[{"server":"srv-1","age_seconds":0,"open":[]}]` {
+		t.Errorf("the heartbeat has %s", raw)
+	}
+}
+
+func TestAnOldListNoLongerSpeaksForItsServer(t *testing.T) {
+	s := newStorageAlerts()
+	list := func(server string, at int64) storageList {
+		return storageList{Version: 1, Server: server, At: at, Open: []control.StorageProblem{}}
+	}
+	long := time.Now().Add(-storageFresh - time.Second)
+	for i := range storageMaxServers {
+		if err := s.take(list(fmt.Sprint(i), 100), long); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.take(list("one-more", 1), long); err == nil {
+		t.Error("more servers than a computer has")
+	}
+	if got := storageOf(s); len(got) != 0 {
+		t.Errorf("still reported: %+v", got)
+	}
+	// Its clock was set back meanwhile, and the others are gone.
+	for _, id := range []string{"0", "one-more"} {
+		if err := s.take(list(id, 50), time.Now()); err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	var none *storageAlerts
+	if got := storageOf(none); got != nil {
+		t.Errorf("a node that listens for nobody reports %+v", got)
+	}
+}

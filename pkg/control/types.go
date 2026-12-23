@@ -210,6 +210,27 @@ type HeartbeatRequest struct {
 
 	// LANShares says how the things this node opens are doing. Absent when it opens none.
 	LANShares []LANShareState `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
+
+	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
+	// for five minutes is left out, and absent is not the same as an empty list.
+	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
+}
+
+// StorageReport is the whole list of one storage server. The time is an age, because the node's clock may be wrong.
+type StorageReport struct {
+	Server     string           `json:"server" jsonschema:"maxLength=64,pattern=^[A-Za-z0-9_-]+$"`
+	AgeSeconds int              `json:"age_seconds" jsonschema:"minimum=0,maximum=300"`
+	Open       []StorageProblem `json:"open" jsonschema:"maxItems=256"`
+}
+
+// StorageProblem is one thing that is wrong now. The codes are the storage server's and never change meaning; the
+// schema does not list them, because a console may be older than the storage server. Subject is an id made for this
+// list: it says that two problems are about the same data, not which.
+type StorageProblem struct {
+	Code     string `json:"code" jsonschema:"maxLength=48,pattern=^[a-z0-9-]+$"`
+	Severity string `json:"severity" jsonschema:"maxLength=16,pattern=^[a-z0-9-]+$"`
+	Since    int64  `json:"since" jsonschema:"minimum=0,maximum=9007199254740991"`
+	Subject  string `json:"subject" jsonschema:"maxLength=64,pattern=^[A-Za-z0-9_-]+$"`
 }
 
 // Values of ClientTransport. The console stores exactly these. The wire schema only bounds the strings

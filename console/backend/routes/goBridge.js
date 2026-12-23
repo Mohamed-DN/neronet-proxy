@@ -30,6 +30,7 @@ const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const HomeNetwork = require('../services/HomeNetwork');
+const StorageAlerts = require('../services/StorageAlerts');
 const DecoyService = require('../services/DecoyService');
 const AclEngine = require('../services/AclEngine');
 const { firstFreeName } = require('../utils/deviceName');
@@ -681,6 +682,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       await ProfileHandshake.recordRtt(nodeId, req.body.peer_paths);
       await PeerPaths.record(nodeId, req.body.peer_paths);
       if (req.body.lan_shares) await HomeNetwork.record(nodeId, req.body.lan_shares);
+      if (req.body.storage) await StorageAlerts.record(nodeId, req.body.storage);
     }
 
     // An app device's own word about its connection method and its exit. Only the node's own
