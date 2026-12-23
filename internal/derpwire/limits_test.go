@@ -145,7 +145,7 @@ func testRelay(t *testing.T, limits Limits) (pool func(key.NodePrivate, Handler)
 }
 
 func TestADeviceOverItsRateIsSlowedDownNotDisconnected(t *testing.T) {
-	const rate = 250_000
+	const rate = 500_000
 	for name, connections := range map[string]int{"one connection": 1, "three connections": 3} {
 		t.Run(name, func(t *testing.T) {
 			pool, _ := testRelay(t, Limits{BytesPerSecond: rate})
