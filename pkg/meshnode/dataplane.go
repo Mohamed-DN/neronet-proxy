@@ -177,6 +177,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		if err != nil {
 			log.Printf("[SOVEREIGN-NODE] Initial netmap fetch failed: %v", err)
 			fetched = nil
+			if errors.Is(err, control.ErrExcluded) {
+				forgetStoredNetmap(netmapPath)
+				stored = nil
+			}
 		}
 	}
 

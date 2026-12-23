@@ -126,6 +126,8 @@ type Params struct {
 
 	// rotator, set by Run, lets the node replace its own key when asked and start again with it.
 	rotator *identityRotator
+	// readmitted, set by Run, starts the node again: it was out of the mesh when it started and is in it now.
+	readmitted func()
 	// beatEvery replaces heartbeatInterval in tests.
 	beatEvery time.Duration
 
@@ -221,21 +223,24 @@ func Run(p Params) {
 	fmt.Println("Sovereign node stopped cleanly.")
 }
 
-// runUntil keeps the node running until stop, starting it again whenever its key was replaced.
+// runUntil keeps the node running until stop, starting it again whenever its key was replaced
+// or it was let back into the mesh.
 func runUntil(stop func() <-chan os.Signal, p Params) error {
-	replaced := make(chan struct{}, 1)
+	again := make(chan struct{}, 1)
+	startOver := func() {
+		select {
+		case again <- struct{}{}:
+		default:
+		}
+	}
+	p.readmitted = startOver
 	if p.Keypair == nil {
-		p.rotator = newIdentityRotator(p.IdentityPath, func() {
-			select {
-			case replaced <- struct{}{}:
-			default:
-			}
-		})
+		p.rotator = newIdentityRotator(p.IdentityPath, startOver)
 	}
 	h, err := Start(context.Background(), p)
 	for {
 		if errors.Is(err, errIdentityReplaced) {
-			<-replaced
+			<-again
 		} else if err != nil {
 			return err
 		} else {
@@ -244,7 +249,7 @@ func runUntil(stop func() <-chan os.Signal, p Params) error {
 				log.Println("[SOVEREIGN-NODE] Shutting down mesh node...")
 				h.Stop()
 				return nil
-			case <-replaced:
+			case <-again:
 				h.Stop()
 			}
 		}
@@ -289,7 +294,7 @@ func startAgain(stop <-chan os.Signal, p Params) (*Handle, error) {
 			if errors.Is(r.err, errIdentityReplaced) {
 				return nil, r.err
 			}
-			log.Printf("[SOVEREIGN-NODE] The node could not start again with its new key: %v (trying again in %s)", r.err, delay)
+			log.Printf("[SOVEREIGN-NODE] The node could not start again: %v (trying again in %s)", r.err, delay)
 		}
 		select {
 		case <-stop:
@@ -482,6 +487,16 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if err != nil {
 		log.Printf("[SOVEREIGN-NODE] Warning: Initial control plane registration failed: %v (operating in local standalone mode)", err)
 		leaveIfExcluded(err, p.IdentityPath)
+		if errors.Is(err, control.ErrExcluded) && p.readmitted != nil {
+			go func() {
+				if awaitReadmission(ctx, ctrlClient, enrolment, role, declared, cmp.Or(p.beatEvery, heartbeatInterval)) {
+					if p.OnEnrolled != nil {
+						p.OnEnrolled()
+					}
+					p.readmitted()
+				}
+			}()
+		}
 	} else {
 		if p.OnEnrolled != nil {
 			p.OnEnrolled()
@@ -1004,7 +1019,7 @@ func registerWithRetryN(
 		}
 
 		lastErr = err
-		if attempt == attempts || errors.Is(err, control.ErrKeyRotated) || (stopOnRefusal && (&RegistrationError{Err: err}).Refused()) {
+		if attempt == attempts || errors.Is(err, control.ErrKeyRotated) || errors.Is(err, control.ErrExcluded) || (stopOnRefusal && (&RegistrationError{Err: err}).Refused()) {
 			break
 		}
 		log.Printf("[SOVEREIGN-NODE] Registration attempt %d/%d failed: %v (retrying in %s)", attempt, attempts, err, delay)
@@ -1022,6 +1037,24 @@ func registerWithRetryN(
 	}
 
 	return nil, lastErr
+}
+
+// awaitReadmission asks, for as long as it takes, to be let into the mesh the node was put out of. It reports false
+// when ctx ended first.
+func awaitReadmission(ctx context.Context, client *control.Client, enrolment nodeEnrolment, role string, cap control.CapabilityDesc, every time.Duration) bool {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
+		}
+		if _, err := registerWithRetryN(ctx, client, enrolment, role, cap, 1, true); err == nil {
+			log.Printf("[SOVEREIGN-NODE] Let into the mesh: starting again")
+			return true
+		}
+	}
 }
 
 // reregister enrols this node again using the identity it already holds.

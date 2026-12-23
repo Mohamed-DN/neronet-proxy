@@ -3,7 +3,6 @@ package control
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 )
@@ -34,7 +33,7 @@ func (c *Client) Netmap(ctx context.Context, nodeID string, version uint64) (*Ne
 		return nil, ErrNodeUnknown
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("netmap fetch failed with status %d", resp.StatusCode)
+		return nil, errorFromResponse("netmap fetch failed", resp)
 	}
 
 	var netmap NetmapResponse

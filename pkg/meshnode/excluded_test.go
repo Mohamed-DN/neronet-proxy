@@ -30,6 +30,7 @@ type meshServer struct {
 const (
 	refusesHeartbeat = 1 + iota
 	refusesRegistration
+	refusesNetmap
 )
 
 func newMeshServer(t *testing.T) *meshServer {
@@ -74,6 +75,10 @@ func (s *meshServer) serve(w http.ResponseWriter, r *http.Request) {
 			answer(control.HeartbeatResponse{Acknowledged: true, NetmapVersion: 5, PolicyEpoch: 9})
 		}
 	case "/v4/control/netmap":
+		if state == refusesNetmap {
+			refuse(403, "awaiting_approval")
+			return
+		}
 		answer(control.NetmapResponse{
 			Version: 5, MaxStalenessSeconds: 86400,
 			Self:  control.NetmapSelf{OverlayIPv4: "100.64.0.2", MTU: 1380},
@@ -149,6 +154,68 @@ func TestAnExcludedNodeDoesNotStartOnItsStoredDocument(t *testing.T) {
 		t.Fatal("registered")
 	}
 	leaveIfExcluded(err, filepath.Join(dir, "node.key"))
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the stored document is still there: %v", err)
+	}
+}
+
+// A node that starts while it is out of the mesh joins it when it is let in, without anybody restarting it.
+func TestANodeStartedWhileExcludedJoinsWhenItIsLetIn(t *testing.T) {
+	s := newMeshServer(t)
+	s.excluded.Store(refusesRegistration)
+	dir := t.TempDir()
+	stop := make(chan os.Signal, 1)
+	var enrolled atomic.Int32
+	ended := make(chan error, 1)
+	go func() {
+		ended <- runUntil(func() <-chan os.Signal { return stop }, Params{
+			ControlURL: s.URL, IdentityPath: filepath.Join(dir, "node.key"),
+			DataplaneMode: string(dataplane.ModeNetstack), beatEvery: 20 * time.Millisecond,
+			OnEnrolled: func() { enrolled.Add(1) },
+		})
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if enrolled.Load() != 0 {
+		t.Fatal("enrolled while excluded")
+	}
+	s.excluded.Store(0)
+	eventually(t, "the node to run on a netmap", func() bool {
+		_, err := os.Stat(filepath.Join(dir, netmapFileName))
+		return err == nil
+	})
+	if enrolled.Load() != 1 {
+		t.Fatalf("OnEnrolled ran %d times", enrolled.Load())
+	}
+	stop <- os.Interrupt
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAHeldNodeDoesNotStartOnItsStoredDocument(t *testing.T) {
+	s := newMeshServer(t)
+	dir := t.TempDir()
+	doc := &control.NetmapResponse{
+		Version: 4, Self: control.NetmapSelf{OverlayIPv4: "100.64.0.2", MTU: 1380},
+		Peers: []control.NetmapPeer{{NodeID: "n2", PublicKeyHex: s.peer, AllowedIPs: []string{"100.64.0.3/32"}}},
+	}
+	raw, _ := json.Marshal(persistedNetmap{FetchedAtUnix: time.Now().Unix(), Netmap: doc})
+	path := filepath.Join(dir, netmapFileName)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.excluded.Store(refusesNetmap)
+	h, err := Start(context.Background(), Params{
+		ControlURL: s.URL, IdentityPath: filepath.Join(dir, "node.key"),
+		DataplaneMode: string(dataplane.ModeNetstack), beatEvery: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Stop()
+	if got := peerCount(t, h.netmaps.get().dev); got != 0 {
+		t.Fatalf("%d peer(s) before the first heartbeat", got)
+	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("the stored document is still there: %v", err)
 	}
