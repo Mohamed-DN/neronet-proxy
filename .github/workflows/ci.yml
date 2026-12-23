@@ -396,14 +396,22 @@ jobs:
       - name: Screen server, windows and browser
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
+          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
           sudo env "PATH=$PATH" npx playwright install --with-deps chromium
 
       - name: Share a screen through the mesh
         run: |
           sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
-            python3 scripts/dev/test-desk.py --node sovereign-node --desk neronet-desk
+            python3 scripts/dev/test-desk.py --node sovereign-node --desk neronet-desk --pictures desk-pictures
+
+      - name: Pictures of both screens
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desk-pictures
+          path: desk-pictures
+          if-no-files-found: ignore
 
   backup-drill:
     name: backup-drill

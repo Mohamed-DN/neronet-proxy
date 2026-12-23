@@ -289,6 +289,9 @@ def main():
     parser.add_argument('--desk', type=Path, required=True, help='neronet-desk binary')
     parser.add_argument('--pictures', type=Path, help='directory for pictures of both screens (needs scrot)')
     options = parser.parse_args()
+    if options.pictures:
+        options.pictures = options.pictures.resolve()
+        options.pictures.mkdir(parents=True, exist_ok=True)
     options.node, options.desk = options.node.resolve(), options.desk.resolve()
     if os.geteuid() != 0:
         sys.exit('run as root on a disposable machine: it creates interfaces and namespaces')
@@ -309,6 +312,8 @@ def main():
             done = True
         finally:
             if not done or joint.failures:
+                if options.pictures:
+                    subprocess.run(['scrot', '-o', options.pictures / 'at-the-end.png'], env=SCREEN, check=False)
                 for log in sorted(lab.work.glob('*.log')):
                     print(f'--- {log.name}\n' + '\n'.join(log.read_text(errors='replace').splitlines()[-25:]))
             for name in reversed(list(lab.processes)):
