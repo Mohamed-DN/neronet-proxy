@@ -91,7 +91,15 @@ async function persistPair(client, user, family, ipAddress, root = false) {
     user.id,
     payload.organization_id
   ]);
-  return { token, refreshToken, user: { ...visibleUser, org_role: membership.rows[0]?.role || null } };
+  return {
+    token,
+    refreshToken,
+    user: {
+      ...visibleUser,
+      org_role: membership.rows[0]?.role || null,
+      password_set_by_other_at: user.password_set_by_other_at
+    }
+  };
 }
 
 async function issueSession({ user: verifiedUser, ipAddress }) {

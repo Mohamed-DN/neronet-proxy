@@ -16,8 +16,11 @@ const whyNot = (error: Error) => {
   return error instanceof ApiError && error.code === 'not_a_member' ? 'notMember' : 'turnOnFailed';
 };
 
-/** Told on this phone or computer, also when the console is closed (ADR 0056). Everybody has their own list. */
-export function AlertsCard() {
+/**
+ * Told on this phone or computer, also when the console is closed (ADR 0056). Everybody has their own list. With
+ * `leftOver` it is there only for somebody who may hear nothing more and has a browser to remove.
+ */
+export function AlertsCard({ leftOver = false }: { leftOver?: boolean }) {
   const { t, i18n } = useTranslation('settings');
   const { data } = useAlerts();
   const turnOn = useTurnOnAlerts();
@@ -25,7 +28,8 @@ export function AlertsCard() {
   const trial = useTryAlert();
   // An older control plane has none.
   if (!data?.public_key) return null;
-  const { here, others, support } = data;
+  const { here, others, support, may_turn_on: mayTurnOn } = data;
+  if (mayTurnOn === leftOver || (leftOver && !here && others.length === 0)) return null;
 
   const off = (browser: AlertBrowser) => (
     <Button
@@ -45,25 +49,31 @@ export function AlertsCard() {
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('alerts.title')} description={t('alerts.description')} />
+      <CardHeader
+        as="h2"
+        title={t('alerts.title')}
+        description={t(leftOver ? 'alerts.leftOver' : 'alerts.description')}
+      />
       <div className="space-y-4 text-body">
         {here ? (
           <div className="flex flex-wrap items-center gap-3">
             <p className="mr-auto text-content">{t('alerts.on')}</p>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={trial.isPending}
-              onClick={() => {
-                turnOff.reset();
-                trial.mutate(here.id);
-              }}
-            >
-              {t('alerts.trial')}
-            </Button>
+            {!leftOver && (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={trial.isPending}
+                onClick={() => {
+                  turnOff.reset();
+                  trial.mutate(here.id);
+                }}
+              >
+                {t('alerts.trial')}
+              </Button>
+            )}
             {off(here)}
           </div>
-        ) : support === 'ready' ? (
+        ) : leftOver ? null : support === 'ready' ? (
           <Button
             variant="primary"
             loading={turnOn.isPending}

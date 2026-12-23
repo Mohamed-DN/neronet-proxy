@@ -504,7 +504,7 @@ router.get('/me', authenticateToken, async (req, res, next) => {
   try {
     const pool = getPgPool();
     const userRes = await pool.query(
-      'SELECT id, username, email, role, status, organization_id, totp_enabled, bypass_apps, created_at FROM users WHERE id = $1',
+      'SELECT id, username, email, role, status, organization_id, totp_enabled, bypass_apps, created_at, password_set_by_other_at FROM users WHERE id = $1',
       [req.user.id]
     );
     const user = userRes.rows[0] || null;
@@ -542,7 +542,8 @@ router.get('/me', authenticateToken, async (req, res, next) => {
         status: user.status,
         totp_enabled: Boolean(user.totp_enabled),
         bypass_apps: bypassApps || [],
-        created_at: user.created_at
+        created_at: user.created_at,
+        password_set_by_other_at: user.password_set_by_other_at
       }
     });
   } catch (err) {

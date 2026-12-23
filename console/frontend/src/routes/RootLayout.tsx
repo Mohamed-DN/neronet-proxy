@@ -16,6 +16,7 @@ import { useShell } from './shell';
  * page needs, so it loads when it is first opened rather than with the shell.
  */
 const AddDeviceDialog = lazy(() => import('../devices/AddDeviceDialog'));
+const PasswordNote = lazy(() => import('../components/PasswordNote'));
 
 /** Set on a route to name the page in the document title. */
 export interface RouteHandle {
@@ -46,7 +47,7 @@ function usePageTitle(): void {
  */
 export function RootLayout() {
   const { t } = useTranslation('chrome');
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const features = useFeatures();
   const nodes = useNodes();
   const shell = useShell();
@@ -145,6 +146,11 @@ export function RootLayout() {
         )}
       >
         <ConnectionStatus className="mb-6" />
+        {Boolean(user?.password_set_by_other_at) && (
+          <Suspense fallback={null}>
+            <PasswordNote className="mb-6" />
+          </Suspense>
+        )}
         <Suspense
           fallback={
             <div>

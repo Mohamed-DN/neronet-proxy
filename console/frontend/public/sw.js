@@ -51,6 +51,10 @@ const ALERTS = {
       'An administrator is new or has a new password',
       'If you did not expect it, look into it in NeroNet now.'
     ],
+    password: [
+      'Somebody else changed your password',
+      'If you did not ask for it, find out who did. Then choose a new one.'
+    ],
     other: ['Something is waiting for you', 'Open NeroNet.']
   },
   it: {
@@ -65,6 +69,10 @@ const ALERTS = {
       'Un amministratore è nuovo o ha una password nuova',
       'Se non te lo aspettavi, controlla subito in NeroNet.'
     ],
+    password: [
+      'Qualcun altro ha cambiato la tua password',
+      'Se non lo hai chiesto, scopri chi è stato. Poi scegline una nuova.'
+    ],
     other: ['Qualcosa ti aspetta', 'Apri NeroNet.']
   }
 };
@@ -76,7 +84,8 @@ const PAGES = {
   silent: '/nodes',
   storage: '/',
   'silent-storage': '/',
-  administrator: '/users'
+  administrator: '/users',
+  password: '/'
 };
 
 self.addEventListener('push', (event) => {

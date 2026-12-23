@@ -22,6 +22,8 @@ export interface AlertBrowser {
 
 export interface AlertsData {
   support: AlertSupport;
+  /** False for somebody who was an administrator: they can only remove what they turned on. */
+  may_turn_on: boolean;
   public_key: string;
   /** This browser, when it is told. */
   here: AlertBrowser | null;
@@ -29,6 +31,7 @@ export interface AlertsData {
 }
 
 interface Answer {
+  may_turn_on?: boolean;
   public_key: string;
   browsers: Array<AlertBrowser & { endpoint_hash: string }>;
 }
@@ -44,7 +47,14 @@ export function useAlerts(): UseQueryResult<AlertsData, Error> {
         currentAlertHash()
       ]);
       const here = answer.browsers.find((b) => b.endpoint_hash === hash) ?? null;
-      return { support, public_key: answer.public_key, here, others: answer.browsers.filter((b) => b !== here) };
+      const may_turn_on = answer.may_turn_on !== false;
+      return {
+        support,
+        may_turn_on,
+        public_key: answer.public_key,
+        here,
+        others: answer.browsers.filter((b) => b !== here)
+      };
     }
   });
 }

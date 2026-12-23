@@ -1,4 +1,7 @@
-/** Alerts outside the console (ADR 0056): an administrator's own browsers, and what they are told in. */
+/**
+ * Alerts outside the console (ADR 0056): an administrator's own browsers, and what they are told in. Whoever was one may
+ * still see theirs and remove them.
+ */
 const express = require('express');
 const router = express.Router();
 const AlertService = require('../services/AlertService');
@@ -9,10 +12,10 @@ const { logAuditEvent } = require('../utils/audit');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
-router.use((req, res, next) => {
-  if (['super-admin', 'admin'].includes(req.user.role) || ['owner', 'admin'].includes(req.user.org_role)) return next();
-  return res.status(403).json({ error: 'Forbidden: only administrators are told' });
-});
+const isTold = (req) =>
+  ['super-admin', 'admin'].includes(req.user.role) || ['owner', 'admin'].includes(req.user.org_role);
+const requireTold = (req, res, next) =>
+  isTold(req) ? next() : res.status(403).json({ error: 'Forbidden: only administrators are told' });
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const audit = (req, eventType, targetId, message) =>
@@ -30,13 +33,13 @@ const audit = (req, eventType, targetId, message) =>
 
 router.get('/', async (req, res, next) => {
   try {
-    res.json(await AlertService.overview(req.user.id, orgOf(req)));
+    res.json({ ...(await AlertService.overview(req.user.id, orgOf(req))), may_turn_on: isTold(req) });
   } catch (err) {
     next(err);
   }
 });
 
-router.put('/browser', async (req, res, next) => {
+router.put('/browser', requireTold, async (req, res, next) => {
   try {
     const { subscription, label, language } = req.body || {};
     const parsed = WebPush.parseSubscription(subscription);
@@ -78,7 +81,7 @@ router.delete('/browser/:id', async (req, res, next) => {
   }
 });
 
-router.post('/browser/:id/trial', async (req, res, next) => {
+router.post('/browser/:id/trial', requireTold, async (req, res, next) => {
   try {
     const outcome = await AlertService.trial(req.user.id, req.params.id);
     if (!outcome) return res.status(404).json({ error: 'no such browser' });

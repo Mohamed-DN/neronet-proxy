@@ -184,7 +184,8 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
       updates.push(`password_hash = $${pIdx++}`);
       params.push(await bcrypt.hash(req.body.password, 10));
       // Whoever chose the password can act as this person: for a while they do not count as a second one.
-      if (req.user.id !== req.params.id) updates.push('authority_since = NOW()');
+      if (req.user.id !== req.params.id) updates.push('authority_since = NOW()', 'password_set_by_other_at = NOW()');
+      else updates.push('password_set_by_other_at = NULL');
     }
 
     if (updates.length > 0) {

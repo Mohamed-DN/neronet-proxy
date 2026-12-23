@@ -129,5 +129,14 @@
     "sign_in_again": "Esci, accedi di nuovo e ripeti entro 5 minuti.",
     "authority_too_recent": "Entrambe le persone devono essere amministratori, con la stessa password, da almeno 24 ore prima della richiesta.",
     "too_many": "Troppi tentativi. Aspetta 15 minuti."
+  },
+  "passwordNote": {
+    "title": "Qualcun altro ha scelto la tua password",
+    "body": "È stata cambiata il {{date}}. Finché non ne scegli una nuova, quella persona può entrare al posto tuo. Se non lo hai chiesto, avvisa chi gestisce questa rete.",
+    "now": "La password con cui sei entrato",
+    "chosen": "Nuova password",
+    "hint": "Almeno 8 caratteri. Devi conoscerla solo tu.",
+    "save": "Cambia la mia password",
+    "failed": "La password non è stata cambiata. Provane un'altra, o riprova tra un po'."
   }
 }

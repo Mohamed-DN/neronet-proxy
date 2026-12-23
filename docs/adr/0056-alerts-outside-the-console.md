@@ -36,9 +36,15 @@ the standard every current browser has, also with the console closed.
    start of the server silence counts only when devices have had time to report. Added later: a new
    administrator, or one whose password another person chose. After a day they count as the second
    person of an erasure, so every other owner and administrator hears of it, also one who runs an
-   organisation without a role on the platform, and not the one it is about.
+   organisation without a role on the platform, and not the one it is about. Whoever runs the platform
+   hears it of every organisation, because in one with a single owner nobody else could. Such an
+   alert comes at most every ten minutes for one organisation, with how many people it is about:
+   somebody who switches a role back and forth must not be able to drown the others.
+   The one whose password another person chose is told in their own browsers, and by a note on
+   every page after they sign in, for whoever has no alerts. The note goes when they choose their own.
 6. **Who hears it is decided when it is sent.** Somebody who is suspended, is no longer an
-   administrator or left the organisation hears nothing more. Signing out ends the
+   administrator or left the organisation hears nothing more. Somebody who was an administrator can
+   still see the browsers they turned on, under Privacy, and remove them. Signing out ends the
    subscription in that browser and on the server.
 7. **The key of the server's identity belongs to no organisation.** It is sealed with the
    server's own secret, and opened before an alert is marked as told.

@@ -222,7 +222,9 @@ describe('alerts', () => {
     );
 
   it('is for administrators, each with their own browsers', async () => {
-    assert.strictEqual((await call('member', 'get', '')).status, 403);
+    const body = { subscription: newBrowser('member'), label: 'Firefox', language: 'en' };
+    assert.strictEqual((await call('member', 'put', '/browser', body)).status, 403);
+    assert.strictEqual((await call('member', 'get', '')).body.may_turn_on, false);
     const id = await turnOn('admin');
     const mine = (await call('admin', 'get', '')).body;
     assert.strictEqual(bytes(mine.public_key).length, 65);
@@ -247,6 +249,22 @@ describe('alerts', () => {
     const hash = crypto.createHash('sha256').update(newBrowser('admin').endpoint).digest('hex');
     assert.strictEqual((await call('owner', 'delete', `/browser/${hash}`)).status, 404);
     assert.strictEqual((await call('admin', 'delete', `/browser/${hash}`)).status, 200);
+  });
+
+  it('lets somebody who was an administrator see and remove their browsers, and nothing else', async () => {
+    const id = await turnOn('admin');
+    await pool.query("UPDATE users SET role = 'user' WHERE id = 'usr-alr-admin'");
+    await pool.query("UPDATE memberships SET role = 'member' WHERE id = 'mem-alr-admin'");
+    try {
+      const { status, body } = await call('admin', 'get', '');
+      assert.deepStrictEqual([status, body.may_turn_on, body.browsers.map((b) => b.id)], [200, false, [id]]);
+      assert.strictEqual((await call('admin', 'post', `/browser/${id}/trial`)).status, 403);
+      assert.strictEqual((await call('member', 'delete', `/browser/${id}`)).status, 404);
+      assert.strictEqual((await call('admin', 'delete', `/browser/${id}`)).status, 200);
+    } finally {
+      await pool.query("UPDATE users SET role = 'admin' WHERE id = 'usr-alr-admin'");
+      await pool.query("UPDATE memberships SET role = 'admin' WHERE id = 'mem-alr-admin'");
+    }
   });
 
   it('refuses what is not a browser', async () => {
@@ -434,6 +452,7 @@ describe('alerts', () => {
          VALUES ('mem-' || $1::text, $1::text, '${ORG}', $2, NOW())`,
         [id, role]
       );
+    const afterThePause = () => pool.query("UPDATE alerts_told SET told_at = told_at - INTERVAL '11 minutes'");
     const tokenOf = (id, role) => issueConsoleTestToken({ id, username: id, role, organization_id: ORG });
 
     it('is told of to the others who run the organisation, once, and not to people of another or to the new one', async () => {
@@ -471,10 +490,13 @@ describe('alerts', () => {
       );
       assert.deepStrictEqual(await told(), []);
       assert.strictEqual((await reset('alr-runs', as.runs)).status, 200);
+      await afterThePause();
       assert.deepStrictEqual(await told(), [], 'their own password, changed by themselves');
       assert.strictEqual((await reset('alr-fresh', as.owner)).status, 200);
       assert.deepStrictEqual(await told(), [
         'admin: administrator 1',
+        // The person themselves, in other words.
+        'fresh: password 1',
         'owner: administrator 1',
         'runs: administrator 1'
       ]);
@@ -496,6 +518,43 @@ describe('alerts', () => {
       assert.deepStrictEqual(await told(), ['owner: administrator 1', 'stranger: administrator 1']);
       await pool.query("DELETE FROM users WHERE id = 'alr-second'");
       await pool.query("UPDATE users SET role = 'admin' WHERE id = 'usr-alr-stranger'");
+    });
+
+    it('rings once in ten minutes for an organisation, however often roles change, and then says how many people', async () => {
+      for (const id of ['alr-a', 'alr-b', 'alr-c']) {
+        await add(id);
+        await joins(id, 'member');
+      }
+      await turnOn('admin');
+      const role = (id, name) => pool.query('UPDATE memberships SET role = $2 WHERE user_id = $1', [id, name]);
+      await role('alr-a', 'admin');
+      assert.deepStrictEqual(await told(), ['admin: administrator 1']);
+      for (let i = 0; i < 5; i++) {
+        await role('alr-a', 'member');
+        await role('alr-a', 'admin');
+        assert.deepStrictEqual(await told(), []);
+      }
+      await role('alr-b', 'admin');
+      await role('alr-c', 'owner');
+      assert.deepStrictEqual(await told(), []);
+      await afterThePause();
+      assert.deepStrictEqual(await told(), ['admin: administrator 3']);
+      await afterThePause();
+      assert.deepStrictEqual(await told(), []);
+      await pool.query("DELETE FROM users WHERE id IN ('alr-a', 'alr-b', 'alr-c')");
+    });
+
+    it('of another organisation is told of to who runs the platform, also when nobody there listens', async () => {
+      await pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'usr-alr-owner'");
+      await makeAccountsLongStanding(pool);
+      for (const who of ['owner', 'admin']) await turnOn(who);
+      await add('alr-else');
+      await pool.query(
+        `INSERT INTO memberships (id, user_id, organization_id, role, authority_since)
+         VALUES ('mem-alr-else', 'alr-else', '${OTHER}', 'owner', NOW())`
+      );
+      assert.deepStrictEqual(await told(), ['owner: administrator 1']);
+      await pool.query("DELETE FROM users WHERE id = 'alr-else'");
     });
   });
 
