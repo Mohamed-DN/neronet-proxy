@@ -62,6 +62,8 @@ export function MembersPanel() {
 
   /** Whose role was asked about last: their list gets the focus back. */
   const askedAbout = useRef('');
+  /** The last change found nobody: the list is read again and their row goes away, with what had the focus. */
+  const missing = useRef(false);
 
   const roleLabel = (role: string) => t(`roles.${role}.term`, { ns: 'glossary', defaultValue: role });
   const failure = (err: unknown) => {
@@ -76,11 +78,13 @@ export function MembersPanel() {
   };
 
   async function run<T>(work: Promise<T>, done?: string): Promise<T | null> {
+    missing.current = false;
     try {
       const result = await work;
       if (done) notify(done, { tone: 'success' });
       return result;
     } catch (err) {
+      missing.current = err instanceof ApiError && err.status === 404;
       notify(failure(err), { tone: 'danger' });
       return null;
     }
@@ -88,16 +92,21 @@ export function MembersPanel() {
 
   async function remove(member: Member) {
     const removal = await run(change.mutateAsync({ kind: 'remove', userId: member.user_id }));
-    setLeaving(null);
-    if (removal) setGone({ member, removal: removal as Removal });
+    // Unless the dialog was closed meanwhile and now asks about somebody else.
+    setLeaving((asked) => (asked === member ? null : asked));
+    if (!removal) return;
+    // The role they had, not the one this page last read: somebody may have changed it in between.
+    const { role = member.role } = removal as Removal;
+    setGone({ member: { ...member, role }, removal: removal as Removal });
   }
 
-  async function saveRole({ member, role }: { member: Member; role: MemberRole }) {
+  async function saveRole(asked: { member: Member; role: MemberRole }) {
+    const { member, role } = asked;
     await run(
       change.mutateAsync({ kind: 'role', userId: member.user_id, role }),
       t('members.roleSaved', { name: member.username, role: roleLabel(role) })
     );
-    setNewRole(null);
+    setNewRole((now) => (now === asked ? null : now));
   }
 
   async function putBack({ member, removal }: { member: Member; removal: Removal }) {
@@ -263,7 +272,7 @@ export function MembersPanel() {
         tone="danger"
         busy={change.isPending}
         disabled={nodes.isPending}
-        returnFocus={() => goneBox.current}
+        returnFocus={() => goneBox.current ?? (missing.current ? heading.current : null)}
         onConfirm={() => leaving && void remove(leaving)}
       >
         <div className="space-y-2 text-body text-ink">
@@ -289,7 +298,11 @@ export function MembersPanel() {
             : ''
         }
         confirmLabel={t('members.roleConfirm')}
-        returnFocus={() => document.getElementById(`role-${askedAbout.current}`)?.querySelector('button')}
+        returnFocus={() =>
+          missing.current
+            ? heading.current
+            : document.getElementById(`role-${askedAbout.current}`)?.querySelector('button')
+        }
         busy={change.isPending}
         onConfirm={() => newRole && void saveRole(newRole)}
       />

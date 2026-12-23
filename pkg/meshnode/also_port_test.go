@@ -26,6 +26,9 @@ func TestTheSecondPortReachesTheNodeAndAnswersEachCaller(t *testing.T) {
 			if err != nil {
 				return
 			}
+			if buf[0] == '?' {
+				continue
+			}
 			_, _ = node.WriteToUDPAddrPort(append([]byte("re:"), buf[:n]...), from)
 		}
 	}()
@@ -45,6 +48,9 @@ func TestTheSecondPortReachesTheNodeAndAnswersEachCaller(t *testing.T) {
 			return ""
 		}
 		return string(buf[:n])
+	}
+	for range 5 {
+		_, _ = udpSocket(t).WriteTo([]byte("?"), in.LocalAddr())
 	}
 	a, b, c := udpSocket(t), udpSocket(t), udpSocket(t)
 	for range 3 {

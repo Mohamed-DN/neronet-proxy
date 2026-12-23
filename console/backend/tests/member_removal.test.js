@@ -8,6 +8,7 @@ process.env.SOVEREIGN_REGISTRATION_TOKEN = FLEET_TOKEN;
 
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
 const DeviceAdmission = require('../services/DeviceAdmission');
@@ -320,7 +321,19 @@ describe('Removing a member', () => {
     const res = await remove('rm-mixed');
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     assert.deepStrictEqual([res.body.held, res.body.kept], [[waits.id], []]);
+    assert.strictEqual(res.body.role, 'member');
+    assert.ok(!('hidden' in res.body));
     assert.strictEqual(await beat(hidden), 403, 'it stops all the same');
+
+    // The record of what happened is read by administrators and auditors too.
+    await settleAuditWrites();
+    const { rows } = await pool.query(
+      "SELECT * FROM audit_events WHERE event_type = 'ORG_MEMBER_REMOVE' AND target_id = 'rm-mixed'"
+    );
+    assert.strictEqual(rows.length, 1);
+    const entry = JSON.stringify(rows[0]);
+    assert.ok(entry.includes(waits.id) && entry.includes('1 devices now wait'));
+    for (const secret of [hidden, hiddenExit]) assert.ok(!entry.includes(secret.id));
   });
 
   it('does not remove the last owner, nor half of anything', async () => {

@@ -18,6 +18,8 @@ export interface Member {
 
 /** What became of somebody's devices and account when they were removed; the lists hold device ids. */
 export interface Removal {
+  /** The role they had when they were removed. */
+  role?: MemberRole;
   held: string[];
   kept: string[];
   account_suspended: boolean;

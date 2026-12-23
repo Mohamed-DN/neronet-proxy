@@ -39,6 +39,8 @@
     "port": "Porta {{port}}",
     "portNumber": "Porta",
     "portHint": "Quella abituale è già scritta. Cambiala se il programma ne usa un'altra.",
+    "desktopHere": "Su quel computer apri “Condividi questo schermo” (per ora solo Linux). Chi scegli lo apre poi dal browser, dopo un sì di chi è davanti a quel computer.",
+    "desktopOther": "Su questa porta serve il programma di quel desktop remoto. La porta 7610 è quella che si apre nel browser.",
     "protocol": "Protocollo",
     "protocolHint": "TCP, a meno che la guida del programma dica UDP.",
     "requestable": "Tutti vedono che esiste e possono chiedere di usarlo",

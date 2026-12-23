@@ -20,8 +20,13 @@ A request and an approval both need the caller's own password (`current_password
 provider a session opened within the last 5 minutes. Both people must have held their authority for 24 hours before the
 request; otherwise the answer is 403 `authority_too_recent`. `users.authority_since` starts again when somebody becomes a
 platform administrator or another person sets their password, `memberships.authority_since` when a member becomes owner or
-admin (migration `103_authority_since.sql`), and for an account of an identity provider the last change of its
-configuration counts too.
+admin or an account is active again (migrations `103_authority_since.sql` and `104_authority_restarts.sql`). For an account
+of an identity provider the last change of its configuration counts too, also one written into the table by hand, and an
+account whose configuration is gone does not count. The other owners and administrators are told of each of these (alert
+`administrator`, [ADR 0056](adr/0056-alerts-outside-the-console.md)).
+
+An owner can still delete their own organisation alone, with their own password: that is how it is closed. An active legal
+hold refuses it (409 `legal_hold`).
 
 Migration `033_governance_memberships.sql` converts legacy `users.role = owner/admin`
 accounts without a membership into members with the same role in their current

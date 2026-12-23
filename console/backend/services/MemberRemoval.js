@@ -12,6 +12,7 @@ const AppAuthService = require('./AppAuthService');
 const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { INFRASTRUCTURE_ROLES } = require('./DeviceAdmission');
+const { nodeVisibility } = require('./FleetVisibility');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 
 const NO_HEIR =
@@ -36,7 +37,10 @@ async function heirOf(client, owners, actor, leaving) {
   return candidates.find((id) => rows.some((r) => r.id === id)) ?? null;
 }
 
-/** Returns null when the person is not a member, otherwise what happened to their devices and account. */
+/**
+ * Returns null when the person is not a member, otherwise the role they had and what happened to their devices and
+ * account. `hidden` lists those of `held` and `kept` that are in a hidden group: not for everybody's eyes.
+ */
 async function removeMember(orgId, userId, actor) {
   // Cutting a person off must not fail because somebody was editing one of their devices.
   return retryDeadlock(() =>
@@ -57,7 +61,7 @@ async function removeMember(orgId, userId, actor) {
         throw new Error('Cannot remove the last owner of the organization');
       }
       const removed = await client.query(
-        'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING organization_id',
+        'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING role',
         [orgId, userId]
       );
       if (!removed.rowCount) return null;
@@ -69,7 +73,7 @@ async function removeMember(orgId, userId, actor) {
         [orgId, userId]
       );
 
-      const result = { held: [], kept: [], account_suspended: false };
+      const result = { role: removed.rows[0].role, held: [], kept: [], hidden: [], account_suspended: false };
       const user = (
         await client.query('SELECT role, status, organization_id FROM users WHERE id = $1 FOR UPDATE', [userId])
       ).rows[0];
@@ -104,6 +108,14 @@ async function removeMember(orgId, userId, actor) {
       result.held = held.rows
         .filter((r) => r.admission_hold !== 'rejected' && r.quarantine_reason === `admission:${r.admission_hold}`)
         .map((r) => r.id);
+      // Named apart, for whoever may see the hidden groups (services/FleetVisibility.js).
+      const open = nodeVisibility('standard', {}, 1);
+      const concerned = [...result.held, ...result.kept];
+      const seen = await client.query(
+        `SELECT n.id FROM nodes n ${open.join} WHERE n.id = ANY($1::text[]) AND ${open.where}`,
+        [concerned]
+      );
+      result.hidden = concerned.filter((id) => !seen.rows.some((r) => r.id === id));
       await client.query(
         'UPDATE preauth_keys SET revoked_at = NOW() WHERE owner_id = $1 AND organization_id = $2 AND revoked_at IS NULL',
         [userId, orgId]

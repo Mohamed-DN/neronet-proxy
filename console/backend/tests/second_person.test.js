@@ -6,6 +6,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
 const { createApp } = require('../server');
+const { unlock } = require('../scripts/unlock-administrator');
 const TotpService = require('../services/TotpService');
 
 /** What a session alone, or one person with two accounts, must not be able to do. */
@@ -146,10 +147,59 @@ describe('A session is not its owner, and one person is not two', () => {
       assert.equal(old.status, 400);
       assert.equal(old.body.code, 'sign_in_again');
       await age(1);
-      await query("UPDATE organization_oidc_configs SET updated_at = NOW() WHERE id = 'sp-idp'");
+      // Written into the table by hand, without a word about when.
+      await query("UPDATE organization_oidc_configs SET issuer_url = 'https://mine.example.test' WHERE id = 'sp-idp'");
       assert.equal((await approve(admin, id, {})).body.code, 'authority_too_recent');
       await query("UPDATE organization_oidc_configs SET updated_at = NOW() - INTERVAL '2 days' WHERE id = 'sp-idp'");
+      await query("UPDATE organization_oidc_configs SET client_secret = 'sealed-anew' WHERE id = 'sp-idp'");
+      await query("UPDATE users SET oidc_idp_id = NULL WHERE id = 'sp-sso-admin'");
+      assert.equal((await approve(admin, id, {})).body.code, 'authority_too_recent', 'nobody knows how they sign in');
+      await query("UPDATE users SET oidc_idp_id = 'sp-idp' WHERE id = 'sp-sso-admin'");
       assert.equal((await approve(admin, id, {})).status, 200);
+    });
+
+    it('does not count an account that was opened again within the day, nor an administrator unlocked on the server', async () => {
+      await organisation('sp-again');
+      const owner = await person('sp-again-owner', 'sp-again', 'owner');
+      await person('sp-again-admin', 'sp-again', 'admin');
+      await query("UPDATE users SET status = 'suspended' WHERE id = 'sp-again-admin'");
+      await query("UPDATE users SET status = 'active' WHERE id = 'sp-again-admin'");
+      const admin = await issueConsoleTestToken({ id: 'sp-again-admin', username: 'sp-again-admin', role: 'user' });
+      const { id } = (await ask(owner, 'sp-again')).body.authorization;
+      assert.equal((await approve(admin, id)).body.code, 'authority_too_recent');
+
+      await person('sp-locked', 'org-default', 'owner', { platform: 'super-admin' });
+      const others = "role = 'super-admin' AND id <> 'sp-locked'";
+      await query(`UPDATE users SET status = 'suspended' WHERE ${others}`);
+      await query("UPDATE users SET status = 'revoked' WHERE id = 'sp-locked'");
+      assert.ok(await unlock('sp-locked'));
+      const { rows } = await query(
+        "SELECT authority_since > NOW() - INTERVAL '1 minute' AS now FROM users WHERE id = 'sp-locked'"
+      );
+      assert.equal(rows[0].now, true);
+      await query(`UPDATE users SET status = 'active' WHERE ${others}`);
+    });
+  });
+
+  describe('closing an organisation', () => {
+    it('asks its owner for their own password, and is refused under a legal hold', async () => {
+      await organisation('sp-close');
+      const owner = await person('sp-close-owner', 'sp-close', 'owner');
+      const close = (body) => as(owner, 'delete', '/api/organizations/sp-close', body);
+      const there = async () => (await query("SELECT 1 FROM organizations WHERE id = 'sp-close'")).rowCount === 1;
+      for (const current_password of [undefined, 'a guess'])
+        assert.equal((await close({ current_password })).status, 400);
+      assert.ok((await events('sp-close-owner')).includes('ORG_DELETE_REJECTED'));
+
+      await query(
+        "INSERT INTO organization_legal_holds (id, organization_id, reason, imposed_by_user_id) VALUES ('sp-hold', 'sp-close', 'r', 'sp-close-owner')"
+      );
+      const held = await close(confirmed());
+      assert.deepEqual([held.status, held.body.code], [409, 'legal_hold']);
+      assert.ok(await there());
+      await query("UPDATE organization_legal_holds SET active = FALSE WHERE id = 'sp-hold'");
+      assert.equal((await close(confirmed())).status, 200);
+      assert.equal(await there(), false);
     });
   });
 
@@ -166,6 +216,24 @@ describe('A session is not its owner, and one person is not two', () => {
       assert.ok((await events('sp-leaver')).includes('USER_SELF_DESTRUCT_REJECTED'));
       assert.equal((await as(token, 'post', '/api/nuke/user/self-destruct', confirmed(phrase))).status, 200);
       assert.equal(await exists('sp-leaver'), false);
+    });
+
+    it('asks for it before a timer or a switch that would delete the account, and not to stop one', async () => {
+      const token = await person('sp-timer', 'org-default', 'member');
+      const timer = { scheduled_deletion_at: new Date(Date.now() + 3_600_000).toISOString() };
+      const dms = { passphrase: 'a-long-passphrase', heartbeat_interval_seconds: 3600 };
+      for (const [path, body] of [
+        ['/api/nuke/user/schedule', timer],
+        ['/api/nuke/personal-dms/setup', dms]
+      ]) {
+        for (const current_password of [undefined, 'a guess']) {
+          assert.equal((await as(token, 'post', path, { ...body, current_password })).status, 400);
+        }
+        assert.equal((await as(token, 'post', path, confirmed(body))).status, 200);
+      }
+      assert.equal((await as(token, 'post', '/api/nuke/user/cancel-scheduled')).status, 200);
+      const unlocked = await as(token, 'post', '/api/nuke/personal-dms/unlock', { passphrase: dms.passphrase });
+      assert.equal(unlocked.status, 200);
     });
 
     it('asks for it before an administrator goes, with the switch they had set, and not for anybody else', async () => {

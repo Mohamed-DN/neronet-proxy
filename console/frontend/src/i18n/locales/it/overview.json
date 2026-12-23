@@ -89,5 +89,90 @@
       "body": "Adesso ogni dispositivo raggiunge tutti gli altri. Comincia da \"Proteggi un dispositivo\".",
       "action": "Apri le regole"
     }
+  },
+  "storage": {
+    "title": "Archivio",
+    "fine": "Tutto bene",
+    "stopped": "Fermo",
+    "stoppedBody": "NeroFS è stato fermato {{ago}}, forse per la copia di sicurezza. Se dopo due ore non è tornato, ricevi un avviso.",
+    "unheard": "Nessuna notizia",
+    "unheardBody": "Ultima notizia {{ago}}. Il computer è spento, oppure non ascolta più NeroFS.",
+    "silent": "Non risponde",
+    "silentBody": "Il computer è acceso, ma NeroFS ha risposto l'ultima volta {{ago}}. Controlla che sia in funzione.",
+    "severity": {
+      "urgent": "Urgente",
+      "warning": "Attenzione",
+      "notice": "Nota"
+    },
+    "codes": {
+      "dataset-closed": {
+        "title": "Una parte dei dati non si è aperta",
+        "body": "Non si può usare finché NeroFS non la apre a un riavvio. Non cambiare niente nelle sue cartelle: \"nerofs status\" dice che cosa non va."
+      },
+      "dataset-read-only": {
+        "title": "Una parte dei dati si può solo leggere",
+        "body": "Un salvataggio non è riuscito, e NeroFS ha smesso di scrivere per proteggere ciò che c'è. Controlla il disco prima di riavviarlo."
+      },
+      "dataset-newer-format": {
+        "title": "Una parte dei dati chiede un NeroFS più nuovo",
+        "body": "Aggiorna NeroFS su questo computer."
+      },
+      "new-files-refused": {
+        "title": "I file nuovi vengono rifiutati",
+        "body": "Prima copia altrove ciò che è stato salvato per ultimo. Non riavviare NeroFS prima di averlo fatto."
+      },
+      "disk-hangs": {
+        "title": "Un disco non risponde",
+        "body": "È fermo da due minuti o più. Controlla il disco e il suo cavo."
+      },
+      "disk-errors": {
+        "title": "Un disco dà errori",
+        "body": "Forse si sta guastando. Assicurati di avere una copia di sicurezza recente."
+      },
+      "disk-full": {
+        "title": "Un disco è pieno",
+        "body": "Tra poco non si potrà salvare niente di nuovo. Libera spazio o aggiungi un disco."
+      },
+      "disk-low": {
+        "title": "Su un disco resta poco spazio",
+        "body": "Libera spazio prima che sia pieno."
+      },
+      "damage-found": {
+        "title": "Sono stati trovati dati danneggiati",
+        "body": "NeroFS non è riuscito a ripararli. Riprendi i file da una copia di sicurezza."
+      },
+      "damage-repaired": {
+        "title": "Dati danneggiati sono stati riparati",
+        "body": "Non si è perso niente. Se succede ancora, controlla il disco."
+      },
+      "backup-late": {
+        "title": "La copia di sicurezza è in ritardo",
+        "body": "Non c'è una copia recente e controllata."
+      },
+      "backup-incomplete": {
+        "title": "L'ultima copia di sicurezza non è completa",
+        "body": "Una parte dei dati è rimasta fuori."
+      },
+      "backup-unknown": {
+        "title": "Nessuno controlla le copie di sicurezza",
+        "body": "NeroFS non ne conosce nessuna. Impostale, così un disco rotto non si porta via i tuoi dati."
+      },
+      "snapshots-stopped": {
+        "title": "Le istantanee si sono fermate",
+        "body": "Da un giorno non se ne riescono a fare. Forse sono troppe: elimina qualcuna vecchia."
+      },
+      "store-unreachable": {
+        "title": "L'archivio remoto non risponde",
+        "body": "NeroFS non raggiunge da un'ora l'archivio o chi ne custodisce le chiavi. Controlla la connessione."
+      },
+      "disk-worn": {
+        "title": "Un disco dice che si sta guastando",
+        "body": "Fai una copia di sicurezza e sostituiscilo."
+      },
+      "other": {
+        "title": "NeroFS segnala un problema",
+        "body": "Questa console non lo conosce ancora. NeroFS lo chiama \"{{code}}\"."
+      }
+    }
   }
 }

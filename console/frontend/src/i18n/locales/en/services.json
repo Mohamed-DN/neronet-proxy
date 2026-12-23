@@ -39,6 +39,8 @@
     "port": "Port {{port}}",
     "portNumber": "Port",
     "portHint": "The usual one is already filled in. Change it if the program uses another.",
+    "desktopHere": "On that computer open “Share this screen” (Linux only for now). The people you choose then open it in their browser, after somebody at that computer says yes.",
+    "desktopOther": "On this port they need the program of that remote desktop. Port 7610 is the one that opens in the browser.",
     "protocol": "Protocol",
     "protocolHint": "TCP unless the program's guide says UDP.",
     "requestable": "Everyone can see it exists and ask to use it",

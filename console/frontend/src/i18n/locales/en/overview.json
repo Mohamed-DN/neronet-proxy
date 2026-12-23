@@ -89,5 +89,90 @@
       "body": "Right now every device reaches every other. Start with \"Protect a device\".",
       "action": "Open the rules"
     }
+  },
+  "storage": {
+    "title": "Storage",
+    "fine": "All is well",
+    "stopped": "Stopped",
+    "stoppedBody": "NeroFS was stopped {{ago}}, perhaps for its backup. You are told if it is not back after two hours.",
+    "unheard": "No news",
+    "unheardBody": "Last heard {{ago}}. The computer is off, or no longer listens to NeroFS.",
+    "silent": "Does not answer",
+    "silentBody": "The computer is on, but NeroFS last answered {{ago}}. Check that it is running.",
+    "severity": {
+      "urgent": "Urgent",
+      "warning": "Warning",
+      "notice": "Note"
+    },
+    "codes": {
+      "dataset-closed": {
+        "title": "Some data did not open",
+        "body": "It is not served until NeroFS opens it at a start. Change nothing in its folders: \"nerofs status\" says what is wrong."
+      },
+      "dataset-read-only": {
+        "title": "Some data can only be read",
+        "body": "Saving failed, so NeroFS stopped writing to protect what is there. Check the disk before you restart it."
+      },
+      "dataset-newer-format": {
+        "title": "Some data needs a newer NeroFS",
+        "body": "Update NeroFS on this computer."
+      },
+      "new-files-refused": {
+        "title": "New files are refused",
+        "body": "First copy what was saved last to another place. Do not restart NeroFS before that."
+      },
+      "disk-hangs": {
+        "title": "A disk does not answer",
+        "body": "It has been stuck for two minutes or more. Check the disk and its cable."
+      },
+      "disk-errors": {
+        "title": "A disk gives errors",
+        "body": "It may be failing. Make sure that you have a recent backup."
+      },
+      "disk-full": {
+        "title": "A disk is full",
+        "body": "Nothing new can be saved soon. Make room or add a disk."
+      },
+      "disk-low": {
+        "title": "Little room is left on a disk",
+        "body": "Make room before it is full."
+      },
+      "damage-found": {
+        "title": "Damaged data was found",
+        "body": "NeroFS could not repair it. Take the files from a backup."
+      },
+      "damage-repaired": {
+        "title": "Damaged data was repaired",
+        "body": "Nothing was lost. If it happens again, check the disk."
+      },
+      "backup-late": {
+        "title": "The backup is late",
+        "body": "There is no recent backup that was checked."
+      },
+      "backup-incomplete": {
+        "title": "The last backup is not complete",
+        "body": "Some data had to be left out."
+      },
+      "backup-unknown": {
+        "title": "Nobody checks the backups",
+        "body": "NeroFS does not know of any. Set them up, so that a broken disk does not take your data with it."
+      },
+      "snapshots-stopped": {
+        "title": "Snapshots have stopped",
+        "body": "None could be made for a day. There may be too many: delete some old ones."
+      },
+      "store-unreachable": {
+        "title": "The remote store does not answer",
+        "body": "NeroFS has not reached it, or the holder of its keys, for an hour. Check the connection."
+      },
+      "disk-worn": {
+        "title": "A disk says that it is failing",
+        "body": "Make a backup and replace it."
+      },
+      "other": {
+        "title": "NeroFS reports a problem",
+        "body": "This console does not know it yet. NeroFS calls it \"{{code}}\"."
+      }
+    }
   }
 }

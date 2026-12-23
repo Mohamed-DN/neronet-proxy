@@ -181,4 +181,4 @@ async function isMember(organizationId, userId, client = getPgPool()) {
   return rowCount === 1;
 }
 
-module.exports = { assign, declare, describe, peopleOf, isMember, identitiesOf };
+module.exports = { ACTIVE_MEMBER, assign, declare, describe, peopleOf, isMember, identitiesOf };

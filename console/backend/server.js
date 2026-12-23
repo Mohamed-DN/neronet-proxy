@@ -48,6 +48,7 @@ const servicesRoutes = require('./routes/services');
 const decoysRoutes = require('./routes/decoys');
 const privacyRoutes = require('./routes/privacy');
 const alertRoutes = require('./routes/alerts');
+const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
 const ModuleLoader = require('./services/ModuleLoader');
 const securityHeaders = require('./middleware/securityHeaders');
@@ -124,6 +125,7 @@ function createApp() {
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);
   app.use('/api/alerts', alertRoutes);
+  app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
 
   // Load and mount discrete feature modules (WP-107: nuke, onion, deniability)

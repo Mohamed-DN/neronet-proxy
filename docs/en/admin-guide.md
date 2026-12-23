@@ -163,6 +163,9 @@ stack with real traffic.
 
 ### After removing a person or a device
 
+If you use hidden groups, choose **Show hidden groups** on the map before you remove a person: otherwise their hidden
+devices stop or change owner too, but neither the console nor the record says so.
+
 A removal ends the account, its sessions and apps, and the keys of its devices, for good. What it cannot end is a secret
 the person may have copied: with one of these a **new** device can still ask to join. Change those they could have seen.
 
@@ -205,7 +208,12 @@ account and that role for 24 hours before the request, and a password that nobod
 person with two accounts is not two. People who sign in through the company have no password here: they sign out, sign in
 again and do it within 5 minutes. The way they sign in must not have been changed in those 24 hours either.
 
-Everybody is asked for their own password in the same way before deleting their own account.
+The day starts again for an account that is opened again after a suspension. When somebody becomes an owner or
+administrator, or gets a password from another person, the other owners and administrators who turned on
+[alerts](#alerts-on-your-phone-or-computer) are told: that is the day in which to look into it.
+
+The own password is asked in the same way before an owner deletes their whole organisation, which a legal hold prevents,
+and before anybody deletes their account, now or with a timer or a presence check. Stopping a timer never needs it.
 
 A server that was switched off longer than that erases itself a minute after it starts: see
 [Backup and restore](backup-restore.md) before you start it.
@@ -296,7 +304,8 @@ Phones, and devices with an older NeroNet, cannot hold a decoy.
 
 **Settings > Alerts on this phone or computer** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
-gateway, an exit or a device that opens another network has not answered for 10 minutes. A
+gateway, an exit or a device that opens another network has not answered for 10 minutes. It
+also tells you that somebody else became an owner or administrator or was given a new password. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
 
 - On an iPhone or iPad first put the console on the Home Screen (Share, Add to Home Screen)
@@ -308,6 +317,16 @@ laptop that is switched off raises none. Turn it on in each browser where you wa
   something was sent.
 - Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
 - A phone you lost keeps getting them until you turn it off under **Your other browsers**.
+
+### How the NeroFS storage is
+
+If NeroFS runs on a device and the two are linked, the **Overview** shows how it is: all is well,
+what is wrong and what to do, or that NeroFS does not answer. Real problems also come as alerts,
+notes do not. An alert never says the name of a file.
+
+The link is off until whoever runs that computer turns it on
+([What is wrong with the storage](../STORAGE_ALERTS.md)). It also takes a version of NeroFS that
+can use it, and there is none yet.
 
 ### When a device is not connected
 

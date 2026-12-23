@@ -394,6 +394,12 @@ class OrgService {
   static async removeMember(orgId, userId, actor) {
     const removed = await require('./MemberRemoval').removeMember(orgId, userId, actor);
     if (!removed) return false;
+    const { hidden, ...all } = removed;
+    const told = {
+      ...all,
+      held: all.held.filter((id) => !hidden.includes(id)),
+      kept: all.kept.filter((id) => !hidden.includes(id))
+    };
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_REMOVE',
@@ -404,12 +410,12 @@ class OrgService {
       targetId: userId,
       targetType: 'user',
       message:
-        `User ${userId} removed from org ${orgId}: ${removed.held.length} devices now wait for approval, ` +
-        `${removed.kept.length} machines others depend on passed to an owner`,
-      metadata: removed
+        `User ${userId} removed from org ${orgId}: ${told.held.length} devices now wait for approval, ` +
+        `${told.kept.length} machines others depend on passed to an owner`,
+      metadata: told
     });
 
-    return removed;
+    return (actor?.compartment_access || actor?.access_tier) === 'root' ? all : told;
   }
 
   /**

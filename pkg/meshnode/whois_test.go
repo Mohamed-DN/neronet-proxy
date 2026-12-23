@@ -125,7 +125,7 @@ func TestWhoisWatchTellsOfEveryChange(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "whois.sock")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if err := serveWhois(ctx, m.whois, path, ""); err != nil {
+	if err := serveWhois(ctx, m.whois, path, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
@@ -339,7 +339,7 @@ func TestWhoisSocketRefusesWhatItShould(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{file, "relative.sock", filepath.Join(dir, "missing", "s")} {
-		if err := serveWhois(ctx, newWhoisState(), path, ""); err == nil {
+		if err := serveWhois(ctx, newWhoisState(), path, "", 0); err == nil {
 			t.Errorf("%s was accepted", path)
 		}
 	}
@@ -348,7 +348,7 @@ func TestWhoisSocketRefusesWhatItShould(t *testing.T) {
 	}
 
 	path := filepath.Join(dir, "s")
-	if err := serveWhois(ctx, newWhoisState(), path, "no-such-group"); err == nil {
+	if err := serveWhois(ctx, newWhoisState(), path, "no-such-group", 0); err == nil {
 		t.Error("an unknown group was accepted")
 	}
 	if _, err := os.Lstat(path); err == nil {
@@ -356,7 +356,7 @@ func TestWhoisSocketRefusesWhatItShould(t *testing.T) {
 	}
 	// Twice: the second start finds the socket of the first.
 	for range 2 {
-		if err := serveWhois(ctx, newWhoisState(), path, ""); err != nil {
+		if err := serveWhois(ctx, newWhoisState(), path, "", 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -370,5 +370,21 @@ func TestWhoisSocketRefusesWhatItShould(t *testing.T) {
 	raw, err := bufio.NewReader(conn).ReadString('\n')
 	if err != nil || !strings.Contains(raw, `"type":"error"`) || !strings.Contains(raw, `"stale":true`) {
 		t.Fatalf("%q %v", raw, err)
+	}
+}
+
+// Who may ask for this computer's screen goes to the services with the table, and a change of it is a new table.
+func TestWhoisCarriesTheSharedScreen(t *testing.T) {
+	w := newWhoisState()
+	w.publish(nil, nil)
+	before, _ := w.line("", time.Now())
+	if before.Screen != nil {
+		t.Fatalf("%+v", before.Screen)
+	}
+	screen := &control.SharedScreen{People: []control.ScreenGuest{{ID: "usr-1", Name: "Anna"}}}
+	w.publish(nil, screen)
+	after, _ := w.line("", time.Now())
+	if after.Seq == before.Seq || after.Screen != screen {
+		t.Fatalf("%+v then %+v", before, after)
 	}
 }

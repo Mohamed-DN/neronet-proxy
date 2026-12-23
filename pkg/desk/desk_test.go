@@ -3,6 +3,7 @@ package desk
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,12 +24,13 @@ import (
 
 // fakeNode answers on a whois socket like the node does; say replaces the table.
 type fakeNode struct {
-	mu    sync.Mutex
-	seq   int
-	table string
-	stale bool
-	mute  bool // keeps the connection and says nothing more
-	conns []net.Conn
+	mu     sync.Mutex
+	seq    int
+	table  string
+	shares string // what the console says of this screen
+	stale  bool
+	mute   bool // keeps the connection and says nothing more
+	conns  []net.Conn
 }
 
 const anna = `{"addresses":["127.0.0.2"],"node_id":"dev-anna","public_key":"k1","kind":"person","person_id":"usr-7"}`
@@ -66,7 +68,7 @@ func (n *fakeNode) answer(c net.Conn) {
 		n.mu.Lock()
 		line := fmt.Sprintf(`{"v":1,"type":"alive","boot":"b","seq":%d,"stale":%v}`, n.seq, n.stale)
 		if n.seq != has {
-			line = fmt.Sprintf(`{"v":1,"type":"table","boot":"b","seq":%d,"stale":%v,"devices":[%s]}`, n.seq, n.stale, n.table)
+			line = fmt.Sprintf(`{"v":1,"type":"table","boot":"b","seq":%d,"stale":%v,"devices":[%s],"screen":%s}`, n.seq, n.stale, n.table, cmp.Or(n.shares, "null"))
 			has = n.seq
 		}
 		mute := n.mute
@@ -84,6 +86,12 @@ func (n *fakeNode) say(table string, stale bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.seq, n.table, n.stale = n.seq+1, table, stale
+}
+
+func (n *fakeNode) share(people string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.seq, n.shares = n.seq+1, `{"name":"laptop.casa.nero","people":[`+people+`],"devices":[{"id":"dev-anna","name":"Anna's phone"}]}`
 }
 
 func (n *fakeNode) hangUp() {
@@ -166,7 +174,7 @@ type fakeDesk struct {
 	told   chan string
 }
 
-func (d *fakeDesk) Ask(ctx context.Context, name, device string) (Answer, error) {
+func (d *fakeDesk) Ask(ctx context.Context, name, device string, _ bool) (Answer, error) {
 	d.asked <- name + " " + device
 	if d.hold {
 		<-ctx.Done()
@@ -235,7 +243,8 @@ func start(t *testing.T, change func(*Config)) *lab {
 	l.addr = ln.Addr().String()
 	ctx, cancel := context.WithCancel(context.Background())
 	l.stop = cancel
-	l.server = &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
+	l.server = &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause),
+		known: owners{path: c.Owners}}
 	go l.server.whois.watch(ctx, c.Whois, t.Logf)
 	done := make(chan struct{})
 	go func() {
@@ -271,6 +280,18 @@ func (l *lab) open(headers ...string) (*websocket.Conn, *http.Response, error) {
 }
 
 // visit connects and returns the states it was told and, when it was not let in, why.
+func (l *lab) get(host string) int {
+	l.t.Helper()
+	r, _ := http.NewRequest("GET", "http://"+l.addr+"/", nil)
+	r.Host = host
+	resp, err := client.Do(r)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
 func (l *lab) visit() (ws *websocket.Conn, states []string, control bool, refused string) {
 	l.t.Helper()
 	ws, _, err := l.open()
@@ -385,13 +406,168 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
-func TestOwnerIsNotAsked(t *testing.T) {
-	l := start(t, func(c *Config) { c.People["usr-7"] = Person{Name: "Anna", Free: true} })
-	if _, states, control, _ := l.visit(); fmt.Sprint(states) != "[open]" || !control {
+// An owner is an account, and the console says whose device is whose. So each new device needs one yes at the screen.
+func TestOwnerIsAskedOnceForEachDevice(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "state", "owners.json")
+	begin := func() *lab {
+		return start(t, func(c *Config) { c.People["usr-7"], c.Owners = Person{Name: "Anna", Free: true}, file })
+	}
+	visit := func(l *lab, asked bool) {
+		t.Helper()
+		ws, states, control, _ := l.visit()
+		if want := map[bool]string{true: "[waiting open]", false: "[open]"}[asked]; fmt.Sprint(states) != want || !control {
+			t.Fatalf("%v %v, want %v", states, control, want)
+		}
+		if asked {
+			<-l.desk.asked
+		} else if <-l.desk.told != "Anna" {
+			t.Error("nobody was told")
+		}
+		ws.Close()
+		l.free()
+	}
+	l := begin()
+	l.desk.answer = Watch
+	if _, states, control, _ := l.visit(); fmt.Sprint(states) != "[waiting open]" || control {
 		t.Fatalf("%v %v", states, control)
 	}
-	if len(l.desk.asked) != 0 || <-l.desk.told != "Anna" {
-		t.Error("the owner was asked, or nobody was told")
+	l.stop()
+
+	l = begin() // a yes to watching is not one to everything
+	visit(l, true)
+	visit(l, false)
+	l.node.say(strings.Replace(anna, `"k1"`, `"k2"`, 1), false) // the console gives another device to the owner
+	l.until("the new key is known", func() bool {
+		c, _ := l.server.whois.lookup(netip.MustParseAddr("127.0.0.2"))
+		return c.Key == "k2"
+	})
+	// A refusal of the new one makes it wait, and not the one that is known.
+	l.desk.answer = No
+	if _, _, _, refused := l.visit(); refused != refusedNo {
+		t.Fatalf("%q", refused)
+	}
+	l.free()
+	if _, _, _, refused := l.visit(); !strings.HasPrefix(refused, refusedWait) {
+		t.Fatalf("%q", refused)
+	}
+	<-l.desk.asked
+	key := func(k string) {
+		l.node.say(strings.Replace(anna, "k1", k, 1), false)
+		l.until("the key is known", func() bool {
+			c, _ := l.server.whois.lookup(netip.MustParseAddr("127.0.0.2"))
+			return c.Key == k
+		})
+	}
+	key("k1")
+	visit(l, false)
+	l.server.mu.Lock()
+	clear(l.server.pauses)
+	l.server.mu.Unlock()
+	l.desk.answer = Control
+	key("k2")
+	visit(l, true)
+	l.stop()
+	l = begin()
+	visit(l, false) // k1, after a new start
+
+	// Forgotten while the program runs: the next yes does not bring the others back.
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	visit(l, true)
+	if raw, _ := os.ReadFile(file); strings.Contains(string(raw), "k2") {
+		t.Errorf("a forgotten key came back: %s", raw)
+	}
+	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("%v %v", info, err)
+	}
+
+	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&owners{path: file}).read(); err == nil {
+		t.Error("a damaged file was taken for an empty one")
+	}
+	if err := errors.Join(os.WriteFile(file, []byte(`{"usr-7":["k1"]}`), 0o600), os.Chmod(file, 0o620)); err != nil {
+		t.Fatal(err)
+	}
+	if known, err := (&owners{path: file}).knows(Caller{Person: "usr-7", Key: "k1"}); known || err == nil {
+		t.Errorf("a file that others can write was believed: %v %v", known, err)
+	}
+	// What could not be written is not remembered.
+	o := &owners{path: filepath.Join(file, "below-a-file")}
+	if err := o.remember(Caller{Person: "usr-7", Key: "k9"}); err == nil {
+		t.Error("written below a file")
+	}
+	if known, _ := o.knows(Caller{Person: "usr-7", Key: "k9"}); known {
+		t.Error("remembered without being written")
+	}
+}
+
+func TestConsoleNamesPeople(t *testing.T) {
+	l := start(t, func(c *Config) { c.People = nil })
+	named := func(want string) {
+		t.Helper()
+		l.until("the names are "+want, func() bool {
+			people, _ := l.server.whois.guests()
+			return fmt.Sprint(people) == want
+		})
+	}
+	if _, _, _, reason := l.visit(); reason != refusedNobody {
+		t.Fatalf("shared with nobody, yet: %q", reason)
+	}
+	l.node.share(`{"id":"usr-8","name":"Bo"}`)
+	named("map[usr-8:Bo]")
+	if _, _, _, reason := l.visit(); reason != refusedNobody {
+		t.Fatalf("shared with another person, yet: %q", reason)
+	}
+	l.node.share(`{"id":"usr-7","name":"An\u202ena\n is fine"},{"id":"usr-9","name":" "}`)
+	named("map[usr-7:An na is fine usr-9:usr-9]")
+	ended := make(chan string, 1)
+	ws, states, control, reason := l.visit()
+	if reason != "" || !control || fmt.Sprint(states) != "[waiting open]" {
+		t.Fatalf("%q %v %v", reason, states, control)
+	}
+	if name := <-l.desk.asked; name != "An na is fine Anna's phone" {
+		t.Fatalf("the question calls them %q", name)
+	}
+	go func() { ended <- ending(ws) }()
+	l.node.share(`{"id":"usr-8","name":"Bo"}`) // the device and its person are still in the table
+	select {
+	case reason := <-ended:
+		if reason != endedAccess {
+			t.Fatalf("ended with %q", reason)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the visit went on after the console took the name away")
+	}
+}
+
+func TestNameFromTheConsole(t *testing.T) {
+	l := start(t, nil)
+	_, port, _ := net.SplitHostPort(l.addr)
+	if got := l.get("laptop.casa.nero:" + port); got != http.StatusMisdirectedRequest {
+		t.Fatalf("a name that nobody gave: %d", got)
+	}
+	l.node.share("")
+	l.until("the name is known", func() bool { return l.get("Laptop.casa.nero:"+port) == http.StatusOK })
+	for _, host := range []string{"laptop.casa.nero", "laptop.casa.nero:1", "evil.example:" + port, ":" + port} {
+		if got := l.get(host); got != http.StatusMisdirectedRequest {
+			t.Errorf("%s: %d", host, got)
+		}
+	}
+}
+
+// The console may let people ask. It cannot make a guest of this computer's owner, nor an owner of a guest.
+func TestConsoleCannotSpareTheQuestion(t *testing.T) {
+	l := start(t, nil)
+	l.node.share(`{"id":"usr-8","name":"Bo","free":true},{"id":"usr-7","name":"Mallory","Free":true}`)
+	l.until("Bo is named", func() bool { _, ok := l.server.person("usr-8"); return ok })
+	if p, _ := l.server.person("usr-8"); p.Free {
+		t.Error("the console let somebody in without the question")
+	}
+	if p, _ := l.server.person("usr-7"); p != (Person{Name: "Anna"}) {
+		t.Errorf("the console changed who is named here: %+v", p)
 	}
 }
 
@@ -737,22 +913,12 @@ func TestStopTellsTheViewer(t *testing.T) {
 
 func TestDoor(t *testing.T) {
 	l := start(t, nil)
-	status := func(host string) int {
-		r, _ := http.NewRequest("GET", "http://"+l.addr+"/", nil)
-		r.Host = host
-		resp, err := client.Do(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
-	}
 	_, port, _ := net.SplitHostPort(l.addr)
 	for host, want := range map[string]int{
 		l.addr: 200, "studio.nero:" + port: 200,
 		"evil.example:" + port: 421, "127.0.0.1": 421, "localhost:" + port: 421,
 	} {
-		if got := status(host); got != want {
+		if got := l.get(host); got != want {
 			t.Errorf("Host %s: %d, want %d", host, got, want)
 		}
 	}
@@ -786,11 +952,6 @@ func TestCheck(t *testing.T) {
 		c := good
 		if c.Screen = screen; c.check() == nil {
 			t.Errorf("a screen server at %q was accepted", screen)
-		}
-	}
-	if c := good; true {
-		if c.People = nil; c.check() == nil {
-			t.Error("shared with nobody")
 		}
 	}
 	w := &whois{callers: map[netip.Addr]Caller{netip.MustParseAddr("100.64.0.1"): {Person: "a"}}}

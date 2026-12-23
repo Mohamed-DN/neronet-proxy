@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Share this screen
+Name[it]=Condividi questo schermo
+Comment=Let people you chose see and use this computer through NeroNet
+Comment[it]=Fai vedere e usare questo computer con NeroNet a chi hai scelto
+Exec=neronet-desk
+Icon=neronet-desk
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=remote;desktop;screen;vnc;
+Keywords[it]=remoto;desktop;schermo;assistenza;

@@ -398,8 +398,10 @@ jobs:
           cache: npm
           cache-dependency-path: console/backend/package-lock.json
 
-      - name: Build the node and neronet-desk
-        run: go build -o . ./cmd/sovereign-node ./cmd/neronet-desk
+      - name: Build the node and the package of neronet-desk
+        run: |
+          go build -o . ./cmd/sovereign-node
+          scripts/dev/build-neronet-desk-deb.sh 0.0.0 amd64 .
 
       - name: Control plane dependencies
         working-directory: console/backend
@@ -408,14 +410,16 @@ jobs:
       - name: Screen server, windows and browser
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot sway foot wayvnc wtype wlrctl wl-clipboard dbus-daemon
+          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot sway foot wayvnc wtype wlrctl wl-clipboard dbus-daemon desktop-file-utils
+          sudo apt-get install -yq --no-install-recommends ./neronet-desk_0.0.0_amd64.deb
+          desktop-file-validate /usr/share/applications/neronet-desk.desktop
           npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
           sudo env "PATH=$PATH" npx playwright install --with-deps chromium
 
       - name: Share a screen through the mesh
         run: |
           sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
-            python3 scripts/dev/test-desk.py --node sovereign-node --desk neronet-desk --pictures desk-pictures
+            python3 scripts/dev/test-desk.py --node sovereign-node --desk /usr/bin/neronet-desk --pictures desk-pictures
 
       - name: Pictures of both screens
         if: failure()
@@ -561,6 +565,11 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+
+      # The engine of a Windows machine is not always running yet when the job begins.
+      - name: Start the engine
+        if: runner.os == 'Windows'
+        run: Start-Service docker
 
       - name: Test the setup of a server
         env:

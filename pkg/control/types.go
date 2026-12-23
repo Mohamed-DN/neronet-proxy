@@ -210,6 +210,29 @@ type HeartbeatRequest struct {
 
 	// LANShares says how the things this node opens are doing. Absent when it opens none.
 	LANShares []LANShareState `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
+
+	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
+	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
+	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
+}
+
+// StorageReport is the whole list of one storage server. The time is an age, because the node's clock may be wrong.
+type StorageReport struct {
+	Server     string           `json:"server" jsonschema:"maxLength=64,pattern=^[A-Za-z0-9_-]+$"`
+	AgeSeconds int              `json:"age_seconds" jsonschema:"minimum=0,maximum=7200"`
+	Open       []StorageProblem `json:"open" jsonschema:"maxItems=256"`
+	// Ends says that the server went silent on purpose: "off" for good, "stopped" for a while.
+	Ends string `json:"ends,omitempty" jsonschema:"enum=off,enum=stopped"`
+}
+
+// StorageProblem is one thing that is wrong now. The codes are the storage server's and never change meaning; the
+// schema does not list them, because a console may be older than the storage server. Subject is a made-up id
+// that stays the same across lists and restarts: it says that two problems are about the same data, not which.
+type StorageProblem struct {
+	Code     string `json:"code" jsonschema:"maxLength=48,pattern=^[a-z0-9-]+$"`
+	Severity string `json:"severity" jsonschema:"maxLength=16,pattern=^[a-z0-9-]+$"`
+	Since    int64  `json:"since" jsonschema:"minimum=0,maximum=9007199254740991"`
+	Subject  string `json:"subject" jsonschema:"maxLength=64,pattern=^[A-Za-z0-9_-]+$"`
 }
 
 // Values of ClientTransport. The console stores exactly these. The wire schema only bounds the strings
@@ -582,6 +605,9 @@ type NetmapSelf struct {
 	// reported decoy-v1.
 	DecoyPorts []uint16 `json:"decoy_ports,omitempty" jsonschema:"maxItems=16"`
 
+	// SharedScreen is set when the console names a remote desktop in the browser on this node (ADR 0057).
+	SharedScreen *SharedScreen `json:"shared_screen,omitempty"`
+
 	// LANShares are the things of this node's own network it opens a port for (ADR 0058). Sent only to a node that
 	// reported lan-share-v1.
 	LANShares []LANShare `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
@@ -591,6 +617,21 @@ type NetmapSelf struct {
 
 	// Name is the short human-readable name of this node.
 	Name string `json:"name,omitempty"`
+}
+
+// SharedScreen says who may ask to see and use the screen of a node. The person in front of it still decides.
+type SharedScreen struct {
+	// Name is the mesh name under which the console links to the screen, "" when it has none.
+	Name   string        `json:"name,omitempty"`
+	People []ScreenGuest `json:"people"`
+	// Devices are those of these people.
+	Devices []ScreenGuest `json:"devices"`
+}
+
+// ScreenGuest is an account or a device, and the name that the person in front of the screen reads.
+type ScreenGuest struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // ConnectionOrigin is the scope a connection order was set at (ADR 0037): "default",

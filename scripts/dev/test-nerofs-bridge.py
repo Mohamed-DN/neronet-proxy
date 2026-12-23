@@ -9,6 +9,8 @@ This machine is the file server: NeroFS and its bridge are installed on it as th
   breaks     a copy goes on when the server's node restarts
   cut-off    a quarantine stops a copy within CUT_LIMIT seconds, and access returns afterwards
   files      every file the bridge acknowledged is whole after both
+  home       the same bridge as a service of the home network: through the node of another computer, for a phone
+             that must not need NeroNet on the file server itself (ADR 0058)
 
 Run as root on a disposable machine with systemd, with an empty database. It installs services and users:
 
@@ -33,6 +35,7 @@ check, until, sh, CUT_LIMIT = joint.check, joint.until, joint.sh, joint.CUT_LIMI
 
 SMB_PORT, OTHER_PORT = 445, 9090
 RESTARTS = 5
+HOME_NODE = '10.77.0.13'
 
 
 def inside(host, *args):
@@ -47,6 +50,7 @@ joint.inside = inside
 class Lab(joint.Lab):
     def network_up(self):
         self.server = joint.HOSTS.pop('server')
+        joint.HOSTS['home'] = HOME_NODE
         super().network_up()
 
     def overlay(self, host):
@@ -57,17 +61,21 @@ class Lab(joint.Lab):
         return next((a['local'] for link in links for a in link.get('addr_info', [])), None)
 
     def nodes_up(self):
+        # The node at home starts later, in its own test.
+        namespaces = dict(joint.HOSTS)
+        del joint.HOSTS['home']
         joint.HOSTS['server'] = self.server
         try:
             super().nodes_up()
         finally:
-            del joint.HOSTS['server']
+            joint.HOSTS.clear()
+            joint.HOSTS.update(namespaces)
 
     def bridge_up(self):
         users = self.work / 'users'
         packaging = self.options.source / 'packaging'
         sh(packaging / 'smb-bridge/test/server.sh', self.options.nerofs, packaging / 'systemd/nerofs.service',
-           users, '100.64.0.0/10')
+           users, '100.64.0.0/10', f'{HOME_NODE}/32')
         self.users = users.read_text().split()
         empty = self.work / 'empty'
         empty.mkdir()
@@ -147,6 +155,46 @@ def test_copy(lab):
     check('every acknowledged file is whole', result.returncode == 0, f'{files()} files')
 
 
+def test_home(lab):
+    def nodes():
+        found = lab.api('GET', '/nodes')
+        return {n['id']: n for n in (found['nodes'] if isinstance(found, dict) else found)}
+
+    known = set(nodes())
+    # In a container a node has no network interface of its own, as the one of the home server.
+    lab.node_up('home', dataplane='netstack', SOVEREIGN_LAN_NETWORKS=f'{joint.CONTROL}/32')
+    if until(lambda: any(n.get('overlay_ipv4') for i, n in nodes().items() if i not in known), 60) is None:
+        raise RuntimeError('the node at home did not join within 60 s')
+    home = next(n for i, n in nodes().items() if i not in known)
+
+    service = lab.api('POST', '/services', {
+        'node_id': home['id'], 'name': 'Files', 'port': SMB_PORT, 'lan_host': joint.CONTROL, 'lan_port': SMB_PORT,
+        'access': [{'subject': 'device', 'id': lab.node_id['allowed'], 'minutes': None}]})['service']
+    lab.address['server'] = home['overlay_ipv4']  # the probes and the bridge's tests ask there from here on
+    opened = until(lambda: lab.opens('allowed', SMB_PORT), 30)
+    check('the allowed device reaches the bridge through the node at home', opened is not None, f'{opened and round(opened, 1)} s')
+    check('a device that is not on its list does not', not lab.opens('other', SMB_PORT))
+    check('nothing else of the file server is reached there', not lab.opens('allowed', OTHER_PORT))
+    result = subprocess.run(lab.client('--large-mib', 64, 'suite'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, timeout=600)
+    print(result.stdout, flush=True)
+    check("the bridge's own tests pass through the node at home", result.returncode == 0)
+
+    ledger = lab.work / 'home-ledger'
+    ledger.touch()
+    lab.start('home-copy', lab.client('load', 'home-copy', ledger))
+    if until(lambda: len(ledger.read_text().splitlines()) >= 10, 30) is None:
+        raise RuntimeError('the copy through the node at home did not get going')
+    start = time.time()
+    lab.api('DELETE', f"/services/{service['id']}")
+    closed = until(lambda: not lab.opens('allowed', SMB_PORT), CUT_LIMIT)
+    check('taking the service away closes it', closed is not None, f'{closed and round(closed, 1)} s')
+    time.sleep(2 * CUT_LIMIT)
+    last = ledger.stat().st_mtime - start
+    check('and stops the copy through it', last <= CUT_LIMIT, f'{last:.1f} s')
+    lab.kill('home-copy')
+
+
 def main():
     parser = argparse.ArgumentParser(description='The SMB bridge of NeroFS through NeroNet')
     parser.add_argument('--node', type=Path, required=True, help='sovereign-node binary')
@@ -176,6 +224,7 @@ def main():
             test_rules(lab)
             test_behaviour(lab)
             test_copy(lab)
+            test_home(lab)
             done = True
         finally:
             if not done or joint.failures:
