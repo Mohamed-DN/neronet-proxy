@@ -408,7 +408,7 @@ jobs:
       - name: Screen server, windows and browser
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot
+          sudo apt-get install -yq tigervnc-standalone-server tigervnc-tools openbox xterm zenity xdotool xclip x11vnc tcpdump scrot sway foot wayvnc wtype wlrctl wl-clipboard dbus-daemon
           npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
           sudo env "PATH=$PATH" npx playwright install --with-deps chromium
 

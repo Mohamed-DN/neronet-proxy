@@ -3,8 +3,8 @@
 Shares the screen of a Linux computer with people you name, over NeroNet. They need a browser and a device on the
 network, nothing else. Why it is built this way: [ADR 0057](../adr/0057-remote-desktop.md).
 
-This is the first step, for people who are at home with a terminal: a guided set-up comes later. It works with X11.
-GNOME and KDE on Wayland, Windows and macOS are not covered yet.
+This is the first step, for people who are at home with a terminal: a guided set-up comes later. It works with X11 and
+with Wayland. Windows and macOS are not covered yet.
 
 ## Set it up
 
@@ -26,6 +26,16 @@ On the computer to be shared, which already runs a NeroNet node:
    The first command offers the screen on a socket in a directory only your account can enter, and opens no port.
    The numbers are the account ids of the console. `-ask` names somebody who comes in after a yes at the screen;
    `-owner` somebody who comes in without it, for your own computer when nobody is there.
+
+On Wayland another program takes the place of `x11vnc`. `echo $XDG_SESSION_TYPE` says which of the two you have.
+
+- **Sway and other desktops built on wlroots:** `sudo apt install wayvnc zenity`, then
+  `rm -f "$XDG_RUNTIME_DIR/screen.sock"; wayvnc -u "$XDG_RUNTIME_DIR/screen.sock" &`.
+  Without the first part a socket left from last time keeps it from starting.
+- **GNOME and KDE:** TigerVNC 1.16 or newer, which some distributions pack as `tigervnc-wayland-server` and Ubuntu 26.04
+  does not have yet. Then `w0vncserver -rfbport -1 -rfbunixpath "$XDG_RUNTIME_DIR/screen.sock" -SecurityTypes None &`.
+  The desktop asks which screen to share the first time somebody comes in. We have tried `w0vncserver` on Sway only, not
+  on GNOME or KDE: please say how it goes.
 
 It prints the address. Open it on the other device. If your network has access rules, allow port 7610 of this computer
 for the devices that should reach it.
