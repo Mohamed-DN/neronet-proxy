@@ -232,6 +232,9 @@ describe('alerts', () => {
       mine.browsers.map((b) => [b.id, b.label, b.sent_at]),
       [[id, 'Firefox', null]]
     );
+    await pool.query('UPDATE alert_browsers SET organization_id = $1 WHERE id = $2', [OTHER, id]);
+    assert.strictEqual((await call('admin', 'get', '')).body.browsers.length, 1, 'also of another organisation');
+    await pool.query('UPDATE alert_browsers SET organization_id = $1 WHERE id = $2', [ORG, id]);
     const theirs = (await call('owner', 'get', '')).body;
     assert.deepStrictEqual([theirs.public_key, theirs.browsers], [mine.public_key, []]);
     assert.strictEqual((await call('owner', 'delete', `/browser/${id}`)).status, 404);

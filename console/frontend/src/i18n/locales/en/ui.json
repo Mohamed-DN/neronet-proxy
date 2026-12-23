@@ -132,11 +132,15 @@
   },
   "passwordNote": {
     "title": "Somebody else chose your password",
-    "body": "It was changed on {{date}}. Until you choose a new one, that person can sign in as you. If you did not ask for it, tell whoever runs this network.",
-    "now": "The password you signed in with",
+    "body": "That was on {{date}}. Until you choose your own, that person can sign in as you. If you did not expect it, tell whoever runs this network.",
+    "own": "Your password",
+    "ownBody": "The other sessions of your account end. If you sign in through your company, change it there.",
+    "now": "Your current password",
     "chosen": "New password",
     "hint": "At least 8 characters. Only you should know it.",
+    "unchanged": "This is the current one. Choose another.",
     "save": "Change my password",
+    "done": "Password changed. Your other sessions have ended.",
     "failed": "The password was not changed. Try a different one, or try again in a while."
   }
 }

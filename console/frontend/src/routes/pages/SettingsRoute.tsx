@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import PasswordNote from '../../components/PasswordNote';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
@@ -149,6 +150,8 @@ export default function SettingsRoute() {
           {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
 
           <AlertsCard />
+
+          <PasswordNote settings />
 
           <GatewaysCard user={user} />
 

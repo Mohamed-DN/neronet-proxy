@@ -32,15 +32,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const open = () =>
+const open = (settings = false) =>
   renderUI(
     <QueryClientProvider client={createQueryClient()}>
-      <PasswordNote />
+      <main id="main-content" tabIndex={-1}>
+        <PasswordNote settings={settings} />
+      </main>
     </QueryClientProvider>
   );
 
 async function fill(chosen = 'only-mine-1') {
-  await userEvent.type(screen.getByLabelText(/The password you signed in with/), 'given-to-me');
+  await userEvent.type(screen.getByLabelText(/Your current password/), 'given-to-me');
   await userEvent.type(screen.getByLabelText(/New password/), chosen);
 }
 const save = () => screen.getByRole('button', { name: 'Change my password' });
@@ -56,6 +58,8 @@ describe('the note about a password somebody else chose', () => {
     await userEvent.click(save());
     expect(sent).toEqual([['PUT /users/usr-1', { password: 'short-no-more', current_password: 'given-to-me' }]]);
     expect(auth.refreshUser).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveFocus();
   });
 
   it('says what went wrong', async () => {
@@ -65,6 +69,9 @@ describe('the note about a password somebody else chose', () => {
     await userEvent.click(save());
     expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
     expect(screen.queryByText(/was not changed/)).not.toBeInTheDocument();
+    answer = { status: 400, body: { error: 'same', code: 'password_unchanged' } };
+    await userEvent.click(save());
+    expect(await screen.findByText(/This is the current one/)).toBeInTheDocument();
     answer = { status: 400, body: { error: 'too long' } };
     await userEvent.click(save());
     expect(await screen.findByText(/was not changed/)).toBeInTheDocument();
@@ -75,5 +82,18 @@ describe('the note about a password somebody else chose', () => {
     auth.user = { id: 'usr-1', username: 'anna', password_set_by_other_at: null };
     open();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
+
+  it('is a card in Settings then, and only one of the two is there', async () => {
+    const { unmount } = open(true);
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    unmount();
+    auth.user = { id: 'usr-1', username: 'anna', password_set_by_other_at: null };
+    open(true);
+    expect(screen.getByRole('heading', { name: 'Your password' })).toBeInTheDocument();
+    await fill();
+    await userEvent.click(save());
+    expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
+    expect(auth.refreshUser).not.toHaveBeenCalled();
   });
 });

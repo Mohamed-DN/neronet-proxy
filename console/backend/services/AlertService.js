@@ -149,12 +149,12 @@ async function openIdentity() {
 
 const hashOf = (endpoint) => crypto.createHash('sha256').update(endpoint).digest('hex');
 
-/** What the page shows somebody: the key to subscribe with, and their own browsers, also when they may hear nothing more. */
-async function overview(userId, organizationId) {
+/** What the page shows somebody: the key to subscribe with, and their own browsers of every organisation, also when they may hear nothing more. */
+async function overview(userId) {
   const { rows } = await getPgPool().query(
     `SELECT id, label, created_at, sent_at, failed_at, endpoint_hash FROM alert_browsers
-      WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at`,
-    [userId, organizationId]
+      WHERE user_id = $1 ORDER BY created_at`,
+    [userId]
   );
   return { public_key: (await identity()).publicKey, browsers: rows };
 }

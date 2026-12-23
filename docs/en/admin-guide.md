@@ -322,8 +322,10 @@ laptop that is switched off raises none. Turn it on in each browser where you wa
 - If you are no longer an administrator nothing arrives, and you find your browsers under
   **Privacy**, to turn them off.
 
-Somebody whose password another person changed sees a note on every page after signing in, and
-chooses their own there. Until then two people know that password.
+Somebody whose password another person chose, for a new account or later, sees a note on every page
+after signing in, and chooses their own there. Until then two people know that password. Owners and
+administrators can change their own at any time under **Settings > Your password**. The other
+sessions of the account end.
 
 ### How the NeroFS storage is
 

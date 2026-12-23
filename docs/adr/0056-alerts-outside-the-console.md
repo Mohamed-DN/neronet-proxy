@@ -39,9 +39,11 @@ the standard every current browser has, also with the console closed.
    organisation without a role on the platform, and not the one it is about. Whoever runs the platform
    hears it of every organisation, because in one with a single owner nobody else could. Such an
    alert comes at most every ten minutes for one organisation, with how many people it is about:
-   somebody who switches a role back and forth must not be able to drown the others.
+   somebody who switches a role back and forth must not be able to drown the others. Who gets the
+   role and loses it again within those ten minutes is not told of; the audit trail has both.
    The one whose password another person chose is told in their own browsers, and by a note on
-   every page after they sign in, for whoever has no alerts. The note goes when they choose their own.
+   every page after they sign in, for whoever has no alerts. The note is there from the start for an
+   account that an administrator made with a password. It goes when they choose their own.
 6. **Who hears it is decided when it is sent.** Somebody who is suspended, is no longer an
    administrator or left the organisation hears nothing more. Somebody who was an administrator can
    still see the browsers they turned on, under Privacy, and remove them. Signing out ends the

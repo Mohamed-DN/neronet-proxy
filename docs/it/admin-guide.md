@@ -337,8 +337,10 @@ essere avvisato.
 - Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
   disattivarli.
 
-Chi si è visto cambiare la password da un'altra persona trova una nota in ogni pagina dopo
-l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.
+Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
+ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.
+Owner e amministratori possono cambiare la propria quando vogliono in **Impostazioni > La tua
+password**. Le altre sessioni dell'account finiscono.
 
 ### Come sta l'archivio NeroFS
 
