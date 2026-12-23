@@ -98,6 +98,8 @@ type dataplaneOptions struct {
 
 	// MeshDNS is whether the node answers mesh names for profile devices.
 	MeshDNS bool
+	// LANNetworks are the networks whose things the node may open.
+	LANNetworks []netip.Prefix
 
 	// PostQuantum is which kind of handshake this node accepts from other nodes (postquantum.go).
 	PostQuantum PostQuantumMode
@@ -309,6 +311,11 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		manager.decoys = watch
 	}
 
+	if opts.ExternalTUN == nil {
+		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen, manager.lanAdmits)
+		undo = append(undo, manager.lan.close)
+	}
+
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)
 	manager.SetPSKManager(pskManager)
 
@@ -377,6 +384,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	if manager.decoys != nil {
 		go manager.decoys.run(loopCtx)
 	}
+	go manager.lan.run(loopCtx)
 	// Round trips to the profile devices this gateway serves, and the console's connection
 	// test (ADR 0042). Both ping through the netstack; neither runs for a node with no
 	// profile device.

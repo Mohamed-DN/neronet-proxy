@@ -85,6 +85,8 @@ type Params struct {
 	ExitDNS   netip.AddrPort
 	AWGParams *dataplane.AWGParams
 	MeshDNS   bool
+	// LANNetworks are the private networks whose things this node may open (lanshare.go); none by default.
+	LANNetworks []netip.Prefix
 	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
 	PostQuantum PostQuantumMode
 	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
@@ -495,6 +497,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	// What the node says it can do, the same at enrolment and whenever it enrols again.
 	declared := withMembership(withRotation(withVless(withAWG(withDrop(withHybrid(withLocation(capability(p.EnableExit, p.CountryCode, p.MaxBandwidthKbps), location), postQuantum), dropEnabled), awgAdvert, dataplane.AWGBuilt()), vlessAdvert), p.rotator), p.Membership)
 	mode, _ := dataplane.ParseMode(p.DataplaneMode)
+	if mode != dataplane.ModeOff && p.ExternalTUN == nil {
+		declared = withLAN(declared, p.LANNetworks)
+	}
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
@@ -613,7 +618,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					hbStart := time.Now()
 					hbCtx, hbCancel := context.WithTimeout(ctx, 5*time.Second)
 					hbResp, hbErr := ctrlClient.SendHeartbeatWithPosture(
-						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, clientReportDecorator(p.ClientReport),
+						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, clientReportDecorator(p.ClientReport),
 					)
 					hbCancel()
 					metrics.RecordHeartbeat(time.Since(hbStart), hbErr == nil, hbResp != nil && hbResp.IsQuarantined)
@@ -1201,6 +1206,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		ExitDNS:        p.ExitDNS,
 		AWGParams:      p.AWGParams,
 		MeshDNS:        p.MeshDNS,
+		LANNetworks:    p.LANNetworks,
 		PostQuantum:    p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,

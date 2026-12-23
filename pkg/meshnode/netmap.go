@@ -129,6 +129,9 @@ type netmapManager struct {
 	// decoys holds the decoys of this node (decoys.go); nil without a control plane or on a phone. Set once, before
 	// the first document.
 	decoys *decoyWatch
+	// lan opens the things of this node's own network (lanshare.go); nil without a network to offer. Set once, before
+	// the first document.
+	lan *lanShares
 
 	// listenPort is the local WireGuard port, reported as part of this node's
 	// candidate endpoints.
@@ -546,12 +549,14 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.installEgress(netmap, peers)
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
+	m.lan.keep(netmap.Self.LANShares)
 
 	// The filter is what decides whether a packet passes; the peer set only decides
 	// whether it can be carried. A netmap that named a peer the policy denies would
 	// still move nothing, because this is the policy the filter enforces.
 	m.netfilter.SetIPv6(owners)
 	m.netfilter.UpdatePolicy(netmap.ACL)
+	m.lan.add(netmap.Self.LANShares)
 
 	m.mu.Lock()
 	m.version = netmap.Version
@@ -749,6 +754,8 @@ func forgetStoredNetmap(path string) {
 
 // failClosedLocked takes every peer, and what was built on them, off the data plane. Callers hold applyMu.
 func (m *netmapManager) failClosedLocked() error {
+	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
+	m.lan.keep(nil)
 	if err := m.setPeers(nil); err != nil {
 		return err
 	}
@@ -1257,4 +1264,15 @@ func isOverlayAddr(addr netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// lanAdmits says whether the policy in force lets a device of the network use a TCP port of this node.
+func (m *netmapManager) lanAdmits(device netip.Addr, port uint16) bool {
+	return isOverlayAddr(device) && m.netfilter.EvaluateInbound(device.AsSlice(), 0, port, acl.ProtocolTCP) == nil
+}
+
+func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
+	if m := h.get(); m != nil {
+		request.LANShares = m.lan.states()
+	}
 }

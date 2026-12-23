@@ -80,6 +80,10 @@ type CapabilityDesc struct {
 	// together with the "vless-v1" capability (ADR 0036). A port, never a host.
 	VlessPort uint16 `json:"vless_port,omitempty"`
 
+	// LANNetworks are the private networks whose things this node may open, reported together with "lan-share-v1"
+	// (ADR 0058).
+	LANNetworks []string `json:"lan_networks,omitempty" jsonschema:"maxItems=16"`
+
 	// CountryCode is declared by the operator, not measured. The node has no way to
 	// establish where it is.
 	CountryCode string `json:"country_code,omitempty"`
@@ -203,6 +207,9 @@ type HeartbeatRequest struct {
 	// when it has an exit, whether that exit is answering. Only the app reports it. The console shows it to
 	// the device's owner and to administrators and never uses it to decide what a device may do.
 	ClientTransport *ClientTransport `json:"client_transport,omitempty"`
+
+	// LANShares says how the things this node opens are doing. Absent when it opens none.
+	LANShares []LANShareState `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
 }
 
 // Values of ClientTransport. The console stores exactly these. The wire schema only bounds the strings
@@ -293,6 +300,19 @@ type ProbeResult struct {
 	RequestID string   `json:"request_id"`
 	Replied   bool     `json:"replied"`
 	RTTMillis *float64 `json:"rtt_ms,omitempty"`
+}
+
+// LANShare is one thing of a node's own network, a printer or a camera: Port of the node leads to HostPort of Host.
+type LANShare struct {
+	Port     uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
+	Host     string `json:"host" jsonschema:"maxLength=15"`
+	HostPort uint16 `json:"host_port" jsonschema:"minimum=1,maximum=65535"`
+}
+
+// LANShareState is what became of a LANShare: "answers", "no_answer", "port_in_use" or "not_offered".
+type LANShareState struct {
+	Port  uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
+	State string `json:"state" jsonschema:"maxLength=32,pattern=^[a-z_]+$"`
 }
 
 // DecoyReport is the body of POST /v4/control/decoys (ADR 0055): the decoys of this node as they are, and what
@@ -561,6 +581,10 @@ type NetmapSelf struct {
 	// DecoyPorts are TCP ports of this node that nobody has a reason to use (ADR 0055). Sent only to a node that
 	// reported decoy-v1.
 	DecoyPorts []uint16 `json:"decoy_ports,omitempty" jsonschema:"maxItems=16"`
+
+	// LANShares are the things of this node's own network it opens a port for (ADR 0058). Sent only to a node that
+	// reported lan-share-v1.
+	LANShares []LANShare `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
 
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`

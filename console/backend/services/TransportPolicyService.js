@@ -13,6 +13,7 @@
 
 const crypto = require('node:crypto');
 const { getPgPool } = require('../db');
+const HomeNetwork = require('./HomeNetwork');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
 const { normalisePublicKeyHex } = require('../utils/crypto');
@@ -27,6 +28,7 @@ const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // key-rotation-v1: the node can replace its own key when asked (ADR 0046).
 // signed-membership-v1: the node checks its peers against the owner's signed list (ADR 0047).
 // decoy-v1: the node can hold decoys and report who tries them (ADR 0055).
+// lan-share-v1: the node opens things of its own network (ADR 0058).
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',
@@ -35,7 +37,8 @@ const KNOWN_CAPABILITIES = [
   HYBRID_CAPABILITY,
   'key-rotation-v1',
   'signed-membership-v1',
-  'decoy-v1'
+  'decoy-v1',
+  HomeNetwork.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more
@@ -156,11 +159,13 @@ async function recordNodeCapability(nodeId, capability = {}, client = null) {
       ? vlessRaw
       : null;
   const res = await pool(client).query(
-    `UPDATE nodes SET transports_built = $2, node_capabilities = $3, awg_port = $4, vless_port = $5, updated_at = NOW()
+    `UPDATE nodes SET transports_built = $2, node_capabilities = $3, awg_port = $4, vless_port = $5, lan_networks = $6,
+                      updated_at = NOW()
       WHERE id = $1 AND (transports_built IS DISTINCT FROM $2 OR node_capabilities IS DISTINCT FROM $3
-                         OR awg_port IS DISTINCT FROM $4 OR vless_port IS DISTINCT FROM $5)
+                         OR awg_port IS DISTINCT FROM $4 OR vless_port IS DISTINCT FROM $5
+                         OR lan_networks IS DISTINCT FROM $6)
       RETURNING id`,
-    [nodeId, transports, capabilities, awgPort, vlessPort]
+    [nodeId, transports, capabilities, awgPort, vlessPort, HomeNetwork.networksOf(capability)]
   );
   if (res.rowCount === 0) return false;
   await AclEngine.bumpNetmap(client);

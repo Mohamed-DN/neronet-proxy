@@ -230,6 +230,21 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 
 People find what they may use under **My devices**, with a button that opens it.
 
+#### Printers and cameras at home
+
+They cannot run NeroNet, but a device beside them can open them, one at a time.
+
+1. Open the guide of your NeroNet server and press **Switch on** under "Printers and cameras
+   at home". It is off until you do. On any other node, set `SOVEREIGN_LAN_NETWORKS`, for
+   example to `192.168.1.0/24`.
+2. In the router, give the printer or the camera a fixed address.
+3. In **Access > Services** add a service, choose the device, then "Elsewhere in its home
+   network", and write that address.
+
+Only that one thing is opened, only for the people you choose. Change the password a camera
+came with first: whoever you let in reaches its sign-in page. A phone does not find the
+printer by itself through NeroNet; add it once by the address that **My devices** shows.
+
 ### Decoys
 
 **Security > Decoys** puts a fake door on a device: a shared folder, a remote desktop, a

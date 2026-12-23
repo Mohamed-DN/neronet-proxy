@@ -72,8 +72,11 @@ en: {
   haveBackup: "I have a backup of another server", restore: "Bring your server here", restoreBody: "This computer takes the place of the old one: same accounts, same devices, same rules. Switch the old one off first.",
   copyFile: "The backup", copyFileHelp: "The file that ends in .tar.", sheetFile: "The recovery sheet", sheetFileHelp: "The file neronet-recovery.txt.", bring: "Bring it here", uploading: "Reading the backup…", replace: "Delete it and continue",
   sameName: "Use the same name or address as before, or phones that use the WireGuard app will need a new profile.",
-  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup" },
+  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
+  lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
+  lanWhich: "This computer is in the network {d}. Programs on this computer itself can then be opened the same way. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
+  lanOn: "Switched on for the network {d}.", lanTurnOn: "Switch on", lanTurnOff: "Switch off",
   updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
   still: "Go back",
@@ -108,6 +111,7 @@ en: {
     bad_sheet:["This is not a recovery sheet","Choose the file neronet-recovery.txt that you saved from the old server."],
     wrong_sheet:["The sheet does not open this backup","They come from two different servers. Choose the ones that belong together."],
     bad_copy:["This is not a complete backup","Choose the .tar file that you saved from the old server, or save it again."],
+    no_home_network:["This computer is in no home network","It is connected to the Internet directly, so there are no printers or cameras beside it."],
     no_connection:["The download page cannot be reached","Check that this computer is on the Internet."],
     failed_copy:["The backup was not made","Nothing has been changed."],
     failed_download:["The download did not finish","Check that this computer is on the Internet."],
@@ -132,8 +136,11 @@ it: {
   haveBackup: "Ho il backup di un altro server", restore: "Porta qui il tuo server", restoreBody: "Questo computer prende il posto del vecchio: stessi account, stessi dispositivi, stesse regole. Prima spegni il vecchio.",
   copyFile: "Il backup", copyFileHelp: "Il file che finisce con .tar.", sheetFile: "Il foglio di recupero", sheetFileHelp: "Il file neronet-recovery.txt.", bring: "Portalo qui", uploading: "Leggo il backup…", replace: "Cancellalo e continua",
   sameName: "Usa lo stesso nome o indirizzo di prima, altrimenti i telefoni che usano l'app WireGuard avranno bisogno di un nuovo profilo.",
-  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup" },
+  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
+  lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
+  lanWhich: "Questo computer è nella rete {d}. Allo stesso modo si potranno aprire anche i programmi di questo stesso computer. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
+  lanOn: "Attivo per la rete {d}.", lanTurnOn: "Attiva", lanTurnOff: "Disattiva",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
   still: "Torna indietro",
@@ -168,6 +175,7 @@ it: {
     bad_sheet:["Questo non è un foglio di recupero","Scegli il file neronet-recovery.txt che hai salvato dal vecchio server."],
     wrong_sheet:["Il foglio non apre questo backup","Vengono da due server diversi. Scegli quelli che vanno insieme."],
     bad_copy:["Questo non è un backup completo","Scegli il file .tar che hai salvato dal vecchio server, o salvalo di nuovo."],
+    no_home_network:["Questo computer non è in una rete di casa","È collegato direttamente a Internet, quindi accanto non ha stampanti o telecamere."],
     no_connection:["La pagina dei download non risponde","Controlla che questo computer sia collegato a Internet."],
     failed_copy:["Il backup non è stato fatto","Non è stato cambiato nulla."],
     failed_download:["Il download non è finito","Controlla che questo computer sia collegato a Internet."],
@@ -181,7 +189,7 @@ document.documentElement.lang = LANG;
 const T = TEXT[LANG];
 const KEY = location.hash.slice(1);
 const view = document.getElementById("view");
-const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"] };
+const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"] };
 const choice = { restore: false, copy: null, sheet: null, reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
 
 // el builds an element; text always goes in as text.
@@ -290,7 +298,7 @@ async function follow() {
   const now = s.phase + s.step + (s.waiting ? s.waiting.code : "");
   if (now !== shown) {
     shown = now;
-    if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s), s.waiting && note(s.waiting, false)));
+    if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && s.task !== "network" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s), s.waiting && note(s.waiting, false)));
   }
   if (s.phase === "working") return setTimeout(follow, 1000);
   shown = "";
@@ -306,10 +314,11 @@ function failed(s) {
 function again(s) {
   if (s.task === "update") return run("/api/update");
   if (s.task === "copy") return copyNow();
+  if (s.task === "network") return ready(s);
   if (s.task === "restore") return choice.copy ? files() : start(s);
   return choice.password ? look() : start(s);
 }
-async function run(path) { try { await call("POST", path); follow(); } catch (err) { typeof err.code === "string" ? failed({ task: "copy", problem: err }) : lost(); } }
+async function run(path, body) { try { await call("POST", path, body); follow(); } catch (err) { typeof err.code === "string" ? failed({ task: "copy", problem: err }) : lost(); } }
 function copyNow() { saving = true; run("/api/copy"); }
 async function saveCopy() { const { path } = await call("POST", "/api/ticket"); el("a", { href: path, download: "" }).click(); }
 async function newer(box) {
@@ -317,7 +326,17 @@ async function newer(box) {
   try { const { newer: v } = await call("POST", "/api/newer"); v ? show(el("h1", {}, "NeroNet"), el("p", {}, T.moved)) : box.replaceChildren(T.none); }
   catch (err) { typeof err.code === "string" ? box.replaceChildren(note(err)) : lost(); }
 }
+// The home network, only where there is one to open or to close.
+async function homeNetwork(box) {
+  try {
+    const { network, open } = await call("GET", "/api/suggest");
+    if (network || open) box.replaceChildren(el("div", { className: "plate" }, el("b", {}, T.lanTitle), el("p", { className: "muted" }, T.lanBody), open ? el("p", {}, T.lanOn.replace("{d}", open)) : el("p", {}, T.lanWhich.replace("{d}", network)),
+      !open && Number(network.split("/")[1]) < 22 && el("div", { className: "note warn" }, T.lanWide),
+      el("div", { className: "row" }, el("button", { onclick: () => run("/api/home-network", { open: !open }) }, open ? T.lanTurnOff : T.lanTurnOn))));
+  } catch { lost(); }
+}
 function ready(s) {
+  const lan = el("div");
   const box = el("div", { role: "status" });
   choice.password = choice.again = "";
   show(el("h1", {}, T.ready), el("p", { className: "muted" }, T.readyBody),
@@ -325,6 +344,7 @@ function ready(s) {
       el("div", { className: "row" }, el("a", { className: "button main", href: s.url, target: "_blank", rel: "noreferrer" }, T.open))),
     s.update && el("div", { className: "plate" }, el("b", {}, T.updateTitle.replace("{d}", s.version)), el("p", { className: "muted" }, T.updateBody),
       el("div", { className: "row" }, el("button", { className: "main", onclick: () => run("/api/update") }, T.update))),
+    !s.update && lan,
     el("div", { className: "plate" }, el("b", {}, T.copyTitle), el("p", { className: "muted" }, T.copyBody),
       el("div", { className: "row" }, el("button", { onclick: copyNow }, T.copyNow))),
     el("div", { className: "plate" }, el("b", {}, T.sheet), el("p", { className: "muted" }, T.sheetBody),
@@ -332,6 +352,7 @@ function ready(s) {
     !s.update && el("div", { className: "plate" }, el("b", {}, T.newer), el("p", { className: "muted" }, T.newerBody), box,
       el("div", { className: "row" }, el("button", { onclick: () => newer(box) }, T.newer))),
     el("p", { className: "muted" }, T.close));
+  if (!s.update) homeNetwork(lan);
 }
 async function saveSheet() {
   const r = await fetch("/api/recovery", { headers: { "X-Guide-Key": KEY } });
