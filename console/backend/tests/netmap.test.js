@@ -519,6 +519,14 @@ describe('Netmap delivery', () => {
       assert.strictEqual(result.truncated, true);
     });
 
+    it('keeps the address reachable from outside, first, when a node has more than it may declare', () => {
+      const list = Array.from({ length: 10 }, (_, i) => ({ ip_address: `10.0.${i}.1`, port: 51820, protocol: 'udp' }));
+      const outside = { ip_address: '203.0.113.10', port: 51820, protocol: 'udp', is_stun_discovered: true };
+      const { endpoints } = NetmapService.validateEndpoints([...list, outside]);
+      assert.strictEqual(endpoints.length, NetmapService.MAX_ENDPOINTS);
+      assert.strictEqual(endpoints[0].ip_address, outside.ip_address);
+    });
+
     it('stores a bad entry nowhere: the peers see only the good ones', async () => {
       await beat(beta.id, [
         { ip_address: '127.0.0.1', port: 51820 },
