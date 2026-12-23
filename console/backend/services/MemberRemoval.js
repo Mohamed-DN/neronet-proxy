@@ -57,7 +57,7 @@ async function removeMember(orgId, userId, actor) {
       // Their devices stop standing for them: an assignment left behind would count again if the account ever came
       // back to the organisation. It is told to the nodes, whose services ask them who is calling.
       await client.query(
-        `UPDATE nodes SET person_user_id = NULL
+        `UPDATE nodes SET person_user_id = NULL, person_source = NULL
         WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
         [orgId, userId]
       );

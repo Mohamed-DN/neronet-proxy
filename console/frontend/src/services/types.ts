@@ -269,6 +269,8 @@ export interface PersonRef {
 /** GET /nodes/:id/person */
 export interface DevicePerson {
   assigned: PersonRef | null;
+  /** Whoever added the device said it themselves; no administrator has. */
+  declared?: boolean;
   signed_in: PersonRef[];
   /** Who counts for services on the network; null for nobody. */
   person_id: string | null;

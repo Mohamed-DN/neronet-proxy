@@ -435,31 +435,29 @@ router.get('/profile/methods', async (req, res, next) => {
 });
 
 // "Only I use it": the person who added a device with a store app says that it is theirs, so that what is opened to them
-// by name opens on it too. Anybody may say it of a device they added, and of nobody but themselves; the person an
-// administrator named stays (routes/nodes.js, PUT /:id/person).
+// by name opens on it too. Anybody may say it of a device they added, and of nobody but themselves. What an administrator
+// said stays, "nobody" included (routes/nodes.js, PUT /:id/person).
 router.put('/:id/only-me', async (req, res, next) => {
   try {
     const { only_me: onlyMe } = req.body || {};
     if (typeof onlyMe !== 'boolean') return res.status(400).json({ error: 'only_me must be a boolean' });
     const org = orgOf(req);
     const { rows } = await getPgPool().query(
-      `SELECT id, person_user_id FROM nodes
+      `SELECT id FROM nodes
         WHERE id = $1 AND user_id = $2 AND device_kind = 'profile' AND COALESCE(organization_id, 'org-default') = $3`,
       [req.params.id, req.user.id, org]
     );
     if (rows.length === 0) return res.status(404).json({ error: `no device ${req.params.id}` });
     const [device] = rows;
-    if (device.person_user_id && device.person_user_id !== req.user.id) {
+    const changed = await DevicePersonService.declare(device.id, org, req.user.id, onlyMe);
+    if (changed === null) {
       return res.status(409).json({
         error: 'person_named_by_admin',
         code: 'person_named_by_admin',
-        message: 'An administrator said that this device is used by somebody else.'
+        message: 'An administrator said whose device this is.'
       });
     }
-    if ((device.person_user_id !== null) !== onlyMe) {
-      if (!(await DevicePersonService.assign(device.id, org, onlyMe ? req.user.id : null))) {
-        return res.status(403).json({ error: 'not a member of this organisation' });
-      }
+    if (changed) {
       await logAuditEvent({
         eventType: 'NODE_PERSON_SET',
         organizationId: org,
@@ -472,7 +470,7 @@ router.put('/:id/only-me', async (req, res, next) => {
           ? `${req.user.username} said that only they use ${device.id}`
           : `${req.user.username} said that others use ${device.id} too`,
         ipAddress: req.ip,
-        metadata: { previous: device.person_user_id, current: onlyMe ? req.user.id : null }
+        metadata: { previous: onlyMe ? null : req.user.id, current: onlyMe ? req.user.id : null, source: 'declared' }
       });
     }
     return res.json({ device_id: device.id, only_me: onlyMe });
@@ -618,8 +616,9 @@ router.post('/profile', async (req, res, next) => {
           client.query(
             `INSERT INTO nodes (id, user_id, name, public_key, preshared_key, overlay_ipv4, overlay_ipv6, role,
                               ip_class, is_healthy, is_quarantined, organization_id, device_kind, exit_node_id,
-                              gateway_node_id, dns_name, access_method, vless_uuid, person_user_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CLIENT_ORIGIN', 'UNKNOWN', TRUE, FALSE, $8, 'profile', $9, $10, $11, $12, $13, $14)`,
+                              gateway_node_id, dns_name, access_method, vless_uuid, person_user_id,
+                              person_source)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CLIENT_ORIGIN', 'UNKNOWN', TRUE, FALSE, $8, 'profile', $9, $10, $11, $12, $13, $14, $15)`,
             [
               id,
               actor.id,
@@ -635,7 +634,8 @@ router.post('/profile', async (req, res, next) => {
               method,
               vlessUuid,
               // Whoever prepares a profile is not its person (migration 065) unless they say that nobody else uses it.
-              only_me === true ? actor.id : null
+              only_me === true ? actor.id : null,
+              only_me === true ? 'declared' : null
             ]
           )
       );

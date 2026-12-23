@@ -589,7 +589,8 @@ type NetmapIdentity struct {
 	// Forwards marks a device that also carries other machines' traffic: an exit, a gateway or a subnet router.
 	Forwards bool `json:"forwards,omitempty"`
 
-	// PersonID is the account the device stands for, and PersonSource how that is known: "signed-in" or "assigned".
+	// PersonID is the account the device stands for, and PersonSource how that is known: "signed-in",
+	// "assigned" by an administrator, or "declared" by themselves.
 	// Both absent means nobody: a server, a shared device, or one that no administrator has assigned yet.
 	PersonID     string `json:"person_id,omitempty"`
 	PersonSource string `json:"person_source,omitempty"`

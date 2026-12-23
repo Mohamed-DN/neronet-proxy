@@ -169,14 +169,27 @@ describe('ADR 0029 A1: profile devices through a gateway', () => {
     assert.strictEqual((await say(memberToken, shared.device_id, false)).status, 200);
     assert.strictEqual(await personOf(shared.device_id), null);
 
-    // What an administrator said stays.
-    const admin = (
-      await pool.query(`SELECT id FROM users WHERE organization_id = $1 AND id <> 'usr-prof-member' LIMIT 1`, [orgA])
-    ).rows[0].id;
-    await pool.query('UPDATE nodes SET person_user_id = $2 WHERE id = $1', [own.device_id, admin]);
-    for (const answer of [true, false]) {
-      const res = await say(memberToken, own.device_id, answer);
-      assert.deepStrictEqual([res.status, res.body.code], [409, 'person_named_by_admin']);
+    const onlyMeOf = async (id) =>
+      (
+        await request(app)
+          .get(`/api/nodes/${id}`)
+          .set({ Authorization: `Bearer ${memberToken}` })
+      ).body.only_me;
+    assert.deepStrictEqual([await onlyMeOf(own.device_id), await onlyMeOf(shared.device_id)], [true, false]);
+    assert.strictEqual((await DevicePersonService.peopleOf(orgA)).get(own.device_id).person_source, 'declared');
+    assert.strictEqual((await DevicePersonService.describe(own.device_id, orgA)).declared, true);
+
+    // What an administrator said stays, also "nobody", also when it is the same person.
+    for (const person of ['usr-prof-member', null]) {
+      const before = await NetmapService.getVersion();
+      assert.strictEqual(await DevicePersonService.assign(own.device_id, orgA, person), true);
+      assert.ok((await NetmapService.getVersion()) > before, 'the nodes hear who said it');
+      for (const answer of [true, false]) {
+        const res = await say(memberToken, own.device_id, answer);
+        assert.deepStrictEqual([res.status, res.body.code], [409, 'person_named_by_admin']);
+      }
+      assert.strictEqual(await personOf(own.device_id), person);
+      assert.strictEqual(await onlyMeOf(own.device_id), null);
     }
   });
 
