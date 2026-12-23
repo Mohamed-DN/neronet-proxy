@@ -115,7 +115,12 @@ describe('phone tab bar', () => {
       within(sheet)
         .getAllByRole('link')
         .map((l) => l.textContent?.replace(/\d+.*$/, ''))
-    ).toEqual([label('nav.items.risk'), label('nav.items.decoys'), label('nav.items.audit'), label('nav.items.privacy')]);
+    ).toEqual([
+      label('nav.items.risk'),
+      label('nav.items.decoys'),
+      label('nav.items.audit'),
+      label('nav.items.privacy')
+    ]);
   });
 
   it('lists virtual computers under Network only when the feature is on', async () => {

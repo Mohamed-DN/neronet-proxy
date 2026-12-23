@@ -90,7 +90,14 @@ describe('TopBar by role', () => {
     const access = await openGroup('access');
     expect(access).toEqual([item('services'), item('acls'), item('users'), item('peering')]);
     const security = await openGroup('security');
-    expect(security).toEqual([item('risk'), item('decoys'), item('audit'), item('privacy'), item('nuke'), item('onion')]);
+    expect(security).toEqual([
+      item('risk'),
+      item('decoys'),
+      item('audit'),
+      item('privacy'),
+      item('nuke'),
+      item('onion')
+    ]);
   });
 
   it('auditor sees the map, devices, rules, risk and the log but not people, settings, data erasure, routes or federation', async () => {
