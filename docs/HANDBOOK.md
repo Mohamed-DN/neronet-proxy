@@ -220,6 +220,8 @@ What a real node does with them, verified with the node binary:
   routes are received and not installed anywhere. What a home needs from them, a printer
   or a camera from outside, is a service that leads there
   ([ADR 0058](adr/0058-things-of-the-home-network.md)).
+- **Storage alerts.** A storage server can tell the node beside it what is wrong with it, for the console and its alerts
+  ([What is wrong with the storage](STORAGE_ALERTS.md), [ADR 0059](adr/0059-alerts-of-the-storage-server.md)).
 - **Circuits.** `sovereign-cli circuit US` prints a three-hop path. It is a selection.
   No handshake runs and no cell is sent.
 

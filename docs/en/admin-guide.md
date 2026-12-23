@@ -309,6 +309,16 @@ laptop that is switched off raises none. Turn it on in each browser where you wa
 - Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
 - A phone you lost keeps getting them until you turn it off under **Your other browsers**.
 
+### How the NeroFS storage is
+
+If NeroFS runs on a device and the two are linked, the **Overview** shows how it is: all is well,
+what is wrong and what to do, or that NeroFS does not answer. Real problems also come as alerts,
+notes do not. An alert never says the name of a file.
+
+The link is off until whoever runs that computer turns it on
+([What is wrong with the storage](../STORAGE_ALERTS.md)). It also takes a version of NeroFS that
+can use it, and there is none yet.
+
 ### When a device is not connected
 
 Its page says why in words and what to try: it never reported to the console, it stopped

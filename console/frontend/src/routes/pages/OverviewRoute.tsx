@@ -7,6 +7,7 @@ import AuthContext from '../../context/AuthContext';
 import { canSee, effectiveRole } from '../../services/roles';
 import { PageFrame } from '../PageFrame';
 import { FirstSteps } from './overview/FirstSteps';
+import { StorageCard } from './overview/StorageCard';
 import { ROUTES, nodePath, type RouteId } from '../paths';
 import { useShell } from '../shell';
 import { useStatsOverview, useStatsTimeseries } from '../../services/queries/stats';
@@ -209,6 +210,8 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         />
 
         {runsNetwork && <FirstSteps />}
+
+        <StorageCard />
 
         {loadError && !unreachable && (
           <div role="alert" className="flex flex-col gap-1 border-l-2 border-danger pl-3 text-body text-ink">
