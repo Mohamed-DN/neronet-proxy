@@ -3,7 +3,7 @@
 # official release asset, pinned by version and checked against the sha256 published on the
 # release page ("digest" of Xray-linux-64.zip). Change both together; the same pair is in
 # scripts/dev/test-vless.sh, which tests this exact release.
-FROM alpine:3.20 AS fetch
+FROM alpine:3.24.2 AS fetch
 ARG XRAY_VERSION=v26.11.9
 ARG XRAY_SHA256=b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
 RUN apk add --no-cache curl unzip \
@@ -11,7 +11,7 @@ RUN apk add --no-cache curl unzip \
  && echo "${XRAY_SHA256}  /x.zip" | sha256sum -c - \
  && mkdir /out && unzip -j /x.zip xray LICENSE -d /out
 
-FROM alpine:3.20
+FROM alpine:3.24.2
 # Same uid as the node image: the node writes the configuration (mode 0600) into a shared
 # volume and this container reads it.
 RUN adduser -D -u 10001 neronet \

@@ -98,7 +98,7 @@ en: {
     not_this_machine:["{d} is not an address of this computer","Go back and correct it."],
     no_certificate:["The certificate for {d} did not come","Let's Encrypt has to reach this computer on TCP port 80. Check the name and the router, then try again."],
     bad_username:["The user name cannot be used","Take 3 or more letters or numbers, without spaces."],
-    bad_password:["The password is too short","Take at least 12 characters."],
+    bad_password:["The password is too short or too long","Take 12 to 72 characters, fewer if there are accents or emoji."],
     busy:["Already at work","Wait for it to finish."],
     already_there:["There is a server here already",""],
     server_elsewhere:["This computer already has a NeroNet server","Its files are in {d}. Open this program the way you did the first time, with the same account of this computer. Nothing was changed."],
@@ -157,7 +157,7 @@ it: {
     not_this_machine:["{d} non è un indirizzo di questo computer","Torna indietro e correggilo."],
     no_certificate:["Il certificato per {d} non è arrivato","Let's Encrypt deve raggiungere questo computer sulla porta TCP 80. Controlla il nome e il router, poi riprova."],
     bad_username:["Il nome utente non va bene","Usa almeno 3 lettere o numeri, senza spazi."],
-    bad_password:["La password è troppo corta","Usa almeno 12 caratteri."],
+    bad_password:["La password è troppo corta o troppo lunga","Usa da 12 a 72 caratteri, meno se ci sono accenti o emoji."],
     busy:["Sto già lavorando","Aspetta che finisca."],
     already_there:["Qui c'è già un server",""],
     server_elsewhere:["Su questo computer c'è già un server NeroNet","I suoi file sono in {d}. Apri questo programma come la prima volta, con lo stesso utente di questo computer. Non ho cambiato niente."],
@@ -268,7 +268,7 @@ function account(problem) {
   show(el("h1", {}, T.account), el("p", { className: "muted" }, T.accountBody),
     el("form", { className: "plate", onsubmit: async (e) => {
       e.preventDefault();
-      if ([...choice.password].length < 12) return account({ code: "bad_password" });
+      if ([...choice.password].length < 12 || new TextEncoder().encode(choice.password).length > 72) return account({ code: "bad_password" });
       if (choice.password !== choice.again) return account({ code: "differ" });
       try { await call("POST", "/api/install", { ...settings(), username: choice.username, password: choice.password }); follow(); }
       catch (err) { err.code ? account(err) : lost(); }

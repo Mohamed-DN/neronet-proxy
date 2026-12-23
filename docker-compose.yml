@@ -62,6 +62,8 @@ x-node: &node
     - SOVEREIGN_CONTROL_PLANE_CA=${NERONET_NODE_CA-/run/secrets/control_plane_ca}
     # Hybrid post-quantum handshakes: preferred, required or off (ADR 0050).
     - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}
+    # true: names are never looked up in the clear, also when encrypted DNS is blocked.
+    - SOVEREIGN_REQUIRE_DOH=${SOVEREIGN_REQUIRE_DOH:-false}
   secrets:
     - control_plane_ca
   depends_on:
@@ -223,6 +225,9 @@ services:
       # Who must sign in with TOTP: off, admins (super-admin, organisation owners and
       # admins) or all. Administrators without an authenticator enrol at sign-in.
       - SOVEREIGN_MFA_MANDATORY=${SOVEREIGN_MFA_MANDATORY:-admins}
+      - SOVEREIGN_METRICS_TOKEN=${SOVEREIGN_METRICS_TOKEN:-}
+      # Empty: made once and kept in backend_data. Set it to bring back a key that was lost there.
+      - SOVEREIGN_CONTROL_PLANE_KEY=${SOVEREIGN_CONTROL_PLANE_KEY:-}
       # Anyone-can-register is closed in production; "true" opens it on purpose.
       - SOVEREIGN_ALLOW_SELF_REGISTRATION=${SOVEREIGN_ALLOW_SELF_REGISTRATION:-}
       # Shared enrolment token for Go data-plane nodes. Without it the bridge refuses

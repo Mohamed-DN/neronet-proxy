@@ -226,6 +226,9 @@ services:
       - SOVEREIGN_ADMIN_PASS=${SOVEREIGN_ADMIN_PASS:?set SOVEREIGN_ADMIN_PASS}
       - SOVEREIGN_REGISTRATION_TOKEN=${SOVEREIGN_REGISTRATION_TOKEN:?set SOVEREIGN_REGISTRATION_TOKEN}
       - SOVEREIGN_MFA_MANDATORY=${SOVEREIGN_MFA_MANDATORY:-admins}
+      - SOVEREIGN_METRICS_TOKEN=${SOVEREIGN_METRICS_TOKEN:-}
+      # Nodes know the server by this key, so both instances need the same one.
+      - SOVEREIGN_CONTROL_PLANE_KEY=${SOVEREIGN_CONTROL_PLANE_KEY:?set SOVEREIGN_CONTROL_PLANE_KEY (openssl rand -hex 32)}
     networks:
       - neronet-ha-mesh
     depends_on:
@@ -260,6 +263,9 @@ services:
       - SOVEREIGN_ADMIN_PASS=${SOVEREIGN_ADMIN_PASS:?set SOVEREIGN_ADMIN_PASS}
       - SOVEREIGN_REGISTRATION_TOKEN=${SOVEREIGN_REGISTRATION_TOKEN:?set SOVEREIGN_REGISTRATION_TOKEN}
       - SOVEREIGN_MFA_MANDATORY=${SOVEREIGN_MFA_MANDATORY:-admins}
+      - SOVEREIGN_METRICS_TOKEN=${SOVEREIGN_METRICS_TOKEN:-}
+      # Nodes know the server by this key, so both instances need the same one.
+      - SOVEREIGN_CONTROL_PLANE_KEY=${SOVEREIGN_CONTROL_PLANE_KEY:?set SOVEREIGN_CONTROL_PLANE_KEY (openssl rand -hex 32)}
     networks:
       - neronet-ha-mesh
     depends_on:

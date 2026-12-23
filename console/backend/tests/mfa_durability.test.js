@@ -202,7 +202,10 @@ describe('Durable MFA password steps and recovery consumption', () => {
     const b = await pending(user);
     assert.notEqual(a, b);
     assert.equal((await verify(app, a, { code: TotpService.generateTotp(user.secret) })).status, 200);
-    assert.equal((await verify(replicaUrl, b, { code: TotpService.generateTotp(user.secret) })).status, 200);
+    // The other step is still good, but not with the code that is already spent.
+    assert.equal((await verify(replicaUrl, b, { code: TotpService.generateTotp(user.secret) })).status, 401);
+    const next = TotpService.generateTotp(user.secret, { time: Date.now() + 30_000 });
+    assert.equal((await verify(replicaUrl, b, { code: next })).status, 200);
     assert.equal(await familyCount(user.id), 2);
   });
 
@@ -302,7 +305,7 @@ describe('Durable MFA password steps and recovery consumption', () => {
       const setup = await request(app)
         .post('/api/auth/mfa/setup')
         .auth(token, { type: 'bearer' })
-        .send({ current_code: TotpService.generateTotp(user.secret) });
+        .send({ current_code: TotpService.generateTotp(user.secret, { time: Date.now() + 30_000 }) });
       assert.equal(setup.status, 200);
       const confirm = () =>
         request(app)

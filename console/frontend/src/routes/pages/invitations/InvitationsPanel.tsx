@@ -138,10 +138,10 @@ export function InvitationsPanel({ inviteOpen, onInviteOpenChange }: Invitations
 
   return (
     <Card className="space-y-4">
-      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="max-w-prose">
-          <h3 className="text-base font-bold text-content">{t('panel.title')}</h3>
-          <p className="text-caption text-muted">{t('panel.description')}</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="max-w-prose space-y-1">
+          <h2 className="text-title font-bold text-ink">{t('panel.title')}</h2>
+          <p className="text-body text-ink-muted">{t('panel.description')}</p>
         </div>
         {allowed.length > 0 && orgId && (
           <Button variant="primary" size="md" icon={UserPlus} onClick={() => onInviteOpenChange(true)}>

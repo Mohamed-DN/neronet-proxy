@@ -2,6 +2,7 @@ package control
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -34,6 +35,9 @@ import (
 // ClientVersion is reported to the control plane on registration.
 const ClientVersion = "v4.0.0"
 
+// maxAnswerBytes is far above the largest network map; past it an answer is cut and does not parse.
+const maxAnswerBytes = 64 << 20
+
 // ErrNodeUnknown is returned when the control plane has no record of this node.
 // It is recoverable: the node still holds its identity and can enrol again.
 var ErrNodeUnknown = errors.New("control plane has no record of this node")
@@ -43,6 +47,23 @@ var ErrNodeUnknown = errors.New("control plane has no record of this node")
 // has. Also recoverable by enrolling again, which proves possession of the key.
 // A restored database can also invalidate the server-issued observation session.
 var ErrUnauthorized = errors.New("control plane requires renewed node registration")
+
+// ErrExcluded is the control plane saying that this node is not in the mesh now: blocked, removed, or waiting for an
+// administrator. Every other device has been told to drop it, and it drops them. Only an answer with one of these codes
+// counts: a bare 403 can come from something in between.
+var ErrExcluded = errors.New("the control plane has put this node out of the mesh")
+
+var excludedCodes = map[string]bool{
+	"node_excluded":      true,
+	"awaiting_approval":  true,
+	"device_key_expired": true,
+	"device_rejected":    true,
+}
+
+// excludedError keeps the refusal's text, which callers read for its status, and is ErrExcluded.
+type excludedError struct{ error }
+
+func (e *excludedError) Is(target error) bool { return target == ErrExcluded }
 
 // Client interacts with the SovereignMesh Control Plane Service
 type Client struct {
@@ -58,6 +79,10 @@ type Client struct {
 	// and listing exit bridges; it does not identify a node, and the control plane
 	// refuses it on the per-node endpoints.
 	enrolToken string
+
+	// tokenMu guards both tokens: the heartbeat replaces authToken while the waits for a
+	// change and for a probe send it.
+	tokenMu sync.RWMutex
 
 	// authToken is this node's own credential, issued by registration and rotated
 	// by heartbeats. It is what the per-node endpoints accept.
@@ -188,6 +213,26 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 	return c, nil
 }
 
+// RequireHybridTLS makes this client refuse a control plane that does not agree on a
+// post-quantum key exchange together with an elliptic curve: TLS 1.3 with ML-KEM. The
+// netmap carries pre-shared keys, so a recording of a classical connection would give them
+// to whoever breaks the curve later. The relays reached with TransportTLSConfig are held to
+// the same. Call it before the first request.
+func (c *Client) RequireHybridTLS() error {
+	transport, ok := c.httpClient.Transport.(*http.Transport)
+	if !ok {
+		return errors.New("this client's TLS cannot be set")
+	}
+	cfg := &tls.Config{}
+	if transport.TLSClientConfig != nil {
+		cfg = transport.TLSClientConfig.Clone()
+	}
+	cfg.MinVersion = tls.VersionTLS13
+	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+	transport.TLSClientConfig = cfg
+	return nil
+}
+
 // newRequest builds a POST carrying the node credential, or the enrolment token
 // until the node has a credential.
 //
@@ -196,11 +241,32 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 // every other endpoint unauthenticated -- which is what left discovery open to any
 // caller that could reach the port.
 func (c *Client) newRequest(ctx context.Context, path string, body any) (*http.Request, error) {
-	token := c.authToken
-	if token == "" {
-		token = c.enrolToken
-	}
+	c.tokenMu.RLock()
+	token := cmp.Or(c.authToken, c.enrolToken)
+	c.tokenMu.RUnlock()
 	return c.newRequestWithToken(ctx, path, body, token)
+}
+
+func (c *Client) setCredential(token string) {
+	c.tokenMu.Lock()
+	c.authToken = token
+	c.tokenMu.Unlock()
+}
+
+// dropCredential forgets the credential req carried. A newer one, issued while the control
+// plane was refusing the old, stays.
+func (c *Client) dropCredential(req *http.Request) {
+	c.tokenMu.Lock()
+	if req.Header.Get("Authorization") == "Bearer "+c.authToken {
+		c.authToken = ""
+	}
+	c.tokenMu.Unlock()
+}
+
+func (c *Client) enrolmentToken() string {
+	c.tokenMu.RLock()
+	defer c.tokenMu.RUnlock()
+	return c.enrolToken
 }
 
 func (c *Client) newRequestWithToken(ctx context.Context, path string, body any, token string) (*http.Request, error) {
@@ -232,7 +298,9 @@ func (c *Client) newRequestWithToken(ctx context.Context, path string, body any,
 // the enrolment token names no node, and the control plane does not accept it as
 // one.
 func (c *Client) SetAuthToken(token string) {
+	c.tokenMu.Lock()
 	c.enrolToken = token
+	c.tokenMu.Unlock()
 }
 
 // errorFromResponse turns a refused request into an error that carries the control
@@ -250,6 +318,9 @@ func errorFromResponse(what string, resp *http.Response) error {
 	}
 	if body.Code == "key_rotated" {
 		return &keyRotatedError{err}
+	}
+	if resp.StatusCode == http.StatusForbidden && excludedCodes[body.Code] {
+		return &excludedError{err}
 	}
 	return err
 }
@@ -331,7 +402,7 @@ func (c *Client) SendHeartbeatWithPosture(
 		return nil, ErrNodeUnknown
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
-		c.authToken = ""
+		c.dropCredential(req)
 		return nil, ErrUnauthorized
 	}
 	if resp.StatusCode == http.StatusConflict {
@@ -350,12 +421,12 @@ func (c *Client) SendHeartbeatWithPosture(
 	}
 
 	var hbResp HeartbeatResponse
-	if err := json.NewDecoder(resp.Body).Decode(&hbResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&hbResp); err != nil {
 		return nil, err
 	}
 
 	if hbResp.NewCredential != "" {
-		c.authToken = hbResp.NewCredential
+		c.setCredential(hbResp.NewCredential)
 	}
 
 	return &hbResp, nil
@@ -379,7 +450,7 @@ func (c *Client) GetChallenge(ctx context.Context) (*ChallengeResponse, error) {
 	}
 
 	var chResp ChallengeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&chResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&chResp); err != nil {
 		return nil, err
 	}
 
@@ -495,7 +566,7 @@ func (c *Client) RegisterWithProof(
 		PublicKeyHex:  hex.EncodeToString(nodePub[:]),
 		Role:          role,
 		Endpoints:     endpoints,
-		AuthToken:     c.enrolToken,
+		AuthToken:     c.enrolmentToken(),
 		ClientVersion: ClientVersion,
 		Capability:    capability,
 		PreAuthKey:    preauthKey,
@@ -506,7 +577,7 @@ func (c *Client) RegisterWithProof(
 	// Registration always carries the enrolment token, never a credential from an
 	// earlier registration: that one may belong to a registration the control plane
 	// no longer has, and the proof, not the credential, is what identifies the node.
-	req, err := c.newRequestWithToken(ctx, "/v4/control/register", reqBody, c.enrolToken)
+	req, err := c.newRequestWithToken(ctx, "/v4/control/register", reqBody, reqBody.AuthToken)
 	if err != nil {
 		return nil, err
 	}
@@ -522,12 +593,12 @@ func (c *Client) RegisterWithProof(
 	}
 
 	var regResp RegisterResponse
-	if err := json.NewDecoder(resp.Body).Decode(&regResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&regResp); err != nil {
 		return nil, err
 	}
 
 	if regResp.Credential != "" {
-		c.authToken = regResp.Credential
+		c.setCredential(regResp.Credential)
 	}
 	c.telemetryMu.Lock()
 	c.telemetrySession = regResp.TelemetrySession
@@ -564,7 +635,7 @@ func (c *Client) DiscoverExitBridges(
 	defer resp.Body.Close()
 
 	var discResp DiscoverResponse
-	if err := json.NewDecoder(resp.Body).Decode(&discResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&discResp); err != nil {
 		return nil, err
 	}
 
@@ -594,7 +665,7 @@ func (c *Client) RequestCircuitPath(ctx context.Context, country string) (*Circu
 	}
 
 	var circResp CircuitResponse
-	if err := json.NewDecoder(resp.Body).Decode(&circResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&circResp); err != nil {
 		return nil, err
 	}
 
@@ -721,7 +792,7 @@ func (c *Client) SyncACLs(ctx context.Context, nodeID string, currentEpoch uint6
 	}
 
 	var syncResp ACLSyncResponse
-	if err := json.NewDecoder(resp.Body).Decode(&syncResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&syncResp); err != nil {
 		return nil, 0, err
 	}
 
@@ -751,7 +822,7 @@ func (c *Client) SyncRoutes(ctx context.Context, nodeID string, currentEpoch uin
 	}
 
 	var syncResp RouteSyncResponse
-	if err := json.NewDecoder(resp.Body).Decode(&syncResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&syncResp); err != nil {
 		return nil, 0, err
 	}
 

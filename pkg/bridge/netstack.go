@@ -45,9 +45,9 @@ type NetstackBridge struct {
 	policy        *SandboxPolicyEngine
 	resolver      *DoHResolver
 	guardian      *Guardian
-	activeStreams int64
-	bytesSent     uint64
-	bytesRecv     uint64
+	activeStreams atomic.Int64
+	bytesSent     atomic.Uint64
+	bytesRecv     atomic.Uint64
 	dialer        *net.Dialer
 
 	overlay OverlayDialer
@@ -160,21 +160,21 @@ func (b *NetstackBridge) Dial(ctx context.Context, targetHost string, targetPort
 func (b *NetstackBridge) Pipe(ctx context.Context, clientConn, outboundConn net.Conn) error {
 	defer outboundConn.Close()
 
-	atomic.AddInt64(&b.activeStreams, 1)
-	defer atomic.AddInt64(&b.activeStreams, -1)
+	b.activeStreams.Add(1)
+	defer b.activeStreams.Add(-1)
 
 	errCh := make(chan error, 2)
 
 	go func() {
 		n, err := io.Copy(outboundConn, clientConn)
-		atomic.AddUint64(&b.bytesSent, uint64(n))
+		b.bytesSent.Add(uint64(n))
 		b.guardian.RecordTransfer(uint64(n))
 		errCh <- err
 	}()
 
 	go func() {
 		n, err := io.Copy(clientConn, outboundConn)
-		atomic.AddUint64(&b.bytesRecv, uint64(n))
+		b.bytesRecv.Add(uint64(n))
 		b.guardian.RecordTransfer(uint64(n))
 		errCh <- err
 	}()
@@ -191,5 +191,5 @@ func (b *NetstackBridge) Pipe(ctx context.Context, clientConn, outboundConn net.
 
 // Stats returns stream counts and byte metrics
 func (b *NetstackBridge) Stats() (active int64, tx uint64, rx uint64) {
-	return atomic.LoadInt64(&b.activeStreams), atomic.LoadUint64(&b.bytesSent), atomic.LoadUint64(&b.bytesRecv)
+	return b.activeStreams.Load(), b.bytesSent.Load(), b.bytesRecv.Load()
 }

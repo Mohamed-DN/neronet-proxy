@@ -184,8 +184,12 @@ describe('Enrollment commits identity, authorization, credential and epochs toge
         assert.equal(res.body.assigned_node_id, stored[0].id);
         assert.equal(res.body.overlay_ipv4, stored[0].overlay_ipv4);
         assert.equal(res.body.overlay_ipv6, stored[0].overlay_ipv6);
-        assert.equal((await NodeCredentialService.validateCredential(res.body.credential)).ok, true);
       }
+      // One node has one credential: the one of its last registration.
+      const valid = await Promise.all(
+        responses.map(async (res) => (await NodeCredentialService.validateCredential(res.body.credential)).ok)
+      );
+      assert.deepEqual(valid, [false, true]);
       t.diagnostic(
         JSON.stringify({
           serialized: observed,

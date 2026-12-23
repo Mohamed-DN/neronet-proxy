@@ -1,7 +1,12 @@
 package meshnode
 
 import (
+	"context"
+	"crypto/tls"
 	"encoding/json"
+	"encoding/pem"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -361,5 +367,46 @@ func TestRequiredDoesNotTakeANodeForAProfileDeviceOnTheNetmapsWord(t *testing.T)
 				t.Fatalf("after a rebuild the device has %d peer(s), want up = %v", len(peers), c.up)
 			}
 		})
+	}
+}
+
+// The console's netmap holds pre-shared keys: "required" has to reach the connection it comes over.
+func TestRequiredRefusesAConsoleWithAClassicalConnection(t *testing.T) {
+	for _, c := range []struct {
+		mode    PostQuantumMode
+		console []tls.CurveID
+		want    bool
+	}{
+		{PostQuantumPreferred, []tls.CurveID{tls.X25519}, true},
+		{PostQuantumRequired, []tls.CurveID{tls.X25519}, false},
+		{PostQuantumRequired, []tls.CurveID{tls.X25519MLKEM768}, true},
+	} {
+		var asked atomic.Int32
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked.Add(1)
+			http.NotFound(w, r)
+		}))
+		server.Config.ErrorLog = log.New(io.Discard, "", 0)
+		server.TLS = &tls.Config{CurvePreferences: c.console}
+		server.StartTLS()
+		dir := t.TempDir()
+		ca := filepath.Join(dir, "ca.pem")
+		if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		if h, err := Start(ctx, Params{ControlURL: server.URL, ControlCA: ca, IdentityPath: filepath.Join(dir, "node.key"), DataplaneMode: "off", PostQuantum: c.mode}); err == nil {
+			h.Stop()
+		}
+		cancel()
+		server.Close()
+		if got := asked.Load() > 0; got != c.want {
+			t.Errorf("mode %q, a console with %v: reached = %v, want %v", c.mode, c.console, got, c.want)
+		}
+	}
+	// A laboratory may allow plain http to another machine; not together with "required".
+	_, err := Start(t.Context(), Params{ControlURL: "http://192.0.2.1", AllowInsecureControl: true, IdentityPath: filepath.Join(t.TempDir(), "k"), DataplaneMode: "off", PostQuantum: PostQuantumRequired})
+	if err == nil || !strings.Contains(err.Error(), "https") {
+		t.Errorf("plain http to another machine: %v", err)
 	}
 }

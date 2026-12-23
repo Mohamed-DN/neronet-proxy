@@ -54,3 +54,15 @@ func TestDevice_WithDaitaMode(t *testing.T) {
 		t.Fatalf("DummyDropped = %d, want 1", stats.DummyDropped)
 	}
 }
+
+func TestDeviceRefusesAProtectionItCannotGive(t *testing.T) {
+	dev, err := New(Config{
+		Mode:      ModeNetstack,
+		Addresses: []netip.Prefix{netip.MustParsePrefix("100.64.0.10/10")},
+		DaitaMode: "strongest",
+	})
+	if err == nil {
+		dev.Close()
+		t.Fatal("started without the protection that was asked for")
+	}
+}

@@ -44,7 +44,9 @@ data class MachineState(
 
 sealed interface TunnelEvent {
     data class UserConnect(val profileId: String, val nowMs: Long) : TunnelEvent
-    data class UserDisconnect(val nowMs: Long) : TunnelEvent
+
+    /** [running] is what the engine has up: off means off, also when the phase knows of no tunnel. */
+    data class UserDisconnect(val nowMs: Long, val running: String? = null) : TunnelEvent
     data class UserCancel(val nowMs: Long) : TunnelEvent
     data object UserDismissError : TunnelEvent
     data class PermissionDenied(val profileId: String?) : TunnelEvent
@@ -53,20 +55,30 @@ sealed interface TunnelEvent {
 
     /** [killSwitch] is the profile's effective kill switch setting at the moment of the drop. */
     data class BackendDown(val profileId: String, val nowMs: Long, val killSwitch: Boolean = false) : TunnelEvent
-    data class BackendFailed(val profileId: String, val reason: TunnelError) : TunnelEvent
+
+    /** [starting] when it was a start that failed: one that is being turned off already has its stop in the queue. */
+    data class BackendFailed(val profileId: String, val reason: TunnelError, val starting: Boolean = false) : TunnelEvent
 
     /** The kill switch could not hold the traffic (another VPN took over, or the permission is gone). */
     data class BlockFailed(val profileId: String) : TunnelEvent
     data class TunnelRestored(val profileId: String, val nowMs: Long) : TunnelEvent
     data class RetryFailed(val profileId: String, val nowMs: Long) : TunnelEvent
     data class Tick(val nowMs: Long) : TunnelEvent
+
+    /**
+     * What the engine has up when it has nothing more to do: after a failed switch, the profile from before.
+     * [blocking] when that is the interface of the kill switch.
+     */
+    data class EngineRuns(val profileId: String, val blocking: Boolean, val nowMs: Long) : TunnelEvent
 }
 
 /** Work the repository must do on the engine after a transition. */
 sealed interface TunnelEffect {
     data object None : TunnelEffect
     data class StartTunnel(val profileId: String) : TunnelEffect
-    data class StopTunnel(val profileId: String) : TunnelEffect
+
+    /** Stops the tunnel, and any other that is up unless [onlyThis]: turned off by the person, nothing stays. */
+    data class StopTunnel(val profileId: String, val onlyThis: Boolean = false) : TunnelEffect
 
     /** Bring up the interface with all routes and no reachable peer. */
     data class BlockTraffic(val profileId: String) : TunnelEffect
@@ -121,6 +133,8 @@ object TunnelStateMachine {
                 phase is TunnelPhase.Connected -> stopping(phase.profileId, event.nowMs)
                 // Turning the tunnel off is the way out of the kill switch's block.
                 phase is TunnelPhase.Reconnecting -> stopping(phase.profileId, event.nowMs)
+                (phase is TunnelPhase.Error || phase is TunnelPhase.Disconnected) && event.running != null ->
+                    stopping(event.running, event.nowMs)
                 else -> unchanged
             }
 
@@ -154,18 +168,7 @@ object TunnelStateMachine {
             is TunnelEvent.BackendDown -> when {
                 phase is TunnelPhase.Connected && phase.profileId == event.profileId && state.wantConnected && event.killSwitch ->
                     // Dropped although the user asked for it: hold the traffic instead of letting it out.
-                    Transition(
-                        MachineState(
-                            TunnelPhase.Reconnecting(
-                                profileId = event.profileId,
-                                sinceMs = event.nowMs,
-                                attempt = 0,
-                                nextRetryMs = event.nowMs + TunnelTimings.reconnectDelayMs(0),
-                            ),
-                            true,
-                        ),
-                        TunnelEffect.BlockTraffic(event.profileId),
-                    )
+                    Transition(blocked(event.profileId, event.nowMs), TunnelEffect.BlockTraffic(event.profileId))
                 phase is TunnelPhase.Connected && phase.profileId == event.profileId && state.wantConnected ->
                     // The tunnel went down although the user asked for it: another VPN or the system took it.
                     Transition(MachineState(TunnelPhase.Error(TunnelError.VPN_REVOKED, event.profileId), false))
@@ -180,7 +183,7 @@ object TunnelStateMachine {
             is TunnelEvent.BackendFailed -> when {
                 phase is TunnelPhase.Connecting && phase.profileId == event.profileId ->
                     Transition(MachineState(TunnelPhase.Error(event.reason, event.profileId), false))
-                phase is TunnelPhase.Disconnecting && phase.profileId == event.profileId ->
+                phase is TunnelPhase.Disconnecting && phase.profileId == event.profileId && !event.starting ->
                     Transition(MachineState(TunnelPhase.Error(event.reason, event.profileId), false))
                 else -> unchanged
             }
@@ -216,11 +219,17 @@ object TunnelStateMachine {
                     unchanged
                 }
 
+            is TunnelEvent.EngineRuns -> when {
+                phase !is TunnelPhase.Error && phase !is TunnelPhase.Disconnected -> unchanged
+                event.blocking -> Transition(blocked(event.profileId, event.nowMs))
+                else -> Transition(MachineState(TunnelPhase.Connected(event.profileId, event.nowMs), true))
+            }
+
             is TunnelEvent.Tick -> when {
                 phase is TunnelPhase.Connecting && event.nowMs - phase.sinceMs >= TunnelTimings.PENDING_TIMEOUT_MS ->
                     Transition(
                         MachineState(TunnelPhase.Error(TunnelError.TIMEOUT, phase.profileId), false),
-                        TunnelEffect.StopTunnel(phase.profileId),
+                        TunnelEffect.StopTunnel(phase.profileId, onlyThis = true),
                     )
                 phase is TunnelPhase.Disconnecting && event.nowMs - phase.sinceMs >= TunnelTimings.PENDING_TIMEOUT_MS ->
                     Transition(MachineState(TunnelPhase.Error(TunnelError.DISCONNECT_TIMEOUT, phase.profileId), false))
@@ -247,6 +256,16 @@ object TunnelStateMachine {
 
     private fun start(profileId: String, nowMs: Long): Transition =
         Transition(MachineState(TunnelPhase.Connecting(profileId, nowMs), true), TunnelEffect.StartTunnel(profileId))
+
+    private fun blocked(profileId: String, nowMs: Long): MachineState = MachineState(
+        TunnelPhase.Reconnecting(
+            profileId = profileId,
+            sinceMs = nowMs,
+            attempt = 0,
+            nextRetryMs = nowMs + TunnelTimings.reconnectDelayMs(0),
+        ),
+        true,
+    )
 
     private fun stopping(profileId: String, nowMs: Long): Transition =
         Transition(MachineState(TunnelPhase.Disconnecting(profileId, nowMs), false), TunnelEffect.StopTunnel(profileId))

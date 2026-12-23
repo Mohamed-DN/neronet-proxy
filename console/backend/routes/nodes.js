@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 const { authenticateToken } = require('../middleware/auth');
 const { logAuditEvent } = require('../utils/audit');
-const { isAdministrator, manualReason, ADMISSION_WAIT_REASONS } = require('../utils/quarantine');
+const { isAdministrator, manualReason, revocationReason, ADMISSION_WAIT_REASONS } = require('../utils/quarantine');
 const {
   allocateNextVip,
   generateCurve25519Keypair,
@@ -912,7 +912,7 @@ router.post('/:id/revoke', async (req, res, next) => {
     if (refuseRemovalOfBlocked(node, req, res)) return;
 
     await RevocationEngine.revokeNodeKeys([req.params.id], {
-      reason: req.body?.reason || 'node_revoked',
+      reason: revocationReason(req.body?.reason),
       actorId: req.user.id
     });
 

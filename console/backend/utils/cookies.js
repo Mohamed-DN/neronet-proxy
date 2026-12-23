@@ -65,7 +65,25 @@ function clearAuthCookies(res) {
   });
 }
 
+const OIDC_COOKIE = 'neronet_oidc';
+
+function oidcCookieOptions(req) {
+  return { httpOnly: true, sameSite: 'Strict', path: '/api/auth/oidc', secure: isCookieSecure(req) };
+}
+
+/** Ties a sign-in at an identity provider to the browser that started it. */
+function setOidcCookie(req, res, pending, maxAge) {
+  res.cookie(OIDC_COOKIE, pending, { ...oidcCookieOptions(req), maxAge });
+}
+
+function takeOidcCookie(req, res) {
+  res.clearCookie(OIDC_COOKIE, oidcCookieOptions(req));
+  return parseCookies(req)[OIDC_COOKIE] || null;
+}
+
 module.exports = {
+  setOidcCookie,
+  takeOidcCookie,
   isCookieSecure,
   parseCookies,
   cookieParser,

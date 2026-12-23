@@ -294,3 +294,39 @@ func TestLANDiscoveryBeaconing(t *testing.T) {
 		t.Fatalf("Self beacon should return nil peer")
 	}
 }
+
+func TestSTUNIgnoresAnAnswerFromAnotherPort(t *testing.T) {
+	listen := func() *net.UDPConn {
+		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	server, other := listen(), listen()
+	go func() {
+		buf := make([]byte, 1024)
+		n, from, err := server.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		req, err := DecodeSTUN(buf[:n])
+		if err != nil {
+			return
+		}
+		for i, c := range []*net.UDPConn{other, server} {
+			resp := &STUNMessage{Type: STUNBindingResponse, MagicCookie: STUNMagicCookie, TransactionID: req.TransactionID, Attributes: map[uint16][]byte{}}
+			resp.SetXORMappedAddress(&net.UDPAddr{IP: net.IPv4(192, 0, 2, byte(i+1)), Port: 1000})
+			_, _ = c.WriteToUDP(resp.Encode(), from)
+		}
+	}()
+
+	mapped, err := QuerySTUN(server.LocalAddr().String(), 2*time.Second, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mapped.IP.Equal(net.IPv4(192, 0, 2, 2)) {
+		t.Fatalf("took the address %v from a sender that was not asked", mapped)
+	}
+}

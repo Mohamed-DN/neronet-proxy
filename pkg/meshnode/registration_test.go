@@ -63,7 +63,7 @@ func TestEveryNodeHasItsOwnMetrics(t *testing.T) {
 		t.Fatal("collectors are shared")
 	}
 	a.RecordHeartbeat(10*time.Millisecond, true, false)
-	if a.heartbeatsSent != 1 || b.heartbeatsSent != 0 {
-		t.Errorf("one node's heartbeat was counted elsewhere: %d %d", a.heartbeatsSent, b.heartbeatsSent)
+	if a.heartbeatsSent.Load() != 1 || b.heartbeatsSent.Load() != 0 {
+		t.Errorf("one node's heartbeat was counted elsewhere: %d %d", a.heartbeatsSent.Load(), b.heartbeatsSent.Load())
 	}
 }

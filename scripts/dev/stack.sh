@@ -136,6 +136,10 @@ case "$cmd" in
     need_env
     # shellcheck disable=SC2086
     $COMPOSE $UP_PROFILES up -d --build --wait "$@"
+    # Not waited for: the console must come up whether or not a backup can be taken now.
+    if [ "$#" -eq 0 ] && [ "${NERONET_BACKUP:-$(dotenv_setting NERONET_BACKUP)}" = on ]; then
+      $COMPOSE --profile backup up -d --build --no-deps backup
+    fi
     ;;
   nodes)
     need_env
@@ -170,6 +174,8 @@ case "$cmd" in
     need_env
     # shellcheck disable=SC2086
     $COMPOSE --profile backup up -d --build --wait backup "$@"
+    [ "${NERONET_BACKUP:-$(dotenv_setting NERONET_BACKUP)}" = on ] ||
+      echo "stack.sh: add NERONET_BACKUP=on to .env, or 'stack.sh up' (also after a reboot) will not start the backup"
     ;;
   down)
     # shellcheck disable=SC2086

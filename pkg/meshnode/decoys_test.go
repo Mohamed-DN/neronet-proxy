@@ -82,6 +82,9 @@ func TestDecoysNeverTakeAPortSomethingUses(t *testing.T) {
 	b.quiet(t)
 	b.listens.Store(3389) // a service that started later
 	r = b.next(t)
+	if len(r.InUse) == 2 { // the change came between the looks at the two ports; the next look sees it whole
+		r = b.next(t)
+	}
 	if !slices.Equal(r.Active, []uint16{445}) || !slices.Equal(r.InUse, []uint16{3389}) {
 		t.Fatalf("%+v", r)
 	}

@@ -179,6 +179,27 @@ const loginLimiter = rateLimit({
   }
 });
 
+// Every attempt costs the server a quarter of a second of computing, also for a name nobody has, and changing the name
+// starts a new budget above. This one is per address, wide enough for a household or an office behind one.
+const loginAddressLimiter = rateLimit({
+  name: 'login-address',
+  limit: 100,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
+// Starting a sign-in at an identity provider makes this server call that provider.
+const oidcStartLimiter = rateLimit({
+  name: 'oidc-start',
+  limit: 30,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
 // Second-factor completion is metered per password-step challenge (its jti), not
 // per claimed username: the username in the body is ignored on this path, so the
 // login limiter alone let a password holder spray TOTP codes across fresh buckets.
@@ -353,6 +374,16 @@ const nodeAddressCeiling = rateLimit({
 // budget. Metered per account rather than per address: the passphrase belongs to the
 // account, so an attacker moving between addresses must not get a fresh budget, and
 // nobody else's unlock is affected when this one is exhausted.
+// A signed-in session guesses the hidden password here, so it is metered per account.
+const vaultUnlockLimiter = rateLimit({
+  name: 'vault-unlock',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many unlock attempts; wait before trying again',
+  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
+});
+
 const dmsUnlockLimiter = rateLimit({
   name: 'dms-unlock',
   limit: 5,
@@ -438,6 +469,8 @@ module.exports = {
   rateLimit,
   LIMITING_DISABLED,
   loginLimiter,
+  loginAddressLimiter,
+  oidcStartLimiter,
   mfaChallengeLimiter,
   registerLimiter,
   invitationAcceptLimiter,
@@ -450,6 +483,7 @@ module.exports = {
   apiLimiter,
   writeLimiter,
   dmsUnlockLimiter,
+  vaultUnlockLimiter,
   gatewayAuthAddressLimiter,
   gatewayAuthDomainLimiter
 };

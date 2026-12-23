@@ -10,6 +10,7 @@ import com.darknero.neronet.node.NodeEngine
 import com.darknero.neronet.node.NodeRepository
 import com.darknero.neronet.node.SecretVault
 import com.darknero.neronet.system.ConnectionNotifier
+import com.darknero.neronet.system.NeroNetVpnService
 import com.darknero.neronet.system.underlyingDnsServers
 import com.darknero.neronet.tunnel.Clock
 import com.darknero.neronet.tunnel.GoTunnelEngine
@@ -23,8 +24,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers.IO
 
 /**
- * The app graph. The tunnel engine is built on first use of [tunnels]: GoBackend loads a native library
- * that does not exist on the JVM, so unit tests replace [createEngine] and never reach it.
+ * The app graph. The tunnel engine is built on first use of [tunnels] and loads the Go library, which does
+ * not exist on the JVM, on its first start: unit tests replace [createEngine] and never reach it.
  */
 open class NeroNetApplication : Application() {
 
@@ -50,8 +51,8 @@ open class NeroNetApplication : Application() {
 
     /**
      * The native node ("Accedi con NeroNet"): signs in by code and runs the node in the app's own VPN service. Its Go
-     * library is loaded on first use, and a phone that cannot load it says so on the screen; profile mode never
-     * touches it.
+     * library is loaded on first use, and a phone that cannot load it says so on the screen. Profile mode runs on the
+     * same library: one process can hold only one Go runtime.
      */
     val nodes: NodeRepository by lazy {
         NodeRepository(
@@ -91,7 +92,11 @@ open class NeroNetApplication : Application() {
     }
 
     protected open fun createEngine(): TunnelEngine =
-        GoTunnelEngine(this) { tunnels.alwaysOnStarted(settings.lastProfileId) }
+        GoTunnelEngine(
+            this,
+            alwaysOn = { tunnels.alwaysOnStarted(settings.lastProfileId) },
+            tookOver = { NeroNetVpnService.endAfterProfile(this) },
+        )
 
     companion object {
         fun from(context: Context): NeroNetApplication = context.applicationContext as NeroNetApplication

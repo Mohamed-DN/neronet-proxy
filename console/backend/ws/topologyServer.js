@@ -53,7 +53,7 @@ async function authenticateSocket(req) {
 }
 
 function initTopologyWebSocket(httpServer) {
-  wss = new WebSocketServer({ noServer: true });
+  wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
   httpServer.on('upgrade', async (req, socket, head) => {
     const parsedUrl = new URL(req.url, 'http://localhost');

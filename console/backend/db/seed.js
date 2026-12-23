@@ -163,7 +163,11 @@ async function seedPostgresDatabase(pool) {
   logger.info('PostgreSQL database seeding completed successfully.');
 }
 
-function seedDatabase(dbOrPool) {
+async function seedDatabase(dbOrPool) {
+  // The demo accounts are administrators of nothing, but their password is in this repository.
+  if (config.IS_PRODUCTION) {
+    throw new Error('Demo data is for development databases only: its accounts have a published password');
+  }
   if (dbOrPool && typeof dbOrPool.query === 'function') {
     return seedPostgresDatabase(dbOrPool);
   }

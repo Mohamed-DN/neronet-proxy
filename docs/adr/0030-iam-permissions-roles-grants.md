@@ -174,7 +174,8 @@ role check today.
 
 | Route | Action | Today |
 |---|---|---|
-| `GET /api/health`, `/features`, `/metrics`, `/api/metrics`, canary (3) | public | public |
+| `GET /api/health`, `/features`, canary (3) | public | public |
+| `GET /metrics`, `/api/metrics` | `platform.metrics` | P, or `SOVEREIGN_METRICS_TOKEN` |
 | `POST /api/auth/register`, `/login`, `/mfa/setup`, `/mfa/verify`, `/refresh`, `/oidc/authorize`, `/oidc/callback`; `/api/auth/browser` (3) | public | public |
 | `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/setup-passwords` | self | any |
 | `GET /api/users` | `user_account.list` | P |

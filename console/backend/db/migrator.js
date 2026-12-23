@@ -3,10 +3,13 @@ const path = require('path');
 const logger = require('../utils/logger');
 
 const MIGRATIONS_DIR = path.resolve(__dirname, 'migrations');
+const MIGRATION_LOCK_ID = 7429100;
 
 async function runPostgresMigrations(pool) {
   const client = await pool.connect();
   try {
+    // Several servers can start on one database at once; the second waits and finds the work done.
+    await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_ID]);
     await client.query(`
       CREATE TABLE IF NOT EXISTS _migrations (
         id SERIAL PRIMARY KEY,
@@ -42,6 +45,7 @@ async function runPostgresMigrations(pool) {
       }
     }
   } finally {
+    await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_ID]).catch(() => {});
     client.release();
   }
 }
@@ -63,6 +67,7 @@ function runSQLiteMigrations() {
 }
 
 module.exports = {
+  MIGRATION_LOCK_ID,
   runMigrations,
   runPostgresMigrations,
   runSQLiteMigrations,

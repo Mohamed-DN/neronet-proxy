@@ -132,3 +132,59 @@ func TestTransportTLSConfigNeverOffersTheControlClientsALPN(t *testing.T) {
 		t.Fatalf("transport TLS config offers %v", cfg.NextProtos)
 	}
 }
+
+// A recording of the link to the console holds the pre-shared keys, so a node that requires hybrid
+// handshakes must not talk to a console that can only do a classical one.
+func TestRequireHybridTLSRefusesAClassicalControlPlane(t *testing.T) {
+	for name, c := range map[string]struct {
+		limit func(*tls.Config)
+		want  bool
+	}{
+		"hybrid":         {func(*tls.Config) {}, true},
+		"another hybrid": {func(s *tls.Config) { s.CurvePreferences = []tls.CurveID{tls.SecP256r1MLKEM768} }, true},
+		"only curves":    {func(s *tls.Config) { s.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256} }, false},
+		"only TLS 1.2":   {func(s *tls.Config) { s.MaxVersion = tls.VersionTLS12 }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, ca := tlsControlPlane(t)
+			c.limit(srv.TLS)
+			plain, err := NewClientWithCA(srv.URL, ca)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := challenge(plain); err != nil {
+				t.Fatalf("a client without the requirement must reach it: %v", err)
+			}
+			strict, err := NewClientWithCA(srv.URL, ca)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := strict.RequireHybridTLS(); err != nil {
+				t.Fatal(err)
+			}
+			if err := challenge(strict); (err == nil) != c.want {
+				t.Fatalf("reached = %v, want %v (%v)", err == nil, c.want, err)
+			}
+			relay := strict.TransportTLSConfig()
+			conn, err := tls.Dial("tcp", srv.Listener.Addr().String(), relay)
+			if (err == nil) != c.want {
+				t.Fatalf("a relay was reached = %v, want %v (%v)", err == nil, c.want, err)
+			}
+			if err == nil {
+				_ = conn.Close()
+			}
+		})
+	}
+}
+
+// Without a CA of its own the client still trusts the system roots only.
+func TestRequireHybridTLSKeepsTheSystemRoots(t *testing.T) {
+	srv, _ := tlsControlPlane(t)
+	c := NewClient(srv.URL)
+	if err := c.RequireHybridTLS(); err != nil {
+		t.Fatal(err)
+	}
+	if err := challenge(c); err == nil {
+		t.Fatal("a certificate no system CA signed was accepted")
+	}
+}

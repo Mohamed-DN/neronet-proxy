@@ -38,8 +38,11 @@ export interface PlacedStation {
   id: string;
   x: number;
   y: number;
-  /** Whether the label sits above or below the line. Alternates, so neighbours get twice the room. */
-  side: 'above' | 'below';
+  /**
+   * Whether the label sits above or below the line. Alternates, so neighbours get twice the room.
+   * On a vertical line every label is to the right.
+   */
+  side: 'above' | 'below' | 'right';
 }
 
 export interface PlacedHub {
@@ -253,7 +256,15 @@ function solve(
     // away from them (see `side` in `place`) and still alternate.
     const next = longest > fits ? fits - (fits % 2) : fits;
     if (round > 0 && next >= perRow) {
-      return place({ lanes, rowsOf, firstY, lastY, tops, zones, exit, firstX, rightMost, perRow, width });
+      // Rows of like length, with more room for each name, instead of a full row and a stub.
+      let even = perRow;
+      while (
+        longest > perRow &&
+        even - 2 >= 2 &&
+        lanes.every((lane, i) => Math.max(1, Math.ceil(lane.ids.length / (even - 2))) === rowsOf[i])
+      )
+        even -= 2;
+      return place({ lanes, rowsOf, firstY, lastY, tops, zones, exit, firstX, rightMost, perRow: even, width });
     }
     perRow = Math.min(perRow, next);
   }
@@ -467,6 +478,57 @@ export function layoutTransit(
       top: line.top
     }))
   };
+}
+
+/** Below this width a line runs down the page, with every name beside its stop. */
+export const VERTICAL_BELOW = 560;
+/** Distance between two stops of a vertical line: a comfortable place to tap. */
+export const VERTICAL_STEP = 46;
+/** Room left of a vertical line for the connections drawn beside it. */
+export const VERTICAL_ROOM = 84;
+
+/**
+ * The same lines for a narrow screen: each runs straight down, so names are read as a list and none
+ * is cut. A shared gateway or exit is a stop on the first line it serves.
+ */
+export function layoutVertical(
+  lines: LayoutLine[],
+  width: number,
+  hubs: LayoutHub[] = [],
+  { beside = false }: { beside?: boolean } = {}
+): TransitLayout {
+  const lanes = lines.map((line) => ({ ...line, stationIds: [...line.stationIds] }));
+  for (const hub of hubs) {
+    const lane = lanes.find((candidate) => hub.lineKeys.includes(candidate.key));
+    if (!lane) continue;
+    if (hub.kind === 'interchange') lane.stationIds.unshift(hub.id);
+    else lane.stationIds.push(hub.id);
+  }
+  const x = beside ? VERTICAL_ROOM : PAD + 4;
+  let top = PAD / 2;
+  const placed = lanes.map((lane): PlacedLine => {
+    const start = top + HEADING_HEIGHT;
+    const count = lane.stationIds.length;
+    const end = start + Math.max(1, count) * VERTICAL_STEP;
+    const line: PlacedLine = {
+      key: lane.key,
+      path: `M ${x} ${start} V ${end}`,
+      stations: lane.stationIds.map((id, i) => ({
+        id,
+        x,
+        y: start + (i + 0.5) * VERTICAL_STEP,
+        side: 'right' as const
+      })),
+      caps: [],
+      // Clear of the connections that pass between two lines.
+      heading: { x: x - 5, y: top + 16 },
+      headingMax: width - x - PAD / 2,
+      top
+    };
+    top = end + LANE_GAP + 6;
+    return line;
+  });
+  return { step: VERTICAL_STEP, width, height: Math.ceil(top + PAD / 2), lines: placed, hubs: [] };
 }
 
 /** True when every move of a path is horizontal, vertical or at 45 degrees (used by the tests). */

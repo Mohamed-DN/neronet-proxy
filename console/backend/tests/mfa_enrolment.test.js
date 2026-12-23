@@ -86,6 +86,8 @@ describe('MFA enrolment cannot be taken over with the password alone', () => {
 
   it('replaces an enrolled authenticator only from a session and with a current code', async () => {
     const mfaToken = await passwordStep('mfa_victim');
+    // As if the next code had come: one code signs in once.
+    await pool.query("UPDATE users SET totp_last_used_step = NULL WHERE id = 'usr-mfa-victim'");
     const session = await request(app)
       .post('/api/auth/mfa/verify')
       .send({ mfa_token: mfaToken, code: TotpService.generateTotp(secret) });
@@ -97,7 +99,7 @@ describe('MFA enrolment cannot be taken over with the password alone', () => {
     const rotated = await request(app)
       .post('/api/auth/mfa/setup')
       .set(auth)
-      .send({ current_code: TotpService.generateTotp(secret) });
+      .send({ current_code: TotpService.generateTotp(secret, { time: Date.now() + 30_000 }) });
     assert.strictEqual(rotated.status, 200);
     assert.ok(rotated.body.secret);
 

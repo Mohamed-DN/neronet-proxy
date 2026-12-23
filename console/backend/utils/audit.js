@@ -21,47 +21,43 @@ async function settleAuditWrites() {
   }
 }
 
+/** For a process that is stopping: like settleAuditWrites, but a stuck destination does not hold it for ever. */
+async function finishAuditWrites(timeoutMs = 5000) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs);
+  });
+  const done = await Promise.race([settleAuditWrites().then(() => true), late]);
+  clearTimeout(timer);
+  if (!done) logger.error(`Stopping with ${inFlight.size} audit writes unfinished`);
+  return done;
+}
+
 function logAuditEvent(event) {
   return track(writeAuditEvent(event));
 }
 
-async function writeAuditEvent({
-  eventType,
-  organizationId = null,
-  severity = 'info',
-  actorUserId = null,
-  actorUsername = 'system',
-  targetId = null,
-  targetType = null,
-  message,
-  ipAddress = '127.0.0.1',
-  userAgent = null,
-  metadata = {}
-}) {
-  severity = normaliseSeverity(severity);
+/** Send a stored event on to the configured SIEM destinations, without holding the caller. */
+function forwardAuditEvent(row) {
+  track(
+    SiemExporter.forwardEvent(row).catch((err) => {
+      logger.warn('Asynchronous SIEM forward error: ' + err.message);
+    })
+  );
+}
 
+/**
+ * Record a final action in its own transaction: without the record there is no action. Last statement before the
+ * commit (see appendWithClient); hand the returned row to forwardAuditEvent after it.
+ */
+function recordAuditEvent(client, event) {
+  return AuditChainService.appendWithClient(client, { ...event, severity: normaliseSeverity(event.severity) });
+}
+
+async function writeAuditEvent(event) {
   try {
-    const row = await AuditChainService.appendEvent({
-      eventType,
-      organizationId,
-      severity,
-      actorUserId,
-      actorUsername,
-      targetId,
-      targetType,
-      message,
-      ipAddress,
-      userAgent,
-      metadata
-    });
-
-    // Asynchronously forward to configured SIEM destinations
-    track(
-      SiemExporter.forwardEvent(row).catch((err) => {
-        logger.warn('Asynchronous SIEM forward error: ' + err.message);
-      })
-    );
-
+    const row = await AuditChainService.appendEvent({ ...event, severity: normaliseSeverity(event.severity) });
+    forwardAuditEvent(row);
     return row;
   } catch (err) {
     failedWrites += 1;
@@ -105,4 +101,11 @@ function auditHealth() {
   };
 }
 
-module.exports = { logAuditEvent, auditHealth, settleAuditWrites };
+module.exports = {
+  logAuditEvent,
+  recordAuditEvent,
+  forwardAuditEvent,
+  auditHealth,
+  settleAuditWrites,
+  finishAuditWrites
+};

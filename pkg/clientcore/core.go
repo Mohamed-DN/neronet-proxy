@@ -504,6 +504,10 @@ func (c *Core) RefreshNow(ctx context.Context) error {
 	if err != nil {
 		var ce *ConsoleError
 		if errors.As(err, &ce) && ce.Status == 401 {
+			if ce.Code == "app_revoked" || ce.Code == "app_suspended" {
+				// The console has cut this device off; a tunnel left up would say otherwise.
+				_ = c.cfg.Tunnel.Down(context.WithoutCancel(ctx))
+			}
 			switch ce.Code {
 			case "app_revoked":
 				if ferr := c.forget("This device was removed from your account. Install the app again to sign in."); ferr != nil {

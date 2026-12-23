@@ -24,14 +24,17 @@ type Account struct {
 
 var usernameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$`)
 
-// minPassword is what the server asks of the first account too (console/backend/scripts/first-setup.js).
-const minPassword = 12
+// What the server asks of the first account too (console/backend/scripts/first-setup.js).
+const (
+	minPassword = 12
+	maxPassword = 72 // bytes: bcrypt reads no further
+)
 
 func (a Account) check() error {
 	if !usernameRE.MatchString(a.Username) {
 		return &Problem{Code: "bad_username"}
 	}
-	if len([]rune(a.Password)) < minPassword || len(a.Password) > 1024 {
+	if len([]rune(a.Password)) < minPassword || len(a.Password) > maxPassword {
 		return &Problem{Code: "bad_password"}
 	}
 	return nil
@@ -297,7 +300,7 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 	_, err := i.compose(up, s, append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)...)
 	if err != nil && s.Reach == Anywhere {
 		// The usual reason on a public server, and one that no log line says in words a person can use.
-		if log, e := i.compose(ctx, s, "logs", "--no-log-prefix", "--tail", "40", "acme"); e == nil && !strings.Contains(log, "acme: published ") {
+		if log, e := i.compose(ctx, s, "logs", "--no-log-prefix", "--tail", "40", "acme"); e == nil && strings.TrimSpace(log) != "" && !strings.Contains(log, "acme: published ") {
 			return errors.Join(&Problem{Code: "no_certificate", Detail: s.Address}, &failure{err: err, output: shorten(log)})
 		}
 	}

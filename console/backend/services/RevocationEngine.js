@@ -62,6 +62,8 @@ async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, clie
 
   const expiresAt = new Date(Date.now() + RETENTION_HOURS * 3600_000).toISOString();
   const revoked = [];
+  // What the column holds. A longer reason is a person's own words, and must not be what stops a revocation.
+  const stored = String(reason).slice(0, 64);
 
   for (const row of rows) {
     const keyHex = normalisePublicKeyHex(row.public_key);
@@ -83,7 +85,7 @@ async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, clie
          revoked_by = EXCLUDED.revoked_by,
          revoked_at = NOW(),
          expires_at = GREATEST(revoked_keys.expires_at, EXCLUDED.expires_at)`,
-      [keyHex, row.id, reason, actorId, expiresAt],
+      [keyHex, row.id, stored, actorId, expiresAt],
       `INSERT INTO revoked_keys (public_key_hex, node_id, reason, revoked_by, expires_at)
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (public_key_hex) DO UPDATE SET
@@ -95,7 +97,7 @@ async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, clie
          revoked_by = excluded.revoked_by,
          revoked_at = CURRENT_TIMESTAMP,
          expires_at = excluded.expires_at`,
-      [keyHex, row.id, reason, actorId, expiresAt],
+      [keyHex, row.id, stored, actorId, expiresAt],
       client
     );
 
@@ -117,6 +119,14 @@ async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, clie
   }
 
   return revoked;
+}
+
+/** When the device with this key was removed, or null. Unlike a revocation it is remembered for good. */
+async function removedAt(publicKeyHex, client) {
+  const { rows } = await client.query('SELECT removed_at FROM removed_node_keys WHERE public_key_hex = $1', [
+    normalisePublicKeyHex(publicKeyHex)
+  ]);
+  return rows[0]?.removed_at ?? null;
 }
 
 /** True when this public key has an active revocation. */
@@ -160,17 +170,18 @@ async function liftQuarantineRevocation(nodeId) {
 }
 
 /** Revoke every node belonging to a user. Used when a user is destroyed. */
-async function revokeUserNodes(userId, { reason = 'user_destroyed', actorId = null } = {}) {
+async function revokeUserNodes(userId, { reason = 'user_destroyed', actorId = null, client = null } = {}) {
   const rows = await query(
     'SELECT id FROM nodes WHERE user_id = $1',
     [userId],
     'SELECT id FROM nodes WHERE user_id = ?',
-    [userId]
+    [userId],
+    client
   );
 
   return revokeNodeKeys(
     rows.map((r) => r.id),
-    { reason, actorId }
+    { reason, actorId, client }
   );
 }
 
@@ -202,6 +213,7 @@ module.exports = {
   revokeUserNodes,
   activeRevocations,
   isRevoked,
+  removedAt,
   liftQuarantineRevocation,
   purgeExpired
 };

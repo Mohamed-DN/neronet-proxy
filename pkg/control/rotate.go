@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/sovereign/proxy/v4/pkg/crypto"
@@ -55,7 +56,7 @@ func (c *Client) RotateKey(ctx context.Context, nodeID string, current, next *cr
 		return errorFromResponse("key rotation refused", resp)
 	}
 	var out RotateKeyResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(&out); err != nil {
 		return err
 	}
 	if !out.Rotated {

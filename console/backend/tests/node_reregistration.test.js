@@ -179,8 +179,9 @@ describe('Node re-registration', () => {
     assert.strictEqual(created.status, 200);
 
     // The legitimate path cmd/sovereign-node/main.go takes when the control plane
-    // no longer knows it: same key, no row, must enrol again.
+    // no longer knows it: same key, no row, must enrol again. A database that was rebuilt remembers no removal.
     await dbHelper.pool.query('DELETE FROM nodes WHERE id = $1', [created.body.assigned_node_id]);
+    await dbHelper.pool.query('DELETE FROM removed_node_keys WHERE node_id = $1', [created.body.assigned_node_id]);
 
     const again = await register(app, registerBody(PUBKEY_REENROL, { role: 'RELAY', country: 'FR' }));
 

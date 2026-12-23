@@ -4,6 +4,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
 const { RemovalError } = require('../services/MemberRemoval');
 const SignedDeviceList = require('../services/SignedDeviceList');
+const OidcService = require('../services/OidcService');
 const OrgService = require('../services/OrgService');
 const TransportPolicyService = require('../services/TransportPolicyService');
 const AccessMethodService = require('../services/AccessMethodService');
@@ -248,7 +249,7 @@ router.delete('/:id', requireOrgRole('owner'), async (req, res, next) => {
       return res.status(404).json({ error: 'Organization not found' });
     }
 
-    const success = await OrgService.deleteOrganization(req.params.id, req.user);
+    const success = await OrgService.deleteOrganization(req.params.id, req.user, { ipAddress: req.ip });
     if (!success) {
       return res.status(404).json({ error: 'Organization not found' });
     }
@@ -299,6 +300,16 @@ router.post('/:id/members', requireOrgRole('owner', 'admin'), async (req, res, n
     return res.status(201).json({ membership });
   } catch (err) {
     if (err.code === 'belongs_elsewhere') return res.status(err.status).json({ error: err.message, code: err.code });
+    next(err);
+  }
+});
+
+// People whose account was deleted may sign in through the organisation's provider again
+router.delete('/:id/removed-sign-ins', requireOrgRole('owner'), async (req, res, next) => {
+  try {
+    const forgotten = await OidcService.forgetRemovedSignIns(req.params.id, req.user, { ipAddress: req.ip });
+    return res.status(200).json({ forgotten });
+  } catch (err) {
     next(err);
   }
 });

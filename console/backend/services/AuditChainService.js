@@ -237,22 +237,7 @@ class AuditChainService {
   /**
    * Append a new tamper-evident audit event to the cryptographic chain.
    */
-  static async appendEvent(
-    {
-      eventType,
-      organizationId = null,
-      severity = 'info',
-      actorUserId = null,
-      actorUsername = 'system',
-      targetId = null,
-      targetType = null,
-      message,
-      ipAddress = '127.0.0.1',
-      userAgent = null,
-      metadata = {}
-    },
-    pool = getPgPool()
-  ) {
+  static async appendEvent(event, pool = getPgPool()) {
     const client = await pool.connect();
 
     // A checked-out client whose connection drops between queries emits 'error'.
@@ -267,98 +252,9 @@ class AuditChainService {
 
     try {
       await client.query('BEGIN');
-      await client.query('SELECT pg_advisory_xact_lock($1)', [APPEND_LOCK_ID]);
-
-      const lastRes = await client.query(
-        `SELECT sequence_num, entry_hash
-           FROM audit_events
-          WHERE sequence_num IS NOT NULL
-          ORDER BY sequence_num DESC
-          LIMIT 1`
-      );
-
-      let nextSeq = 1;
-      let prevHash = GENESIS_HASH;
-
-      if (lastRes.rows.length > 0 && lastRes.rows[0].sequence_num) {
-        nextSeq = Number(lastRes.rows[0].sequence_num) + 1;
-        prevHash = lastRes.rows[0].entry_hash || GENESIS_HASH;
-      } else {
-        // removeBefore leaves the newest entry, so with a signed start somebody emptied the ledger. The number they
-        // took is left out: the gap stays, whatever is written from here on.
-        const start = await AuditChainService.chainStart(client);
-        if (start.sequence > 1) {
-          nextSeq = start.sequence + 1;
-          prevHash = start.prevHash;
-        }
-      }
-
-      const privacy = await client.query('SELECT record_addresses FROM privacy_settings');
-      if (privacy.rows[0]?.record_addresses === false) {
-        ipAddress = null;
-        userAgent = null;
-      }
-
-      const now = new Date();
-      const identifier = await client.query("SELECT nextval(pg_get_serial_sequence('audit_events', 'id')) AS id");
-      const normalizedMetadata = metadataObject(metadata);
-      const eventRecord = {
-        id: identifier.rows[0].id,
-        canonical_version: 3,
-        organization_id: organizationId,
-        sequence_num: nextSeq,
-        prev_hash: prevHash,
-        event_type: eventType,
-        severity: severity,
-        actor_user_id: actorUserId,
-        actor_username: actorUsername,
-        target_id: targetId,
-        target_type: targetType,
-        message: message,
-        ip_address: ipAddress,
-        user_agent: userAgent,
-        created_at: now,
-        metadata_json: normalizedMetadata,
-        canonical_metadata_json: canonicalJson(normalizedMetadata),
-        hmac_key_id: keyIdFor(DEFAULT_HMAC_SECRET)
-      };
-
-      const entryHash = computeEventHash(eventRecord);
-      eventRecord.entry_hash = entryHash;
-
-      const insertRes = await client.query(
-        `INSERT INTO audit_events (
-           sequence_num, prev_hash, entry_hash,
-           event_type, severity, actor_user_id, actor_username,
-           target_id, target_type, message, ip_address, user_agent,
-           metadata_json, created_at, hmac_key_id, id, canonical_version, canonical_metadata_json, organization_id
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-         RETURNING *`,
-        [
-          eventRecord.sequence_num,
-          eventRecord.prev_hash,
-          eventRecord.entry_hash,
-          eventRecord.event_type,
-          eventRecord.severity,
-          eventRecord.actor_user_id,
-          eventRecord.actor_username,
-          eventRecord.target_id,
-          eventRecord.target_type,
-          eventRecord.message,
-          eventRecord.ip_address,
-          eventRecord.user_agent,
-          eventRecord.canonical_metadata_json,
-          eventRecord.created_at,
-          eventRecord.hmac_key_id,
-          eventRecord.id,
-          eventRecord.canonical_version,
-          eventRecord.canonical_metadata_json,
-          eventRecord.organization_id
-        ]
-      );
-
+      const row = await AuditChainService.appendWithClient(client, event);
       await client.query('COMMIT');
-      return insertRes.rows[0];
+      return row;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
       throw err;
@@ -367,6 +263,118 @@ class AuditChainService {
       // A broken connection is discarded rather than returned to the pool.
       client.release(connectionError || undefined);
     }
+  }
+
+  /**
+   * Append in the caller's transaction, so that an action and its record are kept or lost together. It takes the
+   * append lock, which every other record waits for: call it last.
+   */
+  static async appendWithClient(
+    client,
+    {
+      eventType,
+      organizationId = null,
+      severity = 'info',
+      actorUserId = null,
+      actorUsername = 'system',
+      targetId = null,
+      targetType = null,
+      message,
+      ipAddress = '127.0.0.1',
+      userAgent = null,
+      metadata = {}
+    }
+  ) {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [APPEND_LOCK_ID]);
+
+    const lastRes = await client.query(
+      `SELECT sequence_num, entry_hash
+         FROM audit_events
+        WHERE sequence_num IS NOT NULL
+        ORDER BY sequence_num DESC
+        LIMIT 1`
+    );
+
+    let nextSeq = 1;
+    let prevHash = GENESIS_HASH;
+
+    if (lastRes.rows.length > 0 && lastRes.rows[0].sequence_num) {
+      nextSeq = Number(lastRes.rows[0].sequence_num) + 1;
+      prevHash = lastRes.rows[0].entry_hash || GENESIS_HASH;
+    } else {
+      // removeBefore leaves the newest entry, so with a signed start somebody emptied the ledger. The number they
+      // took is left out: the gap stays, whatever is written from here on.
+      const start = await AuditChainService.chainStart(client);
+      if (start.sequence > 1) {
+        nextSeq = start.sequence + 1;
+        prevHash = start.prevHash;
+      }
+    }
+
+    const privacy = await client.query('SELECT record_addresses FROM privacy_settings');
+    if (privacy.rows[0]?.record_addresses === false) {
+      ipAddress = null;
+      userAgent = null;
+    }
+
+    const now = new Date();
+    const identifier = await client.query("SELECT nextval(pg_get_serial_sequence('audit_events', 'id')) AS id");
+    const normalizedMetadata = metadataObject(metadata);
+    const eventRecord = {
+      id: identifier.rows[0].id,
+      canonical_version: 3,
+      organization_id: organizationId,
+      sequence_num: nextSeq,
+      prev_hash: prevHash,
+      event_type: eventType,
+      severity: severity,
+      actor_user_id: actorUserId,
+      actor_username: actorUsername,
+      target_id: targetId,
+      target_type: targetType,
+      message: message,
+      ip_address: ipAddress,
+      user_agent: userAgent,
+      created_at: now,
+      metadata_json: normalizedMetadata,
+      canonical_metadata_json: canonicalJson(normalizedMetadata),
+      hmac_key_id: keyIdFor(DEFAULT_HMAC_SECRET)
+    };
+
+    const entryHash = computeEventHash(eventRecord);
+    eventRecord.entry_hash = entryHash;
+
+    const insertRes = await client.query(
+      `INSERT INTO audit_events (
+         sequence_num, prev_hash, entry_hash,
+         event_type, severity, actor_user_id, actor_username,
+         target_id, target_type, message, ip_address, user_agent,
+         metadata_json, created_at, hmac_key_id, id, canonical_version, canonical_metadata_json, organization_id
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       RETURNING *`,
+      [
+        eventRecord.sequence_num,
+        eventRecord.prev_hash,
+        eventRecord.entry_hash,
+        eventRecord.event_type,
+        eventRecord.severity,
+        eventRecord.actor_user_id,
+        eventRecord.actor_username,
+        eventRecord.target_id,
+        eventRecord.target_type,
+        eventRecord.message,
+        eventRecord.ip_address,
+        eventRecord.user_agent,
+        eventRecord.canonical_metadata_json,
+        eventRecord.created_at,
+        eventRecord.hmac_key_id,
+        eventRecord.id,
+        eventRecord.canonical_version,
+        eventRecord.canonical_metadata_json,
+        eventRecord.organization_id
+      ]
+    );
+    return insertRes.rows[0];
   }
 
   /**

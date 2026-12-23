@@ -3,6 +3,8 @@ const router = express.Router();
 const { authenticateToken, requireRole } = require('../../middleware/auth');
 const NukeEngine = require('./NukeEngine');
 const CanaryService = require('../../services/CanaryService');
+const { deletionRefusal } = require('../../services/AccountRemoval');
+const { RemovalError } = require('../../services/MemberRemoval');
 const bcrypt = require('bcryptjs');
 const { isPostgres, getPgPool, getDatabase } = require('../../db/index');
 const { logAuditEvent } = require('../../utils/audit');
@@ -83,9 +85,20 @@ router.post('/user/self-destruct', authenticateToken, async (req, res, next) => 
 
     return res.status(200).json(result);
   } catch (err) {
+    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });
+
+/**
+ * A timer is accepted although nothing would let it delete the account today: that can change before it runs out. The
+ * person is told, or they would rely on it.
+ */
+async function withTimerWarning(result, userId) {
+  const refusal = isPostgres() ? await deletionRefusal(userId) : null;
+  if (!refusal) return result;
+  return { ...result, warning: { code: refusal.code, message: `Not deleted while this holds: ${refusal.message}` } };
+}
 
 // 2. Scheduled Kill
 router.post('/user/schedule', authenticateToken, async (req, res, next) => {
@@ -106,7 +119,7 @@ router.post('/user/schedule', authenticateToken, async (req, res, next) => {
     }
 
     const result = await NukeEngine.scheduleUserDestruction(req.user.id, scheduled_deletion_at);
-    return res.status(200).json(result);
+    return res.status(200).json(await withTimerWarning(result, req.user.id));
   } catch (err) {
     next(err);
   }
@@ -155,7 +168,7 @@ router.post('/personal-dms/setup', authenticateToken, async (req, res, next) => 
     }
 
     const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body);
-    return res.status(200).json(result);
+    return res.status(200).json(await withTimerWarning(result, req.user.id));
   } catch (err) {
     next(err);
   }

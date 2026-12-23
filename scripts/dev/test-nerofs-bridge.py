@@ -32,6 +32,7 @@ spec.loader.exec_module(joint)
 check, until, sh, CUT_LIMIT = joint.check, joint.until, joint.sh, joint.CUT_LIMIT
 
 SMB_PORT, OTHER_PORT = 445, 9090
+RESTARTS = 5
 
 
 def inside(host, *args):
@@ -113,13 +114,20 @@ def test_copy(lab):
     peers = sh('ss', '-Htn', 'state', 'established', f'( sport = :{SMB_PORT} )', capture_output=True, text=True).stdout
     check("the bridge sees the device's own address", lab.address['allowed'] in peers)
 
-    lab.stop('node-server')
-    time.sleep(3)
-    before = files()
-    lab.node_up('server')
-    back = until(lambda: files() >= before + 5, 60)
-    check("the same copy goes on after the server's node restarts", back is not None and lab.processes['copy'].poll() is None,
-          f'{back and round(back, 1)} s')
+    # More than once: which end has to speak next when the node goes away is a matter of chance.
+    slowest = 0
+    for _ in range(RESTARTS):
+        lab.stop('node-server')
+        time.sleep(3)
+        before = files()
+        lab.node_up('server')
+        back = until(lambda: files() >= before + 5, 60)
+        if back is None or lab.processes['copy'].poll() is not None:
+            slowest = None
+            break
+        slowest = max(slowest, back)
+    check(f"the same copy goes on after each of {RESTARTS} restarts of the server's node", slowest is not None,
+          f'at most {slowest and round(slowest, 1)} s')
 
     start = time.time()
     lab.api('POST', f"/nodes/{lab.node_id['allowed']}/quarantine", {'reason': 'test'})

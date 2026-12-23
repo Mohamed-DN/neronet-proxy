@@ -142,8 +142,8 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
       assert.strictEqual(unknownName.status, 401);
       assert.strictEqual(unknownEmail.status, 401);
       assert.deepStrictEqual(unknownEmail.body, unknownName.body);
-      assert.strictEqual(compare.mock.callCount(), 2, 'one comparison each, against the dummy hash');
-      assert.strictEqual(compare.mock.calls[0].arguments[1], compare.mock.calls[1].arguments[1]);
+      assert.strictEqual(compare.mock.callCount(), 8, 'four comparisons each, as for a real account');
+      assert.strictEqual(new Set(compare.mock.calls.map((c) => c.arguments[1])).size, 1, 'against the dummy hash');
       assert.ok(compare.mock.calls[0].arguments[1].startsWith('$2a$10$'));
     });
 
@@ -159,7 +159,7 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
         assert.strictEqual(res.status, 401);
         assert.deepStrictEqual(res.body, { error: 'Invalid username or password' });
       }
-      assert.strictEqual(compare.mock.callCount(), 2, 'only the dummy comparison ran');
+      assert.strictEqual(new Set(compare.mock.calls.map((c) => c.arguments[1])).size, 1, 'only the dummy hash');
       assert.strictEqual((await login('dup-one')).status, 200, 'each still signs in by username');
     });
 

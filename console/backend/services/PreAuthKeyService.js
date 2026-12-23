@@ -232,7 +232,9 @@ async function revokePreAuthKey(
 }
 
 /**
- * Idempotently registers or verifies the staging bootstrap pre-auth key.
+ * The enrolment key an operator writes into the server's own configuration. There is one, and the
+ * configuration decides: a new value replaces the old one, and retireBootstrapKey ends it when the
+ * setting is gone. An administrator who revoked it in the console is not overruled by a restart.
  */
 async function ensureBootstrapKey(bootstrapSecret, adminUserId) {
   if (!bootstrapSecret || !adminUserId) {
@@ -247,19 +249,21 @@ async function ensureBootstrapKey(bootstrapSecret, adminUserId) {
   try {
     // The operator wrote this key into the server's own configuration: devices that use it are approved by that,
     // also when the key was stored by a version that knew no approval.
-    const existing = await pool.query(
-      'UPDATE preauth_keys SET pre_approved = TRUE WHERE key_hash = $1 AND id = $2 RETURNING id',
-      [keyHash, keyId]
+    await pool.query(
+      `INSERT INTO preauth_keys AS k
+         (id, key_hash, key_prefix, owner_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, pre_approved)
+       VALUES ($1, $2, $3, $4, NULL, TRUE, 0, NULL, NULL, NOW(), TRUE)
+       ON CONFLICT (id) DO UPDATE SET
+         pre_approved = TRUE,
+         owner_id = EXCLUDED.owner_id,
+         expires_at = NULL,
+         created_at = CASE WHEN k.key_hash = EXCLUDED.key_hash THEN k.created_at ELSE NOW() END,
+         used_count = CASE WHEN k.key_hash = EXCLUDED.key_hash THEN k.used_count ELSE 0 END,
+         revoked_at = CASE WHEN k.key_hash = EXCLUDED.key_hash THEN k.revoked_at ELSE NULL END,
+         key_prefix = EXCLUDED.key_prefix,
+         key_hash = EXCLUDED.key_hash`,
+      [keyId, keyHash, keyPrefix, adminUserId]
     );
-    if (existing.rows.length === 0) {
-      await pool.query(
-        `INSERT INTO preauth_keys
-           (id, key_hash, key_prefix, owner_id, allowed_role, is_reusable, used_count, max_uses, expires_at, created_at, pre_approved)
-         VALUES ($1, $2, $3, $4, NULL, TRUE, 0, NULL, NULL, NOW(), TRUE)
-         ON CONFLICT (key_hash) DO NOTHING`,
-        [keyId, keyHash, keyPrefix, adminUserId]
-      );
-    }
     const fingerprint = crypto.createHash('sha256').update(keyHash).digest('hex').slice(0, 16);
     logger.info(`Bootstrap pre-auth key active (fingerprint: ${fingerprint})`);
   } catch (err) {
@@ -267,7 +271,16 @@ async function ensureBootstrapKey(bootstrapSecret, adminUserId) {
   }
 }
 
+/** The setting is gone from the configuration, so the key it named stops working. */
+async function retireBootstrapKey() {
+  const ended = await getPgPool().query(
+    "UPDATE preauth_keys SET expires_at = NOW() - INTERVAL '1 second' WHERE id = 'pak_bootstrap_admin' AND expires_at IS NULL"
+  );
+  if (ended.rowCount > 0) logger.info('Bootstrap pre-auth key ended: it is no longer in the configuration');
+}
+
 module.exports = {
+  retireBootstrapKey,
   hashSecret,
   createPreAuthKey,
   validateAndConsumePreAuthKey,

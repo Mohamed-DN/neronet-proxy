@@ -55,7 +55,7 @@ class KillSwitchRepositoryTest {
         val engine = FakeTunnelEngine()
         val repo = connected(engine)
 
-        engine.emit("p1", false)
+        engine.drop("p1")
         advance(10)
 
         assertTrue(phase(repo) is TunnelPhase.Reconnecting)
@@ -73,7 +73,7 @@ class KillSwitchRepositoryTest {
         val engine = FakeTunnelEngine()
         val repo = connected(engine, killSwitch = false)
 
-        engine.emit("p1", false)
+        engine.drop("p1")
         advance(10)
 
         assertEquals(TunnelPhase.Error(TunnelError.VPN_REVOKED, "p1"), phase(repo))
@@ -84,7 +84,7 @@ class KillSwitchRepositoryTest {
     fun retryRestoresTheTunnelAfterTheFirstDelay() = runTest {
         val engine = FakeTunnelEngine()
         val repo = connected(engine)
-        engine.emit("p1", false)
+        engine.drop("p1")
         advance(10)
         assertEquals(1, engine.ups.size)
 
@@ -100,7 +100,7 @@ class KillSwitchRepositoryTest {
     fun failedRetriesKeepTheBlockUntilOneSucceeds() = runTest {
         val engine = FakeTunnelEngine()
         val repo = connected(engine)
-        engine.emit("p1", false)
+        engine.drop("p1")
         advance(10)
         engine.upFailures = 2
 
@@ -118,7 +118,7 @@ class KillSwitchRepositoryTest {
     fun turningTheTunnelOffEndsTheBlock() = runTest {
         val engine = FakeTunnelEngine()
         val repo = connected(engine)
-        engine.emit("p1", false)
+        engine.drop("p1")
         advance(10)
 
         repo.disconnect()
@@ -135,7 +135,7 @@ class KillSwitchRepositoryTest {
         val repo = connected(engine)
         engine.blockFailure = IllegalStateException("not authorised")
 
-        engine.emit("p1", false)
+        engine.drop("p1")
         advance(10)
 
         assertEquals(TunnelPhase.Error(TunnelError.VPN_REVOKED, "p1"), phase(repo))

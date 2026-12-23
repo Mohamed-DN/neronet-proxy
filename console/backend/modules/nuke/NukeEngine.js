@@ -7,7 +7,6 @@ const { isPostgres, getPgPool, getDatabase } = require('../../db/index');
 const { blacklistToken, publishTopologyEvent } = require('../../db/valkey');
 const { logAuditEvent } = require('../../utils/audit');
 const { invalidateCanary } = require('../../services/CanaryService');
-const RevocationEngine = require('../../services/RevocationEngine');
 const { bumpNetmap } = require('../../services/AclEngine');
 const logger = require('../../utils/logger');
 
@@ -151,83 +150,32 @@ function sendWebhookPing(url) {
  * Executes immediate, irreversible destruction of a single user account and all owned assets.
  */
 async function executeInstantUserDestruction(userId, token = null, actorUsername = 'user') {
-  // Revoke before deleting. Once the rows are gone the keys cannot be looked up, and
-  // every peer that federated with this user would keep routing to devices that no
-  // longer exist. If revocation fails nothing is deleted: the caller gets the error,
-  // and the timers retry on their next tick.
-  //
-  // This used to require './RevocationEngine', a file that does not exist in this
-  // module. The require threw, the catch logged it, and every account was deleted
-  // with its device keys still valid on the data plane.
-  await RevocationEngine.revokeUserNodes(userId, { reason: 'user_destroyed' });
-
   await ensureTables();
 
-  // 1. Blacklist active JWT token immediately
-  if (token) {
-    await blacklistToken(token, 86400);
-  }
-
-  // The account row is gone when the event is written: capture its tenant first.
-  const targetOrganizationId = isPostgres()
-    ? ((await getPgPool().query('SELECT organization_id FROM users WHERE id = $1', [userId])).rows[0]
-        ?.organization_id ?? null)
-    : null;
-
-  // 2. Overwrite sensitive fields, then delete, in one transaction. A failure used to
-  // be logged and the function went on to report the account wiped.
   if (isPostgres()) {
-    const pool = getPgPool();
-    const client = await pool.connect();
+    // The keys of the devices are revoked in the transaction that deletes the account: every peer would keep routing
+    // to them otherwise. If anything fails nothing is deleted, and the timers try again on their next tick. The rules
+    // of a deletion by an administrator hold here too: somebody must be left to run the platform, and an organisation
+    // other people use.
     try {
-      await client.query('BEGIN');
-      // The lifecycle lock first, as every other writer of nodes and of the app sessions behind them
-      // (registration, revoking an app, destroying an organisation) takes it.
-      await client.query('SELECT pg_advisory_xact_lock($1)', [
-        require('../../services/EnrollmentService').LIFECYCLE_LOCK_ID
-      ]);
-
-      // Overwrite node WireGuard / Noise keys & metadata. public_key is UNIQUE, so each node gets a dead
-      // key of its own: one value for all of a person's nodes failed on the second, rolled the whole erase
-      // back and left a person with two devices impossible to erase.
-      const randomNoiseKey = crypto.randomBytes(32).toString('base64');
-      await client.query(
-        `
-        UPDATE nodes
-        SET preshared_key = $1,
-            public_key = 'dead-' || md5(random()::text || clock_timestamp()::text || id),
-            endpoints = '[]'::jsonb, metadata = '{}'::jsonb
-        WHERE user_id = $2
-      `,
-        [randomNoiseKey, userId]
+      await require('../../services/AccountRemoval').deleteAccount(
+        userId,
+        { id: userId, username: actorUsername },
+        {
+          reason: 'user_destroyed',
+          event: {
+            eventType: 'NUKE_USER_INSTANT',
+            severity: 'critical',
+            targetId: `user:${userId}`,
+            message: `User account ${userId} cryptographically wiped and hard deleted.`
+          }
+        }
       );
-
-      // Overwrite user password & bypass_apps
-      const randomHash = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), 10);
-      await client.query(
-        `
-        UPDATE users
-        SET password_hash = $1, email = $2, bypass_apps = '[]'::jsonb
-        WHERE id = $3
-      `,
-        [randomHash, `deleted_${crypto.randomBytes(8).toString('hex')}@wiped.local`, userId]
-      );
-
-      // Hard delete in cascading order
-      await client.query('DELETE FROM dead_man_switch WHERE user_id = $1', [userId]);
-      await client.query('DELETE FROM refresh_tokens WHERE user_id = $1', [userId]);
-      await client.query('DELETE FROM cloud_pcs WHERE user_id = $1', [userId]);
-      await client.query('DELETE FROM nodes WHERE user_id = $1', [userId]);
-      await client.query('DELETE FROM users WHERE id = $1', [userId]);
-
-      await client.query('COMMIT');
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
       logger.error(`Account destruction for ${userId} failed and was rolled back: ${err.message}`);
       throw err;
-    } finally {
-      client.release();
     }
+    if (token) await blacklistToken(token, 86400);
   } else {
     const db = getDatabase();
 
@@ -279,18 +227,6 @@ async function executeInstantUserDestruction(userId, token = null, actorUsername
   publishTopologyEvent({
     event_type: 'USER_WIPED',
     payload: { user_id: userId }
-  });
-
-  // Log Audit Event
-  logAuditEvent({
-    eventType: 'NUKE_USER_INSTANT',
-    organizationId: targetOrganizationId,
-    severity: 'critical',
-    actorUserId: userId,
-    actorUsername: actorUsername,
-    targetId: `user:${userId}`,
-    targetType: 'user',
-    message: `User account ${userId} cryptographically wiped and hard deleted.`
   });
 
   return {
@@ -385,7 +321,8 @@ async function getUserNukeStatus(userId) {
     schedAt = row?.scheduled_deletion_at || null;
   }
 
-  const memSched = inMemoryScheduledKills.get(userId);
+  // Where the database is asked, what it says is all there is.
+  const memSched = isPostgres() ? null : inMemoryScheduledKills.get(userId);
   const scheduledTime = schedAt || (memSched ? memSched.scheduled_deletion_at : null);
   const isActive = Boolean(scheduledTime);
 
@@ -510,30 +447,38 @@ function secretsEqual(provided, expected) {
 }
 
 /**
+ * The armed switch of a person, or null. The database decides: this process may remember one that another process
+ * changed, or that went when the account was locked.
+ */
+async function personalSwitch(userId) {
+  const key = `${userId}:personal_user`;
+  const remembered = inMemoryDms.get(key);
+  if (!isPostgres()) {
+    if (remembered) return remembered;
+    return (
+      getDatabase()
+        .prepare(
+          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
+        )
+        .get(userId) || null
+    );
+  }
+  const { rows } = await getPgPool().query(
+    "SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'personal_user' AND status = 'active'",
+    [userId]
+  );
+  if (rows.length > 0 && remembered?.passphrase_hash === rows[0].passphrase_hash) return { ...remembered, ...rows[0] };
+  inMemoryDms.delete(key);
+  return rows[0] || null;
+}
+
+/**
  * Unlocks the personal Dead Man's Switch panel using steganographic credentials.
  */
 async function unlockPersonalDMS(userId, stegoCredentials) {
   await ensureTables();
 
-  let dms = inMemoryDms.get(`${userId}:personal_user`);
-
-  if (!dms) {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      const res = await pool.query(
-        'SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = $2 AND status = $3',
-        [userId, 'personal_user', 'active']
-      );
-      if (res.rows.length > 0) dms = res.rows[0];
-    } else {
-      const db = getDatabase();
-      dms = db
-        .prepare(
-          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
-        )
-        .get(userId);
-    }
-  }
+  const dms = await personalSwitch(userId);
 
   if (!dms) {
     const err = new Error('No Personal DMS configured');
@@ -599,24 +544,7 @@ async function unlockPersonalDMS(userId, stegoCredentials) {
 async function heartbeatPersonalDMS(userId) {
   await ensureTables();
 
-  let dms = inMemoryDms.get(`${userId}:personal_user`);
-  if (!dms) {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      const res = await pool.query(
-        'SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = $2 AND status = $3',
-        [userId, 'personal_user', 'active']
-      );
-      if (res.rows.length > 0) dms = res.rows[0];
-    } else {
-      const db = getDatabase();
-      dms = db
-        .prepare(
-          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
-        )
-        .get(userId);
-    }
-  }
+  const dms = await personalSwitch(userId);
 
   if (!dms) {
     const err = new Error('No Personal DMS configured');
@@ -670,24 +598,7 @@ async function heartbeatPersonalDMS(userId) {
 async function getPersonalDMSStatus(userId) {
   await ensureTables();
 
-  let dms = inMemoryDms.get(`${userId}:personal_user`);
-  if (!dms) {
-    if (isPostgres()) {
-      const pool = getPgPool();
-      const res = await pool.query(
-        'SELECT * FROM dead_man_switch WHERE user_id = $1 AND switch_tier = $2 AND status = $3',
-        [userId, 'personal_user', 'active']
-      );
-      if (res.rows.length > 0) dms = res.rows[0];
-    } else {
-      const db = getDatabase();
-      dms = db
-        .prepare(
-          "SELECT * FROM dead_man_switch WHERE user_id = ? AND switch_tier = 'personal_user' AND status = 'active'"
-        )
-        .get(userId);
-    }
-  }
+  const dms = await personalSwitch(userId);
 
   if (!dms) {
     return {
@@ -972,7 +883,9 @@ async function executeOwnerGlobalCascadingWipe() {
     'audit_events',
     'warrant_canaries',
     'system_metrics',
-    'users'
+    'users',
+    // Written while the rows above went.
+    ...(isPostgres() ? ['removed_node_keys', 'removed_sign_ins'] : [])
   ];
 
   // Every table is attempted, and a table that could not be emptied is reported: a

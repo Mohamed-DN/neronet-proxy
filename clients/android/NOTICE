@@ -13,13 +13,13 @@ WireGuard tunnel library for Android (com.wireguard.android:tunnel)
   Licence text: apache-2.0.txt.
   Copyright: Copyright © 2017-2025 WireGuard LLC. All Rights Reserved. (as found in the library sources)
 
-wireguard-go, inside the tunnel library
+wireguard-go, inside the Go library
   Licence: MIT License.
   Licence text: mit-wireguard-go.txt.
   Copyright: the licence text as shipped in the module carries no copyright holder line; the
   WireGuard authors hold the copyright (see the module sources).
 
-Go standard library, inside the tunnel library
+Go standard library, inside the Go library
   Licence: BSD 3-Clause License.
   Licence text: bsd-3-go.txt.
   Copyright: Copyright 2009 The Go Authors.
