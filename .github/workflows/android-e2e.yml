@@ -22,6 +22,11 @@ on:
       - 'scripts/ci/android-app-e2e.sh'
       - '.github/workflows/android-e2e.yml'
   workflow_dispatch:
+    inputs:
+      profile_restarts:
+        description: 'How often to turn a profile off and on five times in a row, each time checked for the gateway'
+        required: false
+        default: '1'
 
 concurrency:
   # A manual run has its own group, so several can run side by side.
@@ -73,6 +78,8 @@ jobs:
       - name: Emulator - sign in, VPN up, the peer by address and by name, VPN down
         timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          PROFILE_RESTARTS: ${{ github.event.inputs.profile_restarts || '1' }}
         with:
           api-level: 34
           arch: x86_64

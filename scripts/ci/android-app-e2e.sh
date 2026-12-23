@@ -281,6 +281,10 @@ cleanup() {
     echo "---- the first connection, as the phone and the peer saw it"
     grep GoLog "$WORK/logcat.txt" | grep -vE 'Routine|s_gl' | head -80
     grep -vE 'Routine' "$WORK/peer.err" | sed -n '/applied: 1 peer(s)/,$p' | head -60
+    if [ -f "$WORK/dumpsys-netd.txt" ]; then
+      echo "---- Android's interfaces, routes and rules before the restart that failed"; tail -150 "$WORK/ip-monitor.txt"
+      echo "---- and what it asked of netd"; grep -E 'network|interface|tun|socketDestroy|^20' "$WORK/dumpsys-netd.txt" | tail -120
+    fi
     echo "---- when Android moved the app into the VPN"; grep NeroNetE2e "$WORK/logcat.txt" | tail -60
     echo "---- every VPN interface of the run, as Android and the WireGuard gateway saw it"
     grep -E ' [DI]/Vpn(Jni)? ' "$WORK/logcat.txt" | grep -v 'state=CONNECTING' | tail -150
@@ -469,8 +473,18 @@ if peer_probe "$WG_ADDR" after-profile; then fail "the gateway still answers aft
 
 step "a profile started again at once, a gateway with an unknown name, and both at the same moment"
 o=$(e2e profile_up) || o=
-o=$(e2e profile_restart) || o=
-if [ "$(echo "$o" | jget ok)" = true ] && peer_probe "$WG_ADDR" after-restart; then pass "five times off and on with nothing in between, and the gateway answers"; else fail "off and on at once: $o"; fi
+# What Android does to its interfaces, routes and rules meanwhile, for a run that fails.
+adb shell "ip -ts monitor address link route rule" >"$WORK/ip-monitor.txt" 2>&1 &
+MONITOR=$!
+rounds=${PROFILE_RESTARTS:-1}
+for ((n = 1; n <= rounds; n++)); do
+  o=$(e2e profile_restart) || o=
+  [ "$(echo "$o" | jget ok)" = true ] && peer_probe "$WG_ADDR" "after-restart-$n" && continue
+  { adb shell date "+%F-%T"; adb shell dumpsys netd; } >"$WORK/dumpsys-netd.txt" 2>&1 || true
+  break
+done
+kill "$MONITOR" 2>/dev/null || true
+if [ "$n" -gt "$rounds" ]; then pass "$rounds times five times off and on with nothing in between, and the gateway answers"; else fail "off and on at once, round $n of $rounds: $o"; fi
 o=$(e2e profile_unknown_name) || o=
 if [ "$(echo "$o" | jget ok)" = true ] && [ "$(echo "$o" | jget without_vpn)" = 0 ] && peer_probe "$WG_ADDR" after-unknown; then
   pass "the VPN that was up stayed while the name was looked up, and the retry works: $o"
