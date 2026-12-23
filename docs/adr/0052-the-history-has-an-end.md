@@ -16,9 +16,13 @@ on every line of a log that nothing limited. No page said any of this.
 1. **The oldest part of the chain can go.** Whoever runs the server chooses 30 days, 90 days,
    a year or no end. What is past the term is verified, removed, and the hash of the last
    removed entry is signed with the checkpoint key. The check starts from there. A beginning
-   that is missing without that signature is tampering, as before.
+   that is missing without that signature is tampering, as before. The newest entry never
+   goes, so an empty trail with a signed start is reported as cut off, and what is written
+   after it leaves a gap that stays. An entry below the start is reported too. A range that
+   was removed is said to be removed, not valid.
 2. **Evidence stays.** If the part to remove does not verify, nothing is removed. The same
-   holds while any organisation is under a legal hold, because the chain is one for all.
+   holds while any organisation is under a legal hold, because the chain is one for all. A
+   hold set while entries are being removed stops the rest.
 3. **An update deletes nothing.** A new server starts with 90 days. One that already has
    entries keeps them until its owner chooses, and a shorter term is confirmed first.
 4. **Addresses are optional.** They help to recognise an intruder, so they are on. Turned off,

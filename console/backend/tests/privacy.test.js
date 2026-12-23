@@ -129,7 +129,8 @@ describe('privacy', () => {
     assert.strictEqual(report.removed_before_sequence, 4);
     assert.strictEqual(report.checkpoints_verified, 1);
     assert.strictEqual((await AuditChainService.verifyChain({ fromSequence: 5 })).valid, true);
-    assert.strictEqual((await AuditChainService.verifyChain({ fromSequence: 1, toSequence: 2 })).valid, true);
+    const gone = await AuditChainService.verifyChain({ fromSequence: 1, toSequence: 2 });
+    assert.deepStrictEqual([gone.valid, gone.reason], [false, 'RANGE_REMOVED']);
   });
 
   it('shortens again, in several steps, and never takes the newest entry', async () => {
@@ -154,6 +155,59 @@ describe('privacy', () => {
     const next = (await pool.query('SELECT prev_hash FROM audit_events WHERE sequence_num = 3')).rows[0].prev_hash;
     await pool.query(`INSERT INTO audit_chain_starts VALUES (2, $1, 3, TRUE, $2)`, [next, 'ab'.repeat(64)]);
     assert.strictEqual((await verify()).reason, 'START_UNVERIFIABLE');
+  });
+
+  it('notices an entry forged below the start, and removes nothing over it', async () => {
+    for (const days of [200, 150, 50, 40]) await wrote(days);
+    await AuditChainService.removeBefore(new Date(Date.now() - 100 * DAY));
+    await pool.query(
+      `INSERT INTO audit_events (sequence_num, prev_hash, entry_hash, event_type, severity, message, created_at)
+       VALUES (2, $1, $1, 'TEST', 'info', 'forged', NOW() - INTERVAL '150 days')`,
+      ['0'.repeat(64)]
+    );
+    assert.strictEqual((await verify()).reason, 'BELOW_START');
+    assert.strictEqual((await AuditChainService.verifyChain({ fromSequence: 4 })).reason, 'BELOW_START');
+    assert.deepStrictEqual(await AuditChainService.removeBefore(new Date(Date.now() - 45 * DAY)), {
+      removed: 0,
+      stopped: 'BELOW_START'
+    });
+  });
+
+  it('notices a shortened history that was emptied, also after new entries', async () => {
+    for (const days of [200, 150, 50, 40]) await wrote(days);
+    await AuditChainService.removeBefore(new Date(Date.now() - 100 * DAY));
+    await pool.query('DELETE FROM audit_events');
+    assert.strictEqual((await verify()).reason, 'TRUNCATED');
+    await wrote(0);
+    await wrote(0);
+    assert.strictEqual((await verify()).reason, 'GAP_IN_SEQUENCE');
+  });
+
+  it('stops at a legal hold that comes while it is removing', async () => {
+    for (const days of [200, 190, 180, 170, 50]) await wrote(days);
+    const { verifyChain } = AuditChainService;
+    let batches = 0;
+    AuditChainService.verifyChain = async (range) => {
+      const report = await verifyChain(range);
+      batches += 1;
+      if (batches === 2) {
+        await pool.query(
+          `INSERT INTO organization_legal_holds (id, organization_id, reason, imposed_by_user_id, active)
+           SELECT 'hold-mid', 'org-default', 'x', id, TRUE FROM users LIMIT 1`
+        );
+      }
+      return report;
+    };
+    try {
+      assert.deepStrictEqual(await AuditChainService.removeBefore(new Date(Date.now() - 100 * DAY), { batch: 2 }), {
+        removed: 2,
+        stopped: 'legal_hold'
+      });
+    } finally {
+      AuditChainService.verifyChain = verifyChain;
+      await pool.query("DELETE FROM organization_legal_holds WHERE id = 'hold-mid'");
+    }
+    assert.strictEqual((await verify()).valid, true);
   });
 
   it('notices a signed start that was moved or taken away', async () => {

@@ -544,6 +544,16 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .post('/api/auth/register')
         .send({ username: drillUser, password: 'Password123!', email: `${drillUser}@darknero.com` });
 
+      // A history that was shortened, with its signed start and a checkpoint.
+      const { AuditChainService } = require('../services/AuditChainService');
+      await AuditChainService.appendEvent({ eventType: 'DRILL', message: 'before' });
+      await AuditChainService.createCheckpoint();
+      await dbHelper.pool.query(
+        `INSERT INTO audit_chain_starts (last_removed_sequence, last_removed_hash, canonical_version, current_key, signature)
+         VALUES (500, $1, 3, TRUE, 'x')`,
+        ['0'.repeat(64)]
+      );
+
       // Trigger global disaster wipe
       const wipeRes = await NukeEngine.executeOwnerGlobalCascadingWipe();
       assert.strictEqual(wipeRes.success, true);
@@ -555,6 +565,11 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
       const nodeRes = await dbHelper.pool.query('SELECT count(*) as count FROM nodes');
       assert.strictEqual(parseInt(nodeRes.rows[0].count, 10), 0, 'All nodes must be wiped after disaster wipe');
+
+      // The next history is not measured against the one that is gone.
+      await AuditChainService.appendEvent({ eventType: 'DRILL', message: 'after' });
+      const history = await AuditChainService.verifyChain();
+      assert.strictEqual(history.valid, true, JSON.stringify(history));
     });
   });
 });

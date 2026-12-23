@@ -281,6 +281,14 @@ class AuditChainService {
       if (lastRes.rows.length > 0 && lastRes.rows[0].sequence_num) {
         nextSeq = Number(lastRes.rows[0].sequence_num) + 1;
         prevHash = lastRes.rows[0].entry_hash || GENESIS_HASH;
+      } else {
+        // removeBefore leaves the newest entry, so with a signed start somebody emptied the ledger. The number they
+        // took is left out: the gap stays, whatever is written from here on.
+        const start = await AuditChainService.chainStart(client);
+        if (start.sequence > 1) {
+          nextSeq = start.sequence + 1;
+          prevHash = start.prevHash;
+        }
       }
 
       const privacy = await client.query('SELECT record_addresses FROM privacy_settings');
@@ -406,6 +414,34 @@ class AuditChainService {
         reason: 'START_UNVERIFIABLE',
         message: `Entries up to ${start.sequence - 1} were removed, but this server's key did not sign that`
       };
+    }
+    if (start.sequence > 1) {
+      // Nobody but a forger writes below the start, and the newest entry is never removed.
+      const bounds = (
+        await activePool.query(`SELECT MIN(sequence_num) AS first, COUNT(sequence_num)::int AS count FROM audit_events`)
+      ).rows[0];
+      const wrong =
+        bounds.count === 0
+          ? ['TRUNCATED', start.sequence, 'Entries were removed up to here, and those after them are missing']
+          : Number(bounds.first) < start.sequence
+            ? ['BELOW_START', Number(bounds.first), `Entry ${bounds.first} stands where entries were removed`]
+            : null;
+      if (wrong)
+        return {
+          valid: false,
+          broken_at_sequence: wrong[1],
+          broken_event_id: null,
+          reason: wrong[0],
+          message: wrong[2]
+        };
+      if (toSequence !== null && toSequence < start.sequence)
+        return {
+          valid: false,
+          broken_at_sequence: toSequence,
+          broken_event_id: null,
+          reason: 'RANGE_REMOVED',
+          message: `Entries up to ${start.sequence - 1} were removed because their term was over; there is nothing to verify`
+        };
     }
     if (fromSequence < start.sequence) fromSequence = start.sequence;
 
@@ -690,6 +726,11 @@ class AuditChainService {
     }
   }
 
+  /** Held until the transaction ends: nothing is added to the ledger or removed from it meanwhile. */
+  static async lockLedger(client) {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [APPEND_LOCK_ID]);
+  }
+
   /** Where the chain begins: at its genesis, or after what removeBefore took away. */
   static async chainStart(client) {
     const genesis = { sequence: 1, prevHash: GENESIS_HASH, canonicalVersion: 0, currentKey: false };
@@ -717,7 +758,8 @@ class AuditChainService {
   /**
    * Removes the entries older than `cutoff` from the beginning of the chain and signs where it now begins, so that
    * what is left still verifies and a beginning missing for any other reason does not. The newest entry always stays:
-   * the next one is chained to it. A part that does not verify is evidence and is left alone.
+   * the next one is chained to it. A part that does not verify is evidence and is left alone, and so is everything
+   * while an organisation is under a legal hold, also one imposed since the last batch.
    */
   static async removeBefore(cutoff, { batch = 2000 } = {}) {
     let removed = 0;
@@ -741,7 +783,13 @@ class AuditChainService {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        await client.query('SELECT pg_advisory_xact_lock($1)', [APPEND_LOCK_ID]);
+        await AuditChainService.lockLedger(client);
+        // CryptoShreddingService.imposeLegalHold takes the same lock.
+        const held = await client.query('SELECT 1 FROM organization_legal_holds WHERE active LIMIT 1');
+        if (held.rowCount > 0) {
+          await client.query('ROLLBACK');
+          return { removed, stopped: 'legal_hold' };
+        }
         const row = {
           last_removed_sequence: upTo,
           last_removed_hash: report.head_hash,
