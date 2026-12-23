@@ -25,7 +25,7 @@ or `{"taken":false,"reason":"older than the last one"}`. The reason is for a log
 |---|---|
 | `version` | 1 |
 | `server` | A random id of the server that stays the same: 1 to 64 letters, digits, `-` or `_` |
-| `at` | When the list was made, in seconds since 1970. A list older than the last one of this server is not taken |
+| `at` | When the list was made, in seconds since 1970. A list older than the last one of this server is not taken, unless that one came more than 2 minutes ago: the clock was set back. The same second is fine |
 | `open` | Everything that is wrong now. Empty when all is well; it may not be missing |
 | `code` | What it is: 1 to 48 small letters, digits or `-`. A code never changes its meaning |
 | `severity` | `urgent`, `warning` or `notice`. The first two are told, a notice is only shown. Any other word counts as `warning` |
@@ -36,7 +36,7 @@ Send the whole list at each change and every 60 seconds. Fields the node does no
 64 KiB with its newline and a list 256 problems, and the node waits 5 seconds for it. It keeps the lists of four servers,
 in memory only.
 
-A server that has not spoken for five minutes, while its device has, is shown and told as one that does not answer. Turn
+A list that is not taken does not count as a word of the server. One that has not spoken for five minutes, while its device has, is shown and told as one that does not answer. Turn
 the setting of the node off when you remove the storage server. After seven days without a word it is forgotten.
 
 ## Codes the console has words for

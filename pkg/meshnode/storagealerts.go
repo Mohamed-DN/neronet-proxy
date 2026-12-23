@@ -36,6 +36,9 @@ const (
 	// storageFresh is how long a list speaks for its server, which repeats it every minute. The control plane takes
 	// one that is older for the silence of the server.
 	storageFresh = 5 * time.Minute
+	// storageOrder is how long an older list is refused. A clock that was set back makes every new list look old, and they
+	// must be taken again before their server counts as silent.
+	storageOrder = 2 * time.Minute
 )
 
 var (
@@ -95,8 +98,7 @@ func (s *storageAlerts) take(l storageList, now time.Time) error {
 			delete(s.held, id)
 		}
 	}
-	// A clock that was set back makes new lists look old; after storageFresh they are taken again.
-	if h, ok := s.held[l.Server]; ok && l.At < h.At {
+	if h, ok := s.held[l.Server]; ok && l.At < h.At && now.Sub(h.heard) <= storageOrder {
 		return errors.New("older than the last one")
 	} else if !ok && len(s.held) >= storageMaxServers {
 		return fmt.Errorf("more than %d storage servers", storageMaxServers)

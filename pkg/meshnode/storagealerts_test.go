@@ -112,6 +112,17 @@ func TestAnOldListNoLongerSpeaksForItsServer(t *testing.T) {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
+	// A clock that is set back does not make a server silent.
+	set := time.Now().Add(storageOrder - time.Second)
+	if err := s.take(list("0", 40), set); err == nil {
+		t.Error("an older list was taken at once")
+	}
+	if err := s.take(list("0", 40), set.Add(2*time.Second)); err != nil {
+		t.Errorf("after the clock was set back: %v", err)
+	}
+	if err := s.take(list("0", 40), set.Add(2*time.Second)); err != nil {
+		t.Errorf("two lists of one second: %v", err)
+	}
 	var none *storageAlerts
 	if got := storageOf(none); got != nil {
 		t.Errorf("a node that listens for nobody reports %+v", got)
