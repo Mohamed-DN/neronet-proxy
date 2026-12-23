@@ -317,7 +317,9 @@ I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una tr
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
 aspetta, o quando un gateway, un'uscita o un dispositivo che apre un'altra rete non risponde
 da 10 minuti. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
-una password nuova. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
+una password nuova, e quando qualcun altro cambia la tua. Chi gestisce la piattaforma lo sa per
+gli owner e gli amministratori nuovi di ogni organizzazione. Questi avvisi arrivano al massimo ogni
+dieci minuti, con il numero delle persone. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
 essere avvisato.
 
 - Su iPhone o iPad metti prima la console sulla schermata Home (Condividi, Aggiungi alla
@@ -329,6 +331,11 @@ essere avvisato.
   è partito qualcosa.
 - Se esci dall'account, in quel browser si spengono. «Invia una prova» fa vedere se arrivano.
 - Un telefono perso continua a riceverli finché non lo disattivi in **I tuoi altri browser**.
+- Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
+  disattivarli.
+
+Chi si è visto cambiare la password da un'altra persona trova una nota in ogni pagina dopo
+l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.
 
 ### Come sta l'archivio NeroFS
 

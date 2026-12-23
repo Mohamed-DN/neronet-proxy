@@ -302,7 +302,9 @@ Phones, and devices with an older NeroNet, cannot hold a decoy.
 **Settings > Alerts on this phone or computer** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
 gateway, an exit or a device that opens another network has not answered for 10 minutes. It
-also tells you that somebody else became an owner or administrator or was given a new password. A
+also tells you that somebody else became an owner or administrator or was given a new password, and
+that somebody else changed yours. Whoever runs the platform hears of new owners and administrators
+in every organisation. These come at most every ten minutes, with the number of people. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
 
 - On an iPhone or iPad first put the console on the Home Screen (Share, Add to Home Screen)
@@ -314,6 +316,11 @@ laptop that is switched off raises none. Turn it on in each browser where you wa
   something was sent.
 - Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
 - A phone you lost keeps getting them until you turn it off under **Your other browsers**.
+- If you are no longer an administrator nothing arrives, and you find your browsers under
+  **Privacy**, to turn them off.
+
+Somebody whose password another person changed sees a note on every page after signing in, and
+chooses their own there. Until then two people know that password.
 
 ### How the NeroFS storage is
 

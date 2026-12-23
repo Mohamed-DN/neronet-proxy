@@ -111,7 +111,8 @@
   },
   "alerts": {
     "title": "Alerts on this phone or computer",
-    "description": "Tells you when somebody touches a decoy, when a device or a request waits for you, when a gateway or an exit stops answering, and when somebody else becomes an administrator. Also while this page is closed.",
+    "description": "Tells you when somebody touches a decoy, when a device or a request waits for you, when a gateway or an exit stops answering, when somebody else becomes an administrator, and when somebody else changes your password. Also while this page is closed.",
+    "leftOver": "You are no longer an administrator, so nothing is sent to these browsers. Turn them off, or they start again if you become one.",
     "turnOn": "Turn on alerts here",
     "on": "Alerts are on here.",
     "trial": "Send a trial",
