@@ -91,15 +91,8 @@ def answer(tabs):
 
 
 def end_from_the_screen():
-    """Click the box and then the button of the window that shows the visit."""
-    if until(window, 10) is None:
-        raise RuntimeError('no window shows the visit')
-    time.sleep(1)
-    xdotool('windowactivate', '--sync', window()[-1])
-    size = dict(line.split('=') for line in xdotool('getwindowgeometry', '--shell', window()[-1]).stdout.split())
-    for x, y in ((50, int(size['HEIGHT']) - 87), (int(size['WIDTH']) * 3 // 4, int(size['HEIGHT']) - 27)):
-        xdotool('mousemove', '--window', window()[-1], x, y, 'click', 1)
-        time.sleep(0.4)
+    """Tick the box and press the button. By keys, because where they are depends on the version of zenity."""
+    press_in_window('Tab', 'space', 'Tab', 'Tab', 'space')
 
 
 def screen_up(lab):
