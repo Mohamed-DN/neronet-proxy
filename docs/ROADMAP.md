@@ -43,7 +43,8 @@ weeks, L is more.
 
 New work on NeroNet's own apps and installers comes after everything above (owner,
 2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
-the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
+the owner says so. The [easy installation for everybody](EASY_INSTALL.md), Linux, Proxmox, VMware,
+Windows and Mac, is planned there too. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
 over HTTP/3 only where measurements show networks the present methods do not pass, OpenVPN
 and IPsec for old appliances, a NeroFS folder as a ready-made service.
 
