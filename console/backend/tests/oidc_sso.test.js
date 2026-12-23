@@ -333,7 +333,8 @@ describe('OIDC sign-in', () => {
     const answer = idp.authorize(mine.authUrl, { sub: 'idp-sub-browser', email: 'browser@enterprise.test' });
     assert.strictEqual((await finish(answer, null)).status, 401);
     assert.strictEqual((await finish(answer, other.setCookie)).status, 401);
-    assert.strictEqual((await finish(answer, mine.setCookie.replace(/=./, '=_'))).status, 401);
+    const changed = mine.setCookie.replace(/=(.)/, (_, first) => (first === 'A' ? '=B' : '=A'));
+    assert.strictEqual((await finish(answer, changed)).status, 401);
     assert.strictEqual((await finish(answer, mine.setCookie)).status, 200);
   });
 
