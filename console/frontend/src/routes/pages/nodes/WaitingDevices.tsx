@@ -21,9 +21,15 @@ export function WaitingDevices({ nodes, mayDecide }: { nodes: readonly MeshNode[
       />
       <ul className="mt-2 divide-y divide-border-subtle">
         {waiting.map((device) => (
-          <li key={device.id} className="grid gap-3 py-3 md:grid-cols-2">
+          <li
+            key={device.id}
+            className="grid items-center gap-x-8 gap-y-3 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+          >
             <div>
-              <Link to={nodePath(device.id)} className="text-body font-medium text-ink underline underline-offset-4">
+              <Link
+                to={nodePath(device.id)}
+                className="text-lead font-bold text-ink underline decoration-2 underline-offset-4"
+              >
                 {device.name || device.id}
               </Link>
               <p className="text-caption text-ink-muted">{t(`admission.hold.${holdOf(device)}`)}</p>

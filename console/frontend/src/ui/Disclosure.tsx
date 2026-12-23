@@ -40,8 +40,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), select';
  *    from where the person went.
  *  - Choosing an entry closes it and leaves focus to the page it leads to.
  *
- * The keyboard, focus-out and click handling are native listeners on the root
- * element, not JSX handlers: the root is a wrapper, not a control.
+ * The keyboard, focus-out and click handling are native listeners, not JSX
+ * handlers: the root is a wrapper, not a control.
  */
 export function Disclosure({
   trigger,
@@ -127,11 +127,14 @@ export function Disclosure({
 
     element.addEventListener('keydown', onKeyDown);
     element.addEventListener('focusout', onFocusOut);
-    element.addEventListener('click', onClick);
+    // On the document and not on the root element: React handles a click where it is mounted, further up.
+    // The browser lets React render between two listeners, so closing the panel any earlier would remove
+    // the entry before its own onClick ran, and "Sign out" would do nothing.
+    document.addEventListener('click', onClick);
     return () => {
       element.removeEventListener('keydown', onKeyDown);
       element.removeEventListener('focusout', onFocusOut);
-      element.removeEventListener('click', onClick);
+      document.removeEventListener('click', onClick);
     };
   }, [open, kind, entries]);
 

@@ -248,18 +248,9 @@ export default function UsersRoute() {
     setIsCreateOrgOpen(false);
   };
 
-  const getRoleBadgeTone = (role: string): BadgeTone => {
-    switch (role) {
-      case 'super-admin':
-        return 'danger';
-      case 'admin':
-        return 'warning';
-      case 'auditor':
-        return 'accent';
-      default:
-        return 'neutral';
-    }
-  };
+  // A role is not a fault: the two that can change the network stand out, in ink.
+  const getRoleBadgeTone = (role: string): BadgeTone =>
+    role === 'super-admin' || role === 'admin' ? 'accent' : 'neutral';
 
   // The role's name, from the shared glossary. An unknown role shows as it was sent.
   const statusLabel = (status: string) => t(`accountStatus.${status}`, { defaultValue: status });
@@ -362,7 +353,7 @@ export default function UsersRoute() {
         id: 'bypass',
         header: t('colBypass'),
         cell: (u) => (
-          <span className="text-xs font-mono text-muted">
+          <span className="text-caption font-mono text-muted">
             {Array.isArray(u.bypass_apps) && u.bypass_apps.length > 0
               ? t('bypassCount', { count: u.bypass_apps.length })
               : t('bypassNone')}
@@ -443,7 +434,7 @@ export default function UsersRoute() {
             aria-label={t('searchPlaceholder')}
           />
         </div>
-        <div className="text-xs text-muted font-mono">
+        <div className="text-caption text-muted font-mono">
           {filteredUsers.length} / {users.length} {t('tableTitle')}
         </div>
       </div>
@@ -465,7 +456,7 @@ export default function UsersRoute() {
               key={u.id}
               kind={u.status === 'active' ? 'service' : 'interrupted'}
               title={u.username}
-              meta={`${roleLabel(u.role)} · ${u.email || statusLabel(u.status)}`}
+              meta={`${roleLabel(u.role)}, ${u.email || statusLabel(u.status)}`}
               selected={u.id === selectedPerson?.id}
               onSelect={() => openPerson(u.id)}
             />
@@ -532,7 +523,7 @@ export default function UsersRoute() {
           <div className="flex items-center justify-between pb-4 border-b border-border">
             <div>
               <h3 className="text-base font-bold text-content">{t('organizations.tableTitle')}</h3>
-              <p className="text-xs text-muted">{t('organizations.subtitle')}</p>
+              <p className="text-caption text-muted">{t('organizations.subtitle')}</p>
             </div>
             <Button
               variant="secondary"
@@ -574,18 +565,18 @@ export default function UsersRoute() {
             <Shield className="h-5 w-5 text-accent" />
             <div>
               <h3 className="text-base font-bold text-content">{t('sso.title')}</h3>
-              <p className="text-xs text-muted">{t('sso.body')}</p>
+              <p className="text-caption text-muted">{t('sso.body')}</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <div className="p-4 rounded-xl bg-surface border border-border space-y-2">
-              <div className="text-xs font-bold text-muted">{t('sso.status')}</div>
+              <div className="text-caption font-bold text-muted">{t('sso.status')}</div>
               <NotMeasured />
             </div>
             <div className="p-4 rounded-xl bg-surface border border-border space-y-2">
-              <div className="text-xs font-bold text-muted">{t('sso.groupsTitle')}</div>
-              <p className="text-xs text-muted">{t('sso.groupsBody')}</p>
+              <div className="text-caption font-bold text-muted">{t('sso.groupsTitle')}</div>
+              <p className="text-caption text-muted">{t('sso.groupsBody')}</p>
             </div>
           </div>
         </Card>
@@ -610,7 +601,7 @@ export default function UsersRoute() {
             title={t('title')}
             description={t('description')}
             actions={
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 max-md:flex-row-reverse max-md:justify-end">
                 <IconButton
                   icon={RefreshCw}
                   label={t('common.refresh', { ns: 'ui' })}
@@ -637,14 +628,14 @@ export default function UsersRoute() {
                     {t('btnProvision')}
                   </Button>
                 ) : (
-                  <p className="max-w-xs text-right text-xs text-muted">{t('addOnlySuperAdmin')}</p>
+                  <p className="max-w-xs text-right text-caption text-muted">{t('addOnlySuperAdmin')}</p>
                 )}
               </div>
             }
           />
 
           {actionError && (
-            <p role="alert" className="text-xs text-danger">
+            <p role="alert" className="text-caption text-danger">
               {actionError}
             </p>
           )}
@@ -809,14 +800,14 @@ export default function UsersRoute() {
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-bold text-muted">{t('splitDialog.presets')}</div>
+            <div className="text-caption font-bold text-muted">{t('splitDialog.presets')}</div>
             <div className="flex flex-wrap gap-2">
               {PRESET_BYPASS_APPS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => handleAddPresetApp(preset)}
-                  className="px-2.5 py-1 rounded-full text-xs font-mono bg-surface border border-border hover:border-accent text-content transition-all"
+                  className="px-2.5 py-1 rounded-full text-caption font-mono bg-surface border border-border hover:border-accent text-content transition-all"
                 >
                   + {preset}
                 </button>
@@ -825,11 +816,11 @@ export default function UsersRoute() {
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-bold text-muted">
+            <div className="text-caption font-bold text-muted">
               {t('splitDialog.activeApps')} ({bypassApps.length})
             </div>
             {bypassApps.length === 0 ? (
-              <div className="p-4 text-center text-xs text-muted border border-dashed border-border rounded-xl">
+              <div className="p-4 text-center text-caption text-muted border border-dashed border-border rounded-xl">
                 {t('splitDialog.noApps')}
               </div>
             ) : (
@@ -837,7 +828,7 @@ export default function UsersRoute() {
                 {bypassApps.map((app) => (
                   <span
                     key={app}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono bg-surface-raised border border-border text-content"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-caption font-mono bg-surface-raised border border-border text-content"
                   >
                     <span>{app}</span>
                     <button

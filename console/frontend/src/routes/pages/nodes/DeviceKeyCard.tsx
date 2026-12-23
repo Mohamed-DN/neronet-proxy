@@ -26,7 +26,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
   const inUse = save.error instanceof ApiError && save.error.code === 'profile_gateway_in_use';
 
   return (
-    <Card className="p-4">
+    <Card>
       <CardHeader as="h2" title={t('key.title')} />
       <div className="mt-3 space-y-3 text-body">
         <p>

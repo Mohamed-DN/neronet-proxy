@@ -38,9 +38,10 @@ import { useLayoutSize } from '../../ui/useLayoutSize';
 import {
   useAclRules,
   useCompartments,
-  useCreateAclRule,
+  useCreateAclRules,
   useDeleteAclRule,
   useLockGhostVaults,
+  useNodes,
   useTopology,
   useUnlockGhostVaults
 } from '../../services/queries';
@@ -66,7 +67,8 @@ import {
   LINK_STATES,
   NODE_KINDS,
   STATE_STATION,
-  UNFOLD_SCALE
+  UNFOLD_SCALE,
+  withFleetFacts
 } from './topologyGraph';
 import {
   MeshMap,
@@ -83,6 +85,8 @@ import { DeviceDetails, InspectorFrame, LinkDetails, stateLabelKey, type PeerRow
 import { EditorPanel, MapEditorBar } from './mapEditor/MapEditorBar';
 import { toEditorLines } from './mapEditor/editorModel';
 import { MapEditorDialogs, useMapEditor } from './mapEditor/useMapEditor';
+import { rulesOf } from './acl/ruleModel';
+import { pairBlocks, planPairBlock } from './pairBlock';
 import { buildTransit } from './transitModel';
 import './TopologyRoute.css';
 
@@ -96,11 +100,6 @@ const SEARCH_LIMIT = 8;
 interface SelectedLink {
   source: string;
   target: string;
-}
-
-function vipOf(rule: AclRule, field: 'source' | 'destination'): string {
-  const raw = field === 'source' ? (rule.source_cidr ?? rule.src_cidr) : (rule.destination_cidr ?? rule.dst_cidr);
-  return (raw ?? '').split('/')[0] ?? '';
 }
 
 function usePrefersMotion(): boolean {
@@ -134,7 +133,7 @@ export function TopologyRoute() {
   const aclRulesQuery = useAclRules();
   const unlockMutation = useUnlockGhostVaults();
   const lockMutation = useLockGhostVaults();
-  const createRule = useCreateAclRule();
+  const createRules = useCreateAclRules();
   const deleteRule = useDeleteAclRule();
 
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
@@ -182,7 +181,12 @@ export function TopologyRoute() {
     return () => observer.disconnect();
   }, [canvasElement]);
 
-  const topology = topologyQuery.data;
+  const fleet = useNodes().data;
+  const inventory = topologyQuery.data;
+  const topology = useMemo(
+    () => inventory && { ...inventory, nodes: withFleetFacts(inventory.nodes ?? [], fleet) },
+    [inventory, fleet]
+  );
   const labelOf = useCompartmentLabel();
   const rawNodes = topology?.nodes ?? EMPTY_NODES;
   // The default sub-network's database name never reaches the legend, map, table or detail panel.
@@ -538,76 +542,73 @@ export function TopologyRoute() {
   const linkTargetNode = selectedLink ? (nodeById.get(selectedLink.target) ?? null) : null;
   const selectedLinkData = selectedLink ? (shownLinks.find(isSelectedLink) ?? null) : null;
 
-  // The DROP rules that actually sever this pair, matched on overlay VIP in either
-  // direction. Their presence -- not a local flag -- is what "blocked" means, and
-  // their ids are what an unblock deletes.
-  const dropRulesForPair = useMemo(() => {
-    if (!linkSourceNode?.overlay_ipv4 || !linkTargetNode?.overlay_ipv4) return [];
-    const a = linkSourceNode.overlay_ipv4;
-    const b = linkTargetNode.overlay_ipv4;
-    return aclRules.filter((r) => {
-      if (String(r.action).toUpperCase() !== 'DROP') return false;
-      const s = vipOf(r, 'source');
-      const d = vipOf(r, 'destination');
-      return (s === a && d === b) || (s === b && d === a);
-    });
-  }, [aclRules, linkSourceNode, linkTargetNode]);
-  const isLinkCut = selectedLinkData?.is_visible === false || dropRulesForPair.length > 0;
+  // Blocked is what the server's reading of all the rules says, never the mere existence of a
+  // blocking rule: one may cover a single direction or port, or come after a rule that allows.
+  const isLinkCut = selectedLinkData?.is_visible === false;
+  const blocksOfPair = useMemo(
+    () =>
+      linkSourceNode?.overlay_ipv4 && linkTargetNode?.overlay_ipv4
+        ? pairBlocks(linkSourceNode.overlay_ipv4, linkTargetNode.overlay_ipv4, aclRules)
+        : [],
+    [aclRules, linkSourceNode, linkTargetNode]
+  );
+
+  /** What the server says about the selected pair now: allowed, blocked, or not known. */
+  const readPair = async (pair: SelectedLink): Promise<boolean | undefined> => {
+    const { data, isError } = await topologyQuery.refetch();
+    if (isError) return undefined;
+    const key = pairKey(pair.source, pair.target);
+    const link = data?.links?.find((candidate) => pairKey(candidate.source, candidate.target) === key);
+    return link && link.is_visible !== false;
+  };
 
   /**
-   * Blocks a link as one unit: two DROP rules, one per direction. If the second
-   * rule fails, the first is deleted again so the link is never half blocked. If
-   * that delete also fails, the surviving rule id is named for the operator.
+   * Blocks a link as one change: two rules, one per direction, that the server writes together or
+   * not at all. The rules are read again first, so the two go before every rule that allows.
    */
   const handleCut = async () => {
     setBlockConfirmOpen(false);
     const a = linkSourceNode?.overlay_ipv4;
     const b = linkTargetNode?.overlay_ipv4;
-    if (!a || !b) {
-      setLinkNotice(null);
+    setLinkActionError(null);
+    setLinkNotice(null);
+    if (!selectedLink || !a || !b) {
       setLinkActionError(t('canvas.needsOverlayIp'));
       return;
     }
-    setLinkActionError(null);
-    setLinkNotice(null);
-    const dropRule = (src: string, dst: string): Partial<AclRule> => ({
-      priority: 50,
-      source_cidr: `${src}/32`,
-      destination_cidr: `${dst}/32`,
-      protocol: 'ALL',
-      action: 'DROP',
-      description: 'mesh-canvas-cut'
-    });
-    let firstRuleId: string;
+    const current = await aclRulesQuery.refetch();
+    if (current.isError || !current.data) {
+      setLinkActionError(t('canvas.cutFailed'));
+      return;
+    }
+    // Named for whoever runs the platform: without it the rules would go to their own organisation.
+    const owner = fleet?.find((node) => node.id === selectedLink.source)?.organization_id;
+    const organization_id = typeof owner === 'string' ? owner : undefined;
+    const rules = current.data.rules ?? [];
+    const plan = planPairBlock(a, b, organization_id ? rulesOf(organization_id, rules) : rules);
+    if (!plan) {
+      setLinkActionError(t('canvas.cutNoRoom'));
+      return;
+    }
     try {
-      const created = await createRule.mutateAsync(dropRule(a, b));
-      firstRuleId = created.rule.id;
+      await createRules.mutateAsync(organization_id ? plan.map((rule) => ({ ...rule, organization_id })) : plan);
     } catch {
       setLinkActionError(t('canvas.cutFailed'));
       return;
     }
-    try {
-      await createRule.mutateAsync(dropRule(b, a));
-    } catch {
-      try {
-        await deleteRule.mutateAsync(firstRuleId);
-        setLinkActionError(t('canvas.cutFailed'));
-      } catch {
-        setLinkActionError(t('canvas.partial', { id: firstRuleId }));
-      }
-      return;
-    }
-    setLinkNotice(t('canvas.done'));
+    if ((await readPair(selectedLink)) === false) setLinkNotice(t('canvas.done'));
+    else setLinkActionError(t('canvas.cutUnconfirmed'));
   };
 
   /**
-   * Unblocks a link: deletes each DROP rule of the pair, then reads the rule list
-   * again. A rule still present after the refetch is named, not reported as gone.
+   * Unblocks a link: deletes each rule that blocks the pair, then reads the rule list again. A
+   * rule still present is named, and the link counts as open only when the server says so.
    */
   const handleRestore = async () => {
+    if (!selectedLink) return;
     setLinkActionError(null);
     setLinkNotice(null);
-    const ids = dropRulesForPair.map((rule) => rule.id);
+    const ids = blocksOfPair.map((rule) => rule.id);
     for (const id of ids) {
       try {
         await deleteRule.mutateAsync(id);
@@ -618,9 +619,10 @@ export function TopologyRoute() {
     const refreshed = await aclRulesQuery.refetch();
     const survivors = (refreshed.data?.rules ?? []).filter((rule) => ids.includes(rule.id)).map((rule) => rule.id);
     if (survivors.length > 0) setLinkActionError(t('canvas.restorePartial', { ids: survivors.join(', ') }));
-    else setLinkNotice(t('canvas.restoreDone'));
+    else if ((await readPair(selectedLink)) === true) setLinkNotice(t('canvas.restoreDone'));
+    else setLinkActionError(t('canvas.restoreUnconfirmed'));
   };
-  const linkBusy = createRule.isPending || deleteRule.isPending;
+  const linkBusy = createRules.isPending || deleteRule.isPending;
 
   const handleUnlock = async () => {
     setUnlockError(null);
@@ -958,7 +960,7 @@ export function TopologyRoute() {
                       title={row.name || row.id}
                       meta={[t(stateLabelKey(state)), row.overlay_ipv4, row.compartment_name]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(', ')}
                       onSelect={() => navigate(nodePath(row.id))}
                     />
                   );
@@ -1171,7 +1173,7 @@ export function TopologyRoute() {
                       error={linkActionError}
                       notice={linkNotice}
                       busy={linkBusy}
-                      canRestore={dropRulesForPair.length > 0}
+                      canRestore={blocksOfPair.length > 0}
                       onPeer={goToNode}
                       onBlock={() => setBlockConfirmOpen(true)}
                       onRestore={() => void handleRestore()}

@@ -17,10 +17,13 @@ import { prefersReducedMotion } from '../../ui/motion';
 import { LineChart } from '../../charts/LineChart';
 import { TransitMap, mapTone, type MapHub, type MapLine, type MapStation } from '../../charts/TransitMap';
 import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
 import { PageHeader } from '../../ui/PageHeader';
+import { Segmented } from '../../ui/Segmented';
 import { StationStatus, StationSymbol } from '../../ui/StationSymbol';
 import { EmptyState, ErrorState, NotMeasured, Skeleton } from '../../ui/States';
 import { EditorPanel, MapEditorBar } from './mapEditor/MapEditorBar';
+import { withFleetFacts } from './topologyGraph';
 import { toEditorLines } from './mapEditor/editorModel';
 import { MapEditorDialogs, useMapEditor } from './mapEditor/useMapEditor';
 import {
@@ -76,7 +79,10 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
 
   const loadError = overviewQuery.error?.message || timeseriesQuery.error?.message || null;
 
-  const nodes = topologyQuery.data?.nodes;
+  const nodesQuery = useNodes();
+  const nodeList = nodesQuery.data;
+  const inventory = topologyQuery.data?.nodes;
+  const nodes = useMemo(() => inventory && withFleetFacts(inventory, nodeList), [inventory, nodeList]);
   // "Now" is when the inventory arrived, so a device's state does not tick between refreshes.
   const now = topologyQuery.dataUpdatedAt || 0;
   const links = topologyQuery.data?.links;
@@ -106,11 +112,9 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
   const editor = useMapEditor(editorLines);
 
   // Live flow: only from the byte counters the device list already carries, between two refreshes.
-  const nodesQuery = useNodes();
   const lastSample = useRef<CounterSample | null>(null);
   const flowState = useRef<{ at: number; flow: ReadonlyMap<string, FlowParams> }>({ at: -1, flow: new Map() });
   const countersAt = nodesQuery.dataUpdatedAt;
-  const nodeList = nodesQuery.data;
   if (nodeList && countersAt !== flowState.current.at) {
     const current = sampleCounters(nodeList, countersAt);
     const lineOf = new Map<string, string>();
@@ -241,7 +245,15 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
   return (
     <PageFrame>
       <div className="space-y-8">
-        <PageHeader title={t('title')} description={t('description')} />
+        <PageHeader
+          title={t('title')}
+          description={topologyQuery.data ? <span role="status">{sentence(model.tally)}</span> : undefined}
+          actions={
+            total > 0 && !unreachable && !editor.active ? (
+              <MapEditorBar api={editor} collapsed={collapsed} />
+            ) : undefined
+          }
+        />
 
         {runsNetwork && <FirstSteps />}
 
@@ -262,12 +274,10 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
           />
         ) : (
           <section aria-label={t('map.title')} className="space-y-4">
-            <p className="max-w-[65ch] text-body text-ink-muted">{t('map.description')}</p>
+            {editor.active && <MapEditorBar api={editor} collapsed={collapsed} />}
 
-            {total > 0 && <MapEditorBar api={editor} collapsed={collapsed} />}
-
-            <div className="relative rounded-plate border border-rule bg-sheet px-2 py-3">
-              <div className="mb-1 flex justify-end sm:absolute sm:right-3 sm:top-3 sm:z-10 sm:mb-0">
+            <div className="relative rounded-plate bg-plate px-2 pb-6 pt-5 md:px-4">
+              <div className="mb-1 flex justify-end sm:absolute sm:right-5 sm:top-4 sm:z-10 sm:mb-0">
                 <Link
                   to={ROUTES.topology}
                   onClick={(event) => {
@@ -309,9 +319,6 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
               </div>
             )}
 
-            <p role="status" className="text-lead text-ink">
-              {sentence(model.tally)}
-            </p>
             {collapsed && <p className="text-caption text-ink-muted">{t('map.collapsedNote')}</p>}
             {flowing && <p className="text-caption text-ink-muted">{t('map.flowLegend')}</p>}
 
@@ -386,34 +393,25 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         )}
 
         {!unreachable && !topologyQuery.isPending && total > 0 && (
-          <section aria-labelledby="overview-traffic-title" className="border-t border-rule pt-6">
+          <Card role="region" aria-labelledby="overview-traffic-title">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-0">
-                <h2 id="overview-traffic-title" className="text-title font-semibold text-ink">
+                <h2 id="overview-traffic-title" className="text-title font-bold text-ink">
                   {t('timeseriesTitle')}
                 </h2>
-                <p className="mt-1 max-w-[65ch] text-caption text-ink-muted">{t('timeseriesDesc')}</p>
+                <p className="mt-1 max-w-[65ch] text-body text-ink-muted">{t('timeseriesDesc')}</p>
               </div>
-              <div role="group" aria-label={t('timeseriesTitle')} className="flex items-center gap-1">
-                {RANGES.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setTimeRange(r)}
-                    aria-pressed={timeRange === r}
-                    className={`rounded-control px-2.5 py-1 text-caption tabular-nums focus-visible:outline-focus ${
-                      timeRange === r ? 'bg-surface-hover font-medium text-ink' : 'text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t('timeseriesTitle')}
+                value={timeRange}
+                onChange={setTimeRange}
+                options={RANGES.map((r) => ({ value: r, label: r }))}
+              />
             </div>
 
             <div
               data-testid="native-traffic-coverage"
-              className="mt-3 flex flex-col gap-0.5 text-caption text-ink-muted"
+              className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-caption text-ink-muted"
             >
               <span>{t('trafficSource')}</span>
               <span>{t(`traffic_${coverage?.status || 'unknown'}`)}</span>
@@ -456,7 +454,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
                 )}
               </strong>
             </p>
-          </section>
+          </Card>
         )}
       </div>
     </PageFrame>

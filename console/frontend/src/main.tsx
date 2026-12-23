@@ -41,3 +41,10 @@ if (import.meta.env.DEV && window.location.pathname === '/__design') {
 } else {
   mount(<App />);
 }
+
+// The offline page (public/sw.js). It is a help and not a need, so a browser that refuses it is left alone.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

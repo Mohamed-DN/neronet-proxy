@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
-import { Play, Plus, Search, ShieldAlert, ShieldCheck, Sliders, Trash2, Edit2 } from 'lucide-react';
+import { Play, Plus, Search, ShieldAlert, ShieldCheck, Trash2, Edit2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +10,7 @@ import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
 import { EndField } from './acl/EndField';
 import { ImpactPanel, lostCount, useImpact } from './acl/ImpactPanel';
 import { ProtectDialog } from './acl/ProtectDialog';
+import { RuleLine } from './acl/RuleLine';
 import { RuleForm, draftOf, newRule, problemOf } from './acl/RuleForm';
 import {
   KEEP_OPEN_PRIORITY,
@@ -43,13 +44,13 @@ import {
   Badge,
   Button,
   Card,
-  CardHeader,
   CodeText,
   ConfirmDialog,
   Dialog,
   ResponsiveDetail,
   StationRow,
   StationRowList,
+  StationSymbol,
   EmptyState,
   ErrorState,
   FormField,
@@ -58,7 +59,6 @@ import {
   PageHeader,
   Select,
   type SelectOption,
-  Stat,
   Table,
   type TableColumn,
   Tooltip,
@@ -72,8 +72,8 @@ function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) 
   if (device) {
     return (
       <span className="block">
-        <span className="block text-body font-medium text-ink">{deviceName(device)}</span>
-        <CodeText>{device.overlay_ipv4 ?? ''}</CodeText>
+        <span className="block text-lead font-bold text-ink">{deviceName(device)}</span>
+        <span className="font-mono text-caption text-ink-muted">{device.overlay_ipv4 ?? ''}</span>
       </span>
     );
   }
@@ -81,7 +81,7 @@ function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) 
   if (words === cidr) return <CodeText>{cidr}</CodeText>;
   return (
     <Tooltip content={<CodeText>{cidr}</CodeText>}>
-      <span className="text-body underline decoration-dotted underline-offset-2">{words}</span>
+      <span className="text-lead font-bold underline decoration-dotted underline-offset-4">{words}</span>
     </Tooltip>
   );
 }
@@ -341,19 +341,29 @@ export default function AclsRoute() {
     }
   };
 
-  // Table Columns
   const columns: Array<TableColumn<AclRule>> = useMemo(() => {
     const all: Array<TableColumn<AclRule>> = [
       {
         id: 'priority',
         header: t('columns.priority'),
-        cell: (r) => <span className="font-mono font-bold text-accent">#{r.priority ?? 100}</span>,
+        cell: (r) => <span className="text-body tabular-nums text-ink-muted">{r.priority ?? 100}</span>,
         width: '80px'
       },
       {
         id: 'source',
         header: t('columns.sourceCidr'),
         cell: (r) => <EndCell cidr={sourceOf(r)} nodes={nodes} />
+      },
+      {
+        id: 'action',
+        header: t('columns.action'),
+        cell: (r) => {
+          const accept = (r.action || 'ACCEPT').toUpperCase() === 'ACCEPT';
+          const off = r.enabled === false;
+          const word = accept ? t('form.actionAccept') : t('form.actionDrop');
+          return <RuleLine open={accept} off={off} word={off ? `${word} (${t('off')})` : word} />;
+        },
+        width: '190px'
       },
       {
         id: 'destination',
@@ -366,33 +376,10 @@ export default function AclsRoute() {
         cell: (r) => <span className="text-body">{trafficWords(t, trafficOf(r))}</span>
       },
       {
-        id: 'action',
-        header: t('columns.action'),
-        cell: (r) => {
-          const isAccept = (r.action || 'ACCEPT').toUpperCase() === 'ACCEPT';
-          return (
-            <Badge tone={isAccept ? 'success' : 'danger'}>
-              {isAccept ? t('form.actionAccept') : t('form.actionDrop')}
-            </Badge>
-          );
-        },
-        width: '130px'
-      },
-      {
-        id: 'status',
-        header: t('columns.status'),
-        cell: (r) => (
-          <Badge tone={r.enabled !== false ? 'neutral' : 'warning'}>
-            {r.enabled !== false ? t('active') : t('off')}
-          </Badge>
-        ),
-        width: '90px'
-      },
-      {
         id: 'description',
         header: t('columns.description'),
         cell: (r) => (
-          <span className="text-muted text-xs line-clamp-2">
+          <span className="line-clamp-2 text-body text-muted">
             {r.organization_id && r.organization_id !== organizationId && (
               <Badge tone="neutral">{t('otherOrganization')}</Badge>
             )}{' '}
@@ -404,22 +391,22 @@ export default function AclsRoute() {
         id: 'actions',
         header: t('columns.actions'),
         cell: (r) => (
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center justify-end gap-1">
             <Button
               size="sm"
-              variant="secondary"
+              variant="ghost"
               onClick={() => handleOpenEdit(r)}
               aria-label={t('rowEdit', { name: nameOf(t, r, nodes) })}
             >
-              <Edit2 className="w-3.5 h-3.5" />
+              <Edit2 aria-hidden="true" className="h-4 w-4" />
             </Button>
             <Button
               size="sm"
-              variant="danger"
+              variant="ghost"
               onClick={() => setDeleteTarget(r)}
               aria-label={t('rowDelete', { name: nameOf(t, r, nodes) })}
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 aria-hidden="true" className="h-4 w-4" />
             </Button>
           </div>
         ),
@@ -455,9 +442,31 @@ export default function AclsRoute() {
   const canProtect = canManageAcls && defaultPolicyData !== undefined && simDevices.length > 1;
   const switchedOff = rules.length - activeRules.length;
 
+  // What happens to the traffic no rule covers: the last line of the list, because it is decided last.
+  const restWords =
+    defaultPolicy === 'deny'
+      ? t('defaultPolicyCard.denyExpl')
+      : hasAllowRule
+        ? t('defaultPolicyCard.noEffect')
+        : t('defaultPolicyCard.openExpl');
+  const restLine = <RuleLine open={policyIsOpen} word={policyIsOpen ? t('stats.valueOpen') : t('stats.valueDeny')} />;
+  const restSwitch = canManageAcls && (
+    <Button
+      onClick={() => setPolicyConfirmOpen(true)}
+      loading={updateDefaultPolicy.isPending}
+      data-testid="toggle-default-policy-button"
+    >
+      {defaultPolicy === 'deny' ? t('defaultPolicyCard.toggleToOpen') : t('defaultPolicyCard.toggleToDeny')}
+    </Button>
+  );
+  const restError = policyError && (
+    <p role="alert" className="mt-2 text-caption text-danger">
+      {policyError}
+    </p>
+  );
+
   const lead = (
     <>
-      {/* Page Header */}
       <PageHeader
         title={t('title')}
         description={t('description')}
@@ -471,113 +480,36 @@ export default function AclsRoute() {
           <>
             {canProtect && (
               <Button variant="secondary" onClick={() => setProtectOpen(true)} data-testid="protect-device-button">
-                <ShieldCheck className="w-4 h-4 mr-2" />
-                <span>{t('protect.open')}</span>
+                <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+                {t('protect.open')}
               </Button>
             )}
             <Button variant="secondary" onClick={() => setPreviewOpen(true)} data-testid="preview-simulator-button">
-              <Play className="w-4 h-4 mr-2" />
-              <span>{t('previewSimulate')}</span>
+              <Play aria-hidden="true" className="h-4 w-4" />
+              {t('previewSimulate')}
             </Button>
           </>
         }
         primaryAction={
           canManageAcls ? (
             <Button variant="primary" onClick={handleOpenCreate} data-testid="add-rule-button">
-              <Plus className="w-4 h-4 mr-2" />
-              <span>{t('addRule')}</span>
+              <Plus aria-hidden="true" className="h-4 w-4" />
+              {t('addRule')}
             </Button>
           ) : undefined
         }
       />
 
-      {/* Stats Overview */}
-      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        <Stat
-          label={t('stats.activeRules')}
-          value={activeRules.length}
-          hint={
-            switchedOff > 0
-              ? t('stats.switchedOff', { count: switchedOff })
-              : activeRules.length === 0
-                ? t('stats.hintPermissive')
-                : t('stats.hintZeroTrust')
-          }
-        />
-        <Stat
-          label={t('stats.defaultPolicy')}
-          value={policyIsOpen ? t('stats.valueOpen') : t('stats.valueDeny')}
-          hint={
-            defaultPolicy === 'deny'
-              ? t('stats.hintStrict')
-              : policyIsOpen
-                ? t('stats.hintPermissiveAllow')
-                : t('stats.hintAllowList')
-          }
-        />
-        <Stat label={t('stats.policyEpoch')} value={`#${epoch}`} hint={t('stats.epochHint')} />
-        <Stat label={t('stats.enforcingNodes')} value={nodes.length} hint={t('stats.hintEnforcing')} />
-      </div>
-
-      {/* Mesh Policy Open vs Zero-Trust Status Banner */}
-      {policyIsOpen ? (
-        <div className="rounded-plate border border-warning/40 bg-warning/10 p-4 space-y-1">
-          <div className="flex items-center space-x-2 text-warning font-bold text-sm">
-            <ShieldAlert className="w-5 h-5 flex-shrink-0" />
-            <span>{t('statusBanner.openTitle')}</span>
+      {policyIsOpen && (
+        <div className="flex items-start gap-3 rounded-plate bg-warning-subtle p-4">
+          <ShieldAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+          <div>
+            <p className="text-body font-bold text-warning">{t('statusBanner.openTitle')}</p>
+            <p className="text-body text-ink">{t('statusBanner.openDesc')}</p>
           </div>
-          <p className="text-xs text-muted leading-relaxed pl-7">{t('statusBanner.openDesc')}</p>
-        </div>
-      ) : (
-        <div className="rounded-plate border border-success/40 bg-success/10 p-4 space-y-1">
-          <div className="flex items-center space-x-2 text-success font-bold text-sm">
-            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
-            <span>{t('statusBanner.enforcedTitle')}</span>
-          </div>
-          <p className="text-xs text-muted leading-relaxed pl-7">{t('statusBanner.enforcedDesc')}</p>
         </div>
       )}
 
-      {/* Organization Default Policy Card */}
-      <Card>
-        <CardHeader as="h2" title={t('defaultPolicyCard.title')} description={t('defaultPolicyCard.description')} />
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-          <div className="space-y-1">
-            <div className="flex items-center space-x-2">
-              <Badge tone={defaultPolicy === 'deny' ? 'success' : 'warning'}>
-                {defaultPolicy === 'deny' ? t('defaultPolicyCard.denyLabel') : t('defaultPolicyCard.openLabel')}
-              </Badge>
-              <span className="text-xs text-muted">
-                {defaultPolicy === 'deny'
-                  ? t('defaultPolicyCard.denyExpl')
-                  : hasAllowRule
-                    ? t('defaultPolicyCard.noEffect')
-                    : t('defaultPolicyCard.openExpl')}
-              </span>
-            </div>
-          </div>
-          {canManageAcls && (
-            <Button
-              variant={defaultPolicy === 'deny' ? 'secondary' : 'primary'}
-              onClick={() => setPolicyConfirmOpen(true)}
-              loading={updateDefaultPolicy.isPending}
-              data-testid="toggle-default-policy-button"
-            >
-              <Sliders className="w-4 h-4 mr-2" />
-              <span>
-                {defaultPolicy === 'deny' ? t('defaultPolicyCard.toggleToOpen') : t('defaultPolicyCard.toggleToDeny')}
-              </span>
-            </Button>
-          )}
-        </div>
-        {policyError && (
-          <p role="alert" className="pt-3 text-xs text-danger">
-            {policyError}
-          </p>
-        )}
-      </Card>
-
-      {/* Rules Table Filters & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex-1 max-w-md relative">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
@@ -612,7 +544,7 @@ export default function AclsRoute() {
       </div>
 
       {deleteError && (
-        <p role="alert" className="text-xs text-danger">
+        <p role="alert" className="text-caption text-danger">
           {deleteError}
         </p>
       )}
@@ -628,6 +560,23 @@ export default function AclsRoute() {
           columns={columns}
           rows={filteredRules}
           rowKey={(r) => r.id}
+          density="signage"
+          foot={
+            <tr className="border-t-2 border-ink align-middle">
+              <td className="py-4 pl-5" />
+              <th scope="row" className="px-3 py-4 text-left text-lead font-bold text-ink">
+                {t('rest')}
+              </th>
+              <td className="px-3 py-4">{restLine}</td>
+              <td colSpan={columns.length - 3} className="py-4 pl-3 pr-5">
+                <div className="flex items-center justify-between gap-6">
+                  <p className="max-w-[60ch] text-body text-ink-muted">{restWords}</p>
+                  {restSwitch && <div className="shrink-0">{restSwitch}</div>}
+                </div>
+                {restError}
+              </td>
+            </tr>
+          }
           empty={
             <EmptyState
               title={rules.length === 0 ? t('empty.title') : t('empty.noMatches')}
@@ -636,8 +585,8 @@ export default function AclsRoute() {
                 rules.length === 0 ? (
                   canManageAcls ? (
                     <Button variant="primary" onClick={handleOpenCreate}>
-                      <Plus className="w-4 h-4 mr-2" />
-                      <span>{t('addRule')}</span>
+                      <Plus aria-hidden="true" className="h-4 w-4" />
+                      {t('addRule')}
                     </Button>
                   ) : undefined
                 ) : (
@@ -657,7 +606,7 @@ export default function AclsRoute() {
           }
         />
       ) : filteredRules.length === 0 ? (
-        <Card className="p-6">
+        <Card>
           <EmptyState
             title={rules.length === 0 ? t('empty.title') : t('empty.noMatches')}
             body={rules.length === 0 ? t('empty.desc') : undefined}
@@ -665,8 +614,8 @@ export default function AclsRoute() {
               rules.length === 0 ? (
                 canManageAcls ? (
                   <Button variant="primary" onClick={handleOpenCreate}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    <span>{t('addRule')}</span>
+                    <Plus aria-hidden="true" className="h-4 w-4" />
+                    {t('addRule')}
                   </Button>
                 ) : undefined
               ) : (
@@ -701,7 +650,7 @@ export default function AclsRoute() {
                   what,
                   `#${r.priority ?? 100}`,
                   ...(off ? [t('off')] : [])
-                ].join(' · ')}
+                ].join(', ')}
                 selected={ruleModalOpen && editingRuleId === r.id}
                 onSelect={() => handleOpenEdit(r)}
               />
@@ -709,6 +658,28 @@ export default function AclsRoute() {
           })}
         </StationRowList>
       )}
+
+      {size !== 'desktop' && (
+        <Card className="mt-3 space-y-3">
+          <h2 className="text-lead font-bold text-ink">{t('rest')}</h2>
+          {restLine}
+          <p className="text-body text-ink-muted">{restWords}</p>
+          {restSwitch}
+          {restError}
+        </Card>
+      )}
+
+      <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-muted">
+        {!policyIsOpen && (
+          <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+            <StationSymbol kind="service" size={14} className="text-success" />
+            {t('statusBanner.enforcedTitle')}
+          </span>
+        )}
+        <span>{t('appliedBy', { count: nodes.length })}</span>
+        <span>{t('version', { version: epoch })}</span>
+        {switchedOff > 0 && <span>{t('stats.switchedOff', { count: switchedOff })}</span>}
+      </p>
     </>
   );
 
@@ -783,7 +754,7 @@ export default function AclsRoute() {
             </div>
           )}
           {formError && (
-            <div role="alert" className="p-3 rounded-plate bg-danger/10 border border-danger/30 text-xs text-danger">
+            <div role="alert" className="p-3 rounded-plate bg-danger/10 text-caption text-danger">
               {formError}
             </div>
           )}
@@ -867,7 +838,7 @@ export default function AclsRoute() {
           <div className="flex border-b border-border">
             <button
               onClick={() => setPreviewTab('compiled')}
-              className={`px-4 py-2 text-xs font-bold font-mono transition-colors border-b-2 ${
+              className={`px-4 py-2 text-caption font-bold transition-colors border-b-4 ${
                 previewTab === 'compiled'
                   ? 'border-accent text-accent'
                   : 'border-transparent text-muted hover:text-content'
@@ -877,7 +848,7 @@ export default function AclsRoute() {
             </button>
             <button
               onClick={() => setPreviewTab('simulator')}
-              className={`px-4 py-2 text-xs font-bold font-mono transition-colors border-b-2 ${
+              className={`px-4 py-2 text-caption font-bold transition-colors border-b-4 ${
                 previewTab === 'simulator'
                   ? 'border-accent text-accent'
                   : 'border-transparent text-muted hover:text-content'
@@ -907,7 +878,7 @@ export default function AclsRoute() {
                 <Skeleton className="h-40 w-full rounded-plate" />
               ) : compiledPolicy ? (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between text-xs font-mono p-2 rounded-control bg-surface border border-border">
+                  <div className="flex items-center justify-between text-caption font-mono p-2 rounded-control bg-surface border border-border">
                     <span className="text-muted">
                       {t('preview.nodeVip', {
                         ip: compiledPolicy.overlay_ipv4
@@ -918,15 +889,15 @@ export default function AclsRoute() {
 
                   {/* Inbound Rules */}
                   <div className="space-y-2">
-                    <h4 className="text-xs font-bold font-mono text-muted">{t('preview.inboundTitle')}</h4>
+                    <h4 className="text-caption font-bold font-mono text-muted">{t('preview.inboundTitle')}</h4>
                     {compiledPolicy.inbound_rules.length === 0 ? (
-                      <p className="text-xs text-muted font-mono">{t('preview.noRulesCompiled')}</p>
+                      <p className="text-caption text-muted font-mono">{t('preview.noRulesCompiled')}</p>
                     ) : (
                       <div className="max-h-40 overflow-y-auto space-y-1">
                         {compiledPolicy.inbound_rules.map((ir, i) => (
                           <div
                             key={i}
-                            className="p-2 rounded-control bg-surface text-xs font-mono flex items-center justify-between border border-border/50"
+                            className="p-2 rounded-control bg-surface text-caption font-mono flex items-center justify-between border border-border/50"
                           >
                             <span>
                               {t('preview.peerVip')}: <CodeText>{ir.allowed_peer_vip}</CodeText> • {ir.protocol}
@@ -940,15 +911,15 @@ export default function AclsRoute() {
 
                   {/* Outbound Rules */}
                   <div className="space-y-2">
-                    <h4 className="text-xs font-bold font-mono text-muted">{t('preview.outboundTitle')}</h4>
+                    <h4 className="text-caption font-bold font-mono text-muted">{t('preview.outboundTitle')}</h4>
                     {compiledPolicy.outbound_rules.length === 0 ? (
-                      <p className="text-xs text-muted font-mono">{t('preview.noRulesCompiled')}</p>
+                      <p className="text-caption text-muted font-mono">{t('preview.noRulesCompiled')}</p>
                     ) : (
                       <div className="max-h-40 overflow-y-auto space-y-1">
                         {compiledPolicy.outbound_rules.map((orRule, i) => (
                           <div
                             key={i}
-                            className="p-2 rounded-control bg-surface text-xs font-mono flex items-center justify-between border border-border/50"
+                            className="p-2 rounded-control bg-surface text-caption font-mono flex items-center justify-between border border-border/50"
                           >
                             <span>
                               {t('preview.peerVip')}: <CodeText>{orRule.allowed_peer_vip}</CodeText> • {orRule.protocol}
@@ -1007,24 +978,24 @@ export default function AclsRoute() {
                 className="w-full"
                 data-testid="simulate-packet-submit"
               >
-                <Play className="w-4 h-4 mr-2" />
-                <span>{t('preview.simButton')}</span>
+                <Play aria-hidden="true" className="h-4 w-4" />
+                {t('preview.simButton')}
               </Button>
               {simError && (
-                <p role="alert" className="text-xs text-danger">
+                <p role="alert" className="text-caption text-danger">
                   {simError}
                 </p>
               )}
 
               {simResult && (
                 <div
-                  className={`p-4 rounded-plate border text-xs font-mono space-y-2 ${
+                  className={`p-4 rounded-plate border text-caption font-mono space-y-2 ${
                     simResult.verdict === 'ACCEPT' ? 'border-success/40 bg-success/10' : 'border-danger/40 bg-danger/10'
                   }`}
                   data-testid="simulation-result-card"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm">
+                    <span className="font-bold text-body">
                       {simResult.verdict === 'ACCEPT' ? t('preview.verdictAccept') : t('preview.verdictDrop')}
                     </span>
                     <Badge tone={simResult.verdict === 'ACCEPT' ? 'success' : 'danger'}>{simResult.verdict}</Badge>

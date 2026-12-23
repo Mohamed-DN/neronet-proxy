@@ -24,7 +24,7 @@ export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRen
 
   if (!mayRename && !device.dns_name) return null;
   return (
-    <Card className="p-4">
+    <Card>
       <CardHeader as="h2" title={t('name.title')} />
       <div className="mt-3 space-y-3">
         {mayRename && (

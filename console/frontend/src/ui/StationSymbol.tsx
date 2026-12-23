@@ -38,7 +38,7 @@ export interface StationSymbolProps {
 }
 
 export function StationSymbol({ kind, size = 16, label, className }: StationSymbolProps) {
-  const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.75 } as const;
+  const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.25 } as const;
   return (
     <svg
       width={size}
@@ -61,7 +61,7 @@ export function StationSymbol({ kind, size = 16, label, className }: StationSymb
       {kind === 'blocked' && (
         <>
           <circle cx="8" cy="8" r="6.25" {...stroke} />
-          <path d="M3.75 8h8.5" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" />
+          <path d="M3.75 8h8.5" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" />
         </>
       )}
       {kind === 'interrupted' && <circle cx="8" cy="8" r="6.25" {...stroke} strokeDasharray="3.2 2.4" />}
@@ -74,7 +74,7 @@ export function StationSymbol({ kind, size = 16, label, className }: StationSymb
       {kind === 'terminus' && (
         <>
           <circle cx="6.5" cy="8" r="4.75" {...stroke} />
-          <path d="M11.25 8h3.5" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" />
+          <path d="M11.25 8h3.5" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" />
         </>
       )}
     </svg>
@@ -84,7 +84,7 @@ export function StationSymbol({ kind, size = 16, label, className }: StationSymb
 /** The status colour token each symbol is drawn in; the word beside it stays ink. */
 export const STATION_TONE: Record<StationKind, string> = {
   service: 'text-success',
-  unmeasured: 'text-info',
+  unmeasured: 'text-ink-muted',
   blocked: 'text-danger',
   interrupted: 'text-warning',
   interchange: 'text-ink',

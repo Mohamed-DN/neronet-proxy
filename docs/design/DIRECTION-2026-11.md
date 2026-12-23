@@ -1,6 +1,7 @@
 # Design direction: the network as a transit map (November 2026)
 
-Status: accepted, implemented in waves. Supersedes the visual parts of `docs/design/README.md` where
+Status: accepted; its colours, sizes and layouts are replaced by
+[station signage](DIRECTION-2026-12.md) since December 2026. Supersedes the visual parts of `docs/design/README.md` where
 they differ; the system rules there (tokens only, status is colour + shape + word, five data states,
 "Not measured" never shown as zero) stay.
 

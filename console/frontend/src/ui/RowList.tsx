@@ -23,7 +23,7 @@ export function RowList({ label, children, density = 'comfortable', className }:
       <ul
         role="list"
         aria-label={label}
-        className={cn('divide-y divide-border-subtle border-y border-border-subtle', className)}
+        className={cn('divide-y divide-border-subtle rounded-card bg-plate', className)}
       >
         {children}
       </ul>
@@ -46,7 +46,7 @@ export function Row({ title, meta, status, actions, onSelect, className }: RowPr
   return (
     <li
       className={cn(
-        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-1 py-3',
+        'grid grid-cols-1 items-center gap-x-4 gap-y-3 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_auto]',
         density === 'compact' ? 'min-h-11' : 'min-h-14',
         className
       )}
@@ -66,7 +66,7 @@ export function Row({ title, meta, status, actions, onSelect, className }: RowPr
         {meta && <div className="truncate text-caption text-muted">{meta}</div>}
       </div>
       {(status || actions) && (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {status}
           {actions}
         </div>

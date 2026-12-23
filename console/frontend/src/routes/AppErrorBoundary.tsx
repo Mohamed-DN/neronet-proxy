@@ -22,7 +22,7 @@ function AppErrorSurface({ errorId }: { errorId: string }) {
   const { t } = useTranslation('chrome');
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface p-6 text-content">
-      <div className="w-full max-w-xl space-y-4 rounded-card border border-border bg-surface-raised p-6">
+      <div className="w-full max-w-xl space-y-4 rounded-card bg-surface-raised p-6">
         <div className="flex items-center gap-3 text-danger">
           <AlertOctagon aria-hidden="true" className="h-6 w-6" />
           <h1 className="text-title font-semibold">{t('routeError.appTitle')}</h1>

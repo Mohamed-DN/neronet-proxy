@@ -50,7 +50,7 @@ export function FormField({ label, hint, error, required = false, className, chi
   return (
     <FieldContext.Provider value={{ controlId, describedBy, invalid: Boolean(error), required }}>
       <div className={cn('flex flex-col gap-1.5', className)}>
-        <label htmlFor={controlId} className="text-label font-medium text-content">
+        <label htmlFor={controlId} className="text-label font-semibold text-content">
           {label}
           {required && (
             <span aria-hidden="true" className="ml-1 text-danger">
@@ -59,7 +59,7 @@ export function FormField({ label, hint, error, required = false, className, chi
           )}
         </label>
         {hint && (
-          <p id={hintId} className="text-caption text-subtle">
+          <p id={hintId} className="text-caption text-muted">
             {hint}
           </p>
         )}

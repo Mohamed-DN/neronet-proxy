@@ -150,6 +150,41 @@ describe('Audit and topology routes check the caller', () => {
     );
   });
 
+  // The first match decides: behind a rule that allows, a cut would be recorded and not happen.
+  it('puts a cut before an earlier rule that allows the pair, and repeats no rule', async () => {
+    await pool.query(
+      `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, action, enabled, organization_id)
+       VALUES ('acl-roles-allow', 3, '100.64.88.11/32', '100.64.88.12/32', 'ACCEPT', TRUE, 'org-roles-a'),
+              ('acl-roles-other', 1, '100.64.88.21/32', '100.64.88.22/32', 'ACCEPT', TRUE, 'org-roles-b')`
+    );
+    const cut = () =>
+      request(app)
+        .post('/api/stats/topology/link')
+        .set('Authorization', `Bearer ${netAdminA}`)
+        .send({ source_node_id: 'node-roles-a1', target_node_id: 'node-roles-a2', is_visible: false });
+    const isolation = async () =>
+      (
+        await pool.query(
+          `SELECT priority FROM acl_rules
+            WHERE description = 'Node explicit isolation' AND organization_id = 'org-roles-a'`
+        )
+      ).rows.map((r) => Number(r.priority));
+
+    assert.strictEqual((await cut()).status, 200);
+    assert.deepStrictEqual(await isolation(), [2, 2]);
+    const topology = await request(app).get('/api/stats/topology').set('Authorization', `Bearer ${netAdminA}`);
+    const link = topology.body.links.find((l) => [l.source, l.target].sort().join() === 'node-roles-a1,node-roles-a2');
+    assert.strictEqual(link.is_visible, false);
+
+    // No number is left before a rule with order 1: refused, and what was there stays.
+    await pool.query("UPDATE acl_rules SET priority = 1 WHERE id = 'acl-roles-allow'");
+    const refused = await cut();
+    assert.strictEqual(refused.status, 409);
+    assert.strictEqual(refused.body.code, 'no_free_order');
+    assert.deepStrictEqual(await isolation(), [2, 2]);
+    await pool.query("DELETE FROM acl_rules WHERE id IN ('acl-roles-allow', 'acl-roles-other')");
+  });
+
   // The socket sends an event with no organisation to the platform super-admin only,
   // so a link change never reached the organisation whose nodes it was about.
   it("sends a link change to the organisation's network admins", async () => {

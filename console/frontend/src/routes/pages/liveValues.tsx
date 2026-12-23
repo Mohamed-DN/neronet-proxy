@@ -117,7 +117,7 @@ export function ConnectionMethodValue({ transport, now }: ConnectionProps) {
     parts.push(t(`live.udpLeft.${transport.udp_failed_reason}`));
   const since = transport.since ? formatRelativeTime(i18n.language, transport.since, new Date(clock)) : null;
   if (since) parts.push(t('live.connectionSince', { when: since }));
-  return <span data-client-method={transport.method}>{parts.join(' · ')}</span>;
+  return <span data-client-method={transport.method}>{parts.join(', ')}</span>;
 }
 
 /**

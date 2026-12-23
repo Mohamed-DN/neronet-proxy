@@ -9,12 +9,12 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const TONES: Record<BadgeTone, string> = {
-  neutral: 'bg-surface-sunken text-muted border-border',
-  accent: 'bg-accent-subtle text-accent border-accent/30',
-  success: 'bg-success-subtle text-success border-success/30',
-  warning: 'bg-warning-subtle text-warning border-warning/30',
-  danger: 'bg-danger-subtle text-danger border-danger/30',
-  info: 'bg-info-subtle text-info border-info/30'
+  neutral: 'bg-surface-sunken text-muted',
+  accent: 'bg-accent-subtle text-accent',
+  success: 'bg-success-subtle text-success',
+  warning: 'bg-warning-subtle text-warning',
+  danger: 'bg-danger-subtle text-danger',
+  info: 'bg-info-subtle text-info'
 };
 
 /**
@@ -25,7 +25,7 @@ export function Badge({ tone = 'neutral', mono = false, className, children, ...
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-control border px-1.5 py-0.5 text-micro font-medium',
+        'inline-flex items-center gap-1 rounded-control px-2 py-1 text-micro font-semibold',
         TONES[tone],
         mono && 'font-mono',
         className

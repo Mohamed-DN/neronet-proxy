@@ -121,7 +121,8 @@
     "entryHash": "This entry's fingerprint",
     "ipAddress": "From which IP address",
     "userAgent": "Program used",
-    "metadata": "Technical event data (JSON)"
+    "metadata": "Technical event data (JSON)",
+    "titleUnnumbered": "Details of event {{type}}, {{time}}"
   },
   "empty": {
     "title": "No events recorded",
@@ -140,6 +141,7 @@
     "severity": "Filter by severity",
     "inspect": "Show details of event no. {{seq}}",
     "copyHash": "Copy the fingerprint",
-    "removeTarget": "Remove destination {{name}}"
+    "removeTarget": "Remove destination {{name}}",
+    "inspectUnnumbered": "Show details of event {{type}}, {{time}}"
   }
 }

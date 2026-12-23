@@ -511,14 +511,35 @@ router.put('/:id/location', async (req, res, next) => {
 // 3b-2. The person behind a device (migration 065), for services on the mesh that map callers to people. An
 // administrator's decision: whoever makes it can give a device somebody's files. So not a network administrator's,
 // who runs the mesh and not the accounts.
+/** The device whose person the caller may decide, or null once the refusal has been sent. */
+async function deviceForPerson(req, res) {
+  const node = (await getPgPool().query('SELECT * FROM nodes WHERE id = $1', [req.params.id])).rows[0] || null;
+  const access = verifyNodeAccess(node, req.user, true);
+  if (!access.ok) {
+    res.status(access.error).json({ error: access.message });
+    return null;
+  }
+  if (req.user.role !== 'super-admin' && !['owner', 'admin'].includes(req.user.org_role || req.user.role)) {
+    refusePrivileged(res);
+    return null;
+  }
+  return node;
+}
+
+router.get('/:id/person', async (req, res, next) => {
+  try {
+    const node = await deviceForPerson(req, res);
+    if (!node) return;
+    return res.status(200).json(await DevicePersonService.describe(node.id, node.organization_id));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.put('/:id/person', async (req, res, next) => {
   try {
-    const existing = (await getPgPool().query('SELECT * FROM nodes WHERE id = $1', [req.params.id])).rows[0] || null;
-    const access = verifyNodeAccess(existing, req.user, true);
-    if (!access.ok) return res.status(access.error).json({ error: access.message });
-    if (req.user.role !== 'super-admin' && !['owner', 'admin'].includes(req.user.org_role || req.user.role)) {
-      return refusePrivileged(res);
-    }
+    const existing = await deviceForPerson(req, res);
+    if (!existing) return;
 
     const userId = (req.body || {}).user_id;
     if (userId !== null && (typeof userId !== 'string' || !userId)) {

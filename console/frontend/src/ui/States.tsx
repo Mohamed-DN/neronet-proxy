@@ -1,4 +1,4 @@
-import { AlertCircle, CircleOff, Construction, Inbox, SearchX, type LucideIcon } from 'lucide-react';
+import { AlertCircle, CircleOff, Construction, SearchX, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -31,8 +31,26 @@ export function Skeleton({ lines = 1, className, ...props }: SkeletonProps) {
   );
 }
 
+/** A line that has been laid and has one stop, still open: there is nothing on it yet. */
+function EmptyLine() {
+  return (
+    <svg
+      width="96"
+      height="20"
+      viewBox="0 0 96 20"
+      aria-hidden="true"
+      focusable="false"
+      className="mb-1 text-ink-muted"
+    >
+      <path d="M2 10h36M58 10h36" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="48" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="4" />
+    </svg>
+  );
+}
+
 interface StateSurfaceProps {
-  icon: LucideIcon;
+  /** Left out for an empty state, which draws a line with no stops on it yet. */
+  icon?: LucideIcon;
   title: string;
   body?: React.ReactNode;
   tone: 'muted' | 'danger' | 'info';
@@ -52,14 +70,14 @@ function StateSurface({ icon: Icon, title, body, tone, action, className, role }
     <div
       role={role}
       className={cn(
-        'flex flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border',
+        'flex flex-col items-center justify-center gap-2 rounded-card bg-surface-sunken/60',
         'px-6 py-10 text-center',
         className
       )}
     >
-      <Icon aria-hidden="true" className={cn('h-6 w-6', TONE_ICON[tone])} />
-      <p className="text-body font-medium text-content">{title}</p>
-      {body && <div className="max-w-prose text-caption text-subtle">{body}</div>}
+      {Icon ? <Icon aria-hidden="true" className={cn('h-6 w-6', TONE_ICON[tone])} /> : <EmptyLine />}
+      <p className="text-lead font-bold text-content">{title}</p>
+      {body && <div className="max-w-prose text-body text-muted">{body}</div>}
       {action && <div className="pt-2">{action}</div>}
     </div>
   );
@@ -77,7 +95,6 @@ export function EmptyState({ title, body, action, className }: EmptyStateProps) 
   const { t } = useTranslation('ui');
   return (
     <StateSurface
-      icon={Inbox}
       tone="muted"
       title={title ?? t('empty.title')}
       body={body ?? t('empty.body')}
@@ -198,7 +215,7 @@ export function NotMeasured({ inline = true, className }: NotMeasuredProps) {
     <span
       data-state="not-measured"
       title={t('notMeasured.explain')}
-      className={cn('inline-flex items-center gap-1 text-caption text-info', className)}
+      className={cn('inline-flex items-center gap-1 text-caption text-muted', className)}
     >
       <CircleOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       {t('state.notMeasured')}

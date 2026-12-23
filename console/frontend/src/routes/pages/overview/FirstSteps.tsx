@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { CircleCheck, Circle } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useAclDefaultPolicy, useAclRules } from '../../../services/queries/acl';
 import { isProfileGateway, useNodes } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
-import { Button, Card, CardHeader } from '../../../ui';
+import { Button, Card, CardHeader, cn } from '../../../ui';
 import { ROUTES } from '../../paths';
 import { useShell } from '../../shell';
 
@@ -67,7 +67,7 @@ export function FirstSteps() {
   };
 
   const linkClass =
-    'inline-flex min-h-9 items-center rounded-control text-body font-medium text-ink underline underline-offset-4 focus-visible:outline-focus max-xl:min-h-11';
+    'inline-flex min-h-9 items-center rounded-control text-body font-semibold text-ink underline decoration-2 underline-offset-4 focus-visible:outline-focus max-xl:min-h-11';
   const action: Record<StepId, React.ReactNode> = {
     server: (
       <Button size="sm" onClick={shell.openEnroll}>
@@ -97,7 +97,7 @@ export function FirstSteps() {
   };
 
   return (
-    <Card className="p-4" data-testid="first-steps">
+    <Card data-testid="first-steps">
       <CardHeader
         as="h2"
         title={t('firstSteps.title')}
@@ -108,24 +108,42 @@ export function FirstSteps() {
           </Button>
         }
       />
-      <ol className="mt-2 divide-y divide-border-subtle">
-        {steps.map((step) => (
-          <li key={step.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-            {step.done ? (
-              <CircleCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-success" />
-            ) : (
-              <Circle aria-hidden="true" className="h-5 w-5 shrink-0 text-ink-muted" />
-            )}
-            <div className="min-w-0 flex-1 basis-56">
-              <p className="text-body font-medium text-ink">
+      {/* A line of steps: laid as far as the work has come, dashed from there on. */}
+      <ol className="flex max-lg:flex-col">
+        {steps.map((step, index) => {
+          const last = index === steps.length - 1;
+          return (
+            <li key={step.id} className="relative flex-1 max-lg:pb-5 max-lg:pl-9 lg:pr-6 lg:pt-9 last:max-lg:pb-0">
+              {!last && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute border-ink max-lg:bottom-0 max-lg:left-[9px] max-lg:top-3 max-lg:border-l-4 lg:left-3 lg:right-0 lg:top-[9px] lg:border-t-4',
+                    !step.done && 'border-dotted border-border-strong'
+                  )}
+                />
+              )}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute left-0 top-0 flex h-[22px] w-[22px] items-center justify-center rounded-pill border-4',
+                  step.done ? 'border-ink bg-ink text-sheet' : 'bg-plate',
+                  step.id === next ? 'border-ink bg-signal' : !step.done && 'border-border-strong'
+                )}
+              >
+                {step.done && <Check className="h-3.5 w-3.5" strokeWidth={3.5} />}
+              </span>
+              <p className={cn('text-body text-ink', step.done ? 'font-medium' : 'font-bold')}>
                 {t(`firstSteps.${step.id}.title`)}
                 <span className="sr-only">: {t(step.done ? 'firstSteps.done' : 'firstSteps.toDo')}</span>
               </p>
-              {step.id === next && <p className="text-caption text-ink-muted">{t(`firstSteps.${step.id}.body`)}</p>}
-            </div>
-            {!step.done && action[step.id]}
-          </li>
-        ))}
+              {step.id === next && (
+                <p className="mt-1 max-w-[40ch] text-caption text-ink-muted">{t(`firstSteps.${step.id}.body`)}</p>
+              )}
+              {!step.done && <div className="mt-1">{action[step.id]}</div>}
+            </li>
+          );
+        })}
       </ol>
     </Card>
   );

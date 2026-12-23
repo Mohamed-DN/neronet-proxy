@@ -24,10 +24,7 @@ export function ThemeToggle({ className }: { className?: string }) {
     <div
       role="radiogroup"
       aria-label={t('theme.label')}
-      className={cn(
-        'inline-flex items-center gap-0.5 rounded-control border border-border bg-surface-sunken p-0.5',
-        className
-      )}
+      className={cn('inline-flex items-center gap-0.5 rounded-control bg-surface-sunken p-0.5', className)}
     >
       {OPTIONS.map(({ value, icon: Icon, key }) => {
         const active = preference === value;
