@@ -1,9 +1,9 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
-import { ROUTES } from '../routes/paths';
+import { PORTAL_PRIVACY_PATH, ROUTES } from '../routes/paths';
 import { effectiveRole, roleTier } from '../services/roles';
 import { cn } from '../ui/cn';
 import { Disclosure } from '../ui/Disclosure';
@@ -29,6 +29,7 @@ export default function PortalLayout() {
   const { t: tUi } = useTranslation('ui');
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const isSelf = roleTier(effectiveRole(user)) === 'self';
   const name = user?.username ?? '';
 
@@ -120,6 +121,15 @@ export default function PortalLayout() {
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[640px] px-4 pb-8 pt-8">
         <Outlet />
       </main>
+      {/* On a phone "my devices" has a bar fixed to the bottom: room for it, so it never covers this link. */}
+      <footer className={cn('mx-auto w-full max-w-[640px] px-4 pb-8', pathname === ROUTES.me && 'max-sm:pb-28')}>
+        <Link
+          to={PORTAL_PRIVACY_PATH}
+          className="inline-flex min-h-11 items-center text-body text-muted underline focus-visible:outline-focus"
+        >
+          {t('layout.privacy')}
+        </Link>
+      </footer>
     </div>
   );
 }

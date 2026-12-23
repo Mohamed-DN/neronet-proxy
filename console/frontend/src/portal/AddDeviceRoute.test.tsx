@@ -112,11 +112,11 @@ function setUserAgent(ua: string) {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
 }
 
-function renderAdd(theme: 'light' | 'dark' = 'light') {
+function renderAdd(theme: 'light' | 'dark' = 'light', state?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return renderUI(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/me/add']}>
+      <MemoryRouter initialEntries={[{ pathname: '/me/add', state }]}>
         <Routes>
           <Route path="/me/add" element={<AddDeviceRoute />} />
           <Route path="/me" element={<p>My devices page</p>} />
@@ -145,6 +145,7 @@ function waitStatus(): HTMLElement {
 /** Picks a device and creates the access, as a person would. */
 async function createFor(platform: RegExp | null, user = userEvent.setup()) {
   if (platform) await user.click(screen.getByRole('radio', { name: platform }));
+  await user.click(screen.getByRole('radio', { name: /^Only me/ }));
   await user.click(screen.getByRole('button', { name: 'Create the access' }));
   return user;
 }
@@ -163,7 +164,8 @@ describe('AddDeviceRoute, step 1', () => {
     renderAdd();
 
     expect(screen.getByText('Which device?')).toBeInTheDocument();
-    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual([
+    const devices = within(screen.getByRole('group', { name: 'Which device?' }));
+    expect(devices.getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual([
       'ios',
       'android',
       'windows',
@@ -238,11 +240,11 @@ describe('AddDeviceRoute, the access', () => {
     ).toBe(true);
     expect(config).toContain('# NeroNet-DNS-Name: work-phone.acme.example.com\n[Interface]');
 
-    // Exactly one write, with exactly the three fields the server may see.
+    // Exactly one write, with exactly the four fields the server may see.
     expect(writes(fetchMock)).toHaveLength(1);
     expect(String(writes(fetchMock)[0]?.[0])).toMatch(/\/devices\/profile$/);
     const sent = String((writes(fetchMock)[0]?.[1] as RequestInit).body);
-    expect(Object.keys(JSON.parse(sent)).sort()).toEqual(['name', 'preshared_key', 'public_key']);
+    expect(Object.keys(JSON.parse(sent)).sort()).toEqual(['name', 'only_me', 'preshared_key', 'public_key']);
     expect(sent).not.toContain(privateKey as string);
 
     const stored = [
@@ -342,6 +344,52 @@ describe('AddDeviceRoute, the access', () => {
       'href',
       '/downloads/neronet_1.2.3_amd64.deb'
     );
+  });
+});
+
+describe('AddDeviceRoute, who uses it', () => {
+  it('chooses nothing for the person and creates nothing until they answer', async () => {
+    setUserAgent(UA.iphone);
+    const fetchMock = stubApi();
+    renderAdd();
+    const who = within(screen.getByRole('group', { name: 'Who uses it?' }));
+    for (const radio of who.getAllByRole('radio')) expect(radio).not.toBeChecked();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Create the access' }));
+    expect(await alertWith(/Choose who uses the device/)).toBeInTheDocument();
+    expect(writes(fetchMock)).toHaveLength(0);
+
+    await user.click(who.getByRole('radio', { name: /^Others too/ }));
+    expect(screen.queryByText('Choose who uses the device.')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Create the access' }));
+    await screen.findByRole('heading', { level: 2, name: /^Connect iPhone/ });
+    expect(JSON.parse(String((writes(fetchMock)[0]?.[1] as RequestInit).body)).only_me).toBe(false);
+  });
+
+  it('keeps the answer of the access it replaces', async () => {
+    setUserAgent(UA.iphone);
+    stubApi();
+    renderAdd('light', { name: 'Old phone', onlyMe: false });
+
+    expect(screen.getByRole('radio', { name: /^Others too/ })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Device name' })).toHaveValue('Old phone');
+  });
+});
+
+describe('AddDeviceRoute, a phone after the first connection', () => {
+  it('shows how to let it connect by itself, on phones only', async () => {
+    setUserAgent(UA.iphone);
+    stubApi();
+    const phone = renderAdd();
+    await createFor(null);
+    expect(await screen.findByText(/In WireGuard, tap the connection and then "Edit"/)).toBeInTheDocument();
+    phone.unmount();
+
+    renderAdd();
+    await createFor(/Mac/);
+    await screen.findByRole('heading', { level: 2, name: 'Connect Mac' });
+    expect(screen.queryByText('If you like, let it connect by itself')).toBeNull();
   });
 });
 
@@ -499,7 +547,7 @@ describe('AddDeviceRoute, sending all traffic through the network', () => {
     expect(screen.getByText(/leaves out private addresses|Exclude private IPs/)).toBeInTheDocument();
     const sent = JSON.parse(String((writes(fetchMock)[0]?.[1] as RequestInit).body));
     expect(sent.exit_node_id).toBe('node-home');
-    expect(Object.keys(sent).sort()).toEqual(['exit_node_id', 'name', 'preshared_key', 'public_key']);
+    expect(Object.keys(sent).sort()).toEqual(['exit_node_id', 'name', 'only_me', 'preshared_key', 'public_key']);
     const config = String(vi.mocked(qrcode.toDataURL).mock.calls.at(-1)?.[0]);
     expect(config).toContain('AllowedIPs = 0.0.0.0/0, ::/0');
     expect(config).toContain('DNS = 100.100.100.100, acme.example.com');
@@ -760,6 +808,7 @@ describe('AddDeviceRoute, access methods', () => {
     await screen.findByText('How do you connect?');
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /recognises VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the access' }));
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Connect Android' })).toBeInTheDocument();
@@ -795,6 +844,7 @@ describe('AddDeviceRoute, access methods', () => {
     await screen.findByText('How do you connect?');
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /blocks VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the access' }));
 
     await screen.findByRole('heading', { level: 2, name: 'Connect Windows' });
@@ -819,6 +869,7 @@ describe('AddDeviceRoute, access methods', () => {
     await screen.findByText('How do you connect?');
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /recognises VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the access' }));
 
     expect(await alertWith(/no longer available/)).toBeInTheDocument();
@@ -875,6 +926,7 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     await screen.findByText('How do you connect?');
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /Heavily censored network/ }));
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the access' }));
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Connect Android' })).toBeInTheDocument();
@@ -904,6 +956,7 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /iPhone or iPad/ }));
     await user.click(screen.getByRole('radio', { name: /Heavily censored network/ }));
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the access' }));
 
     expect(await screen.findByRole('img', { name: "QR code of the link for anna's iPhone" })).toBeInTheDocument();
@@ -924,6 +977,7 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     await screen.findByText('How do you connect?');
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /Heavily censored network/ }));
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the access' }));
 
     await waitFor(() => expect(screen.getAllByRole('alert').some((a) => a.textContent)).toBe(true));
