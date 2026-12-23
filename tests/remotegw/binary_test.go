@@ -42,6 +42,7 @@ type stubControl struct {
 	auth     []string
 	vless    *control.VlessConfig
 	peer     control.NetmapPeer
+	beats    []control.HeartbeatRequest
 	override *control.NetmapResponse // when set, served as the netmap instead of the default document
 }
 
@@ -77,7 +78,12 @@ func newStubControl(t *testing.T, tlsOn bool, cert *tls.Certificate, vless *cont
 			Credential: "cred-test", NetworkPSKHex: strings.Repeat("00", 32),
 		})
 	})
-	mux.HandleFunc("/v4/control/heartbeat", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/v4/control/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		var beat control.HeartbeatRequest
+		_ = json.NewDecoder(r.Body).Decode(&beat)
+		s.mu.Lock()
+		s.beats = append(s.beats, beat)
+		s.mu.Unlock()
 		write(w, control.HeartbeatResponse{Acknowledged: true, NetmapVersion: 1})
 	})
 	mux.HandleFunc("/v4/control/netmap", func(w http.ResponseWriter, _ *http.Request) {

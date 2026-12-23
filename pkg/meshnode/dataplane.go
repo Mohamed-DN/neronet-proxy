@@ -39,6 +39,9 @@ type dataplaneOptions struct {
 	// behind other networks have a candidate to try.
 	StunServer string
 
+	// PublicEndpoint is Params.PublicEndpoint.
+	PublicEndpoint netip.AddrPort
+
 	// WhoisSocket, WhoisGroup and WhoisUID are the fields of Params with the same names.
 	WhoisSocket string
 	WhoisGroup  string
@@ -219,9 +222,8 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	activeDoc := fetched
 	if activeDoc == nil && stored != nil && stored.Netmap != nil {
-		doc := stored.Netmap
-		if doc.MaxStalenessSeconds <= 0 || time.Since(documentTime(doc, time.Unix(stored.FetchedAtUnix, 0))) < time.Duration(doc.MaxStalenessSeconds)*time.Second {
-			activeDoc = doc
+		if stored.fresh(time.Now()) {
+			activeDoc = stored.Netmap
 		}
 	}
 	allowed, relays, err := documentTransports(activeDoc)
@@ -262,6 +264,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
+	manager.publicEndpoint = opts.PublicEndpoint
 	manager.postQuantum, manager.pqProfiles = opts.PostQuantum, opts.PostQuantumProfiles
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()

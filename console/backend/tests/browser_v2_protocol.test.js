@@ -588,11 +588,20 @@ describe('Browser-v2 login, selection, refresh and logout use the selected issua
     const context = await bootstrap(new Jar());
     await signIn(context, account);
     const issuance = context.selected;
+    for (const browser of ['here', 'phone']) {
+      await db.pool.query(
+        `INSERT INTO alert_browsers (id, user_id, organization_id, endpoint_hash, subscription, label)
+         VALUES ($1, $2, 'org-default', $3, 'sealed', 'Firefox')`,
+        [`${account}-${browser}`, account, `${account}-hash-${browser}`]
+      );
+    }
     const operation = await admit(context, 'logout');
     const response = await bound(context, request(app).post('/api/auth/logout'))
       .set('X-NeroNet-Browser-Issuance', issuance)
-      .send({ operation_id: operation.operation_id });
+      .send({ operation_id: operation.operation_id, alert_browser: `${account}-hash-here` });
     assert.equal(response.status, 200, JSON.stringify(response.body));
+    const told = await db.pool.query('SELECT id FROM alert_browsers WHERE user_id = $1', [account]);
+    assert.deepEqual(told.rows, [{ id: `${account}-phone` }], 'only this browser is told nothing more');
     const cleared = (response.headers['set-cookie'] || []).map((line) => line.split('=')[0]).sort();
     assert.deepEqual(cleared, [`nn_at_${issuance}`, `nn_rt_${issuance}`].sort());
     context.jar.take(response);

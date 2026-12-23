@@ -554,6 +554,11 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         ['0'.repeat(64)]
       );
 
+      await dbHelper.pool.query(
+        "INSERT INTO alerts_told (subject, organization_id) VALUES ('device:x', 'org-default')"
+      );
+      await dbHelper.pool.query("INSERT INTO push_identity (public_key, private_key) VALUES ('x', 'x')");
+
       // Trigger global disaster wipe
       const wipeRes = await NukeEngine.executeOwnerGlobalCascadingWipe();
       assert.strictEqual(wipeRes.success, true);
@@ -565,6 +570,9 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
 
       const nodeRes = await dbHelper.pool.query('SELECT count(*) as count FROM nodes');
       assert.strictEqual(parseInt(nodeRes.rows[0].count, 10), 0, 'All nodes must be wiped after disaster wipe');
+
+      const alerts = await dbHelper.pool.query('SELECT 1 FROM alerts_told UNION ALL SELECT 1 FROM push_identity');
+      assert.strictEqual(alerts.rowCount, 0, 'What alerts knew must be wiped after disaster wipe');
 
       // The next history is not measured against the one that is gone.
       await AuditChainService.appendEvent({ eventType: 'DRILL', message: 'after' });

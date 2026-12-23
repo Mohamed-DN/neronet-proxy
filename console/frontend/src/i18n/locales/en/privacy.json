@@ -61,6 +61,7 @@
     "backup": "A backup keeps what was deleted here until you delete the backup.",
     "copies_one": "The log is also copied to {{count}} other system, which follows its own rules.",
     "copies_other": "The log is also copied to {{count}} other systems, which follow their own rules.",
+    "alerts": "An alert to a phone or browser goes through the maker of that browser, who sees that your server sent one and when, not what it says.",
     "exported": "Logs downloaded earlier stay where they were saved.",
     "names": "Browsing through a device's proxy asks Cloudflare or Quad9 for the names of the sites, encrypted. NeroNet writes none of them down."
   },

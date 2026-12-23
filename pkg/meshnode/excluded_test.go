@@ -25,12 +25,15 @@ type meshServer struct {
 	peer     string
 	excluded atomic.Int32 // 0 admitted, else the path that refuses
 	acls     atomic.Int32
+	beats    atomic.Int32
+	enrols   atomic.Int32
 }
 
 const (
 	refusesHeartbeat = 1 + iota
 	refusesRegistration
 	refusesNetmap
+	isDown
 )
 
 func newMeshServer(t *testing.T) *meshServer {
@@ -56,6 +59,10 @@ func (s *meshServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	state := s.excluded.Load()
 	answer := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+	if state == isDown {
+		w.WriteHeader(503)
+		return
+	}
 	switch r.URL.Path {
 	case "/v4/control/challenge":
 		answer(control.ChallengeResponse{Nonce: hex.EncodeToString(make([]byte, 32)), ControlPlanePubHex: hex.EncodeToString(s.cp.PublicKey[:])})
@@ -64,6 +71,7 @@ func (s *meshServer) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(403, "node_excluded")
 			return
 		}
+		s.enrols.Add(1)
 		answer(control.RegisterResponse{AssignedNodeID: "n1", OverlayIPv4: "100.64.0.2", OverlayIPv6: "fd7a:115c:a1e0::2", Credential: "nnt1_x"})
 	case "/v4/control/heartbeat":
 		switch state {
@@ -72,6 +80,7 @@ func (s *meshServer) serve(w http.ResponseWriter, r *http.Request) {
 		case refusesRegistration:
 			refuse(401, "")
 		default:
+			s.beats.Add(1)
 			answer(control.HeartbeatResponse{Acknowledged: true, NetmapVersion: 5, PolicyEpoch: 9})
 		}
 	case "/v4/control/netmap":

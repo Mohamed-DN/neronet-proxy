@@ -23,8 +23,10 @@
 #   NERONET_ACME_PROFILE        certificate profile the CA offers (for example "shortlived"), optional
 #   NERONET_ACME_CHECK_INTERVAL seconds between checks. Default 43200 (twice a day)
 #   NERONET_ACME_RETRY_INTERVAL seconds before the first retry after a failure; it doubles up
-#                               to one hour. Default 300. Let's Encrypt allows five failed
-#                               validations per hour for one name, so this is not a busy loop
+#                               to one hour. Default 30: on a new server the name or the
+#                               router is often ready a minute late. Let's Encrypt allows five
+#                               failed validations per hour for one name and gives one back
+#                               every 12 minutes, which 30 s that double never exceed
 #   NERONET_ACME_SELFCHECK_URL  where nginx's port 80 answers from here. Default http://frontend
 #   LEGO_CA_CERTIFICATES        a file of CA certificates to trust when talking to the ACME
 #                               directory, for a private ACME CA. Read by lego itself
@@ -46,7 +48,7 @@ DIRECTORY=${NERONET_ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directo
 EMAIL=${NERONET_ACME_EMAIL:-}
 PROFILE=${NERONET_ACME_PROFILE:-}
 CHECK_INTERVAL=${NERONET_ACME_CHECK_INTERVAL:-43200}
-RETRY_INTERVAL=${NERONET_ACME_RETRY_INTERVAL:-300}
+RETRY_INTERVAL=${NERONET_ACME_RETRY_INTERVAL:-30}
 SELFCHECK_URL=${NERONET_ACME_SELFCHECK_URL:-http://frontend}
 
 # The domain ends up in a command line and, through nginx, in a configuration file.

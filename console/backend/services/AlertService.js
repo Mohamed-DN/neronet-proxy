@@ -1,0 +1,264 @@
+/**
+ * Alerts outside the console (ADR 0056): what waits for an administrator, told to the browsers they chose.
+ *
+ * What there is to tell is read from the tables that hold it, not announced by the code that writes them: nothing can
+ * be forgotten, and an alert ends when its reason does.
+ */
+const crypto = require('crypto');
+const { getPgPool, isPostgres } = require('../db/index');
+const { CryptoShreddingService } = require('./CryptoShreddingService');
+const { EXIT_ROLES } = require('./ExitService');
+const WebPush = require('./WebPush');
+const logger = require('../utils/logger');
+
+const DEFAULT_ORG = 'org-default';
+const LANGUAGES = ['en', 'it'];
+const MAX_BROWSERS = 20;
+/** A device others go through is down after this long without a word. */
+const SILENT_MINUTES = 10;
+/** After this long it is not news any more: it was put away. */
+const FORGOTTEN_DAYS = 7;
+/** The least time between two alerts about one subject, so that a device that comes and goes does not ring each time. */
+const QUIET_MINUTES = 60;
+/** What the private half of the identity is sealed for. No organisation has this id. */
+const SEALED_FOR = 'server:push';
+const RETRY_MS = [0, 3_000, 15_000];
+
+/**
+ * An alert appears on a locked screen, and who asked for it may since have signed in without the hidden
+ * compartments: what concerns a hidden device raises none, for anybody.
+ */
+const visible = `NOT EXISTS (SELECT 1 FROM compartments c
+  WHERE c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
+
+/** Everything that waits for an administrator now. $1: whether devices had time to report since this process began. */
+const OPEN = `
+  SELECT 'decoy:' || t.id AS subject, 'decoy' AS kind, d.organization_id
+    FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
+   WHERE t.reviewed_at IS NULL AND t.spoke > 0 AND ${visible}
+     AND NOT EXISTS (SELECT 1 FROM nodes h WHERE h.id = t.source_node_id AND NOT (${visible.replaceAll('n.', 'h.')}))
+  UNION ALL
+  SELECT 'device:' || n.id, 'device', COALESCE(n.organization_id, '${DEFAULT_ORG}')
+    FROM nodes n WHERE n.admission_hold = 'pending_approval' AND ${visible}
+  UNION ALL
+  SELECT 'request:' || r.id, 'request', s.organization_id
+    FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
+   WHERE r.status = 'pending' AND ${visible}
+  UNION ALL
+  SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}')
+    FROM nodes n
+   WHERE $1 AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
+     AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
+     AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
+     AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
+          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))`;
+
+/**
+ * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
+ * as in DevicePersonService: users.organization_id stays when a member is removed.
+ */
+const MAY_HEAR = `u.status = 'active' AND u.role IN ('super-admin', 'admin')
+  AND (EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = b.organization_id)
+       OR (b.organization_id = '${DEFAULT_ORG}' AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
+           AND (u.organization_id IS NULL OR (u.role = 'super-admin' AND u.organization_id = '${DEFAULT_ORG}'))))`;
+
+let push = WebPush.send;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
+
+/** This server's identity, made the first time it is needed. A browser subscribes to its public half. */
+async function identity() {
+  const pool = getPgPool();
+  const read = async () => (await pool.query('SELECT public_key, private_key FROM push_identity')).rows[0];
+  let row = await read();
+  if (!row) {
+    const made = WebPush.newIdentity();
+    await pool.query(
+      'INSERT INTO push_identity (public_key, private_key) VALUES ($1, $2) ON CONFLICT (only_row) DO NOTHING',
+      [made.publicKey, CryptoShreddingService.wrapDEK(Buffer.from(made.privateKey), SEALED_FOR)]
+    );
+    row = await read();
+  }
+  return { publicKey: row.public_key, privateKey: row.private_key };
+}
+
+/** The identity with its private half open. Sealed with a retiring key of the server, it is sealed again with the new. */
+async function openIdentity() {
+  const { publicKey, privateKey: sealed } = await identity();
+  const { dek: opened, current } = CryptoShreddingService.unwrapDEK(sealed, SEALED_FOR);
+  if (!current) {
+    await getPgPool().query('UPDATE push_identity SET private_key = $1 WHERE private_key = $2', [
+      CryptoShreddingService.wrapDEK(opened, SEALED_FOR),
+      sealed
+    ]);
+  }
+  return { publicKey, privateKey: opened.toString() };
+}
+
+const hashOf = (endpoint) => crypto.createHash('sha256').update(endpoint).digest('hex');
+
+/** What the page shows somebody: the key to subscribe with, and their own browsers. */
+async function overview(userId, organizationId) {
+  const { rows } = await getPgPool().query(
+    `SELECT id, label, created_at, sent_at, failed_at, endpoint_hash FROM alert_browsers
+      WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at`,
+    [userId, organizationId]
+  );
+  return { public_key: (await identity()).publicKey, browsers: rows };
+}
+
+/** Whether an account may be told what waits in an organisation. */
+async function mayHear(userId, organizationId) {
+  const { rowCount } = await getPgPool().query(
+    `SELECT 1 FROM users u, (SELECT $2::text AS organization_id) b WHERE u.id = $1 AND ${MAY_HEAR}`,
+    [userId, organizationId]
+  );
+  return rowCount === 1;
+}
+
+/** Tells this browser from now on. A browser that belonged to another account changes hands: it is the same screen. */
+async function addBrowser(userId, organizationId, subscription, { label, language }) {
+  const pool = getPgPool();
+  const hash = hashOf(subscription.endpoint);
+  const { rows } = await pool.query(
+    `INSERT INTO alert_browsers (id, organization_id, user_id, endpoint_hash, subscription, label, language)
+     SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text
+      WHERE (SELECT COUNT(*) FROM alert_browsers WHERE user_id = $3 AND endpoint_hash <> $4) < ${MAX_BROWSERS}
+     ON CONFLICT (endpoint_hash) DO UPDATE SET organization_id = $2, user_id = $3, subscription = $5, label = $6,
+       language = $7, failed_at = NULL
+     RETURNING id`,
+    [
+      `alr-${crypto.randomUUID()}`,
+      organizationId,
+      userId,
+      hash,
+      await CryptoShreddingService.sealForOrg(organizationId, JSON.stringify(subscription)),
+      label,
+      language
+    ]
+  );
+  return rows[0]?.id ?? null;
+}
+
+/** By its id, or by the hash of its address: that is what a browser knows of itself when somebody signs out in it. */
+async function removeBrowser(userId, id) {
+  const { rowCount } = await getPgPool().query(
+    'DELETE FROM alert_browsers WHERE (id = $1 OR endpoint_hash = $1) AND user_id = $2',
+    [id, userId]
+  );
+  return rowCount === 1;
+}
+
+/** One message to one browser, and what became of it. */
+async function tell(browser, message, server, retries = RETRY_MS) {
+  const pool = getPgPool();
+  let outcome = 'failed';
+  try {
+    const subscription = JSON.parse(
+      await CryptoShreddingService.openForOrg(browser.organization_id, browser.subscription)
+    );
+    for (const ms of retries) {
+      if (ms) await wait(ms);
+      outcome = await push(subscription, { ...message, language: browser.language }, server);
+      if (outcome !== 'failed') break;
+    }
+  } catch (err) {
+    logger.warn(`[ALERTS] ${browser.id} cannot be told: ${err.message}`);
+  }
+  if (outcome === 'gone') await pool.query('DELETE FROM alert_browsers WHERE id = $1', [browser.id]);
+  else {
+    const column = outcome === 'sent' ? 'sent_at = NOW(), failed_at = NULL' : 'failed_at = NOW()';
+    await pool.query(`UPDATE alert_browsers SET ${column} WHERE id = $1`, [browser.id]);
+  }
+  return outcome;
+}
+
+/** A trial on one of their own browsers, to see that it arrives. */
+async function trial(userId, id) {
+  const { rows } = await getPgPool().query(
+    `SELECT b.* FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE b.id = $1 AND b.user_id = $2 AND ${MAY_HEAR}`,
+    [id, userId]
+  );
+  if (rows.length === 0) return null;
+  return tell(rows[0], { kind: 'trial' }, await openIdentity(), [0]);
+}
+
+/**
+ * Tells what is new. Safe from every instance at once: the one that writes the row of a subject is the one that tells
+ * it. A crash in between loses that alert; the console still shows its reason.
+ */
+async function sweep({ settled = true } = {}) {
+  const pool = getPgPool();
+  // Opened before anything is marked as told: without the key nobody could be.
+  const anybody = await pool.query('SELECT 1 FROM alert_browsers LIMIT 1');
+  const server = anybody.rowCount > 0 ? await openIdentity() : null;
+  const { rows: fresh } = await pool.query(
+    `WITH open AS (${OPEN}),
+          ended AS (UPDATE alerts_told a SET ended_at = NOW()
+                     WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
+                       -- Whether a device is silent is not known yet.
+                       AND ($1 OR a.subject NOT LIKE 'silent:%')),
+          forgotten AS (DELETE FROM alerts_told a
+                         WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
+                           AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
+                           AND ($1 OR a.subject NOT LIKE 'silent:%')),
+          -- New, or back after an end and not told within the hour.
+          told AS (INSERT INTO alerts_told AS a (subject, organization_id) SELECT subject, organization_id FROM open
+                   ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL
+                     WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
+                   RETURNING subject)
+     SELECT open.organization_id, open.kind, COUNT(*)::int AS count FROM open JOIN told USING (subject)
+      GROUP BY open.organization_id, open.kind`,
+    [settled, EXIT_ROLES]
+  );
+  if (fresh.length === 0 || !server) return 0;
+  const { rows: browsers } = await pool.query(
+    `SELECT b.* FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE b.organization_id = ANY($1) AND ${MAY_HEAR}`,
+    [fresh.map((f) => f.organization_id)]
+  );
+  if (browsers.length === 0) return 0;
+  const outcomes = await Promise.all(
+    browsers.flatMap((browser) =>
+      fresh
+        .filter((f) => f.organization_id === browser.organization_id)
+        .map(({ kind, count }) => tell(browser, { kind, count }, server))
+    )
+  );
+  return outcomes.filter((outcome) => outcome === 'sent').length;
+}
+
+let timer = null;
+
+function startSweeper(intervalMs = 10_000) {
+  if (timer || !isPostgres()) return;
+  const began = Date.now();
+  let running = false;
+  timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      // After a stop of the server every device looks silent until it has reported again.
+      await sweep({ settled: Date.now() - began > SILENT_MINUTES * 60_000 });
+    } catch (err) {
+      logger.warn(`[ALERTS] looking for what to tell failed: ${err.message}`);
+    } finally {
+      running = false;
+    }
+  }, intervalMs);
+  timer.unref();
+}
+
+module.exports = {
+  LANGUAGES,
+  openIdentity,
+  overview,
+  mayHear,
+  addBrowser,
+  removeBrowser,
+  trial,
+  sweep,
+  startSweeper,
+  /** For tests: what takes the place of the push services. */
+  setPush: (send) => {
+    push = send || WebPush.send;
+  }
+};
