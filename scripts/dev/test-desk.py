@@ -135,7 +135,8 @@ def desk_up(lab, *arguments, alone=False):
     if '127.0.0.1:5900' in arguments:
         arguments = ('-password-file', lab.work / 'vnc.txt', *arguments)
     lab.start('desk', inside(
-        'server', lab.options.desk, '-port', PORT, '-whois-socket', lab.work / 'server.sock', *arguments), env=SCREEN)
+        'server', lab.options.desk, '-port', PORT, '-whois-socket', lab.work / 'server.sock',
+        '-owner-devices', lab.work / 'owners.json', *arguments), env=SCREEN)
     if until(lambda: lab.opens('allowed', PORT), 30) is None:
         raise RuntimeError('neronet-desk did not listen within 30 s')
 
@@ -276,8 +277,14 @@ def test(lab):
         lab.api('PUT', person, {'user_id': who})
         restart_desk(lab, '-owner', f'{who}=Anna')
         until(lambda: page('allowed') == '200', CUT_LIMIT)
+        browser.do('connect', wait='Somebody there has to say yes')
+        answer(TO_ALLOW)
+        check('a new device of the owner is asked about once', browser.do('seen') > 20 and not visits(lab)[-1]['without_asking'])
+        restart_desk(lab, '-owner', f'{who}=Anna')
+        browser.do('ended')
+        until(lambda: page('allowed') == '200', CUT_LIMIT)
         browser.do('connect', wait=None)
-        check('the owner is not asked', browser.do('seen') > 20 and visits(lab)[-1]['without_asking'])
+        check('after that the owner is not asked', browser.do('seen') > 20 and visits(lab)[-1]['without_asking'])
 
         # The way of the guide for a screen that is already there: x11vnc on a socket only this account can open.
         socket = lab.work / 'screen.sock'

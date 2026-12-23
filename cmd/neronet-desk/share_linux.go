@@ -44,10 +44,10 @@ func shareScreen(ctx context.Context, c desk.Config, words desk.Dialogs) error {
 		return errors.New("XDG_RUNTIME_DIR is not set: start this in your desktop session, not as root")
 	}
 	dir := filepath.Join(session, "neronet-desk")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := private(dir); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR|syscall.O_CLOEXEC, 0o600)
+	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return err
 	}
@@ -84,6 +84,22 @@ func shareScreen(ctx context.Context, c desk.Config, words desk.Dialogs) error {
 		err = cause
 	}
 	return err
+}
+
+// private makes a directory that only this account can enter, or refuses one that somebody else could have prepared: whoever
+// can enter it can use the screen.
+func private(dir string) error {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if owner := info.Sys().(*syscall.Stat_t).Uid; !info.IsDir() || int(owner) != os.Getuid() || info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%s is not a directory that belongs to this account alone: remove it", dir)
+	}
+	return nil
 }
 
 // screenServer is the command that offers this desktop's screen on a socket and on no port, or the package to install.
@@ -166,7 +182,7 @@ func window(ctx context.Context, words desk.Dialogs, states <-chan desk.State) e
 		go func() {
 			start := time.Now()
 			err := words.Sharing(showing, shown)
-			if showing.Err() != nil {
+			if err != nil && showing.Err() != nil {
 				err = showing.Err()
 			}
 			select {
@@ -188,7 +204,7 @@ func window(ctx context.Context, words desk.Dialogs, states <-chan desk.State) e
 				if since.IsZero() {
 					since = time.Now()
 				}
-				if s.Connected || time.Since(since) >= tooSoon {
+				if s.Connected && s.Open || time.Since(since) >= tooSoon {
 					shown, next = s, s
 					show()
 				}
@@ -199,7 +215,9 @@ func window(ctx context.Context, words desk.Dialogs, states <-chan desk.State) e
 			}
 			if !visited && !reflect.DeepEqual(next, shown) && time.Since(since) >= unchanged {
 				hide()
-				<-ended
+				if c := <-ended; c.err == nil {
+					return nil // closed at this very moment
+				}
 				shown, first = next, false
 				show()
 			}

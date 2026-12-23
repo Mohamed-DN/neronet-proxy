@@ -35,8 +35,12 @@ on Sway only, not on GNOME or KDE: please say how it goes. On X11 every desktop 
 
 `neronet-desk` also takes the people as flags, besides those of the console. `-ask 'usr-1234=Anna'` names somebody who
 comes in after a yes at the screen; `-owner 'usr-1=Me'` somebody who comes in without it, for your own computer when
-nobody is there. The numbers are the account ids of the console. The console cannot name such an owner: whoever controls
-it could then look at your screen without a question. If your network has access rules and no service for this screen,
+nobody is there. The first visit from each of an owner's devices still needs a yes at the screen, so make it while you
+are there; "Watch only" does not count for the next time. The numbers are the account ids of the console. The console
+cannot name such an owner, and a device it gives to the owner's account has to be allowed once like any other: whoever
+controls the console could otherwise look at your screen without a question. The devices are remembered in
+`~/.local/state/neronet-desk/owner-devices.json`; delete it to be asked again. A device whose key was changed counts as
+new. If your network has access rules and no service for this screen,
 allow port 7610 of this computer for the devices that should reach it.
 
 With `-screen` it uses a screen server that is already there and shows no window of its own:

@@ -29,7 +29,8 @@ computer only. The viewer needs a browser and a device on the network.
 1. **No third computer.** The page and the picture come from the shared computer. The control plane never sees them.
 2. **Four locks.** The access rules decide which devices reach the port. The node says whose device it is; a device
    without a person is refused. The person must be named on this computer. Then somebody at the screen says yes, to use
-   the computer or only to watch it. Owners who are named as such come in without the question. Enter, Escape and a
+   the computer or only to watch it. Owners who are named as such on this computer come in
+   without the question, from a device that had a yes here before. Enter, Escape and a
    minute without an answer all mean no, and so does hanging up. After a question without a yes the same person waits a
    minute, and twice as long each time, up to an hour. A yes in the first three seconds does not count: it was typed
    for another window. A yes is for now: a visitor who does not go on within ten seconds has lost it.
@@ -47,13 +48,16 @@ computer only. The viewer needs a browser and a device on the network.
    are counted, not repeated. A visit never waits for the record to be written: a paused terminal must not keep it open.
 7. **Its own process and account.** The node runs with the rights to change the network; the parser of a screen protocol
    does not belong in it.
-
 8. **The console names who may ask, never who need not.** A service of the kind "desktop" on port 7610
    ([ADR 0053](0053-services.md)) is the list. The node of that computer, and no other, gets the names of these people
    and of their devices with its netmap, and passes them on with the table of point 2. So the person at the screen reads
    a name, and taking somebody off the list ends the visit. An access given to everybody counts for each account; one
    given to a device does not, because the question could not say who asks. Coming in without the question is set on the
-   computer itself: otherwise whoever takes the console over could look at every screen unseen.
+   computer itself. That alone would not be enough: whose device is whose is the console's word too, so an administrator
+   could give their own device to the owner's account. The first visit from each device of an owner therefore takes a
+   yes, and the device's key is remembered on the computer; a new key is a new device. What is left: a control
+   plane that is hostile as a whole says which key belongs to which address, and can lie about that too. Against it only
+   the owner-signed device list helps, where it is in use ([ADR 0047](0047-signed-device-list.md)).
 9. **One thing to open.** Without a screen server given to it, the program starts the one this desktop needs, on a
    socket only this account can enter and on no port, and keeps a window up that says who may ask. While the window is
    open the screen is shared, and closing it ends everything. NeroNet's app for Linux gives its owner the socket that

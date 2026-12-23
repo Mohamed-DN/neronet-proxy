@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -63,8 +64,9 @@ func parse(args []string) (desk.Config, error) {
 			return nil
 		}
 	}
+	flags.StringVar(&c.Owners, "owner-devices", "", "File in which those devices are remembered; empty takes neronet-desk/owner-devices.json in $XDG_STATE_HOME or ~/.local/state")
 	flags.Func("ask", "account-id=Name of a person who may come in when somebody at the screen says yes, besides those named in the console; may be repeated", person(false))
-	flags.Func("owner", "account-id=Name of a person who comes in without the question; may be repeated", person(true))
+	flags.Func("owner", "account-id=Name of a person to whom this computer belongs: each of their devices comes in without the question once it had a yes here; may be repeated", person(true))
 	if err := flags.Parse(args); err != nil {
 		return c, err
 	}
@@ -77,6 +79,15 @@ func parse(args []string) (desk.Config, error) {
 	c.Port = uint16(*port)
 	if c.Screen == "" && *password != "" {
 		return c, errors.New("-password-file is for a screen server of your own: give -screen as well")
+	}
+	if c.Owners == "" {
+		state := os.Getenv("XDG_STATE_HOME")
+		if home, err := os.UserHomeDir(); state == "" && err == nil {
+			state = filepath.Join(home, ".local", "state")
+		}
+		if state != "" {
+			c.Owners = filepath.Join(state, "neronet-desk", "owner-devices.json")
+		}
 	}
 	if c.Whois == "" {
 		// The service of the app runs for one person, and gives this socket to that person (cmd/neronet-appd).

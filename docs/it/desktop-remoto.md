@@ -36,8 +36,12 @@ tutti i desktop.
 
 `neronet-desk` accetta le persone anche come opzioni, in aggiunta a quelle della console. `-ask 'usr-1234=Anna'` indica
 chi entra dopo un sì davanti allo schermo; `-owner 'usr-1=Io'` chi entra senza domanda, per il tuo computer quando non c'è
-nessuno. I codici sono quelli degli account nella console. La console non può nominare un proprietario così: chi la
-controllasse potrebbe guardare il tuo schermo senza chiedere. Se la tua rete ha regole di accesso e nessun servizio per
+nessuno. La prima visita da ogni dispositivo di un proprietario ha comunque bisogno di un sì davanti allo schermo: falla
+mentre sei lì. "Solo guardare" non vale per la volta dopo. I codici sono quelli degli account nella console. La console
+non può nominare un proprietario così, e un dispositivo che assegna all'account del proprietario va consentito una volta
+come tutti gli altri: altrimenti chi la controllasse potrebbe guardare il tuo schermo senza chiedere. I dispositivi sono
+ricordati in `~/.local/state/neronet-desk/owner-devices.json`; cancella il file per tornare alla domanda. Un dispositivo a
+cui è stata cambiata la chiave conta come nuovo. Se la tua rete ha regole di accesso e nessun servizio per
 questo schermo, consenti la porta 7610 di questo computer ai dispositivi che devono raggiungerla.
 
 Con `-screen` usa un server dello schermo che c'è già, e non mostra una finestra sua:

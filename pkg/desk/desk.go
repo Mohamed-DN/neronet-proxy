@@ -31,7 +31,7 @@ var web embed.FS
 // Person is somebody who may come to this screen.
 type Person struct {
 	Name string // as the question on the screen calls them
-	Free bool   // comes in without the question: the computer is theirs
+	Free bool   // the computer is theirs: comes in without the question from a device that had a yes before
 }
 
 type Config struct {
@@ -42,6 +42,7 @@ type Config struct {
 	Screen    string            // the screen server: 127.0.0.1:5900, or the path of a unix socket
 	Password  string            // the screen server's password, if it has one
 	People    map[string]Person // by account id: named here, besides those the console names; nobody else gets as far as the question
+	Owners    string            // the file with the devices from which owners came in; needed when there is an owner
 	WatchOnly bool              // nobody uses the keyboard and the mouse, whatever is answered
 	Desk      Desk
 	Watch     func(State) // told how things stand, once a second; may be nil
@@ -78,6 +79,8 @@ type server struct {
 	Config
 	out   *output
 	whois whois
+	known *owners
+	open  atomic.Bool // the port is open
 
 	mu     sync.Mutex
 	taken  bool             // one person at a time, the question included
@@ -95,6 +98,11 @@ func (c *Config) check() error {
 	if c.Interface == "" || c.Port == 0 || c.Whois == "" || c.Desk == nil {
 		return errors.New("an interface, a port, the node's whois socket and somebody to ask are needed")
 	}
+	for _, p := range c.People {
+		if p.Free && c.Owners == "" {
+			return errors.New("an owner needs a file in which their devices are remembered")
+		}
+	}
 	if !strings.HasPrefix(c.Screen, "/") {
 		at, err := netip.ParseAddrPort(c.Screen)
 		if err != nil || !at.Addr().IsLoopback() {
@@ -107,6 +115,7 @@ func (c *Config) check() error {
 // State is how things stand, for the window that shows it.
 type State struct {
 	Connected bool     // the node answers and is connected
+	Open      bool     // so is the port
 	Visited   bool     // somebody is here or at the question
 	Ask, Free []string // the names of those who may ask, and of those who need not, sorted
 }
@@ -116,7 +125,7 @@ func (s *server) report(ctx context.Context) {
 	defer tick.Stop()
 	for ctx.Err() == nil {
 		named, connected := s.whois.guests()
-		now := State{Connected: connected}
+		now := State{Connected: connected, Open: s.open.Load()}
 		for _, p := range s.People {
 			if p.Free {
 				now.Free = append(now.Free, p.Name)
@@ -149,6 +158,14 @@ func Run(ctx context.Context, c Config) error {
 	}
 	s := &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
 	defer s.out.flush()
+	for _, p := range c.People {
+		if p.Free && s.known == nil {
+			var err error
+			if s.known, err = openOwners(c.Owners); err != nil {
+				return err
+			}
+		}
+	}
 	go s.whois.watch(ctx, c.Whois, s.out.Logf)
 	if c.Watch != nil {
 		go s.report(ctx)
@@ -169,10 +186,12 @@ func Run(ctx context.Context, c Config) error {
 		}
 		said = ""
 		s.out.Logf("the screen is at http://%s", ln.Addr())
+		s.open.Store(true)
 		err = s.serve(ctx, ln, func() bool {
 			i, addr, err := overlay(c.Interface)
 			return err == nil && i == index && addr.String() == ln.Addr().(*net.TCPAddr).IP.String()
 		})
+		s.open.Store(false)
 		if ctx.Err() == nil {
 			s.out.Logf("listening again: %v", err)
 		}
@@ -332,14 +351,14 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	go s.guard(ctx, cancel, from, caller)
 	go ping(ctx, ws)
 
-	control := true
-	if !person.Free {
+	control, free := true, person.Free && s.known.knows(caller)
+	if !free {
 		if viewer.tell("waiting", false) != nil {
 			return
 		}
 		s.out.Record("asked", "", event)
 		asking, stop := context.WithTimeout(ctx, answerTime)
-		answer, err := s.Desk.Ask(asking, person.Name, s.whois.device(caller.Device))
+		answer, err := s.Desk.Ask(asking, person.Name, s.whois.device(caller.Device), person.Free)
 		stop()
 		if err != nil && ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
 			s.out.Logf("%v", err)
@@ -359,6 +378,11 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		delete(s.pauses, caller.Person)
 		s.mu.Unlock()
 		control = answer == Control
+		if person.Free && control {
+			if err := s.known.remember(caller); err != nil {
+				s.out.Logf("the device is not remembered, so the question comes again: %v", err)
+			}
+		}
 	}
 	control = control && !s.WatchOnly
 
@@ -370,7 +394,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		defer screen.Close()
-		event.Control, event.Free = control, person.Free
+		event.Control, event.Free = control, free
 		err = viewer.greet(control, cancel)
 	}
 	// The access may have ended, or the viewer may have kept silent, since the yes. A yes is for now, not for later.
@@ -380,7 +404,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.out.Record("opened", "", event)
-	if person.Free {
+	if free {
 		s.Desk.Tell(person.Name)
 	} else {
 		go func() {

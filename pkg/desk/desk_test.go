@@ -174,7 +174,7 @@ type fakeDesk struct {
 	told   chan string
 }
 
-func (d *fakeDesk) Ask(ctx context.Context, name, device string) (Answer, error) {
+func (d *fakeDesk) Ask(ctx context.Context, name, device string, _ bool) (Answer, error) {
 	d.asked <- name + " " + device
 	if d.hold {
 		<-ctx.Done()
@@ -244,6 +244,10 @@ func start(t *testing.T, change func(*Config)) *lab {
 	ctx, cancel := context.WithCancel(context.Background())
 	l.stop = cancel
 	l.server = &server{Config: c, out: newOutput(c.Record, c.Logf), pauses: make(map[string]pause)}
+	l.server.known, err = openOwners(cmp.Or(c.Owners, filepath.Join(t.TempDir(), "owners")))
+	if err != nil {
+		t.Fatal(err)
+	}
 	go l.server.whois.watch(ctx, c.Whois, t.Logf)
 	done := make(chan struct{})
 	go func() {
@@ -405,13 +409,53 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
-func TestOwnerIsNotAsked(t *testing.T) {
-	l := start(t, func(c *Config) { c.People["usr-7"] = Person{Name: "Anna", Free: true} })
-	if _, states, control, _ := l.visit(); fmt.Sprint(states) != "[open]" || !control {
+// An owner is an account, and the console says whose device is whose. So each new device needs one yes at the screen.
+func TestOwnerIsAskedOnceForEachDevice(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "state", "owners.json")
+	begin := func() *lab {
+		return start(t, func(c *Config) { c.People["usr-7"], c.Owners = Person{Name: "Anna", Free: true}, file })
+	}
+	visit := func(l *lab, asked bool) {
+		t.Helper()
+		ws, states, control, _ := l.visit()
+		if want := map[bool]string{true: "[waiting open]", false: "[open]"}[asked]; fmt.Sprint(states) != want || !control {
+			t.Fatalf("%v %v, want %v", states, control, want)
+		}
+		if asked {
+			<-l.desk.asked
+		} else if <-l.desk.told != "Anna" {
+			t.Error("nobody was told")
+		}
+		ws.Close()
+		l.free()
+	}
+	l := begin()
+	l.desk.answer = Watch
+	if _, states, control, _ := l.visit(); fmt.Sprint(states) != "[waiting open]" || control {
 		t.Fatalf("%v %v", states, control)
 	}
-	if len(l.desk.asked) != 0 || <-l.desk.told != "Anna" {
-		t.Error("the owner was asked, or nobody was told")
+	l.stop()
+
+	l = begin() // a yes to watching is not one to everything
+	visit(l, true)
+	visit(l, false)
+	l.node.say(strings.Replace(anna, `"k1"`, `"k2"`, 1), false) // the console gives another device to the owner
+	l.until("the new key is known", func() bool {
+		c, _ := l.server.whois.lookup(netip.MustParseAddr("127.0.0.2"))
+		return c.Key == "k2"
+	})
+	visit(l, true)
+	l.stop()
+	visit(begin(), false) // k1, after a new start
+	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("%v %v", info, err)
+	}
+
+	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openOwners(file); err == nil {
+		t.Error("a damaged file was taken for an empty one")
 	}
 }
 

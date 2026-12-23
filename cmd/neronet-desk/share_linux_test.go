@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/desk"
 )
 
 func TestScreenServerFitsTheDesktop(t *testing.T) {
@@ -65,4 +68,85 @@ func TestKeep(t *testing.T) {
 	if _, err := os.Stat(socket); err == nil {
 		t.Error("the socket was left behind")
 	}
+}
+
+func TestPrivate(t *testing.T) {
+	dir := t.TempDir()
+	mine := filepath.Join(dir, "mine")
+	for range 2 {
+		if err := private(mine); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := filepath.Join(dir, "open")
+	link := filepath.Join(dir, "link")
+	file := filepath.Join(dir, "file")
+	if err := errors.Join(os.Mkdir(open, 0o700), os.Chmod(open, 0o750), os.Symlink(mine, link), os.WriteFile(file, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	bad := []string{open, link, file}
+	if os.Getuid() == 0 {
+		other := filepath.Join(dir, "other")
+		if err := errors.Join(os.Mkdir(other, 0o700), os.Chown(other, 4242, 4242)); err != nil {
+			t.Fatal(err)
+		}
+		bad = append(bad, other)
+	}
+	for _, path := range bad {
+		if private(path) == nil {
+			t.Errorf("%s was accepted", path)
+		}
+	}
+}
+
+// fakeZenity puts a program in zenity's place that writes down what it was told to say.
+func fakeZenity(t *testing.T, script string) (said func() string) {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	text := "#!/bin/sh\necho \"$@\" >>" + log + "\n" + script + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "zenity"), []byte(text), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	return func() string { raw, _ := os.ReadFile(log); return string(raw) }
+}
+
+func TestWindowSaysWhenThePortIsNotOpen(t *testing.T) {
+	said := fakeZenity(t, "exec sleep 60")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	states := make(chan desk.State)
+	go func() { _ = window(ctx, desk.Dialogs{}, states) }()
+	for start := time.Now(); time.Since(start) < tooSoon+time.Second && said() == ""; time.Sleep(50 * time.Millisecond) {
+		states <- desk.State{Connected: true, Ask: []string{"Anna"}}
+	}
+	time.Sleep(200 * time.Millisecond)
+	if got := said(); !strings.Contains(got, "could not be opened") || strings.Contains(got, "can be seen through") {
+		t.Errorf("%q", got)
+	}
+}
+
+// The window goes when what it says is no longer true. A stop at that moment is still a stop.
+func TestStopWhileTheWindowIsReplaced(t *testing.T) {
+	fakeZenity(t, `trap 'exit 0' TERM INT; while :; do sleep 0.05; done`) // answers with a yes as it is taken away
+	states := make(chan desk.State)
+	done := make(chan error, 1)
+	dialogs := desk.Dialogs{}
+	go func() { done <- window(context.Background(), dialogs, states) }()
+	for start := time.Now(); time.Since(start) < 2*unchanged; time.Sleep(50 * time.Millisecond) {
+		s := desk.State{Connected: true, Open: true}
+		if time.Since(start) > time.Second {
+			s.Ask = []string{"Anna"}
+		}
+		select {
+		case states <- s:
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatal("the stop was lost")
 }
