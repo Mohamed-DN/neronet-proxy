@@ -12,6 +12,7 @@ const AclEngine = require('../services/AclEngine');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
 const AlertService = require('../services/AlertService');
 const NetmapService = require('../services/NetmapService');
+const RevocationEngine = require('../services/RevocationEngine');
 const ServiceAccess = require('../services/ServiceAccess');
 const SignedDeviceList = require('../services/SignedDeviceList');
 const WholeNetwork = require('../services/WholeNetwork');
@@ -193,6 +194,16 @@ describe('whole home networks', () => {
     assert.deepStrictEqual(later.self.lan_networks[0].clients, []);
     assert.ok(later.version > version);
     assert.strictEqual((await map('laptop')).self.lan_access, undefined);
+  });
+
+  it('does not name a device whose key was taken back to the one that carries a home', async () => {
+    await opened('home-2', 'Second', { access: [forEver('device', 'laptop')] });
+    const clients = async () => (await map('home-2')).self.lan_networks[0].clients.length;
+    assert.strictEqual(await clients(), 1);
+    await RevocationEngine.revokeNodeKeys(['laptop'], { reason: 'app_suspended:test', actorId: 'usr-hm-admin' });
+    assert.strictEqual(await clients(), 0);
+    await pool.query('DELETE FROM revoked_keys');
+    assert.strictEqual(await clients(), 1);
   });
 
   it('takes only what the machine offers whole', async () => {

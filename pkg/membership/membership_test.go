@@ -275,6 +275,14 @@ func TestAHomeNetworkIsSignedForEachDeviceThatCarriesIt(t *testing.T) {
 	if len(got.Peers[0].AllowedIPs) != 2 || len(got.Peers[1].AllowedIPs) != 1 || len(refused) != 1 {
 		t.Errorf("%+v, refused %v", got.Peers, refused)
 	}
+	// Another home is fine; one that takes in a part of the first would receive its traffic.
+	for route, fine := range map[string]bool{"100.112.2.0/24": true, "100.112.0.0/16": false, "100.112.1.128/25": false} {
+		l.Devices[2].Routes = []string{route}
+		if err := l.Check(); (err == nil) != fine {
+			t.Errorf("a home of %s beside one of 100.112.1.0/24: %v", route, err)
+		}
+	}
+	l.Devices[2].Routes = nil
 	l.Devices[4].Addresses = []string{"100.112.1.9/32"}
 	if l.Check() == nil {
 		t.Error("a home network that covers a device was accepted")

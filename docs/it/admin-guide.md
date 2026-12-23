@@ -331,6 +331,14 @@ dispositivo che apre la rete invece resta chiuso. Un secondo dispositivo nello s
 fare da riserva: apri anche la sua rete e rispondi «Nello stesso posto». Scegli solo dispositivi
 che restano sempre lì: in un'altra casa gli stessi indirizzi sono di qualcun altro. La riserva
 subentra solo se esce su Internet dallo stesso indirizzo del primo; se non può, la scheda lo dice.
+Se il router ha cambiato indirizzo mentre il primo era spento, nessuno subentra finché non torna. A
+un indirizzo scritto a mano (`SOVEREIGN_PUBLIC_ENDPOINT`) NeroNet crede: non dare lo stesso a
+dispositivi in due posti.
+
+Per chiudere una casa con una regola indica il suo intervallo, per esempio `100.112.1.0/24`. Una
+regola sul dispositivo che la apre chiude anche la casa solo se chiude tutto su quel dispositivo;
+quella su una sua porta riguarda soltanto lui.
+
 Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver aperto una casa. Il ping non funziona, e
 gli elenchi che si riempiono da soli, come AirPrint, restano vuoti. Per chiudere togli una
 persona dall'elenco, rimuovi la scheda o disattiva la funzione sulla macchina: i collegamenti
@@ -338,7 +346,8 @@ aperti finiscono subito.
 
 Un nodo in un contenitore vede solo gli indirizzi del contenitore. Scrivi quelli del computer
 che lo ospita in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separati da virgole, altrimenti sono aperti anche
-i suoi programmi, e scrivi la rete per esteso: il gateway del server non accetta `auto`. La guida
+i suoi programmi, e scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
+l'indirizzo di broadcast della casa e non lo rifiuta. Il gateway del server non accetta `auto`. La guida
 del server fa tutto questo per te.
 
 ### Trappole

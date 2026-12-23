@@ -103,6 +103,7 @@ func (l *List) Check() error {
 		return nil
 	}
 	var carried []netip.Prefix
+	carrier := map[netip.Prefix]string{}
 	for _, d := range l.Devices {
 		if d.NodeID == "" || !hex64.MatchString(d.PublicKeyHex) || (d.VLESSSHA256 != "" && !hex64.MatchString(d.VLESSSHA256)) {
 			return fmt.Errorf("device %q has no id or no usable key", d.NodeID)
@@ -131,7 +132,13 @@ func (l *List) Check() error {
 				return fmt.Errorf("device %q: %s is too much of the internet for a route, mark the device as an exit", d.NodeID, r)
 			}
 			if isHome(r) {
-				carried = append(carried, r)
+				// Two devices of one home have the same range. Ranges that only overlap would send part of one home to another.
+				for _, other := range carried {
+					if other != r && other.Overlaps(r) {
+						return fmt.Errorf("devices %q and %q: their home networks %s and %s overlap", carrier[other], d.NodeID, other, r)
+					}
+				}
+				carried, carrier[r] = append(carried, r), d.NodeID
 			} else if slices.ContainsFunc(overlay, r.Overlaps) {
 				return fmt.Errorf("device %q: the route %s covers addresses of the devices themselves", d.NodeID, r)
 			}

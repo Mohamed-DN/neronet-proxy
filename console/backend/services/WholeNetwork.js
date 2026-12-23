@@ -9,6 +9,7 @@ const net = require('net');
 const { getPgPool, isPostgres } = require('../db/index');
 const { slugLabel, effectiveSearchDomain } = require('../utils/meshNames');
 const { retryDeadlock } = require('../utils/retryDeadlock');
+const { normalisePublicKeyHex } = require('../utils/crypto');
 const { hasPlaceFor } = require('./HomeNetwork');
 
 /** What a node that knows whole networks reports. The consent to carry one is nodes.lan_whole. */
@@ -320,11 +321,15 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
     [services.map((s) => s.id)]
   );
   const { rows: nodes } = await client.query(
-    `SELECT id, overlay_ipv4 AS address, is_quarantined,
+    `SELECT id, overlay_ipv4 AS address, is_quarantined, public_key,
             COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, 'org-default')) AS compartment
        FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND overlay_ipv4 IS NOT NULL ORDER BY id`,
     [org]
   );
+  // A key that was taken back, as that of a suspended app, has no tunnel; nor should the document of the carrier name it.
+  const { rows: keys } = await client.query('SELECT public_key_hex FROM revoked_keys');
+  const revoked = new Set(keys.map((k) => k.public_key_hex.toLowerCase()));
+  for (const n of nodes) n.revoked = revoked.has(normalisePublicKeyHex(n.public_key));
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const people = await require('./DevicePersonService').peopleOf(org, client);
   const connected = await require('./AclImpact').connectedCompartments();
@@ -342,7 +347,7 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
     const open = !service.is_quarantined && Boolean(host) && offers(service, service.lan_network);
     let said = null; // nothing is read for a home that nobody asks about
     const clients = new Clients(nodes, byId, (node) => {
-      if (!open || node.id === service.node_id || node.is_quarantined || !admits(node)) return null;
+      if (!open || node.id === service.node_id || node.is_quarantined || node.revoked || !admits(node)) return null;
       if (!connected(host.compartment, node.compartment)) return null;
       said = said || judgeOf(stored, service, carriers);
       const { rules: list, asked, by } = said(node.address);
