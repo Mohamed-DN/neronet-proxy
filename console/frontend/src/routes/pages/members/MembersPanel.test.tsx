@@ -39,6 +39,7 @@ describe('MembersPanel', () => {
   let people: Member[];
   let sent: Array<[string, unknown]>;
   let answer: { status: number; body: unknown };
+  let wait: Promise<void> | undefined;
 
   beforeEach(() => {
     people = [
@@ -47,6 +48,7 @@ describe('MembersPanel', () => {
       person('root', 'admin', { platform_role: 'super-admin' })
     ];
     sent = [];
+    wait = undefined;
     answer = { status: 200, body: {} };
     vi.stubGlobal(
       'fetch',
@@ -55,6 +57,7 @@ describe('MembersPanel', () => {
           new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
         if (init?.method && init.method !== 'GET') {
           sent.push([`${init.method} ${url}`, JSON.parse(String(init.body ?? 'null'))]);
+          await wait;
           return json(answer.body, answer.status);
         }
         if (url.endsWith('/members')) return json({ members: people });
@@ -87,7 +90,8 @@ describe('MembersPanel', () => {
 
   it('says what happens to each device before it removes somebody, and what happened after', async () => {
     const user = userEvent.setup();
-    answer.body = { held: ['n1'], kept: ['n2'], account_suspended: true };
+    // Somebody made them an auditor after this page read the list: that role is the one to give back.
+    answer.body = { role: 'auditor', held: ['n1'], kept: ['n2'], account_suspended: true };
     const { container } = show();
     await user.click(await remove('marco'));
     const dialog = await screen.findByRole('dialog', { name: 'Remove marco from the network?' });
@@ -107,7 +111,7 @@ describe('MembersPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Put back' }));
     await waitFor(() =>
-      expect(sent[1]).toEqual(['POST /api/organizations/org-1/members', { user_id: 'usr-marco', role: 'member' }])
+      expect(sent[1]).toEqual(['POST /api/organizations/org-1/members', { user_id: 'usr-marco', role: 'auditor' }])
     );
     await waitFor(() => expect(screen.queryByText('marco is no longer in the network.')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('heading', { name: 'People in the network' })).toHaveFocus());
@@ -126,6 +130,30 @@ describe('MembersPanel', () => {
     await user.click(await remove('marco'));
     await user.click(await screen.findByRole('button', { name: 'Remove from the network' }));
     expect(await screen.findByText(text)).toBeInTheDocument();
+    // Nobody found: their row goes away, so the heading has the focus. Otherwise the button has it again.
+    const target =
+      status === 404 ? screen.getByRole('heading', { name: 'People in the network' }) : await remove('marco');
+    await waitFor(() => expect(target).toHaveFocus());
+  });
+
+  it('does not close the question about somebody else when a slow save ends', async () => {
+    const user = userEvent.setup();
+    people.push(person('luca', 'member'));
+    let finish = () => {};
+    wait = new Promise<void>((resolve) => (finish = resolve));
+    show();
+    const pick = async (name: string) => {
+      screen.getByRole('combobox', { name: `Role of ${name}` }).focus();
+      await user.keyboard('o');
+      return screen.findByRole('dialog', { name: `Change the role of ${name}?` });
+    };
+    await remove('marco');
+    await user.click(within(await pick('marco')).getByRole('button', { name: 'Change the role' }));
+    await user.keyboard('{Escape}');
+    await pick('luca');
+    finish();
+    expect(await screen.findByText(/marco is now: Owner/)).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Change the role of luca?' })).toBeInTheDocument();
   });
 
   it('asks before it saves a role, however the role was picked, and gives focus back', async () => {
