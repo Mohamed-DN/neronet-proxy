@@ -185,3 +185,73 @@ func TestAWGDeviceGetsMeshNames(t *testing.T) {
 	}
 	t.Fatal("a device on AmneziaWG got no answer from the mesh resolver")
 }
+
+// The engine only checks that a packet's source belongs to the peer that sent it. A device that
+// uses another device's address must not get that device's exit.
+func TestAWGDeviceCannotUseAnotherDevicesAddress(t *testing.T) {
+	echo := newHostEcho(t, lanAddr(t))
+	g := newTestNode(t, gwAddr+"/10", nil)
+	tnet, peer := newAWGStackClient(t, g, testAWG3Params())
+	victim := egressFor(awgClientAddr, &EgressClient{ID: "victim", Via: EgressLocal, AllowLAN: true})
+	if err := g.dev.SetEgress(victim, netip.AddrPort{}); err != nil {
+		t.Fatal(err)
+	}
+	peer.AllowedIPs = []netip.Prefix{prefix32("100.64.0.77")}
+	if err := g.dev.SetPeers([]Peer{peer}); err != nil {
+		t.Fatal(err)
+	}
+	if err := echoOver(tnet.DialContext, echo.addr, 5*time.Second); err == nil {
+		t.Fatal("a device left through another device's exit by using its address")
+	}
+	// The same device with the address it was given passes: the refusal was about the address.
+	peer.AllowedIPs = []netip.Prefix{prefix32(awgClientAddr)}
+	if err := g.dev.SetPeers([]Peer{peer}); err != nil {
+		t.Fatal(err)
+	}
+	if err := echoOver(tnet.DialContext, echo.addr, 10*time.Second); err != nil {
+		t.Fatalf("the device with its own address: %v", err)
+	}
+}
+
+// Nothing crosses into the mesh for a device the forwarding table does not name.
+func TestAWGDeviceUnknownToTheForwardingTableDoesNotCross(t *testing.T) {
+	g := newTestNode(t, gwAddr+"/10", nil)
+	n := newTestNode(t, meshAddr+"/10", nil)
+	sourceRecorder(t, n.dev, 9999)
+	tnet, device := newAWGStackClient(t, g, testAWG3Params())
+	if err := g.dev.SetPeers([]Peer{n.peerEntry(), device}); err != nil {
+		t.Fatal(err)
+	}
+	gw := g.peerEntry()
+	gw.AllowedIPs = append(gw.AllowedIPs, prefix32(awgClientAddr))
+	if err := n.dev.SetPeers([]Peer{gw}); err != nil {
+		t.Fatal(err)
+	}
+	crosses := func() bool {
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		c, err := tnet.DialContext(ctx, "tcp", meshAddr+":9999")
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	}
+	filter := acl.NewNetstackFilter()
+	filter.UpdatePolicy(allowAllPolicy())
+	tableFor := func(addr string) *ForwardTable {
+		table := NewForwardTable()
+		table.AddDevice(netip.MustParseAddr(addr), filter)
+		return table
+	}
+	if crosses() {
+		t.Fatal("a packet crossed with no forwarding table")
+	}
+	g.dev.SetForwarding(tableFor("100.64.0.77"))
+	if crosses() {
+		t.Fatal("a packet crossed for a device the table does not name")
+	}
+	g.dev.SetForwarding(tableFor(awgClientAddr))
+	if !crosses() {
+		t.Fatal("the device did not cross once the table named it")
+	}
+}

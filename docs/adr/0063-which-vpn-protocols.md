@@ -77,6 +77,11 @@ not, they do not either. MASQUE is the one to look at again when measurements sh
 
 ## Consequences
 
+- The header protection key is one per organisation. It hides the traffic from outsiders, not from a member, nor from
+  somebody who left and kept a profile, until an administrator makes new parameters. It protects no content: each
+  device's own keys do that.
+- **At the update, AmneziaWG devices with an exit chosen start to use it.** Until then the choice was shown and had no
+  effect.
 - Tests run the clients' own programs: `scripts/dev/test-amneziawg.sh` (amneziawg-go and awg-quick, current and
   generation 2), `scripts/dev/test-vless.sh` (Xray), and the overlay scenario `wss443` (wstunnel and wg-quick). CI runs
   all three. The phone apps were not tried.
