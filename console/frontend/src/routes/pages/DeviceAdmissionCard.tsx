@@ -8,7 +8,7 @@ import { Button, Card, CardHeader, FormField, Select, Switch } from '../../ui';
 const LIFETIMES = [30, 90, 180, 365];
 const NEVER = 'never';
 
-/** Whether new devices wait for an administrator, and how long a silent device's key lasts. */
+/** Whether new devices wait for an administrator, how long a silent device's key lasts, and how often keys change. */
 export function DeviceAdmissionCard({ organization }: { organization: Organization }) {
   const { t } = useTranslation('settings');
   const update = useUpdateOrganizationSettings(organization.id);
@@ -16,9 +16,17 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
   const [approval, setApproval] = useState(organization.require_device_approval !== false);
   const [lifetime, setLifetime] = useState(stored ? String(stored) : NEVER);
 
+  const storedRotation = organization.device_key_rotation_days ?? null;
+  const [rotation, setRotation] = useState(storedRotation ? String(storedRotation) : NEVER);
+
   // An older control plane has no such settings.
   if (organization.require_device_approval === undefined) return null;
-  const days = [...new Set([...LIFETIMES, ...(stored ? [stored] : [])])].sort((a, b) => a - b);
+  const choices = (current: number | null) => [
+    ...[...new Set([...LIFETIMES, ...(current ? [current] : [])])]
+      .sort((a, b) => a - b)
+      .map((d) => ({ value: String(d), label: t('admission.days', { count: d }) })),
+    { value: NEVER, label: t('admission.never') }
+  ];
 
   return (
     <Card>
@@ -29,7 +37,11 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
           event.preventDefault();
           update.mutate({
             require_device_approval: approval,
-            device_key_lifetime_days: lifetime === NEVER ? null : Number(lifetime)
+            device_key_lifetime_days: lifetime === NEVER ? null : Number(lifetime),
+            // Only when it changed: saving it starts the count again on the server.
+            ...(rotation !== (storedRotation ? String(storedRotation) : NEVER)
+              ? { device_key_rotation_days: rotation === NEVER ? null : Number(rotation) }
+              : {})
           });
         }}
       >
@@ -51,12 +63,22 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
               setLifetime(next);
               update.reset();
             }}
-            options={[
-              ...days.map((d) => ({ value: String(d), label: t('admission.days', { count: d }) })),
-              { value: NEVER, label: t('admission.never') }
-            ]}
+            options={choices(stored)}
           />
         </FormField>
+        {organization.device_key_rotation_days !== undefined && (
+          <FormField label={t('admission.rotation')} hint={t('admission.rotationHint')}>
+            <Select
+              value={rotation}
+              onValueChange={(next) => {
+                if (!next) return;
+                setRotation(next);
+                update.reset();
+              }}
+              options={choices(storedRotation)}
+            />
+          </FormField>
+        )}
         <Button type="submit" loading={update.isPending}>
           {t('btnSave')}
         </Button>

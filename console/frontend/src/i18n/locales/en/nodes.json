@@ -259,7 +259,15 @@
     "neverOption": "Never",
     "save": "Save",
     "saved": "Saved.",
-    "gatewayInUse": "Other devices connect through this one, so its key cannot expire. Move them first."
+    "gatewayInUse": "Other devices connect through this one, so its key cannot expire. Move them first.",
+    "changed": "Replaced on {{date}}.",
+    "replace": "Replace the key now",
+    "replaceHint": "The device makes a new key by itself. Its connections drop for a moment and come back; its name and address stay.",
+    "asked": "A new key was asked for. The device makes it the next time it is heard from.",
+    "gateway": "The key of this device is written in the profiles of the phones it serves, so it cannot be replaced.",
+    "signedTitle": "Replace a key that is on the signed list?",
+    "signedBody": "The devices are on a list signed by the owner. With a new key, this one is refused until the owner signs a new list.",
+    "signedConfirm": "Replace the key"
   },
   "person": {
     "title": "Whose device it is",
