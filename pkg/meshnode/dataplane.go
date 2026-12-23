@@ -218,9 +218,8 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	activeDoc := fetched
 	if activeDoc == nil && stored != nil && stored.Netmap != nil {
-		doc := stored.Netmap
-		if doc.MaxStalenessSeconds <= 0 || time.Since(documentTime(doc, time.Unix(stored.FetchedAtUnix, 0))) < time.Duration(doc.MaxStalenessSeconds)*time.Second {
-			activeDoc = doc
+		if stored.fresh(time.Now()) {
+			activeDoc = stored.Netmap
 		}
 	}
 	allowed, relays, err := documentTransports(activeDoc)

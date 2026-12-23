@@ -52,6 +52,24 @@ const netmapFileName = "netmap.json"
 type persistedNetmap struct {
 	FetchedAtUnix int64                   `json:"fetched_at_unix"`
 	Netmap        *control.NetmapResponse `json:"netmap"`
+	// ConfirmedAtUnix is when the control plane last said that this is still the current document. Without it a
+	// network where nothing changes for a day would be thrown away at a restart.
+	ConfirmedAtUnix int64 `json:"confirmed_at_unix,omitempty"`
+	// Revoked are the keys withdrawn since the document came, with the version that withdrew them.
+	Revoked map[string]uint64 `json:"revoked,omitempty"`
+}
+
+// trueAt is the last time the document is known to have been true. A clock that was ahead when it was stored would keep
+// it fresh until that time comes round again, so no time counts that has not come yet.
+func (p *persistedNetmap) trueAt(now time.Time) time.Time {
+	at := documentTime(p.Netmap, earliest(time.Unix(p.FetchedAtUnix, 0), now))
+	return latest(at, earliest(time.Unix(p.ConfirmedAtUnix, 0), now))
+}
+
+// fresh reports whether the document is still inside its staleness bound.
+func (p *persistedNetmap) fresh(now time.Time) bool {
+	bound := time.Duration(p.Netmap.MaxStalenessSeconds) * time.Second
+	return bound <= 0 || now.Sub(p.trueAt(now)) < bound
 }
 
 // netmapManager owns the peer set and the policy the filter enforces.
@@ -164,6 +182,9 @@ type netmapManager struct {
 	// lists the key has withdrawn the revocation, as lifting a quarantine does; an
 	// older document says nothing about it.
 	revoked map[string]uint64
+
+	// stored is what is on disk, nil when nothing is. Guarded by applyMu.
+	stored *persistedNetmap
 }
 
 // netmapHolder lets the heartbeat loop reach a manager that is constructed after it.
@@ -255,6 +276,7 @@ func (h *netmapHolder) onHeartbeat(ctx context.Context, nodeID string, resp *con
 	held := m.Version()
 	if !recovering && resp.NetmapVersion == held {
 		m.whois.confirm()
+		m.StillCurrent(time.Now())
 		return
 	}
 
@@ -363,6 +385,23 @@ func (m *netmapManager) Confirm(now time.Time) {
 		m.confirmedAt = now
 	}
 	m.mu.Unlock()
+}
+
+// StillCurrent records, for a restart without the control plane, that the applied document is the current one. The file
+// is written again only once a small part of the bound has passed: a heartbeat comes every few seconds.
+func (m *netmapManager) StillCurrent(now time.Time) {
+	m.applyMu.Lock()
+	defer m.applyMu.Unlock()
+	if m.stored == nil || m.stored.Netmap.MaxStalenessSeconds <= 0 || m.FailedClosed() {
+		return
+	}
+	bound := time.Duration(m.stored.Netmap.MaxStalenessSeconds) * time.Second
+	if now.Sub(m.stored.trueAt(now)) < bound/24 {
+		return
+	}
+	next := *m.stored
+	next.ConfirmedAtUnix = now.Unix()
+	m.persist(next)
 }
 
 func earliest(a, b time.Time) time.Time {
@@ -530,11 +569,12 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// so rotating pre-shared keys are continuously derived and installed.
 	m.syncPSKPeers(peers)
 
-	if err := m.persist(received, fetchedAt); err != nil {
-		// Persistence is what lets the node come back without a control plane. Losing
-		// it costs that and nothing else, so it is reported and not fatal.
-		log.Printf("[SOVEREIGN-NODE] Could not persist the netmap to %s: %v", m.path, err)
+	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked}
+	if m.stored != nil && m.stored.Netmap == received {
+		// The one that was just read from the disk.
+		next.ConfirmedAtUnix = m.stored.ConfirmedAtUnix
 	}
+	m.persist(next)
 
 	return nil
 }
@@ -575,6 +615,12 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	doc := m.transportDocument
 	m.mu.Unlock()
 	m.publishWhois()
+	if m.stored != nil && newly > 0 {
+		// A restart before the next document must not bring them back.
+		next := *m.stored
+		next.Revoked = revoked
+		m.persist(next)
+	}
 
 	peers, dropped, err := netmapPeers(current, revoked, doc)
 	if err == nil {
@@ -661,6 +707,7 @@ func (m *netmapManager) Exclude() {
 	defer m.applyMu.Unlock()
 
 	forgetStoredNetmap(m.path)
+	m.stored = nil
 	if m.Version() == 0 || m.FailedClosed() {
 		return
 	}
@@ -778,38 +825,49 @@ func (m *netmapManager) LoadPersisted(now time.Time) (bool, error) {
 		return false, err
 	}
 
-	// A clock that was ahead when the document was stored would keep it fresh until that time comes round again.
-	fetchedAt := earliest(time.Unix(stored.FetchedAtUnix, 0), now)
-	at := documentTime(stored.Netmap, fetchedAt)
-	bound := time.Duration(stored.Netmap.MaxStalenessSeconds) * time.Second
+	at := stored.trueAt(now)
 	age := now.Sub(at)
-
-	if bound > 0 && age >= bound {
-		log.Printf("[SOVEREIGN-NODE] Stored netmap is %s old, past its %s bound: staying at default deny",
-			age.Round(time.Second), bound)
+	if !stored.fresh(now) {
+		log.Printf("[SOVEREIGN-NODE] Stored netmap is %s old, past its %ds bound: staying at default deny",
+			age.Round(time.Second), stored.Netmap.MaxStalenessSeconds)
 		return false, nil
 	}
 
-	if err := m.Apply(stored.Netmap, fetchedAt); err != nil {
+	m.applyMu.Lock()
+	m.stored = stored
+	m.applyMu.Unlock()
+	m.mu.Lock()
+	for key, learnedAt := range stored.Revoked {
+		m.revoked[key] = learnedAt
+	}
+	m.mu.Unlock()
+	if err := m.Apply(stored.Netmap, earliest(time.Unix(stored.FetchedAtUnix, 0), now)); err != nil {
 		return false, err
 	}
+	m.Confirm(at)
 
 	log.Printf("[SOVEREIGN-NODE] Loaded the stored netmap from %s (version %d, age %s)",
 		m.path, stored.Netmap.Version, age.Round(time.Second))
 	return true, nil
 }
 
-// persist writes the document with mode 0600, next to the identity key.
+// persist writes the document with mode 0600, next to the identity key. Callers hold applyMu.
 //
 // Through a temporary file and a rename, so an interrupted write cannot leave a
 // half-written document that the next start would read as the fleet's peer set.
-func (m *netmapManager) persist(netmap *control.NetmapResponse, fetchedAt time.Time) error {
-	raw, err := json.Marshal(persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: netmap})
-	if err != nil {
-		return err
+//
+// Persistence is what lets the node come back without a control plane. Losing it costs
+// that and nothing else, so a failure is reported and not fatal.
+func (m *netmapManager) persist(next persistedNetmap) {
+	raw, err := json.Marshal(next)
+	if err == nil {
+		err = writeFileWhole(m.path, raw)
 	}
-
-	return writeFileWhole(m.path, raw)
+	if err != nil {
+		log.Printf("[SOVEREIGN-NODE] Could not persist the netmap to %s: %v", m.path, err)
+		return
+	}
+	m.stored = &next
 }
 
 // port is the UDP port peers reach this node at: the one that was opened, which may not be the one asked for.

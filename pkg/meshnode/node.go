@@ -126,8 +126,8 @@ type Params struct {
 
 	// rotator, set by Run, lets the node replace its own key when asked and start again with it.
 	rotator *identityRotator
-	// readmitted, set by Run, starts the node again: it was out of the mesh when it started and is in it now.
-	readmitted func()
+	// startOver, set by Run, starts the node again: it could not register when it started and could now.
+	startOver func()
 	// beatEvery replaces heartbeatInterval in tests.
 	beatEvery time.Duration
 
@@ -223,22 +223,26 @@ func Run(p Params) {
 	fmt.Println("Sovereign node stopped cleanly.")
 }
 
-// runUntil keeps the node running until stop, starting it again whenever its key was replaced
-// or it was let back into the mesh.
+// runUntil keeps the node running until stop, starting it again whenever its key was replaced, or it registered after a
+// start that could not.
 func runUntil(stop func() <-chan os.Signal, p Params) error {
-	again := make(chan struct{}, 1)
-	startOver := func() {
-		select {
-		case again <- struct{}{}:
-		default:
+	again := make(chan bool, 1) // whether the key was replaced
+	startOver := func(newKey bool) func() {
+		return func() {
+			select {
+			case again <- newKey:
+			default:
+			}
 		}
 	}
-	p.readmitted = startOver
+	required := p.RequireRegistration
+	p.startOver = startOver(false)
 	if p.Keypair == nil {
-		p.rotator = newIdentityRotator(p.IdentityPath, startOver)
+		p.rotator = newIdentityRotator(p.IdentityPath, startOver(true))
 	}
 	h, err := Start(context.Background(), p)
 	for {
+		newKey := true
 		if errors.Is(err, errIdentityReplaced) {
 			<-again
 		} else if err != nil {
@@ -249,14 +253,15 @@ func runUntil(stop func() <-chan os.Signal, p Params) error {
 				log.Println("[SOVEREIGN-NODE] Shutting down mesh node...")
 				h.Stop()
 				return nil
-			case <-again:
+			case newKey = <-again:
 				h.Stop()
 			}
 		}
 		// The control plane knows this node: the pre-auth key that enrolled it is spent, or would count again.
 		p.EnrolmentKey, p.OnEnrolled = "", nil
-		// Its peers know the new key only from the control plane, so there is no running without an answer.
-		p.RequireRegistration = true
+		// Its peers know a new key only from the control plane, so there is no running without an answer. With the old
+		// key the stored document still serves, should the control plane be gone again.
+		p.RequireRegistration = required || newKey
 		if h, err = startAgain(stop(), p); h == nil && err == nil {
 			return nil
 		}
@@ -478,6 +483,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if p.RequireRegistration {
 		// A refusal is an answer, not an outage: waiting half a minute for it to change helps nobody.
 		attempts, stopOnRefusal = 3, true
+	} else if stored, err := readPersistedNetmap(netmapPathFor(p.IdentityPath)); err == nil && stored.fresh(time.Now()) {
+		// There is something to run on meanwhile, and the node goes on asking (awaitRegistration).
+		attempts = 2
 	}
 	regResp, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, attempts, stopOnRefusal)
 	if p.rotator.recover(err) {
@@ -490,13 +498,17 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if err != nil {
 		log.Printf("[SOVEREIGN-NODE] Warning: Initial control plane registration failed: %v (operating in local standalone mode)", err)
 		leaveIfExcluded(err, p.IdentityPath)
-		if errors.Is(err, control.ErrExcluded) && p.readmitted != nil {
+		if p.startOver != nil {
 			go func() {
-				if awaitReadmission(ctx, ctrlClient, enrolment, role, declared, cmp.Or(p.beatEvery, heartbeatInterval)) {
+				register := func() error {
+					_, err := registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, 1, true)
+					return err
+				}
+				if awaitRegistration(ctx, register, netmaps, p.rotator, cmp.Or(p.beatEvery, heartbeatInterval)) {
 					if p.OnEnrolled != nil {
 						p.OnEnrolled()
 					}
-					p.readmitted()
+					p.startOver()
 				}
 			}()
 		}
@@ -1042,20 +1054,33 @@ func registerWithRetryN(
 	return nil, lastErr
 }
 
-// awaitReadmission asks, for as long as it takes, to be let into the mesh the node was put out of. It reports false
-// when ctx ended first.
-func awaitReadmission(ctx context.Context, client *control.Client, enrolment nodeEnrolment, role string, cap control.CapabilityDesc, every time.Duration) bool {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
+// awaitRegistration goes on asking, for as long as it takes, after a start that could not register: the control plane was
+// down, or had put the node out of the mesh. It reports false when ctx ended first, or when the node starts again with
+// another key.
+func awaitRegistration(ctx context.Context, register func() error, netmaps *netmapHolder, rotator *identityRotator, every time.Duration) bool {
+	for wait := every; ; {
 		select {
 		case <-ctx.Done():
 			return false
-		case <-ticker.C:
+		case <-time.After(wait):
 		}
-		if _, err := registerWithRetryN(ctx, client, enrolment, role, cap, 1, true); err == nil {
-			log.Printf("[SOVEREIGN-NODE] Let into the mesh: starting again")
+		err := register()
+		if err == nil {
+			log.Printf("[SOVEREIGN-NODE] Registered with the control plane: starting again")
 			return true
+		}
+		switch {
+		case errors.Is(err, control.ErrExcluded):
+			netmaps.exclude()
+			wait = every
+		case (&RegistrationError{Err: err}).Refused():
+			// A key that is not accepted: the answer rarely changes, and the control plane records every refusal.
+			wait = min(2*wait, 20*every)
+		default:
+			wait = every
+		}
+		if rotator.recover(err) {
+			return false
 		}
 	}
 }

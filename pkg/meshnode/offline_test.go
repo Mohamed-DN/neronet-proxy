@@ -1,0 +1,149 @@
+package meshnode
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/dataplane"
+)
+
+func storeDocument(t *testing.T, dir string, stored persistedNetmap) {
+	t.Helper()
+	raw, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, netmapFileName), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storedDocument(t *testing.T, dir string) *persistedNetmap {
+	t.Helper()
+	stored, err := readPersistedNetmap(filepath.Join(dir, netmapFileName))
+	if err != nil {
+		return &persistedNetmap{Netmap: &control.NetmapResponse{}}
+	}
+	return stored
+}
+
+// After a power cut the node can be back before the control plane. It runs on what it stored, and hears from the
+// control plane as soon as there is one, without anybody restarting it.
+func TestANodeStartedWithoutTheControlPlaneHearsFromItLater(t *testing.T) {
+	s := newMeshServer(t)
+	s.excluded.Store(isDown)
+	dir := t.TempDir()
+	storeDocument(t, dir, persistedNetmap{FetchedAtUnix: time.Now().Unix(), Netmap: &control.NetmapResponse{
+		Version: 4, MaxStalenessSeconds: 86400, Self: control.NetmapSelf{OverlayIPv4: "100.64.0.2", MTU: 1380},
+		Peers: []control.NetmapPeer{{NodeID: "n2", PublicKeyHex: s.peer, AllowedIPs: []string{"100.64.0.3/32"}}},
+	}})
+	stop := make(chan os.Signal, 1)
+	ended := make(chan error, 1)
+	go func() {
+		ended <- runUntil(func() <-chan os.Signal { return stop }, Params{
+			ControlURL: s.URL, IdentityPath: filepath.Join(dir, "node.key"),
+			DataplaneMode: string(dataplane.ModeNetstack), beatEvery: 20 * time.Millisecond,
+		})
+	}()
+	time.Sleep(2 * time.Second)
+	if got := s.beats.Load(); got != 0 {
+		t.Fatalf("%d heartbeats answered by a control plane that is down", got)
+	}
+	s.excluded.Store(0)
+	eventually(t, "the node to beat, and to run on the new document", func() bool {
+		return s.beats.Load() > 0 && storedDocument(t, dir).Netmap.Version == 5
+	})
+	stop <- os.Interrupt
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Put out of the mesh while it ran on what it had stored.
+func TestANodeOnItsStoredDocumentLeavesWhenItIsExcluded(t *testing.T) {
+	s := newMeshServer(t)
+	s.excluded.Store(isDown)
+	dir := t.TempDir()
+	storeDocument(t, dir, persistedNetmap{FetchedAtUnix: time.Now().Unix(), Netmap: &control.NetmapResponse{
+		Version: 4, MaxStalenessSeconds: 86400, Self: control.NetmapSelf{OverlayIPv4: "100.64.0.2", MTU: 1380},
+		Peers: []control.NetmapPeer{{NodeID: "n2", PublicKeyHex: s.peer, AllowedIPs: []string{"100.64.0.3/32"}}},
+	}})
+	h, err := Start(t.Context(), Params{
+		ControlURL: s.URL, IdentityPath: filepath.Join(dir, "node.key"),
+		DataplaneMode: string(dataplane.ModeNetstack), beatEvery: 20 * time.Millisecond, startOver: func() {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Stop()
+	m := h.netmaps.get()
+	if peerCount(t, m.dev) != 1 {
+		t.Fatal("the node does not run on its stored document")
+	}
+	s.excluded.Store(refusesRegistration)
+	eventually(t, "the excluded node to drop its peers", func() bool { return peerCount(t, m.dev) == 0 })
+}
+
+// In a network where nothing changes the document is old, and still true: every heartbeat said so.
+func TestAQuietNetworkIsStillKnownAfterARestart(t *testing.T) {
+	a, b := newOverlayNode(t, "100.64.0.51/10"), newOverlayNode(t, "100.64.0.52/10")
+	m := managerFor(t, a)
+	start := time.Now().Add(-72 * time.Hour)
+	doc := netmapFor(3, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b"))
+	doc.MaxStalenessSeconds, doc.GeneratedAtUnix = 86400, start.Unix()
+	if err := m.Apply(doc, start); err != nil {
+		t.Fatal(err)
+	}
+	restarted := func(now time.Time) bool {
+		r := managerFor(t, newOverlayNode(t, "100.64.0.53/10"))
+		r.path = m.path
+		loaded, err := r.LoadPersisted(now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loaded && !r.EnforceStaleness(now)
+	}
+	if restarted(time.Now()) {
+		t.Fatal("ran on a document nobody confirmed for three days")
+	}
+	lastHeard := time.Now().Add(-time.Hour)
+	m.StillCurrent(lastHeard)
+	if !restarted(time.Now()) {
+		t.Fatal("a document confirmed an hour ago was thrown away")
+	}
+	if restarted(lastHeard.Add(25 * time.Hour)) {
+		t.Fatal("a document outlived its bound")
+	}
+
+	// Not a write for every heartbeat.
+	before, _ := os.ReadFile(m.path)
+	m.StillCurrent(lastHeard.Add(time.Minute))
+	if after, _ := os.ReadFile(m.path); string(after) != string(before) {
+		t.Fatal("stored again after a minute")
+	}
+}
+
+// A device removed after the document was stored does not come back with a restart.
+func TestARevocationOutlivesARestart(t *testing.T) {
+	a, b, c := newOverlayNode(t, "100.64.0.54/10"), newOverlayNode(t, "100.64.0.55/10"), newOverlayNode(t, "100.64.0.56/10")
+	m := managerFor(t, a)
+	entry := b.peerEntry("b")
+	if err := m.Apply(netmapFor(3, a.addr, allowAllPolicy("a", a.addr, b.addr), entry, c.peerEntry("c")), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m.ApplyRevocations([]string{entry.PublicKeyHex}, 4)
+
+	node := newOverlayNode(t, "100.64.0.57/10")
+	restarted := managerFor(t, node)
+	restarted.path = m.path
+	if loaded, err := restarted.LoadPersisted(time.Now()); err != nil || !loaded {
+		t.Fatalf("loaded %v, %v", loaded, err)
+	}
+	if got := peerCount(t, node.dev); got != 1 {
+		t.Fatalf("%d peers after the restart, want only the one that was not revoked", got)
+	}
+}

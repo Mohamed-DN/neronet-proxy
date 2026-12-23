@@ -24,7 +24,7 @@ weeks, L is more.
 | Decoys inside the network ([ADR 0055](adr/0055-decoys.md)) | A door nobody should touch; whoever tries raises an alert. It warns, and never attacks back | M | False alarms | Services |
 | A server without a terminal ([ADR 0054](adr/0054-a-server-without-a-terminal.md)) | One short installation, then a guide in the browser; backup and update are buttons | M | Data during an update | Signed releases |
 | Alerts outside the console | Knowing that a device is down or a decoy was touched, through a channel the owner chooses | S | What the message reveals to the channel | - |
-| Working while the server is off | A restarted node reconnects with the last map it held | M | A withdrawn access must not come back | Signed device list |
+| Working while the server is off ([ADR 0020](adr/0020-data-plane.md)) | A restarted node reconnects with the last map it held, and hears from the server again by itself. The apps come later | M | A withdrawn access must not come back | - |
 | Home network page | Printer and cameras from outside; the engine exists, the page does not | M | Overlapping addresses | - |
 
 ### Next
