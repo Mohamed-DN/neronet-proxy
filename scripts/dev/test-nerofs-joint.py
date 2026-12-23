@@ -6,6 +6,8 @@ Builds a small network on this machine: the control plane, and three hosts in ne
 The second host mounts the export with the kernel's NFS client; the third is a member with no rule for it.
 
   files      what is written through the mesh reads back identical, and never crosses the wire in the clear
+  breaks     a file being written stays whole when nerofs-server is killed, and when the server's node restarts
+  speed      a large file through the mesh and beside it: the numbers are printed, only a collapse fails the run
   rules      only the allowed device reaches the file port, and only that port
   sender     a device cannot use the overlay address of another
   cut-off    a rule change and a quarantine stop new and open connections within CUT_LIMIT seconds
@@ -48,7 +50,10 @@ HOSTS = {'server': '10.77.0.10', 'allowed': '10.77.0.11', 'other': '10.77.0.12'}
 CONTROL = '10.77.0.1'
 API = f'http://{CONTROL}:8081/api'
 NFS_PORT, LAN_PORT, OTHER_PORT, PERSON_PORT = 2049, 12049, 9090, 22049
+WRITE_BLOCKS = 64
 FILE_BYTES = 64 * 1024 * 1024
+SPEED_BYTES = 256 * 1024 * 1024
+SPEED_SHARE = 0.1  # of the speed without the mesh; a shared machine is too noisy for a closer limit
 PERSON = 4321  # the uid and gid of the person in the second server's configuration
 USER = 1000  # owns the export: NeroFS maps root to nobody, so the files are written and read as this user
 CUT_LIMIT = 5.0  # what NeroFS asks of the network, see docs/NERONET_INTEGRATION.md in its repository
@@ -75,8 +80,12 @@ def inside(host, *args):
     return ['nsenter', f'--net=/run/netns/{netns(host)}', *map(str, args)]
 
 
+def as_user_command(*args):
+    return ['setpriv', '--reuid', USER, '--regid', USER, '--clear-groups', *args]
+
+
 def as_user(*args):
-    return sh('setpriv', '--reuid', USER, '--regid', USER, '--clear-groups', *args, capture_output=True, text=True).stdout
+    return sh(*as_user_command(*args), capture_output=True, text=True).stdout
 
 
 def until(condition, limit):
@@ -102,6 +111,11 @@ class Lab:
         with open(self.work / f'{name}.log', 'ab') as log:
             self.processes[name] = subprocess.Popen(
                 [str(c) for c in command], stdout=log, stderr=subprocess.STDOUT, start_new_session=True, **kwargs)
+
+    def kill(self, name):
+        process = self.processes.pop(name)
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
 
     def stop(self, name):
         process = self.processes.pop(name)
@@ -230,11 +244,14 @@ dataset = "main"
 zones = ["neronet", "lan"]
 ''')
         sh(self.options.nerofs, 'check', '--config', config)
-        self.start('nerofs', inside('server', self.options.nerofs, 'serve', '--config', config))
+        self.nerofs_serve()
         self.start('other-service', inside(
             'server', sys.executable, '-m', 'http.server', OTHER_PORT, '--directory', store / 'empty'))
         if until(lambda: self.opens('server', NFS_PORT) and self.opens('server', OTHER_PORT), 30) is None:
             raise RuntimeError('nerofs-server did not listen within 30 s')
+
+    def nerofs_serve(self):
+        self.start('nerofs', inside('server', self.options.nerofs, 'serve', '--config', self.work / 'nerofs/nerofs.toml'))
 
     def person_nerofs_up(self, person):
         """A server that takes the identity from the node beside it and not from the client."""
@@ -302,10 +319,10 @@ zones = ["neronet"]
                               capture_output=True).returncode == 0
 
     @contextlib.contextmanager
-    def mounted(self, address, port):
+    def mounted(self, address, port, patience='soft,timeo=100,retrans=2'):
         target = self.work / 'mnt'
         target.mkdir(exist_ok=True)
-        options = f'vers=3,proto=tcp,port={port},mountport={port},mountproto=tcp,nolock,soft,timeo=100,retrans=2'
+        options = f'vers=3,proto=tcp,port={port},mountport={port},mountproto=tcp,nolock,{patience}'
         sh(*inside('allowed', 'mount', '-t', 'nfs', '-o', options, f'{address}:/files', target), timeout=60)
         try:
             yield target
@@ -371,6 +388,25 @@ def keep_asking(address, port, out):
             time.sleep(0.25)
 
 
+def slow_blocks():
+    generator = random.Random(1)
+    return [generator.randbytes(1 << 20) for _ in range(WRITE_BLOCKS)]
+
+
+def write_slowly(path, out):
+    """Write a known file over about ten seconds and note each block; fail unless all of it is durable at the end."""
+    with open(path, 'wb') as stream, open(out, 'a', encoding='ascii') as log:
+        for number, block in enumerate(slow_blocks()):
+            stream.write(block)
+            if number % 8 == 7:
+                stream.flush()
+                os.fsync(stream.fileno())
+            print(number, file=log, flush=True)
+            time.sleep(0.15)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
 def contains(path, needle):
     tail = b''
     with open(path, 'rb') as stream:
@@ -405,6 +441,69 @@ def test_files(lab):
     check('the same capture shows the data on the plain listener', contains(lan, marker))
     for path in (mesh, lan):
         path.unlink()
+
+
+def test_breaks(lab):
+    """What a user of the mount sees is a pause: the kernel sends again what the server had not made durable."""
+    def server_killed():
+        lab.kill('nerofs')
+        time.sleep(3)
+        lab.nerofs_serve()
+
+    def node_restarted():
+        lab.stop('node-server')
+        time.sleep(3)
+        lab.node_up('server')
+
+    # The user may have no way to this repository, for example when it is in somebody's home.
+    script = lab.work / 'writer.py'
+    script.write_bytes(Path(__file__).read_bytes())
+    os.chmod(script, 0o644)
+    for name, happens in (('nerofs-server is killed', server_killed), ("the server's node restarts", node_restarted)):
+        copy = f'{happens.__name__}.bin'
+        with lab.mounted(lab.address['server'], NFS_PORT, 'hard,timeo=30') as target:
+            out = lab.work / 'written.txt'
+            out.write_text('')
+            os.chmod(out, 0o666)
+            lab.start('writer', as_user_command(sys.executable, script, '--write-slowly', target / copy, out))
+            if until(lambda: len(out.read_text().split()) >= WRITE_BLOCKS // 4, 30) is None:
+                raise RuntimeError('the writer did not get going')
+            happens()
+            check(f'{name} in the middle of a file', len(out.read_text().split()) < WRITE_BLOCKS)
+            start = time.time()
+            finished = until(lambda: lab.processes['writer'].poll() is not None, 90)
+            check(f'the writer goes on after {name}', finished is not None and lab.processes['writer'].returncode == 0,
+                  f'{time.time() - start:.1f} s until the end of the file')
+            if finished is None:
+                lab.kill('writer')
+                sh('umount', '-f', '-l', target, timeout=60)
+                raise RuntimeError('the mount hangs')
+            lab.processes.pop('writer')
+        with lab.mounted(lab.address['server'], NFS_PORT) as target:
+            read = as_user('sha256sum', target / copy).split()[0]
+        check(f'and the file is whole after {name}', read == hashlib.sha256(b''.join(slow_blocks())).hexdigest())
+
+
+def test_speed(lab):
+    source = lab.work / 'speed.bin'
+    with open(source, 'wb') as stream:
+        for _ in range(SPEED_BYTES >> 20):
+            stream.write(os.urandom(1 << 20))
+    os.chmod(source, 0o644)
+    rates = {}
+    for way, address, port in (('beside', HOSTS['server'], LAN_PORT), ('mesh', lab.address['server'], NFS_PORT)):
+        for verb in ('write', 'read'):
+            # Mounted each time, so a read comes from the server and not from the page cache.
+            with lab.mounted(address, port) as target:
+                ends = (source, target / f'speed-{way}') if verb == 'write' else (target / f'speed-{way}', '/dev/null')
+                start = time.time()
+                as_user('dd', f'if={ends[0]}', f'of={ends[1]}', 'bs=1M', *(['conv=fsync'] if verb == 'write' else []))
+                rates[way, verb] = SPEED_BYTES / (time.time() - start) / (1 << 20)
+    for verb in ('write', 'read'):
+        mesh, beside = rates['mesh', verb], rates['beside', verb]
+        check(f'the mesh keeps a usable {verb} speed', mesh >= SPEED_SHARE * beside,
+              f'{mesh:.0f} MiB/s, {beside:.0f} without the mesh, {100 * mesh / beside:.0f} %')
+    source.unlink()
 
 
 def test_policy(lab):
@@ -529,6 +628,8 @@ def main():
             lab.nerofs_up()
             if options.kernel_client:
                 test_files(lab)
+                test_breaks(lab)
+                test_speed(lab)
             test_policy(lab)
             test_person(lab)
             test_files_of_a_person(lab)
@@ -547,6 +648,8 @@ def main():
 if __name__ == '__main__':
     if len(sys.argv) == 5 and sys.argv[1] == '--keep-asking':
         keep_asking(*sys.argv[2:])
+    elif len(sys.argv) == 4 and sys.argv[1] == '--write-slowly':
+        write_slowly(*sys.argv[2:])
     elif len(sys.argv) == 4 and sys.argv[1] == '--ask':
         sys.exit(0 if ask(*sys.argv[2:]) else 1)
     else:
