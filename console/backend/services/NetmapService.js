@@ -25,6 +25,7 @@
  * leaves a revoked peer reachable.
  */
 
+const net = require('net');
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const ServiceNames = require('./ServiceNames');
@@ -169,12 +170,11 @@ function classifyAddress(text) {
     return { ok: true, family: 4, address: octets.join('.') };
   }
 
-  // IPv6: accepted in its canonical lower-case form only. This is not a full parser
-  // and it does not try to be: an address it cannot recognise is rejected rather than
-  // stored, because an endpoint the control plane cannot reason about is one it would
+  // IPv6: accepted in hexadecimal only, and stored in lower case. An address that cannot
+  // be recognised is rejected rather than stored, because an endpoint the control plane cannot reason about is one it would
   // hand to every peer in the fleet.
   const lower = raw.toLowerCase();
-  if (!/^[0-9a-f:]+$/.test(lower) || !lower.includes(':')) {
+  if (!/^[0-9a-f:]+$/.test(lower) || !net.isIPv6(lower)) {
     return { ok: false, reason: 'malformed' };
   }
   if (lower === '::1') return { ok: false, reason: 'loopback' };

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
@@ -122,7 +123,7 @@ func TestARevokedDeviceLosesTheHomeAtOnce(t *testing.T) {
 	// A phone behind a gateway is no peer here.
 	doc.Identities = []control.NetmapIdentity{{NodeID: "phone", PublicKeyHex: strings.Repeat("b", 64), Via: "gateway"}}
 	m.peers, m.transportDocument = doc.Peers, doc
-	m.installLAN(doc, nil)
+	m.installLAN(doc, nil, nil)
 	if len(got.Homes) != 1 || len(got.Homes[0].Clients) != 3 {
 		t.Fatalf("%+v", got.Homes)
 	}
@@ -143,7 +144,7 @@ func TestTheDocumentSaysWhoUsesWhichHome(t *testing.T) {
 		{NodeID: "server", PublicKeyHex: strings.Repeat("c", 64), AllowedIPs: []string{"100.64.0.11/32"}, LANAccess: access},
 	}}
 	doc.Self.LANAccess = access
-	m.installLAN(doc, []dataplane.Peer{{PublicKey: strings.Repeat("a", 64), Profile: true}, {PublicKey: strings.Repeat("c", 64)}})
+	m.installLAN(doc, []dataplane.Peer{{PublicKey: strings.Repeat("a", 64), Profile: true}, {PublicKey: strings.Repeat("c", 64)}}, nil)
 	if len(got.Devices) != 1 || len(got.Devices[netip.MustParseAddr("100.64.0.9")]) != 1 || len(got.Own) != 1 {
 		t.Fatalf("devices %v, own %v", got.Devices, got.Own)
 	}
@@ -155,5 +156,37 @@ func TestTheDocumentSaysWhoUsesWhichHome(t *testing.T) {
 	}
 	if len(got.Devices)+len(got.Own)+len(got.Homes) != 0 {
 		t.Error("a node out of the network keeps the home networks")
+	}
+}
+
+func TestADeviceThatIsLetInAgainHasTheHomeAgain(t *testing.T) {
+	a, b := newOverlayNode(t, "100.64.0.82/10"), newOverlayNode(t, "100.64.0.83/10")
+	m := managerFor(t, a)
+	m.carrier = newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true})
+	var got *dataplane.LANTable
+	m.setLAN = func(table *dataplane.LANTable) error { got = table; return nil }
+	apply := func(version uint64, revoked ...string) int {
+		t.Helper()
+		doc := netmapFor(version, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b"))
+		doc.RevokedKeys = revoked
+		doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24",
+			Clients: []control.LANClient{{NodeID: "b", Addresses: []string{b.addr.String()}}}}}
+		if err := m.Apply(doc, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		return len(got.Homes[0].Clients)
+	}
+	if n := apply(5); n != 1 {
+		t.Fatalf("%d device(s) at first", n)
+	}
+	m.ApplyRevocations([]string{b.keyHex()}, 6)
+	if n := len(got.Homes[0].Clients); n != 0 {
+		t.Fatalf("%d device(s) after the revocation", n)
+	}
+	if n := apply(7); n != 1 {
+		t.Errorf("%d device(s) after it was lifted", n)
+	}
+	if n := apply(8, b.keyHex()); n != 0 {
+		t.Errorf("%d device(s) with the document that revokes the key", n)
 	}
 }

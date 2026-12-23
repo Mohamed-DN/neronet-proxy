@@ -36,12 +36,21 @@ CREATE TABLE IF NOT EXISTS service_carriers (
 );
 CREATE INDEX IF NOT EXISTS idx_service_carriers_node ON service_carriers (node_id);
 
+-- An address as a device reported it, or NULL when it is none: one bad report must not stop a query over all the others.
+CREATE OR REPLACE FUNCTION address_or_null(said TEXT) RETURNS INET AS $$
+BEGIN
+    RETURN said::inet;
+EXCEPTION WHEN invalid_text_representation THEN
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 -- Whether two devices are in the same home, by what they reported last: the relays see both at one public address. Over
 -- IPv6 each has its own, in one network. NULL when it cannot be told, as without a relay outside.
 CREATE OR REPLACE FUNCTION same_home(a JSONB, b JSONB) RETURNS BOOLEAN AS $$
     WITH seen AS (
         SELECT side, CASE family(ip) WHEN 4 THEN ip ELSE set_masklen(ip, 64)::cidr::inet END AS net
-          FROM (SELECT side, (e->>'ip_address')::inet AS ip
+          FROM (SELECT side, address_or_null(e->>'ip_address') AS ip
                   FROM (VALUES (1, a), (2, b)) AS v(side, list),
                        jsonb_array_elements(CASE jsonb_typeof(list) WHEN 'array' THEN list ELSE '[]' END) AS e
                  WHERE (e->>'is_stun_discovered')::boolean) AS addresses
