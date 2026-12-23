@@ -1804,7 +1804,7 @@ PostUp = ip -6 route add ::/0 dev %i table 51820 && ip -6 rule add not fwmark 51
     [ -n "$WST_IMAGE" ] || die "no wstunnel image in $WSS_FILE"
     # Stands in for Nginx Proxy Manager: TLS for the public name, one location for the
     # tunnel, everything else to the console.
-    PROXY_IMAGE=${NERONET_WSS443_PROXY_IMAGE:-docker.io/library/nginx:1.27-alpine}
+    PROXY_IMAGE=${NERONET_WSS443_PROXY_IMAGE:-docker.io/library/nginx:1.30.9-alpine}
     PUBLIC_NAME=wss.neronet.test
     DIRECT_NAME=wss-direct.neronet.test
 

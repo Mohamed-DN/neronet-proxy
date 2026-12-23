@@ -36,6 +36,10 @@ services:
       # address on this port answers, behind the same policy filter as everything else.
       - SOVEREIGN_OVERLAY_ECHO_PORT=${NERONET_OVERLAY_ECHO_PORT:-9999}
       - SOVEREIGN_CONTROL_PLANE_CA=/run/secrets/control_plane_ca
+      # Hybrid post-quantum handshakes (ADR 0050). With "required" this gateway serves stock
+      # WireGuard devices only when SOVEREIGN_POST_QUANTUM_PROFILES is true.
+      - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}
+      - SOVEREIGN_POST_QUANTUM_PROFILES=${SOVEREIGN_POST_QUANTUM_PROFILES:-false}
       # NeroDrop mailbox (ADR 0033): ciphertext only, on its own volume, written and read
       # only with a ticket the console signed. Reached by the console's nginx at
       # gateway:8788 on the internal network; never published to the host. Empty

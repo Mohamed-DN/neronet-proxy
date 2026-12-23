@@ -98,6 +98,8 @@ type dataplaneOptions struct {
 
 	// PostQuantum is which kind of handshake this node accepts from other nodes (postquantum.go).
 	PostQuantum PostQuantumMode
+	// PostQuantumProfiles: see Params.PostQuantumProfiles.
+	PostQuantumProfiles bool
 
 	// ExternalTUN is a device the host app made (Android); see Params.ExternalTUN.
 	ExternalTUN tun.Device
@@ -255,7 +257,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
-	manager.postQuantum = opts.PostQuantum
+	manager.postQuantum, manager.pqProfiles = opts.PostQuantum, opts.PostQuantumProfiles
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()
 		manager.SetExit(true, dns)

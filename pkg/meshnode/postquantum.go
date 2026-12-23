@@ -16,8 +16,10 @@ import (
 // decision here is which peers are. By default the control plane makes it: a node
 // says it can (HybridCapability), and the netmap marks a peer only when both ends said so. An
 // operator who prefers no connection to a classical one sets "required", and from then on the
-// document cannot weaken a node's handshake. It still says which entries are profile devices:
-// those are stock WireGuard clients, on their static pre-shared key.
+// document cannot weaken a node's handshake. Profile devices are stock WireGuard clients, classical with
+// a static pre-shared key, and only the document says which entries they are. So a node that
+// requires hybrid has them only when somebody other than the control plane vouches for them:
+// its operator (Params.PostQuantumProfiles) or the owner's signed device list.
 
 // HybridCapability is what a node tells the console when it can do hybrid handshakes.
 const HybridCapability = "hybrid-kex-v1"
@@ -89,6 +91,27 @@ func (m PostQuantumMode) apply(peers []dataplane.Peer) []dataplane.Peer {
 	return out
 }
 
+// settleHandshakes decides the handshake of every peer about to be handed to the device, and takes out
+// the ones "required" leaves no room for.
+func (m *netmapManager) settleHandshakes(peers []dataplane.Peer, dropped []string) ([]dataplane.Peer, []string) {
+	if m.postQuantum == PostQuantumRequired && !m.pqProfiles && !m.membership.vouches() {
+		kept := make([]dataplane.Peer, 0, len(peers))
+		refused := 0
+		for _, p := range peers {
+			if p.Profile || p.AWG {
+				refused++
+				continue
+			}
+			kept = append(kept, p)
+		}
+		if refused > 0 {
+			peers = kept
+			dropped = append(slices.Clone(dropped), fmt.Sprintf("%d profile device(s) refused: post-quantum mode %q without SOVEREIGN_POST_QUANTUM_PROFILES", refused, PostQuantumRequired))
+		}
+	}
+	return m.postQuantum.apply(peers), dropped
+}
+
 // sessionLifetime is how long WireGuard keeps using a session's keys.
 const sessionLifetime = 180 * time.Second
 
@@ -120,11 +143,13 @@ func countSessions(peers []dataplane.PeerStatus, now time.Time) (hybrid, classic
 	return hybrid, classical
 }
 
-// handshakeNote says, for the log, how many of the nodes will use a hybrid handshake.
+// handshakeNote says, for the log, how many of the nodes will use a hybrid handshake, and how many
+// peers are profile devices, which never do.
 func handshakeNote(peers []dataplane.Peer) string {
-	nodes, hybrid := 0, 0
+	nodes, hybrid, profiles := 0, 0, 0
 	for _, p := range peers {
 		if p.Profile || p.AWG {
+			profiles++
 			continue
 		}
 		nodes++
@@ -132,5 +157,9 @@ func handshakeNote(peers []dataplane.Peer) string {
 			hybrid++
 		}
 	}
-	return fmt.Sprintf("hybrid handshake with %d of %d node(s)", hybrid, nodes)
+	note := fmt.Sprintf("hybrid handshake with %d of %d node(s)", hybrid, nodes)
+	if profiles > 0 {
+		note += fmt.Sprintf(", %d profile device(s) with a pre-shared key", profiles)
+	}
+	return note
 }

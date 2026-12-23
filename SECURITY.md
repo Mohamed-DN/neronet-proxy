@@ -44,9 +44,10 @@ This section describes the code as it is. Where something is missing, it says so
   pre-shared key is rotated from the static X25519 keys (`pkg/crypto/pskepoch`); that
   is classical and adds no post-quantum protection. The handshake itself is hybrid
   (X25519 and ML-KEM-768) between two nodes that both can, and `SOVEREIGN_POST_QUANTUM=required`
-  refuses the others ([ADR 0050](docs/adr/0050-hybrid-post-quantum-handshake.md)). It protects
+  refuses the others, and stock WireGuard devices unless the operator allows them ([ADR 0050](docs/adr/0050-hybrid-post-quantum-handshake.md)). It protects
   recorded traffic, not identity: that stays X25519.
-- Console and API: the compose stack serves HTTPS with the certificate the operator mounts.
+- Console and API: the compose stack serves HTTPS with the certificate the operator mounts, and
+  agrees on X25519MLKEM768 with clients that can.
   An internal CA service exists (`InternalCAService`) but nothing serves TLS with it yet.
 - Nodes to control plane: HTTPS, required for a control plane on another machine.
 

@@ -63,6 +63,8 @@ type netmapManager struct {
 	// postQuantum settles which kind of handshake each peer gets (postquantum.go). Set once,
 	// before the first document; the zero value follows the document.
 	postQuantum PostQuantumMode
+	// pqProfiles: the operator vouches for the profile devices (Params.PostQuantumProfiles).
+	pqProfiles bool
 	// setForwarding is dev.SetForwarding, a field for the same reason as setPeers.
 	setForwarding func(*dataplane.ForwardTable)
 	// setEgress is dev.SetEgress (ADR 0032), a field for the same reason.
@@ -449,7 +451,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 		}
 	}
 
-	peers = m.postQuantum.apply(peers)
+	peers, dropped = m.settleHandshakes(peers, dropped)
 	if err := m.setPeers(peers); err != nil {
 		return err
 	}
@@ -553,7 +555,8 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.enforceable(peers, dropped, doc)
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
-	if err := m.setPeers(m.postQuantum.apply(peers)); err != nil {
+	peers, dropped = m.settleHandshakes(peers, dropped)
+	if err := m.setPeers(peers); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
 		return
