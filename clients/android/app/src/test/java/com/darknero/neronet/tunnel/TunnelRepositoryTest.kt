@@ -183,6 +183,54 @@ class TunnelRepositoryTest {
         assertEquals(TunnelPhase.Error(TunnelError.VPN_REVOKED, "p1"), phase(repo))
     }
 
+    // The second start waits behind the first, which hangs, and is turned off before its turn comes.
+    @Test
+    fun aQueuedStartThatWasTurnedOffNeverRuns() = runTest {
+        val engine = FakeTunnelEngine()
+        engine.upDelayMs = 20_000
+        val repo = repository(this, engine)
+        repo.connect("p1")
+        advanceTimeBy(7_250)
+        runCurrent()
+        assertEquals(TunnelPhase.Error(TunnelError.TIMEOUT, "p1"), phase(repo))
+
+        repo.connect("p1")
+        advanceTimeBy(3_000)
+        runCurrent()
+        repo.disconnect()
+        settle()
+        assertEquals(listOf("p1"), engine.ups)
+        assertEquals(TunnelPhase.Disconnected, phase(repo))
+        assertNull(engine.up)
+    }
+
+    // The same start, still wanted when its turn comes: what the first one comes to is not its answer.
+    @Test
+    fun aQueuedStartThatIsStillWantedRuns() = runTest { retryBehindASlowStart(null) }
+
+    @Test
+    fun aQueuedStartRunsAlsoWhenTheOneBeforeItFails() =
+        runTest { retryBehindASlowStart(BackendException(Reason.DNS_RESOLUTION_FAILURE)) }
+
+    private fun TestScope.retryBehindASlowStart(failure: Throwable?) {
+        val engine = FakeTunnelEngine()
+        engine.upDelayMs = 9_000
+        engine.upFailure = failure
+        val repo = TunnelRepository(engine, { profile }, FakeClock(testScheduler), backgroundScope, { true })
+        repo.connect("p1")
+        advanceTimeBy(7_250)
+        runCurrent()
+        engine.upDelayMs = 1_000
+        repo.connect("p1")
+        advanceTimeBy(1_800)
+        runCurrent()
+        assertTrue(phase(repo) is TunnelPhase.Connecting)
+        settle()
+        assertEquals(if (failure == null) listOf("p1", "p1") else listOf("p1"), engine.ups)
+        assertTrue(engine.blocks.isEmpty())
+        assertEquals("p1", (phase(repo) as TunnelPhase.Connected).profileId)
+    }
+
     @Test
     fun offStopsATunnelTheStateDoesNotKnow() = runTest {
         val engine = FakeTunnelEngine()

@@ -642,6 +642,8 @@ export interface QrOnboardingData {
 export interface CreateUserPayload {
   username: string;
   password?: string;
+  /** The caller's own, asked again before an administrator is created. */
+  current_password?: string;
   email?: string;
   role: 'super-admin' | 'admin' | 'operator' | 'auditor' | 'user';
   organization_id?: string;

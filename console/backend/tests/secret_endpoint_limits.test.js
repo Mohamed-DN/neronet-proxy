@@ -89,6 +89,17 @@ describe('Limits on the endpoints that verify a secret', () => {
     });
   });
 
+  it(
+    'refuses the sixth guess at the own password, on whichever route, and leaves the check-in alone',
+    { timeout: PROBE_TIMEOUT_MS },
+    () => {
+      const r = probe('platformSwitch');
+      assert.deepStrictEqual(r.guesses, [401, 401, 400, 400, 401, 429, 429, 429]);
+      assert.deepStrictEqual(r.checkIns, [...Array(5).fill(401), 429], 'its budget is its own');
+      assert.strictEqual(r.otherSession, 401, 'another session of the account is not kept out');
+    }
+  );
+
   it('refuses the ninth guess at the hidden password, whatever the address', { timeout: PROBE_TIMEOUT_MS }, () => {
     const r = probe('vaultUnlock');
     assert.deepStrictEqual(r.codes, [...Array(8).fill(401), 429]);

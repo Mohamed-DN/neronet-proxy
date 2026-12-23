@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
+import type { ApiError } from '../../services/apiClient';
 import { effectiveRole, invitableRoles } from '../../services/roles';
 import { InvitationsPanel } from './invitations/InvitationsPanel';
 import {
@@ -97,6 +98,7 @@ export default function UsersRoute() {
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [ownPassword, setOwnPassword] = useState('');
   const [newRole, setNewRole] = useState<'super-admin' | 'user'>('user');
   const [newOrgId, setNewOrgId] = useState('');
 
@@ -149,6 +151,8 @@ export default function UsersRoute() {
     setNewPassword('');
     setNewRole('user');
     setNewOrgId(orgs[0]?.id || '');
+    setOwnPassword('');
+    createUserMutation.reset();
     setIsProvisionOpen(true);
   };
 
@@ -161,12 +165,17 @@ export default function UsersRoute() {
       email: newEmail.trim() || undefined,
       password: newPassword,
       role: newRole,
+      current_password: newRole === 'super-admin' ? ownPassword : undefined,
       organization_id: newOrgId || undefined,
       bypass_apps: ['com.apple.Music', 'com.spotify.client']
     };
 
-    await createUserMutation.mutateAsync(payload);
-    setIsProvisionOpen(false);
+    try {
+      await createUserMutation.mutateAsync(payload);
+      setIsProvisionOpen(false);
+    } catch {
+      // Said in the dialog, which stays open.
+    }
   };
 
   const handleOpenSplit = (user: UserAccount) => {
@@ -695,6 +704,24 @@ export default function UsersRoute() {
             />
           </FormField>
 
+          {newRole === 'super-admin' && (
+            <FormField label={t('provisionDialog.ownPassword')} required>
+              <Input
+                type="password"
+                autoComplete="current-password"
+                value={ownPassword}
+                onChange={(e) => setOwnPassword(e.target.value)}
+              />
+            </FormField>
+          )}
+          {createUserMutation.error && (
+            <p role="alert" className="text-caption text-danger">
+              {(createUserMutation.error as ApiError).code === 'own_password_wrong'
+                ? t('provisionDialog.ownWrong')
+                : createUserMutation.error.message}
+            </p>
+          )}
+
           {orgs.length > 0 && (
             <FormField label={t('provisionDialog.org')}>
               <Select
@@ -712,7 +739,12 @@ export default function UsersRoute() {
             <Button
               type="submit"
               variant="primary"
-              disabled={createUserMutation.isPending || !newUsername.trim() || !newPassword}
+              disabled={
+                createUserMutation.isPending ||
+                !newUsername.trim() ||
+                !newPassword ||
+                (newRole === 'super-admin' && !ownPassword)
+              }
             >
               {createUserMutation.isPending ? t('creating') : t('provisionDialog.submit')}
             </Button>
@@ -825,7 +857,11 @@ export default function UsersRoute() {
         title={t('deleteDialog.title', {
           name: selectedUserForDelete?.username ?? ''
         })}
-        description={t('deleteDialog.desc')}
+        description={
+          selectedUserForDelete?.role === 'super-admin'
+            ? `${t('deleteDialog.desc')} ${t('deleteDialog.switch')}`
+            : t('deleteDialog.desc')
+        }
         confirmLabel={t('deleteDialog.confirm')}
         tone="danger"
         busy={deleteUserMutation.isPending}

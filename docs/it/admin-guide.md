@@ -191,6 +191,27 @@ stampa una password nuova, da cambiare dopo l'accesso. L'app di autenticazione r
 docker compose exec backend node scripts/unlock-administrator.js <nome utente>
 ```
 
+Se è attivo l'interruttore dell'uomo morto di tutta la piattaforma, nel frattempo ha continuato a correre e alla scadenza
+cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate subito la presenza, o impostatelo di nuovo.
+
+### L'interruttore dell'uomo morto di tutta la piattaforma
+
+Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. Ce n'è uno solo, l'ultimo
+impostato. Per impostarlo serve la password dell'amministratore stesso, e il tempo va da 1 a 366 giorni
+(`POST /api/nuke/owner-dms/setup`); il registro di audit conserva chi l'ha fatto e di chi era quello sostituito, e ogni
+amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
+scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Ogni sessione ha cinque
+tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
+chiesta anche prima di creare un altro amministratore di piattaforma e di cambiare la password a qualcuno.
+
+Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
+[Backup e ripristino](backup-restore.md).
+
+**Quando si aggiorna:** le versioni precedenti potevano fermarsi a metà per sempre. Un interruttore scaduto
+in quel modo resta spento, quello della piattaforma come quello di una singola persona. La pagina
+dell'interruttore della piattaforma e, per il proprio, `GET /api/nuke/personal-dms/status` dicono che è scaduto senza
+effetto. Se lo volete ancora, impostatelo di nuovo.
+
 ## Policy di accesso
 
 I nodi di un'organizzazione si collegano solo fra loro. Dentro l'organizzazione decidono

@@ -157,6 +157,8 @@
     "description": "If the owner does not confirm they are still there within the set time, all network data is erased automatically. This cannot be undone.",
     "heartbeatReset": "I'm here: stop the countdown",
     "heartbeatDesc": "Enter the owner's main password to restart the countdown.",
+    "setBy": "Set by {{name}}, {{date}}. Without a confirmation, all is erased on {{deadline}}.",
+    "ranOut": "The countdown ran out but erased nothing. It is now off.",
     "passphraseLabel": "Owner's main password",
     "passphrasePlaceholder": "Owner's main password",
     "heartbeatDone": "Heartbeat confirmed. The countdown has restarted.",

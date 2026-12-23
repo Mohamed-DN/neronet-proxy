@@ -3,7 +3,7 @@
 # (AmneziaWG)" and imports the profile into the official AmneziaWG app.
 #
 #   NERONET_EXTRA_COMPOSE_FILE="docker-compose.proxy.yml docker-compose.gateway.yml docker-compose.gateway-awg.yml"
-#   NERONET_AWG_PORT=51821        # the UDP port on the host; the router forwards it
+#   NERONET_AWG_PORT=51821        # the UDP port on the host; the router forwards it. Not 51820 or 51830
 #
 # It needs docker-compose.gateway.yml and a node binary built with the awg tag (the node
 # image is: docker/Dockerfile.node). Off unless you include this file: without it the

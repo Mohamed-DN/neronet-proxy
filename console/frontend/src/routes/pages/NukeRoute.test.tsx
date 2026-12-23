@@ -397,7 +397,13 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
         return jsonResponse({ success: true, message: 'Heartbeat acknowledged' });
       }
       if (url.includes('/nuke/owner-dms/status')) {
-        return jsonResponse({ armed: true, interval_days: 30 });
+        return jsonResponse({
+          configured: true,
+          status: 'active',
+          set_by: 'second_admin',
+          set_at: '2026-12-01T10:00:00Z',
+          next_deadline_at: '2027-01-01T10:00:00Z'
+        });
       }
       return jsonResponse({});
     });
@@ -407,6 +413,9 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     // Switch to the DMS tab
     const dmsTab = screen.getByRole('tab', { name: /Presence check and signals/i });
     await user.click(dmsTab);
+
+    // Another administrator may have set it, or replaced it.
+    expect(await screen.findByText(/Set by second_admin, .*2026.*erased on .*2027/)).toBeInTheDocument();
 
     // Nothing on the page may state, in the operator's name, that no legal order was received.
     expect(screen.queryByText(/Transparency signal|Valid signature|SUBPOENAS|WARRANT CANARY/i)).toBeNull();

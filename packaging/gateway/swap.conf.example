@@ -15,7 +15,7 @@ PUBLIC_ADDR=192.0.2.10
 
 # The two commands only you can write. RELEASE_CMD makes the other service stop listening on public
 # 443 (for example a reload with the public listener removed); RESTORE_CMD gives it back.
-# Test both by hand first.
+# Test both by hand first. RELEASE_CMD has to last over a reboot, because the router starts at boot from then on.
 RELEASE_CMD="systemctl reload other-service-loopback-only"
 RESTORE_CMD="systemctl reload other-service"
 

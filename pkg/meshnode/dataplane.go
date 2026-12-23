@@ -31,7 +31,8 @@ type dataplaneOptions struct {
 	EchoPort uint16
 
 	// WGListenPort, when non-zero, is the WireGuard UDP port this node binds instead of the one the console
-	// names for every node. Two nodes on one computer (the Windows end-to-end test) cannot share a port.
+	// names for every node. Two nodes on one computer (the Windows end-to-end test) cannot share a port, and
+	// a node in a rootless container must not use the one that is published for it.
 	WGListenPort uint16
 	AnyWGPort    bool // Params.AnyWGPort
 
@@ -41,6 +42,9 @@ type dataplaneOptions struct {
 
 	// PublicEndpoint is Params.PublicEndpoint.
 	PublicEndpoint netip.AddrPort
+
+	WGPublishedPort uint16 // Params.WGPublishedPort
+	WGAlsoPort      uint16 // Params.WGAlsoPort
 
 	// WhoisSocket and WhoisGroup are Params.WhoisSocket and Params.WhoisGroup.
 	WhoisSocket string
@@ -265,7 +269,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	manager.pin = opts.Pin
 	manager.noEndpoints = opts.NoEndpoints
-	manager.publicEndpoint = opts.PublicEndpoint
+	manager.publicEndpoint, manager.publishedPort = opts.PublicEndpoint, opts.WGPublishedPort
 	manager.postQuantum, manager.pqProfiles = opts.PostQuantum, opts.PostQuantumProfiles
 	if opts.ExitEnabled {
 		dns, ok := opts.exitResolver()
@@ -351,7 +355,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			len(spike.Peers), policyNote(spike.Policy))
 	}
 
+	manager.prober = newPeerProber(dev)
 	if opts.Netmaps != nil {
+		// The heartbeat reads the manager from here on, so nothing in it is set later.
 		opts.Netmaps.set(manager)
 	}
 
@@ -369,6 +375,13 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	started = true
 
 	loopCtx, stopLoops := context.WithCancel(ctx)
+	if own := manager.port(); opts.WGAlsoPort != 0 && opts.WGAlsoPort != own {
+		if err := serveAlsoPort(loopCtx, opts.WGAlsoPort, own); err != nil {
+			log.Printf("[SOVEREIGN-NODE] UDP port %d is not taken as a second WireGuard port: %v", opts.WGAlsoPort, err)
+		} else {
+			log.Printf("[SOVEREIGN-NODE] WireGuard packets are taken on UDP port %d too", opts.WGAlsoPort)
+		}
+	}
 	if opts.WhoisSocket != "" {
 		if err := serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup); err != nil {
 			// A service that cannot ask refuses everybody. The mesh itself goes on.
@@ -388,8 +401,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	// Round trips to the profile devices this gateway serves, and the console's connection
 	// test (ADR 0042). Both ping through the netstack; neither runs for a node with no
 	// profile device.
-	prober := newPeerProber(dev)
-	manager.prober = prober
+	prober := manager.prober
 	go prober.Run(loopCtx, manager.probeTargets, probeInterval)
 	if opts.Control != nil {
 		go probePollLoop(loopCtx, opts.Control, prober, manager.probeTargets, 15*time.Second)

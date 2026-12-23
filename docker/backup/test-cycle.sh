@@ -37,6 +37,7 @@ cat >"$work/bin/restic" <<EOF
 case " \$* " in
   *" dump "*)
     case \$(cat "$work/damage" 2>/dev/null) in
+      hang) : >"$work/reading"; exec sleep 5 ;;
       start) "$restic" "\$@" | tr 'P' 'Q'; exit 0 ;;
       list) "$restic" "\$@" | head -c 200; exit 0 ;;
       end) "$restic" "\$@" | head -c 1000000; exit 1 ;;
@@ -80,6 +81,29 @@ rm "$work/state"
 "$command" sets primary | grep "$(failed_set)" | grep -q FAILED || fail 'the list does not say which set failed'
 echo 'PASS: a restore of the latest set takes the last good one'
 
+# The power goes while the dump is read back: nothing after it runs, and the copy is there without anybody having
+# looked at it.
+echo hang >"$work/damage"
+sleep 1
+"$command" once >"$work/log" 2>&1 &
+killed=$!
+tries=0
+until [ -e "$work/reading" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || fail 'the cycle did not get to its check'
+  sleep 1
+done
+pkill -KILL -P "$killed" || true
+kill -KILL "$killed" 2>/dev/null || true
+wait "$killed" 2>/dev/null || true
+[ "$("$command" resolve-set primary latest)" = "$good_set" ] || fail 'the latest set to restore is one that nobody checked'
+"$command" sets primary | grep -q UNCHECKED || fail 'the list does not say which set was not checked'
+echo end >"$work/damage"
+sleep 1
+cycle && fail 'a damaged dump was accepted after a killed cycle'
+[ "$(snapshots)" -eq $((first * 2)) ] || fail 'the set of the killed cycle was left behind'
+echo 'PASS: a set that was never checked is not taken for a good one'
+
 # The database is away: nothing complete is written, so what was there stays.
 newest=$(failed_set)
 sleep 1
@@ -88,7 +112,21 @@ PGPORT=1 cycle && fail 'a cycle without a database succeeded'
 [ "$(failed_set)" = "$newest" ] || fail 'the newest complete set was forgotten'
 echo 'PASS: an attempt that broke off leaves nothing'
 
+# A restic that is killed leaves its lock in the repository. Nothing may wait for it, or call the next copy a failed one.
 rm "$work/damage"
+mkfifo "$work/never"
+"$restic" -r "$work/repo" backup --stdin <"$work/never" >/dev/null 2>&1 &
+killed=$!
+exec 8>"$work/never"
+tries=0
+until [ -n "$(ls "$work/repo/locks")" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || fail 'restic did not lock the repository'
+  sleep 1
+done
+kill -KILL "$killed"
+exec 8>&-
+wait "$killed" 2>/dev/null || true
 sleep 1
 cycle || fail 'the cycle after the failures was refused'
 [ "$(snapshots)" -eq $((first * 2)) ] || fail 'the failed set is still there after a success'
@@ -97,5 +135,6 @@ for id in $good; do
   "$restic" -r "$work/repo" snapshots --json | jq -e --arg id "$id" 'any(.id == $id)' >/dev/null ||
     fail 'a good copy made before the failures is gone'
 done
+echo 'PASS: a lock left by a killed restic does not spoil the next copy'
 echo 'PASS: a success clears the failed set and keeps the good copies'
 echo 'backup cycle checks passed'

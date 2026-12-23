@@ -393,6 +393,31 @@ const dmsUnlockLimiter = rateLimit({
   keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
 });
 
+// These two are metered per session. Metered per account, whoever holds another session of it could use the tries up,
+// and keep its owner from checking in, or from acting, for as long as they like.
+const perSession = (req) => {
+  if (req.sessionAuthority?.sessionId) return `session:${req.sessionAuthority.sessionId}`;
+  return req.user?.id ? `user:${req.user.id}` : null;
+};
+
+const ownPasswordLimiter = rateLimit({
+  name: 'own-password',
+  limit: 5,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many wrong passwords; wait before trying again',
+  keyFn: perSession
+});
+
+const ownerCheckInLimiter = rateLimit({
+  name: 'owner-check-in',
+  limit: 5,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many check-in attempts; wait before trying again',
+  keyFn: perSession
+});
+
 // The custom domain gateway is unauthenticated and verifies a static secret, so the
 // only thing standing between a caller and that secret is this limiter. Metered per
 // domain and address so one caller cannot grind one domain...
@@ -483,6 +508,8 @@ module.exports = {
   apiLimiter,
   writeLimiter,
   dmsUnlockLimiter,
+  ownPasswordLimiter,
+  ownerCheckInLimiter,
   vaultUnlockLimiter,
   gatewayAuthAddressLimiter,
   gatewayAuthDomainLimiter

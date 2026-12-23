@@ -10,6 +10,7 @@ const { revokeUserSessions, revokeUserSessionsWithClient } = require('../service
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const { RemovalError } = require('../services/MemberRemoval');
+const { requireOwnPassword } = require('../middleware/ownPassword');
 const { passwordProblem } = require('../utils/passwordRule');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 
@@ -58,7 +59,14 @@ router.get('/', requireRole('super-admin'), async (req, res, next) => {
 });
 
 // 2. Create User (Super-Admin only)
-router.post('/', requireRole('super-admin'), async (req, res, next) => {
+// A stolen session must not make itself a second administrator, whose password it then knows.
+const confirmNewAdministrator = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_CREATE_REJECTED',
+  what: 'Administrator not created',
+  when: (req) => req.body?.role === 'super-admin'
+});
+router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req, res, next) => {
   try {
     const { username, password, email, role, bypass_apps } = req.body || {};
 
@@ -130,7 +138,15 @@ router.get('/:id', requireSelfOrAdmin, async (req, res, next) => {
 });
 
 // 4. Update User (Super-Admin or Self)
-router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
+// The password of the caller, whoever's is changed.
+const confirmNewPassword = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_PASSWORD_CHANGE_REJECTED',
+  what: 'Password not changed',
+  severity: 'warn',
+  when: (req) => Boolean(req.body?.password)
+});
+router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next) => {
   try {
     if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({ error: 'Missing update body' });
@@ -163,15 +179,6 @@ router.put('/:id', requireSelfOrAdmin, async (req, res, next) => {
       params.push(JSON.stringify(Array.isArray(req.body.bypass_apps) ? req.body.bypass_apps : []));
     }
     if (req.body.password) {
-      if (req.user.id === req.params.id) {
-        if (!req.body.current_password) {
-          return res.status(400).json({ error: 'Current password is required to change password' });
-        }
-        const currentMatch = await bcrypt.compare(req.body.current_password, existingRes.rows[0].password_hash);
-        if (!currentMatch) {
-          return res.status(400).json({ error: 'Incorrect current password' });
-        }
-      }
       const problem = passwordProblem(req.body.password);
       if (problem) return res.status(400).json({ error: problem });
       updates.push(`password_hash = $${pIdx++}`);

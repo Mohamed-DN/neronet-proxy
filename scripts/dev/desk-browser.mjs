@@ -49,7 +49,8 @@ const commands = {
     if (force) {
       await page.evaluate((s) => {
         for (const c of s) for (const down of [1, 0]) {
-          window.socket.send(new Uint8Array([4, down, 0, 0, 0, 0, 0, c === '\n' ? 13 : c.charCodeAt(0)]));
+          // Enter is 0xff0d: with it the program that is typed into would show the line.
+          window.socket.send(new Uint8Array([4, down, 0, 0, 0, 0, ...(c === '\n' ? [0xff, 0x0d] : [0, c.charCodeAt(0)])]));
         }
       }, what);
     } else {

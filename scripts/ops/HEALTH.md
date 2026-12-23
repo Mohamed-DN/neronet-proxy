@@ -19,6 +19,7 @@ Exit code 0 when all checks pass, 1 otherwise. No secrets or env values are prin
 2. Optional overrides go in `~/.config/neronet/health.env`, for example:
    ```
    COMPOSE_PROJECT_NAME=neronet-gw
+   NERONET_GATEWAY_PORT=51821   # only if .env sets another port than 51820
    NERONET_PUBLIC_URL=https://example.org
    NERONET_DNS_NAMES="example.org gw.example.org"
    NERONET_PUBLIC_CONNECT_TO=10.0.0.5
