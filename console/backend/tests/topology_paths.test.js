@@ -28,6 +28,7 @@ describe('how devices reach each other, on the network map', () => {
 
   const via = (peer, transport, relay, state = 'observed') => ({
     peer_id: peer.id,
+    last_handshake_unix: Math.floor(Date.now() / 1000),
     transport,
     ...(relay ? { relay_id: relay } : {}),
     wg_rx_bytes: '4096',
