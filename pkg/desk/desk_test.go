@@ -871,7 +871,13 @@ func TestMissingLinesAreInTheRecord(t *testing.T) {
 	paused := make(chan struct{})
 	record := collect(&lines)
 	o := newOutput(writer(func(p []byte) { <-paused; record(p) }), t.Logf)
-	for range 2000 {
+	// Wait until the writer holds the first line: were it to take it later, a place in the full
+	// queue would come free half-way and the missing lines would be told in two parts.
+	o.Record("opened", "", event{Person: "a"})
+	for len(o.queue) > 0 {
+		time.Sleep(time.Millisecond)
+	}
+	for range 1999 {
 		o.Record("opened", "", event{Person: "a"})
 	}
 	for range 8 { // the first is a line of its own, and then one line for seven
