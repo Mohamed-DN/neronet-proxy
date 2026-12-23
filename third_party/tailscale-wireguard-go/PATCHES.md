@@ -37,6 +37,12 @@ package's behaviour; interfaces, sockets and the network stack stay on the origi
    `hybrid`. The original refuses it. The two ends of a NeroNet pair hear of each other's ability from
    heartbeats seconds apart, and had no tunnel in between. A classical initiation to a peer that is set
    to `hybrid` is refused as before.
+5. `device/timers.go`, `device/send.go`, `device/peer.go`, `device/constants.go`: handshakes that cross. When both
+   ends start one at once, each drops its own to answer the other's and then refuses the answer to its own, so neither
+   has a session until one starts again after five seconds. The end with the lower key now starts again after half a
+   second, unless a packet proved the session before. Measured with `TestHandshakesThatCrossDoNotDelayTheTunnel`:
+   5.0 to 5.3 s without the patch, under 0.8 s with it. Nothing changes on the wire, so a stock WireGuard at the
+   other end is served as before.
 
 To update: copy the same directories from the new commit, delete the tests and the directories
 named above, re-apply the patches, compare `device/` with the previous copy, and run

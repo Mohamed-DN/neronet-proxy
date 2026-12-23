@@ -45,6 +45,14 @@ inside the tunnel, which needs 1280. Upload / download in Mbit/s, simulated, pho
 
 UDP is not touched. NeroNet's own nodes keep full packets between themselves.
 
+**Handshakes that cross.** Two nodes read of each other in the same netmap and start a handshake in the same moment.
+With the WireGuard library used until now (May 2026) an answer could be mixed with the handshake it crossed: one
+direction then stayed silent until a node noticed, up to 50 s in one CI run. Forced to cross in a test program, 365
+of 400 pairs ended that way. The library's October version and the engine in use since ADR 0050 don't mix them, and
+none of 400 pairs did, but nearly all of them waited five seconds for the next attempt. The engine now makes one end
+try again after half a second (patch 5 in `third_party/tailscale-wireguard-go/PATCHES.md`). The desktop apps' plain
+WireGuard profiles take the October version.
+
 ## Result
 
 | | before | after |

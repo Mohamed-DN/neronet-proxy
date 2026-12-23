@@ -323,6 +323,7 @@ func (peer *Peer) SendHandshakeResponse(isRetry bool) error {
 	if err != nil {
 		peer.device.log.Errorf("%v - Failed to send handshake response: %v", peer, err)
 	}
+	peer.timersHandshakeAnswered()
 	return err
 }
 
