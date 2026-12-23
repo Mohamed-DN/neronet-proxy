@@ -66,6 +66,12 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    /*
+     * The first versions with private methods in classes (autumn 2021). Older ones made every
+     * private field of react-query and the router a helper call, 5.4 kB gzip in all, and could
+     * not draw the maps anyway: those use Array.at (Chrome 92, Firefox 90, Safari 15.4).
+     */
+    target: ['chrome94', 'edge94', 'firefox93', 'safari15'],
     manifest: true,
     sourcemap: false,
     chunkSizeWarningLimit: 1500
