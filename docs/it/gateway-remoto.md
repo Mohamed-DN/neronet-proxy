@@ -67,8 +67,9 @@ nome tutto suo (`RELAY_SNI` in `swap.conf`) e ascolta solo su loopback. Il certi
 quel nome e firmato dalla stessa autorità di cui i nodi si fidano per la console: un nodo legato a
 quell'autorità rifiuta un certificato pubblico anche per il relay e si ricollega all'infinito (visto al
 primo relay vero). Certbot va bene solo se anche la console ha un certificato pubblico. Il pacchetto
-non contiene segreti. L'indirizzo del relay in console finisce in `/derp`. Il
-relay non implementa STUN, quindi la UDP 3478 resta chiusa. Vede solo cifrato: inoltra pacchetti
+non contiene segreti. L'indirizzo del relay in console finisce in `/derp`. Nel
+pacchetto la scoperta dell'indirizzo esterno (STUN) è spenta: per far collegare direttamente due nodi
+dietro router va accesa sulla UDP 443, come spiega il README del pacchetto ("Direct paths"). Vede solo cifrato: inoltra pacchetti
 WireGuard tra nodi e non possiede alcuna chiave della mesh. Rifiuta ogni client finché non ha il primo
 elenco di ammissione dalla console, e rifiuta ogni chiave che l'elenco non cita. Dettagli e comandi:
 `packaging/gateway/README.md`.

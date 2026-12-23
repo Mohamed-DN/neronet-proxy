@@ -122,6 +122,11 @@ describe('Netmap delivery', () => {
     assert.ok(!('peers' in res.body));
   });
 
+  it('gives nodes no MTU that a relay cannot carry', () => {
+    const { overlayMtu } = NetmapService;
+    assert.deepStrictEqual([undefined, 'x', '1380', '1900', '9000'].map(overlayMtu), [1280, 1280, 1380, 1900, 1900]);
+  });
+
   it('carries this node addresses, its MTU and its listen port', async () => {
     const res = await fetchNetmap(app, alpha.id);
     assert.strictEqual(res.status, 200);

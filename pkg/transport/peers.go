@@ -75,7 +75,9 @@ type peerState struct {
 	dataTimers        []timer
 	dataRacing        bool
 	dataGeneration    uint64
-	climb             climb // the way back to a better path (upgrade.go)
+	dataBatch         [][]byte  // what still waits for its turn on some path
+	dataSince         time.Time // when that was first sent
+	climb             climb     // the way back to a better path (upgrade.go)
 
 	// profile marks a profile device on a gateway (ADR 0029): it has no declared path,
 	// and roamAddr is the one UDP address the Mux has bound to it, from a handshake
@@ -197,10 +199,20 @@ func (m *Mux) SetPeerPaths(key string, specs []PathSpec) error {
 		t.Stop()
 	}
 	ps.dataTimers = nil
+	// So does a batch still waiting for its turn on the other paths. It may be the answer to a handshake, and the
+	// path it has already taken may lead nowhere.
+	batch, since := ps.dataBatch, ps.dataSince
+	if time.Since(since) > initiationLife {
+		batch = nil
+	}
 	ps.dataRacing = false
+	ps.dataBatch = nil
 	ps.mu.Unlock()
 	if again != nil {
 		_ = m.raceInitiation(ps, again, nil)
+	}
+	if batch != nil {
+		_ = m.race(ps, nil, batch, since)
 	}
 	return nil
 }
@@ -397,6 +409,7 @@ func (m *Mux) dropAttempt(ps *peerState) {
 		t.Stop()
 	}
 	ps.dataTimers = nil
+	ps.dataBatch = nil
 	ps.dataRacing = false
 	ps.mu.Unlock()
 
@@ -486,12 +499,26 @@ func (m *Mux) PeerAllows(key, address string) bool {
 // success while the existing transport key remains usable for minutes. At most one
 // bounded packet batch per peer is raced; only authenticated receive evidence stops it.
 func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
+	return m.race(ps, own, bufs, time.Now())
+}
+
+// race is raceData for a batch first sent at since. Without an endpoint of its own the batch is a repeated one, and a
+// race that has begun in the meantime goes first.
+func (m *Mux) race(ps *peerState, own *endpoint, bufs [][]byte, since time.Time) error {
 	ps.mu.Lock()
 	if ps.dataRacing {
 		ps.mu.Unlock()
+		if own == nil {
+			return nil
+		}
 		return m.sendCandidate(ps, candidate{tr: own.tr, ep: own.inner}, bufs)
 	}
+	copyOf := make([][]byte, len(bufs))
+	for i, b := range bufs {
+		copyOf[i] = append([]byte(nil), b...)
+	}
 	ps.dataRacing = true
+	ps.dataBatch, ps.dataSince = copyOf, since
 	ps.dataGeneration++
 	generation := ps.dataGeneration
 	// Copies left over from an earlier race (one a confirmation ended) are of an
@@ -505,13 +532,12 @@ func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
 	cands := m.candidates(ps, nil)
 	if len(cands) == 0 {
 		ps.mu.Lock()
-		ps.dataRacing = false
+		if ps.dataGeneration == generation {
+			ps.dataRacing = false
+			ps.dataBatch = nil
+		}
 		ps.mu.Unlock()
 		return ErrNoPath
-	}
-	copyOf := make([][]byte, len(bufs))
-	for i, b := range bufs {
-		copyOf[i] = append([]byte(nil), b...)
 	}
 	// Nothing answers a keepalive, so silence after one is no evidence against the path it took. Counting it
 	// would rotate the order, and the next keepalive of an idle tunnel would go to the relay first and move the
@@ -541,12 +567,13 @@ func (m *Mux) raceData(ps *peerState, own *endpoint, bufs [][]byte) error {
 	}
 	t := m.clock.AfterFunc(time.Duration(len(cands)+1)*m.stagger, func() {
 		ps.mu.Lock()
-		if ps.dataGeneration == generation && ps.dataRacing {
-			ps.dataRacing = false
+		if ps.dataGeneration == generation {
 			ps.dataTimers = nil
-			if !unanswerable {
+			ps.dataBatch = nil
+			if ps.dataRacing && !unanswerable {
 				ps.fails++
 			}
+			ps.dataRacing = false
 		}
 		ps.mu.Unlock()
 	})
