@@ -270,7 +270,8 @@ func TestALargePacketReachesTheThingAndItsAnswerComesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
-	for _, size := range []int{100, 1392, 1393, 4000, 20000} {
+	// A Mac sends no datagram over 9,216 bytes.
+	for _, size := range []int{100, 1392, 1393, 4000, 9000} {
 		sent, got := bytes.Repeat([]byte{byte(size)}, size), make([]byte, 65535)
 		n := 0
 		for try := 0; try < 10 && n == 0; try++ {

@@ -54,7 +54,8 @@ jobs:
           path: |
             ${{ runner.temp }}/gradle/caches/modules-2
             ${{ runner.temp }}/gradle/wrapper
-          key: gradle-${{ hashFiles('clients/android/**/*.gradle.kts', 'clients/android/gradle/wrapper/gradle-wrapper.properties') }}
+            ${{ runner.temp }}/gradle/m2
+          key: gradle-m2-${{ hashFiles('clients/android/**/*.gradle.kts', 'clients/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
       - name: unit tests, debug and unsigned release builds
         env:

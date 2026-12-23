@@ -8,6 +8,12 @@ IMAGE="docker.io/mobiledevops/android-sdk-image:34.0.1"
 # Gradle caches live in a named volume of our own, so rebuilds do not re-download everything.
 # NERONET_GRADLE_CACHE names a folder instead, which CI keeps between runs.
 GRADLE_CACHE_VOLUME="${NERONET_GRADLE_CACHE:-nn-android-gradle-cache}"
+# The tests fetch the Android versions they run on by themselves, into Maven's folder.
+M2_CACHE_VOLUME="nn-android-m2-cache"
+if [ -n "${NERONET_GRADLE_CACHE:-}" ]; then
+  M2_CACHE_VOLUME="$NERONET_GRADLE_CACHE/m2"
+  mkdir -p "$M2_CACHE_VOLUME"
+fi
 # Optional: heavy builds wait while a timing-sensitive network test holds this flag file.
 # Unset means no wait.
 DERP_FLAG="${NERONET_BUILD_WAIT_FLAG:-}"
@@ -52,7 +58,7 @@ echo "Worktree mounted at /w from: $REPO"
 podman run --rm ${SIGN[@]+"${SIGN[@]}"} \
   -v "$REPO:/w" \
   -v "$GRADLE_CACHE_VOLUME:/root/.gradle" \
-  -v "nn-android-m2-cache:/root/.m2" \
+  -v "$M2_CACHE_VOLUME:/root/.m2" \
   -w /w/clients/android \
   --entrypoint /bin/bash \
   "$IMAGE" \
@@ -65,7 +71,7 @@ podman run --rm ${SIGN[@]+"${SIGN[@]}"} \
       # from there; any other failure ends the build at once.
       for pause in 60 180 0; do
         if sh ./gradlew --no-daemon --console=plain '"${TASKS[*]}"' 2>&1 | tee /tmp/gradle.log; then exit 0; fi
-        [ "$pause" -gt 0 ] && grep -qE "Received status code (429|50[0-9])" /tmp/gradle.log || exit 1
+        [ "$pause" -gt 0 ] && grep -qE "Received status code (429|50[0-9])|MavenArtifactFetcher" /tmp/gradle.log || exit 1
         echo "A download was refused. Trying again in $pause s."
         sleep "$pause"
       done'
