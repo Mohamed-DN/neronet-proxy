@@ -183,6 +183,21 @@ quelli che poteva conoscere.
 Chi ha avuto l'account eliminato non può rientrare dal provider di identità dell'organizzazione. Un owner toglie il
 blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/organizations/{id}/removed-sign-ins`.
 
+### Un solo accesso per tutti i prodotti Nero
+
+NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../adr/0069-shared-sign-in.md), in inglese). È
+spento finché un amministratore di piattaforma non lo imposta, e senza NeroNet funziona come sempre. La console non ha ancora
+una pagina per questo; le chiamate sono sotto `/api/shared-sign-in` in `api/openapi.yaml`.
+
+- **Chi entra.** Chi ha lì uno dei due ruoli di NeroNet: amministratore dell'organizzazione, o membro. Un cambio di ruolo o
+  un blocco arriva alla console entro 15 minuti.
+- **Un blocco lì non toglie i dispositivi.** Per escludere i dispositivi di una persona, sospendila o toglila anche qui.
+- **La tua porta resta.** Owner e amministratori di piattaforma possono sempre usare la password che hanno qui, anche
+  quando l'accesso comune non risponde. Le altre persone collegate no, a meno che tu lo permetta.
+- **Una chiave nuova.** Quando l'accesso comune cambia la chiave con cui firma, non entra nessuno di nuovo finché non l'hai
+  confrontata e accettata.
+- **Se lo spegni** finiscono le sessioni entrate da lì. A chi non ha una password qui devi darne una.
+
 ### Quando l'ultimo amministratore è bloccato
 
 L'unico amministratore di piattaforma attivo non si può eliminare né sospendere. Se viene usata la sua password sotto

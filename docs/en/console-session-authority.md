@@ -54,7 +54,10 @@ after the replay has settled. Independent sign-ins remain valid. The implementat
 uses the family tracking and rotation principles in
 [RFC 9700 section 4.14.2](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2);
 this does not claim complete OAuth conformance. OIDC network checks finish before
-the SQL account/family locks are acquired.
+the SQL account/family locks are acquired. A session that began at an identity provider
+has a sign-in there of its own, is confirmed by the provider at every refresh, and gets no
+access token that outlasts that confirmation by more than 15 minutes
+([ADR 0069](../adr/0069-shared-sign-in.md)).
 
 Family transitions acquire the account lock before the family lock. Refresh locks
 the consumed credential afterward. Account-wide `revoke-sessions` takes an exclusive
