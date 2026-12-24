@@ -574,6 +574,106 @@ describe('the shared sign-in', () => {
       assert.equal((await query("SELECT oidc_sub FROM users WHERE id = 'elena'")).rows[0].oidc_sub, null);
     });
 
+    it('closes what a password opened before, however it is renewed', async () => {
+      await account('fabio', { orgRole: 'member' });
+      const lock = (session) => call('post', '/api/compartments/lock', session.body.token);
+      const old = await localSignIn('fabio');
+      const here = await localSignIn('fabio');
+      assert.equal((await connect(here.body.token, person([ADMIN]))).status, 200);
+      assert.equal((await lock(old)).status, 401);
+      assert.equal((await lock(here)).status, 200, 'this one goes on at the provider');
+
+      await setting({ linked_use_password: true });
+      const allowed = await localSignIn('fabio');
+      assert.equal((await lock(allowed)).status, 200);
+      const again = await localSignIn('fabio');
+      await setting({ linked_use_password: false });
+      assert.equal((await lock(again)).status, 401);
+    });
+
+    it('is not left by somebody the provider has blocked, nor without asking it', async () => {
+      await account('greta', { orgRole: 'member' });
+      const [old, here] = [await localSignIn('greta'), await localSignIn('greta')];
+      const sub = person([MEMBER]);
+      assert.equal((await connect(here.body.token, sub)).status, 200);
+      const leave = async (session) => {
+        const res = await call('post', `${BASE}/account/disconnect`, session.body.token, {
+          current_password: OWN_PASSWORD
+        });
+        return [res.status, res.body.code];
+      };
+      const connected = async () =>
+        (await query("SELECT oidc_sub FROM users WHERE id = 'greta'")).rows[0].oidc_sub === sub;
+      assert.deepEqual(await leave(old), [401, 'use_shared_sign_in']);
+
+      const shared = await signIn(sub);
+      await query(
+        `UPDATE provider_sign_ins SET confirmed_at = NOW() - INTERVAL '5 minutes' WHERE user_id = 'greta' AND ended_at IS NULL`
+      );
+      idp.down = true;
+      assert.deepEqual(await leave(shared), [503, 'try_again'], 'a yes from before is not enough');
+      idp.down = false;
+
+      idp.people.get(sub).blocked = true;
+      assert.deepEqual(await leave(shared), [401, 'provider_session_over']);
+      assert.equal(await connected(), true);
+      assert.equal((await refresh(shared)).body.code, 'provider_session_over', 'the sign-in page can say why');
+      assert.equal((await local('greta')).status, 403);
+      assert.equal((await call('get', '/api/auth/me', shared.body.token)).status, 401);
+
+      idp.people.get(sub).blocked = false;
+      assert.deepEqual(await leave(await signIn(sub)), [200, undefined]);
+      assert.equal(await connected(), false);
+    });
+
+    it('is connected once, also when two try at the same moment', async () => {
+      await account('hugo', { orgRole: 'member' });
+      const tries = [];
+      for (const group of [ADMIN, MEMBER]) {
+        const session = await localSignIn('hugo');
+        const begun = await call('post', `${BASE}/account/connect`, session.body.token, {
+          current_password: OWN_PASSWORD
+        });
+        tries.push({ session, begun, back: idp.authorize(begun.body.authUrl, person([group])) });
+      }
+      const holding = await db.pool.connect();
+      let answers;
+      try {
+        await holding.query('BEGIN');
+        await holding.query("SELECT 1 FROM users WHERE id = 'hugo' FOR UPDATE");
+        answers = tries.map(({ session, begun, back }) =>
+          request(app)
+            .post(`${BASE}/account/connect/finish`)
+            .set('Authorization', `Bearer ${session.body.token}`)
+            .set('Cookie', cookieOf(begun))
+            .send(back)
+            .then((res) => res)
+        );
+        for (let waiting = 0, i = 0; waiting < 2 && i < 150; i += 1) {
+          await new Promise((r) => setTimeout(r, 20));
+          waiting = (
+            await query(
+              `SELECT COUNT(*)::int AS n FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM users%'`
+            )
+          ).rows[0].n;
+        }
+      } finally {
+        await holding.query('COMMIT');
+        holding.release();
+      }
+      const done = await Promise.all(answers);
+      assert.deepEqual(done.map((res) => res.body.code ?? res.status).sort(), [200, 'already_connected']);
+      const { rows } = await query("SELECT oidc_role_before FROM users WHERE id = 'hugo'");
+      assert.equal(rows[0].oidc_role_before, 'member');
+      const freed = await call('post', `${BASE}/people/hugo/disconnect`, boss.body.token, {
+        current_password: OWN_PASSWORD
+      });
+      assert.equal(freed.status, 200);
+      const { rows: after } = await query("SELECT role FROM memberships WHERE user_id = 'hugo'");
+      assert.equal(after[0].role, 'member');
+    });
+
     it('leaves an owner and an administrator of the platform what they are, with their password', async () => {
       const owner = await localSignIn('org-owner');
       for (const [name, session] of [

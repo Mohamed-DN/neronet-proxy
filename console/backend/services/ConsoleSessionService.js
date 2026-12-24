@@ -63,14 +63,20 @@ function principal(user, family, root) {
 
 /**
  * Until when an access token of this session may last. One that began at an identity provider goes no further than the
- * provider's last yes allows, whatever the token is made for: unlocking the vault does not ask the provider.
+ * provider's last yes allows, whatever the token is made for: unlocking the vault does not ask the provider. One that
+ * began with a password gets none while the account has to come in through the provider.
  */
-async function usableUntil(client, family) {
-  if (!family.provider_sign_in_id) return family.expires_at;
+async function usableUntil(client, user, family) {
+  const ProviderSessions = require('./ProviderSessions');
+  if (!family.provider_sign_in_id) {
+    if (await ProviderSessions.passwordIsClosed(client, user.id))
+      throw new SessionAuthorityError(401, 'Sign in with the shared sign-in');
+    return family.expires_at;
+  }
   const { rows } = await client.query(
     `SELECT confirmed_at + $2 * INTERVAL '1 millisecond' AS until FROM provider_sign_ins
       WHERE id = $1 AND ended_at IS NULL`,
-    [family.provider_sign_in_id, require('./ProviderSessions').CONFIRMED_FOR_MS]
+    [family.provider_sign_in_id, ProviderSessions.CONFIRMED_FOR_MS]
   );
   if (!rows.length || new Date(rows[0].until).getTime() <= Date.now())
     throw new SessionAuthorityError(401, 'Session expired');
@@ -81,7 +87,7 @@ async function persistPair(client, user, family, ipAddress, root = false) {
   const payload = principal(user, family, root);
   const remaining = Math.floor(new Date(family.expires_at).getTime() / 1000) - Math.floor(Date.now() / 1000);
   if (remaining <= 0) throw new SessionAuthorityError(401, 'Session expired');
-  const token = signTokenUntil(payload, await usableUntil(client, family));
+  const token = signTokenUntil(payload, await usableUntil(client, user, family));
   // Refresh rotation cannot extend the absolute lifetime established at sign-in.
   const refreshToken = signRefreshTokenUntil(payload, family.expires_at);
   const expiry = new Date(jwt.decode(refreshToken).exp * 1000);

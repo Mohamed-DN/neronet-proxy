@@ -168,6 +168,10 @@ paths:
       responses:
         "200":
           description: signed_out, whether this session ended with it
+        "401":
+          description: The password is closed and the shared sign-in ended this session, or it did not begin there
+        "503":
+          description: try_again. The password is closed and the shared sign-in could not be asked
 
   /shared-sign-in/connection:
     get:

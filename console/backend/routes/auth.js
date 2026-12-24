@@ -20,7 +20,6 @@ const { setAuthCookies, clearAuthCookies, setOidcCookie, takeOidcCookie } = requ
 const AlertService = require('../services/AlertService');
 const OidcService = require('../services/OidcService');
 const ProviderSessions = require('../services/ProviderSessions');
-const SharedSignIn = require('../services/SharedSignIn');
 const DuressService = require('../services/DuressService');
 const { revokeAccessTokenAndRefresh } = require('../services/AccessTokenRevocation');
 const logger = require('../utils/logger');
@@ -213,7 +212,7 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
     }
 
     // After the duress passwords, which have to work, and only for somebody who knew the password.
-    if (await SharedSignIn.passwordIsClosed(user.id)) {
+    if (await ProviderSessions.passwordIsClosed(getPgPool(), user.id)) {
       return res.status(403).json({ error: 'Sign in with the shared sign-in', code: 'use_shared_sign_in' });
     }
 
