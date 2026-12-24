@@ -10,7 +10,15 @@ import {
   readActiveRole,
   subscribeToSession
 } from '../services/authToken';
-import { completeMfa, fetchCurrentUser, rememberRole, signIn, signOut, type ConsoleUser } from '../services/session';
+import {
+  completeMfa,
+  fetchCurrentUser,
+  rememberRole,
+  signIn,
+  signInFromShared,
+  signOut,
+  type ConsoleUser
+} from '../services/session';
 import { createQueryClient } from '../services/queries/client';
 
 /**
@@ -31,6 +39,8 @@ export interface AuthValue {
   switchRole: (role: string) => void;
   /** Throws MfaChallenge when the account needs a TOTP code; finish with completeMfaSignIn. */
   login: (username: string, password: string) => Promise<ConsoleUser>;
+  /** With what the browser brought back from the shared sign-in. Throws as login does. */
+  loginFromShared: (code: string, state: string) => Promise<ConsoleUser>;
   completeMfaSignIn: (mfaToken: string, proof: { code: string } | { recovery_code: string }) => Promise<ConsoleUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -133,6 +143,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [verifySession]);
 
+  const admit = useCallback(async (attempt: () => Promise<ConsoleUser>) => {
+    const ticket = ++admissionTicket.current;
+    try {
+      const signedIn = await attempt();
+      if (ticket !== admissionTicket.current) throw new DOMException('The sign-in was superseded', 'AbortError');
+      setUser(signedIn);
+      setRole(signedIn.role ?? 'user');
+      setToken(readAccessToken());
+      setSessionGeneration((generation) => generation + 1);
+      return signedIn;
+    } finally {
+      if (ticket === admissionTicket.current) setLoading(false);
+    }
+  }, []);
+
   const value = useMemo<AuthValue>(
     () => ({
       user,
@@ -146,35 +171,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         rememberRole(next);
         setSessionGeneration((generation) => generation + 1);
       },
-      async login(username: string, password: string) {
-        const ticket = ++admissionTicket.current;
-        try {
-          const signedIn = await signIn(username, password);
-          if (ticket !== admissionTicket.current) throw new DOMException('The sign-in was superseded', 'AbortError');
-          setUser(signedIn);
-          setRole(signedIn.role ?? 'user');
-          setToken(readAccessToken());
-          setSessionGeneration((generation) => generation + 1);
-          return signedIn;
-        } finally {
-          if (ticket === admissionTicket.current) setLoading(false);
-        }
-      },
-      async completeMfaSignIn(mfaToken: string, proof: { code: string } | { recovery_code: string }) {
-        const ticket = ++admissionTicket.current;
-        try {
-          const signedIn = await completeMfa(mfaToken, proof);
-          if (ticket !== admissionTicket.current)
-            throw new DOMException('The MFA sign-in was superseded', 'AbortError');
-          setUser(signedIn);
-          setRole(signedIn.role ?? 'user');
-          setToken(readAccessToken());
-          setSessionGeneration((generation) => generation + 1);
-          return signedIn;
-        } finally {
-          if (ticket === admissionTicket.current) setLoading(false);
-        }
-      },
+      login: (username, password) => admit(() => signIn(username, password)),
+      loginFromShared: (code, state) => admit(() => signInFromShared(code, state)),
+      completeMfaSignIn: (mfaToken, proof) => admit(() => completeMfa(mfaToken, proof)),
       async logout() {
         admissionTicket.current++;
         const ending = signOut();
@@ -208,7 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
     }),
-    [user, role, token, loading, forget]
+    [user, role, token, loading, forget, admit]
   );
 
   return (
