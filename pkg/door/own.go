@@ -75,7 +75,21 @@ func (o *ownCertificate) load() (*tls.Certificate, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the certificate kept in %s: %w", o.dir, err)
 	}
+	// Its key and its first certificate are good. If one of the others is not, the chain offered takes their place.
+	if whole(&pair) != nil {
+		pair.Certificate = pair.Certificate[:1]
+	}
 	return &pair, nil
+}
+
+// whole looks at the certificates after the first, of which tls reads nothing.
+func whole(pair *tls.Certificate) error {
+	for _, raw := range pair.Certificate[1:] {
+		if _, err := x509.ParseCertificate(raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // step looks at the offer. It answers with a certificate to use from now on, if there is a new one, and with the request
@@ -133,8 +147,15 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 		return nil, errors.New("the certificate offered is too long")
 	}
 	chain := []byte(offer.Chain)
+	// The certificate in use, and also with the same ones after it.
+	again := false
 	if o.now != nil {
-		if first, _ := pem.Decode(chain); first != nil && bytes.Equal(first.Bytes, o.now.Leaf.Raw) {
+		var offered [][]byte
+		for block, rest := pem.Decode(chain); block != nil; block, rest = pem.Decode(rest) {
+			offered = append(offered, block.Bytes)
+		}
+		again = len(offered) > 0 && bytes.Equal(offered[0], o.now.Leaf.Raw)
+		if again && slices.EqualFunc(offered, o.now.Certificate, bytes.Equal) {
 			return nil, nil
 		}
 	}
@@ -153,6 +174,8 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("the certificate offered is not for a key of this door: %w", err)
+	case whole(&pair) != nil:
+		return nil, fmt.Errorf("the certificate offered is damaged: %w", whole(&pair))
 	case !slices.Equal(pair.Leaf.DNSNames, []string{offer.Name}):
 		return nil, fmt.Errorf("the certificate offered is for %v and not for %s", pair.Leaf.DNSNames, offer.Name)
 	case time.Now().After(pair.Leaf.NotAfter):
@@ -160,7 +183,7 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 	case time.Until(pair.Leaf.NotBefore) > time.Hour:
 		return nil, errors.New("the certificate offered begins later")
 	// By when they were made: one with a far end would keep all after it out.
-	case o.now != nil && slices.Equal(o.now.Leaf.DNSNames, pair.Leaf.DNSNames) && !pair.Leaf.NotBefore.After(o.now.Leaf.NotBefore):
+	case o.now != nil && !again && slices.Equal(o.now.Leaf.DNSNames, pair.Leaf.DNSNames) && !pair.Leaf.NotBefore.After(o.now.Leaf.NotBefore):
 		return nil, errors.New("the certificate offered is older than the one in use")
 	}
 	if err := o.keep(inUse, append(key, chain...)); err != nil {

@@ -238,6 +238,58 @@ func TestADoorOpensWithADamagedCertificate(t *testing.T) {
 	}
 }
 
+// A browser refuses a chain with a gap, and the first certificate alone looks whole.
+func TestADoorMendsTheChainOfItsCertificate(t *testing.T) {
+	dir := t.TempDir()
+	offers, sign := filepath.Join(dir, OffersFile), signer(t)
+	offer := func(chain string) {
+		raw, err := json.Marshal(Offer{Name: wildcard, Chain: chain})
+		if err = errors.Join(err, os.WriteFile(offers, raw, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func() *Files {
+		f := &Files{own: &ownCertificate{dir: dir, offers: offers}, Logf: t.Logf}
+		kept, err := f.own.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.own.now = kept
+		return f
+	}
+	offer("")
+	f := start()
+	if _, err := f.loadCertificate(); err != nil {
+		t.Fatal(err)
+	}
+	key := f.Request().PublicKey
+	first, second := sign(key, time.Now().Add(time.Hour), wildcard), sign(key, time.Now().Add(time.Hour), "above")
+	damaged := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("half")}))
+
+	offer(first + damaged)
+	if fresh, err := f.loadCertificate(); fresh || err == nil {
+		t.Fatal("a damaged chain was taken")
+	}
+	offer(first + second)
+	if fresh, err := f.loadCertificate(); !fresh || err != nil {
+		t.Fatal(fresh, err)
+	}
+	kept, err := os.ReadFile(filepath.Join(dir, inUse))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, inUse), []byte(strings.Replace(string(kept), second, damaged, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f = start()
+	if fresh, err := f.loadCertificate(); !fresh || err != nil || len(f.own.now.Certificate) != 2 {
+		t.Fatalf("the chain was not mended: %v %v", fresh, err)
+	}
+	if fresh, err := f.loadCertificate(); fresh || err != nil {
+		t.Fatalf("and is taken again and again: %v", err)
+	}
+}
+
 // The control plane writes the certification request by itself, from the key and the name alone. Both have to come to the
 // same bytes, or the signature is worth nothing: door_certificates.test.js reads the same file.
 func TestTheRequestIsTheOneTheControlPlaneWrites(t *testing.T) {
