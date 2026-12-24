@@ -131,11 +131,14 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
       return res.status(400).json({ error: 'default must be a boolean' });
     }
     const org = orgOf(req);
-    const { rows: names } = await getPgPool().query('SELECT search_domain, slug FROM organizations WHERE id = $1', [
-      org
-    ]);
-    // Devices look for the gateway outside, so its name cannot be one that the mesh answers.
-    if (names[0] && covers(effectiveSearchDomain(names[0].search_domain, names[0].slug), hostOf(endpoint))) {
+    const { rows: names } = await getPgPool().query(
+      `SELECT search_domain, slug, CASE WHEN old_search_domain_until > NOW() THEN old_search_domain END AS old
+         FROM organizations WHERE id = $1`,
+      [org]
+    );
+    // Devices look for the gateway outside, so its name cannot be one that the mesh answers, also under the ending before.
+    const endings = names.flatMap((o) => [effectiveSearchDomain(o.search_domain, o.slug), o.old]).filter(Boolean);
+    if (endings.some((ending) => covers(ending, hostOf(endpoint)))) {
       return res.status(400).json({ error: 'this name is one of the network itself', code: 'ending_covers_server' });
     }
     const node = (

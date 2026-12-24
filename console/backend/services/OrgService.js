@@ -207,13 +207,16 @@ class OrgService {
         hosts: await OrgService.outsideHosts(orgId),
         mayUsePublic: actor?.role === 'super-admin'
       });
-      // The names people have saved go on working for 30 days, unless this puts right what was only just written.
-      const lately = "search_domain_since > NOW() - INTERVAL '1 day'";
+      // The names people have saved go on working for 30 days, unless this puts right what was only just written, or
+      // changes nothing.
+      const inUse = "COALESCE(NULLIF(search_domain, ''), slug || '.neronet')";
+      const same = `${inUse} = COALESCE($${idx}::varchar, slug || '.neronet')`;
+      const lately = `(search_domain_since > NOW() - INTERVAL '1 day' OR ${same})`;
       updates.push(
         `old_search_domain = CASE WHEN ${lately} THEN old_search_domain
-           ELSE COALESCE(NULLIF(search_domain, ''), slug || '.neronet') END`,
+           ELSE ${inUse} END`,
         `old_search_domain_until = CASE WHEN ${lately} THEN old_search_domain_until ELSE NOW() + INTERVAL '30 days' END`,
-        'search_domain_since = NOW()',
+        `search_domain_since = CASE WHEN ${same} THEN search_domain_since ELSE NOW() END`,
         `search_domain = $${idx++}`
       );
       params.push(ending);
