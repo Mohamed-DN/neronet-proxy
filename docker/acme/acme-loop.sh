@@ -133,15 +133,21 @@ wait_for_nginx() {
   probe=$WEBROOT/.well-known/acme-challenge/neronet-selfcheck
   echo ok > "$probe"
   chmod 644 "$probe"
-  waited=0
-  until [ "$(wget -q -O - "$SELFCHECK_URL/.well-known/acme-challenge/neronet-selfcheck" 2>/dev/null || true)" = "ok" ]; do
+  started=$(date +%s)
+  said=
+  # What wget says is the only trace of why it fails: a name that does not resolve, a refused
+  # connection and a 404 need different repairs.
+  until answer=$(wget -q -T 5 -O - "$SELFCHECK_URL/.well-known/acme-challenge/neronet-selfcheck" 2>&1) &&
+    [ "$answer" = "ok" ]; do
+    answer=$(printf '%s' "${answer:-no answer}" | tr -c ' -~' ' ' | cut -c 1-200)
+    waited=$(($(date +%s) - started))
     if [ "$waited" -ge 300 ]; then
       rm -f "$probe"
-      die "nginx does not serve the webroot at $SELFCHECK_URL/.well-known/acme-challenge/ after ${waited}s"
+      die "nginx does not serve the webroot at $SELFCHECK_URL/.well-known/acme-challenge/ after ${waited}s: $answer"
     fi
-    [ "$waited" -ne 0 ] || log "waiting for nginx to serve the webroot at $SELFCHECK_URL"
+    [ "$answer" = "$said" ] || log "waiting for nginx to serve the webroot at $SELFCHECK_URL: $answer"
+    said=$answer
     sleep 2
-    waited=$((waited + 2))
   done
   rm -f "$probe"
 }
