@@ -255,6 +255,7 @@
     "keyChanged": "This happens when the program is installed again or renews its key. If nothing like that happened, somebody may have taken its place: do not accept it.",
     "keyBefore": "The one accepted",
     "keyNow": "The one it shows now",
+    "keyMoved": "While you were looking, the program showed another key. Close this and look at the new one.",
     "keyHow": "To be sure, compare it with the SHA-256 fingerprint of the public key on the computer of the program.",
     "accept": "Accept this key"
   }

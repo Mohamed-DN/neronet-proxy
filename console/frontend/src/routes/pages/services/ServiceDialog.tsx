@@ -64,10 +64,11 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const label = writtenLabel ?? service?.dns_label ?? labelOf(name);
   const ending = (service?.host ?? nodes.find((n) => n.id === host)?.dns_name)?.replace(/^[^.]*/, '') ?? '';
 
-  // Offered where it can work, and where it is on already, so that it can be turned off.
+  // Offered where it can work, and where it is on already, so that it can be turned off. On from the start only for a thing
+  // of the home: a program on the device may take the door's visitors for somebody sitting there.
   const mayBePage = (kind === 'web' || kind === 'web_secure') && Boolean(door?.node_id);
   const offered = mayBePage && (Boolean(service?.page) || (door?.node_id === host && door?.ending_public === true));
-  const page = offered && (asPage ?? (service ? Boolean(service.page) : true));
+  const page = offered && (asPage ?? (service ? Boolean(service.page) : lan));
 
   const chooseKind = (next: string) => {
     if (!next) return;

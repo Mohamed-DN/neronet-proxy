@@ -120,7 +120,7 @@ function renderPage(orgRole = 'admin') {
   const auth = {
     user: { id: 'u-me', username: 'me', role: 'user', org_role: orgRole, organization_id: 'org-1' }
   } as unknown as AuthValue;
-  return renderUI(
+  const page = renderUI(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={client}>
         <MemoryRouter>
@@ -129,6 +129,7 @@ function renderPage(orgRole = 'admin') {
       </QueryClientProvider>
     </AuthContext.Provider>
   );
+  return { ...page, client };
 }
 
 async function choose(field: RegExp, option: string) {
@@ -471,7 +472,7 @@ describe('ServicesRoute', () => {
       await waitFor(() => expect(sent[0]?.body).toEqual({ node_id: null }));
     });
 
-    it('opens a new web page of that device over https, unless it is turned off', async () => {
+    it('opens a new web page of that device over https when asked to', async () => {
       door = OPEN;
       renderPage();
       await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
@@ -479,11 +480,25 @@ describe('ServicesRoute', () => {
       await choose(/On which device/, 'homebox');
       expect(screen.queryByRole('checkbox', { name: /over https/ })).toBeNull();
       await choose(/On which device/, 'nas');
-      expect(screen.getByRole('checkbox', { name: /over https/ })).toBeChecked();
+      const https = screen.getByRole('checkbox', { name: /over https/ });
+      // A program on the device itself may take its visitors for the person sitting there.
+      expect(https).not.toBeChecked();
+      await userEvent.click(https);
       expect(screen.getByText(/lets in without a password/)).toBeInTheDocument();
       await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
       await userEvent.click(screen.getByRole('button', { name: 'Add' }));
       await waitFor(() => expect(sent[0]?.body).toMatchObject({ kind: 'web', page: true }));
+    });
+
+    it('takes a page of a thing at home for one to open over https', async () => {
+      door = { ...OPEN, node_id: 'n-home', name: 'homebox' };
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+      await choose(/What is it/, 'Web page');
+      await choose(/On which device/, 'homebox');
+      expect(screen.getByRole('checkbox', { name: /over https/ })).not.toBeChecked();
+      await choose(/Where is it/, 'Elsewhere in its home network, such as a printer');
+      expect(screen.getByRole('checkbox', { name: /over https/ })).toBeChecked();
     });
 
     it('leaves a service as it is until somebody asks for https', async () => {
@@ -519,6 +534,19 @@ describe('ServicesRoute', () => {
       await userEvent.click(await screen.findByRole('button', { name: /Look at the key/ }));
       expect(screen.getByText('cd'.repeat(32))).toBeInTheDocument();
       expect(screen.getByText(/do not accept it/)).toBeInTheDocument();
+    });
+
+    it('accepts the key that was compared, not one that came meanwhile', async () => {
+      door = OPEN;
+      const page = { open: true, state: 'other_key' as const, keys: [], seen_key: KEY };
+      services = [{ ...PHOTOS, kind: 'web_secure', page }];
+      const { client } = renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /Look at the key/ }));
+      services = [{ ...PHOTOS, kind: 'web_secure', page: { ...page, seen_key: 'ef'.repeat(32) } }];
+      await client.invalidateQueries();
+      expect(await screen.findByText(/showed another key/)).toHaveAttribute('role', 'alert');
+      expect(screen.getByText(KEY)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Accept this key' })).toBeDisabled();
     });
 
     it('says why a page does not open', async () => {

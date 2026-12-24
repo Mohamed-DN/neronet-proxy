@@ -255,6 +255,7 @@
     "keyChanged": "Succede quando il programma viene reinstallato o rinnova la chiave. Se non è successo niente del genere, qualcuno potrebbe essersi messo al suo posto: non accettarla.",
     "keyBefore": "Quella accettata",
     "keyNow": "Quella che mostra adesso",
+    "keyMoved": "Mentre guardavi, il programma ha mostrato un'altra chiave. Chiudi e guarda quella nuova.",
     "keyHow": "Per sicurezza, confrontala con l'impronta SHA-256 della chiave pubblica che trovi sul computer del programma.",
     "accept": "Accetta questa chiave"
   }
