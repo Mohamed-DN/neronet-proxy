@@ -582,7 +582,7 @@ describe('services', () => {
         // An old computer beside a new gateway, which has nothing to say to it.
         await knows('nas');
         await gateway('tv', 'service-address-v1');
-        assert.deepStrictEqual(await seen(), [NAME, 4451]);
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
         // A new one beside an old gateway.
         await knows('anna-phone');
         await gateway('tv');
@@ -592,7 +592,7 @@ describe('services', () => {
         await pool.query(
           "UPDATE nodes SET device_kind = 'profile', gateway_node_id = 'node-tv', node_capabilities = '{}' WHERE id = 'node-anna-phone'"
         );
-        assert.deepStrictEqual(await seen(), [NAME, 4451]);
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
         await gateway('tv', 'service-address-v1');
         assert.deepStrictEqual(await seen(), [NAME, 445]);
 
@@ -607,7 +607,37 @@ describe('services', () => {
         await post(`/${id}/access`, { subject: 'everyone', minutes: null });
         assert.deepStrictEqual(await seen(), [NAME, 445]);
         await gateway('tv');
-        assert.deepStrictEqual(await seen(), [NAME, 4451]);
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
+      });
+
+      it('gives an old device no name that would open another service there', async () => {
+        const access = [person('anna')];
+        const second = await make({ name: 'Second files', port: 4451, access });
+        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [second]);
+        await make({ name: 'First files', port: 445, access });
+        const names = async () => {
+          const { rows } = await pool.query("SELECT * FROM nodes WHERE id = 'node-anna-phone'");
+          const all = await pool.query('SELECT id, overlay_ipv4 FROM nodes WHERE organization_id = $1', [ORG]);
+          return (
+            await require('../services/ServiceNames').namesFor(
+              { ...rows[0], search_domain: null, org_slug: 'casa' },
+              new Set(all.rows.map((n) => n.overlay_ipv4)),
+              new Set(all.rows.map((n) => n.id))
+            )
+          ).map((n) => [n.name.split('.')[0], n.at ? n.at_port : n.port]);
+        };
+        // Port 445 of the second one's name would be the first one, for whoever takes the port the page of a new one says.
+        assert.deepStrictEqual(await names(), [
+          ['first-files', 445],
+          ['second-files', 4451]
+        ]);
+        await knows('nas');
+        assert.deepStrictEqual(await names(), [['first-files', 445]]);
+        await knows('anna-phone');
+        assert.deepStrictEqual(await names(), [
+          ['first-files', 445],
+          ['second-files', 445]
+        ]);
       });
 
       it('forgets the addresses that have rested, when it gives the next', async () => {

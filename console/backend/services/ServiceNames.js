@@ -61,6 +61,10 @@ const fullName = (label, { search_domain: domain, org_slug: slug }) =>
  * The names a node answers: of the services that it, or a device it serves, may open. `addresses` are theirs and `known`
  * the devices its document names, so nobody learns of a service in a sub-network that is closed to them. Who of the
  * served devices may learn which one is for the node to judge at each question, by the policy it holds.
+ *
+ * A node that knows no addresses of services answers a name with the device. Where the port is another one there, the
+ * port a page tells to newer devices could be a different service of that device, and a password would go to it. No page
+ * can tell which device a person sits at, so such a node is not given the name at all.
  */
 async function namesFor(self, addresses, known) {
   if (!isPostgres() || self.is_quarantined) return [];
@@ -86,16 +90,17 @@ async function namesFor(self, addresses, known) {
   const knows = (self.node_capabilities || []).includes(ADDRESS_CAPABILITY);
   return rows
     .filter((s) => addresses.has(s.address) || (open.has(s.id) && known.has(s.node_id)))
+    .map((s) => {
+      const isPage = DoorPages.isOpen(s, s);
+      return { ...s, isPage, atPort: isPage ? HTTPS : s.at_port, hasAddress: s.device_knows && s.at !== null };
+    })
+    .filter((s) => knows || !s.hasAddress || s.atPort === s.port)
     .map((s) => ({
       name: fullName(s.dns_label, self),
       address: s.address,
       protocol: s.protocol,
       port: s.port,
-      ...(knows && s.device_knows && s.at
-        ? DoorPages.isOpen(s, s)
-          ? { at: s.at, at_port: HTTPS, page: s.id }
-          : { at: s.at, at_port: s.at_port }
-        : {})
+      ...(knows && s.hasAddress ? { at: s.at, at_port: s.atPort, ...(s.isPage ? { page: s.id } : {}) } : {})
     }));
 }
 
@@ -117,10 +122,10 @@ async function waitingFor(organizationId, capability = CAPABILITY) {
 }
 
 /**
- * Whether the devices that answer the names for some others know addresses of services: 'all' of them, 'none', or 'some'.
- * A device answers for itself, and for a store app its gateway does.
+ * Whether all the devices that answer the names for some others know addresses of services. A device answers for itself,
+ * and for a store app its gateway does.
  */
-async function knowing(organizationId, own) {
+async function allKnow(organizationId, own) {
   const { gateways, servingGatewaySql } = require('./ProfileGatewayService');
   const { rows } = own.length
     ? await getPgPool().query(
@@ -130,9 +135,7 @@ async function knowing(organizationId, own) {
         [organizationId, own]
       )
     : { rows: (await gateways(organizationId)).filter((g) => !g.is_quarantined) };
-  const know = rows.filter((r) => (r.node_capabilities || []).includes(ADDRESS_CAPABILITY)).length;
-  if (know === rows.length) return 'all';
-  return know === 0 ? 'none' : 'some';
+  return rows.every((r) => (r.node_capabilities || []).includes(ADDRESS_CAPABILITY));
 }
 
 /**
@@ -142,11 +145,11 @@ async function knowing(organizationId, own) {
  * devices of the person; with none known, those of the gateways count.
  *
  * Where the name leads is for the node to say that answers the device of the person. If some of those know addresses of
- * services and some do not, one name leads to two places, and the port of the one can be another service at the other:
- * then `direct` says to go by the name of the device, which means the same to all of them.
+ * services and some do not, or none does, the name is not known to all of them (namesFor): then `direct` says to go by the
+ * name of the device, which means the same to all.
  */
 async function openedAs(organizationId, own) {
-  const known = await knowing(organizationId, own);
+  const known = await allKnow(organizationId, own);
   return (service) => {
     const { kind, port } = service;
     const plain = { kind, port };
@@ -154,8 +157,8 @@ async function openedAs(organizationId, own) {
     const there = DoorPages.isOpen(service, service)
       ? { kind: 'web_secure', port: HTTPS }
       : { kind, port: service.lan_port ?? port };
-    if (known === 'all' || (there.kind === kind && there.port === port)) return there;
-    return known === 'none' ? plain : { ...plain, direct: true };
+    if (known || (there.kind === kind && there.port === port)) return there;
+    return { ...plain, direct: true };
   };
 }
 

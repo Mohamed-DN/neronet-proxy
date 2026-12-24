@@ -28,7 +28,9 @@ type, and the Files app of a phone does not ask for one. A web page over https
 6. **An address that is given up rests for 30 days**, like a name. Addresses are given in turn, so in practice it takes far
    longer until one comes back.
 7. **Both ends have to know it.** Nodes report `service-address-v1`. The resolver answers with the address of the service
-   once the asker's node and the device both do, and with the address of the device until then.
+   once the asker's node and the device both do, and with the address of the device until then. Where the two ports differ
+   an older node is not given the name, because the port people read for it could be another service of the device; the
+   name of the device and its port go on working there.
 
 ## Consequences
 
