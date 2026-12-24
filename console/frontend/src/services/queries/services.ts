@@ -103,7 +103,7 @@ export interface NetworkService extends Partial<HomeNetwork> {
     /** Whether the device with the door serves it now. */
     open: boolean;
     /** What the door last said of it; null until it has said something. */
-    state: 'answers' | 'no_answer' | 'other_key' | 'refused' | 'no_certificate' | 'door_closed' | null;
+    state: 'answers' | 'no_answer' | 'other_key' | 'refused' | 'no_certificate' | 'door_closed' | 'unsigned' | null;
     /** The keys accepted for a program that speaks https itself, and the one it shows with `other_key`. */
     keys: string[];
     seen_key: string | null;

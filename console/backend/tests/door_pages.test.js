@@ -10,6 +10,7 @@ const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
 const NetmapService = require('../services/NetmapService');
+const SignedDeviceList = require('../services/SignedDeviceList');
 
 const ORG = 'org-default';
 const PASSWORD = 'a password of the administrator';
@@ -210,6 +211,33 @@ describe('pages over https', () => {
     // What becomes another kind of thing is no page any more.
     assert.strictEqual((await put(`/${id}`, { kind: 'ssh' })).status, 200);
     assert.strictEqual(await pages(), undefined);
+  });
+
+  it('are on the list the owner signs, unless a device that checks it would refuse them', async () => {
+    const id = await page();
+    const signed = async () => {
+      const out = await SignedDeviceList.exportFor(ORG);
+      return [out.devices.find((d) => d.node_id === home.id).pages, out.pages_wait_for];
+    };
+    const { rows } = await pool.query('SELECT HOST(mesh_address) AS at FROM services WHERE id = $1', [id]);
+    const expected = [{ name: 'photos.casa.example.com', at: rows[0].at, scheme: 'http', address: '127.0.0.1:2342' }];
+    assert.deepStrictEqual(await signed(), [expected, []]);
+    const { node_capabilities: before } = (
+      await pool.query('SELECT node_capabilities FROM nodes WHERE id = $1', [laptop.id])
+    ).rows[0];
+    const knows = (...capabilities) =>
+      pool.query('UPDATE nodes SET node_capabilities = $2 WHERE id = $1', [laptop.id, [...before, ...capabilities]]);
+    try {
+      await knows('signed-membership-v1');
+      assert.deepStrictEqual(await signed(), [undefined, ['laptop']]);
+      await knows('signed-membership-v1', 'signed-pages-v1');
+      assert.deepStrictEqual(await signed(), [expected, []]);
+    } finally {
+      await knows();
+    }
+    // A page the owner did not sign is said to be one.
+    await beat(home, [{ id, state: 'unsigned' }]);
+    assert.strictEqual((await listed()).page.state, 'unsigned');
   });
 
   it('that speak https themselves wait for an administrator to accept their key', async () => {

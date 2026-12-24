@@ -44,9 +44,14 @@ brings an administration of its own, and it would have to be kept up to date bes
 13. **As a container it has nothing but its files.** `docker-compose.gateway-door.yml`: a user of its own, no capability, a
     read-only system, no port on the host, and a network apart from the console's containers. No page leads to 127.0.0.1,
     where in there no program of the user's is.
+14. **Where the owner signs the list of devices, the pages are on it** ([ADR 0047](0047-signed-device-list.md)): name,
+    address in the mesh, program, keys, and the device that opens them. The node of the door opens a page only as it was
+    signed, and a gateway that checks the list leads its name nowhere else. A new page waits for the next signature like a
+    new device. This replaces a memory of the door, with which the server could still have named the first target.
 
 ## Consequences
 
+- Without that signature, who controls the server controls where the names lead, within what the device offers.
 - Who administers the machine with the door can read what passes and act as the person signed in. It belongs at home,
   not on a rented server, and the console has to say so where it is chosen.
 - A script of one page can still set a cookie for the whole domain, which the others receive. Pages that are not trusted

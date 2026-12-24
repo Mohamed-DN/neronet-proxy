@@ -12,7 +12,7 @@ const { isPublicEnding, effectiveSearchDomain } = require('../utils/meshNames');
 /** What a device with a door reports at registration. */
 const CAPABILITY = 'https-door-v1';
 const DEFAULT_ORG = 'org-default';
-const STATES = ['answers', 'no_answer', 'other_key', 'refused', 'no_certificate', 'door_closed'];
+const STATES = ['answers', 'no_answer', 'other_key', 'refused', 'no_certificate', 'door_closed', 'unsigned'];
 const KINDS = ['web', 'web_secure'];
 const MAX_PAGES = 256; // the device reports on no more
 /** They give files by who asks, and behind a door everybody asks from the same address. */
@@ -56,12 +56,13 @@ async function requireDoor(client, organizationId, service) {
   }
 }
 
-/** What the door of a device serves, for its network map. */
-async function pagesFor(node) {
+/** What the door of a device serves, each with the address `at` that its name leads to. */
+async function pagesOf(node) {
   if (!isPostgres() || node.is_quarantined || !(node.node_capabilities || []).includes(CAPABILITY)) return [];
   const { fullName } = require('./ServiceNames');
   const { rows } = await getPgPool().query(
     `SELECT s.id, s.dns_label, s.kind, s.port, s.lan_host, s.lan_port, s.page_keys, s.other_origins, s.page, s.mesh_address,
+            HOST(s.mesh_address) AS at,
             s.node_id, o.door_node_id, o.search_domain, o.slug AS org_slug
        FROM services s JOIN organizations o ON o.id = s.organization_id
       WHERE s.node_id = $1 AND s.page ORDER BY s.created_at, s.id LIMIT ${MAX_PAGES}`,
@@ -72,12 +73,16 @@ async function pagesFor(node) {
     .map((s) => ({
       id: s.id,
       name: fullName(s.dns_label, s),
+      at: s.at,
       scheme: s.kind === 'web_secure' ? 'https' : 'http',
       address: s.lan_host ? `${s.lan_host}:${s.lan_port}` : `127.0.0.1:${s.port}`,
       ...(s.kind === 'web_secure' && s.page_keys.length > 0 ? { keys: s.page_keys } : {}),
       ...(s.other_origins ? { other_origins: true } : {})
     }));
 }
+
+/** The same for the network map of the device, whose list of names has the addresses already. */
+const pagesFor = async (node) => (await pagesOf(node)).map(({ at, ...page }) => page);
 
 /** Keeps what a door says of its pages. Believed only about those of its device. */
 async function record(nodeId, said) {
@@ -148,4 +153,4 @@ function parseKeys(value) {
   return [...new Set(keys)];
 }
 
-module.exports = { CAPABILITY, isOpen, requireDoor, pagesFor, record, doorOf, chooseDoor, parseKeys };
+module.exports = { CAPABILITY, isOpen, requireDoor, pagesOf, pagesFor, record, doorOf, chooseDoor, parseKeys };

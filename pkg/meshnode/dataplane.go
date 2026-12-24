@@ -271,7 +271,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		cfg.ListenPort, opts.StunServer,
 		opts.Keypair.PublicKey, nil,
 	)
-	if manager.membership, err = newMembershipGuard(opts.Membership, opts.IdentityPath); err != nil {
+	if manager.membership, err = newMembershipGuard(opts.Membership, opts.IdentityPath, hex.EncodeToString(opts.Keypair.PublicKey[:])); err != nil {
 		return nil, err
 	}
 	manager.pin = opts.Pin

@@ -247,6 +247,7 @@
     "no_answer": "Il programma della pagina non risponde. È acceso, e la porta è giusta?",
     "no_certificate": "Manca un certificato valido per questo nome.",
     "refused": "{{device}} non permette di aprire questo indirizzo.",
+    "unsigned": "Manca la firma del proprietario: questa pagina è nuova o è cambiata. Firma di nuovo l'elenco dei dispositivi.",
     "first_key": "Manca un passo: guarda la chiave del programma e accettala.",
     "other_key": "Il programma mostra una chiave diversa. La pagina resta chiusa finché non la controlli.",
     "look": "Guarda la chiave",

@@ -68,6 +68,19 @@ func TestSignMembersShowsWhatChangesAndAsks(t *testing.T) {
 		}
 	}
 
+	page := func(program string) string {
+		return `,"pages":[{"name":"photos.example.org","at":"100.127.0.1","scheme":"http","address":"` + program + `"}]`
+	}
+	second := filepath.Join(dir, at.Format("150405")+".json")
+	if _, _, err = sign("yes\n", second, device("a", "4", page("127.0.0.1:2342"))); err != nil {
+		t.Fatal(err)
+	}
+	third := filepath.Join(dir, at.Format("150405")+".json")
+	shown, _, err = sign("yes\n", third, device("a", "4", page("127.0.0.1:9200")))
+	if err != nil || !strings.Contains(shown, `opens "photos.example.org" (100.127.0.1) from "http://127.0.0.1:9200"`) || !strings.Contains(shown, "differs  pages") {
+		t.Errorf("another program behind a page is shown as %q, %v", shown, err)
+	}
+
 	other, _ := sigbundle.GenerateKey()
 	forged, _ := membership.Sign(other, &membership.List{Organization: "org", Serial: 1})
 	path := filepath.Join(dir, "forged.json")

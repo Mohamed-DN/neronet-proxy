@@ -15,6 +15,9 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
 
+// ownKey is the key of the node with the guard: that of the device a.
+var ownKey = strings.Repeat("a", 64)
+
 // guarded is a node that obeys the owner's list, and what its data plane was given last.
 type guarded struct {
 	*netmapManager
@@ -23,7 +26,7 @@ type guarded struct {
 
 func newGuarded(t *testing.T, dir string, p MembershipParams) *guarded {
 	t.Helper()
-	guard, err := newMembershipGuard(p, filepath.Join(dir, "id.key"))
+	guard, err := newMembershipGuard(p, filepath.Join(dir, "id.key"), ownKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +125,7 @@ func TestANodeObeysTheNewestListOfTheOwner(t *testing.T) {
 }
 
 func TestANodeWithoutUsableOwnerKeysDoesNotStart(t *testing.T) {
-	if _, err := newMembershipGuard(MembershipParams{KeysPath: filepath.Join(t.TempDir(), "missing")}, "id"); err == nil {
+	if _, err := newMembershipGuard(MembershipParams{KeysPath: filepath.Join(t.TempDir(), "missing")}, "id", ownKey); err == nil {
 		t.Fatal("it would have run unchecked")
 	}
 }
@@ -143,7 +146,7 @@ func TestAGuardedGatewayServesVLESSOnlyWithTheOperatorsServer(t *testing.T) {
 		{"www.example.com:443", "192.168.1.10:445", false},
 		{"www.example.com:443", "www.example.com:443", true},
 	} {
-		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, VLESSDest: c.allowed}, filepath.Join(dir, "id.key"))
+		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, VLESSDest: c.allowed}, filepath.Join(dir, "id.key"), ownKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +173,7 @@ func TestTheOperatorCanNameTheOrganization(t *testing.T) {
 		return &control.NetmapResponse{MembershipList: string(data)}
 	}
 	guard := func(org string) *membershipGuard {
-		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, Organization: org}, filepath.Join(dir, "id.key"))
+		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, Organization: org}, filepath.Join(dir, "id.key"), ownKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -186,5 +189,51 @@ func TestTheOperatorCanNameTheOrganization(t *testing.T) {
 	g = guard("new")
 	if g.admit(list("new")); g.list == nil || g.list.Organization != "new" {
 		t.Fatalf("list in force: %+v", g.list)
+	}
+}
+
+// A control plane that was taken over cannot lead a page of the owner to another program.
+func TestThePagesOfTheDoorAreThoseTheOwnerSigned(t *testing.T) {
+	dir := t.TempDir()
+	owner, _ := sigbundle.GenerateKey()
+	keys := filepath.Join(dir, "owner.json")
+	public, _ := json.Marshal(owner.Signer("owner"))
+	if err := os.WriteFile(keys, public, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	node := listed("a")
+	node.Pages = []membership.Page{{Name: "photos.home.example.org", At: "100.127.0.1", Scheme: "http", Address: "127.0.0.1:2342"}}
+	list, err := membership.Sign(owner, &membership.List{Organization: "org", Serial: 1, Devices: []membership.Device{node}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		address string
+		warn    bool
+		want    string
+	}{{"127.0.0.1:2342", false, "door_closed"}, {"127.0.0.1:9200", false, "unsigned"}, {"127.0.0.1:9200", true, "door_closed"}} {
+		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, WarnOnly: c.warn}, filepath.Join(dir, "id.key"), ownKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := newDoorway(filepath.Join(dir, "door.sock"), filepath.Join(dir, "pages.json"), acl.NewNetstackFilter(), newWhoisState())
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := &control.NetmapResponse{MembershipList: string(list), Self: control.NetmapSelf{DoorPages: []control.DoorPage{
+			{ID: "svc", Name: "photos.home.example.org", Scheme: "http", Address: c.address}}}}
+		if err := w.write(g.admit(doc).Self.DoorPages); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := os.ReadFile(w.list)
+		if opened := strings.Contains(string(raw), c.address); opened != (c.want != "unsigned") {
+			t.Errorf("%+v: the door reads %s", c, raw)
+		}
+		if got := w.states(); len(got) != 1 || got[0].State != c.want {
+			t.Errorf("%+v: said %v", c, got)
+		}
+		if doc.Self.DoorPages[0].Unsigned {
+			t.Error("the document that arrived was changed")
+		}
 	}
 }

@@ -11,7 +11,7 @@ ALTER TABLE services ADD COLUMN IF NOT EXISTS other_origins BOOLEAN NOT NULL DEF
 ALTER TABLE services ADD COLUMN IF NOT EXISTS page_keys TEXT[] NOT NULL DEFAULT '{}';
 -- What the door last said of the page, and the key it saw that nobody accepted yet.
 ALTER TABLE services ADD COLUMN IF NOT EXISTS page_state VARCHAR(16)
-    CHECK (page_state IN ('answers', 'no_answer', 'other_key', 'refused', 'no_certificate', 'door_closed'));
+    CHECK (page_state IN ('answers', 'no_answer', 'other_key', 'refused', 'no_certificate', 'door_closed', 'unsigned'));
 ALTER TABLE services ADD COLUMN IF NOT EXISTS page_seen_key VARCHAR(64);
 ALTER TABLE services DROP CONSTRAINT IF EXISTS services_page_check;
 ALTER TABLE services ADD CONSTRAINT services_page_check

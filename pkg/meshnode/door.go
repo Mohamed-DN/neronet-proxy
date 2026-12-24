@@ -39,8 +39,8 @@ type doorway struct {
 
 	mu      sync.Mutex
 	written []byte
-	pages   []string // ids of the document
-	refused []string // those of them that the door never hears of
+	pages   []string          // ids of the document
+	left    map[string]string // those of them that the door never hears of, and the state they have
 }
 
 // maxDoorPages is as many as a node reports on.
@@ -100,18 +100,22 @@ var ownPrograms = netip.AddrFrom4([4]byte{127, 0, 0, 1})
 // that is neither a program here nor a thing offered is left out, whatever the document says.
 func (w *doorway) write(pages []control.DoorPage) error {
 	list, ids := make([]door.Service, 0, len(pages)), make([]string, 0, len(pages))
-	var refused []string
+	left := map[string]string{}
 	for _, p := range pages[:min(len(pages), maxDoorPages)] {
 		ids = append(ids, p.ID)
+		if p.Unsigned { // the list of the owner says so in the log
+			left[p.ID] = "unsigned"
+			continue
+		}
 		at, err := netip.ParseAddrPort(p.Address)
 		if err != nil {
 			log.Printf("[SOVEREIGN-NODE] Door: %s has no usable address: %v", p.Name, err)
-			refused = append(refused, p.ID)
+			left[p.ID] = door.Refused
 			continue
 		}
 		if at.Addr() != ownPrograms && (w.offers == nil || !w.offers(at)) {
 			log.Printf("[SOVEREIGN-NODE] Door: %s leads to %s, which this node does not offer, not opened", p.Name, at)
-			refused = append(refused, p.ID)
+			left[p.ID] = door.Refused
 			continue
 		}
 		list = append(list, door.Service{ID: p.ID, Name: p.Name, OtherOrigins: p.OtherOrigins,
@@ -122,7 +126,7 @@ func (w *doorway) write(pages []control.DoorPage) error {
 		return err
 	}
 	w.mu.Lock()
-	w.pages, w.refused = ids, refused
+	w.pages, w.left = ids, left
 	w.mu.Unlock()
 	if bytes.Equal(raw, w.written) {
 		return nil
@@ -147,7 +151,7 @@ func (w *doorway) write(pages []control.DoorPage) error {
 // states asks the door how its pages are doing. Only those of the list count, whatever it says.
 func (w *doorway) states() []control.DoorPageState {
 	w.mu.Lock()
-	ids, refused := w.pages, w.refused
+	ids, left := w.pages, w.left
 	w.mu.Unlock()
 	if len(ids) == 0 {
 		return nil
@@ -155,8 +159,8 @@ func (w *doorway) states() []control.DoorPageState {
 	said, err := w.ask()
 	out := make([]control.DoorPageState, 0, len(ids))
 	for _, id := range ids {
-		if slices.Contains(refused, id) {
-			out = append(out, control.DoorPageState{ID: id, State: door.Refused})
+		if state := left[id]; state != "" {
+			out = append(out, control.DoorPageState{ID: id, State: state})
 		} else if err != nil {
 			out = append(out, control.DoorPageState{ID: id, State: "door_closed"})
 		} else if i := slices.IndexFunc(said, func(s door.State) bool { return s.ID == id }); i >= 0 {

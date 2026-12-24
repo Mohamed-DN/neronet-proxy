@@ -324,6 +324,10 @@ Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La sche
 dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata. La scheda dice anche quando
 il programma non risponde.
 
+Chi controlla il server controlla anche dove portano i nomi, tra le cose che il dispositivo offre. Se usi la lista firmata
+dei dispositivi, le pagine sono in quella lista: firmala di nuovo dopo averne aggiunta, cambiata o tolta una. Fino ad
+allora la scheda dice che manca la firma.
+
 Un programma che sul suo computer non chiede la password a nessuno può lasciar entrare tutti quelli che hai scelto,
 perché le visite arrivano da lì. Le pagine non possono cambiarsi a vicenda, ma uno script in una può comunque mettere un
 cookie per tutto il dominio: tieni sotto un altro dominio una pagina di cui non ti fidi.

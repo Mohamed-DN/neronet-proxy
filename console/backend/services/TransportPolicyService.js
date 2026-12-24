@@ -31,6 +31,7 @@ const CAPABILITY = 'derp-v2';
 const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // key-rotation-v1: the node can replace its own key when asked (ADR 0046).
 // signed-membership-v1: the node checks its peers against the owner's signed list (ADR 0047).
+// signed-pages-v1: and the pages of its door against it (ADR 0064).
 // decoy-v1: the node can hold decoys and report who tries them (ADR 0055).
 // lan-share-v1: the node opens things of its own network (ADR 0058).
 const KNOWN_CAPABILITIES = [
@@ -41,6 +42,7 @@ const KNOWN_CAPABILITIES = [
   HYBRID_CAPABILITY,
   'key-rotation-v1',
   'signed-membership-v1',
+  'signed-pages-v1',
   'decoy-v1',
   HomeNetwork.CAPABILITY,
   WholeNetwork.CAPABILITY,

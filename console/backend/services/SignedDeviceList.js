@@ -13,6 +13,8 @@ const { EXIT_ROLES } = require('./ExitService');
 
 // What a node announces when it checks its peers against the list (pkg/control/types.go).
 const CAPABILITY = 'signed-membership-v1';
+// And when it knows the pages on the list as well (ADR 0064).
+const PAGES_CAPABILITY = 'signed-pages-v1';
 const CONTEXT = 'neronet/membership/v1';
 
 class DeviceListError extends Error {
@@ -31,19 +33,22 @@ const vlessHash = (uuid) =>
     .digest('hex');
 
 /**
- * The devices that check the list and do not know home networks yet, when there are any to sign for. They would refuse a
- * list that names one, and all the others on it with it, so the homes stay off it until these are updated.
+ * The devices that check the list and do not know what a capability stands for yet, when there is a service of that kind to
+ * sign for. They would refuse a list that names one, and all the others on it with it, so home networks and web pages stay
+ * off it until these are updated.
  */
-async function homesWaitFor(orgId) {
+async function waitFor(orgId, capability, kind) {
   const { rows } = await getPgPool().query(
     `SELECT COALESCE(name, id) AS name FROM nodes
       WHERE COALESCE(organization_id, 'org-default') = $1 AND $2 = ANY(node_capabilities) AND NOT $3 = ANY(node_capabilities)
-        AND EXISTS (SELECT 1 FROM services WHERE organization_id = $1 AND lan_network IS NOT NULL)
+        AND EXISTS (SELECT 1 FROM services WHERE organization_id = $1 AND ${kind})
       ORDER BY 1`,
-    [orgId, CAPABILITY, require('./WholeNetwork').CAPABILITY]
+    [orgId, CAPABILITY, capability]
   );
   return rows.map((r) => r.name);
 }
+const homesWaitFor = (orgId) => waitFor(orgId, require('./WholeNetwork').CAPABILITY, 'lan_network IS NOT NULL');
+const pagesWaitFor = (orgId) => waitFor(orgId, PAGES_CAPABILITY, 'page');
 
 /** The organisation's devices as the owner's tool reads them (membership.Device), without empty fields. */
 async function devicesOf(orgId) {
@@ -52,7 +57,7 @@ async function devicesOf(orgId) {
   const RouteEngine = require('./RouteEngine');
   const { rows } = await getPgPool().query(
     `SELECT id, name, public_key, overlay_ipv4, overlay_ipv6, role, device_kind, profile_gateway_endpoint, access_method,
-            vless_uuid, is_quarantined
+            vless_uuid, is_quarantined, node_capabilities, lan_networks
        FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 ORDER BY id`,
     [orgId]
   );
@@ -75,6 +80,18 @@ async function devicesOf(orgId) {
   const signs = (await homesWaitFor(orgId)).length === 0;
   for (const { node_id: id, mapped_network: range } of signs ? homes.rows : [])
     routes.set(id, [...(routes.get(id) || []), range]);
+  const pages = new Map();
+  if ((await pagesWaitFor(orgId)).length === 0) {
+    const { pagesOf } = require('./DoorPages');
+    for (const n of rows) {
+      const own = await pagesOf(n);
+      if (own.length > 0)
+        pages.set(
+          n.id,
+          own.map(({ id, ...page }) => page)
+        );
+    }
+  }
   return rows.flatMap((n) => {
     const key = normalisePublicKeyHex(n.public_key);
     if (!key) return [];
@@ -93,6 +110,7 @@ async function devicesOf(orgId) {
         ...(profile ? { profile: true } : {}),
         ...(!profile && n.profile_gateway_endpoint ? { gateway: true } : {}),
         ...(n.access_method === 'vless-reality' && n.vless_uuid ? { vless_sha256: vlessHash(n.vless_uuid) } : {}),
+        ...(pages.has(n.id) ? { pages: pages.get(n.id) } : {}),
         ...(n.is_quarantined ? { held: true } : {})
       }
     ];
@@ -122,7 +140,8 @@ async function exportFor(orgId) {
     uploaded_at: list ? list.uploaded_at.toISOString() : null,
     bundle: list ? list.bundle : '',
     devices: await devicesOf(orgId),
-    homes_wait_for: await homesWaitFor(orgId)
+    homes_wait_for: await homesWaitFor(orgId),
+    pages_wait_for: await pagesWaitFor(orgId)
   };
 }
 
@@ -206,4 +225,4 @@ async function forNode(orgId, capabilities) {
   return (await stored(orgId))?.bundle ?? null;
 }
 
-module.exports = { CAPABILITY, DeviceListError, inUse, exportFor, put, remove, forNode };
+module.exports = { CAPABILITY, PAGES_CAPABILITY, DeviceListError, inUse, exportFor, put, remove, forNode };

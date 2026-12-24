@@ -25,6 +25,8 @@ other.
 - A node obeys a list only when its operator gives it the owner's public key (`SOVEREIGN_MEMBERSHIP_KEYS`, a file). It
   takes everything out of a netmap that the list does not vouch for, before any of it reaches the tunnel: unknown
   devices, other keys, addresses and routes of others, exits that are not exits.
+- The web pages of a device's door are on the list too, with the program behind each ([ADR 0064](0064-https-door.md)). The
+  console leaves them off while a device that checks the list would not know them.
 - A route may not cover the devices' own ranges, nor be wider than /8 (IPv4) or /16 (IPv6).
 - A gateway that checks the list serves VLESS devices only with `SOVEREIGN_VLESS_DEST` set to the organisation's fallback
   server. Xray passes strangers on to that server, so the control plane must not be the one to choose it.

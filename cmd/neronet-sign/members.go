@@ -26,6 +26,8 @@ type deviceExport struct {
 	Devices        []exportedDevice `json:"devices"`
 	// HomesWaitFor are the devices that would refuse a list with a home network on it (ADR 0061).
 	HomesWaitFor []string `json:"homes_wait_for"`
+	// PagesWaitFor are those that would refuse one with a page (ADR 0064).
+	PagesWaitFor []string `json:"pages_wait_for"`
 }
 
 type exportedDevice struct {
@@ -81,6 +83,9 @@ func signMembers(out io.Writer, key *sigbundle.PrivateKey, signer sigbundle.Sign
 	}
 	if len(export.HomesWaitFor) > 0 {
 		_, _ = fmt.Fprintf(out, "NOTE: no home network is on this list, so none opens: update %q first, then sign again.\n", export.HomesWaitFor)
+	}
+	if len(export.PagesWaitFor) > 0 {
+		_, _ = fmt.Fprintf(out, "NOTE: no web page is on this list, so a device that checks it opens none over https: update %q first, then sign again.\n", export.PagesWaitFor)
 	}
 	if err := next.Check(); err != nil {
 		return fmt.Errorf("%w (-except ID leaves a device out)", err)
@@ -236,6 +241,16 @@ func describe(d membership.Device) string {
 	parts := []string{fmt.Sprintf("%q (%q)", d.Name, d.NodeID), "key " + fingerprint, fmt.Sprintf("addresses %q", d.Addresses)}
 	if len(d.Routes) > 0 {
 		parts = append(parts, fmt.Sprintf("carries %q", d.Routes))
+	}
+	for _, p := range d.Pages {
+		page := fmt.Sprintf("opens %q (%s) from %q", p.Name, p.At, p.Scheme+"://"+p.Address)
+		if len(p.Keys) > 0 {
+			page += fmt.Sprintf(" with key %q", p.Keys)
+		}
+		if p.OtherOrigins {
+			page += ", which other pages may change"
+		}
+		parts = append(parts, page)
 	}
 	for _, trait := range []struct {
 		on   bool

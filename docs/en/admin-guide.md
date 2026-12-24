@@ -309,6 +309,10 @@ runs there: name a program of it that may have a page, such as `192.168.1.10:228
 When the program speaks https itself, NeroNet knows it by its key. The card shows the key once, and the page opens after
 you accept it. If the key changes, the page closes until you have looked. The card also says when the program does not answer.
 
+Whoever controls the server also controls where the names lead, among the things the device offers. If you use the signed
+list of devices, the pages are on it: sign it again after you add, change or remove one. Until then the card says that the
+signature is missing.
+
 A program that asks nobody for a password on its own computer may let in everybody you chose, because its visits come
 from there. Pages cannot change each other, but a script in one can still set a cookie for the whole domain: keep a page
 you do not trust under another domain.

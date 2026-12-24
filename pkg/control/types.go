@@ -634,10 +634,12 @@ type DoorPage struct {
 	Keys []string `json:"keys,omitempty" jsonschema:"maxItems=2"`
 	// OtherOrigins lets pages of other names send changes to this one.
 	OtherOrigins bool `json:"other_origins,omitempty"`
+	// Unsigned is this node's own finding: the owner's list does not have the page as it is here.
+	Unsigned bool `json:"-"`
 }
 
 // DoorPageState is what the door of a node says of one of its pages: "answers", "no_answer", "other_key", "refused",
-// "no_certificate", or "door_closed" when the door itself is not there. Key is the one a program shows that nobody
+// "no_certificate", "unsigned", or "door_closed" when the door itself is not there. Key is the one a program shows that nobody
 // accepted yet.
 type DoorPageState struct {
 	ID    string `json:"id" jsonschema:"maxLength=64"`
@@ -914,3 +916,7 @@ type NetmapResponse struct {
 
 // MembershipCapability is announced by a node that checks its peers against the owner's signed list.
 const MembershipCapability = "signed-membership-v1"
+
+// SignedPagesCapability is announced by one that also knows the pages on that list (ADR 0064). One that does not would
+// refuse a list that has any, and every device with it.
+const SignedPagesCapability = "signed-pages-v1"

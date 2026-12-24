@@ -288,3 +288,85 @@ func TestAHomeNetworkIsSignedForEachDeviceThatCarriesIt(t *testing.T) {
 		t.Error("a home network that covers a device was accepted")
 	}
 }
+
+func TestPagesAreSignedAsAWhole(t *testing.T) {
+	l := sample()
+	l.Devices[0].Pages = []Page{{Name: "photos.home.example.org", At: "100.127.0.1", Scheme: "https", Address: "10.1.0.5:8443", Keys: []string{hexKey("1")}}}
+	if err := l.Check(); err != nil {
+		t.Fatal(err)
+	}
+	page := func(change func(*control.DoorPage)) control.DoorPage {
+		p := control.DoorPage{ID: "svc", Name: "photos.home.example.org", Scheme: "https", Address: "10.1.0.5:8443", Keys: []string{hexKey("1")}}
+		if change != nil {
+			change(&p)
+		}
+		return p
+	}
+	lies := []control.DoorPage{
+		page(func(p *control.DoorPage) { p.Name = "notes.home.example.org" }),
+		page(func(p *control.DoorPage) { p.Address = "127.0.0.1:8443" }),
+		page(func(p *control.DoorPage) { p.Scheme = "http" }),
+		page(func(p *control.DoorPage) { p.Keys = []string{hexKey("2")} }),
+		page(func(p *control.DoorPage) { p.Keys = append(p.Keys, hexKey("2")) }),
+		page(func(p *control.DoorPage) { p.Keys = nil }),
+		page(func(p *control.DoorPage) { p.OtherOrigins = true }),
+	}
+	got, refused := l.Pages(strings.ToUpper(hexKey("a")), append([]control.DoorPage{page(nil)}, lies...))
+	if got[0].Unsigned || len(refused) != len(lies) {
+		t.Errorf("refused: %q", refused)
+	}
+	for _, p := range got[1:] {
+		if !p.Unsigned {
+			t.Errorf("%+v passes", p)
+		}
+	}
+	// The page belongs to the device it was signed for.
+	for _, who := range []struct {
+		l   *List
+		key string
+	}{{l, hexKey("b")}, {l, hexKey("f")}, {nil, hexKey("a")}} {
+		if got, _ := who.l.Pages(who.key, []control.DoorPage{page(nil)}); !got[0].Unsigned {
+			t.Error("another device, or one without a list, opens the page")
+		}
+	}
+
+	name := control.ServiceName{Name: "Photos.home.example.org.", Address: "100.64.0.1", Port: 8443, At: "100.127.0.1", AtPort: 443, Page: "svc"}
+	other := control.ServiceName{Name: "nas.home.example.org", Address: "100.64.0.1", Port: 445}
+	for what, change := range map[string]func(*control.ServiceName){
+		"":                     func(*control.ServiceName) {},
+		"another address":      func(s *control.ServiceName) { s.At = "100.127.0.2" },
+		"another port":         func(s *control.ServiceName) { s.AtPort = 8443 },
+		"the program directly": func(s *control.ServiceName) { s.Page = "" },
+		"the device":           func(s *control.ServiceName) { s.At, s.AtPort, s.Page = "", 0, "" },
+	} {
+		s := name
+		change(&s)
+		doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{s, other}}}
+		out, _ := l.Filter(doc)
+		if want := map[bool]int{true: 2, false: 1}[what == ""]; len(out.DNS.Services) != want || out.DNS.Services[want-1] != other {
+			t.Errorf("a name that leads to %q: %+v", what, out.DNS.Services)
+		}
+		if len(doc.DNS.Services) != 2 {
+			t.Error("the document that arrived was changed")
+		}
+	}
+
+	for what, change := range map[string]func(*Page){
+		"no name": func(p *Page) { p.Name = "" }, "capitals": func(p *Page) { p.Name = "Photos.example.org" },
+		"no address": func(p *Page) { p.At = "" }, "no program": func(p *Page) { p.Address = "nas" },
+		"no scheme": func(p *Page) { p.Scheme = "ftp" }, "a bad key": func(p *Page) { p.Keys = []string{"x"} },
+	} {
+		bad := sample()
+		p := l.Devices[0].Pages[0]
+		change(&p)
+		bad.Devices[0].Pages = []Page{p}
+		if bad.Check() == nil {
+			t.Errorf("a page with %s was taken", what)
+		}
+	}
+	twice := sample()
+	twice.Devices[0].Pages, twice.Devices[1].Pages = l.Devices[0].Pages, l.Devices[0].Pages
+	if twice.Check() == nil {
+		t.Error("two devices have the same page")
+	}
+}

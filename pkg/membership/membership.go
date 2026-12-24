@@ -41,7 +41,42 @@ type Device struct {
 	Gateway bool `json:"gateway,omitempty"`
 	// VLESSSHA256 is the hash of the id a VLESS device proves itself with, in place of its key.
 	VLESSSHA256 string `json:"vless_sha256,omitempty"`
+	// Pages are the web pages its door opens over https (ADR 0064).
+	Pages []Page `json:"pages,omitempty"`
 }
+
+// Page is a web page as the owner knows it: the name people open, where that name leads, and the program behind it.
+type Page struct {
+	Name string `json:"name"`
+	// At is the address of its own in the mesh (ADR 0065).
+	At string `json:"at"`
+	// Scheme, Address and Keys are as in control.DoorPage.
+	Scheme  string   `json:"scheme"`
+	Address string   `json:"address"`
+	Keys    []string `json:"keys,omitempty"`
+	// OtherOrigins lets pages of other names change this one.
+	OtherOrigins bool `json:"other_origins,omitempty"`
+}
+
+func (p *Page) check() error {
+	at, err := netip.ParseAddr(p.At)
+	if err != nil || !at.Is4() {
+		return fmt.Errorf("page %q: %q is not an address", p.Name, p.At)
+	}
+	if _, err := netip.ParseAddrPort(p.Address); err != nil || (p.Scheme != "http" && p.Scheme != "https") {
+		return fmt.Errorf("page %q: %q %q is no program", p.Name, p.Scheme, p.Address)
+	}
+	if p.Name == "" || p.Name != plainName(p.Name) {
+		return fmt.Errorf("page %q: the name is not written the usual way", p.Name)
+	}
+	if slices.ContainsFunc(p.Keys, func(k string) bool { return !hex64.MatchString(k) }) {
+		return fmt.Errorf("page %q: its key is not usable", p.Name)
+	}
+	return nil
+}
+
+// plainName is a name as the lists compare it.
+func plainName(name string) string { return strings.ToLower(strings.TrimSuffix(name, ".")) }
 
 // List is what the owner signs. A list with a higher serial replaces the one before it.
 type List struct {
@@ -110,6 +145,11 @@ func (l *List) Check() error {
 		}
 		if err := errors.Join(once("device", d.NodeID, d.NodeID), once("key", d.PublicKeyHex, d.NodeID)); err != nil {
 			return err
+		}
+		for _, p := range d.Pages {
+			if err := errors.Join(p.check(), once("page", p.Name, d.NodeID), once("page at", p.At, d.NodeID)); err != nil {
+				return err
+			}
 		}
 		addresses, err := parsePrefixes(d.Addresses)
 		if err != nil {
@@ -313,6 +353,26 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		out.Self.LANNetworks = append(out.Self.LANNetworks, n)
 	}
 
+	// The name of a page on the list leads to that page and nowhere else.
+	if doc.DNS != nil && l != nil {
+		pages := map[string]string{}
+		for _, d := range l.Devices {
+			for _, p := range d.Pages {
+				pages[p.Name] = p.At
+			}
+		}
+		dns := *doc.DNS
+		dns.Services = slices.DeleteFunc(slices.Clone(dns.Services), func(s control.ServiceName) bool {
+			at, signed := pages[plainName(s.Name)]
+			if !signed || (s.At == at && s.AtPort == 443 && s.Page != "") {
+				return false
+			}
+			say("%q does not lead to the page on the list", s.Name)
+			return true
+		})
+		out.DNS = &dns
+	}
+
 	// Services on this node ask whose an address is. The person is the control plane's word; the device is not.
 	out.Identities = nil
 	for _, id := range doc.Identities {
@@ -333,6 +393,30 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		out.Identities = append(out.Identities, id)
 	}
 	return &out, refused
+}
+
+// Pages returns the pages for the door of the device with this key, those marked that are not on the list as they are here,
+// and says which. A nil list has none.
+func (l *List) Pages(publicKeyHex string, pages []control.DoorPage) ([]control.DoorPage, []string) {
+	var signed []Page
+	if l != nil {
+		if i := slices.IndexFunc(l.Devices, func(d Device) bool { return strings.EqualFold(d.PublicKeyHex, publicKeyHex) }); i >= 0 {
+			signed = l.Devices[i].Pages
+		}
+	}
+	var refused []string
+	out := slices.Clone(pages)
+	for i := range out {
+		p := &out[i]
+		p.Unsigned = !slices.ContainsFunc(signed, func(s Page) bool {
+			return s.Name == plainName(p.Name) && s.Scheme == p.Scheme && s.Address == p.Address && s.OtherOrigins == p.OtherOrigins &&
+				slices.Equal(s.Keys, p.Keys)
+		})
+		if p.Unsigned {
+			refused = append(refused, fmt.Sprintf("the page %q is not on the list as it is here", p.Name))
+		}
+	}
+	return out, refused
 }
 
 // carries is whether traffic for a may go to d: its own addresses, a subnet on the list (or a part of one), the
