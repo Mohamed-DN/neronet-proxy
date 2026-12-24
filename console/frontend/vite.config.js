@@ -64,6 +64,8 @@ export default defineConfig({
       }
     }
   },
+  // Only the whole file is ever imported. With names, every text file listed each of its keys twice more.
+  json: { namedExports: false },
   build: {
     outDir: 'dist',
     /*
