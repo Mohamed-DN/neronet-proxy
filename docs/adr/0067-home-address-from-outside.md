@@ -25,12 +25,13 @@ they want is one entry that works at home with the VPN off and away with it on.
 5. **Only phones.** A device with a NeroNet node has names and does not get routes for home addresses. A node takes such a
    packet only from a device it is the gateway of.
 6. **The person adds the address once to the profile in the app** (`192.168.1.178/32` in the allowed IPs). The app makes a
-   route of it, which is narrower than that of a foreign network with the same range. Set the app to connect by itself on
-   mobile data and on any Wi-Fi but the one at home.
+   route of it, which is narrower than that of a foreign network with the same range. The VPN can stay on at home,
+   which is the safer choice. An app that switches it off there knows the home only by the name of its Wi-Fi.
 7. **A public name may lead there.** The resolver of the gateway passes on the answer for a name outside the mesh as it is,
    also when it is a private address.
-8. **With the owner's signed list** ([ADR 0047](0047-signed-device-list.md)) a home address in a network that a device of the
-   list carries is taken only for a service of that device.
+8. **The owner's signed list** ([ADR 0047](0047-signed-device-list.md)) **does not vouch for home addresses yet.** One in a
+   network that the list names for a device is taken only for a service of that device. Any other is the word of the
+   control plane, within what the rules let the phone open. Signing the address with its device is the next step.
 
 The control plane sends the address (`home` in the document) only to nodes that report `service-home-address-v1`. The
 console names the gateways that do not. The device beside the thing needs nothing new.

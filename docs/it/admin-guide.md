@@ -370,8 +370,13 @@ in **I miei dispositivi**.
 1. Modifica il servizio e spunta «Usa lo stesso indirizzo anche fuori casa». È spento finché non lo fai.
 2. Sul telefono, nell'app WireGuard, apri il profilo, premi **Modifica** e aggiungi agli IP consentiti
    l'indirizzo che ha a casa, per esempio `192.168.1.178/32`. Si fa una volta sola.
-3. Nello stesso profilo attiva la connessione su richiesta per la rete cellulare e per il Wi-Fi, tranne quello
-   di casa: così la VPN si accende e si spegne da sola.
+3. Lascia la VPN accesa anche a casa: è la scelta più sicura, e l'indirizzo è lo stesso. Se a casa la vuoi spenta, nello
+   stesso profilo attiva la connessione su richiesta per la rete cellulare e per il Wi-Fi, tranne quello di casa: così si
+   accende e si spegne da sola.
+
+Il telefono riconosce il Wi-Fi di casa solo dal nome. Su un Wi-Fi estraneo con lo stesso nome, o con la VPN spenta fuori
+casa, può offrire l'accesso al server di file a chi ha quell'indirizzo lì. Per il server scegli quindi una password lunga,
+che non usi altrove.
 
 Vale solo per quell'indirizzo, quella porta e chi è nell'elenco del servizio. Se hai un tuo nome nel DNS che porta a
 quell'indirizzo, funziona anche quello. Di due case con lo stesso indirizzo può usarlo una sola.

@@ -192,3 +192,31 @@ func TestADeviceOfTheMeshDoesNotUseAHomeAddress(t *testing.T) {
 		t.Error("the packet was changed")
 	}
 }
+
+// One port of a phone may go from one address of a service to another. The answers come from the one it called last.
+func TestAnAnswerComesFromTheAddressCalledLast(t *testing.T) {
+	client, node := netip.MustParseAddrPort(deviceAddr+":40000"), netip.MustParseAddrPort(meshAddr+":4451")
+	fake := newFakeTUN()
+	f := newFilteredTUN(fake, nil)
+	table := NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", node.String())}, node.Addr())
+	table.flows = newServiceFlows()
+	f.services.Store(table)
+	phones := NewForwardTable()
+	phones.AddDevice(client.Addr(), acl.NewNetstackFilter())
+	f.forward.Store(phones)
+	f.local = []netip.Addr{node.Addr()}
+	home, own := netip.MustParseAddrPort(homeAt+":445"), netip.MustParseAddrPort(serviceAt+":445")
+	for i, at := range []netip.AddrPort{home, own, home, node, home, node, own, node, own, home, home} {
+		in := packetTo(ProtoTCP, client, at, nil)
+		if _, err := f.Write([][]byte{in}, 0); err != nil {
+			t.Fatal(err)
+		}
+		out := packetTo(ProtoTCP, node, client, nil)
+		table.answer(out)
+		table.answerHome(out)
+		p, _ := ParsePacket(out)
+		if got := netip.AddrPortFrom(p.Src, p.SrcPort); got != at || ones(out[:20]) != 0xffff || transportSum(out) != 0xffff {
+			t.Errorf("packet %d to %s is answered from %s", i, at, got)
+		}
+	}
+}
