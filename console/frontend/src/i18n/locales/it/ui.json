@@ -23,12 +23,9 @@
   },
   "error": {
     "title": "Impossibile caricare questa vista",
-    "body": "La richiesta al piano di controllo non e riuscita.",
     "retry": "Riprova",
     "detail": "Dettagli",
-    "unreachable": "Il piano di controllo non ha risposto. Potrebbe essere fermo, oppure questa console non riesce a raggiungerlo.",
-    "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina",
-    "forbiddenBody": "Chiedi l'accesso a un amministratore se ti serve."
+    "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina"
   },
   "notImplemented": {
     "title": "Non implementato",
@@ -129,5 +126,29 @@
     "sign_in_again": "Esci, accedi di nuovo e ripeti entro 5 minuti.",
     "authority_too_recent": "Entrambe le persone devono essere amministratori, con la stessa password, da almeno 24 ore prima della richiesta.",
     "too_many": "Troppi tentativi. Aspetta 15 minuti."
+  },
+  "passwordNote": {
+    "title": "Qualcun altro ha scelto la tua password",
+    "body": "È successo il {{date}}. Finché non ne scegli una tua, quella persona può entrare al posto tuo. Se non te lo aspettavi, avvisa chi gestisce questa rete.",
+    "own": "La tua password",
+    "ownBody": "Le altre sessioni del tuo account finiscono. Se entri con l'accesso della tua azienda, cambiala lì.",
+    "now": "La tua password attuale",
+    "chosen": "Nuova password",
+    "hint": "Almeno 8 caratteri. Devi conoscerla solo tu.",
+    "unchanged": "È quella attuale. Scegline un'altra.",
+    "save": "Cambia la mia password",
+    "done": "Password cambiata. Le altre tue sessioni sono finite.",
+    "failed": "La password non è stata cambiata."
+  },
+  "why": {
+    "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
+    "session": "La tua sessione è finita. Accedi di nuovo.",
+    "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.",
+    "gone": "Non c'è più, oppure il tuo ruolo non te lo mostra. Ricarica la pagina.",
+    "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di rifarlo.",
+    "refused": "Il server non ha accettato la richiesta. Controlla quello che hai inserito.",
+    "many": "Ci sono stati troppi tentativi. Aspetta qualche minuto, poi riprova.",
+    "fault": "Il server ha un guasto. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
+    "page": "Il browser non ci è riuscito. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
   }
 }

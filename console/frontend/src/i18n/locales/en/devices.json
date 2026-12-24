@@ -13,7 +13,7 @@
       "create": "Get the commands",
       "howTo": "Open a terminal on the server and paste these two commands, one after the other.",
       "expiry": "The second command holds a key for one server only. It works once, within 24 hours. Do not share it.",
-      "failed": "The key was not created. Try again.",
+      "failed": "The key was not created.",
       "name": "Name of the server",
       "nameHint": "For example Office NAS. It is the name you will see everywhere.",
       "step1": "1. Prepare NeroNet (only the first time)",
@@ -27,7 +27,9 @@
       "troubleCertificate": "If the console uses a certificate you made yourself, the server must know its authority. In the second command, before neronet-node, add: {{option}}",
       "preApproved": "Let it in at once, without asking for approval",
       "held": "{{name}} has arrived and is waiting for your approval.",
-      "troubleKnown": "A server that was already on the network keeps its old name: look for it in the list of devices."
+      "troubleKnown": "A server that was already on the network keeps its old name: look for it in the list of devices.",
+      "wholeNetwork": "It may open the whole network it is in too, not only itself",
+      "wholeNetworkHint": "NAS, router, printers and the rest. Nothing opens yet: once it has joined, choose for whom under Services."
     }
   }
 }

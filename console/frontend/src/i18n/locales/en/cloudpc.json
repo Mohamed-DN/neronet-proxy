@@ -41,7 +41,7 @@
     "code": "Access code",
     "format": "Requested video format",
     "close": "Close",
-    "error": "The access link could not be created. Try again.",
+    "error": "The access link could not be created.",
     "description": "Share this link only with people who should reach this computer."
   },
   "domains": {
@@ -85,7 +85,7 @@
     "mfa": "Require a code from the phone (MFA)",
     "submit": "Link domain",
     "cancel": "Cancel",
-    "error": "The domain was not linked. Try again.",
+    "error": "The domain was not linked.",
     "description": "The domain will point to the virtual computer you choose."
   },
   "empty": {
@@ -93,7 +93,7 @@
     "body": "Virtual computers appear here when an administrator creates one."
   },
   "error": {
-    "load": "The virtual computers could not be loaded. Try again.",
-    "action": "That did not work. Try again."
+    "load": "The virtual computers could not be loaded",
+    "action": "That did not work."
   }
 }

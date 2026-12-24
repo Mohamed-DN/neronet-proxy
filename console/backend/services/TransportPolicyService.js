@@ -14,6 +14,9 @@
 const crypto = require('node:crypto');
 const { getPgPool } = require('../db');
 const HomeNetwork = require('./HomeNetwork');
+const WholeNetwork = require('./WholeNetwork');
+const ServiceNames = require('./ServiceNames');
+const DoorPages = require('./DoorPages');
 const StorageAlerts = require('./StorageAlerts');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
@@ -23,23 +26,34 @@ const KNOWN_TRANSPORTS = ['udp', 'derp'];
 const CAPABILITY = 'derp-v2';
 // drop-v1: the node runs the NeroDrop mailbox (ADR 0033, pkg/drop).
 // awg-v1: the node runs an AmneziaWG listener on capability.awg_port (ADR 0036).
+// awg-v3: that listener also speaks AmneziaWG 3 (ADR 0063).
 // vless-v1: the node runs a VLESS + REALITY terminator on capability.vless_port (ADR 0036).
 // hybrid-kex-v1: the node can do handshakes that combine X25519 with ML-KEM-768 (ADR 0050).
 const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // key-rotation-v1: the node can replace its own key when asked (ADR 0046).
 // signed-membership-v1: the node checks its peers against the owner's signed list (ADR 0047).
+// signed-pages-v1: and the pages of its door against it (ADR 0064).
+// signed-home-addresses-v1: and the home addresses of services (ADR 0067).
 // decoy-v1: the node can hold decoys and report who tries them (ADR 0055).
 // lan-share-v1: the node opens things of its own network (ADR 0058).
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',
   'awg-v1',
+  'awg-v3',
   'vless-v1',
   HYBRID_CAPABILITY,
   'key-rotation-v1',
   'signed-membership-v1',
+  'signed-pages-v1',
+  'signed-home-addresses-v1',
   'decoy-v1',
   HomeNetwork.CAPABILITY,
+  WholeNetwork.CAPABILITY,
+  ServiceNames.CAPABILITY,
+  ServiceNames.ADDRESS_CAPABILITY,
+  ServiceNames.HOME_CAPABILITY,
+  DoorPages.CAPABILITY,
   StorageAlerts.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
@@ -162,12 +176,20 @@ async function recordNodeCapability(nodeId, capability = {}, client = null) {
       : null;
   const res = await pool(client).query(
     `UPDATE nodes SET transports_built = $2, node_capabilities = $3, awg_port = $4, vless_port = $5, lan_networks = $6,
-                      updated_at = NOW()
+                      lan_whole = $7, updated_at = NOW()
       WHERE id = $1 AND (transports_built IS DISTINCT FROM $2 OR node_capabilities IS DISTINCT FROM $3
                          OR awg_port IS DISTINCT FROM $4 OR vless_port IS DISTINCT FROM $5
-                         OR lan_networks IS DISTINCT FROM $6)
+                         OR lan_networks IS DISTINCT FROM $6 OR lan_whole IS DISTINCT FROM $7)
       RETURNING id`,
-    [nodeId, transports, capabilities, awgPort, vlessPort, HomeNetwork.networksOf(capability)]
+    [
+      nodeId,
+      transports,
+      capabilities,
+      awgPort,
+      vlessPort,
+      HomeNetwork.networksOf(capability),
+      capability.lan_whole === true
+    ]
   );
   if (res.rowCount === 0) return false;
   await AclEngine.bumpNetmap(client);

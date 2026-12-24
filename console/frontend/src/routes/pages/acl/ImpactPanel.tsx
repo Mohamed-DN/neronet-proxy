@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Scissors } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../../services/because';
 import { useAclImpact } from '../../../services/queries';
 import type { AclChange, AclImpact, AclImpactPair } from '../../../services/types';
 import { Button } from '../../../ui';
@@ -24,7 +25,8 @@ function useSettled(change: AclChange | null): AclChange | null {
 export interface ImpactState {
   impact: AclImpact | undefined;
   checking: boolean;
-  failed: boolean;
+  /** Why it could not be worked out, if it could not. */
+  error: unknown;
 }
 
 /** What saving `change` would do to the devices. Null while the form cannot be saved anyway. */
@@ -34,7 +36,7 @@ export function useImpact(change: AclChange | null): ImpactState {
   return {
     impact: settled ? query.data : undefined,
     checking: change !== null && (settled === null || query.isFetching),
-    failed: settled !== null && query.isError
+    error: settled !== null && query.isError ? query.error : null
   };
 }
 
@@ -81,13 +83,13 @@ export interface ImpactPanelProps {
 export function ImpactPanel({ state, internet = false }: ImpactPanelProps) {
   const { t } = useTranslation('acl');
   const [all, setAll] = useState(false);
-  const { impact, checking, failed } = state;
+  const { impact, checking, error } = state;
 
   let body: React.ReactNode;
-  if (failed) {
+  if (error) {
     body = (
       <p role="alert" className="text-body text-danger">
-        {t('impact.failed')}
+        {because(t('impact.failed'), error)}
       </p>
     );
   } else if (!impact) {

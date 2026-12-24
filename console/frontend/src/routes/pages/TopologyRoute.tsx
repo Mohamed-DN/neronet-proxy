@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { KeyRound, List, Lock, Network, Plus, Search, ShieldAlert } from 'lucide-react';
 
+import { because, refusedSecret } from '../../services/because';
 import { PageFrame } from '../PageFrame';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
 import { PageHeader } from '../../ui/PageHeader';
@@ -444,7 +445,7 @@ export function TopologyRoute() {
     }
     const current = await aclRulesQuery.refetch();
     if (current.isError || !current.data) {
-      setLinkActionError(t('canvas.cutFailed'));
+      setLinkActionError(because(t('canvas.cutFailed'), current.error));
       return;
     }
     // Named for whoever runs the platform: without it the rules would go to their own organisation.
@@ -458,8 +459,8 @@ export function TopologyRoute() {
     }
     try {
       await createRules.mutateAsync(organization_id ? plan.map((rule) => ({ ...rule, organization_id })) : plan);
-    } catch {
-      setLinkActionError(t('canvas.cutFailed'));
+    } catch (error) {
+      setLinkActionError(because(t('canvas.cutFailed'), error));
       return;
     }
     if ((await readPair(selectedLink)) === false) setLinkNotice(t('canvas.done'));
@@ -497,7 +498,7 @@ export function TopologyRoute() {
       setUnlockDialogOpen(false);
       setVaultPassword('');
     } catch (err) {
-      setUnlockError(err instanceof Error ? err.message : t('vault.unlockFailed'));
+      setUnlockError(refusedSecret(err) ? t('vault.unlockFailed') : because('', err));
     }
   };
 
@@ -757,7 +758,7 @@ export function TopologyRoute() {
             <Skeleton lines={8} />
           </div>
         ) : topologyQuery.isError ? (
-          <ErrorState onRetry={() => void topologyQuery.refetch()} />
+          <ErrorState error={topologyQuery.error} onRetry={() => void topologyQuery.refetch()} />
         ) : noNodesAtAll ? (
           <Card>
             <EmptyState

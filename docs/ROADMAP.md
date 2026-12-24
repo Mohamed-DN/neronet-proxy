@@ -26,6 +26,10 @@ weeks, L is more.
 | Alerts outside the console ([ADR 0056](adr/0056-alerts-outside-the-console.md)) | A phone or computer rings when a gateway is down, a decoy was touched or somebody waits, with the console closed | S | What the message reveals to the channel | - |
 | Working while the server is off ([ADR 0020](adr/0020-data-plane.md)) | A restarted node reconnects with the last map it held, and hears from the server again by itself. The apps come later | M | A withdrawn access must not come back | - |
 | Things of the home network ([ADR 0058](adr/0058-things-of-the-home-network.md)) | The printer and the cameras at home from anywhere, one at a time, for the people chosen | M | What a camera itself lets a visitor do | Services |
+| One name at home and away ([ADR 0067](adr/0067-home-address-from-outside.md)) | A name of one's own opens a file server, photos or a page at home and away, with nothing to change on the devices | S | Windows and some browsers may not ask NeroNet for the name | Things of the home network |
+| A whole home network ([ADR 0061](adr/0061-whole-home-networks.md)) | Everything in a home, or in five homes with the same addresses at once, also from a phone with the WireGuard app | L | It opens what has no password too: off until the machine at home agrees | Services |
+| Names for services ([ADR 0062](adr/0062-names-for-services.md)) | `nerofs.casa.neronet` in place of an address, made with the service and gone with it, also on a phone with the WireGuard app | M | A name that leads to the wrong machine | Services |
+| An address for every service ([ADR 0065](adr/0065-address-for-services.md)) | Two shared folders at one home, both opened by name and without a port; the program still sees which device calls | M | A second policy that drifts from the first: there is none | Names for services |
 | Alerts of the storage server ([ADR 0059](adr/0059-alerts-of-the-storage-server.md)) | A failing disk or a late backup of NeroFS rings on the same phone, with words on what to do | S | False alarms | The NeroFS side |
 
 ### Next
@@ -33,7 +37,7 @@ weeks, L is more.
 | Feature | What a person gets | Effort | Risk | Needs |
 |---|---|---|---|---|
 | iPhone and other devices with existing apps | WireGuard and similar store apps by QR code, with renewal, limits and removal on the site, and what such a device does not get said plainly | S | Third-party apps | - |
-| HTTPS and short names for services | No browser warnings | L | Certificate names are public in the transparency logs unless the CA is private | Services |
+| HTTPS for services ([ADR 0064](adr/0064-https-door.md)) | The pages of a home with the padlock and no browser warning. The door is there, and NeroNet gets and renews the certificate ([ADR 0066](adr/0066-certificate-of-the-door.md)); not yet tried with a public authority or on a real phone | L | The ending of the names is public in the transparency logs, the names are not | Services |
 | Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
 | Device groups ([ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One rule for "home computers" | M | Access rules | - |
 | Blocking trackers and dangerous sites | For every device, on the owner's server, without recording what was asked | M | A wrong block breaks a site | Name resolution |
@@ -47,8 +51,8 @@ A way to turn the dead man's switch of the platform off: today it can only be re
 New work on NeroNet's own apps and installers comes after everything above (owner,
 2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
 the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
-over HTTP/3 only where measurements show networks the present methods do not pass, OpenVPN
-and IPsec for old appliances, a NeroFS folder as a ready-made service.
+over HTTP/3 only where measurements show networks the present methods do not pass
+([ADR 0063](adr/0063-which-vpn-protocols.md)), a NeroFS folder as a ready-made service.
 
 ### Not planned
 
@@ -439,7 +443,7 @@ where the differentiation is, and where external audit effort belongs.
 | Data at rest | ChaCha20-Poly1305 / AES-256 | None. Grover halves 256 to 128 effective bits |
 | Tunnel KEX between nodes | X25519 + ML-KEM-768 when both nodes can; `SOVEREIGN_POST_QUANTUM=required` refuses the rest, stock WireGuard devices included unless the operator or the signed device list allows them | Update every node, then `required` |
 | Tunnel KEX, stock WireGuard clients | X25519 with a random static 256-bit pre-shared key | The owner's signed device list on every gateway |
-| VLESS + REALITY | X25519 only | Off where recorded traffic matters |
+| VLESS + REALITY | Follows the fallback site: X25519MLKEM768 if it supports it, else X25519. Authentication is X25519 | Choose a site that supports it ([ADR 0063](adr/0063-which-vpn-protocols.md)) |
 | Per-hop onion KEX | X25519 only | Hybrid, after external audit |
 | Tenant key wrapping | not designed | Argon2id-derived KEK, no public key |
 | Client-side E2EE | not designed | PQXDH structure |
@@ -461,13 +465,13 @@ the shredding achieved nothing.
 Decision: no paid features, no tiers, no quotas
 ([ADR 0004](adr/0004-remove-monetisation.md)). Done: the columns, the quota checks and the
 frontend components are removed (migration `011_remove_tiering`), and so are the business
-chapters of `BUSINESS_AND_ROADMAP.md`. What was removed:
+chapters of [BUSINESS_AND_ROADMAP.md](archive/BUSINESS_AND_ROADMAP.md). What was removed:
 
 - `users.tier` and the values `cloud_managed`, `managed_cloud`, `hybrid_byos`,
   `free_core`.
 - `bandwidth_quota_gb`, `max_nodes`, and the quota checks in `routes/nodes.js`.
 - `app_bundles.tier`.
-- `BUSINESS_AND_ROADMAP.md` chapter 6 (subscription matrix, unit economics, Stripe
+- [BUSINESS_AND_ROADMAP.md](archive/BUSINESS_AND_ROADMAP.md) chapter 6 (subscription matrix, unit economics, Stripe
   and BTCPay, billing lifecycle) and § 5.5 (Ed25519 licensing).
 - Frontend components displaying tier and quota.
 
@@ -548,8 +552,7 @@ The development stack runs on Podman or Docker. The order of deployment targets 
 - On Proxmox: one VM for the control plane, one for PostgreSQL, and the third etcd
   voter **outside** the Proxmox cluster. Losing the host otherwise takes quorum and
   data together.
-- `charts/`, `k8s/` and `terraform/` exist and have never been applied to a real cluster
-  or account. Treat them as untested.
+- `charts/`, `k8s/` and `helm/` exist and have never been applied to a real cluster. Treat them as untested.
 - The PostgreSQL password is written into the volume at first initialisation.
   Changing the environment variable does not rotate it; use `ALTER USER ... PASSWORD`.
 - Migrating from a root container to the unprivileged image leaves volume files owned
@@ -562,15 +565,14 @@ The development stack runs on Podman or Docker. The order of deployment targets 
 
 Features the repository description, the console or the guides offered at some point
 and that do not exist in the code that runs. The console offered no more of them after
-`27cc554`. The API refuses `openvpn` and `vless`. Each one is planned work: none of them
-is available today.
+`27cc554`. The API refuses `openvpn`. Unless its row says otherwise, none of them is
+available today.
 
 | Feature | Where it was offered | What exists | Plan |
 |---|---|---|---|
-| OpenVPN transport | API accepted `openvpn` as transport and link mode; admin guides | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the transports of section 14. A gateway on exit bridges only for third-party clients |
-| VLESS / VLESS + REALITY | Repository description; API accepted `vless`; Settings page | Nothing. An unused config generator was removed | For NeroNet's own nodes, covered by the REALITY-style transport of section 14. Off in the strict profile |
+| OpenVPN transport | API accepted `openvpn` as transport and link mode; admin guides | Nothing. An unused config generator was removed | Left out on purpose ([ADR 0063](adr/0063-which-vpn-protocols.md)) |
 | ShadowTLS, port hopping | Settings page switches, never sent to a node | Nothing | Part of the transports of section 14 |
-| AmneziaWG obfuscation | Organisation transport `amneziawg` is accepted | `pkg/dataplane/stealth` wraps and unwraps packets and is tested. No node uses it | Wire it into the data plane with junk-packet parameters chosen per organisation by the control plane and sent in the netmap |
+| AmneziaWG obfuscation | Organisation transport `amneziawg` is accepted | For devices with the AmneziaWG app: available, generation 3 ([ADR 0063](adr/0063-which-vpn-protocols.md)). Between nodes: `pkg/dataplane/stealth` is tested and no node uses it | Between nodes, part of section 14 |
 | Onion routing, three-hop circuits | Node toggle "onion routing", circuit command | Cell sealing in `pkg/routing` and path selection in the control plane. No circuit is ever built; the toggle is a label | Circuits over the WireGuard overlay, after an external review of `pkg/routing` |
 | Tor as an exit | Discussed as an exit option | Nothing | Opt-in egress through Tor on exit bridges. Off in the strict profile |
 | 3proxy | Early plans | Not present. The node's own SOCKS5 and HTTP CONNECT proxies do this job | Only if a feature the built-in proxies lack is needed |
@@ -579,8 +581,6 @@ is available today.
 | pgBackRest backups | Admin guides | A restore verification service and a manual script | Scheduled backups with a restore test in CI |
 | Patroni failover in three seconds | Admin guides | `docker/docker-compose.ha.yml`, never tested | Failover test in CI, then measured figures |
 | Kernel packet acceleration (eBPF/XDP) | Earlier README | A simulation, removed | Only after the userspace data plane has measured limits |
-| Mobile clients | Earlier plans | Nothing | One platform first (section 7) |
-| Release signing and SLSA provenance | Earlier README | SHA-256 checksums | Signed releases with provenance from CI |
 | Cloud PC streaming | Console module | Rows pointing at a host that does not exist; off by default | Revisit after the network product is released |
 | NeroDrop, App Bundles | Console modules | Removed | No plan |
 

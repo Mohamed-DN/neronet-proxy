@@ -73,6 +73,8 @@ export interface MeshNode {
   /** 'profile' for a phone or computer that made its own keys; 'mesh' for an enrolled node. */
   /** The home networks whose printers, cameras and the like it can open for others (ADR 0058). */
   lan_networks?: string[];
+  /** Whoever runs it agreed that a whole one of those networks may be opened (ADR 0061). */
+  lan_whole?: boolean;
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
   only_me?: boolean | null;
@@ -620,6 +622,8 @@ export interface Organization {
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
   device_key_rotation_days?: number | null;
+  /** The ending an administrator chose for the names (ADR 0062); null is <slug>.neronet. */
+  search_domain?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -630,6 +634,7 @@ export interface OrganizationModule {
 }
 
 export interface OrganizationSettingsUpdate {
+  search_domain?: string | null;
   default_policy?: 'open' | 'deny';
   max_netmap_staleness_seconds?: number;
   require_device_approval?: boolean;

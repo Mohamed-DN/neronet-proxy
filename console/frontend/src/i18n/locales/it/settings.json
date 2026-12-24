@@ -29,9 +29,9 @@
   "sectionTransport": "Come viaggiano i dati",
   "transportBody": "I dati viaggiano dentro un tunnel cifrato WireGuard. La chiave di ogni coppia di dispositivi cambia ogni due minuti. È cifratura classica, non resistente ai computer quantistici. Il mascheramento del traffico (DAITA) non è attivo. I dati di un dispositivo con un'app standard vengono decifrati dal suo gateway e cifrati di nuovo verso la destinazione.",
   "noOrganization": "La tua sessione non è collegata a un'organizzazione, quindi queste impostazioni non si possono mostrare né salvare. Esci e accedi di nuovo, oppure chiedi a un amministratore.",
-  "modulesError": "Impossibile caricare le funzioni. Riprova.",
-  "loadError": "Impossibile caricare le impostazioni. Riprova.",
-  "failed": "Le impostazioni non sono state salvate. Riprova.",
+  "modulesError": "Impossibile caricare le funzioni",
+  "loadError": "Impossibile caricare le impostazioni",
+  "failed": "Le impostazioni non sono state salvate.",
   "gateway": {
     "title": "Gateway per telefoni e computer",
     "body": "I dispositivi aggiunti con l'app WireGuard si collegano attraverso uno di questi dispositivi. I nuovi usano quello predefinito. Per spostare un dispositivo, aprilo in Dispositivi.",
@@ -69,8 +69,8 @@
     "servesDevices_one": "{{name}} serve ancora 1 dispositivo. Spostalo su un altro gateway dalla pagina Dispositivi, poi rimuovilo.",
     "servesDevices_other": "{{name}} serve ancora {{count}} dispositivi. Spostali su un altro gateway dalla pagina Dispositivi, poi rimuovilo.",
     "isDefault": "I nuovi dispositivi si collegano attraverso {{name}}. Prima rendi predefinito un altro gateway, poi rimuovilo.",
-    "failed": "La modifica non è stata salvata. Riprova.",
-    "loadFailed": "Non è stato possibile caricare i gateway.",
+    "failed": "La modifica non è stata salvata.",
+    "loadFailed": "Non è stato possibile caricare i gateway",
     "onlyAdmin": "Solo un amministratore della piattaforma o un amministratore può gestire i gateway."
   },
   "accessMethods": {
@@ -80,9 +80,10 @@
     "wssHint": "Per computer su Wi-Fi di alberghi e uffici che lasciano passare solo il web. WireGuard dentro una connessione web.",
     "awg": "Reti che riconoscono le VPN (AmneziaWG)",
     "awgHint": "Per le reti che riconoscono e fermano le VPN. Serve un gateway con AmneziaWG attivo e l'app AmneziaWG sul dispositivo.",
+    "awgUpgrade": "È pronta una versione più nuova di AmneziaWG, più difficile da riconoscere per chi censura. Per usarla crea nuovi parametri, poi configura di nuovo i dispositivi che usano AmneziaWG, con l'app aggiornata. Fino ad allora continuano a funzionare come sono.",
     "saved": "Metodi di accesso salvati. Arriveranno ai gateway al prossimo controllo.",
     "generated": "AmneziaWG attivato. I parametri segreti sono stati creati e arriveranno ai gateway al prossimo controllo.",
-    "regenerateBody": "I parametri di AmneziaWG sono segreti e non si vedono qui. Puoi crearne di nuovi se pensi che siano stati scoperti.",
+    "regenerateBody": "I parametri di AmneziaWG sono segreti e non si vedono qui. Puoi crearne di nuovi se pensi che siano stati scoperti, o quando se ne va qualcuno che usava AmneziaWG.",
     "regenerate": "Rigenera i parametri",
     "regenerateTitle": "Rigenerare i parametri di AmneziaWG?",
     "regenerateWarning": "I dispositivi che usano AmneziaWG smetteranno di collegarsi finché non scaricano di nuovo il loro profilo e lo importano nell'app. Gli altri dispositivi non cambiano.",
@@ -90,8 +91,8 @@
     "regenerateCancel": "Annulla",
     "regenerated_one": "Parametri rigenerati. 1 dispositivo deve scaricare di nuovo il suo profilo.",
     "regenerated_other": "Parametri rigenerati. {{count}} dispositivi devono scaricare di nuovo il loro profilo.",
-    "failed": "I metodi di accesso non sono stati salvati. Riprova.",
-    "loadError": "Impossibile caricare i metodi di accesso. Riprova.",
+    "failed": "I metodi di accesso non sono stati salvati.",
+    "loadError": "Impossibile caricare i metodi di accesso",
     "blockedTitle_one": "1 dispositivo non avrebbe alcun modo per connettersi",
     "blockedTitle_other": "{{count}} dispositivi non avrebbero alcun modo per connettersi",
     "blockedBody": "Sono impostati per usare solo il modo che stai spegnendo. Cambia prima il loro ordine di connessione, poi spegnilo.",
@@ -111,7 +112,8 @@
   },
   "alerts": {
     "title": "Avvisi su questo telefono o computer",
-    "description": "Ti avvisa quando qualcuno tocca una trappola, quando un dispositivo o una richiesta ti aspetta, quando un gateway o un'uscita non risponde più e quando un'altra persona diventa amministratore. Anche con questa pagina chiusa.",
+    "description": "Ti avvisa quando qualcuno tocca una trappola, quando un dispositivo o una richiesta ti aspetta, quando un gateway o un'uscita non risponde più, quando un'altra persona diventa amministratore e quando qualcun altro cambia la tua password. Anche con questa pagina chiusa.",
+    "leftOver": "Non sei più amministratore, quindi a questi browser non arriva niente. Disattivali, altrimenti riprendono se torni a esserlo.",
     "turnOn": "Attiva gli avvisi qui",
     "on": "Qui gli avvisi sono attivi.",
     "trial": "Invia una prova",
@@ -121,8 +123,8 @@
     "offFor": "Disattiva gli avvisi su {{name}}",
     "refused": "Gli avvisi non sono attivi: il browser non li ha permessi. Riprova e scegli Consenti.",
     "notMember": "Questo account non è un membro di questa organizzazione, quindi non riceverebbe mai niente. Un amministratore può aggiungerlo ai membri.",
-    "turnOnFailed": "Non è stato possibile attivare gli avvisi. Riprova tra un po'.",
-    "failed": "Non disattivati. Riprova.",
+    "turnOnFailed": "Non è stato possibile attivare gli avvisi.",
+    "failed": "Gli avvisi non sono stati disattivati.",
     "install": "Su iPhone o iPad metti prima questa pagina sulla schermata Home: tocca Condividi, poi Aggiungi alla schermata Home. Aprila da lì e torna a questa impostazione.",
     "blocked": "Questo browser blocca le notifiche di questa pagina. Consentile nelle impostazioni del browser per questo sito, poi ricarica.",
     "unsupported": "Questo browser non può mostrare avvisi da questa pagina. La pagina va aperta in HTTPS, con un certificato di cui il browser si fida.",
@@ -145,5 +147,16 @@
     "rotation": "Sostituisci la chiave di ogni dispositivo ogni",
     "rotationHint": "I dispositivi lo fanno da soli, ciascuno a un'ora sua. I telefoni con un'app dello store e i gateway che li servono tengono la loro chiave."
   },
-  "sections": "Sezioni delle impostazioni"
+  "sections": "Sezioni delle impostazioni",
+  "ending": {
+    "title": "Nomi nella rete",
+    "body": "Ogni dispositivo e ogni servizio ha un nome da aprire al posto di un indirizzo. Tu scegli come finiscono questi nomi.",
+    "field": "Finale",
+    "hint": "Per esempio {{example}}. Usa un finale privato come casa.internal, oppure una parte di un dominio tuo. Lascialo vuoto per quello abituale.",
+    "change": "I nomi vecchi funzionano ancora per 30 giorni. Chi ne ha salvato uno può scrivere intanto quello nuovo.",
+    "invalid_ending": "Scrivi un dominio come casa.internal. I finali in .local non funzionano: telefoni e computer li tengono per sé.",
+    "whole_domain": "Tutto {{ending}} nasconderebbe il suo sito e la sua posta ai dispositivi della rete. Usa una sua parte, per esempio casa.{{ending}}.",
+    "ending_covers_server": "Ai dispositivi serve un indirizzo sotto {{ending}} per raggiungere NeroNet stesso. Usa un'altra parte, per esempio casa.{{ending}}.",
+    "public_ending": "Un dominio pubblico come {{ending}} può sceglierlo solo chi gestisce questo NeroNet: potrebbe essere di qualcun altro. Usa un finale privato come casa.internal, oppure chiedi a chi lo gestisce."
+  }
 }

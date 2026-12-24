@@ -19,6 +19,8 @@ const { logAuditEvent } = require('../utils/audit');
 const { setAuthCookies, clearAuthCookies, setOidcCookie, takeOidcCookie } = require('../utils/cookies');
 const AlertService = require('../services/AlertService');
 const OidcService = require('../services/OidcService');
+const ProviderSessions = require('../services/ProviderSessions');
+const SharedSignIn = require('../services/SharedSignIn');
 const DuressService = require('../services/DuressService');
 const { revokeAccessTokenAndRefresh } = require('../services/AccessTokenRevocation');
 const logger = require('../utils/logger');
@@ -27,6 +29,7 @@ const MfaSessionService = require('../services/MfaSessionService');
 const Browser = require('../services/BrowserContextService');
 const { passwordProblem } = require('../utils/passwordRule');
 const { SessionAuthorityError, authenticateConsoleRequest } = require('../services/SessionAuthority');
+const { refuseOidc } = require('../utils/oidcAnswers');
 const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('../utils/browserCredentials');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const jwt = require('jsonwebtoken');
@@ -207,6 +210,11 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
       }
       // Looks like a failed sign-in, and never opens a session, whether or not the wipe completed.
       return res.status(401).json({ error: 'Invalid username or password' });
+    }
+
+    // After the duress passwords, which have to work, and only for somebody who knew the password.
+    if (await SharedSignIn.passwordIsClosed(user.id)) {
+      return res.status(403).json({ error: 'Sign in with the shared sign-in', code: 'use_shared_sign_in' });
     }
 
     const session = await MfaSessionService.signIn({
@@ -396,9 +404,9 @@ async function refreshBrowser(req, res) {
   const userId = decoded && (decoded.sub || decoded.id);
   if (!decoded || !ConsoleSessionService.validSessionId(decoded.sid) || typeof userId !== 'string')
     return res.status(401).json({ error: 'Fresh sign-in required' });
-  const idpStatus = await OidcService.verifyUserActiveOnIdP(userId);
+  const idpStatus = await ProviderSessions.confirm(decoded.sid, userId);
   if (!idpStatus.active)
-    return res.status(401).json({ error: idpStatus.reason || 'Account deactivated on identity provider' });
+    return res.status(401).json({ error: idpStatus.reason, ...(idpStatus.code ? { code: idpStatus.code } : {}) });
   const session = await ConsoleSessionService.rotateSession({
     decoded,
     refreshToken: credential.token,
@@ -456,26 +464,26 @@ router.post('/refresh', async (req, res, next) => {
 
     const blacklisted = await isTokenBlacklisted(token);
     if (blacklisted) {
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Token has been revoked' });
     }
 
     const decoded = verifyRefreshToken(token);
     if (!decoded) {
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Invalid or expired refresh token' });
     }
 
     const userId = decoded.sub || decoded.id;
     if (!ConsoleSessionService.validSessionId(decoded.sid) || typeof userId !== 'string') {
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Fresh sign-in required' });
     }
     // Network I/O must finish before acquiring the account/family SQL locks.
-    const idpStatus = await OidcService.verifyUserActiveOnIdP(userId);
+    const idpStatus = await ProviderSessions.confirm(decoded.sid, userId);
     if (!idpStatus.active) {
-      clearAuthCookies(res);
-      return res.status(401).json({ error: idpStatus.reason || 'Account deactivated on identity provider' });
+      clearAuthCookies(req, res);
+      return res.status(401).json({ error: idpStatus.reason, ...(idpStatus.code ? { code: idpStatus.code } : {}) });
     }
     const session = await ConsoleSessionService.rotateSession({ decoded, refreshToken: token, ipAddress: req.ip });
     if (session.replay) {
@@ -489,7 +497,7 @@ router.post('/refresh', async (req, res, next) => {
         message: 'Refresh replay detected; the affected session family was revoked.',
         ipAddress: req.ip
       });
-      clearAuthCookies(res);
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: 'Revoked refresh token presented: entire session chain terminated' });
     }
     setAuthCookies(req, res, session);
@@ -504,7 +512,7 @@ router.get('/me', authenticateToken, async (req, res, next) => {
   try {
     const pool = getPgPool();
     const userRes = await pool.query(
-      'SELECT id, username, email, role, status, organization_id, totp_enabled, bypass_apps, created_at FROM users WHERE id = $1',
+      'SELECT id, username, email, role, status, organization_id, totp_enabled, bypass_apps, created_at, password_set_by_other_at FROM users WHERE id = $1',
       [req.user.id]
     );
     const user = userRes.rows[0] || null;
@@ -542,7 +550,8 @@ router.get('/me', authenticateToken, async (req, res, next) => {
         status: user.status,
         totp_enabled: Boolean(user.totp_enabled),
         bypass_apps: bypassApps || [],
-        created_at: user.created_at
+        created_at: user.created_at,
+        password_set_by_other_at: user.password_set_by_other_at
       }
     });
   } catch (err) {
@@ -566,7 +575,7 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
       // The selected issuance is retired and its family revoked in one transaction,
       // ordered account -> context -> family. Only its own cookies are cleared.
       const issuance = req.browserIssuance;
-      await ConsoleSessionService.transaction(async (client) => {
+      const signOut = async (client) => {
         await ConsoleSessionService.currentUser(client, req.user.id);
         const admitted = await Browser.admitOperation(client, req.browserProof, req.body && req.body.operation_id, [
           'logout'
@@ -585,7 +594,8 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
         );
         await ConsoleSessionService.revokeFamily(client, req.user.id, req.sessionAuthority.sessionId, 'logout');
         await Browser.recordLogout(client, admitted);
-      });
+      };
+      await ProviderSessions.signOut(req.sessionAuthority.sessionId, () => ConsoleSessionService.transaction(signOut));
       const remaining = req.sessionAuthority.expiresAt
         ? Math.max(1, Math.ceil((req.sessionAuthority.expiresAt - Date.now()) / 1000))
         : 900;
@@ -609,13 +619,15 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
     const token = req.token;
     const refreshToken = (req.cookies && req.cookies.refreshToken) || (req.body && req.body.refreshToken);
 
-    await revokeAccessTokenAndRefresh({
-      token,
-      userId: req.user.id,
-      sessionId: req.sessionAuthority.sessionId,
-      refreshToken,
-      expiresAt: req.sessionAuthority.expiresAt
-    });
+    await ProviderSessions.signOut(req.sessionAuthority.sessionId, () =>
+      revokeAccessTokenAndRefresh({
+        token,
+        userId: req.user.id,
+        sessionId: req.sessionAuthority.sessionId,
+        refreshToken,
+        expiresAt: req.sessionAuthority.expiresAt
+      })
+    );
     // A cache entry may reject sooner; its absence can never grant access.
     const ttl = req.sessionAuthority.expiresAt
       ? Math.max(1, Math.ceil((req.sessionAuthority.expiresAt - Date.now()) / 1000))
@@ -623,7 +635,7 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
     await blacklistToken(token, ttl);
     await endAlerts(req);
 
-    clearAuthCookies(res);
+    clearAuthCookies(req, res);
 
     logAuditEvent({
       eventType: 'AUTH_LOGOUT',
@@ -647,14 +659,6 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
 });
 
 // WP-303: OIDC SSO Endpoints
-/** What went wrong, when it is for the person to read; the rest goes to the log. */
-function refuseOidc(res, status, err) {
-  if (err instanceof OidcService.OidcError || err instanceof SessionAuthorityError)
-    return res.status(err.status || status).json({ error: err.message });
-  logger.error(`Sign-in with an identity provider failed: ${err.message}`);
-  return res.status(status).json({ error: 'Sign-in with the identity provider failed' });
-}
-
 router.get('/oidc/authorize', oidcStartLimiter, async (req, res, next) => {
   try {
     const { organization_id, redirect_uri } = req.query;
@@ -671,32 +675,39 @@ router.get('/oidc/authorize', oidcStartLimiter, async (req, res, next) => {
 });
 
 router.post('/oidc/callback', loginLimiter, async (req, res, next) => {
+  // Whatever happens next, this attempt cannot be finished a second time.
+  const pending = takeOidcCookie(req, res);
   try {
-    // SSO writes legacy cookies and returns a token. Until it is ported to issuance
-    // cookies, a v2 browser is refused.
-    if (Browser.browserProtocol(req))
-      return res.status(400).json({ error: 'SSO sign-in is not available for browser-v2 sessions yet' });
+    const browser = browserOperation(req);
     const { organization_id, code, state, redirect_uri } = req.body || {};
-    if (!organization_id || !code || !state) {
+    // Which organisation it is stands in what this server sealed.
+    if ((!browser && !organization_id) || !code || !state) {
       return res.status(400).json({ error: 'Missing required OIDC callback parameters' });
     }
+    // Before the code is spent and an account made.
+    if (browser) await Browser.checkOperation(browser.proof, browser.operationId, ['login']);
 
-    const { user, mappedRole } = await OidcService.exchangeCodeAndAuthenticate(
+    const { user, mappedRole, signInId } = await OidcService.exchangeCodeAndAuthenticate(
       organization_id,
       code,
       state,
       redirect_uri,
-      takeOidcCookie(req, res)
+      pending
     );
     const session = await MfaSessionService.signIn({
       verifiedUser: user,
-      identityProvider: true,
+      providerSignInId: signInId,
       accessTier: 'standard',
-      ipAddress: req.ip
+      ipAddress: req.ip,
+      browser
     });
+    ProviderSessions.forgetFinished().catch((err) =>
+      logger.warn(`Finished sign-ins at an identity provider were not cleared: ${err.message}`)
+    );
     res.set('Cache-Control', 'no-store');
     if (session.mfa_required) return res.status(200).json({ ...session, mappedRole });
-    setAuthCookies(req, res, session);
+    if (browser) setBrowserCookies(req, res, session);
+    else setAuthCookies(req, res, session);
 
     logAuditEvent({
       eventType: 'AUTH_SSO_LOGIN_SUCCESS',
@@ -710,6 +721,7 @@ router.post('/oidc/callback', loginLimiter, async (req, res, next) => {
       ipAddress: req.ip
     });
 
+    if (browser) return res.status(200).json({ candidate: session.browser, user: session.user, mappedRole });
     return res.status(200).json({ token: session.token, user: session.user, mappedRole });
   } catch (err) {
     return refuseOidc(res, 401, err);

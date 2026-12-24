@@ -21,8 +21,7 @@
       "body": "Aggiungi questo telefono o computer per raggiungere le risorse del tuo team."
     },
     "error": {
-      "title": "Impossibile caricare i tuoi dispositivi",
-      "body": "Controlla la connessione e riprova."
+      "title": "Impossibile caricare i tuoi dispositivi"
     },
     "blocked_one": "{{count}} dei tuoi dispositivi è bloccato. Chiedi il motivo a un amministratore.",
     "blocked_other": "{{count}} dei tuoi dispositivi sono bloccati. Chiedi il motivo a un amministratore.",
@@ -47,7 +46,7 @@
       "body": "{{name}} perde subito l'accesso alla rete. Per usarlo di nuovo dovrai aggiungerlo come nuovo dispositivo. Non si può annullare.",
       "confirm": "Rimuovi dispositivo",
       "done": "{{name}} rimosso.",
-      "failed": "{{name}} non è stato rimosso. Riprova tra poco.",
+      "failed": "{{name}} non è stato rimosso.",
       "gatewayInUse": "{{name}} serve a collegare gli altri dispositivi e non si può rimuovere da qui. Chiedi a un amministratore.",
       "deviceBlocked": "Questo dispositivo è stato bloccato da un amministratore: chiedigli di sbloccarlo o rimuoverlo."
     },
@@ -61,7 +60,7 @@
       "yes": "Lo usi solo tu: ciò che è aperto a te per nome si apre anche qui.",
       "no": "Lo usano anche altri: ciò che è aperto a te per nome qui non si apre.",
       "namedByAdmin": "Un amministratore ha indicato chi lo usa. Chiedi a lui di cambiarlo.",
-      "failed": "La modifica non è stata salvata. Riprova."
+      "failed": "La modifica non è stata salvata."
     }
   },
   "downloads": {
@@ -173,7 +172,7 @@
       "noGateway": "La tua organizzazione non è ancora pronta per aggiungere dispositivi. Chiedi a un amministratore di completare la configurazione.",
       "keyInUse": "Questo accesso era già in uso. Riprova a crearlo.",
       "blockedOwner": "Hai un dispositivo bloccato: un amministratore deve sbloccarlo prima che tu ne aggiunga altri.",
-      "generic": "Non siamo riusciti a creare l'accesso. Riprova.",
+      "generic": "Non siamo riusciti a creare l'accesso.",
       "noCrypto": "Questo browser non riesce a proteggere l'accesso. Apri la pagina con una versione recente di Chrome, Firefox, Safari o Edge.",
       "exitNotPermitted": "Solo un amministratore può far passare tutto il traffico dalla rete: chiedi a lui, oppure crea l'accesso senza questa opzione.",
       "exitGone": "Questa opzione non è più disponibile. Riprova senza, o scegli un altro punto di passaggio.",

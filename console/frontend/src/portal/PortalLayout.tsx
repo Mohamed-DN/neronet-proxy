@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +13,8 @@ import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { MENU_CONTENT } from '../ui/menuStyles';
 import { SkipLink } from '../ui/SkipLink';
 import { ThemeToggle } from '../ui/ThemeToggle';
+
+const PasswordNote = lazy(() => import('../components/PasswordNote'));
 
 const NAV_LINK = 'relative inline-flex min-h-11 items-center px-1 text-body text-ink focus-visible:outline-focus';
 // "You are here": an ink bar on the signal band, the same band as the console's.
@@ -119,6 +122,11 @@ export default function PortalLayout() {
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[640px] px-4 pb-8 pt-8">
+        {Boolean(user?.password_set_by_other_at) && (
+          <Suspense fallback={null}>
+            <PasswordNote className="mb-6" />
+          </Suspense>
+        )}
         <Outlet />
       </main>
       {/* On a phone "my devices" has a bar fixed to the bottom: room for it, so it never covers this link. */}

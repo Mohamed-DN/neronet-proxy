@@ -122,15 +122,15 @@
   },
   "errors": {
     "portRange": "L'ultima porta deve essere almeno 1 e non più bassa della prima. Per una porta sola, scrivi due volte lo stesso numero; per tutte le porte, 0 e 65535.",
-    "saveRule": "La regola non è stata salvata. Controlla gli indirizzi e riprova.",
-    "deleteRule": "La regola non è stata eliminata. Riprova.",
-    "policyChange": "Impossibile cambiare la regola per il traffico senza regola. Nessuna modifica è stata fatta. Riprova.",
-    "simulation": "La prova non è riuscita. Controlla gli indirizzi e la porta.",
-    "saveTest": "La verifica non è stata salvata. Riprova.",
+    "saveRule": "La regola non è stata salvata.",
+    "deleteRule": "La regola non è stata eliminata.",
+    "policyChange": "La regola per il traffico senza regola non è cambiata.",
+    "simulation": "La prova non è riuscita.",
+    "saveTest": "La verifica non è stata salvata.",
     "ends": "Scegli da dove parte il traffico e dove arriva.",
     "address": "Un indirizzo non è valido. Scrivilo come 100.64.1.5 o 100.64.1.0/24.",
     "order": "L'ordine deve essere un numero intero da 1 a 65535.",
-    "protect": "Non è stato salvato nulla. Riprova."
+    "protect": "Non è stato salvato nulla."
   },
   "policyTests": {
     "title": "Verifiche della policy",
@@ -184,7 +184,7 @@
     "to": "verso",
     "checking": "Controllo che cosa cambierebbe…",
     "incomplete": "Completa la regola per vedere che cosa cambierebbe.",
-    "failed": "Non è stato possibile calcolare che cosa cambierebbe. Controlla la regola prima di salvarla.",
+    "failed": "Non è stato possibile calcolare che cosa cambierebbe.",
     "tooMany": "Con {{count}} dispositivi questa anteprima non viene calcolata. Usa la prova di un pacchetto per controllare i singoli collegamenti.",
     "tooComplex": "Le regole sono troppe per calcolare in fretta questa anteprima. Usa la prova di un pacchetto per controllare i singoli collegamenti.",
     "nothing": "Non cambia nulla: ogni dispositivo raggiunge gli stessi di adesso.",

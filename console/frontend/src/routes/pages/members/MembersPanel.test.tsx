@@ -121,7 +121,7 @@ describe('MembersPanel', () => {
   it.each([
     [409, 'no_active_owner', /no active owner can take them/],
     [403, 'owner_only', /Only an owner can remove an owner/],
-    [403, undefined, /Your role does not allow this change/],
+    [403, undefined, /Nothing was changed. Your role does not allow it/],
     [404, undefined, /no longer in the network. The list now shows/]
   ])('gives the reason of a refusal %s %s', async (status, code, text) => {
     const user = userEvent.setup();

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/conn"
-	awgdevice "github.com/amnezia-vpn/amneziawg-go/device"
-	"github.com/amnezia-vpn/amneziawg-go/tun/tuntest"
+	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
+	awgdevice "github.com/amnezia-vpn/amneziawg-go/v3/device"
+	"github.com/amnezia-vpn/amneziawg-go/v3/tun/tuntest"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/crypto"
@@ -40,6 +40,18 @@ func testAWGParams() AWGParams {
 		H2: "1218841063-1218841590",
 		H3: "1302115709-1302116222",
 		H4: "412345678-412346133",
+	}
+}
+
+// testAWG3Params is the same kind of set with AmneziaWG 3's header protection and content
+// padding, in the shape the console generates.
+func testAWG3Params() AWGParams {
+	return AWGParams{
+		Jc: 6, Jmin: 20, Jmax: 90,
+		S1: 37, S2: 71, S3: 23, S4: 16,
+		H1: "1", H2: "2", H3: "3", H4: "4",
+		HeaderProtectionKey: testHeaderKey(1),
+		ContentPadding:      "32-128",
 	}
 }
 
@@ -286,4 +298,30 @@ func internetChecksum(b []byte) uint16 {
 		sum = sum&0xffff + sum>>16
 	}
 	return ^uint16(sum)
+}
+
+func TestAWG3ClientReachesMeshThroughGateway(t *testing.T) {
+	fx := newAWGFixture(t, testAWG3Params(), testAWG3Params(), allowAllPolicy(), true)
+	if !fx.client.pingWithin(netip.MustParseAddr(meshAddr), 15*time.Second) {
+		t.Fatal("an AmneziaWG 3 client with the right parameters got no answer from a mesh node through the gateway")
+	}
+}
+
+// Without the organisation's header protection key nothing answers, so a censor who probes the
+// port, or a device of another organisation, learns nothing from it.
+func TestAWG3GatewayDoesNotAnswerWithoutTheHeaderKey(t *testing.T) {
+	for name, mutate := range map[string]func(*AWGParams){
+		"another key": func(p *AWGParams) { p.HeaderProtectionKey = testHeaderKey(2) },
+		"no key":      func(p *AWGParams) { p.HeaderProtectionKey, p.ContentPadding = "", "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			client := testAWG3Params()
+			mutate(&client)
+			fx := newAWGFixture(t, testAWG3Params(), client, allowAllPolicy(), true)
+			if fx.client.pingWithin(netip.MustParseAddr(meshAddr), 6*time.Second) {
+				t.Fatal("the gateway answered a client that does not hold its header protection key")
+			}
+		})
+	}
 }

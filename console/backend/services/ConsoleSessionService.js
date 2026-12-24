@@ -2,9 +2,12 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db');
-const { signToken, signRefreshToken, signRefreshTokenUntil } = require('./ConsoleTokens');
+const { signTokenUntil, signRefreshToken, signRefreshTokenUntil } = require('./ConsoleTokens');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const { SessionAuthorityError } = require('./SessionAuthority');
+
+// The shared sign-in ends its sessions after this long, however much they are used.
+const PROVIDER_SESSION_MS = 24 * 60 * 60 * 1000;
 
 const validSessionId = (id) =>
   typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -58,11 +61,27 @@ function principal(user, family, root) {
   };
 }
 
+/**
+ * Until when an access token of this session may last. One that began at an identity provider goes no further than the
+ * provider's last yes allows, whatever the token is made for: unlocking the vault does not ask the provider.
+ */
+async function usableUntil(client, family) {
+  if (!family.provider_sign_in_id) return family.expires_at;
+  const { rows } = await client.query(
+    `SELECT confirmed_at + $2 * INTERVAL '1 millisecond' AS until FROM provider_sign_ins
+      WHERE id = $1 AND ended_at IS NULL`,
+    [family.provider_sign_in_id, require('./ProviderSessions').CONFIRMED_FOR_MS]
+  );
+  if (!rows.length || new Date(rows[0].until).getTime() <= Date.now())
+    throw new SessionAuthorityError(401, 'Session expired');
+  return new Date(Math.min(new Date(rows[0].until).getTime(), new Date(family.expires_at).getTime()));
+}
+
 async function persistPair(client, user, family, ipAddress, root = false) {
   const payload = principal(user, family, root);
   const remaining = Math.floor(new Date(family.expires_at).getTime() / 1000) - Math.floor(Date.now() / 1000);
   if (remaining <= 0) throw new SessionAuthorityError(401, 'Session expired');
-  const token = signToken(payload);
+  const token = signTokenUntil(payload, await usableUntil(client, family));
   // Refresh rotation cannot extend the absolute lifetime established at sign-in.
   const refreshToken = signRefreshTokenUntil(payload, family.expires_at);
   const expiry = new Date(jwt.decode(refreshToken).exp * 1000);
@@ -91,7 +110,15 @@ async function persistPair(client, user, family, ipAddress, root = false) {
     user.id,
     payload.organization_id
   ]);
-  return { token, refreshToken, user: { ...visibleUser, org_role: membership.rows[0]?.role || null } };
+  return {
+    token,
+    refreshToken,
+    user: {
+      ...visibleUser,
+      org_role: membership.rows[0]?.role || null,
+      password_set_by_other_at: user.password_set_by_other_at
+    }
+  };
 }
 
 async function issueSession({ user: verifiedUser, ipAddress }) {
@@ -100,19 +127,28 @@ async function issueSession({ user: verifiedUser, ipAddress }) {
 
 // MFA consumption and session creation must commit on the same connection.
 // The caller owns the transaction; this function never commits or acquires a pool client.
-async function issueSessionWithClient(client, { user: verifiedUser, ipAddress }) {
+// providerSignInId: the sign-in at an identity provider this session begins with (ProviderSessions).
+async function issueSessionWithClient(client, { user: verifiedUser, ipAddress, providerSignInId = null }) {
   const user = await currentUser(client, verifiedUser.id);
   const organization = user.organization_id || 'org-default';
   const root =
     verifiedUser.compartment_access === 'root' &&
     (verifiedUser.organization_id || 'org-default') === organization &&
     verifiedUser.password_hash_root === user.password_hash_root;
-  const family = { id: uuidv4(), root_grant_id: root ? uuidv4() : null };
+  const family = { id: uuidv4(), root_grant_id: root ? uuidv4() : null, provider_sign_in_id: providerSignInId };
   const initialRefresh = signRefreshToken(principal(user, family, root));
   family.expires_at = new Date(jwt.decode(initialRefresh).exp * 1000);
+  if (providerSignInId) {
+    const signIn = await require('./ProviderSessions').claim(client, providerSignInId, user.id);
+    if (!signIn) throw new SessionAuthorityError(401, 'Fresh sign-in required');
+    if (signIn.strict)
+      family.expires_at = new Date(
+        Math.min(family.expires_at.getTime(), new Date(signIn.started_at).getTime() + PROVIDER_SESSION_MS)
+      );
+  }
   await client.query(
-    `INSERT INTO console_sessions(id,user_id,issued_organization_id,expires_at,root_grant_id,root_grant_expires_at,root_organization_id)
-       VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    `INSERT INTO console_sessions(id,user_id,issued_organization_id,expires_at,root_grant_id,root_grant_expires_at,root_organization_id,
+       provider_sign_in_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
     [
       family.id,
       user.id,
@@ -120,10 +156,21 @@ async function issueSessionWithClient(client, { user: verifiedUser, ipAddress })
       family.expires_at,
       family.root_grant_id,
       root ? family.expires_at : null,
-      root ? organization : null
+      root ? organization : null,
+      providerSignInId
     ]
   );
   return persistPair(client, user, family, ipAddress, root);
+}
+
+/** From here on this session is one that began at the provider, for no longer than those last. The account is locked. */
+async function adoptProviderSignIn(client, userId, sessionId, signInId) {
+  await lockFamily(client, userId, sessionId);
+  await client.query(
+    `UPDATE console_sessions SET provider_sign_in_id=$2,
+       expires_at=LEAST(expires_at, NOW() + $3 * INTERVAL '1 millisecond') WHERE id=$1`,
+    [sessionId, signInId, PROVIDER_SESSION_MS]
+  );
 }
 
 async function revokeFamily(client, userId, sessionId, reason) {
@@ -281,8 +328,10 @@ async function revokeUserSessionsWithClient(client, userId, { keepSessionId = nu
 }
 
 module.exports = {
+  PROVIDER_SESSION_MS,
   issueSession,
   issueSessionWithClient,
+  adoptProviderSignIn,
   rotateSession,
   changeRootGrant,
   changeRootGrantWithClient,

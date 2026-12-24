@@ -55,6 +55,30 @@ describe('MyServices', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('says how to write the addresses of a whole home, and those that have a name', async () => {
+    const { container } = renderWith([
+      {
+        ...PHOTOS,
+        name: 'Casa',
+        kind: 'network',
+        protocol: 'ALL',
+        port: null,
+        home: {
+          network: '192.168.1.0/24',
+          mapped: '100.113.1.0/24',
+          things: [
+            { name: 'nas', host: 'nas.casa.home.internal', home_address: '192.168.1.50', address: '100.113.1.50' }
+          ]
+        }
+      }
+    ]);
+    expect(await screen.findByText('From outside, 192.168.1.x is 100.113.1.x.')).toBeInTheDocument();
+    expect(screen.getByText('nas.casa.home.internal')).toBeInTheDocument();
+    expect(screen.getByText('100.113.1.50')).toBeInTheDocument();
+    expect(screen.queryByText(/null/)).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
   it('says what is missing instead of offering a link that cannot work', async () => {
     renderWith([{ ...PHOTOS, available: false, needs_device: true }]);
     expect(await screen.findByText(/We do not know which device is yours/)).toBeInTheDocument();
@@ -80,7 +104,7 @@ describe('MyServices', () => {
     expect(container.querySelector('section')).toBeNull();
     unmount();
     renderWith(null);
-    expect(await screen.findByText('Your services could not be loaded.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Your services could not be loaded\. \S/)).toBeInTheDocument();
   });
 });
 

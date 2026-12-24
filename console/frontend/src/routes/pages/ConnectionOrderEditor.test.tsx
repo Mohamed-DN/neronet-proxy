@@ -181,7 +181,9 @@ describe('ConnectionOrderEditor', () => {
     });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
     await u.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The connection order was not saved. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The connection order was not saved. The server has a fault. Try again shortly.'
+    );
   });
 
   it('is read-only without the right to edit', () => {

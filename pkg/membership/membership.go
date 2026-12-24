@@ -41,7 +41,53 @@ type Device struct {
 	Gateway bool `json:"gateway,omitempty"`
 	// VLESSSHA256 is the hash of the id a VLESS device proves itself with, in place of its key.
 	VLESSSHA256 string `json:"vless_sha256,omitempty"`
+	// Pages are the web pages its door opens over https (ADR 0064).
+	Pages []Page `json:"pages,omitempty"`
+	// Homes are the addresses and ports in its home network that a service of it may answer at from outside (ADR 0067).
+	Homes []string `json:"homes,omitempty"`
 }
+
+// Page is a web page as the owner knows it: the name people open, where that name leads, and the program behind it.
+type Page struct {
+	Name string `json:"name"`
+	// At is the address of its own in the mesh (ADR 0065).
+	At string `json:"at"`
+	// Scheme, Address and Keys are as in control.DoorPage.
+	Scheme  string   `json:"scheme"`
+	Address string   `json:"address"`
+	Keys    []string `json:"keys,omitempty"`
+	// OtherOrigins lets pages of other names change this one.
+	OtherOrigins bool `json:"other_origins,omitempty"`
+}
+
+func (p *Page) check() error {
+	at, err := netip.ParseAddr(p.At)
+	if err != nil || !at.Is4() {
+		return fmt.Errorf("page %q: %q is not an address", p.Name, p.At)
+	}
+	if _, err := netip.ParseAddrPort(p.Address); err != nil || (p.Scheme != "http" && p.Scheme != "https") {
+		return fmt.Errorf("page %q: %q %q is no program", p.Name, p.Scheme, p.Address)
+	}
+	if p.Name == "" || p.Name != plainName(p.Name) {
+		return fmt.Errorf("page %q: the name is not written the usual way", p.Name)
+	}
+	if slices.ContainsFunc(p.Keys, func(k string) bool { return !hex64.MatchString(k) }) {
+		return fmt.Errorf("page %q: its key is not usable", p.Name)
+	}
+	return nil
+}
+
+// checkHome refuses what is not a private address and port, or is not written the one way the list compares it.
+func checkHome(raw string) error {
+	home, err := netip.ParseAddrPort(raw)
+	if err != nil || !home.Addr().Is4() || !home.Addr().IsPrivate() || home.Port() == 0 || home.String() != raw {
+		return fmt.Errorf("%q is not an address and port of a home network", raw)
+	}
+	return nil
+}
+
+// plainName is a name as the lists compare it.
+func plainName(name string) string { return strings.ToLower(strings.TrimSuffix(name, ".")) }
 
 // List is what the owner signs. A list with a higher serial replaces the one before it.
 type List struct {
@@ -56,7 +102,15 @@ var (
 	maxSerial = uint64(1) << 53 // the console keeps it as a JSON number
 	// overlay are the ranges devices get their own addresses from. A route into them would be a way round Addresses.
 	overlay = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+	// homes is the part of it that stands for home networks (ADR 0061). A route may lie in it where no device has an
+	// address.
+	homes = netip.MustParsePrefix("100.112.0.0/12")
 )
+
+// widestHome is the shortest prefix of one home network.
+const widestHome = 16
+
+func isHome(p netip.Prefix) bool { return p.Bits() >= widestHome && homes.Contains(p.Addr()) }
 
 // widest is the shortest prefix a route may have: no private network is larger, and two halves are the internet.
 func widest(p netip.Prefix) int {
@@ -94,12 +148,24 @@ func (l *List) Check() error {
 		seen[kind+value] = device
 		return nil
 	}
+	var carried []netip.Prefix
+	carrier := map[netip.Prefix]string{}
 	for _, d := range l.Devices {
 		if d.NodeID == "" || !hex64.MatchString(d.PublicKeyHex) || (d.VLESSSHA256 != "" && !hex64.MatchString(d.VLESSSHA256)) {
 			return fmt.Errorf("device %q has no id or no usable key", d.NodeID)
 		}
 		if err := errors.Join(once("device", d.NodeID, d.NodeID), once("key", d.PublicKeyHex, d.NodeID)); err != nil {
 			return err
+		}
+		for _, p := range d.Pages {
+			if err := errors.Join(p.check(), once("page", p.Name, d.NodeID), once("page at", p.At, d.NodeID)); err != nil {
+				return err
+			}
+		}
+		for _, h := range d.Homes {
+			if err := errors.Join(checkHome(h), once("home address", h, d.NodeID)); err != nil {
+				return fmt.Errorf("device %q: %w", d.NodeID, err)
+			}
 		}
 		addresses, err := parsePrefixes(d.Addresses)
 		if err != nil {
@@ -121,8 +187,24 @@ func (l *List) Check() error {
 			if r.Bits() < widest(r) {
 				return fmt.Errorf("device %q: %s is too much of the internet for a route, mark the device as an exit", d.NodeID, r)
 			}
-			if slices.ContainsFunc(overlay, r.Overlaps) {
+			if isHome(r) {
+				// Two devices of one home have the same range. Ranges that only overlap would send part of one home to another.
+				for _, other := range carried {
+					if other != r && other.Overlaps(r) {
+						return fmt.Errorf("devices %q and %q: their home networks %s and %s overlap", carrier[other], d.NodeID, other, r)
+					}
+				}
+				carried, carrier[r] = append(carried, r), d.NodeID
+			} else if slices.ContainsFunc(overlay, r.Overlaps) {
 				return fmt.Errorf("device %q: the route %s covers addresses of the devices themselves", d.NodeID, r)
+			}
+		}
+	}
+	for _, d := range l.Devices {
+		own, _ := parsePrefixes(d.Addresses)
+		for _, a := range own {
+			if slices.ContainsFunc(carried, a.Overlaps) {
+				return fmt.Errorf("device %q: its address %s is in the range of a home network", d.NodeID, a)
 			}
 		}
 	}
@@ -262,6 +344,101 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		}
 	}
 
+	// A home network this node carries (ADR 0061) is for devices of the list, at their own addresses.
+	out.Self.LANNetworks = nil
+	for _, n := range doc.Self.LANNetworks {
+		clients := n.Clients
+		n.Clients = nil
+		for _, c := range clients {
+			d := devices[c.NodeID]
+			if d == nil {
+				say("%q, a user of this home network, is not on the list", c.NodeID)
+				continue
+			}
+			own, _ := parsePrefixes(d.Addresses)
+			c.Addresses = slices.DeleteFunc(slices.Clone(c.Addresses), func(raw string) bool {
+				a, err := netip.ParseAddr(raw)
+				if err == nil && slices.Contains(own, netip.PrefixFrom(a, a.BitLen())) {
+					return false
+				}
+				say("%q may not use a home network from %q", c.NodeID, raw)
+				return true
+			})
+			n.Clients = append(n.Clients, c)
+		}
+		out.Self.LANNetworks = append(out.Self.LANNetworks, n)
+	}
+
+	// The address of a service is its own (ADR 0065), so it is none of a device of the list or of a network one carries.
+	if doc.DNS != nil && len(devices) > 0 {
+		var held []netip.Prefix
+		for _, d := range devices {
+			own, _ := parsePrefixes(d.Addresses)
+			routes, _ := parsePrefixes(d.Routes)
+			held = append(append(held, own...), routes...)
+		}
+		dns := *doc.DNS
+		dns.Services = slices.DeleteFunc(slices.Clone(dns.Services), func(s control.ServiceName) bool {
+			at, err := netip.ParseAddr(s.At)
+			if err != nil || !slices.ContainsFunc(held, func(p netip.Prefix) bool { return p.Contains(at.Unmap()) }) {
+				return false
+			}
+			say("%q is said to be at %q, which belongs to a device on the list or to its network", s.Name, s.At)
+			return true
+		})
+		out.DNS = &dns
+	}
+
+	// A service answers at a home address only where the owner signed that for its device, or signed the device for the
+	// network the address is in (ADR 0067). It keeps its other addresses.
+	if out.DNS != nil && slices.ContainsFunc(out.DNS.Services, func(s control.ServiceName) bool { return s.Home != "" }) {
+		dns := *out.DNS
+		dns.Services = slices.Clone(dns.Services)
+		for i, s := range dns.Services {
+			if s.Home != "" && !l.homeOf(s.Address, s.Home) {
+				say("%q is said to be at %q, which is not signed for its device", s.Name, s.Home)
+				dns.Services[i].Home = ""
+			}
+		}
+		out.DNS = &dns
+	}
+
+	// A page on the list, its name and its address in the mesh, leads to the device it was signed for and nowhere else.
+	type signedPage struct {
+		at      netip.Addr
+		devices []netip.Prefix
+	}
+	pages, byAddress, names := map[string]signedPage{}, map[netip.Addr]bool{}, map[string]string{}
+	for _, d := range devices {
+		own, _ := parsePrefixes(d.Addresses)
+		for _, p := range d.Pages {
+			at, _ := netip.ParseAddr(p.At) // Check has parsed it
+			pages[p.Name], byAddress[at], names[p.Name] = signedPage{at, own}, true, p.At
+		}
+	}
+	if len(pages) > 0 {
+		var dns control.DNSConfig
+		if out.DNS != nil {
+			dns = *out.DNS
+		}
+		dns.SignedPages = names
+		dns.Services = slices.DeleteFunc(slices.Clone(dns.Services), func(s control.ServiceName) bool {
+			at, _ := netip.ParseAddr(s.At)
+			page, signed := pages[plainName(s.Name)]
+			if !signed && !byAddress[at.Unmap()] {
+				return false
+			}
+			device, err := netip.ParseAddr(s.Address)
+			if signed && err == nil && at == page.at && s.AtPort == 443 && s.Page != "" &&
+				slices.Contains(page.devices, netip.PrefixFrom(device, device.BitLen())) {
+				return false
+			}
+			say("%q does not lead to the page on the list", s.Name)
+			return true
+		})
+		out.DNS = &dns
+	}
+
 	// Services on this node ask whose an address is. The person is the control plane's word; the device is not.
 	out.Identities = nil
 	for _, id := range doc.Identities {
@@ -282,6 +459,51 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		out.Identities = append(out.Identities, id)
 	}
 	return &out, refused
+}
+
+// Pages returns the pages for the door of the device with this key, those marked that are not on the list as they are here,
+// and says which. A nil list has none.
+func (l *List) Pages(publicKeyHex string, pages []control.DoorPage) ([]control.DoorPage, []string) {
+	var signed []Page
+	if l != nil {
+		if i := slices.IndexFunc(l.Devices, func(d Device) bool { return strings.EqualFold(d.PublicKeyHex, publicKeyHex) }); i >= 0 {
+			signed = l.Devices[i].Pages
+		}
+	}
+	var refused []string
+	out := slices.Clone(pages)
+	for i := range out {
+		p := &out[i]
+		p.Unsigned = !slices.ContainsFunc(signed, func(s Page) bool {
+			return s.Name == plainName(p.Name) && s.Scheme == p.Scheme && s.Address == p.Address && s.OtherOrigins == p.OtherOrigins &&
+				slices.Equal(s.Keys, p.Keys)
+		})
+		if p.Unsigned {
+			refused = append(refused, fmt.Sprintf("the page %q is not on the list as it is here", p.Name))
+		}
+	}
+	return out, refused
+}
+
+// homeOf is whether the device with an address may stand for a home address. One that is signed by itself belongs to its
+// device, whoever carries the network around it.
+func (l *List) homeOf(address, home string) bool {
+	at, err := netip.ParseAddr(address)
+	to, homeErr := netip.ParseAddrPort(home)
+	if l == nil || err != nil || homeErr != nil || !to.Addr().Is4() {
+		return false
+	}
+	covered := false
+	for _, d := range l.Devices {
+		own, _ := parsePrefixes(d.Addresses)
+		is := slices.Contains(own, netip.PrefixFrom(at, at.BitLen()))
+		if slices.Contains(d.Homes, to.String()) {
+			return is
+		}
+		routes, _ := parsePrefixes(d.Routes)
+		covered = covered || is && slices.ContainsFunc(routes, func(p netip.Prefix) bool { return p.Contains(to.Addr()) })
+	}
+	return covered
 }
 
 // carries is whether traffic for a may go to d: its own addresses, a subnet on the list (or a part of one), the

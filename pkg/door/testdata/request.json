@@ -1,0 +1,6 @@
+{
+  "name": "*.home.example.org",
+  "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcbd4AtxNgxsvc+wty+ETqH0Go54XzLkfLFU/HBxnMPs0vYuFmbx7HsoIQmngrw8NJbvsOi4GstWFVmCDk0X7og==",
+  "signature": "MEQCIA4g4+AqhD/6ze89CaIx3mkKru989+YLO1SnFUrzMTQZAiBiO4vRK7b7zmHzL0LjG8Pa0wRJIWsovoC6Q21oYv1opQ==",
+  "signed": "MIGSAgEAMAAwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARxt3gC3E2DGy9z7C3L4ROofQajnhfMuR8sVT8cHGcw+zS9i4WZvHseyghCaeCvDw0lu+w6Lgay1YVWYIOTRfuioDAwLgYJKoZIhvcNAQkOMSEwHzAdBgNVHREEFjAUghIqLmhvbWUuZXhhbXBsZS5vcmc="
+}

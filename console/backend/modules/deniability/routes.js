@@ -71,6 +71,11 @@ router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async
       queryArgs.push(await bcrypt.hash(p.value, 10));
       setClauses.push(`${p.column} = $${queryArgs.length}`);
     }
+    // A password they had already is no choice of their own, if somebody else made it.
+    const standard = provided.find((p) => p.column === 'password_hash');
+    if (standard && !(await bcrypt.compare(standard.value, user.password_hash))) {
+      setClauses.push('password_set_by_other_at = NULL');
+    }
     queryArgs.push(req.user.id);
     await retryDeadlock(() =>
       EnrollmentService.transaction(async (client) => {

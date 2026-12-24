@@ -37,7 +37,7 @@
     "restoreAction": "Sblocca collegamento",
     "cutExplain": "Bloccare il collegamento crea una regola che impedisce ai due dispositivi di scambiarsi dati, in entrambe le direzioni.",
     "needsOverlayIp": "Per bloccare questo collegamento, entrambi i dispositivi devono avere un indirizzo di rete. Controlla i dettagli dei dispositivi.",
-    "cutFailed": "Il collegamento non è stato bloccato. Riprova tra poco. Se continua, contatta chi gestisce la rete.",
+    "cutFailed": "Il collegamento non è stato bloccato.",
     "cutNoRoom": "Una regola che permette ha già il numero d'ordine 1, quindi il blocco non può venire prima. Aprila in Regole di accesso, dalle un numero più alto e riprova.",
     "cutUnconfirmed": "Le regole di blocco sono state salvate, ma la mappa non conferma il blocco. Controlla in Regole di accesso.",
     "confirmTitle": "Bloccare questo collegamento?",

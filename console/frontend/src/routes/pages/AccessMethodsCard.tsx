@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import {
   useAccessMethods,
   usePreviewAccessMethods,
@@ -58,9 +59,14 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
       } else if (error instanceof ApiError && error.code === 'reality_dest_not_configured') {
         notify(t('accessMethods.vlessNoDest'), { tone: 'danger' });
       } else {
-        notify(error instanceof ApiError && error.status === 403 ? t('forbidden') : t('accessMethods.failed'), {
-          tone: 'danger'
-        });
+        notify(
+          error instanceof ApiError && error.status === 403
+            ? t('forbidden')
+            : because(t('accessMethods.failed'), error),
+          {
+            tone: 'danger'
+          }
+        );
       }
     } finally {
       setAsking(null);
@@ -79,8 +85,8 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
       const plan = await preview.mutateAsync(next);
       if (plan.strands_total > 0) return setBlocked(plan.strands);
       if (plan.reimport_total > 0) return setAsking({ next, devices: plan.reimport });
-    } catch {
-      return notify(t('accessMethods.failed'), { tone: 'danger' });
+    } catch (error) {
+      return notify(because(t('accessMethods.failed'), error), { tone: 'danger' });
     }
     return commit(next, null);
   }
@@ -90,9 +96,9 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
       const done = await regenerateVless.mutateAsync();
       setConfirmingVless(false);
       notify(t('accessMethods.regenerated', { count: done.devices_to_redo }), { tone: 'success' });
-    } catch {
+    } catch (error) {
       setConfirmingVless(false);
-      notify(t('accessMethods.failed'), { tone: 'danger' });
+      notify(because(t('accessMethods.failed'), error), { tone: 'danger' });
     }
   }
 
@@ -101,9 +107,9 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
       const done = await regenerate.mutateAsync();
       setConfirming(false);
       notify(t('accessMethods.regenerated', { count: done.devices_to_redo }), { tone: 'success' });
-    } catch {
+    } catch (error) {
       setConfirming(false);
-      notify(t('accessMethods.failed'), { tone: 'danger' });
+      notify(because(t('accessMethods.failed'), error), { tone: 'danger' });
     }
   }
 
@@ -113,11 +119,7 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
       {settings.isLoading ? (
         <Skeleton lines={3} />
       ) : settings.isError || !data ? (
-        <ErrorState
-          title={t('accessMethods.loadError')}
-          detail={settings.error?.message}
-          onRetry={() => settings.refetch()}
-        />
+        <ErrorState title={t('accessMethods.loadError')} error={settings.error} onRetry={() => settings.refetch()} />
       ) : (
         <div className="space-y-4">
           <Switch
@@ -143,7 +145,9 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
           />
           {data.amneziawg && (
             <div className="space-y-2 border-t border-border-subtle pt-4">
-              <p className="text-caption text-subtle">{t('accessMethods.regenerateBody')}</p>
+              <p className="text-caption text-subtle">
+                {t(data.amneziawg_upgrade ? 'accessMethods.awgUpgrade' : 'accessMethods.regenerateBody')}
+              </p>
               {mayManage && (
                 <Button variant="secondary" onClick={() => setConfirming(true)}>
                   {t('accessMethods.regenerate')}

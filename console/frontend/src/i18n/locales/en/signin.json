@@ -1,0 +1,163 @@
+{
+  "or": "or",
+  "button": "Sign in with NeroID",
+  "leaving": "Opening NeroID",
+  "returning": "Signing you in. One moment.",
+  "failed": "Signing in with NeroID did not work.",
+  "problem": {
+    "no_access": "NeroID knows you, but you have no role in NeroNet yet. Ask whoever runs NeroID for one, then try again.",
+    "address_taken": "There is already an account here with your email address. Sign in as always, with your password, and connect NeroID on the My devices page.",
+    "deleted": "Your NeroNet account was deleted. If you think that is a mistake, ask an administrator.",
+    "suspended": "Your NeroNet account is suspended. Ask an administrator to restore it.",
+    "removed": "Your account is no longer connected to NeroID. Sign in with your password, or ask an administrator.",
+    "new_key": "NeroID has a new key that NeroNet does not know, so to be safe nobody comes in from there. Tell whoever runs the server: they have to check it.",
+    "client_refused": "NeroID no longer recognises this NeroNet. Tell whoever runs the server: they have to enter the new secret.",
+    "attempt_unknown": "This browser no longer knows which sign-in you were doing. That happens if you change browser or tab halfway. Start again here.",
+    "attempt_expired": "More than 10 minutes have passed. Start again here.",
+    "try_again": "NeroID did not confirm the sign-in. Try again. If it goes on, tell whoever runs the server.",
+    "not_enabled": "Signing in with NeroID is off. Use your password, or ask an administrator.",
+    "refused_there": "NeroID stopped the sign-in. Try again. If it goes on, tell whoever runs NeroID.",
+    "use_shared_sign_in": "The password is right, but your account signs in with NeroID only. Use the button below.",
+    "provider_session_over": "Your sign-in with NeroID has ended. Sign in again.",
+    "provider_unreachable": "NeroNet has not been able to reach NeroID for 15 minutes, so it signed you out. Try again shortly.",
+    "local_sign_in_needed": "For this you must have signed in with your NeroNet password. Sign out, sign in with it and try again.",
+    "already_connected": "This account is connected already. Reload the page.",
+    "other_organization": "NeroID is connected to another organisation of this server, not to yours.",
+    "connected_elsewhere": "That person in NeroID is already connected to another NeroNet account. Disconnect it there, or sign in to NeroID as somebody else.",
+    "not_fresh": "NeroID did not ask again who you are, so nothing was connected. Sign out of NeroID and try again.",
+    "not_connected": "This account is no longer connected. Reload the page.",
+    "no_other_way": "Without NeroID there would be no way into this account. Ask an administrator for a password first.",
+    "bad_address": "NeroID does not answer at this address. Check that it is complete and starts with https.",
+    "bad_return_address": "You opened the console at an address the server does not know as its own. Open it at its public address and try again.",
+    "keys_changed": "The keys of NeroID changed while you were comparing. Read and compare them again.",
+    "no_usable_key": "NeroID answered, but without a key that NeroNet can use. Check the address.",
+    "already_set_up": "There is another connection already. Remove it before you make a new one.",
+    "other_provider": "The organisation has a sign-in service of its own. Remove that first: whoever comes in through it would be shut out.",
+    "people_without_password": "In the meantime somebody was left without another way in. Close this window and open it again to see how many people."
+  },
+  "account": {
+    "title": "Your account and NeroID",
+    "connected": "Connected",
+    "off": "You can sign in to NeroNet with your NeroID key ({{host}}), without a password.",
+    "onOnly": "Since {{date}} you sign in with NeroID. Your NeroNet password no longer opens this account.",
+    "onBoth": "Connected since {{date}}. You can sign in with NeroID or with your NeroNet password.",
+    "done": "Done: your account is connected.",
+    "connect": "Connect NeroID",
+    "goOn": "Go on to NeroID",
+    "disconnect": "Disconnect NeroID",
+    "asksWho": "NeroID asks you again who you are, then you come back here.",
+    "onlyNeroId": "From then on you sign in with NeroID only, unless whoever runs the server allows the password too.",
+    "keepsPassword": "Your password goes on working, so you get in even when NeroID is off. Mind that a block in NeroID does not close it.",
+    "roleFromThere": "NeroID decides your role in NeroNet.",
+    "disconnectRole": "You go back to signing in with your NeroNet password. If NeroID had given you a higher role, the earlier one returns.",
+    "disconnectSessions": "You are signed out wherever you came in with NeroID, here too if you did.",
+    "noPassword": "This account signs in with NeroID only: it has no NeroNet password. To disconnect it, ask an administrator for a password first.",
+    "local": "To connect your account you must have signed in with your NeroNet password. Sign out, sign in with it and come back here.",
+    "password": "Your NeroNet password",
+    "failed": {
+      "connect": "The account was not connected.",
+      "disconnect": "The account is still connected."
+    },
+    "made": "This account was made by NeroID."
+  },
+  "connection": {
+    "title": "Sign-in with NeroID",
+    "on": "On",
+    "off": "Off",
+    "body": "People of {{org}} sign in to NeroNet with the key they use for the other Nero products. Who may come in, and in which role, is decided in NeroID.",
+    "limits": "A block in NeroID closes the console to that person within 15 minutes. Their devices stay in the network: to stop them, remove the person in NeroNet too. Owners can always sign in with their own password as well.",
+    "loadError": "The connection with NeroID could not be read.",
+    "local": "You signed in with NeroID. To change this connection, sign out and come back with your NeroNet password.",
+    "issuer": "Address",
+    "keys": "Key fingerprint",
+    "people": "Connected people",
+    "passwords": "NeroNet password",
+    "peopleCount_one": "{{count}} person.",
+    "peopleCount_other": "{{count}} people.",
+    "withoutPassword_one": "{{count}} has no NeroNet password.",
+    "withoutPassword_other": "{{count}} have no NeroNet password.",
+    "passwordsYes": "Connected people may still use it.",
+    "passwordsNo": "Connected people no longer use it. Owners and server administrators do.",
+    "trouble": {
+      "new_key": "Since {{date}} NeroID signs with a key I do not know, so nobody comes in from there. It can be an update of NeroID, or somebody posing as it. Check the key.",
+      "client_refused": "Since {{date}} NeroID refuses this NeroNet: the secret is no longer the right one. Enter the new one."
+    },
+    "setup": "Connect NeroID",
+    "checkKeys": "Check the key",
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
+    "allow": "Allow the password too",
+    "forbid": "NeroID only, no password",
+    "secret": "Change the secret",
+    "remove": "Remove the connection"
+  },
+  "step": {
+    "issuer": "Address of NeroID for NeroNet",
+    "issuerHint": "On the server of NeroID, neroid-product show neronet prints it beside issuer.",
+    "look": "Read the key",
+    "looking": "Reading the key from NeroID.",
+    "lookFailed": "The key of NeroID could not be read.",
+    "compare_one": "Compare this fingerprint",
+    "compare_other": "Compare these {{count}} fingerprints",
+    "compareHow": "On the server of NeroID, as administrator, run the command below. If a single character differs, stop: somebody else is answering in place of NeroID.",
+    "same": "I compared it: it is the same",
+    "clientId": "Name of this NeroNet in NeroID",
+    "clientSecret": "Secret",
+    "clientSecretHint": "It is in /etc/neroid/neronet.secret on the server of NeroID. Delete that file once you have copied it. It is not shown again here.",
+    "mayUsePassword": "Connected people may use their NeroNet password too",
+    "mayUsePasswordHint": "If you leave it empty, a block in NeroID is enough to close the console to somebody.",
+    "stranded_one": "I know that {{count}} person without a password can no longer sign in",
+    "stranded_other": "I know that {{count}} people without a password can no longer sign in",
+    "strandedOff_one": "{{count}} person has no NeroNet password and cannot sign in meanwhile.",
+    "strandedOff_other": "{{count}} people have no NeroNet password and cannot sign in meanwhile.",
+    "failed": "The connection was not changed.",
+    "setup": {
+      "title": "Connect NeroID",
+      "body": "For the people of {{org}}. Until you turn it on here, nothing changes for anybody.",
+      "go": "Turn on sign-in with NeroID",
+      "done": "People can now sign in with NeroID."
+    },
+    "keys": {
+      "title": "Check the key of NeroID",
+      "body": "Accept it only if it is the same as the one the server of NeroID prints.",
+      "go": "Accept this key",
+      "done": "Key accepted."
+    },
+    "secret": {
+      "title": "Change the secret",
+      "body": "Needed when a new one was made in NeroID. If the connection was off, this turns it on.",
+      "go": "Save the secret",
+      "done": "Secret saved."
+    },
+    "on": {
+      "title": "Turn on sign-in with NeroID?",
+      "body": "Connected people can sign in from there again.",
+      "go": "Turn on",
+      "done": "Sign-in with NeroID is on."
+    },
+    "off": {
+      "title": "Turn off sign-in with NeroID?",
+      "body": "Whoever came in with NeroID is signed out within 15 minutes. Accounts stay, and you can turn it on again at any time.",
+      "go": "Turn off",
+      "done": "Sign-in with NeroID is off."
+    },
+    "allow": {
+      "title": "Allow the password too?",
+      "body": "Connected people will be able to sign in with their NeroNet password as well. A block in NeroID is then not enough: they have to be stopped here too.",
+      "go": "Allow it",
+      "done": "The password works too now."
+    },
+    "forbid": {
+      "title": "NeroID only for connected people?",
+      "body": "Their NeroNet password no longer lets them in. Owners and server administrators keep theirs.",
+      "go": "NeroID only",
+      "done": "Connected people now sign in with NeroID only."
+    },
+    "remove": {
+      "title": "Remove the connection with NeroID?",
+      "body": "Nobody comes in from NeroID any more and every account is disconnected. The accounts stay. Putting it back takes the key and the secret again.",
+      "go": "Remove",
+      "done": "Connection removed."
+    }
+  }
+}

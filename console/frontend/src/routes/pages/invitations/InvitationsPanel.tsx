@@ -6,6 +6,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { QrCode } from '../../../devices/QrCode';
 import { formatDate, formatDateTime } from '../../../i18n/format';
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import {
   useCreateInvitation,
   useInvitations,
@@ -129,8 +130,8 @@ export function InvitationsPanel({ inviteOpen, onInviteOpenChange }: Invitations
     try {
       await revoke.mutateAsync(toWithdraw.id);
       notify(t('withdraw.done'), { tone: 'success' });
-    } catch {
-      notify(t('withdraw.failed'), { tone: 'danger' });
+    } catch (error) {
+      notify(because(t('withdraw.failed'), error), { tone: 'danger' });
     } finally {
       setToWithdraw(null);
     }
@@ -169,7 +170,7 @@ export function InvitationsPanel({ inviteOpen, onInviteOpenChange }: Invitations
           rows={invitations.data ?? []}
           rowKey={(inv) => inv.id}
           loading={orgs.isPending || invitations.isPending}
-          error={invitations.isError ? t('panel.loadFailed') : null}
+          error={invitations.isError ? because(t('panel.loadFailed'), invitations.error) : null}
           onRetry={() => void invitations.refetch()}
           empty={<EmptyState title={t('panel.empty.title')} body={t('panel.empty.body')} />}
         />
@@ -244,7 +245,7 @@ function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDial
       if (err instanceof ApiError && err.status === 403) setError(t('create.forbidden'));
       else if (err instanceof ApiError && err.code === 'email_taken') setError(t('create.emailTaken'));
       else if (err instanceof ApiError && err.code === 'invalid_email') setError(t('create.emailInvalid'));
-      else setError(t('create.failed'));
+      else setError(because(t('create.failed'), err));
     }
   }
 

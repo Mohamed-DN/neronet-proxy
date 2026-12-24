@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   SERVICE_KINDS,
   useCreateService,
+  useDoor,
   useUpdateService,
   type NetworkService,
   type ServiceKind
@@ -16,7 +17,7 @@ import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
 import { Refusal } from './Refusal';
 import { SCREEN_PORT } from '../../../portal/serviceAddress';
-import { USUAL_PORT } from './serviceModel';
+import { USUAL_PORT, labelOf } from './serviceModel';
 
 export interface ServiceDialogProps {
   /** The service to change; without one the dialog adds a new one. */
@@ -38,15 +39,20 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [host, setHost] = useState(service?.node_id ?? '');
   const [kind, setKind] = useState<ServiceKind | ''>(service?.kind ?? '');
   const [name, setName] = useState(service?.name ?? '');
+  // What somebody wrote; until then it follows the name of a new service, and stays what it is for one that exists.
+  const [writtenLabel, setLabel] = useState<string | null>(null);
   const [description, setDescription] = useState(service?.description ?? '');
   // What somebody wrote; until then the usual port of the kind. For a thing of the home network it is the port of the
   // thing, and the server chooses the one of the device.
   const [written, setPort] = useState(service ? String(service.lan_port ?? service.port) : null);
   const [behind, setBehind] = useState(Boolean(service?.lan_host));
   const [address, setAddress] = useState(service?.lan_host ?? '');
-  const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol ?? 'TCP');
+  const [sameAddress, setSameAddress] = useState(service?.home_address ?? false);
+  const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol === 'UDP' ? 'UDP' : 'TCP');
   const [requestable, setRequestable] = useState(service?.requestable ?? false);
   const [access, setAccess] = useState(NO_ACCESS);
+  const [asPage, setAsPage] = useState<boolean | null>(null);
+  const { data: door } = useDoor();
 
   const networks = nodes.find((n) => n.id === host)?.lan_networks ?? [];
   const lan = service ? Boolean(service.lan_host) : behind && networks.length > 0;
@@ -55,6 +61,15 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   // neronet-desk runs on a device of the network; a computer beside it shows its screen the way Windows does.
   const usual = kind && (lan && kind === 'desktop' ? 3389 : USUAL_PORT[kind]);
   const port = written ?? String(usual || '');
+
+  const label = writtenLabel ?? service?.dns_label ?? labelOf(name);
+  const ending = (service?.host ?? nodes.find((n) => n.id === host)?.dns_name)?.replace(/^[^.]*/, '') ?? '';
+
+  // Offered where it can work, and where it is on already, so that it can be turned off. On from the start only for a thing
+  // of the home: a program on the device may take the door's visitors for somebody sitting there.
+  const mayBePage = (kind === 'web' || kind === 'web_secure') && Boolean(door?.node_id);
+  const offered = mayBePage && (Boolean(service?.page) || (door?.node_id === host && door?.ending_public === true));
+  const page = offered && (asPage ?? (service ? Boolean(service.page) : lan));
 
   const chooseKind = (next: string) => {
     if (!next) return;
@@ -78,7 +93,11 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       kind,
       protocol: lan ? ('TCP' as const) : protocol,
       requestable,
-      ...(lan ? { lan_host: address.trim(), lan_port: Number(port) } : { port: Number(port) })
+      ...(offered || service?.page ? { page } : {}),
+      ...(writtenLabel ? { dns_label: writtenLabel } : {}),
+      ...(lan
+        ? { lan_host: address.trim(), lan_port: Number(port), home_address: sameAddress }
+        : { port: Number(port) })
     };
     try {
       if (service) await update.mutateAsync({ id: service.id, ...fields });
@@ -167,6 +186,20 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             />
           </FormField>
         )}
+        {lan && (
+          <div className="space-y-1">
+            <Checkbox
+              label={t('form.sameAddress')}
+              checked={sameAddress}
+              onChange={(e) => setSameAddress(e.target.checked)}
+            />
+            {sameAddress && (
+              <p className="text-body text-ink-muted">
+                {t('form.sameAddressHint', { address: address.trim() || '…' })}
+              </p>
+            )}
+          </div>
+        )}
         <FormField label={t('form.name')} required>
           <Input
             value={name}
@@ -175,10 +208,33 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             maxLength={64}
           />
         </FormField>
+        <FormField
+          label={t('form.label')}
+          hint={label ? t('form.labelHint', { host: `${labelOf(label)}${ending}` }) : undefined}
+        >
+          <Input
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={63}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+        </FormField>
         <FormField label={t('form.description')}>
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
         </FormField>
 
+        {offered && (
+          <div className="space-y-1">
+            <Checkbox label={t('form.page')} checked={page} onChange={(e) => setAsPage(e.target.checked)} />
+            {page && (
+              <p className="text-body text-ink-muted">
+                {t(lan ? (kind === 'web' ? 'form.pageHome' : 'form.pageKey') : 'form.pageHere')}
+              </p>
+            )}
+          </div>
+        )}
         {kind === 'desktop' && (
           <p className="text-body text-ink-muted">
             {t(!lan && port === String(SCREEN_PORT) ? 'form.desktopHere' : 'form.desktopOther')}

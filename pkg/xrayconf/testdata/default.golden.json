@@ -52,36 +52,20 @@
     {
       "protocol": "socks",
       "settings": {
-        "servers": [
-          {
-            "address": "gateway",
-            "port": 1081,
-            "users": [
-              {
-                "pass": "pw-a",
-                "user": "dev-a"
-              }
-            ]
-          }
-        ]
+        "address": "gateway",
+        "pass": "pw-a",
+        "port": 1081,
+        "user": "dev-a"
       },
       "tag": "dev-dev-a"
     },
     {
       "protocol": "socks",
       "settings": {
-        "servers": [
-          {
-            "address": "gateway",
-            "port": 1081,
-            "users": [
-              {
-                "pass": "pw-b",
-                "user": "dev-b"
-              }
-            ]
-          }
-        ]
+        "address": "gateway",
+        "pass": "pw-b",
+        "port": 1081,
+        "user": "dev-b"
       },
       "tag": "dev-dev-b"
     }

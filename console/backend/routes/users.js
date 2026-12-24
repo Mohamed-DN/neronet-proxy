@@ -91,9 +91,9 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
     await pool.query(
       `
       INSERT INTO users (
-        id, username, email, password_hash, role, status, bypass_apps
+        id, username, email, password_hash, role, status, bypass_apps, password_set_by_other_at
       ) VALUES (
-        $1, $2, $3, $4, $5, 'active', $6::jsonb
+        $1, $2, $3, $4, $5, 'active', $6::jsonb, NOW()
       )
     `,
       [userId, username, userEmail, passwordHash, userRole, bypassAppsJson]
@@ -181,10 +181,15 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
     if (req.body.password) {
       const problem = passwordProblem(req.body.password);
       if (problem) return res.status(400).json({ error: problem });
+      // The current one was checked before this. Whoever else knows it would know the new one.
+      if (req.user.id === req.params.id && req.body.password === req.body.current_password) {
+        return res.status(400).json({ error: 'The new password is the current one', code: 'password_unchanged' });
+      }
       updates.push(`password_hash = $${pIdx++}`);
       params.push(await bcrypt.hash(req.body.password, 10));
       // Whoever chose the password can act as this person: for a while they do not count as a second one.
-      if (req.user.id !== req.params.id) updates.push('authority_since = NOW()');
+      if (req.user.id !== req.params.id) updates.push('authority_since = NOW()', 'password_set_by_other_at = NOW()');
+      else updates.push('password_set_by_other_at = NULL');
     }
 
     if (updates.length > 0) {

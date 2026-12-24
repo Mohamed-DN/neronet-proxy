@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
 import { Link2, Plus, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 
@@ -51,13 +52,9 @@ function FailureNote({ title, message }: { title: string; message: string }) {
   return (
     <div role="alert" className="rounded-card bg-danger-subtle p-4 text-danger">
       <p className="font-semibold">{title}</p>
-      <p className="mt-1 break-words font-mono text-micro text-muted">{message}</p>
+      <p className="mt-1">{message}</p>
     </div>
   );
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /** Checklist of devices with a search box. Used to fill a new sub-network and to add to one. */
@@ -201,7 +198,7 @@ export function SubnetsRoute() {
 
   // A failed change closes the dialog it came from, so the message is not hidden behind it.
   const fail = (err: unknown) => {
-    setFailure(errorMessage(err));
+    setFailure(because('', err));
     setAddTarget(null);
     setConnectFrom(null);
     setDeleteTarget(null);

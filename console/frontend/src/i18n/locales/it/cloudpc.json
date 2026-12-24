@@ -41,7 +41,7 @@
     "code": "Codice di accesso",
     "format": "Formato video richiesto",
     "close": "Chiudi",
-    "error": "Il link di accesso non è stato creato. Riprova.",
+    "error": "Il link di accesso non è stato creato.",
     "description": "Condividi questo link solo con chi deve raggiungere questo computer."
   },
   "domains": {
@@ -85,7 +85,7 @@
     "mfa": "Richiedi un codice dal telefono (MFA)",
     "submit": "Collega dominio",
     "cancel": "Annulla",
-    "error": "Il dominio non è stato collegato. Riprova.",
+    "error": "Il dominio non è stato collegato.",
     "description": "Il dominio punterà al computer virtuale che scegli."
   },
   "empty": {
@@ -93,7 +93,7 @@
     "body": "I computer virtuali compaiono qui quando un amministratore ne crea uno."
   },
   "error": {
-    "load": "Impossibile caricare i computer virtuali. Riprova.",
-    "action": "L'operazione non è riuscita. Riprova."
+    "load": "Impossibile caricare i computer virtuali",
+    "action": "L'operazione non è riuscita."
   }
 }

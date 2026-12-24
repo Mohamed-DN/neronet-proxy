@@ -25,7 +25,7 @@
       "title": "No invitations yet",
       "body": "Invite a person to give them access without choosing their password for them."
     },
-    "loadFailed": "The invitations could not be loaded. Try again.",
+    "loadFailed": "The invitations could not be loaded.",
     "noOrganisation": "You do not manage any organisation, so you cannot invite anyone."
   },
   "withdraw": {
@@ -33,7 +33,7 @@
     "body": "The link and the code stop working at once. Whoever has them can no longer join.",
     "confirm": "Withdraw the invitation",
     "done": "Invitation withdrawn.",
-    "failed": "The invitation was not withdrawn. It may have been used in the meantime."
+    "failed": "The invitation was not withdrawn."
   },
   "create": {
     "title": "Invite a person",
@@ -51,7 +51,7 @@
     "submit": "Create the invitation",
     "working": "Creating…",
     "cancel": "Cancel",
-    "failed": "The invitation was not created. Try again.",
+    "failed": "The invitation was not created.",
     "forbidden": "You cannot invite someone into this role."
   },
   "result": {
@@ -90,7 +90,7 @@
       "invalid": "This invitation does not work: it may have expired, been used already or been withdrawn. Ask whoever invited you for a new one.",
       "tooMany": "Too many attempts from this network. Try again in 15 minutes.",
       "unreachable": "The server cannot be reached. Check your connection and try again.",
-      "generic": "The account was not created. Try again."
+      "generic": "The account was not created."
     },
     "ready": {
       "title": "Your account is ready",

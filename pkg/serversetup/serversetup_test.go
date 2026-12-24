@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/homenet"
 	"github.com/sovereign/proxy/v4/pkg/release"
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
@@ -36,6 +37,7 @@ type fakeEngine struct {
 	absent error
 	there  []string // the folders of the containers there are; not nil means that there is data
 	early  int      // how often the gateway has not enrolled yet
+	taken  int      // how often the engine finds a port in use at the start
 }
 
 func (f *fakeEngine) Check(context.Context) error { return f.absent }
@@ -61,6 +63,10 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			return "", err
 		}
+	}
+	if f.taken > 0 && strings.HasPrefix(line, "up") {
+		f.taken--
+		return "Error response from daemon: failed to bind host port 0.0.0.0:443/tcp: address already in use", errors.New("exit status 1")
 	}
 	if f.fail != "" && strings.Contains(line, f.fail) {
 		return "the reason", errors.New("exit status 1")
@@ -169,6 +175,48 @@ func TestInstallGoesThroughAndLeavesNoPassword(t *testing.T) {
 	var p *Problem
 	if err := again.Install(context.Background(), public, me); !errors.As(err, &p) || p.Code != "already_there" {
 		t.Errorf("a second installation: %v", err)
+	}
+}
+
+func TestAPortInUse(t *testing.T) {
+	for _, c := range []struct {
+		taken int
+		phase string
+	}{{2, "ready"}, {3, "failed"}} {
+		i := open(t, t.TempDir(), &fakeEngine{taken: c.taken})
+		if err := i.Install(context.Background(), public, me); err != nil {
+			t.Fatal(err)
+		}
+		s := finish(t, i)
+		if s.Phase != c.phase {
+			t.Errorf("in use %d times: %+v, problem %+v", c.taken, s, s.Problem)
+		}
+		// What did not start goes before every attempt, the first one too: somebody may have freed the port and come back.
+		var order []string
+		for _, call := range i.Engine.(*fakeEngine).calls {
+			if call == "rm --force" || strings.HasPrefix(call, "up --detach --no-build --wait --wait-timeout") {
+				order = append(order, call[:2])
+			}
+		}
+		if want := []string{"rm", "up", "rm", "up", "rm", "up"}; !slices.Equal(order, want) {
+			t.Errorf("in use %d times: %q", c.taken, order)
+		}
+		if c.phase == "failed" && (s.Problem == nil || s.Problem.Code != "port_taken" || s.Problem.Detail != "443" || s.Log == "") {
+			t.Errorf("the port is not named: %+v, log %q", s.Problem, s.Log)
+		}
+	}
+	for said, port := range map[string]string{
+		"failed to bind host port 0.0.0.0:443/tcp: address already in use":                     "443",
+		"Bind for 0.0.0.0:80 failed: port is already allocated":                                "80",
+		"Bind for :::443 failed: port is already allocated":                                    "443",
+		"rootlessport listen tcp 0.0.0.0:8443: bind: address already in use":                   "8443",
+		"failed to bind host port for 0.0.0.0:443:172.18.0.5:8443/tcp: address already in use": "443",
+		"failed to bind host port [::]:443/tcp: address already in use":                        "443",
+		"dial tcp 127.0.0.1:443: connect: connection refused":                                  "",
+	} {
+		if got := portTaken(said); got != port {
+			t.Errorf("%q: %q", said, got)
+		}
 	}
 }
 
@@ -735,54 +783,74 @@ func TestAPasswordTheServerWouldRefuseIsRefusedAtOnce(t *testing.T) {
 
 func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	dir := t.TempDir()
-	if got := code(open(t, dir, &fakeEngine{}).OpenHomeNetwork(context.Background(), false)); got != "no_server" {
+	if got := code(open(t, dir, &fakeEngine{}).SetHomeNetwork(context.Background(), false, false, nil)); got != "no_server" {
 		t.Errorf("without a server: %q", got)
 	}
 	ready(t, dir)
 	e := &fakeEngine{}
 	i := open(t, dir, e)
 	before, _ := readEnv(dir)
-	if before[lanSetting] != "" {
-		t.Fatalf("open from the start: %q", before[lanSetting])
+	if s := i.HomeNetwork(); s.Open != "" || s.Whole {
+		t.Fatalf("open from the start: %+v", s)
 	}
-	turn := func(on bool) (string, map[string]string) {
+	turn := func(on, whole bool) (HomeState, map[string]string) {
 		t.Helper()
-		if err := i.OpenHomeNetwork(context.Background(), on); err != nil {
+		if err := i.SetHomeNetwork(context.Background(), on, whole, []uint16{2283, 80}); err != nil {
 			t.Fatal(err)
 		}
 		if s := finish(t, i); s.Phase != "ready" {
 			t.Fatalf("status %+v", s)
 		}
-		_, isOpen := i.HomeNetwork()
 		env, _ := readEnv(dir)
-		return isOpen, env
+		return i.HomeNetwork(), env
 	}
-	if found, _ := i.HomeNetwork(); found == "" {
-		if got := code(i.OpenHomeNetwork(context.Background(), true)); got != "no_home_network" {
+	if s := i.HomeNetwork(); s.Network == "" {
+		if got := code(i.SetHomeNetwork(context.Background(), true, false, nil)); got != "no_home_network" {
 			t.Errorf("on a machine in no home network: %q", got)
 		}
-	} else if now, env := turn(true); now != found || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
-		t.Errorf("opened %q for %q, commands %q", now, found, e.calls)
+	} else {
+		now, env := turn(true, false)
+		if now.Open != s.Network || now.Whole || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
+			t.Errorf("opened %+v for %q, commands %q", now, s.Network, e.calls)
+		}
+		// This computer stays closed, but for the programs that were named.
+		if now.Moved || !slices.Equal(now.Programs, []uint16{2283, 80}) || !strings.Contains(","+env[lanOwn]+",", ","+HomeAddress()+",") ||
+			!strings.Contains(","+env[lanPrograms]+",", ","+HomeAddress()+":2283,") {
+			t.Errorf("own addresses %q, programs %q: %+v", env[lanOwn], env[lanPrograms], now)
+		}
+		if got := code(i.SetHomeNetwork(context.Background(), true, false, []uint16{0})); got != "bad_request" {
+			t.Errorf("port 0: %q", got)
+		}
+		if s.WholeFits {
+			now, env = turn(true, true)
+			if now.Open != s.Network || !now.Whole || now.Moved || !strings.Contains(","+env[lanExcept]+",", ","+HomeAddress()+",") {
+				t.Errorf("whole: %+v, kept out %q", now, env[lanExcept])
+			}
+		}
 	}
-	if now, _ := turn(false); now != "" {
-		t.Errorf("still open: %q", now)
+	// This computer got another address: the page says so instead of leaving it open.
+	rec := i.Status().Record
+	if err := writeEnv(dir, rec.Settings, map[string]string{lanSetting: "0.0.0.0/0", lanWhole: "true", lanOwn: ""}); err != nil {
+		t.Fatal(err)
+	}
+	if s := i.HomeNetwork(); !s.Whole || s.Moved != (len(ownAddresses("0.0.0.0/0", homenet.Interfaces())) > 0) {
+		t.Errorf("after a move: %+v", s)
+	}
+	if now, env := turn(false, false); now.Open != "" || now.Whole || env[lanWhole] != "" || env[lanExcept] != "" || env[lanOwn] != "" || env[lanPrograms] != "" || len(now.Programs) != 0 {
+		t.Errorf("still open: %+v", now)
 	}
 	older, err := Open(dir, "v1.3.0", Images{}, e)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := code(older.OpenHomeNetwork(context.Background(), true)); got != "update_first" {
+	if got := code(older.SetHomeNetwork(context.Background(), true, true, nil)); got != "update_first" {
 		t.Errorf("before the update: %q", got)
 	}
 }
 
-func TestTheNetworkOfAnAddress(t *testing.T) {
-	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("10.1.2.3/8"), netip.MustParsePrefix("172.20.0.5/8"), netip.MustParsePrefix("203.0.113.9/24")}
-	for address, want := range map[string]string{
-		"192.168.1.20": "192.168.1.0/24", "10.1.2.3": "10.0.0.0/8", "172.20.0.5": "172.16.0.0/12", "203.0.113.9": "", "192.168.9.9": "", "": "",
-	} {
-		if got := networkOf(address, mine); got != want {
-			t.Errorf("%q: %q, want %q", address, got, want)
-		}
+func TestThisComputersAddressesStayClosed(t *testing.T) {
+	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("172.17.0.1/16"), netip.MustParsePrefix("203.0.113.9/24"), netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("fd00::1/64")}
+	if got := strings.Join(ownAddresses("192.168.1.0/24", mine), ","); got != "192.168.1.20" {
+		t.Errorf("kept out: %s", got)
 	}
 }

@@ -24,6 +24,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/sovereign/proxy/v4/pkg/dns"
 )
 
 // egressStack is the userspace exit: a gVisor stack of its own, separate from the one
@@ -49,7 +51,14 @@ type egressStack struct {
 	meshSlots  chan struct{}
 	exitClient func(netip.Addr) (EgressVia, bool)
 	// visibility returns, for a source device, the filter for the mesh names it may learn.
-	visibility func(src netip.Addr) func(target netip.Addr) bool
+	visibility func(src netip.Addr) dns.Visible
+	// homeNames changes an answer from outside for a device that may open a service at a home address (ADR 0067).
+	homeNames func(query, answer []byte, src netip.Addr, ask func([]byte) ([]byte, error)) []byte
+
+	// lan is set on the stack of a carrier of home networks (lan.go), and then takes every flow.
+	lan *lanFlows
+	// pages is set on the stack of a node with a door (page.go), which takes TCP and nothing else.
+	pages *pageFlows
 
 	closeOnce sync.Once
 }
@@ -163,6 +172,14 @@ func (e *egressStack) upstream() netip.AddrPort {
 }
 
 func (e *egressStack) handleTCP(r *tcp.ForwarderRequest) {
+	if e.lan != nil {
+		e.lan.handleTCP(r)
+		return
+	}
+	if e.pages != nil {
+		e.pages.handleTCP(r)
+		return
+	}
 	id := r.ID()
 	if e.isMeshDNS(id) {
 		e.serveMeshTCP(r)
@@ -217,6 +234,12 @@ func pipeTCP(client *gonet.TCPConn, host net.Conn) {
 }
 
 func (e *egressStack) handleUDP(r *udp.ForwarderRequest) bool {
+	if e.lan != nil {
+		return e.lan.handleUDP(r)
+	}
+	if e.pages != nil {
+		return false
+	}
 	id := r.ID()
 	if e.isMeshDNS(id) {
 		return e.serveMeshUDP(r)

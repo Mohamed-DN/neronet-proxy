@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import {
   useDeviceConnectionOrder,
   usePreviewConnectionOrder,
@@ -53,8 +54,8 @@ export function DeviceConnectionOrderCard({ device }: { device: MeshNode }) {
     try {
       await save.mutateAsync({ locked });
       notify(t('saved'), { tone: 'success' });
-    } catch {
-      notify(t('failed'), { tone: 'danger' });
+    } catch (error) {
+      notify(because(t('failed'), error), { tone: 'danger' });
     }
   }
 

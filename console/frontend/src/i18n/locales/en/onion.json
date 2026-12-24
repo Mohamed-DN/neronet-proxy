@@ -34,8 +34,8 @@
     "body": "Register a device to set its stops."
   },
   "error": {
-    "load": "The devices could not be loaded. Try again.",
-    "save": "Setting not saved. Try again.",
+    "load": "The devices could not be loaded",
+    "save": "Setting not saved.",
     "moduleOff": "Three-stop routes are switched off for this organisation. An administrator can switch them on in Settings."
   }
 }

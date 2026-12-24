@@ -118,11 +118,13 @@ describe('A session is not its owner, and one person is not two', () => {
       const own = await person('sp-reset-own', 'sp-reset', 'admin');
       const change = confirmed({ password: OWN_PASSWORD });
       assert.equal((await as(root, 'put', '/api/users/sp-reset-admin', change)).status, 200);
-      assert.equal((await as(own, 'put', '/api/users/sp-reset-own', change)).status, 200);
+      const mine = confirmed({ password: 'another-of-my-own' });
+      assert.equal((await as(own, 'put', '/api/users/sp-reset-own', mine)).status, 200);
       const admin = await issueConsoleTestToken({ id: 'sp-reset-admin', username: 'sp-reset-admin', role: 'user' });
       const { id } = (await ask(root, 'sp-reset')).body.authorization;
       assert.equal((await approve(admin, id)).body.code, 'authority_too_recent');
-      assert.equal((await approve(own, id)).status, 200, 'one who chose their own counts');
+      const approved = await approve(own, id, { current_password: 'another-of-my-own' });
+      assert.equal(approved.status, 200, 'one who chose their own counts');
     });
 
     it('takes a fresh sign-in from people without a password here, unless the way they sign in has just changed', async () => {

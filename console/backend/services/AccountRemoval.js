@@ -22,8 +22,17 @@ const DEFAULT_ORG = 'org-default';
  * with it gone the server would make its first account again. The caller holds the lifecycle lock.
  */
 async function isLastAdministrator(client, userId) {
-  const { rows } = await client.query("SELECT id, status FROM users WHERE role = 'super-admin' ORDER BY id FOR UPDATE");
-  return rows.some((r) => r.id === userId) && !rows.some((r) => r.id !== userId && r.status === 'active');
+  const { rows } = await client.query(
+    `SELECT id, status, password_hash <> 'SSO_MANAGED_ACCOUNT' AS own_way_in FROM users
+      WHERE role = 'super-admin' ORDER BY id FOR UPDATE`
+  );
+  const leaving = rows.find((r) => r.id === userId);
+  // Somebody who can come in only through an identity provider does not replace one with a password: without the
+  // provider nobody could.
+  return (
+    Boolean(leaving) &&
+    !rows.some((r) => r.id !== userId && r.status === 'active' && (r.own_way_in || !leaving.own_way_in))
+  );
 }
 
 async function requireAnotherAdministrator(client, userId) {

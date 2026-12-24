@@ -1,4 +1,4 @@
-# Sovereign mesh binaries: node, CLI and DERP relay.
+# Sovereign mesh binaries: node, CLI, DERP relay and the https door.
 #
 # Separate from docker/Dockerfile, which builds the security daemon.
 # Keep the builder at the security patch level required by go.mod.
@@ -18,11 +18,12 @@ COPY cmd ./cmd
 # carries the organisation's parameters, so the tag adds code, not behaviour.
 RUN CGO_ENABLED=0 GOOS=linux go build -tags awg -ldflags="-s -w" -o /build/bin/sovereign-node ./cmd/sovereign-node \
  && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/sovereign-cli ./cmd/sovereign-cli \
- && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/sovereign-derp-relay ./cmd/sovereign-derp-relay
+ && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/sovereign-derp-relay ./cmd/sovereign-derp-relay \
+ && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/neronet-door ./cmd/neronet-door
 
 FROM alpine:3.24.2
 
-RUN adduser -D -u 10001 neronet
+RUN adduser -D -u 10001 neronet && adduser -D -H -s /sbin/nologin -u 10002 neronet-door
 
 # The node's identity key lives here. Creating the directory in the image, owned by
 # the unprivileged user, is what makes a named volume mounted over it inherit that
@@ -34,10 +35,15 @@ RUN adduser -D -u 10001 neronet
 RUN mkdir -p /var/lib/neronet /var/lib/neronet-drop  && chown 10001:10001 /var/lib/neronet /var/lib/neronet-drop  && chmod 700 /var/lib/neronet /var/lib/neronet-drop
 # The VLESS terminator's configuration (ADR 0036), shared with the xray container by a volume.
 RUN mkdir -p /var/lib/neronet-xray && chown 10001:10001 /var/lib/neronet-xray && chmod 750 /var/lib/neronet-xray
+# What the node and the https door share (ADR 0064): the list of pages and the door's socket. Nobody else enters.
+RUN mkdir -p /var/lib/neronet-door && chown 10001:10001 /var/lib/neronet-door && chmod 2770 /var/lib/neronet-door
+# The door's certificate and its key (ADR 0066), for the door alone.
+RUN mkdir -p /certificates && chown 10002:10001 /certificates && chmod 700 /certificates
 
 COPY --from=builder /build/bin/sovereign-node /bin/sovereign-node
 COPY --from=builder /build/bin/sovereign-cli /bin/sovereign-cli
 COPY --from=builder /build/bin/sovereign-derp-relay /bin/sovereign-derp-relay
+COPY --from=builder /build/bin/neronet-door /bin/neronet-door
 
 USER 10001:10001
 ENTRYPOINT ["/bin/sovereign-node"]

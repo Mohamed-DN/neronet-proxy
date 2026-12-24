@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Plus } from 'lucide-react';
 
+import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { canSee, effectiveRole } from '../../services/roles';
 import { PageFrame } from '../PageFrame';
@@ -78,7 +79,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
   const coverage = stats?.traffic;
   const timeseries = timeseriesQuery.data ?? [];
 
-  const loadError = overviewQuery.error?.message || timeseriesQuery.error?.message || null;
+  const loadError = overviewQuery.error ?? timeseriesQuery.error;
 
   const nodesQuery = useNodes();
   const nodeList = nodesQuery.data;
@@ -216,7 +217,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         {loadError && !unreachable && (
           <div role="alert" className="flex flex-col gap-1 border-l-2 border-danger pl-3 text-body text-ink">
             <p className="font-medium">{t('staleWarning')}</p>
-            <p className="text-caption text-ink-muted">{loadError}</p>
+            <p className="text-caption text-ink-muted">{because('', loadError)}</p>
           </div>
         )}
 
@@ -225,7 +226,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         ) : unreachable ? (
           <ErrorState
             title={t('unreachable')}
-            detail={topologyQuery.error?.message}
+            error={topologyQuery.error}
             onRetry={() => void topologyQuery.refetch()}
           />
         ) : (

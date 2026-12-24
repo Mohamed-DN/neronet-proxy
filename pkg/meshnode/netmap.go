@@ -133,6 +133,17 @@ type netmapManager struct {
 	// the first document.
 	lan *lanShares
 
+	// carrier is what this machine consented to for whole networks (lannetwork.go), nil for nothing. Set once, as lan.
+	carrier *lanCarrier
+	// setLAN is dev.SetLAN, a field so that a test can stand in for the device.
+	setLAN func(*dataplane.LANTable) error
+	// setServices is dev.SetServices, for the same reason.
+	setServices func(*dataplane.ServiceTable)
+	// door is the https door of this computer (door.go), nil without one. judgePages closes what may no longer be open.
+	door       *doorway
+	judgePages func()
+	lanSaid    string
+
 	// listenPort is the local WireGuard port, reported as part of this node's
 	// candidate endpoints.
 	listenPort uint16
@@ -342,6 +353,8 @@ func newNetmapManager(
 	var setForwarding func(*dataplane.ForwardTable)
 	var setEgress func(*dataplane.EgressTable, netip.AddrPort) error
 	var setMeshDNS func(*dataplane.MeshDNS) error
+	var setLAN func(*dataplane.LANTable) error
+	var setServices func(*dataplane.ServiceTable)
 	awg := awgState{built: dataplane.AWGBuilt()}
 	if dev != nil {
 		awg.start, awg.stop = dev.StartAWG, dev.StopAWG
@@ -350,6 +363,8 @@ func newNetmapManager(
 		setForwarding = dev.SetForwarding
 		setEgress = dev.SetEgress
 		setMeshDNS = dev.SetMeshDNS
+		setLAN = dev.SetLAN
+		setServices = dev.SetServices
 	}
 	return &netmapManager{
 		client:        client,
@@ -358,6 +373,8 @@ func newNetmapManager(
 		setForwarding: setForwarding,
 		setEgress:     setEgress,
 		setMeshDNS:    setMeshDNS,
+		setLAN:        setLAN,
+		setServices:   setServices,
 		awg:           awg,
 		netfilter:     netfilter,
 		path:          netmapPathFor(identityPath),
@@ -544,11 +561,14 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	peers, dropped = m.settleHandshakes(peers, dropped)
 	owners := ipv6Owners(netmap)
 	m.netfilter.RetireIPv6(owners)
-	if err := m.setPeers(m.withKeys(peers)); err != nil {
+	services := serviceAddresses(netmap)
+	if err := m.setPeers(m.withKeys(withServices(peers, services))); err != nil {
 		return err
 	}
+	m.installServices(netmap, services)
 	m.installForwarding(netmap.Peers, peers)
 	m.installEgress(netmap, peers)
+	m.installLAN(netmap, peers, revoked)
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
 	m.lan.keep(netmap.Self.LANShares)
@@ -658,15 +678,18 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
 	peers, dropped = m.settleHandshakes(peers, dropped)
-	if err := m.setPeers(m.withKeys(peers)); err != nil {
+	services := serviceAddresses(doc)
+	if err := m.setPeers(m.withKeys(withServices(peers, services))); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
 		return
 	}
 	m.markRevocationPending(false)
 	m.syncPSKPeers(peers)
+	m.installServices(doc, services)
 	m.installForwarding(current, peers)
 	m.installEgress(doc, peers)
+	m.installLAN(doc, peers, revoked)
 	m.installMeshDNS(doc, peers)
 
 	log.Printf("[SOVEREIGN-NODE] %d peer key(s) revoked: %d peer(s) remain%s", newly, len(peers), droppedNote(dropped))
@@ -758,6 +781,8 @@ func forgetStoredNetmap(path string) {
 func (m *netmapManager) failClosedLocked() error {
 	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
 	m.lan.keep(nil)
+	m.installLAN(nil, nil, nil)
+	m.installServices(nil, nil)
 	if err := m.setPeers(nil); err != nil {
 		return err
 	}
@@ -974,17 +999,11 @@ func (m *netmapManager) installForwarding(doc []control.NetmapPeer, kept []datap
 	if m.setForwarding == nil {
 		return
 	}
-	served := make(map[string]bool, len(kept))
-	for _, p := range kept {
-		if p.Profile {
-			served[normaliseKey(p.PublicKey)] = true
-		}
-	}
+	served := m.servedDevices(kept)
 	table := dataplane.NewForwardTable()
-	filters := make(map[string]*acl.NetstackFilter, len(served))
+	filters := make(map[string]*acl.NetstackFilter)
 	for _, p := range doc {
-		// A VLESS device has no WireGuard peer: it is served when its virtual device is.
-		if !p.Profile || !(served[normaliseKey(p.PublicKeyHex)] || m.vless.served[p.NodeID] && accessMethodVLESS(p)) {
+		if !p.Profile || !served(p) {
 			continue
 		}
 		// One filter per device for as long as it is served: its conntrack holds the
@@ -1008,6 +1027,20 @@ func (m *netmapManager) installForwarding(doc []control.NetmapPeer, kept []datap
 	m.setForwarding(table)
 	if table.Len() > 0 {
 		log.Printf("[SOVEREIGN-NODE] Profile gateway: forwarding for %d device(s), each under its own compiled policy", len(filters))
+	}
+}
+
+// servedDevices says of a profile device whether this gateway serves it. One with VLESS has no WireGuard peer: it is
+// served when its virtual device is.
+func (m *netmapManager) servedDevices(kept []dataplane.Peer) func(control.NetmapPeer) bool {
+	keys := make(map[string]bool, len(kept))
+	for _, p := range kept {
+		if p.Profile {
+			keys[normaliseKey(p.PublicKey)] = true
+		}
+	}
+	return func(p control.NetmapPeer) bool {
+		return keys[normaliseKey(p.PublicKeyHex)] || m.vless.served[p.NodeID] && accessMethodVLESS(p)
 	}
 }
 
@@ -1276,5 +1309,9 @@ func (m *netmapManager) lanAdmits(device netip.Addr, port uint16) bool {
 func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 	if m := h.get(); m != nil {
 		request.LANShares = m.lan.states()
+		if m.door != nil {
+			request.DoorPages = m.door.states()
+			request.DoorRequest = m.door.request()
+		}
 	}
 }

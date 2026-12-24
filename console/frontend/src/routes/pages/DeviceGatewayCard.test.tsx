@@ -23,6 +23,7 @@ function authFor(role: string): AuthValue {
     isAuthenticated: true,
     switchRole: () => {},
     login: async () => user,
+    loginFromShared: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}
@@ -139,7 +140,7 @@ describe('DeviceGatewayCard', () => {
     await u.click(screen.getByRole('button', { name: 'Move device' }));
     const dialog = await screen.findByRole('dialog', { name: 'Move Ada phone to Branch?' });
     await u.click(within(dialog).getByRole('button', { name: 'Move device' }));
-    expect(await screen.findByText('The device was not moved. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/^The device was not moved\. The server has a fault/)).toBeInTheDocument();
     expect(screen.queryByText(/now goes through/)).not.toBeInTheDocument();
   });
 

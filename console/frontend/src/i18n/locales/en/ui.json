@@ -23,12 +23,9 @@
   },
   "error": {
     "title": "Could not load this view",
-    "body": "The request to the control plane failed.",
     "retry": "Try again",
     "detail": "Details",
-    "unreachable": "The control plane did not answer. It may be stopped, or this console cannot reach it.",
-    "forbiddenTitle": "Your role cannot open this",
-    "forbiddenBody": "Ask an administrator if you need access."
+    "forbiddenTitle": "Your role cannot open this"
   },
   "notImplemented": {
     "title": "Not implemented",
@@ -129,5 +126,29 @@
     "sign_in_again": "Sign out, sign in again and repeat this within 5 minutes.",
     "authority_too_recent": "Both people must have been administrators, with the same password, for 24 hours before the request.",
     "too_many": "Too many tries. Wait 15 minutes."
+  },
+  "passwordNote": {
+    "title": "Somebody else chose your password",
+    "body": "That was on {{date}}. Until you choose your own, that person can sign in as you. If you did not expect it, tell whoever runs this network.",
+    "own": "Your password",
+    "ownBody": "The other sessions of your account end. If you sign in through your company, change it there.",
+    "now": "Your current password",
+    "chosen": "New password",
+    "hint": "At least 8 characters. Only you should know it.",
+    "unchanged": "This is the current one. Choose another.",
+    "save": "Change my password",
+    "done": "Password changed. Your other sessions have ended.",
+    "failed": "The password was not changed."
+  },
+  "why": {
+    "unreachable": "The server did not answer. Check your connection, then try again.",
+    "session": "Your session has ended. Sign in again.",
+    "forbidden": "Your role does not allow it. Ask an administrator, or whoever runs the server.",
+    "gone": "It is not there any more, or your role does not show it to you. Reload the page.",
+    "changed": "Something has changed in the meantime. Reload the page and check before you do it again.",
+    "refused": "The server did not accept this request. Check what you entered.",
+    "many": "There were too many attempts. Wait a few minutes, then try again.",
+    "fault": "The server has a fault. Try again shortly. If it goes on, tell whoever runs the server.",
+    "page": "The browser did not manage it. Reload the page and try again. If it goes on, tell whoever runs the server."
   }
 }

@@ -92,7 +92,7 @@
     "confirm": "Remove"
   },
   "errors": {
-    "failed": "Nothing was changed. Try again in a moment.",
+    "failed": "Nothing was changed.",
     "device_cannot": "This device cannot hold a decoy. Update its NeroNet first.",
     "port_has_service": "This port of the device has a service. Choose another kind or port.",
     "port_has_decoy": "This device already has that decoy.",

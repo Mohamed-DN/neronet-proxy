@@ -1,0 +1,260 @@
+import { StrictMode } from 'react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import SharedAccountCard from '../components/SharedAccountCard';
+import { AuthProvider, useAuth } from '../context/AuthContext';
+import '../i18n';
+import { clearSession, readAccessToken } from '../services/authToken';
+import { askAgainNextTime, browser, setArrival, SHARED_RETURN_PATH } from '../services/sharedSignIn';
+import { expectNoAxeViolations, renderUI } from '../test/harness';
+import LoginRoute from './LoginRoute';
+import { LOGIN_PATH, ROUTES } from './paths';
+import SharedReturnRoute from './SharedReturnRoute';
+
+const USER = { id: 'u1', username: 'anna', role: 'user', org_role: 'member' };
+const LEFT = 'neronet-shared-sign-in';
+const NEROID = 'https://iam.example.org/ui/oauth2?state=s';
+const ACCOUNT = {
+  available: true,
+  host: 'iam.example.org',
+  connected: false,
+  connected_at: null,
+  has_password: true,
+  may_use_password: true,
+  this_session_is_shared: false
+};
+
+type Answer = { status?: number; body?: unknown };
+let answers: Record<string, Answer>;
+let sent: Array<{ path: string; body: Record<string, unknown> }>;
+let router: ReturnType<typeof createMemoryRouter>;
+const bodies = (path: string) => sent.filter((one) => one.path === path).map((one) => one.body);
+
+beforeEach(() => {
+  sent = [];
+  answers = {
+    '/auth/refresh': { status: 401, body: { error: 'Missing token for refresh' } },
+    '/shared-sign-in': { body: { enabled: true, host: 'iam.example.org' } },
+    '/shared-sign-in/start': { body: { authUrl: NEROID } },
+    '/shared-sign-in/account': { body: ACCOUNT },
+    '/auth/oidc/callback': { body: { token: 'session', user: USER } }
+  };
+  vi.spyOn(browser, 'go').mockImplementation(() => undefined);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const path = String(url).replace(/^.*\/api/, '');
+      sent.push({ path, body: init?.body ? JSON.parse(String(init.body)) : {} });
+      const { status = 200, body = {} } = answers[path] ?? { status: 404 };
+      return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    })
+  );
+});
+
+afterEach(() => {
+  clearSession();
+  setArrival();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** A page that only somebody signed in sees. */
+function Inside() {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <SharedAccountCard /> : <p>Nobody is signed in</p>;
+}
+
+function open(path: string) {
+  router = createMemoryRouter(
+    [
+      { path: LOGIN_PATH, element: <LoginRoute /> },
+      { path: SHARED_RETURN_PATH, element: <SharedReturnRoute /> },
+      { path: ROUTES.me, element: <Inside /> },
+      { path: '*', element: <h1>A page</h1> }
+    ],
+    { initialEntries: [path] }
+  );
+  return renderUI(
+    <StrictMode>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </StrictMode>
+  );
+}
+
+const signedIn = () => {
+  answers['/auth/refresh'] = { body: { token: 'kept' } };
+  answers['/auth/me'] = { body: { user: USER } };
+};
+const left = (purpose: string, next: string) => sessionStorage.setItem(LEFT, JSON.stringify({ purpose, next }));
+const back = (code: string) => open(`${SHARED_RETURN_PATH}?code=${code}&state=s`);
+const neroId = () => screen.findByRole('button', { name: 'Sign in with NeroID' });
+
+describe('the button on the sign-in page', () => {
+  it('does not ask without end when something in front of the server refuses the question', async () => {
+    answers['/shared-sign-in'] = { status: 401, body: { error: 'no' } };
+    open(LOGIN_PATH);
+    await waitFor(() => expect(bodies('/shared-sign-in').length).toBeGreaterThan(0));
+    await new Promise((done) => setTimeout(done, 200));
+    // Strict mode resumes twice, and each end draws the page anew.
+    expect(bodies('/shared-sign-in').length).toBeLessThanOrEqual(2);
+    expect(bodies('/auth/refresh')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /NeroID/ })).toBeNull();
+  });
+
+  it('is not there while the shared sign-in is off', async () => {
+    answers['/shared-sign-in'] = { body: { enabled: false } };
+    open(LOGIN_PATH);
+    await waitFor(() => expect(bodies('/shared-sign-in').length).toBeGreaterThan(0));
+    await screen.findByRole('button', { name: 'Sign in to the console' });
+    expect(screen.queryByRole('button', { name: 'Sign in with NeroID' })).toBeNull();
+  });
+
+  it('goes to NeroID and remembers where to come back to, with the fragment', async () => {
+    const { container } = open(`${LOGIN_PATH}?next=%2Fdrop%3Fa%3D1#key`);
+    const button = await neroId();
+    await expectNoAxeViolations(container);
+    await userEvent.click(button);
+    await waitFor(() => expect(browser.go).toHaveBeenCalledWith(NEROID));
+    expect(bodies('/shared-sign-in/start')).toEqual([{}]);
+    expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'sign_in', next: '/drop?a=1#key' });
+  });
+
+  it('has NeroID ask again after the server wanted a fresh sign-in, once', async () => {
+    askAgainNextTime();
+    open(LOGIN_PATH);
+    await userEvent.click(await neroId());
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }]));
+    window.dispatchEvent(new Event('pageshow'));
+    await waitFor(async () => expect(await neroId()).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(await neroId());
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toHaveLength(2));
+    expect(bodies('/shared-sign-in/start')[1]).toEqual({});
+  });
+
+  it('is pointed at when the password is right but no longer the way in', async () => {
+    answers['/auth/login'] = { status: 403, body: { error: 'x', code: 'use_shared_sign_in' } };
+    open(LOGIN_PATH);
+    const button = await neroId();
+    await userEvent.type(screen.getByLabelText('Username or email'), 'anna');
+    await userEvent.type(screen.getByLabelText('Password'), 'right{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('your account signs in with NeroID only');
+    expect(button).toHaveFocus();
+  });
+});
+
+describe('coming back from NeroID', () => {
+  it('sends the code once and goes on to the page that was asked for', async () => {
+    const strip = vi.spyOn(window.history, 'replaceState');
+    left('sign_in', '/nodes');
+    back('one');
+    expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/nodes');
+    expect(bodies('/auth/oidc/callback')).toEqual([{ code: 'one', state: 's' }]);
+    expect(readAccessToken()).toBe('session');
+    expect(strip.mock.calls[0]?.[2]).not.toContain('one');
+    expect(sessionStorage.getItem(LEFT)).toBeNull();
+  });
+
+  it('says why not, keeps the page asked for, and lets another person try', async () => {
+    answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'no_access' } };
+    left('sign_in', '/drop?a=1#key');
+    back('two');
+    expect(await screen.findByRole('alert')).toHaveTextContent('you have no role in NeroNet yet');
+    const { search, hash } = router.state.location;
+    expect([new URLSearchParams(search).get('next'), hash]).toEqual(['/drop?a=1', '#key']);
+    await userEvent.click(await neroId());
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }]));
+  });
+
+  it('shows its own words for an error in the address', async () => {
+    left('sign_in', '/nodes');
+    open(`${SHARED_RETURN_PATH}?error=access_denied&error_description=Call+this+number`);
+    expect(await screen.findByRole('alert')).toHaveTextContent('NeroID stopped the sign-in');
+    expect(document.body).not.toHaveTextContent('Call this number');
+    expect(bodies('/auth/oidc/callback')).toEqual([]);
+  });
+
+  it('does not speak of a session that is over when the sign-in was refused without a code', async () => {
+    answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x' } };
+    left('sign_in', '/nodes');
+    back('three');
+    expect(await screen.findByRole('alert')).toHaveTextContent('NeroID did not confirm the sign-in');
+  });
+
+  it('goes through the second step of NeroNet', async () => {
+    answers['/auth/oidc/callback'] = { body: { mfa_required: true, mfa_token: 'm1' } };
+    answers['/auth/mfa/verify'] = { body: { token: 'session', user: USER } };
+    left('sign_in', '/nodes');
+    back('four');
+    await userEvent.type(await screen.findByLabelText(/Code from the/), '123456{Enter}');
+    expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
+    expect(bodies('/auth/mfa/verify')).toEqual([{ mfa_token: 'm1', code: '123456' }]);
+  });
+
+  it('says why a session that came from there has ended', async () => {
+    // What the refused renewal notes: browserSession.test.ts.
+    setArrival({ problem: 'provider_session_over' });
+    open(LOGIN_PATH);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your sign-in with NeroID has ended');
+  });
+});
+
+describe('connecting an account', () => {
+  it('asks for the password, goes to NeroID and comes back to the same page', async () => {
+    signedIn();
+    answers['/shared-sign-in/account/connect'] = { body: { authUrl: NEROID } };
+    const { container } = open(ROUTES.me);
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect NeroID' }));
+    expect(screen.getByRole('form', { name: 'Connect NeroID' })).toHaveFocus();
+    expect(screen.getByText(/you sign in with NeroID only/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    await userEvent.type(screen.getByLabelText(/Your NeroNet password/), 'mine');
+    await userEvent.click(screen.getByRole('button', { name: 'Go on to NeroID' }));
+    await waitFor(() => expect(browser.go).toHaveBeenCalledWith(NEROID));
+    expect(bodies('/shared-sign-in/account/connect')).toEqual([{ current_password: 'mine' }]);
+    expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'connect', next: ROUTES.me });
+  });
+
+  it('finishes with the session, not as a sign-in, and says so', async () => {
+    signedIn();
+    answers['/shared-sign-in/account/connect/finish'] = { body: ACCOUNT };
+    answers['/shared-sign-in/account'] = {
+      body: { ...ACCOUNT, connected: true, connected_at: '2026-12-24T10:00:00Z', may_use_password: false }
+    };
+    left('connect', ROUTES.me);
+    back('five');
+    expect(await screen.findByText('Done: your account is connected.')).toBeInTheDocument();
+    expect(screen.getByText(/Your NeroNet password no longer opens this account/)).toBeInTheDocument();
+    expect(bodies('/shared-sign-in/account/connect/finish')).toEqual([{ code: 'five', state: 's' }]);
+    expect(bodies('/auth/oidc/callback')).toEqual([]);
+  });
+
+  it('says why it was not connected', async () => {
+    signedIn();
+    answers['/shared-sign-in/account/connect/finish'] = { status: 409, body: { code: 'connected_elsewhere' } };
+    left('connect', ROUTES.me);
+    back('six');
+    expect(await screen.findByRole('alert')).toHaveTextContent('already connected to another NeroNet account');
+  });
+
+  it('does not turn into a sign-in when the session has ended meanwhile', async () => {
+    left('connect', ROUTES.me);
+    back('seven');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Start again here');
+    expect(bodies('/auth/oidc/callback')).toEqual([]);
+  });
+
+  it('offers no way out of NeroID to an account without a password', async () => {
+    signedIn();
+    answers['/shared-sign-in/account'] = { body: { ...ACCOUNT, connected: true, has_password: false } };
+    open(ROUTES.me);
+    expect(await screen.findByText(/it has no NeroNet password/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Disconnect NeroID' })).toBeNull();
+  });
+});

@@ -6,7 +6,14 @@ set -euo pipefail
 # Pinned public Android SDK image (JDK 17, Android SDK under /opt/android-sdk-linux).
 IMAGE="docker.io/mobiledevops/android-sdk-image:34.0.1"
 # Gradle caches live in a named volume of our own, so rebuilds do not re-download everything.
-GRADLE_CACHE_VOLUME="nn-android-gradle-cache"
+# NERONET_GRADLE_CACHE names a folder instead, which CI keeps between runs.
+GRADLE_CACHE_VOLUME="${NERONET_GRADLE_CACHE:-nn-android-gradle-cache}"
+# The tests fetch the Android versions they run on by themselves, into Maven's folder.
+M2_CACHE_VOLUME="nn-android-m2-cache"
+if [ -n "${NERONET_GRADLE_CACHE:-}" ]; then
+  M2_CACHE_VOLUME="$NERONET_GRADLE_CACHE/m2"
+  mkdir -p "$M2_CACHE_VOLUME"
+fi
 # Optional: heavy builds wait while a timing-sensitive network test holds this flag file.
 # Unset means no wait.
 DERP_FLAG="${NERONET_BUILD_WAIT_FLAG:-}"
@@ -51,7 +58,7 @@ echo "Worktree mounted at /w from: $REPO"
 podman run --rm ${SIGN[@]+"${SIGN[@]}"} \
   -v "$REPO:/w" \
   -v "$GRADLE_CACHE_VOLUME:/root/.gradle" \
-  -v "nn-android-m2-cache:/root/.m2" \
+  -v "$M2_CACHE_VOLUME:/root/.m2" \
   -w /w/clients/android \
   --entrypoint /bin/bash \
   "$IMAGE" \
@@ -60,7 +67,14 @@ podman run --rm ${SIGN[@]+"${SIGN[@]}"} \
       SDKMANAGER="$ANDROID_HOME/cmdline-tools/bin/sdkmanager --sdk_root=$ANDROID_HOME"
       yes | $SDKMANAGER --licenses >/dev/null 2>&1 || true
       $SDKMANAGER --install "platforms;android-35" "build-tools;35.0.0" >/dev/null
-      sh ./gradlew --no-daemon --console=plain '"${TASKS[*]}"
+      # Maven Central refuses a busy address for a while (429). What has arrived stays in the cache, so it goes on
+      # from there; any other failure ends the build at once.
+      for pause in 60 180 0; do
+        if sh ./gradlew --no-daemon --console=plain '"${TASKS[*]}"' 2>&1 | tee /tmp/gradle.log; then exit 0; fi
+        [ "$pause" -gt 0 ] && grep -qE "Received status code (429|50[0-9])|MavenArtifactFetcher" /tmp/gradle.log || exit 1
+        echo "A download was refused. Trying again in $pause s."
+        sleep "$pause"
+      done'
 
 echo
 echo "Unit test results:"

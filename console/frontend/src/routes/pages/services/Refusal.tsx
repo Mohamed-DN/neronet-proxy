@@ -1,8 +1,13 @@
 import { useTranslation } from 'react-i18next';
 
+import { ApiError } from '../../../services/apiClient';
 import { policyTestFailuresOf } from '../../../services/queries';
 import { PolicyTestFailures } from '../PolicyTestsCard';
-import { refusalOf } from './serviceModel';
+import { refusalText } from './serviceModel';
+
+/** A refusal that the field for one's own password says already. */
+export const isAboutPassword = (error: unknown): boolean =>
+  error instanceof ApiError && /^own_password_|^sign_in_again$/.test(error.code ?? '');
 
 /** Why a change was not made. Nothing while there is no error. */
 export function Refusal({ error }: { error: unknown }) {
@@ -12,7 +17,7 @@ export function Refusal({ error }: { error: unknown }) {
   if (failures) return <PolicyTestFailures failures={failures} title={t('errors.policyTests')} />;
   return (
     <p role="alert" className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-body text-danger">
-      {t(`errors.${refusalOf(error)}`)}
+      {refusalText(t, error)}
     </p>
   );
 }

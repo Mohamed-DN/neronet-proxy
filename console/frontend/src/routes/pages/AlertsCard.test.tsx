@@ -31,7 +31,9 @@ function setUp({
   outcome = 'sent',
   old = false,
   refusing = false,
-  notMember = false
+  notMember = false,
+  mayTurnOn = true,
+  leftOver = false
 } = {}) {
   const sent: string[] = [];
   let subscribed = browsers.length > 0;
@@ -68,7 +70,7 @@ function setUp({
         old || (notMember && method === 'PUT')
           ? { error: 'no', code: 'not_a_member' }
           : method === 'GET'
-            ? { public_key: 'BAAA', browsers }
+            ? { public_key: 'BAAA', browsers, may_turn_on: mayTurnOn }
             : { outcome };
       return new Response(JSON.stringify(body), {
         status: old ? 404 : method !== 'PUT' ? 200 : notMember ? 403 : refusing ? 409 : 200,
@@ -78,7 +80,7 @@ function setUp({
   );
   const view = renderUI(
     <QueryClientProvider client={createQueryClient()}>
-      <AlertsCard />
+      <AlertsCard leftOver={leftOver} />
     </QueryClientProvider>
   );
   return { sent, isSubscribed: () => subscribed, ...view };
@@ -146,6 +148,23 @@ describe('alerts on this browser', () => {
     expect(await screen.findByText('The last alert did not arrive')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Turn off alerts on Safari (iPhone)' }));
     await waitFor(() => expect(sent).toEqual(['DELETE /alerts/browser/alr-2']));
+  });
+
+  it('lets who is no longer an administrator remove their browsers, and only that', async () => {
+    const left = { mayTurnOn: false, leftOver: true };
+    const { sent, container } = setUp({ ...left, browsers: [browser('alr-1', 'Firefox', await hashOf(ENDPOINT))] });
+    expect(await screen.findByText(/no longer an administrator/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off alerts on Firefox' }));
+    await waitFor(() => expect(screen.queryByRole('heading')).not.toBeInTheDocument());
+    expect(sent).toEqual(['DELETE /alerts/browser/alr-1']);
+  });
+
+  it('shows an administrator nothing where the left over ones are', async () => {
+    setUp({ leftOver: true, browsers: [browser('alr-1', 'Firefox', 'other')] });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
   it('is not there with a control plane that has no alerts', async () => {

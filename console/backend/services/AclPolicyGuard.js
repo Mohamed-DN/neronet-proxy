@@ -27,8 +27,18 @@ function badRequest(message) {
   return err;
 }
 
-/** Run fn while holding the guard's lock. Released on every path, also on a throw. */
-async function withPolicyLock(fn) {
+/**
+ * Run fn while holding the guard's lock. Released on every path, also on a throw. Changes of this process wait here for
+ * their turn, and not in the database: there each would hold a connection, and the one whose turn it is needs a second.
+ */
+let last = Promise.resolve();
+function withPolicyLock(fn) {
+  const mine = last.then(() => locked(fn));
+  last = mine.catch(() => {});
+  return mine;
+}
+
+async function locked(fn) {
   const client = await getPgPool().connect();
   try {
     await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
@@ -127,8 +137,11 @@ async function organisationsReachedBy(ruleOrganizationId) {
   return res.rows.map((r) => r.organization_id);
 }
 
-/** Assertions of one organisation that the given rule set and default policy break. */
-async function failingTests({ organizationId, rules, defaultPolicy, tests = null }) {
+/**
+ * Assertions of one organisation that the given rule set and default policy break. A change that is not committed yet
+ * gives its client, so that the lists of the home networks are judged as they will be.
+ */
+async function failingTests({ organizationId, rules, defaultPolicy, tests = null, client }) {
   const failures = [];
   for (const t of tests || (await listTests(organizationId))) {
     // Root tier: an assertion is about the real policy, not about what its author sees.
@@ -140,7 +153,8 @@ async function failingTests({ organizationId, rules, defaultPolicy, tests = null
       defaultPolicy,
       organizationId,
       accessTier: 'root',
-      rules
+      rules,
+      client
     });
     if (result.verdict !== t.expect) {
       failures.push({

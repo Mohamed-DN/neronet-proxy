@@ -48,6 +48,7 @@ const servicesRoutes = require('./routes/services');
 const decoysRoutes = require('./routes/decoys');
 const privacyRoutes = require('./routes/privacy');
 const alertRoutes = require('./routes/alerts');
+const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
 const ModuleLoader = require('./services/ModuleLoader');
@@ -73,6 +74,7 @@ function createApp() {
   // Core Middleware
   app.use(securityHeaders);
   app.use(corsMiddleware);
+  app.use('/api', corsMiddleware.refuseForeignChanges);
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser);
@@ -100,6 +102,7 @@ function createApp() {
   app.use('/api', healthRoutes);
   app.use('/api/auth/browser', browserSessionRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/shared-sign-in', sharedSignInRoutes);
   app.use('/api/users', usersRoutes);
   app.use('/api/nodes', nodesRoutes);
   app.use('/api/nodes', riskRoutes);
@@ -169,6 +172,7 @@ async function initDatabase() {
     require('./services/DecoyService').startSweeper();
     require('./services/PrivacyService').startSweeper();
     require('./services/AlertService').startSweeper();
+    require('./services/DoorCertificates').startSweeper();
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission').startSweeper();
 

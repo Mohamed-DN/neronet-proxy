@@ -13,7 +13,7 @@ service or firewall. Everything below is an explicit step.
 |---|---|
 | Opens | Nothing by itself. With the router (step 4): TCP 443 owned by nginx instead of the other service. Xray listens on `127.0.0.1:8445` only; the device SOCKS on `127.0.0.1:1081`. The node binds UDP 51820 on every address for the mesh data plane: leave it closed on the host firewall unless you want direct WireGuard peers. |
 | Processes | `neronet-gateway-node` (user `neronet-gw`), `neronet-gateway-xray` (user `neronet-xray`), `neronet-443-router` (user `neronet-router`, only after the swap). No root, no capabilities, except `CAP_NET_BIND_SERVICE` for the router. |
-| Limits | node 384 MiB / 50 % CPU, Xray 512 MiB / 100 % CPU, router 128 MiB / 50 % CPU; all with low CPU weight and idle IO class, so the host's other services come first. |
+| Limits | node 384 MiB / 150 % CPU (100 is one core), Xray 512 MiB / 100 % CPU, router 128 MiB / 100 % CPU; all with low CPU weight and idle IO class, so the host's other services come first. |
 | The host sees | A gateway: after Xray decrypts a device's connection its traffic leaves from this host, so a root user here can read it, and can read Xray's REALITY key and the per-device secrets. It does not hold the fleet token, other nodes' keys or the console's data. |
 | The router sees | The SNI of each connection, nothing else. |
 | The other service sees | `127.0.0.1` as the client address once the router is in front. Use PROXY protocol on its side if it supports it. |
@@ -91,7 +91,7 @@ router under its own name. Nothing starts until you enable it.
 |---|---|
 | Opens | Nothing of its own: the relay listens on `127.0.0.1:8447`; the router hands it the connections whose SNI is the relay's name. Its certificate is signed by the CA the nodes pin for the console (see step 2); certbot, and TCP 80 for it, only when the nodes trust public CAs. |
 | STUN | Off in this package (`SOVEREIGN_RELAY_STUN_ADDR=off`), because the relay listens on loopback, where no node can ask. Nodes then learn no outside address from this relay, and two of them behind routers may stay on it. To turn it on see "Direct paths" below. |
-| Limits | 256 MiB / 50 % CPU, low CPU weight, idle IO class. |
+| Limits | 256 MiB / 100 % CPU, low CPU weight, idle IO class. |
 | The host sees | Ciphertext only: the relay forwards WireGuard packets between nodes and holds no mesh key. It sees which node keys connect and when, and their source addresses (127.0.0.1 behind the router). |
 | Remove | `systemctl disable --now neronet-gateway-relay`, remove `RELAY_SNI` from `swap.conf` and run `neronet-443-swap apply --yes` again (or `rollback`). |
 
@@ -160,6 +160,6 @@ gateway and for devices that are direct clients of this exit.
 | Opens | The node's WireGuard port, UDP 51820 (the port the netmap names), on every address, for direct clients and mesh peers. The package opens nothing in the firewall: until you allow that port the exit is reached only through peers that can already reach the node. AmneziaWG stays off (`SOVEREIGN_AWG_LISTEN` is unset). |
 | Kernel | No IP forwarding, no masquerading, no capability: the exit is the userspace netstack. Nothing to undo in `sysctl` or `nftables`. |
 | Refused | Loopback, link-local (169.254.169.254 included), multicast, fragments and anything but TCP and UDP, always. Private ranges unless an administrator allowed them for that device. The unit also sets `IPAddressDeny=169.254.0.0/16 fe80::/10`, which systemd enforces with cgroup BPF where the kernel supports it (our test VM does not, so only the setting is verified there; the userspace refusal is the tested one). |
-| Limits | The node's: 384 MiB, 50 % CPU, low CPU weight, idle IO class. A busy exit is throttled before the host's other services are. |
+| Limits | The node's: 384 MiB, 150 % CPU, low CPU weight, idle IO class. A busy exit is throttled before the host's other services are. |
 | The host sees | The destinations and the volume of the devices that exit here (it is the exit), and your provider sees the traffic leave. Devices' traffic to the mesh is WireGuard-encrypted until the node. |
 | Remove | Unset `SOVEREIGN_ENABLE_EXIT_BRIDGE` and restart the node: it never dials for a client again. Stopping the node stops every exit: nothing leaks, the clients' traffic has nowhere to go. |

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -155,6 +156,43 @@ func TestEngineHomeServer(t *testing.T) {
 	}
 }
 
+// takePort holds port 443 with a container until the named one could not start. The channel says whether that happened.
+func takePort(t *testing.T, i *Installer, name string) <-chan bool {
+	t.Helper()
+	engine := i.Engine.(commandLine)
+	const holder = "neronet-server-test-port"
+	gone := func() { _, _ = engine.run(ctx, "", Pipes{}, "rm", "--force", holder) }
+	remove := sync.OnceFunc(gone)
+	t.Cleanup(remove)
+	// The server of the test before this one is removed, and the port can still be taken for some seconds.
+	for attempt := 1; ; attempt++ {
+		out, err := engine.run(ctx, "", Pipes{}, "run", "--detach", "--rm", "--name", holder, "--publish", "443:443",
+			"--entrypoint", "sleep", i.Images.Backup, "600")
+		if err == nil {
+			break
+		}
+		if portTaken(out) != "443" || attempt == 60 {
+			t.Fatalf("%v: %s", err, out)
+		}
+		gone()
+		time.Sleep(time.Second)
+	}
+	failed := make(chan bool, 1)
+	go func() {
+		defer remove()
+		for phase := ""; phase != "failed" && phase != "ready"; phase = i.Status().Phase {
+			said, err := engine.run(ctx, "", Pipes{}, "inspect", "--format", "{{.State.Error}}", name)
+			if err == nil && portTaken(said) == "443" {
+				failed <- true
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		failed <- false
+	}()
+	return failed
+}
+
 // TestEnginePublicServer installs a server with a public name. Pebble, a test authority, stands in for Let's Encrypt
 // and really visits port 80 before it gives the certificate.
 func TestEnginePublicServer(t *testing.T) {
@@ -221,6 +259,8 @@ func TestEnginePublicServer(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 		}
 	}()
+	// Port 443 is taken until the console has failed to start once: Docker then takes the container's network away.
+	free := takePort(t, i, "neronet-server-test-c-frontend-1")
 	// The authority cannot be reached before three attempts have failed, as when a name or a router is ready late. The
 	// times between them are those of a real server.
 	came := make(chan string, 1)
@@ -244,6 +284,9 @@ func TestEnginePublicServer(t *testing.T) {
 	settle(t, "the installation", i, public, i.Install(ctx, public, me))
 	if problem := <-came; problem != "" {
 		t.Error(problem)
+	}
+	if !<-free {
+		t.Error("the port was never in the way: this test did not try what it is for")
 	}
 	here := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		var d net.Dialer

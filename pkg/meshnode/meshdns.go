@@ -14,6 +14,10 @@ import (
 // names the console puts in the netmap. It is on by default; SOVEREIGN_MESH_DNS=off
 // restores the exit-only behaviour exactly.
 
+// ServiceNamesCapability tells the control plane that this node answers the names of services (ADR 0062), each only to who
+// may open its port.
+const ServiceNamesCapability = "service-names-v1"
+
 // SetMeshDNS records whether this node answers mesh names and the resolver that
 // answers everything else. Called once, before the first document is applied.
 func (m *netmapManager) SetMeshDNS(enabled bool, upstream netip.AddrPort) {
@@ -60,10 +64,11 @@ func (m *netmapManager) installMeshDNS(doc *control.NetmapResponse, kept []datap
 		}
 		return
 	}
-	// A revoked or dropped peer's name does not resolve.
+	// A revoked or dropped peer's name does not resolve. A VLESS device is served although it is no WireGuard peer.
+	served := m.servedDevices(kept)
 	peers := make([]control.NetmapPeer, 0, len(doc.Peers))
 	for _, p := range doc.Peers {
-		if keptKeys[normaliseKey(p.PublicKeyHex)] {
+		if keptKeys[normaliseKey(p.PublicKeyHex)] || served(p) {
 			peers = append(peers, p)
 		}
 	}

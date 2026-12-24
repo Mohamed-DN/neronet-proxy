@@ -9,6 +9,7 @@ const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
 const NetmapService = require('../services/NetmapService');
 const ServiceAccess = require('../services/ServiceAccess');
+const SignedDeviceList = require('../services/SignedDeviceList');
 
 const ORG = 'org-svc';
 const OTHER = 'org-svc-other';
@@ -190,6 +191,12 @@ describe('services', () => {
     assert.ok(id);
   });
 
+  it('takes many changes at once, one after the other', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => post('', photos({ name: `Page ${i}`, port: 3000 + i })));
+    const statuses = (await Promise.all(many)).map((res) => res.status);
+    assert.deepStrictEqual([...new Set(statuses)], [201]);
+  });
+
   it('says when a sub-network keeps a device out', async () => {
     await make({ access: [person('anna')] });
     await pool.query(
@@ -269,7 +276,7 @@ describe('services', () => {
     const [granted] = (await mine('anna')).services;
     const left = new Date(granted.expires_at) - Date.now();
     assert.ok(left > 118 * 60_000 && left <= 120 * 60_000);
-    assert.deepStrictEqual([granted.host, granted.port, granted.needs_device], ['nas.casa.neronet', 2342, false]);
+    assert.deepStrictEqual([granted.host, granted.port, granted.needs_device], ['photos.casa.neronet', 2342, false]);
 
     await post(`/${id}/requests`, { minutes: 60 }, 'bruno');
     const [again] = (await request(app).get('/api/services').set(as.admin)).body.services;
@@ -475,5 +482,409 @@ describe('services', () => {
     ]);
     const rules = (await request(app).get('/api/acl/rules').set(as.admin)).body;
     assert.deepStrictEqual([rules.rules, rules.policy_is_open], [[], true]);
+  });
+
+  describe('names', () => {
+    const namesOf = async (name) => {
+      const { dns } = await NetmapService.buildNetmap(`node-${name}`);
+      return (dns.services || []).map((s) => `${s.name} ${s.address} ${s.protocol} ${s.port}`);
+    };
+    const code = (res) => [res.status, res.body.code];
+    const rename = (id, body) => request(app).put(`/api/services/${id}`).set(as.admin).send(body);
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM resting_service_names');
+      // A document names only devices with a real key.
+      await pool.query("UPDATE nodes SET public_key = encode(sha256(id::bytea), 'hex') WHERE id LIKE 'node-%'");
+    });
+
+    it('gives every service one, which comes, changes and goes with it, only to those who may open it', async () => {
+      const id = await make({ name: 'Nero FS', kind: 'files_smb', port: 445, access: [person('anna')] });
+      assert.deepStrictEqual(await namesOf('anna-phone'), [`nero-fs.casa.neronet ${NAS} TCP 445`]);
+      assert.deepStrictEqual(await namesOf('nas'), [`nero-fs.casa.neronet ${NAS} TCP 445`]);
+      for (const other of ['bruno-pc', 'tv', 'foreign']) assert.deepStrictEqual(await namesOf(other), [], other);
+      assert.strictEqual((await mine('anna')).services[0].host, 'nero-fs.casa.neronet');
+
+      // What it is called in the console and what people type are two things.
+      assert.strictEqual((await rename(id, { name: 'Photos of us' })).status, 200);
+      assert.deepStrictEqual(await namesOf('anna-phone'), [`nero-fs.casa.neronet ${NAS} TCP 445`]);
+      assert.strictEqual((await rename(id, { dns_label: 'Foto' })).body.service.dns_label, 'foto');
+      assert.deepStrictEqual(await namesOf('anna-phone'), [`foto.casa.neronet ${NAS} TCP 445`]);
+
+      await request(app).delete(`/api/services/${id}`).set(as.admin);
+      assert.deepStrictEqual(await namesOf('anna-phone'), []);
+    });
+
+    describe('with an address of its own', () => {
+      const knows = (...names) =>
+        pool.query("UPDATE nodes SET node_capabilities = '{service-address-v1}' WHERE id = ANY($1)", [
+          names.map((n) => `node-${n}`)
+        ]);
+      const addressesOf = async (name) =>
+        ((await NetmapService.buildNetmap(`node-${name}`)).dns.services || []).map((s) => [
+          s.at,
+          s.at_port,
+          s.address,
+          s.port
+        ]);
+
+      it('is told to who may open it, once both ends know what it is', async () => {
+        await make({ name: 'Files', port: 445, access: [person('anna')] });
+        assert.deepStrictEqual(await addressesOf('anna-phone'), [[undefined, undefined, NAS, 445]]);
+        await knows('anna-phone');
+        assert.deepStrictEqual(await addressesOf('anna-phone'), [[undefined, undefined, NAS, 445]]);
+        await knows('nas');
+        const [[at, ...rest]] = await addressesOf('anna-phone');
+        assert.match(at, /^100\.127\./);
+        assert.deepStrictEqual(rest, [445, NAS, 445]);
+        assert.deepStrictEqual(await addressesOf('nas'), [[at, 445, NAS, 445]]);
+        assert.deepStrictEqual(await addressesOf('bruno-pc'), []);
+      });
+
+      it('lets two things at home use the port people expect', async () => {
+        const id = await make({ name: 'Files', port: 445, access: [person('anna')] });
+        const other = await make({ name: 'Old files', port: 4451, access: [person('anna')] });
+        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [other]);
+        const ports = async () => (await mine('anna')).services.map((s) => s.port);
+        assert.deepStrictEqual(await ports(), [445, 4451]);
+        await knows('nas', 'anna-phone');
+        assert.deepStrictEqual(await ports(), [445, 445]);
+        const told = await addressesOf('anna-phone');
+        assert.deepStrictEqual(
+          told.map(([, ...rest]) => rest),
+          [
+            [445, NAS, 445],
+            [445, NAS, 4451]
+          ]
+        );
+        assert.notStrictEqual(told[0][0], told[1][0]);
+        // The simulator asks the rules about the device behind the address.
+        const simulate = (source, port, destination = told[1][0]) =>
+          AclEngine.simulatePacket({
+            source_ip: source,
+            destination_ip: destination,
+            protocol: 'TCP',
+            port,
+            organizationId: ORG
+          });
+        assert.strictEqual((await simulate(ANNA_PHONE, 445)).verdict, 'ACCEPT');
+        assert.strictEqual((await simulate(BRUNO_PC, 445)).verdict, 'DROP');
+        assert.strictEqual((await simulate(ANNA_PHONE, 4451)).verdict, 'DROP');
+        assert.strictEqual((await simulate(ANNA_PHONE, 445, '100.127.200.200')).verdict, 'DROP');
+        assert.ok(id);
+      });
+
+      it('tells the gateways the address at home, for what an administrator chose and nothing else', async () => {
+        const homes = async (name) =>
+          ((await NetmapService.buildNetmap(`node-${name}`)).dns.services || []).map((s) => [s.home, s.port]);
+        await pool.query("UPDATE nodes SET lan_networks = '{192.168.1.0/24}' WHERE id = 'node-nas'");
+        const thing = { kind: 'files_smb', port: undefined, lan_host: '192.168.1.178', lan_port: 445 };
+        const id = await make({ ...thing, name: 'Files', access: [person('anna')] });
+        await knows('nas', 'anna-phone', 'bruno-pc');
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]], 'off until somebody turns it on');
+        const change = (body, who, service = id) =>
+          request(app)
+            .put(`/api/services/${service}`)
+            .set(as[who || 'admin'])
+            .send(body);
+        assert.strictEqual((await change({ home_address: true }, 'anna')).status, 403);
+        const on = await change({ home_address: true });
+        assert.strictEqual(on.body.service.home_address, true, JSON.stringify(on.body));
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]], 'the node does not know what it means');
+        await pool.query(
+          `UPDATE nodes SET node_capabilities = array_append(node_capabilities, 'service-home-address-v1')
+            WHERE organization_id = $1`,
+          [ORG]
+        );
+        assert.deepStrictEqual(await homes('anna-phone'), [['192.168.1.178:445', 445]]);
+        assert.deepStrictEqual(await homes('bruno-pc'), [], 'who may not open it');
+
+        // A second home can have the same address: a phone has one way there.
+        const second = await make({ ...thing, name: 'Other files' });
+        const refused = await change({ home_address: true }, 'admin', second);
+        assert.deepStrictEqual([refused.status, refused.body.code], [409, 'home_address_taken']);
+        assert.strictEqual((await change({ lan_port: 446, home_address: true }, 'admin', second)).status, 200);
+
+        // The owner signs both for their device, once every node that checks the list knows what they are (ADR 0047).
+        const signed = async () => {
+          const out = await SignedDeviceList.exportFor(ORG);
+          return [out.devices.filter((d) => d.homes).map((d) => [d.node_id, d.homes]), out.home_addresses_wait_for];
+        };
+        const both = [['node-nas', ['192.168.1.178:445', '192.168.1.178:446']]];
+        assert.deepStrictEqual(await signed(), [both, []]);
+        const announce = (capability) =>
+          pool.query(
+            "UPDATE nodes SET node_capabilities = array_append(node_capabilities, $1) WHERE id = 'node-bruno-pc'",
+            [capability]
+          );
+        await announce('signed-membership-v1');
+        const { rows: pc } = await pool.query("SELECT name FROM nodes WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual(await signed(), [[], [pc[0].name]]);
+        await announce('signed-home-addresses-v1');
+        assert.deepStrictEqual(await signed(), [both, []]);
+        // An address that no node would take for one of a home stays off, or they would refuse the whole list.
+        await pool.query("UPDATE services SET lan_host = '192.0.2.9' WHERE id = $1", [second]);
+        assert.deepStrictEqual((await signed())[0], [['node-nas', ['192.168.1.178:445']]]);
+
+        const plain = await make({ name: 'Here', port: 80 });
+        assert.strictEqual((await change({ home_address: true }, 'admin', plain)).status, 400);
+        assert.strictEqual((await change({ home_address: 'yes' })).status, 400);
+        assert.strictEqual((await post('', photos({ port: 81, home_address: true }))).status, 400);
+        // Renaming it changes nothing, and it can be turned off.
+        assert.strictEqual((await change({ name: 'My files' })).body.service.home_address, true);
+        const { services } = (await request(app).get('/api/services').set(as.admin)).body;
+        assert.deepStrictEqual(services.find((s) => s.id === id).home_address_waits, []);
+        await change({ home_address: false });
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]]);
+      });
+
+      it('sends every person to the port that their own devices know', async () => {
+        const id = await make({ name: 'Old files', port: 4451, access: [person('anna')] });
+        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [id]);
+        const seen = async () => (await mine('anna')).services.map((s) => [s.host, s.port])[0];
+        const NAME = 'old-files.casa.neronet';
+        const DEVICE = 'nas.casa.neronet';
+        const gateway = (name, ...capabilities) =>
+          pool.query(
+            "UPDATE nodes SET profile_gateway_endpoint = 'gw:51820', node_capabilities = $2 WHERE id = 'node-' || $1",
+            [name, ['service-names-v1', ...capabilities]]
+          );
+
+        // An old computer beside a new gateway, which has nothing to say to it.
+        await knows('nas');
+        await gateway('tv', 'service-address-v1');
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
+        // A new one beside an old gateway.
+        await knows('anna-phone');
+        await gateway('tv');
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+
+        // A store app knows what its gateway knows.
+        await pool.query(
+          "UPDATE nodes SET device_kind = 'profile', gateway_node_id = 'node-tv', node_capabilities = '{}' WHERE id = 'node-anna-phone'"
+        );
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
+        await gateway('tv', 'service-address-v1');
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+
+        // One device knows and one does not: the name of the device means the same to both.
+        await pool.query("UPDATE nodes SET person_user_id = 'usr-svc-anna' WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
+        // One that is blocked gets no names, so what it knows does not count.
+        await pool.query("UPDATE nodes SET is_quarantined = TRUE WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+        await pool.query("UPDATE nodes SET is_quarantined = FALSE WHERE id = 'node-bruno-pc'");
+        await knows('bruno-pc');
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+
+        // Nobody's devices are known: what the gateways know counts.
+        await pool.query("UPDATE nodes SET person_user_id = NULL WHERE id IN ('node-anna-phone', 'node-bruno-pc')");
+        await post(`/${id}/access`, { subject: 'everyone', minutes: null });
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+        await gateway('tv');
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
+      });
+
+      it('gives an old device no name that would open another service there', async () => {
+        const access = [person('anna')];
+        const second = await make({ name: 'Second files', port: 4451, access });
+        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [second]);
+        await make({ name: 'First files', port: 445, access });
+        const names = async () => {
+          const { rows } = await pool.query("SELECT * FROM nodes WHERE id = 'node-anna-phone'");
+          const all = await pool.query('SELECT id, overlay_ipv4 FROM nodes WHERE organization_id = $1', [ORG]);
+          return (
+            await require('../services/ServiceNames').namesFor(
+              { ...rows[0], search_domain: null, org_slug: 'casa' },
+              new Set(all.rows.map((n) => n.overlay_ipv4)),
+              new Set(all.rows.map((n) => n.id))
+            )
+          ).map((n) => [n.name.split('.')[0], n.at ? n.at_port : n.port]);
+        };
+        // Port 445 of the second one's name would be the first one, for whoever takes the port the page of a new one says.
+        assert.deepStrictEqual(await names(), [
+          ['first-files', 445],
+          ['second-files', 4451]
+        ]);
+        await knows('nas');
+        assert.deepStrictEqual(await names(), [['first-files', 445]]);
+        await knows('anna-phone');
+        assert.deepStrictEqual(await names(), [
+          ['first-files', 445],
+          ['second-files', 445]
+        ]);
+      });
+
+      it('forgets the addresses that have rested, when it gives the next', async () => {
+        await pool.query("INSERT INTO resting_service_addresses VALUES ('100.127.9.9', NOW() - INTERVAL '1 day')");
+        await make({ name: 'Files', port: 445 });
+        const { rowCount } = await pool.query("SELECT 1 FROM resting_service_addresses WHERE address = '100.127.9.9'");
+        assert.strictEqual(rowCount, 0);
+      });
+
+      it('says nothing of an address in a hidden sub-network, also when that is the first of all', async () => {
+        const id = await make({ name: 'Files', port: 445 });
+        const at = (await pool.query('SELECT HOST(mesh_address) AS at FROM services WHERE id = $1', [id])).rows[0].at;
+        const behind = (seesHidden) => require('../services/ServiceNames').deviceBehind(at, ORG, seesHidden, pool);
+        assert.ok(await behind(false));
+        await pool.query(
+          `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-' || $1, $1, 'Main', 'main', TRUE)
+             ON CONFLICT (id) DO UPDATE SET is_hidden = TRUE`,
+          [ORG]
+        );
+        await pool.query("UPDATE nodes SET compartment_id = NULL WHERE id = 'node-nas'");
+        assert.strictEqual(await behind(false), null);
+        assert.ok(await behind(true));
+      });
+
+      it('keeps it, and leaves it to nobody for a while when it goes', async () => {
+        const at = async (id) =>
+          (await pool.query('SELECT HOST(mesh_address) AS at FROM services WHERE id = $1', [id])).rows[0].at;
+        const id = await make({ name: 'Files', port: 445 });
+        const first = await at(id);
+        await rename(id, { name: 'Other files', port: 446 });
+        assert.strictEqual(await at(id), first);
+        await request(app).delete(`/api/services/${id}`).set(as.admin);
+        // Even when it is the next one again.
+        const again = "SELECT setval('service_address_seq', $1::inet - '100.127.0.0'::inet, FALSE)";
+        await pool.query(again, [first]);
+        assert.notStrictEqual(await at(await make({ name: 'Mail', port: 25 })), first);
+        await pool.query('UPDATE resting_service_addresses SET until = NOW()');
+        await pool.query(again, [first]);
+        assert.strictEqual(await at(await make({ name: 'Chat', port: 80 })), first);
+      });
+    });
+
+    it('keeps it from who a rule, a sub-network or a block stops', async () => {
+      await make({ access: [{ subject: 'everyone', minutes: null }] });
+      const drop = { source_cidr: `${TV}/32`, destination_cidr: `${NAS}/32`, protocol: 'TCP', action: 'DROP' };
+      await AclEngine.createRule({ ...drop, priority: 900 }, { organizationId: ORG });
+      assert.deepStrictEqual(await namesOf('tv'), []);
+      await pool.query(
+        `INSERT INTO compartments (id, organization_id, name, slug) VALUES ('cmp-names', $1, 'names', 'names')`,
+        [ORG]
+      );
+      await pool.query(`UPDATE nodes SET compartment_id = 'cmp-names' WHERE id = 'node-bruno-pc'`);
+      assert.deepStrictEqual(await namesOf('bruno-pc'), []);
+      assert.strictEqual((await namesOf('anna-phone')).length, 1);
+      await pool.query(`UPDATE nodes SET is_quarantined = TRUE WHERE id = 'node-nas'`);
+      assert.deepStrictEqual(await namesOf('anna-phone'), []);
+    });
+
+    it('never gives one that belongs to something else, or that computers look for by themselves', async () => {
+      // A name made from another takes a number; one that somebody chose is refused.
+      assert.strictEqual((await post('', photos({ name: 'nas' }))).body.service.dns_label, 'nas-2');
+      const chosen = (dns_label, port) => post('', photos({ dns_label, port }));
+      assert.deepStrictEqual(code(await chosen('TV', 1)), [409, 'dns_name_in_use']);
+      assert.deepStrictEqual(code(await chosen('nas-2', 1)), [409, 'dns_name_in_use']);
+      for (const name of ['wpad', 'localhost', '2024']) {
+        assert.deepStrictEqual(code(await chosen(name, 1)), [400, 'reserved_dns_name'], name);
+      }
+      assert.deepStrictEqual(code(await chosen('...', 1)), [400, 'invalid_dns_name']);
+      assert.strictEqual((await post('', photos({ name: 'WPAD', port: 9 }))).body.service.dns_label, 'wpad-2');
+
+      // Nor does a device take the name of a service: it would be handed what people type for it.
+      await post('', photos({ name: 'Bank', port: 443 }));
+      const put = (name) => request(app).put('/api/nodes/node-tv').set(as.admin).send({ name });
+      assert.deepStrictEqual(code(await put('bank')), [409, 'name_in_use']);
+      assert.deepStrictEqual(code(await put('wpad')), [409, 'name_in_use']);
+      const { firstFreeName } = require('../utils/deviceName');
+      assert.strictEqual(await firstFreeName(pool, { organizationId: ORG, name: 'Bank', exceptId: '' }), 'Bank 2');
+    });
+
+    it('lets one that was given up rest, except for the same program', async () => {
+      const id = await make({ name: 'Files', port: 445 });
+      await request(app).delete(`/api/services/${id}`).set(as.admin);
+      assert.deepStrictEqual(code(await post('', photos({ dns_label: 'files', port: 80 }))), [409, 'dns_name_resting']);
+      assert.strictEqual((await post('', photos({ name: 'Files', port: 80 }))).body.service.dns_label, 'files-2');
+      const again = await post('', photos({ name: 'Files', port: 445 }));
+      assert.strictEqual(again.body.service.dns_label, 'files');
+      // It rests as well when the device goes with everything on it, and until the time is over.
+      await pool.query(`DELETE FROM nodes WHERE id = 'node-nas'`);
+      const onTv = (port) => post('', { ...photos({ dns_label: 'files', port }), node_id: 'node-tv' });
+      assert.deepStrictEqual(code(await onTv(80)), [409, 'dns_name_resting']);
+      await pool.query(`UPDATE resting_service_names SET until = NOW() - INTERVAL '1 second'`);
+      assert.strictEqual((await onTv(80)).status, 201);
+    });
+
+    describe('and their ending', () => {
+      const end = (search_domain, who = 'admin') =>
+        request(app).put(`/api/organizations/${ORG}`).set(as[who]).send({ search_domain });
+      const netmap = () => NetmapService.buildNetmap('node-anna-phone');
+      const platform = (role) => pool.query('UPDATE users SET role = $1 WHERE id = $2', [role, person('admin').id]);
+
+      it('are as an administrator chooses, and a public domain only as who runs the installation does', async () => {
+        await platform('user');
+        await make({ access: [person('anna')] });
+        const before = (await netmap()).version;
+        assert.strictEqual((await end(' Home.Internal. ')).body.organization.search_domain, 'home.internal');
+        assert.deepStrictEqual(await namesOf('anna-phone'), [`photos.home.internal ${NAS} TCP 2342`]);
+        assert.notStrictEqual((await netmap()).version, before, 'the nodes have to fetch it');
+        for (const good of ['internal', 'home.arpa', 'casa.neronet']) {
+          assert.strictEqual((await end(good)).status, 200, good);
+        }
+        for (const theirs of ['www.bank.co.uk', 'casa.example.com']) {
+          assert.deepStrictEqual(code(await end(theirs)), [403, 'public_ending'], theirs);
+        }
+        assert.strictEqual((await end('casa.internal', 'anna')).status, 403);
+        await platform('super-admin');
+        assert.strictEqual((await end('casa.example.com')).status, 200);
+        for (const bad of ['casa.local', 'local', 'a b.internal', '-a.internal', '10.0.0.1', 7, 'x..internal']) {
+          assert.deepStrictEqual(code(await end(bad)), [400, 'invalid_ending'], String(bad));
+        }
+        for (const whole of ['example.com', 'com', 'nas.casa']) {
+          assert.deepStrictEqual(code(await end(whole)), [400, 'whole_domain'], whole);
+        }
+      });
+
+      it('never cover what the devices need from outside', async () => {
+        await platform('super-admin');
+        const gateway = (endpoint) =>
+          request(app).put('/api/devices/gateway').set(as.admin).send({ node_id: 'node-tv', endpoint });
+        assert.strictEqual((await gateway('gw.net.example.com:51820')).status, 200);
+        for (const ending of ['net.example.com', 'gw.net.example.com']) {
+          assert.deepStrictEqual(code(await end(ending)), [400, 'ending_covers_server'], ending);
+        }
+        assert.strictEqual((await end('casa.example.com')).status, 200);
+        assert.deepStrictEqual(code(await gateway('gw.casa.example.com:51820')), [400, 'ending_covers_server']);
+      });
+
+      it('go on working under the old one for 30 days, unless it was only just written', async () => {
+        await platform('super-admin');
+        await pool.query('UPDATE organizations SET search_domain = NULL, search_domain_since = NULL WHERE id = $1', [
+          ORG
+        ]);
+        const endings = async () => (await netmap()).dns.search_domains;
+        await end('wrong.example.com');
+        assert.deepStrictEqual(await endings(), ['wrong.example.com', 'casa.neronet', 'mesh', 'neronet']);
+        await end('casa.example.com');
+        assert.deepStrictEqual(await endings(), ['casa.example.com', 'casa.neronet', 'mesh', 'neronet']);
+        await pool.query("UPDATE organizations SET search_domain_since = NOW() - INTERVAL '2 days' WHERE id = $1", [
+          ORG
+        ]);
+        // Saved again as it is, it takes nothing away, and a gateway cannot move under the one before.
+        await end('casa.example.com');
+        assert.deepStrictEqual(await endings(), ['casa.example.com', 'casa.neronet', 'mesh', 'neronet']);
+        await end(null);
+        const moved = request(app).put('/api/devices/gateway').set(as.admin);
+        assert.deepStrictEqual(code(await moved.send({ node_id: 'node-tv', endpoint: 'gw.casa.example.com:51820' })), [
+          400,
+          'ending_covers_server'
+        ]);
+        assert.deepStrictEqual(await endings(), ['casa.neronet', 'casa.example.com', 'mesh', 'neronet']);
+        await pool.query('UPDATE organizations SET old_search_domain_until = NOW() WHERE id = $1', [ORG]);
+        assert.deepStrictEqual(await endings(), ['casa.neronet', 'mesh', 'neronet']);
+      });
+    });
+
+    it('shows the name of the device while a gateway does not know those of services', async () => {
+      await make({ access: [person('anna')] });
+      await pool.query(`UPDATE nodes SET profile_gateway_endpoint = 'gw:51820' WHERE id = 'node-tv'`);
+      assert.strictEqual((await mine('anna')).services[0].host, 'nas.casa.neronet');
+      const { services } = (await request(app).get('/api/services').set(as.admin)).body;
+      assert.deepStrictEqual([services[0].host, services[0].outdated], ['photos.casa.neronet', ['tv']]);
+      await pool.query(`UPDATE nodes SET node_capabilities = '{service-names-v1}' WHERE id = 'node-tv'`);
+      assert.strictEqual((await mine('anna')).services[0].host, 'photos.casa.neronet');
+    });
   });
 });

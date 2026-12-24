@@ -3,8 +3,7 @@
   "description": "Send a file to someone in your organisation, encrypted on this device before it leaves.",
   "loading": "Loading NeroDrop…",
   "error": {
-    "title": "NeroDrop could not load",
-    "body": "Check your connection and try again."
+    "title": "NeroDrop could not load"
   },
   "unavailable": {
     "title": "NeroDrop is not set up yet",
@@ -34,7 +33,7 @@
     "noFile": "Choose a file.",
     "noRecipient": "Choose who to send it to.",
     "tooLarge": "This file is larger than {{size}}. Choose a smaller one.",
-    "failed": "The file was not sent. Check your connection and try again.",
+    "failed": "The file was not sent.",
     "full": "The file mailbox is full. Try again later or send a smaller file.",
     "tooMany": "You have too many files waiting. Wait until some are downloaded or expire.",
     "noCrypto": "This browser cannot encrypt here. Open the console over https in an up-to-date browser."
@@ -60,8 +59,7 @@
       "body": "Files sent to you appear here until they expire. To open one you need the link from the person who sent it."
     },
     "error": {
-      "title": "Received files could not be loaded",
-      "body": "Check the connection and try again. Your files are not lost."
+      "title": "Received files could not be loaded"
     },
     "needsLink": "To open it, paste the link from the sender below. The key is only in that link.",
     "from": "From {{name}}",
@@ -86,13 +84,13 @@
     "wrongLink": "This link does not open this file. Ask the sender to copy the link again.",
     "notFound": "This file is not addressed to you, or it no longer exists.",
     "gone": "This file has expired or was already downloaded.",
-    "failed": "The download stopped. Check your connection and try again.",
+    "failed": "The file was not downloaded.",
     "close": "Close"
   },
   "admin": {
     "label": "Allow NeroDrop in this organisation",
     "description": "When off, nobody can send files and files already sent can no longer be downloaded.",
-    "failed": "The setting was not saved. Try again."
+    "failed": "The setting was not saved."
   },
   "privacy": {
     "summary": "How your file is protected",

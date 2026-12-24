@@ -24,6 +24,7 @@ function authFor(role: string, withOrg = true) {
     isAuthenticated: true,
     switchRole: () => {},
     login: async () => user,
+    loginFromShared: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}
@@ -217,7 +218,7 @@ describe('SettingsRoute', () => {
   it('shows an error with retry when the feature list cannot be loaded', async () => {
     render({ modulesFail: true });
     await screen.findByDisplayValue('300');
-    expect(await screen.findByText('Could not load the features. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the features')).toBeInTheDocument();
   });
 
   it('says so when the caller may not change the settings', async () => {

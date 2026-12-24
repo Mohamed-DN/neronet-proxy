@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { UseQueryResult } from '@tanstack/react-query';
 
-import { ApiError } from '../services/apiClient';
 import { EmptyState, ErrorState, Skeleton } from '../ui';
 
 /**
@@ -63,9 +62,7 @@ export function QueryBoundary<T>({
   }
 
   if (state === 'error') {
-    const error = query.error;
-    const detail = error instanceof ApiError && error.isUnreachable ? t('error.unreachable') : (error?.message ?? null);
-    return <ErrorState detail={detail} onRetry={() => void query.refetch()} />;
+    return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   }
 
   if (state === 'empty') {

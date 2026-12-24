@@ -156,7 +156,7 @@ function isAuditor(user) {
 }
 
 function isAdmin(user) {
-  return Boolean(user) && (user.role === 'admin' || user.role === 'super-admin');
+  return require('../middleware/rbac').administers(user);
 }
 
 /**

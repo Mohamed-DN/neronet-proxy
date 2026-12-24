@@ -15,7 +15,8 @@ export const SERVICE_KINDS = [
   'camera',
   'other'
 ] as const;
-export type ServiceKind = (typeof SERVICE_KINDS)[number];
+/** `network` is a whole home network (ADR 0061). It has a form of its own, so it is not in the list to choose from. */
+export type ServiceKind = (typeof SERVICE_KINDS)[number] | 'network';
 
 export type AccessSubject = 'user' | 'device' | 'everyone';
 
@@ -33,6 +34,34 @@ export interface ServiceAccess {
   devices_open: number;
   kept_out_by_rule: { id: string; description: string | null } | null;
   other_subnet: boolean;
+  /** For a whole network: the devices whose version of NeroNet does not know it yet. */
+  outdated?: string[];
+}
+
+/** Something in a home network that has a name. */
+export interface HomeThing {
+  name: string;
+  host: string;
+}
+
+/** A device of a home that can carry its network. One does; another takes over when it is gone. */
+export interface HomeCarrier {
+  node_id: string;
+  name: string;
+  active: boolean;
+  /** Whether its machine still agrees. */
+  offers: boolean;
+  /** Whether it is where the active one is, by the address the Internet sees. Only then does it take over. */
+  beside: boolean;
+  online: boolean;
+}
+
+export interface HomeNetwork {
+  /** The network at home, and the range of the mesh that stands for it address by address. */
+  lan_network: string;
+  mapped_network: string;
+  lan_names: HomeThing[];
+  carriers: HomeCarrier[];
 }
 
 export interface ServiceRequest {
@@ -46,34 +75,98 @@ export interface ServiceRequest {
   devices: number;
 }
 
-export interface NetworkService {
+export interface NetworkService extends Partial<HomeNetwork> {
   id: string;
   node_id: string;
   name: string;
   description: string;
   kind: ServiceKind;
-  protocol: 'TCP' | 'UDP';
-  port: number;
+  protocol: 'TCP' | 'UDP' | 'ALL';
+  /** Null for a whole network. */
+  port: number | null;
   requestable: boolean;
   device_name: string;
   address: string | null;
+  /** The first part of its name in the network, and the whole of it (ADR 0062). Null for a whole network. */
+  dns_label?: string | null;
+  host?: string | null;
+  /** The gateways of the phones that do not answer such names yet, by name. */
+  outdated?: string[];
   device_blocked: boolean;
   /** Set for a thing of the home network, such as a printer: the port of the device leads there (ADR 0058). */
   lan_host?: string | null;
   lan_port?: number | null;
+  /** Phones may open it at its home address from outside too (ADR 0067), and the gateways that cannot do that yet. */
+  home_address?: boolean;
+  home_address_waits?: string[];
   /** What the device last said of it; null until it has said something. */
   lan_state?: 'answers' | 'no_answer' | 'port_in_use' | 'not_offered' | null;
+  /** Set for a web page that the door opens over https (ADR 0064). */
+  page?: {
+    /** Whether the device with the door serves it now. */
+    open: boolean;
+    /** What the door last said of it; null until it has said something. */
+    state: 'answers' | 'no_answer' | 'other_key' | 'refused' | 'no_certificate' | 'door_closed' | 'unsigned' | null;
+    /** The keys accepted for a program that speaks https itself, and the one it shows with `other_key`. */
+    keys: string[];
+    seen_key: string | null;
+  };
   access: ServiceAccess[];
   requests: ServiceRequest[];
 }
 
+/** The device that opens the pages of the network over https, and those that could. */
+export interface Door {
+  node_id: string | null;
+  name: string | null;
+  /** A device that this administrator may not know of has the door. */
+  hidden?: boolean;
+  ready: boolean;
+  ending: string;
+  ending_public: boolean;
+  devices: { id: string; name: string; owner?: string }[];
+}
+
+/** How the certificate of the door stands (ADR 0066). Off, nothing but the authority is known. */
+export type DoorCertificate =
+  | { on: false; authority: string }
+  | {
+      on: true;
+      authority: string;
+      name: string;
+      /** What the person has to make in their own domain, once. */
+      records: { type: string; name: string; value: string; flags?: number; tag?: string }[];
+      until: string | null;
+      in_use: boolean;
+      /** It is for a key that the device with the door does not have, which gets its own after `next_try_at`. */
+      other_key?: boolean;
+      next_try_at?: string;
+      /** The door is days behind with it, although nothing failed. */
+      late?: boolean;
+      door_asked: boolean;
+      problem: string | null;
+      /** CAA records beside ours, which let others order too, and those an administrator accepted. */
+      others: string[];
+      accepted: string[] | null;
+      /** The words of the authority, for a refusal of it. */
+      detail: string | null;
+      /** False right after it was turned on: the token of the person could not be ended, so they have to. */
+      token_forgotten?: boolean;
+    };
+
 export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {
   node_id: string;
+  page?: boolean;
+  /** Left out, the server makes one from the name. */
+  dns_label?: string;
 } & (
     | { port: number }
     // The server chooses the port of the device.
-    | { lan_host: string; lan_port: number }
+    | { lan_host: string; lan_port: number; home_address: boolean }
   );
+
+/** What can be said of a whole network when it is opened, and changed later. */
+export type HomeFields = Pick<NetworkService, 'name' | 'description' | 'requestable'> & { lan_names: HomeThing[] };
 
 export interface AccessToGive {
   subject: AccessSubject;
@@ -87,11 +180,17 @@ export type MyService = { id: string; name: string; description: string; kind: S
   | { granted: false; asked: boolean }
   | {
       granted: true;
-      protocol: 'TCP' | 'UDP';
-      port: number;
+      protocol: 'TCP' | 'UDP' | 'ALL';
+      port: number | null;
       device_name: string;
       /** The device only leads to it: what answers is beside it, in the home network. */
       at_home?: boolean;
+      /** Set for a whole network. */
+      home?: {
+        network: string;
+        mapped: string;
+        things: { name: string; host: string; home_address: string; address: string }[];
+      };
       host: string;
       address: string;
       available: boolean;
@@ -116,6 +215,33 @@ export function useServices(enabled = true): UseQueryResult<NetworkService[], Er
   });
 }
 
+export function useDoor(): UseQueryResult<Door, Error> {
+  return useQuery({
+    queryKey: queryKeys.servicesDoor,
+    queryFn: ({ signal }) => apiRequest<Door>('/services/door', { signal }),
+    staleTime: 10_000
+  });
+}
+
+export function useDoorCertificate(): UseQueryResult<DoorCertificate, Error> {
+  return useQuery({
+    queryKey: queryKeys.servicesCertificate,
+    queryFn: ({ signal }) => apiRequest<DoorCertificate>(CERTIFICATE, { signal }),
+    staleTime: 10_000,
+    refetchInterval: REFRESH_MS
+  });
+}
+
+/** Asks the authority itself, so only when somebody is about to agree. */
+export function useCertificateTerms(): UseQueryResult<{ authority: string; terms: string | null }, Error> {
+  return useQuery({
+    queryKey: [...queryKeys.servicesCertificate, 'terms'],
+    queryFn: ({ signal }) => apiRequest(`${CERTIFICATE}/terms`, { signal }),
+    staleTime: Infinity,
+    retry: false
+  });
+}
+
 export function useMyServices(): UseQueryResult<MyService[], Error> {
   return useQuery({
     queryKey: queryKeys.servicesMine,
@@ -128,7 +254,7 @@ export function useMyServices(): UseQueryResult<MyService[], Error> {
 }
 
 /** Every change to a service changes who reaches what, so the previews of the rules are read again too. */
-function useServiceMutation<T>(request: (input: T) => Promise<unknown>) {
+function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,
@@ -140,19 +266,57 @@ function useServiceMutation<T>(request: (input: T) => Promise<unknown>) {
   });
 }
 
+const CERTIFICATE = '/services/door/certificate';
 const pathOf = (id: string) => `/services/${encodeURIComponent(id)}`;
 
 export const useCreateService = () =>
-  useServiceMutation((body: ServiceFields & { access: AccessToGive[] }) =>
-    apiRequest('/services', { method: 'POST', body })
+  useServiceMutation(
+    (
+      body: (ServiceFields | (HomeFields & { node_id: string; kind: 'network'; lan_network: string })) & {
+        access: AccessToGive[];
+      }
+    ) => apiRequest('/services', { method: 'POST', body })
   );
 
 export const useUpdateService = () =>
-  useServiceMutation(({ id, ...body }: Omit<ServiceFields, 'node_id'> & { id: string }) =>
+  useServiceMutation(({ id, ...body }: (Omit<ServiceFields, 'node_id'> | HomeFields) & { id: string }) =>
     apiRequest(pathOf(id), { method: 'PUT', body })
   );
 
 export const useDeleteService = () => useServiceMutation((id: string) => apiRequest(pathOf(id), { method: 'DELETE' }));
+
+/** Without a device the door is closed, which asks for no password. */
+export const useChooseDoor = () =>
+  useServiceMutation((body: { node_id: string | null; current_password?: string }) =>
+    apiRequest('/services/door', { method: 'PUT', body })
+  );
+
+export const useStartCertificate = () =>
+  useServiceMutation(
+    (body: { desec_token: string; agreed: boolean; current_password: string }): Promise<DoorCertificate> =>
+      apiRequest(CERTIFICATE, { method: 'POST', body })
+  );
+
+export const useCheckCertificate = () =>
+  useServiceMutation((body: { accept_others?: string[] }) =>
+    apiRequest(`${CERTIFICATE}/check`, { method: 'POST', body })
+  );
+
+export const useStopCertificate = () =>
+  useServiceMutation(() => apiRequest<{ token_forgotten: boolean }>(CERTIFICATE, { method: 'DELETE' }));
+
+export const useAcceptPageKey = () =>
+  useServiceMutation(({ id, ...body }: { id: string; keys: string[]; current_password: string }) =>
+    apiRequest(`${pathOf(id)}/page-keys`, { method: 'PUT', body })
+  );
+
+/** Adds a device to the ones that can carry a home network, or takes it out. */
+export const useChangeCarrier = () =>
+  useServiceMutation(({ service, node, add }: { service: string; node: string; add: boolean }) =>
+    add
+      ? apiRequest(`${pathOf(service)}/devices`, { method: 'POST', body: { node_id: node } })
+      : apiRequest(`${pathOf(service)}/devices/${encodeURIComponent(node)}`, { method: 'DELETE' })
+  );
 
 export const useGiveAccess = () =>
   useServiceMutation(({ service, ...body }: AccessToGive & { service: string }) =>

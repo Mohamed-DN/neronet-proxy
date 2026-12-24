@@ -260,9 +260,6 @@ type Device struct {
 	verbose bool
 	// awg is the gateway's AmneziaWG device, nil until StartAWG. Guarded by setMu.
 	awg *awgRuntime
-	// fwdMu orders the forwarding table's installation in both wrappers against
-	// StartAWG and StopAWG, so neither wrapper is left with a stale table.
-	fwdMu sync.Mutex
 
 	// virt is the gateway's virtual devices (virtdev.go), guarded by virtMu.
 	virtMu sync.Mutex

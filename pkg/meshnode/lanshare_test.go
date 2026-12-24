@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/dataplane"
 )
 
 func TestOnlyPrivateNetworksCanBeOffered(t *testing.T) {
@@ -435,6 +436,124 @@ func TestOnlyThingsAreOffered(t *testing.T) {
 	} {
 		if got := lan.offered(control.LANShare{Port: 1, Host: host, HostPort: 1}); got != want {
 			t.Errorf("%s: %v", host, got)
+		}
+	}
+}
+
+func TestAContainerDoesNotOfferTheNetworkOfItsContainers(t *testing.T) {
+	t.Setenv("SOVEREIGN_LAN_NETWORKS", "auto")
+	t.Setenv("SOVEREIGN_LAN_AUTO", "false")
+	if got, err := LANNetworksFromEnv(); err != nil || len(got) != 0 {
+		t.Errorf("%v, %v", got, err)
+	}
+	t.Setenv("SOVEREIGN_LAN_NETWORKS", "192.168.1.0/24")
+	if got, err := LANNetworksFromEnv(); err != nil || len(got) != 1 {
+		t.Errorf("a network that is named: %v, %v", got, err)
+	}
+}
+
+// A phone that restarts or loses its line says goodbye to nothing, also in the middle of an answer. The service hears of it
+// all the same. A device that is only quiet, or takes nothing for a while, keeps its connection.
+func TestAServiceIsLeftWhenTheDeviceIsGone(t *testing.T) {
+	const idle, every, missed = 300 * time.Millisecond, 200 * time.Millisecond, 4
+	const longer = 2 * (idle + missed*every) // than a device that is gone is waited for
+	over := func(far net.Conn, what string) {
+		t.Helper()
+		_ = far.SetReadDeadline(time.Now().Add(15 * time.Second))
+		if _, err := far.Read(make([]byte, 1)); err == nil || isTimeout(err) {
+			t.Errorf("%s: the service still holds what the device left behind: %v", what, err)
+		}
+	}
+
+	phone, far, leave := visit(t, idle, every, missed, 0)
+	said := make([]byte, 4)
+	_ = far.SetReadDeadline(time.Now().Add(longer))
+	if _, err := far.Read(said); err == nil || !isTimeout(err) {
+		t.Fatalf("a quiet device lost its connection: %v", err)
+	}
+	if _, err := phone.Write([]byte("read")); err != nil {
+		t.Fatal(err)
+	}
+	_ = far.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadFull(far, said); err != nil || string(said) != "read" {
+		t.Fatalf("%q, %v", said, err)
+	}
+	leave()
+	over(far, "after silence")
+
+	// More than fits on the way, and the device takes nothing for a while.
+	phone, far, _ = visit(t, idle, every, missed, 0)
+	const much = 24 << 20
+	wrote := make(chan error, 1)
+	_ = far.SetWriteDeadline(time.Now().Add(40 * time.Second))
+	go func() { _, err := far.Write(make([]byte, much)); wrote <- err }()
+	time.Sleep(longer)
+	_ = phone.SetReadDeadline(time.Now().Add(40 * time.Second))
+	if n, err := io.CopyN(io.Discard, phone, much); err != nil {
+		t.Fatalf("a slow device lost its connection after %d bytes: %v", n, err)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+
+	_, far, leave = visit(t, idle, every, missed, idle+missed*every)
+	leave()
+	if _, err := far.Write([]byte("answer")); err != nil {
+		t.Fatal(err)
+	}
+	over(far, "with an answer on its way")
+}
+
+// visit opens a connection from a device through a node to a service of the home network: the end of the device, the end of
+// the service, and what makes the device go without a word.
+func visit(t *testing.T, idle, every time.Duration, missed int, stuck time.Duration) (phone, far net.Conn, leave func()) {
+	t.Helper()
+	a, b := newOverlayNode(t, "100.64.0.73/10"), newOverlayNode(t, "100.64.0.74/10")
+	service, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	ma, mb := managerFor(t, a), managerFor(t, b)
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
+	lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, service.Addr().String())
+	}
+	lan.ask = func(c net.Conn, hostPort uint16) {
+		if hostPort != 445 || !dataplane.EndWhenGone(c, idle, every, missed, stuck) {
+			t.Errorf("the question for port %d is not taken", hostPort)
+		}
+	}
+	t.Cleanup(lan.close)
+	ma.lan = lan
+	doc := netmapFor(1, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b"))
+	doc.Self.LANShares = []control.LANShare{{Port: 4450, Host: "192.168.1.50", HostPort: 445}}
+	if err := ma.Apply(doc, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := mb.Apply(netmapFor(1, b.addr, allowAllPolicy("b", b.addr, a.addr), a.peerEntry("a")), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	phone, err = b.dev.DialContext(ctx, "tcp", net.JoinHostPort(a.addr.String(), "4450"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := phone.Write([]byte("open")); err != nil {
+		t.Fatal(err)
+	}
+	// The node also looks whether the service answers, so the first connection may not be the phone's.
+	for {
+		_ = service.(*net.TCPListener).SetDeadline(time.Now().Add(10 * time.Second))
+		c, err := service.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, err := io.ReadFull(c, make([]byte, 4)); err == nil {
+			return phone, c, func() { b.dev.Close() }
 		}
 	}
 }

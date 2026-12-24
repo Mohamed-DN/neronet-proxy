@@ -92,7 +92,7 @@
     "confirm": "Rimuovi"
   },
   "errors": {
-    "failed": "Non è cambiato nulla. Riprova tra un momento.",
+    "failed": "Non è cambiato nulla.",
     "device_cannot": "Questo dispositivo non può tenere una trappola. Prima aggiorna il suo NeroNet.",
     "port_has_service": "Questa porta del dispositivo ha un servizio. Scegli un altro tipo o un'altra porta.",
     "port_has_decoy": "Questo dispositivo ha già quella trappola.",

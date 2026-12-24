@@ -54,14 +54,14 @@
     "title": "Sign the user out of all devices?",
     "desc": "The user is signed out everywhere and must sign in again on each device. The account is not deleted.",
     "confirm": "Sign out of all devices",
-    "failed": "The user was not signed out. Try again."
+    "failed": "The user was not signed out."
   },
   "deleteDialog": {
     "title": "Delete the account of {{name}}?",
     "desc": "The account and the keys of all its devices are erased. This cannot be undone: the user's devices will stop working.",
     "switch": "If this administrator set the automatic erasure of the network, that goes with them.",
     "confirm": "Permanently delete the account",
-    "failed": "The account was not deleted. Try again."
+    "failed": "The account was not deleted."
   },
   "organizations": {
     "title": "Organizations",
@@ -81,7 +81,8 @@
       "submit": "Create organization",
       "cancel": "Cancel",
       "namePlaceholder": "e.g. Rossi home",
-      "slugPlaceholder": "e.g. rossi-home"
+      "slugPlaceholder": "e.g. rossi-home",
+      "failed": "The organization was not created."
     }
   },
   "addOnlySuperAdmin": "Only a platform administrator can add users.",
@@ -128,7 +129,7 @@
     "goneSuspended": "The account is suspended, because it belonged to no other organization.",
     "putBack": "Put back",
     "isBack": "{{name}} is back in the network. Their devices still wait for approval.",
-    "failed": "Nothing was changed. Try again.",
+    "failed": "Nothing was changed.",
     "lastOwner": "This is the only owner. Make somebody else an owner first.",
     "noActiveOwner": "Other devices depend on machines this person installed, and no active owner can take them. Add an owner first.",
     "elsewhere": "This account is in use in another organization: only a platform administrator can add it.",
@@ -139,7 +140,11 @@
     "stay": "Blocked or refused devices stay as they are: {{names}}.",
     "isBackAlone": "{{name}} is back in the network.",
     "notMember": "This person is no longer in the network. The list now shows who is.",
-    "ownerOnly": "Only an owner can remove an owner.",
-    "forbidden": "Your role does not allow this change."
+    "ownerOnly": "Only an owner can remove an owner."
+  },
+  "createUser": {
+    "failed": "The account was not created.",
+    "taken": "The account was not created. This username is already taken: choose another one.",
+    "password": "The account was not created. Choose a password of at least 8 characters, and not a very long one."
   }
 }

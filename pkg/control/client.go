@@ -96,6 +96,10 @@ type Client struct {
 
 	// netmapStatus is what the control plane last answered a netmap request with, 0 for no answer.
 	netmapStatus atomic.Int32
+	// storageRefused is why it last refused the alerts of a storage server, so that the log says it once.
+	storageRefused atomic.Pointer[string]
+	pagesRefused   atomic.Pointer[string]
+	requestRefused atomic.Pointer[string]
 
 	telemetryMu      sync.Mutex
 	telemetrySession string
@@ -380,11 +384,27 @@ func (c *Client) SendHeartbeatWithPosture(
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode == http.StatusBadRequest && len(reqBody.Storage) > 0 {
-		// A control plane from before ADR 0059 refuses the whole heartbeat, and with it the way revocations arrive.
+	// A control plane from before a report was known refuses the whole heartbeat, and with it the way revocations arrive.
+	// What other programs of this computer said goes first.
+	for _, extra := range []struct {
+		what    string
+		is      bool
+		refused *atomic.Pointer[string]
+		drop    func()
+	}{
+		{"the request of the door", reqBody.DoorRequest != nil, &c.requestRefused, func() { reqBody.DoorRequest = nil }},
+		{"the pages of the door", len(reqBody.DoorPages) > 0, &c.pagesRefused, func() { reqBody.DoorPages = nil }},
+		{"the alerts of the storage server", len(reqBody.Storage) > 0, &c.storageRefused, func() { reqBody.Storage = nil }},
+	} {
+		if resp.StatusCode != http.StatusBadRequest || !extra.is {
+			continue
+		}
+		reason := errorFromResponse("the control plane refused a heartbeat with "+extra.what, resp).Error()
 		_ = resp.Body.Close()
-		log.Printf("[CONTROL] Heartbeat refused, sent again without the alerts of the storage server: the control plane may be too old for them")
-		reqBody.Storage = nil
+		if last := extra.refused.Swap(&reason); last == nil || *last != reason {
+			log.Printf("[CONTROL] %s; heartbeats go without them", reason)
+		}
+		extra.drop()
 		if req, resp, err = c.postHeartbeat(ctx, reqBody); err != nil {
 			return nil, err
 		}

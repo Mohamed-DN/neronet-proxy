@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import type {
   AccessMethodId,
   ChangePlan,
@@ -106,7 +107,7 @@ export function ConnectionOrderEditor({
   const [dragging, setDragging] = useState<AccessMethodId | null>(null);
   const [announce, setAnnounce] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<{ devices: DeviceRef[]; total: number } | null>(null);
   const [asking, setAsking] = useState<{ next: OrderChange; plan: ChangePlan } | null>(null);
 
@@ -156,7 +157,7 @@ export function ConnectionOrderEditor({
 
   async function commit(change: OrderChange) {
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     setBlocked(null);
     try {
       await onSave(change);
@@ -165,7 +166,7 @@ export function ConnectionOrderEditor({
         const body = (error.details ?? {}) as { devices?: DeviceRef[]; total?: number };
         setBlocked({ devices: body.devices ?? [], total: body.total ?? body.devices?.length ?? 0 });
       } else {
-        setFailed(true);
+        setFailed(because(t('failed'), error));
       }
     } finally {
       setBusy(false);
@@ -174,7 +175,7 @@ export function ConnectionOrderEditor({
   }
 
   async function save() {
-    setFailed(false);
+    setFailed(null);
     setBlocked(null);
     if (!onPreview) return commit(next);
     setBusy(true);
@@ -190,9 +191,9 @@ export function ConnectionOrderEditor({
         setAsking({ next, plan });
         return;
       }
-    } catch {
+    } catch (error) {
       setBusy(false);
-      setFailed(true);
+      setFailed(because(t('failed'), error));
       return;
     }
     return commit(next);
@@ -305,7 +306,7 @@ export function ConnectionOrderEditor({
       )}
       {failed && (
         <p role="alert" className="font-medium text-danger">
-          {t('failed')}
+          {failed}
         </p>
       )}
 
@@ -323,7 +324,7 @@ export function ConnectionOrderEditor({
             disabled={!dirty || busy}
             onClick={() => {
               setBlocked(null);
-              setFailed(false);
+              setFailed(null);
               setMode(own.order ? 'custom' : 'inherit');
               setItems(seed(allowed, own.order ?? inherited.order));
               setForced(own.forced);

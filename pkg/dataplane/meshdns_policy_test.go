@@ -8,6 +8,8 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
+	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/dns"
 )
 
 // ADR 0034 phase 3: the gateway answers a device a mesh name only if the device's
@@ -168,5 +170,43 @@ func TestMeshDNSNonMeshNamesAreStillForwardedWhateverThePolicy(t *testing.T) {
 	resolves(t, d.dev, "tcp", "www.example.org.", "192.0.2.77")
 	if up.queries.Load() != 2 {
 		t.Fatalf("upstream saw %d queries, want 2", up.queries.Load())
+	}
+}
+
+// The name of a service (ADR 0062) is for who may open its own port: another port of the same device is not enough.
+func TestMeshDNSAnswersTheNameOfAServiceToWhoMayOpenItsPort(t *testing.T) {
+	g, d, nf := policyPair(t)
+	srv := dns.NewServer(dns.Config{SingleAnswer: true})
+	srv.UpdateNetmap(control.NetmapSelf{OverlayIPv4: gwAddr, Name: "gw"},
+		[]control.NetmapPeer{{NodeID: "dev-laptop", Name: "laptop", DNSName: "laptop.example.com", AllowedIPs: []string{laptopAddr + "/32"}}},
+		&control.DNSConfig{SearchDomains: []string{"example.com"}, Services: []control.ServiceName{
+			{Name: "files.example.com", Address: laptopAddr, Protocol: "TCP", Port: 445},
+			{Name: "photos.example.com", Address: laptopAddr, Protocol: "TCP", Port: 2342},
+			{Name: "panel.example.com", Address: gwAddr, Protocol: "TCP", Port: 443},
+		}})
+	if err := g.dev.SetMeshDNS(&MeshDNS{Answer: srv.AnswerFor, AnswerExit: srv.AnswerForExit}); err != nil {
+		t.Fatal(err)
+	}
+	open := func(port uint16) {
+		nf.UpdatePolicy(devicePolicy(deviceAddr, []acl.CompiledFilterRule{rule(laptopAddr, acl.ProtocolTCP, port, acl.ActionAccept)}, nil))
+	}
+	open(445)
+	for _, network := range []string{"udp", "tcp"} {
+		resolves(t, d.dev, network, "files.example.com.", laptopAddr)
+		resolves(t, d.dev, network, "laptop.example.com.", laptopAddr)
+		ghost, err := ask(t, d.dev, network, "ghost.example.com.", 15*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"photos.example.com.", "panel.example.com."} {
+			if m, err := ask(t, d.dev, network, name, 15*time.Second); err != nil || !sameShape(m, ghost) {
+				t.Errorf("%s %s: %+v, %v; want the answer of a name that does not exist", network, name, m, err)
+			}
+		}
+	}
+	open(2342)
+	resolves(t, d.dev, "udp", "photos.example.com.", laptopAddr)
+	if m, err := ask(t, d.dev, "udp", "files.example.com.", 15*time.Second); err != nil || m.RCode != dnsmessage.RCodeNameError {
+		t.Errorf("files after the access ended: %v, %v", m.RCode, err)
 	}
 }

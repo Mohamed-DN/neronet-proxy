@@ -20,9 +20,17 @@ func filterDoc() (control.NetmapSelf, []control.NetmapPeer, *control.DNSConfig) 
 	return self, peers, &control.DNSConfig{SearchDomains: []string{"example.com"}}
 }
 
+// byAddress is a policy that knows addresses only.
+func byAddress(visible func(netip.Addr) bool) Visible {
+	if visible == nil {
+		return nil
+	}
+	return func(a netip.Addr, _ *Door) bool { return visible(a) }
+}
+
 func filterAnswer(t *testing.T, s *Server, name string, qt dnsmessage.Type, visible func(netip.Addr) bool) dnsmessage.Message {
 	t.Helper()
-	reply, forward := s.AnswerFor(packQuery(t, name, qt), visible)
+	reply, forward := s.AnswerFor(packQuery(t, name, qt), byAddress(visible))
 	if reply == nil {
 		t.Fatalf("%s: no reply", name)
 	}

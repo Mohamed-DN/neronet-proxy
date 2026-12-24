@@ -69,8 +69,10 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/status":
 		answer(w, http.StatusOK, g.installer.Status())
 	case "GET /api/suggest":
-		found, open := g.installer.HomeNetwork()
-		answer(w, http.StatusOK, map[string]string{"home": HomeAddress(), "network": found, "open": open})
+		answer(w, http.StatusOK, struct {
+			Home string `json:"home"`
+			HomeState
+		}{HomeAddress(), g.installer.HomeNetwork()})
 	case "POST /api/look":
 		var s Settings
 		if !read(w, r, &s) {
@@ -115,12 +117,15 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]bool{"started": true}, g.installer.Update(r.Context()))
 	case "POST /api/home-network":
 		var in struct {
-			Open bool `json:"open"`
+			Open  bool `json:"open"`
+			Whole bool `json:"whole"`
+			// Programs are ports of this computer.
+			Programs []uint16 `json:"programs"`
 		}
 		if !read(w, r, &in) {
 			return
 		}
-		reply(w, map[string]bool{"started": true}, g.installer.OpenHomeNetwork(r.Context(), in.Open))
+		reply(w, map[string]bool{"started": true}, g.installer.SetHomeNetwork(r.Context(), in.Open, in.Whole, in.Programs))
 	case "POST /api/newer":
 		g.newer(w, r)
 	case "GET /api/recovery":

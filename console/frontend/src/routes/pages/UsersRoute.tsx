@@ -2,8 +2,9 @@ import React, { useContext, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
-import type { ApiError } from '../../services/apiClient';
+import { ApiError } from '../../services/apiClient';
 import { effectiveRole, invitableRoles } from '../../services/roles';
 import { InvitationsPanel } from './invitations/InvitationsPanel';
 import { MembersPanel } from './members/MembersPanel';
@@ -79,6 +80,7 @@ export default function UsersRoute() {
     data: users = [],
     isLoading: isLoadingUsers,
     isError: isUsersError,
+    error: usersError,
     refetch: refetchUsers
   } = useUsers({ enabled: canAddUsers });
   const { data: orgs = [], isLoading: isLoadingOrgs, refetch: refetchOrgs } = useOrganizations();
@@ -227,9 +229,9 @@ export default function UsersRoute() {
     try {
       await revokeSessionsMutation.mutateAsync(selectedUserForRevoke.id);
       setSelectedUserForRevoke(null);
-    } catch {
+    } catch (error) {
       setSelectedUserForRevoke(null);
-      setActionError(t('revokeDialog.failed'));
+      setActionError(because(t('revokeDialog.failed'), error));
     }
   };
 
@@ -239,11 +241,11 @@ export default function UsersRoute() {
     try {
       await deleteUserMutation.mutateAsync({ userId: selectedUserForDelete.id, password });
       setSelectedUserForDelete(null);
-    } catch {
+    } catch (error) {
       // What is wrong with the password is said beside it, in the dialog.
       if (selectedUserForDelete.role === 'super-admin') return;
       setSelectedUserForDelete(null);
-      setActionError(t('deleteDialog.failed'));
+      setActionError(because(t('deleteDialog.failed'), error));
     }
   };
 
@@ -257,8 +259,20 @@ export default function UsersRoute() {
       default_policy: newOrgPolicy
     };
 
-    await createOrgMutation.mutateAsync(payload);
-    setIsCreateOrgOpen(false);
+    try {
+      await createOrgMutation.mutateAsync(payload);
+      setIsCreateOrgOpen(false);
+    } catch {
+      // Said in the dialog.
+    }
+  };
+
+  const createFailure = (error: Error) => {
+    const status = error instanceof ApiError ? error.status : null;
+    if (status === 409) return t('createUser.taken');
+    // The form asks for the rest itself: what is left to refuse is the password.
+    if (status === 400) return t('createUser.password');
+    return because(t('createUser.failed'), error);
   };
 
   // A role is not a fault: the two that can change the network stand out, in ink.
@@ -448,7 +462,7 @@ export default function UsersRoute() {
           rows={filteredUsers}
           rowKey={(u) => u.id}
           loading={isLoadingUsers}
-          error={isUsersError ? t('error.body') : null}
+          error={isUsersError ? because(t('error.body'), usersError) : null}
           onRetry={() => refetchUsers()}
         />
       ) : (
@@ -735,7 +749,7 @@ export default function UsersRoute() {
           )}
           {createUserMutation.error && (createUserMutation.error as ApiError).code !== 'own_password_wrong' && (
             <p role="alert" className="text-caption text-danger">
-              {createUserMutation.error.message}
+              {createFailure(createUserMutation.error)}
             </p>
           )}
 
@@ -892,7 +906,7 @@ export default function UsersRoute() {
       >
         {selectedUserForDelete?.role === 'super-admin' && deleteUserMutation.error && (
           <p role="alert" className="text-caption text-danger">
-            {t('deleteDialog.failed')}
+            {because(t('deleteDialog.failed'), deleteUserMutation.error)}
           </p>
         )}
       </ConfirmDialog>
@@ -937,6 +951,12 @@ export default function UsersRoute() {
               ]}
             />
           </FormField>
+
+          {createOrgMutation.error && (
+            <p role="alert" className="text-caption text-danger">
+              {because(t('organizations.createDialog.failed'), createOrgMutation.error)}
+            </p>
+          )}
 
           <div className="flex justify-end gap-3 pt-4 border-t border-border">
             <Button type="button" variant="secondary" onClick={() => setIsCreateOrgOpen(false)}>

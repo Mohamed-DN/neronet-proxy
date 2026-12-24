@@ -1,7 +1,10 @@
 package meshnode
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,10 +253,35 @@ func TestGatewayAdvertisesAmneziaWGOnlyWithAPortAndABuildThatHasIt(t *testing.T)
 		t.Fatalf("advertised by a binary without AmneziaWG: %+v", got)
 	}
 	got := withAWG(base, 51821, true)
-	if got.AwgPort != 51821 || len(got.Capabilities) != 2 || got.Capabilities[1] != "awg-v1" {
+	if got.AwgPort != 51821 || !slices.Equal(got.Capabilities, []string{"derp", "awg-v1", "awg-v3"}) {
 		t.Fatalf("capability = %+v", got)
 	}
 	if len(base.Capabilities) != 1 {
 		t.Fatal("the caller's slice was changed")
 	}
+}
+
+// AmneziaWG 3 values of the netmap reach the device, and a set this gateway cannot honour in
+// full starts nothing rather than an unprotected listener.
+func TestAWG3ParametersReachTheDevice(t *testing.T) {
+	m, rec, _ := awgManager(t, 51821)
+	cfg := netmapAWG()
+	cfg.Params.H1, cfg.Params.H2, cfg.Params.H3, cfg.Params.H4 = "1", "2", "3", "4"
+	apply(t, m, 1, awgDoc(), cfg)
+	if len(rec.starts) != 0 {
+		t.Fatal("the device started with WireGuard's own headers and no header protection")
+	}
+	cfg.Params.HeaderProtectionKey = testHeaderKey(1)
+	cfg.Params.ContentPadding = "32-128"
+	apply(t, m, 2, awgDoc(), cfg)
+	if len(rec.starts) != 1 || rec.starts[0].Params.HeaderProtectionKey != cfg.Params.HeaderProtectionKey ||
+		rec.starts[0].Params.ContentPadding != "32-128" {
+		t.Fatalf("starts = %d", len(rec.starts))
+	}
+}
+
+// testHeaderKey is a header protection key made of one repeated byte: built here rather than
+// written out, so that nothing in the repository looks like a secret.
+func testHeaderKey(b byte) string {
+	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32))
 }

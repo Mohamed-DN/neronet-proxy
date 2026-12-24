@@ -84,6 +84,9 @@ type CapabilityDesc struct {
 	// (ADR 0058).
 	LANNetworks []string `json:"lan_networks,omitempty" jsonschema:"maxItems=16"`
 
+	// LANWhole says that whoever runs this node also lets it carry those networks whole (ADR 0061).
+	LANWhole bool `json:"lan_whole,omitempty"`
+
 	// CountryCode is declared by the operator, not measured. The node has no way to
 	// establish where it is.
 	CountryCode string `json:"country_code,omitempty"`
@@ -211,6 +214,12 @@ type HeartbeatRequest struct {
 	// LANShares says how the things this node opens are doing. Absent when it opens none.
 	LANShares []LANShareState `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
 
+	// DoorPages says how the web pages of the door on this computer are doing (ADR 0064). Absent when it opens none.
+	DoorPages []DoorPageState `json:"door_pages,omitempty" jsonschema:"maxItems=256"`
+
+	// DoorRequest is what the door on this computer asks its certificate with (ADR 0066). Absent when it asks for none.
+	DoorRequest *DoorRequest `json:"door_request,omitempty"`
+
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
 	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
 	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
@@ -330,6 +339,35 @@ type LANShare struct {
 	Port     uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
 	Host     string `json:"host" jsonschema:"maxLength=15"`
 	HostPort uint16 `json:"host_port" jsonschema:"minimum=1,maximum=65535"`
+}
+
+// LANNetwork is a whole network of a node's home (ADR 0061). Network is it at home, Mapped the range of the mesh that
+// stands for it, of the same size.
+type LANNetwork struct {
+	Network string      `json:"network" jsonschema:"maxLength=18"`
+	Mapped  string      `json:"mapped" jsonschema:"maxLength=18"`
+	Clients []LANClient `json:"clients"`
+}
+
+// LANClient is a device that may use a LANNetwork. The first rule that matches decides, and none is a yes. They name
+// addresses of the mapped range.
+type LANClient struct {
+	NodeID    string         `json:"node_id"`
+	Addresses []string       `json:"addresses"`
+	Rules     []InternetRule `json:"rules,omitempty"`
+}
+
+// LANAccess is a home network behind another node that a device may use.
+type LANAccess struct {
+	Mapped string         `json:"mapped" jsonschema:"maxLength=18"`
+	Rules  []InternetRule `json:"rules,omitempty"`
+	Names  []LANName      `json:"names,omitempty"`
+}
+
+// LANName is the full mesh name of a thing in a home network, and its address in the mapped range.
+type LANName struct {
+	Name    string `json:"name"`
+	Address string `json:"address" jsonschema:"maxLength=15"`
 }
 
 // LANShareState is what became of a LANShare: "answers", "no_answer", "port_in_use" or "not_offered".
@@ -534,7 +572,10 @@ type VlessConfig struct {
 }
 
 // AwgParams are the obfuscation values: jc, jmin, jmax and s1-s4 integers, h1-h4 "low-high"
-// strings (four disjoint ranges inside 5..2147483647).
+// strings (four disjoint ranges inside 5..2147483647). A set with header_protection_key is
+// AmneziaWG 3 (ADR 0063): 32 bytes in base64, with h1-h4 at WireGuard's own 1 to 4, and
+// content_padding a range of bytes. The console sends one only to a gateway that reports
+// "awg-v3"; an older gateway would not know the key and no device could connect.
 type AwgParams struct {
 	Jc   int    `json:"jc"`
 	Jmin int    `json:"jmin"`
@@ -547,6 +588,9 @@ type AwgParams struct {
 	H2   string `json:"h2"`
 	H3   string `json:"h3"`
 	H4   string `json:"h4"`
+
+	HeaderProtectionKey string `json:"header_protection_key,omitempty"`
+	ContentPadding      string `json:"content_padding,omitempty"`
 }
 
 // StealthConfig is the retired sketch of AmneziaWG parameters: fixed 32-bit headers, one
@@ -570,6 +614,66 @@ type DNSConfig struct {
 	MagicDNS      bool     `json:"magic_dns"`
 	SearchDomains []string `json:"search_domains,omitempty"`
 	Nameservers   []string `json:"nameservers,omitempty"`
+	// Services are the names of what runs in the mesh (ADR 0062), of those this node or a device it serves may open.
+	Services []ServiceName `json:"services,omitempty"`
+	// SignedPages is this node's own finding, from the owner's list: the full names that lead to one address and otherwise
+	// nowhere, whoever else is called the same.
+	SignedPages map[string]string `json:"-"`
+}
+
+// ServiceName is one service: its full name and where it answers. Who may open that port may learn the name.
+type ServiceName struct {
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Protocol string `json:"protocol"`
+	Port     uint16 `json:"port"`
+	// At and AtPort are an address of the service's own and the port people use there (ADR 0065), which stand for the two
+	// above. Empty while a device that has to know it does not.
+	At     string `json:"at,omitempty"`
+	AtPort uint16 `json:"at_port,omitempty"`
+	// Page is the id of a web page that the device opens over https (ADR 0064): its door answers at At, not the program.
+	Page string `json:"page,omitempty"`
+	// Home is the address and port of a thing in its home network, when phones may use those away from home too (ADR 0067).
+	Home string `json:"home,omitempty"`
+}
+
+// DoorPage is a web page the door of a node opens (ADR 0064), and where its program is.
+type DoorPage struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Scheme is http or https, Address an address and a port that the node reaches.
+	Scheme  string `json:"scheme"`
+	Address string `json:"address"`
+	// Keys are the public keys the program may show over https, as SHA-256 in hexadecimal.
+	Keys []string `json:"keys,omitempty" jsonschema:"maxItems=2"`
+	// OtherOrigins lets pages of other names send changes to this one.
+	OtherOrigins bool `json:"other_origins,omitempty"`
+	// Unsigned is this node's own finding: the owner's list does not have the page as it is here.
+	Unsigned bool `json:"-"`
+}
+
+// DoorPageState is what the door of a node says of one of its pages: "answers", "no_answer", "other_key", "refused",
+// "no_certificate", "unsigned", or "door_closed" when the door itself is not there. Key is the one a program shows that nobody
+// accepted yet.
+type DoorPageState struct {
+	ID    string `json:"id" jsonschema:"maxLength=64"`
+	State string `json:"state" jsonschema:"maxLength=32,pattern=^[a-z_]+$"`
+	Key   string `json:"key,omitempty" jsonschema:"maxLength=64,pattern=^([0-9a-f]{64})?$"`
+}
+
+// DoorRequest is the public half of the key a door made, and its signature over the certification request that the control
+// plane writes for it: both in base64 (ADR 0066). The key never leaves the door.
+type DoorRequest struct {
+	PublicKey string `json:"public_key" jsonschema:"maxLength=200,pattern=^[A-Za-z0-9+/]+=*$"`
+	Signature string `json:"signature" jsonschema:"maxLength=200,pattern=^[A-Za-z0-9+/]+=*$"`
+	// InUse is the SHA-256 of the certificate the door uses now.
+	InUse string `json:"in_use,omitempty" jsonschema:"maxLength=64,pattern=^([0-9a-f]{64})?$"`
+}
+
+// DoorCertificate is the name the door should have a certificate for, and the newest one there is.
+type DoorCertificate struct {
+	Name  string `json:"name"`
+	Chain string `json:"chain,omitempty" jsonschema:"maxLength=65536"`
 }
 
 // NetmapSelf is how this node is addressed inside the overlay.
@@ -611,6 +715,18 @@ type NetmapSelf struct {
 	// LANShares are the things of this node's own network it opens a port for (ADR 0058). Sent only to a node that
 	// reported lan-share-v1.
 	LANShares []LANShare `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
+
+	// LANNetworks are the home networks this node carries whole, and LANAccess those behind other nodes it may use
+	// itself (ADR 0061). Only a node that reported lan-network-v1 and offers the network is sent LANNetworks; an older
+	// one passes over LANAccess.
+	LANNetworks []LANNetwork `json:"lan_networks,omitempty"`
+	LANAccess   []LANAccess  `json:"lan_access,omitempty"`
+
+	// DoorPages are the web pages the door on this node opens over https (ADR 0064). Sent only to a node that reported
+	// https-door-v1.
+	DoorPages []DoorPage `json:"door_pages,omitempty"`
+	// DoorCertificate is set while the control plane gets the certificate of the door (ADR 0066).
+	DoorCertificate *DoorCertificate `json:"door_certificate,omitempty"`
 
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`
@@ -742,6 +858,10 @@ type NetmapPeer struct {
 	// Exit is a profile device's chosen exit (ADR 0032), sent to the gateway only. Absent
 	// means the device has none, and its internet-bound packets are dropped.
 	Exit *NetmapExit `json:"exit,omitempty"`
+
+	// LANAccess are the home networks behind other nodes that a profile device may use (ADR 0061), sent to the
+	// gateway only.
+	LANAccess []LANAccess `json:"lan_access,omitempty"`
 }
 
 // NetmapExit says where a client's internet traffic leaves (ADR 0032).
@@ -827,3 +947,10 @@ type NetmapResponse struct {
 
 // MembershipCapability is announced by a node that checks its peers against the owner's signed list.
 const MembershipCapability = "signed-membership-v1"
+
+// SignedPagesCapability is announced by one that also knows the pages on that list (ADR 0064). One that does not would
+// refuse a list that has any, and every device with it.
+const SignedPagesCapability = "signed-pages-v1"
+
+// SignedHomesCapability is announced by one that also knows the home addresses on that list (ADR 0067).
+const SignedHomesCapability = "signed-home-addresses-v1"

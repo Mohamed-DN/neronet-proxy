@@ -102,6 +102,52 @@ describe('Passwords, codes and keys', () => {
     );
   });
 
+  it('tells somebody whose password another person chose, until they choose their own', async () => {
+    await person('cc-boss');
+    await db.pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'cc-boss'");
+    await person('cc-told');
+    const boss = await issueConsoleTestToken({ id: 'cc-boss', username: 'cc-boss', role: 'super-admin' });
+    const change = (token, password, current) =>
+      request(app)
+        .put('/api/users/cc-told')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ password, current_password: current });
+    const signIn = async (password) => {
+      const { body } = await login('cc-told', password);
+      const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${body.token}`);
+      assert.strictEqual(me.status, 200, JSON.stringify(body));
+      assert.strictEqual(body.user.password_set_by_other_at, me.body.user.password_set_by_other_at);
+      return { token: body.token, since: me.body.user.password_set_by_other_at };
+    };
+    assert.strictEqual((await signIn(PASSWORD)).since, null);
+    assert.strictEqual((await change(boss, 'chosen-by-the-boss', PASSWORD)).status, 200);
+    const told = await signIn('chosen-by-the-boss');
+    assert.ok(Date.now() - new Date(told.since) < 60_000);
+    const same = await change(told.token, 'chosen-by-the-boss', 'chosen-by-the-boss');
+    assert.deepStrictEqual([same.status, same.body.code], [400, 'password_unchanged']);
+    const tiers = (password) =>
+      request(app)
+        .post('/api/auth/setup-passwords')
+        .set('Authorization', `Bearer ${told.token}`)
+        .send({ pwd_standard: password, current_password: 'chosen-by-the-boss' });
+    assert.strictEqual((await tiers('chosen-by-the-boss')).status, 200);
+    assert.ok((await signIn('chosen-by-the-boss')).since, 'the same password is not their own choice');
+    assert.strictEqual((await tiers('only-mine-now')).status, 200);
+    assert.strictEqual((await signIn('only-mine-now')).since, null);
+
+    assert.strictEqual((await change(boss, 'chosen-once-more', PASSWORD)).status, 200);
+    const again = await signIn('chosen-once-more');
+    assert.strictEqual((await change(again.token, 'mine-once-more', 'chosen-once-more')).status, 200);
+    assert.strictEqual((await signIn('mine-once-more')).since, null);
+
+    const made = await request(app)
+      .post('/api/users')
+      .set('Authorization', `Bearer ${boss}`)
+      .send({ username: 'cc-made', password: 'made-for-somebody' });
+    assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+    assert.ok((await login('cc-made', 'made-for-somebody')).body.user.password_set_by_other_at);
+  });
+
   it('does the same work whether or not the account exists or has hidden passwords', async () => {
     await person('cc-plain');
     await person('cc-hidden', { password_hash_root: await bcrypt.hash('the-hidden-one', 4) });

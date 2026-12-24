@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { because, refusedSecret } from '../../services/because';
 import {
   useApproveDualAuthDestruction,
   useDualAuthRequests,
@@ -345,8 +346,8 @@ export default function NukeRoute() {
       setReqTargetId('');
       setReqComment('');
       setReqConfirmation('');
-    } catch {
-      setReqError(t('errors.request'));
+    } catch (err) {
+      setReqError(because(t('errors.request'), err));
     }
   };
 
@@ -367,8 +368,8 @@ export default function NukeRoute() {
         current_password: ownPassword
       });
       setApproveTarget(null);
-    } catch {
-      setApproveError(t('errors.approve'));
+    } catch (err) {
+      setApproveError(because(t('errors.approve'), err));
     }
   };
 
@@ -393,8 +394,8 @@ export default function NukeRoute() {
       setImposeModalOpen(false);
       setImposeOrgId('');
       setImposeReason('');
-    } catch {
-      setImposeError(t('errors.impose'));
+    } catch (err) {
+      setImposeError(because(t('errors.impose'), err));
     }
   };
 
@@ -413,8 +414,8 @@ export default function NukeRoute() {
         comment: t('dualAuth.rejectDefaultReason')
       });
       setRejectTarget(null);
-    } catch {
-      setRejectError(t('errors.reject'));
+    } catch (err) {
+      setRejectError(because(t('errors.reject'), err));
     }
   };
 
@@ -424,8 +425,8 @@ export default function NukeRoute() {
     try {
       await releaseHoldMutation.mutateAsync(releaseTarget.id);
       setReleaseTarget(null);
-    } catch {
-      setReleaseError(t('errors.release'));
+    } catch (err) {
+      setReleaseError(because(t('errors.release'), err));
     }
   };
 
@@ -436,8 +437,8 @@ export default function NukeRoute() {
       await heartbeatMutation.mutateAsync(dmsPassphrase);
       setDmsPassphrase('');
       setDmsMsg({ text: t('dms.heartbeatDone'), ok: true });
-    } catch {
-      setDmsMsg({ text: t('errors.passphrase'), ok: false });
+    } catch (err) {
+      setDmsMsg({ text: refusedSecret(err) ? t('errors.passphrase') : because('', err), ok: false });
     }
   };
 
@@ -462,8 +463,8 @@ export default function NukeRoute() {
       });
       setPurgeModalOpen(false);
       notify(t('purge.done'), { tone: 'success' });
-    } catch {
-      setPurgeError(t('errors.purge'));
+    } catch (err) {
+      setPurgeError(refusedSecret(err) ? t('errors.purge') : because('', err));
     }
   };
 

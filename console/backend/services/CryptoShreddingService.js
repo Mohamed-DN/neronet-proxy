@@ -408,12 +408,15 @@ class CryptoShreddingService {
   /**
    * Erasing for good takes two people. Somebody alone could make a second account, or give one of theirs the role, or
    * choose a colleague's password, and be both: so whoever asks and whoever approves must have been what they are for a
-   * day before the request. The organisation's own sign-in counts too, since whoever sets it up can enter as anybody.
+   * day before the request. A sign-in through a provider counts too, since whoever sets it up can enter as anybody who
+   * comes in through it.
    */
   static async requireLongStandingAuthority(client, actor, { before = null } = {}) {
     const { rows } = await client.query(
       `SELECT GREATEST(u.authority_since,
                        CASE WHEN u.role <> 'super-admin' THEN m.authority_since END,
+                       u.oidc_linked_at,
+                       CASE WHEN u.oidc_sub IS NOT NULL THEN c.updated_at END,
                        CASE WHEN u.password_hash = 'SSO_MANAGED_ACCOUNT' THEN COALESCE(c.updated_at, NOW()) END)
                 <= COALESCE($2::timestamptz, NOW()) - $3 * INTERVAL '1 hour' AS long_standing
          FROM users u
@@ -692,6 +695,7 @@ class CryptoShreddingService {
     await client.query('DELETE FROM preauth_keys WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM compartments WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM organization_oidc_configs WHERE organization_id = $1', [orgId]);
+    await client.query('DELETE FROM door_certificates WHERE organization_id = $1', [orgId]);
     const users = await client.query(
       `UPDATE users SET status = 'revoked', totp_secret = NULL, totp_pending_secret = NULL,
                         oidc_refresh_token = NULL, updated_at = NOW()
@@ -760,6 +764,7 @@ class CryptoShreddingService {
     await client.query('DELETE FROM network_routes');
     await client.query('DELETE FROM nodes');
     await client.query('DELETE FROM app_sessions');
+    await client.query('DELETE FROM door_certificates');
     await client.query('DELETE FROM app_device_codes');
     await client.query('DELETE FROM app_key_bans');
     await client.query("DELETE FROM preauth_keys WHERE id <> 'pak_bootstrap_admin'");

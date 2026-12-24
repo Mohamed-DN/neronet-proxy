@@ -6,6 +6,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { PageFrame } from '../PageFrame';
 import { QrCode } from '../../devices/QrCode';
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import {
   useAddCustomDomain,
   useCloudPcs,
@@ -71,8 +72,7 @@ function QueryView<T>({ query, isEmpty, emptyTitle, emptyBody, children }: Query
     return (
       <ErrorState
         error={query.error}
-        detail={query.error?.message ?? null}
-        body={isForbidden(query.error) ? undefined : tc('error.load')}
+        title={isForbidden(query.error) ? undefined : tc('error.load')}
         onRetry={() => void query.refetch()}
       />
     );
@@ -190,7 +190,7 @@ function CloudPcPage() {
       await navigator.clipboard.writeText(url);
       notify(t('link.copied'), { tone: 'success' });
     } catch {
-      notify(t('error.action'), { tone: 'danger' });
+      notify(t('code.copyFailed', { ns: 'ui' }), { tone: 'danger' });
     }
   }
 
@@ -228,7 +228,7 @@ function CloudPcPage() {
       },
       onError: (error) => {
         setRemoving(null);
-        setActionError(error.message);
+        setActionError(because(t('error.action'), error));
       }
     });
   }
@@ -246,7 +246,7 @@ function CloudPcPage() {
           });
         }
       },
-      onError: (error) => setVerifyNote({ tone: 'danger', text: `${t('error.action')} ${error.message}` })
+      onError: (error) => setVerifyNote({ tone: 'danger', text: because(t('error.action'), error) })
     });
   }
 
@@ -339,9 +339,7 @@ function CloudPcPage() {
       {actionError && (
         <p role="alert" className="mb-4 flex items-start gap-2 text-body text-content">
           <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
-          <span>
-            {t('error.action')} <span className="text-muted">{actionError}</span>
-          </span>
+          <span>{actionError}</span>
         </p>
       )}
 
@@ -435,7 +433,7 @@ function CloudPcPage() {
         )}
         {createLink.isError && (
           <p role="alert" className="text-body text-content">
-            {t('link.error')} <span className="text-muted">{createLink.error?.message}</span>
+            {because(t('link.error'), createLink.error)}
           </p>
         )}
         {link && (
@@ -534,7 +532,7 @@ function CloudPcPage() {
           </div>
           {addDomain.isError && (
             <p role="alert" className="text-body text-content">
-              {t('addDomain.error')} <span className="text-muted">{addDomain.error?.message}</span>
+              {because(t('addDomain.error'), addDomain.error)}
             </p>
           )}
         </form>

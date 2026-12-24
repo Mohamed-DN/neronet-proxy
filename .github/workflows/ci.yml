@@ -257,6 +257,58 @@ jobs:
         if: always()
         run: sh scripts/dev/stack.sh down -v
 
+  # The other ways into the gateway, each with the program a person's device runs (ADR 0063):
+  # amneziawg-go with awg-quick, Xray, and wstunnel with every UDP packet dropped.
+  access-methods:
+    name: access-methods
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NERONET_ENGINE: docker
+      COMPOSE_PROJECT_NAME: neronet-ci-wss
+      NERONET_PORT_OFFSET: "300"
+      NERONET_EXTRA_COMPOSE_FILE: docker-compose.gateway.yml docker-compose.wss.yml
+      NERONET_WSS_PUBLIC_URL: wss://wss.neronet.test
+      NERONET_NODE_SERVICES: gateway relay-fr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: AmneziaWG, the official client programs
+        run: sh scripts/dev/test-amneziawg.sh
+
+      - name: VLESS + REALITY, Xray on both sides
+        run: sh scripts/dev/test-vless.sh
+
+      - name: Generate a throw-away .env
+        run: sh scripts/dev/gen-env.sh
+
+      - name: Start a console, a gateway and one node
+        run: |
+          sh scripts/dev/stack.sh up
+          sh scripts/dev/stack.sh nodes gateway relay-fr wstunnel
+          sh scripts/dev/smoke.sh 2 180
+
+      - name: WireGuard inside HTTPS on 443, with UDP blocked
+        run: sh scripts/dev/scenarios/overlay.sh wss443
+
+      # The gateway starts again with one file more.
+      - name: The https door as a container
+        env:
+          NERONET_EXTRA_COMPOSE_FILE: docker-compose.gateway.yml docker-compose.wss.yml docker-compose.gateway-door.yml
+          NERONET_LAN_NETWORKS: 172.16.0.0/12
+          NERONET_LAN_OWN: 172.31.255.254
+        run: |
+          sh scripts/dev/stack.sh nodes gateway door
+          python3 scripts/dev/scenarios/door.py
+
+      - name: Service logs
+        if: failure()
+        run: sh scripts/dev/stack.sh logs
+
+      - name: Tear down
+        if: always()
+        run: sh scripts/dev/stack.sh down -v
+
   # NeroFS shares files over this mesh. Its server, unmodified and at a pinned commit, is mounted
   # through three real nodes; raise the pin when NeroFS changes how it listens or decides access.
   nerofs-joint:
@@ -289,7 +341,7 @@ jobs:
     env:
       VALKEY_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_joint
-      NEROFS_COMMIT: ef3e47fea66fe8c224cda4947f5538f0728bacad
+      NEROFS_COMMIT: 792eefe99c6524c3af813f45ec9772d3c27647c1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -322,7 +374,7 @@ jobs:
         working-directory: nerofs
         run: |
           cargo build --release --locked -p nerofs-server
-          install -D target/release/nerofs-server ../nerofs-bin/nerofs-server
+          install -D -t ../nerofs-bin target/release/nerofs-server target/release/nerofs
 
       - name: Build the node
         run: go build -o sovereign-node ./cmd/sovereign-node
@@ -353,6 +405,14 @@ jobs:
           sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
             python3 scripts/dev/test-nerofs-bridge.py --node sovereign-node --nerofs nerofs-bin/nerofs-server \
             --source nerofs --python "$RUNNER_TEMP/smb/bin/python"
+
+      - name: Hear from NeroFS what is wrong with the storage
+        env:
+          DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_storage
+          VALKEY_URL: redis://127.0.0.1:6379/2
+        run: |
+          psql postgresql://neronet:neronet_dev_password@127.0.0.1:5432/postgres -qc 'CREATE DATABASE neronet_storage'
+          python3 scripts/dev/test-nerofs-alerts.py --node sovereign-node --nerofs-bin nerofs-bin
 
   # A real screen through a real mesh, seen and used from a real browser (ADR 0057).
   desk-joint:
@@ -428,6 +488,82 @@ jobs:
           name: desk-pictures
           path: desk-pictures
           if-no-files-found: ignore
+
+  # Five homes with the same addresses, whole and at once, from a phone with a store app (ADR 0061).
+  whole-networks:
+    name: whole-networks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      valkey:
+        image: valkey/valkey:9.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: neronet
+          POSTGRES_PASSWORD: neronet_dev_password
+          POSTGRES_DB: neronet_whole
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      VALKEY_URL: redis://127.0.0.1:6379
+      DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_whole
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: console/backend/package-lock.json
+
+      - name: Build the node and the client of the phone
+        run: |
+          go build -o . ./cmd/sovereign-node
+          go build -o neronet ./cmd/neronet-linux
+
+      - name: Control plane dependencies
+        working-directory: console/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Reach five equal homes at once
+        run: |
+          sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
+            python3 scripts/dev/test-whole-networks.py --node sovereign-node --neronet ./neronet
+
+      - name: The door and a browser
+        run: |
+          go build -o . ./cmd/neronet-door
+          # The authority of the test (ADR 0066), and its name server.
+          GOBIN="$PWD/pebble" go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 \
+            github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3
+          sudo apt-get update -q
+          sudo apt-get install -yq libnss3-tools
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+          sudo env "PATH=$PATH" npx playwright install --with-deps chromium
+
+      # In a database of its own: the other test left its homes in the first.
+      - name: Open pages of a home over https
+        run: |
+          PGPASSWORD=neronet_dev_password psql -h 127.0.0.1 -U neronet -d postgres -qc 'CREATE DATABASE neronet_door'
+          sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_door" \
+            python3 scripts/dev/test-door.py --node sovereign-node --neronet ./neronet --door ./neronet-door --pebble ./pebble
 
   backup-drill:
     name: backup-drill

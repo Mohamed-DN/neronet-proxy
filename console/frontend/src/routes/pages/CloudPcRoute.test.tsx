@@ -142,7 +142,7 @@ describe('Virtual computers page', () => {
     renderPage();
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('The virtual computers could not be loaded. Try again.')).toBeInTheDocument();
+    expect(within(alert).getByText('The virtual computers could not be loaded')).toBeInTheDocument();
   });
 
   it('has no axe violations in light and dark', async () => {

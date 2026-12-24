@@ -13,6 +13,10 @@ const { EXIT_ROLES } = require('./ExitService');
 
 // What a node announces when it checks its peers against the list (pkg/control/types.go).
 const CAPABILITY = 'signed-membership-v1';
+// And when it knows the pages on the list as well (ADR 0064).
+const PAGES_CAPABILITY = 'signed-pages-v1';
+// And the home addresses of services (ADR 0067).
+const HOME_ADDRESSES_CAPABILITY = 'signed-home-addresses-v1';
 const CONTEXT = 'neronet/membership/v1';
 
 class DeviceListError extends Error {
@@ -30,6 +34,25 @@ const vlessHash = (uuid) =>
     .update(`neronet-vless\0${String(uuid).trim().toLowerCase()}`)
     .digest('hex');
 
+/**
+ * The devices that check the list and do not know what a capability stands for yet, when there is a service of that kind to
+ * sign for. They would refuse a list that names one, and all the others on it with it, so home networks, web pages and
+ * home addresses stay off it until these are updated.
+ */
+async function waitFor(orgId, capability, kind) {
+  const { rows } = await getPgPool().query(
+    `SELECT COALESCE(name, id) AS name FROM nodes
+      WHERE COALESCE(organization_id, 'org-default') = $1 AND $2 = ANY(node_capabilities) AND NOT $3 = ANY(node_capabilities)
+        AND EXISTS (SELECT 1 FROM services WHERE organization_id = $1 AND ${kind})
+      ORDER BY 1`,
+    [orgId, CAPABILITY, capability]
+  );
+  return rows.map((r) => r.name);
+}
+const homesWaitFor = (orgId) => waitFor(orgId, require('./WholeNetwork').CAPABILITY, 'lan_network IS NOT NULL');
+const pagesWaitFor = (orgId) => waitFor(orgId, PAGES_CAPABILITY, 'page');
+const homeAddressesWaitFor = (orgId) => waitFor(orgId, HOME_ADDRESSES_CAPABILITY, 'home_address');
+
 /** The organisation's devices as the owner's tool reads them (membership.Device), without empty fields. */
 async function devicesOf(orgId) {
   // NetmapService requires this module.
@@ -37,7 +60,7 @@ async function devicesOf(orgId) {
   const RouteEngine = require('./RouteEngine');
   const { rows } = await getPgPool().query(
     `SELECT id, name, public_key, overlay_ipv4, overlay_ipv6, role, device_kind, profile_gateway_endpoint, access_method,
-            vless_uuid, is_quarantined
+            vless_uuid, is_quarantined, node_capabilities, lan_networks
        FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 ORDER BY id`,
     [orgId]
   );
@@ -50,6 +73,38 @@ async function devicesOf(orgId) {
       const cidr = goIPNetToCidr(network);
       if (!list.includes(cidr)) list.push(cidr);
     }
+  }
+  // A home network travels to whichever of its devices carries it (ADR 0061), and the owner signs for all of them.
+  const homes = await getPgPool().query(
+    `SELECT c.node_id, s.mapped_network FROM service_carriers c JOIN services s ON s.id = c.service_id
+      WHERE s.organization_id = $1`,
+    [orgId]
+  );
+  const signs = (await homesWaitFor(orgId)).length === 0;
+  for (const { node_id: id, mapped_network: range } of signs ? homes.rows : [])
+    routes.set(id, [...(routes.get(id) || []), range]);
+  const pages = new Map();
+  if ((await pagesWaitFor(orgId)).length === 0) {
+    const { pagesOf } = require('./DoorPages');
+    for (const n of rows) {
+      const own = await pagesOf(n);
+      if (own.length > 0)
+        pages.set(
+          n.id,
+          own.map(({ id, ...page }) => page)
+        );
+    }
+  }
+  // Nodes know private addresses only, and refuse a list with another whole.
+  const homeAddresses = new Map();
+  if ((await homeAddressesWaitFor(orgId)).length === 0) {
+    const { rows: at } = await getPgPool().query(
+      `SELECT node_id, array_agg(lan_host || ':' || lan_port ORDER BY lan_host, lan_port) AS homes FROM services
+        WHERE organization_id = $1 AND home_address
+          AND lan_host::inet <<= ANY('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'::inet[]) GROUP BY node_id`,
+      [orgId]
+    );
+    for (const { node_id: id, homes: own } of at) homeAddresses.set(id, own);
   }
   return rows.flatMap((n) => {
     const key = normalisePublicKeyHex(n.public_key);
@@ -69,6 +124,8 @@ async function devicesOf(orgId) {
         ...(profile ? { profile: true } : {}),
         ...(!profile && n.profile_gateway_endpoint ? { gateway: true } : {}),
         ...(n.access_method === 'vless-reality' && n.vless_uuid ? { vless_sha256: vlessHash(n.vless_uuid) } : {}),
+        ...(pages.has(n.id) ? { pages: pages.get(n.id) } : {}),
+        ...(homeAddresses.has(n.id) ? { homes: homeAddresses.get(n.id) } : {}),
         ...(n.is_quarantined ? { held: true } : {})
       }
     ];
@@ -97,7 +154,10 @@ async function exportFor(orgId) {
     serial: list ? Number(list.serial) : null,
     uploaded_at: list ? list.uploaded_at.toISOString() : null,
     bundle: list ? list.bundle : '',
-    devices: await devicesOf(orgId)
+    devices: await devicesOf(orgId),
+    homes_wait_for: await homesWaitFor(orgId),
+    pages_wait_for: await pagesWaitFor(orgId),
+    home_addresses_wait_for: await homeAddressesWaitFor(orgId)
   };
 }
 
@@ -181,4 +241,4 @@ async function forNode(orgId, capabilities) {
   return (await stored(orgId))?.bundle ?? null;
 }
 
-module.exports = { CAPABILITY, DeviceListError, inUse, exportFor, put, remove, forNode };
+module.exports = { CAPABILITY, PAGES_CAPABILITY, DeviceListError, inUse, exportFor, put, remove, forNode };

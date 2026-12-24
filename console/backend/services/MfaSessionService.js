@@ -86,13 +86,13 @@ async function openSecret(user, value) {
 
 // browser: optional { proof, operationId } of a browser-v2 login. Its context is locked
 // after the account and before any family/token row, in this same transaction.
-// identityProvider: the first step was a sign-in at the organisation's identity provider
-// instead of a password. What the provider asked for is not known here, so the second factor
-// this server requires is still asked for.
+// providerSignInId: the first step was a sign-in at an identity provider instead of a password.
+// What the provider asked for is not known here, so the second factor this server requires is
+// still asked for.
 async function signIn({
   verifiedUser,
   passwordColumn,
-  identityProvider = false,
+  providerSignInId = null,
   accessTier,
   providedOtp,
   ipAddress,
@@ -103,7 +103,7 @@ async function signIn({
   return Sessions.transaction(async (client) => {
     const user = await lockedUser(client, verifiedUser.id);
     requireSnapshot(user, verifiedUser);
-    if (identityProvider) {
+    if (providerSignInId) {
       if (!user.oidc_sub || user.oidc_sub !== verifiedUser.oidc_sub || user.oidc_idp_id !== verifiedUser.oidc_idp_id)
         deny();
     } else if (
@@ -128,7 +128,7 @@ async function signIn({
         });
         await client.query(
           `INSERT INTO console_mfa_challenges(id,user_id,token_hash,issued_organization_id,
-          issued_auth_epoch,access_tier,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+          issued_auth_epoch,access_tier,expires_at,provider_sign_in_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
           [
             id,
             user.id,
@@ -136,7 +136,8 @@ async function signIn({
             organization(user),
             user.console_auth_epoch,
             accessTier === 'root' ? 'root' : 'standard',
-            new Date(jwt.decode(token).exp * 1000)
+            new Date(jwt.decode(token).exp * 1000),
+            providerSignInId
           ]
         );
         return { mfa_required: true, mfa_setup_required: !user.totp_enabled, mfa_token: token };
@@ -144,7 +145,8 @@ async function signIn({
     }
     const session = await Sessions.issueSessionWithClient(client, {
       user: { ...user, compartment_access: accessTier },
-      ipAddress
+      ipAddress,
+      providerSignInId
     });
     if (admitted) session.browser = await Browser.recordIssuance(client, admitted, session, { select: false });
     return session;
@@ -304,7 +306,8 @@ async function complete(caller, { code, recovery_code, ipAddress }, browser = nu
       if (result.rowCount !== 1) deny();
       session = await Sessions.issueSessionWithClient(client, {
         user: { ...sessionUser, compartment_access: proof.access_tier },
-        ipAddress
+        ipAddress,
+        providerSignInId: proof.provider_sign_in_id
       });
     } else {
       session = await Sessions.changeRootGrantWithClient(client, {

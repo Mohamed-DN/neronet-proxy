@@ -1,7 +1,7 @@
 {
   "saved": "Connection order saved. Gateways get it at their next check.",
-  "failed": "The connection order was not saved. Try again.",
-  "loadError": "Could not load the connection order. Try again.",
+  "failed": "The connection order was not saved.",
+  "loadError": "Could not load the connection order",
   "save": "Save",
   "revert": "Undo changes",
   "origin": {

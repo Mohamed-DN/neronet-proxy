@@ -87,6 +87,13 @@ export function useDeleteUser() {
   });
 }
 
+/** One's own password. The session it is done in goes on, the others end. */
+export const useChangeOwnPassword = () =>
+  useMutation({
+    mutationFn: ({ id, ...body }: { id: string; password: string; current_password: string }) =>
+      apiRequest(`/users/${encodeURIComponent(id)}`, { method: 'PUT', body })
+  });
+
 /**
  * Revoke all active sessions and refresh tokens for a user.
  */

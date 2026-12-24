@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import {
   InvalidPeeringCode,
   useAcceptPeeringCode,
@@ -66,7 +67,7 @@ export default function PeeringRoute() {
   const [days, setDays] = useState<(typeof DAY_OPTIONS)[number]>('90');
   const [formError, setFormError] = useState<{ field: 'endpoint' | 'ranges'; text: string } | null>(null);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
-  const [createFailed, setCreateFailed] = useState(false);
+  const [createFailed, setCreateFailed] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const [pasted, setPasted] = useState('');
@@ -92,8 +93,8 @@ export default function PeeringRoute() {
     return (
       <PageFrame>
         <ErrorState
-          body={t('error.load')}
-          detail={agreementsQuery.error.message}
+          title={t('error.load')}
+          error={agreementsQuery.error}
           onRetry={() => void agreementsQuery.refetch()}
         />
       </PageFrame>
@@ -111,7 +112,7 @@ export default function PeeringRoute() {
     setDays('90');
     setFormError(null);
     setCreatedCode(null);
-    setCreateFailed(false);
+    setCreateFailed(null);
     setCopied(false);
     createCode.reset();
   }
@@ -123,7 +124,7 @@ export default function PeeringRoute() {
 
   function submitCreate() {
     setFormError(null);
-    setCreateFailed(false);
+    setCreateFailed(null);
     if (!endpoint.trim().startsWith('https://')) {
       setFormError({ field: 'endpoint', text: t('create.endpointInvalid') });
       return;
@@ -144,7 +145,7 @@ export default function PeeringRoute() {
     };
     createCode.mutate(input, {
       onSuccess: (code) => setCreatedCode(code),
-      onError: () => setCreateFailed(true)
+      onError: (error) => setCreateFailed(because(t('create.failed'), error))
     });
   }
 
@@ -168,7 +169,7 @@ export default function PeeringRoute() {
       setPasteNotice({ tone: 'error', text: t('paste.invalid') });
       return;
     }
-    setPasteNotice({ tone: 'error', text: t('paste.failed') });
+    setPasteNotice({ tone: 'error', text: because(t('paste.failed'), error) });
   }
 
   function acceptSuccess() {
@@ -199,9 +200,9 @@ export default function PeeringRoute() {
         setRevokeTarget(null);
         setNotice({ tone: 'success', text: t('revoke.done') });
       },
-      onError: () => {
+      onError: (error) => {
         setRevokeTarget(null);
-        setNotice({ tone: 'error', text: t('revoke.failed') });
+        setNotice({ tone: 'error', text: because(t('revoke.failed'), error) });
       }
     });
   }
@@ -403,7 +404,7 @@ export default function PeeringRoute() {
             <div className="space-y-4">
               {createFailed && (
                 <p role="alert" className="text-body text-danger">
-                  {t('create.failed')}
+                  {createFailed}
                 </p>
               )}
               <FormField

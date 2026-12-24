@@ -58,10 +58,11 @@ type membershipGuard struct {
 	vlessDest string
 	path      string
 	list      *membership.List
+	self      string // this node's own key, in hexadecimal
 	said      string
 }
 
-func newMembershipGuard(p MembershipParams, identityPath string) (*membershipGuard, error) {
+func newMembershipGuard(p MembershipParams, identityPath, self string) (*membershipGuard, error) {
 	if p.KeysPath == "" {
 		return nil, nil
 	}
@@ -71,7 +72,7 @@ func newMembershipGuard(p MembershipParams, identityPath string) (*membershipGua
 		return nil, fmt.Errorf("the keys of the signed device list cannot be used: %w", err)
 	}
 	g := &membershipGuard{
-		trusted: trusted, warnOnly: p.WarnOnly, org: p.Organization, vlessDest: p.VLESSDest,
+		trusted: trusted, warnOnly: p.WarnOnly, org: p.Organization, vlessDest: p.VLESSDest, self: self,
 		path: filepath.Join(filepath.Dir(netmapPathFor(identityPath)), membershipFileName),
 	}
 	stored, err := os.ReadFile(g.path)
@@ -103,6 +104,8 @@ func (g *membershipGuard) admit(doc *control.NetmapResponse) *control.NetmapResp
 		}
 	}
 	filtered, refused := g.list.Filter(doc)
+	pages, unsigned := g.list.Pages(g.self, doc.Self.DoorPages)
+	filtered.Self.DoorPages, refused = pages, append(refused, unsigned...)
 	if v := doc.Self.Vless; v != nil && v.Dest != g.vlessDest {
 		// Xray connects whoever is not a device to this address. Chosen by the control plane, it could be a machine on
 		// the gateway's own network. The VLESS id is also a secret the control plane knows, so serving such devices at
@@ -199,6 +202,7 @@ func withMembership(c control.CapabilityDesc, p MembershipParams) control.Capabi
 	if p.KeysPath == "" {
 		return c
 	}
-	c.Capabilities = append(append([]string(nil), c.Capabilities...), control.MembershipCapability)
+	c.Capabilities = append(append([]string(nil), c.Capabilities...), control.MembershipCapability, control.SignedPagesCapability,
+		control.SignedHomesCapability)
 	return c
 }

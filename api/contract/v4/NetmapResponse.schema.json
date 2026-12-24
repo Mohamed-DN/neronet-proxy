@@ -51,6 +51,12 @@
         },
         "h4": {
           "type": "string"
+        },
+        "header_protection_key": {
+          "type": "string"
+        },
+        "content_padding": {
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -170,12 +176,68 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/ServiceName"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "magic_dns"
+      ]
+    },
+    "DoorCertificate": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "chain": {
+          "type": "string",
+          "maxLength": 65536
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "DoorPage": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scheme": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 2
+        },
+        "other_origins": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "scheme",
+        "address"
       ]
     },
     "ExitClient": {
@@ -257,6 +319,98 @@
         "port_start",
         "port_end",
         "action"
+      ]
+    },
+    "LANAccess": {
+      "properties": {
+        "mapped": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/InternetRule"
+          },
+          "type": "array"
+        },
+        "names": {
+          "items": {
+            "$ref": "#/$defs/LANName"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mapped"
+      ]
+    },
+    "LANClient": {
+      "properties": {
+        "node_id": {
+          "type": "string"
+        },
+        "addresses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/InternetRule"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "node_id",
+        "addresses"
+      ]
+    },
+    "LANName": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 15
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address"
+      ]
+    },
+    "LANNetwork": {
+      "properties": {
+        "network": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "mapped": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "clients": {
+          "items": {
+            "$ref": "#/$defs/LANClient"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "network",
+        "mapped",
+        "clients"
       ]
     },
     "LANShare": {
@@ -439,6 +593,12 @@
         },
         "exit": {
           "$ref": "#/$defs/NetmapExit"
+        },
+        "lan_access": {
+          "items": {
+            "$ref": "#/$defs/LANAccess"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
@@ -497,6 +657,27 @@
           },
           "type": "array",
           "maxItems": 64
+        },
+        "lan_networks": {
+          "items": {
+            "$ref": "#/$defs/LANNetwork"
+          },
+          "type": "array"
+        },
+        "lan_access": {
+          "items": {
+            "$ref": "#/$defs/LANAccess"
+          },
+          "type": "array"
+        },
+        "door_pages": {
+          "items": {
+            "$ref": "#/$defs/DoorPage"
+          },
+          "type": "array"
+        },
+        "door_certificate": {
+          "$ref": "#/$defs/DoorCertificate"
         },
         "dns_name": {
           "type": "string"
@@ -673,6 +854,42 @@
       "required": [
         "id",
         "name"
+      ]
+    },
+    "ServiceName": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "at": {
+          "type": "string"
+        },
+        "at_port": {
+          "type": "integer"
+        },
+        "page": {
+          "type": "string"
+        },
+        "home": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address",
+        "protocol",
+        "port"
       ]
     },
     "SharedScreen": {

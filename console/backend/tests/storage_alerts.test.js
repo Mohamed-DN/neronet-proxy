@@ -166,17 +166,45 @@ describe('alerts of the storage servers', () => {
     assert.strictEqual((await written()).fresh, true);
   });
 
-  it('tells once of each kind of problem, never of a notice', async () => {
+  it('tells once of each problem, never of a notice', async () => {
     await say([problem('damage-repaired', 'notice')]);
     assert.deepStrictEqual(await told(), []);
     await say([problem('disk-low'), problem('disk-low', 'warning', 'x2'), problem('of-tomorrow', 'dire')]);
-    assert.deepStrictEqual(await told(), ['storage 2'], 'one kind of problem rings once, on however much data');
+    assert.deepStrictEqual(await told(), ['storage 3']);
     await say([problem('disk-low', 'warning', 'x3')]);
     assert.deepStrictEqual(await told(), []);
 
     await pool.query('DELETE FROM alerts_told');
     await pool.query('UPDATE nodes SET is_quarantined = TRUE WHERE id = $1', [nas.id]);
     assert.deepStrictEqual(await told(), []);
+  });
+
+  it('tells of a second disk, and of a warning that becomes urgent', async () => {
+    const tenMinutesLater = () => pool.query("UPDATE alerts_told SET told_at = told_at - INTERVAL '11 minutes'");
+    await say([problem('disk-worn')]);
+    assert.deepStrictEqual(await told(), ['storage 1']);
+    await tenMinutesLater();
+    await say([problem('disk-worn'), problem('disk-worn', 'warning', 'x2')]);
+    assert.deepStrictEqual(await told(), ['storage 1']);
+    await tenMinutesLater();
+    await say([problem('disk-worn', 'urgent'), problem('disk-worn', 'warning', 'x2')]);
+    assert.deepStrictEqual(await told(), ['storage 1']);
+    await tenMinutesLater();
+    assert.deepStrictEqual(await told(), []);
+  });
+
+  it('is not held back by times from before the clock was set back', async () => {
+    await say([problem('disk-low')]);
+    await told();
+    await pool.query("UPDATE alerts_told SET told_at = NOW() + INTERVAL '3 hours'");
+    await say([problem('disk-low'), problem('disk-errors', 'urgent')]);
+    assert.deepStrictEqual(await told(), ['storage 1']);
+
+    await pool.query('DELETE FROM alerts_told');
+    await say([]);
+    await quietFor('6 minutes');
+    await pool.query("UPDATE storage_servers SET resumed_at = NOW() + INTERVAL '3 hours'");
+    assert.deepStrictEqual(await told(), ['silent-storage 1']);
   });
 
   it('lets one device ring once in ten minutes, whatever it thinks of', async () => {

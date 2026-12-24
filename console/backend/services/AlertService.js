@@ -17,12 +17,16 @@ const LANGUAGES = ['en', 'it'];
 const MAX_BROWSERS = 20;
 /** A device others go through is down after this long without a word. */
 const SILENT_MINUTES = 10;
+/** A certificate that could not be got for this long. One refusal or two are ordinary. */
+const CERTIFICATE_DAYS = 3;
+/** The device has had the door for as long: one that got it today is not late. */
+const LONG_CHOSEN = `COALESCE(o.door_since, '-infinity') < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'`;
 /** After this long it is not news any more: it was put away. */
 const FORGOTTEN_DAYS = 7;
 /** The least time between two alerts about one subject, so that a device that comes and goes does not ring each time. */
 const QUIET_MINUTES = 60;
-/** The least time between two alerts about what one device says itself: a hostile one can always think of more. */
-const DEVICE_MINUTES = 10;
+/** The least time between two alerts from one cause: whoever controls it can always make more. */
+const CAUSE_MINUTES = 10;
 /** What the private half of the identity is sealed for. No organisation has this id. */
 const SEALED_FOR = 'server:push';
 /** An alert still on its way after this long was cut off: the retries of one take less than a minute. */
@@ -42,9 +46,14 @@ const onStorage = `n.admission_hold IS NULL AND NOT n.is_quarantined AND ${Stora
 /**
  * Everything that waits for an administrator now. $1: whether devices had time to report since this process began.
  *
+ * `device` is what may not ring all the time: the device that reports on itself, or the organisation or the account in
+ * which one person can bring about as many alerts as they like.
+ *
  * Somebody who became an administrator, or whose password another person chose, counts as a second person for an erasure
  * after a day (CryptoShreddingService.requireLongStandingAuthority). Until then the others are told, and not the one it is
  * about. An administrator of the platform concerns every other one, whatever organisation they are in.
+ *
+ * `password` is the other half: it goes to the one it is about, and to nobody else.
  */
 const OPEN = `
   SELECT 'decoy:' || t.id AS subject, 'decoy' AS kind, d.organization_id, NULL::text AS device,
@@ -66,11 +75,12 @@ const OPEN = `
      AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
      AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
      AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
-          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id))
+          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id)
+          OR EXISTS (SELECT 1 FROM services h WHERE h.node_id = n.id AND h.lan_network IS NOT NULL))
   UNION ALL
-  -- Each kind of problem is news once, however much data it is about. Hashed, because the parts together are longer
+  -- Each problem is news once, and again when it becomes urgent. Hashed, because the parts together are longer
   -- than a subject may be.
-  SELECT DISTINCT 'storage:' || md5(concat_ws('/', n.id, s.server, p->>'code')), 'storage',
+  SELECT DISTINCT 'storage:' || md5(concat_ws('/', n.id, s.server, p->>'code', p->>'subject', p->>'severity' = 'urgent')), 'storage',
          COALESCE(n.organization_id, '${DEFAULT_ORG}'), n.id, NULL, FALSE
     FROM storage_servers s JOIN nodes n ON n.id = s.node_id, jsonb_array_elements(s.open) p
    WHERE p->>'severity' <> 'notice' AND ${onStorage}
@@ -80,17 +90,46 @@ const OPEN = `
     FROM storage_servers s JOIN nodes n ON n.id = s.node_id
    WHERE $1 AND ${StorageAlerts.SILENT} AND ${onStorage}
   UNION ALL
+  -- The pages of the door still open for weeks when this rings (ADR 0066).
+  SELECT 'certificate:' || md5(c.organization_id) || ':' || EXTRACT(EPOCH FROM c.failing_since)::bigint, 'certificate',
+         c.organization_id, NULL, NULL, FALSE
+    FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
+   WHERE o.door_node_id IS NOT NULL AND c.failing_since < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
+  UNION ALL
+  -- Nothing failed, and still: nobody asked for the next one, or the door does not use the one there is although it has
+  -- the key (DoorCertificates.isLate). With another key, after a move or a loss, an order follows, and that one can fail.
+  SELECT 'certificate:' || md5(c.organization_id) || ':' || c.fingerprint, 'certificate', c.organization_id, NULL, NULL, FALSE
+    FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
+   WHERE o.door_node_id IS NOT NULL AND c.failing_since IS NULL AND ${LONG_CHOSEN}
+     AND (c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
+          OR (c.in_use IS DISTINCT FROM c.fingerprint AND c.request_key = c.chain_key
+              AND c.request_node = o.door_node_id
+              AND c.not_before < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'))
+  UNION ALL
+  -- The device that got the door never asked for a certificate of its own.
+  SELECT 'certificate:' || md5(c.organization_id) || ':silent:' || md5(o.door_node_id), 'certificate', c.organization_id,
+         NULL, NULL, FALSE
+    FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
+   WHERE o.door_node_id IS NOT NULL AND c.failing_since IS NULL AND c.request_node IS DISTINCT FROM o.door_node_id
+     AND ${LONG_CHOSEN} AND c.created_at < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
+     AND NOT COALESCE(c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days', FALSE)
+  UNION ALL
   SELECT 'administrator:' || m.id || ':' || (EXTRACT(EPOCH FROM GREATEST(m.authority_since, u.authority_since)) * 1000000)::bigint,
-         'administrator', m.organization_id, NULL, u.id, FALSE
+         'administrator', m.organization_id, 'administrators-of:' || md5(m.organization_id), u.id, FALSE
     FROM memberships m JOIN users u ON u.id = m.user_id
    WHERE m.role IN ('owner', 'admin') AND u.role <> 'super-admin' AND u.status = 'active'
      AND GREATEST(m.authority_since, u.authority_since) > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'
   UNION ALL
   SELECT 'administrator:' || u.id || ':' || (EXTRACT(EPOCH FROM u.authority_since) * 1000000)::bigint,
-         'administrator', '${DEFAULT_ORG}', NULL, u.id, TRUE
+         'administrator', '${DEFAULT_ORG}', 'administrators-of-the-platform', u.id, TRUE
     FROM users u
    WHERE u.role = 'super-admin' AND u.status = 'active'
-     AND u.authority_since > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
+     AND u.authority_since > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'
+  UNION ALL
+  SELECT 'password:' || u.id || ':' || (EXTRACT(EPOCH FROM u.password_set_by_other_at) * 1000000)::bigint,
+         'password', COALESCE(u.organization_id, '${DEFAULT_ORG}'), 'password-of:' || md5(u.id), u.id, FALSE
+    FROM users u
+   WHERE u.status = 'active' AND u.password_set_by_other_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
 
 /**
  * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
@@ -139,12 +178,12 @@ async function openIdentity() {
 
 const hashOf = (endpoint) => crypto.createHash('sha256').update(endpoint).digest('hex');
 
-/** What the page shows somebody: the key to subscribe with, and their own browsers. */
-async function overview(userId, organizationId) {
+/** What the page shows somebody: the key to subscribe with, and their own browsers of every organisation, also when they may hear nothing more. */
+async function overview(userId) {
   const { rows } = await getPgPool().query(
     `SELECT id, label, created_at, sent_at, failed_at, endpoint_hash FROM alert_browsers
-      WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at`,
-    [userId, organizationId]
+      WHERE user_id = $1 ORDER BY created_at`,
+    [userId]
   );
   return { public_key: (await identity()).publicKey, browsers: rows };
 }
@@ -250,7 +289,8 @@ async function sweep({ settled = true } = {}) {
                     -- What has to wait is told together, if it is still so then.
                     WHERE device IS NULL OR NOT EXISTS (
                       SELECT 1 FROM alerts_told r
-                       WHERE r.device = open.device AND r.told_at > NOW() - INTERVAL '${DEVICE_MINUTES} minutes'
+                       WHERE r.device = open.device AND r.told_at > NOW() - INTERVAL '${CAUSE_MINUTES} minutes'
+                         AND r.told_at <= NOW() -- a later one is from before the clock was set back
                          AND (r.finished_at IS NOT NULL OR r.subject <> open.subject))
                    ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL,
                        tries = CASE WHEN a.finished_at IS NULL THEN a.tries + 1 ELSE 1 END
@@ -274,8 +314,11 @@ async function tellAll(fresh, server) {
        FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE ${RUNS_IT}`
   );
   const concerns = (browser, f) => {
+    if (f.kind === 'password') return f.about === browser.user_id;
     if (f.about === browser.user_id) return false;
-    if (f.platform) return browser.on_platform;
+    // Who runs the platform hears of every organisation's: in one of a single person nobody else could.
+    if (f.kind === 'administrator' && browser.on_platform) return true;
+    if (f.platform) return false;
     return f.organization_id === browser.organization_id && (browser.acts || f.kind === 'administrator');
   };
   const outcomes = await Promise.all(
@@ -313,6 +356,7 @@ function startSweeper(intervalMs = 10_000) {
 
 module.exports = {
   LANGUAGES,
+  OPEN,
   openIdentity,
   overview,
   mayHear,

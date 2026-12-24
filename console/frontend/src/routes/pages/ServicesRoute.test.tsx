@@ -6,15 +6,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
-import type { NetworkService, ServiceAccess } from '../../services/queries/services';
+import type { Door, DoorCertificate, NetworkService, ServiceAccess } from '../../services/queries/services';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import ServicesRoute from './ServicesRoute';
 
 const NODES = [
-  { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2' },
+  { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2', dns_name: 'nas.casa.neronet' },
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
   { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'] }
 ];
+const seenAt = (address: string) => [{ ip_address: address, port: 51820, is_stun_discovered: true }];
+/** Three devices that agreed to open their whole network. The first two are in one place, all three have the same addresses. */
+const WHOLE = [
+  { name: 'casa-server', at: '198.51.100.7' },
+  { name: 'casa-mini', at: '198.51.100.7' },
+  { name: 'nonni', at: '203.0.113.9' }
+].map(({ name, at }, i) => ({
+  id: `n-${name}`,
+  name,
+  overlay_ipv4: `100.64.0.${10 + i}`,
+  lan_networks: ['192.168.1.0/24'],
+  lan_whole: true,
+  endpoints: seenAt(at)
+}));
 const MEMBERS = [{ user_id: 'u-anna', username: 'anna', role: 'member' }];
 
 const access = (extra: Partial<ServiceAccess>): ServiceAccess => ({
@@ -48,15 +62,53 @@ const PHOTOS: NetworkService = {
   requests: []
 };
 
+const CASA: NetworkService = {
+  ...PHOTOS,
+  id: 'svc-casa',
+  node_id: 'n-casa-server',
+  name: 'Casa',
+  kind: 'network',
+  protocol: 'ALL',
+  port: null,
+  device_name: 'casa-server',
+  lan_network: '192.168.1.0/24',
+  mapped_network: '100.112.1.0/24',
+  lan_names: [{ name: 'nas', host: '192.168.1.50' }],
+  carriers: [{ node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, beside: true, online: true }]
+};
+
+let nodes: unknown[];
 let services: NetworkService[];
+let door: Door | null;
+let certificate: DoorCertificate | null;
 let refuse: { status: number; body: unknown } | null;
 let sent: Array<{ method: string; path: string; body: unknown }>;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+const ORDERED: DoorCertificate = {
+  on: true,
+  authority: 'letsencrypt.org',
+  name: '*.casa.example.com',
+  records: [
+    { type: 'CNAME', name: '_acme-challenge.casa.example.com', value: '_acme-challenge.neronet-1.dedyn.io' },
+    { type: 'CAA', name: 'casa.example.com', flags: 0, tag: 'issue', value: 'letsencrypt.org; accounturi=x' }
+  ],
+  until: null,
+  in_use: false,
+  door_asked: true,
+  problem: null,
+  others: [],
+  accepted: null,
+  detail: null
+};
+
 beforeEach(() => {
   services = [];
+  door = null;
+  certificate = null;
+  nodes = NODES;
   refuse = null;
   sent = [];
   vi.stubGlobal(
@@ -66,10 +118,20 @@ beforeEach(() => {
       const method = init?.method ?? 'GET';
       if (method !== 'GET') {
         sent.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-        return refuse ? json(refuse.body, refuse.status) : json({});
+        if (refuse) return json(refuse.body, refuse.status);
+        if (path === '/services/door/certificate') {
+          certificate = method === 'DELETE' ? { on: false, authority: 'letsencrypt.org' } : ORDERED;
+          return json({ ...certificate, token_forgotten: false }, method === 'POST' ? 201 : 200);
+        }
+        return json({});
       }
       if (path === '/services') return json({ services });
-      if (path.startsWith('/nodes')) return json({ nodes: NODES, total: NODES.length });
+      if (path === '/services/door' && door) return json(door);
+      if (path === '/services/door/certificate' && certificate) return json(certificate);
+      if (path === '/services/door/certificate/terms') {
+        return json({ authority: 'letsencrypt.org', terms: 'https://letsencrypt.org/terms.pdf' });
+      }
+      if (path.startsWith('/nodes')) return json({ nodes, total: nodes.length });
       // As the server does: the accounts are a platform administrator's, the members their organisation's.
       if (path.startsWith('/users')) return json({ error: 'Forbidden' }, 403);
       if (path === '/organizations/org-1/members') return json({ members: MEMBERS });
@@ -86,7 +148,7 @@ function renderPage(orgRole = 'admin') {
   const auth = {
     user: { id: 'u-me', username: 'me', role: 'user', org_role: orgRole, organization_id: 'org-1' }
   } as unknown as AuthValue;
-  return renderUI(
+  const page = renderUI(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={client}>
         <MemoryRouter>
@@ -95,6 +157,7 @@ function renderPage(orgRole = 'admin') {
       </QueryClientProvider>
     </AuthContext.Provider>
   );
+  return { ...page, client };
 }
 
 async function choose(field: RegExp, option: string) {
@@ -155,6 +218,7 @@ describe('ServicesRoute', () => {
       requestable: false,
       lan_host: '192.168.1.50',
       lan_port: 631,
+      home_address: false,
       access: []
     });
   });
@@ -167,6 +231,38 @@ describe('ServicesRoute', () => {
     expect(screen.getByText('Port 7610')).toBeInTheDocument();
     await choose(/Where is it/, 'Elsewhere in its home network, such as a printer');
     expect(screen.getByText('Port 3389')).toBeInTheDocument();
+  });
+
+  it('makes the name in the network from the name, until somebody writes another', async () => {
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+    await choose(/What is it/, 'Web page');
+    await choose(/On which device/, 'nas');
+    const label = screen.getByRole('textbox', { name: /name in the network/ });
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Foto di papà');
+    expect(label).toHaveValue('foto-di-papa');
+    expect(screen.getByText(/People open it with foto-di-papa\.casa\.neronet,/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    await userEvent.clear(label);
+    await userEvent.type(label, 'foto');
+    refuse = { status: 409, body: { error: 'refused', code: 'dns_name_in_use' } };
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText(/already has this name in the network/)).toHaveAttribute('role', 'alert');
+    expect(sent[0]?.body).toMatchObject({ name: 'Foto di papà', dns_label: 'foto' });
+  });
+
+  it('shows the name of a service to copy, keeps it when the service is renamed, and says who does not know it', async () => {
+    services = [{ ...PHOTOS, dns_label: 'photos', host: 'photos.casa.neronet', outdated: ['gate'] }];
+    renderPage();
+    expect(await screen.findByText('photos.casa.neronet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /photos\.casa\.neronet|^Copy/ })).toBeInTheDocument();
+    expect(screen.getByText(/update NeroNet on gate/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change Photos' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), ' of us');
+    expect(screen.getByRole('textbox', { name: /name in the network/ })).toHaveValue('photos');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).not.toHaveProperty('dns_label');
   });
 
   it('says where a thing of the home network is, and when it does not answer', async () => {
@@ -186,15 +282,43 @@ describe('ServicesRoute', () => {
     expect(sent[0]?.body).not.toHaveProperty('port');
   });
 
-  it('keeps the dialog open and says why when the port is taken', async () => {
-    refuse = { status: 409, body: { error: 'taken', code: 'port_has_service' } };
+  it('lets a thing of the home network keep its name away from home, and says how to open it', async () => {
+    const files = { ...PHOTOS, name: 'Files', kind: 'files_smb' as const, lan_host: '192.168.1.178', lan_port: 445 };
+    services = [files];
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Files' }));
+    const same = screen.getByRole('checkbox', { name: 'Use the same name away from home too' });
+    expect(same).not.toBeChecked();
+    await userEvent.click(same);
+    expect(
+      screen.getByText(/a name of your own that leads to 192\.168\.1\.178, it opens by that name/)
+    ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true }));
+    expect(await screen.findByText(/192\.168\.1\.178 is the address this service has at home/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
+    expect(screen.getByText('192.168.1.178/32')).toBeVisible();
+    expect(
+      screen.getByText(/Write smb:\/\/your-name in the Files app .* \\\\your-name in File Explorer/)
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+    expect(screen.getByText(/does not work away from home yet: update NeroNet on gate first/)).toBeInTheDocument();
+  });
+
+  it.each([
+    [409, 'port_has_service', /already has a service/],
+    [403, 'administrators_only', /^Nothing was changed\. Your role does not allow it\. Ask an administrator/]
+  ])('keeps the dialog open and says why when the answer is %s %s', async (status, code, why) => {
+    refuse = { status, body: { error: 'refused', code } };
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
     await choose(/What is it/, 'Web page');
     await choose(/On which device/, 'nas');
     await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText(/already has a service/)).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText(why)).toHaveAttribute('role', 'alert');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
@@ -244,5 +368,377 @@ describe('ServicesRoute', () => {
     renderPage('auditor');
     expect(await screen.findByRole('heading', { name: 'Photos' })).toBeInTheDocument();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  describe('whole home networks', () => {
+    const row = (name: string) => screen.findByRole('button', { name: new RegExp(`whole network .* of ${name}`) });
+
+    it('says how to agree to it while no device has', async () => {
+      renderPage();
+      expect(await screen.findByText(/None offers it yet/)).toBeInTheDocument();
+    });
+
+    it('opens the whole network of a device to a person, with a name for a thing in it', async () => {
+      nodes = [...NODES, ...WHOLE];
+      const { container } = renderPage();
+      await userEvent.click(await row('casa-server'));
+      expect(screen.getByText(/also those without a password/)).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /Where is this device/ })).toBeNull();
+      await userEvent.type(screen.getByRole('textbox', { name: /What do you call this place/ }), 'Casa');
+      await choose(/Who may use it/, 'anna (person)');
+      await choose(/For how long/, '1 week');
+      await userEvent.click(screen.getByRole('button', { name: 'Add a name' }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Name 1' }), 'nas');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Address at home 1' }), '192.168.1.50');
+      await userEvent.click(screen.getByRole('button', { name: 'Add a name' })); // left empty: no name
+      await expectNoAxeViolations(container);
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sent).toEqual([
+        {
+          method: 'POST',
+          path: '/services',
+          body: {
+            node_id: 'n-casa-server',
+            kind: 'network',
+            lan_network: '192.168.1.0/24',
+            name: 'Casa',
+            description: '',
+            requestable: false,
+            lan_names: [{ name: 'nas', host: '192.168.1.50' }],
+            access: [{ subject: 'user', id: 'u-anna', minutes: 10080 }]
+          }
+        }
+      ]);
+    });
+
+    it('takes a device seen at the same address for the same place, and lets it stand by', async () => {
+      nodes = [...NODES, ...WHOLE];
+      services = [CASA];
+      renderPage();
+      await userEvent.click(await row('casa-mini'));
+      expect(screen.getByRole('combobox', { name: /Where is this device/ })).toHaveTextContent(
+        'In the same place as Casa'
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Let it help' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sent).toEqual([{ method: 'POST', path: '/services/svc-casa/devices', body: { node_id: 'n-casa-mini' } }]);
+    });
+
+    it('takes equal addresses elsewhere for another place', async () => {
+      nodes = [...NODES, ...WHOLE];
+      services = [CASA];
+      renderPage();
+      await userEvent.click(await row('nonni'));
+      expect(screen.getByRole('combobox', { name: /Where is this device/ })).toHaveTextContent('In another place');
+      expect(screen.getByRole('button', { name: 'Open' })).toBeDisabled();
+    });
+
+    it('shows where the addresses are, what is wrong with a device, and who has to update', async () => {
+      nodes = [...NODES, ...WHOLE];
+      services = [
+        {
+          ...CASA,
+          carriers: [
+            { node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, beside: true, online: false },
+            { node_id: 'n-casa-mini', name: 'casa-mini', active: false, offers: true, beside: true, online: true },
+            { node_id: 'n-old', name: 'old-pc', active: false, offers: false, beside: true, online: true },
+            { node_id: 'n-trip', name: 'laptop-away', active: false, offers: true, beside: false, online: true }
+          ],
+          access: [access({ devices_open: 0, outdated: ['cloud-gateway'] })]
+        }
+      ];
+      const { container } = renderPage();
+      const card = within(await screen.findByTestId('service-svc-casa'));
+      expect(card.getByText('From outside, 192.168.1.x is 100.112.1.x.')).toBeInTheDocument();
+      expect(card.getByText('100.112.1.50')).toBeInTheDocument();
+      expect(card.getByText('casa-server does not answer.')).toBeInTheDocument();
+      expect(card.getByText('casa-mini stands by.')).toBeInTheDocument();
+      expect(card.getByText(/old-pc no longer agrees/)).toBeInTheDocument();
+      expect(card.getByText(/laptop-away will not take over/)).toBeInTheDocument();
+      expect(card.getByText(/Update NeroNet on cloud-gateway first/)).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+      await userEvent.click(card.getByRole('button', { name: 'old-pc no longer opens Casa' }));
+      expect(sent).toEqual([{ method: 'DELETE', path: '/services/svc-casa/devices/n-old', body: undefined }]);
+    });
+
+    it('changes the name of a place and of its things', async () => {
+      services = [CASA];
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Change Casa' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Remove the name nas' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toEqual({
+        method: 'PUT',
+        path: '/services/svc-casa',
+        body: { name: 'Casa', description: '', requestable: true, lan_names: [] }
+      });
+    });
+  });
+
+  describe('pages over https', () => {
+    const DOOR: Door = {
+      node_id: null,
+      name: null,
+      ready: false,
+      ending: 'casa.example.com',
+      ending_public: true,
+      devices: [{ id: 'n-nas', name: 'nas' }]
+    };
+    const OPEN: Door = { ...DOOR, node_id: 'n-nas', name: 'nas', ready: true };
+    const KEY = 'ab'.repeat(32);
+    const card = () => screen.findByTestId('door');
+
+    it('says what is missing before a device can open them', async () => {
+      door = { ...DOOR, ending: 'casa.neronet', ending_public: false };
+      const { unmount } = renderPage();
+      expect(within(await card()).getByText(/exists only in your network/)).toBeInTheDocument();
+      expect(within(await card()).getByRole('link', { name: /how names end/ })).toHaveAttribute('href', '/settings');
+      expect(within(await card()).queryByRole('button')).toBeNull();
+      unmount();
+      door = { ...DOOR, devices: [] };
+      renderPage();
+      expect(await within(await card()).findByText(/No device has the program/)).toBeInTheDocument();
+    });
+
+    it('asks for the password to choose the device, and says who can read what passes', async () => {
+      door = { ...DOOR, devices: [{ id: 'n-nas', name: 'nas', owner: 'anna' }] };
+      const { container } = renderPage();
+      expect(within(await card()).getByText(/can read what passes/)).toBeInTheDocument();
+      // Also the only device is chosen by hand, seeing whose it is.
+      expect(screen.getByRole('button', { name: 'Open pages over https' })).toBeDisabled();
+      await choose(/Which device|device/i, 'nas (anna)');
+      await expectNoAxeViolations(container);
+      refuse = { status: 400, body: { error: 'no', code: 'own_password_wrong' } };
+      await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+      await userEvent.click(screen.getByRole('button', { name: 'Open pages over https' }));
+      expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+      expect(sent[0]).toEqual({
+        method: 'PUT',
+        path: '/services/door',
+        body: { node_id: 'n-nas', current_password: 'secret' }
+      });
+      expect(screen.queryByText(/Nothing was changed/)).toBeNull();
+    });
+
+    it('says that a device has it which this administrator may not see, and when nobody is known for one', async () => {
+      door = { ...DOOR, hidden: true };
+      renderPage();
+      expect(within(await card()).getByText(/you may not see opens them/)).toBeInTheDocument();
+      await choose(/Which device opens/, 'nas (nobody known)');
+    });
+
+    it('closes them without a password', async () => {
+      door = OPEN;
+      renderPage();
+      await userEvent.click(within(await card()).getByRole('button', { name: 'Stop opening pages over https' }));
+      await waitFor(() => expect(sent[0]?.body).toEqual({ node_id: null }));
+    });
+
+    describe('the certificate', () => {
+      const part = () => screen.findByTestId('certificate');
+
+      it('is asked for after the terms, the token and the password, and says which records to make', async () => {
+        door = OPEN;
+        certificate = { on: false, authority: 'letsencrypt.org' };
+        const { container } = renderPage();
+        expect(within(await part()).getByText(/get it from letsencrypt.org/)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Get it by itself' }));
+        expect(await screen.findByRole('link', { name: 'Read the terms' })).toHaveAttribute(
+          'href',
+          'https://letsencrypt.org/terms.pdf'
+        );
+        await expectNoAxeViolations(container);
+        await userEvent.type(screen.getByLabelText(/Token of deSEC/), ' a-token ');
+        expect(screen.getByRole('button', { name: 'Go on' })).toBeDisabled();
+        await userEvent.click(screen.getByRole('checkbox', { name: /I agree/ }));
+        await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+        refuse = { status: 502, body: { error: 'no', code: 'desec_rights' } };
+        await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
+        expect(await within(await part()).findByText(/needs both permissions/)).toBeInTheDocument();
+        refuse = null;
+        await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
+        expect(await screen.findByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
+        expect(screen.getByText('letsencrypt.org; accounturi=x')).toBeInTheDocument();
+        expect(screen.getByText(/could not be ended/)).toBeInTheDocument();
+        expect(sent[1]).toEqual({
+          method: 'POST',
+          path: '/services/door/certificate',
+          body: { desec_token: 'a-token', agreed: true, current_password: 'secret' }
+        });
+      });
+
+      it('says what is wrong, and lets records of the provider be accepted', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, problem: 'other_caa', others: ['issue pki.goog'] };
+        renderPage();
+        expect(await within(await part()).findByText(/Cloudflare adds some/)).toBeInTheDocument();
+        expect(screen.getByText('issue pki.goog')).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Go on with these records too' }));
+        await waitFor(() =>
+          expect(sent[0]).toMatchObject({
+            path: '/services/door/certificate/check',
+            body: { accept_others: ['issue pki.goog'] }
+          })
+        );
+      });
+
+      it('shows a record that came later, and only that', async () => {
+        door = OPEN;
+        const others = ['issue pki.goog', 'issue third.example'];
+        certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true, others, accepted: ['issue pki.goog'] };
+        renderPage();
+        expect(await within(await part()).findByText('issue third.example')).toBeInTheDocument();
+        expect(screen.queryByText('issue pki.goog')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'I know these' }));
+        await waitFor(() => expect(sent[0]).toMatchObject({ body: { accept_others: others } }));
+      });
+
+      it('says when the certificate is for a key that the device does not have', async () => {
+        door = OPEN;
+        certificate = {
+          ...ORDERED,
+          until: '2027-03-01T12:00:00Z',
+          other_key: true,
+          next_try_at: '2026-12-26T12:00:00Z'
+        };
+        const { unmount } = renderPage();
+        expect(await within(await part()).findByText(/a key that nas does not have.*2026/)).toBeInTheDocument();
+        unmount();
+        // Until the device asks there is no date to give.
+        certificate = { ...certificate, door_asked: false };
+        renderPage();
+        expect(await within(await part()).findByText(/nas has not asked for a certificate yet/)).toBeInTheDocument();
+      });
+
+      it('says when the device is late', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true, late: true };
+        renderPage();
+        expect(await within(await part()).findByText(/nas is days late with this/)).toBeInTheDocument();
+      });
+
+      it('repeats the words of the authority and that it goes on by itself', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, problem: 'authority_later', next_try_at: '2099-05-04T12:00:00Z' };
+        const { unmount } = renderPage();
+        expect(await within(await part()).findByText(/tries again by itself after.*2099/)).toBeInTheDocument();
+        unmount();
+        certificate = { ...ORDERED, problem: 'authority_refused', detail: 'too many today' };
+        renderPage();
+        expect(await within(await part()).findByText(/too many today.*goes on trying/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /these records too/ })).toBeNull();
+      });
+
+      it('says until when it is good, and which records are left when it is stopped', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true };
+        renderPage();
+        expect(await within(await part()).findByText(/until .*2027.*renewed by itself/)).toBeInTheDocument();
+        expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Stop getting certificates' }));
+        expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();
+        expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
+      });
+
+      it('is left out while no device has the door, and with a server that knows nothing of it', async () => {
+        door = OPEN;
+        renderPage();
+        await card();
+        expect(screen.queryByTestId('certificate')).toBeNull();
+      });
+    });
+
+    it('opens a new web page of that device over https when asked to', async () => {
+      door = OPEN;
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+      await choose(/What is it/, 'Web page');
+      await choose(/On which device/, 'homebox');
+      expect(screen.queryByRole('checkbox', { name: /over https/ })).toBeNull();
+      await choose(/On which device/, 'nas');
+      const https = screen.getByRole('checkbox', { name: /over https/ });
+      // A program on the device itself may take its visitors for the person sitting there.
+      expect(https).not.toBeChecked();
+      await userEvent.click(https);
+      expect(screen.getByText(/lets in without a password/)).toBeInTheDocument();
+      await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      await waitFor(() => expect(sent[0]?.body).toMatchObject({ kind: 'web', page: true }));
+    });
+
+    it('takes a page of a thing at home for one to open over https', async () => {
+      door = { ...OPEN, node_id: 'n-home', name: 'homebox' };
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+      await choose(/What is it/, 'Web page');
+      await choose(/On which device/, 'homebox');
+      expect(screen.getByRole('checkbox', { name: /over https/ })).not.toBeChecked();
+      await choose(/Where is it/, 'Elsewhere in its home network, such as a printer');
+      expect(screen.getByRole('checkbox', { name: /over https/ })).toBeChecked();
+    });
+
+    it('leaves a service as it is until somebody asks for https', async () => {
+      door = OPEN;
+      services = [PHOTOS];
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Change Photos' }));
+      expect(await screen.findByRole('checkbox', { name: /over https/ })).not.toBeChecked();
+    });
+
+    it('shows the key of a program before it is accepted, and the old one when it changed', async () => {
+      door = OPEN;
+      const page = { open: true, state: 'other_key' as const, keys: [], seen_key: KEY };
+      services = [{ ...PHOTOS, kind: 'web_secure', host: 'photos.casa.example.com', page }];
+      const { container, unmount } = renderPage();
+      expect(await screen.findByText('https://photos.casa.example.com')).toBeInTheDocument();
+      expect(screen.getByText(/One step is left/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /Look at the key/ }));
+      expect(screen.getByText(KEY)).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+      await userEvent.type(within(screen.getByRole('dialog')).getByLabelText(/password/i), 'secret');
+      await userEvent.click(screen.getByRole('button', { name: 'Accept this key' }));
+      await waitFor(() =>
+        expect(sent[0]).toEqual({
+          method: 'PUT',
+          path: '/services/svc-1/page-keys',
+          body: { keys: [KEY], current_password: 'secret' }
+        })
+      );
+      unmount();
+      services = [{ ...PHOTOS, kind: 'web_secure', page: { ...page, keys: ['cd'.repeat(32)] } }];
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /Look at the key/ }));
+      expect(screen.getByText('cd'.repeat(32))).toBeInTheDocument();
+      expect(screen.getByText(/do not accept it/)).toBeInTheDocument();
+    });
+
+    it('accepts the key that was compared, not one that came meanwhile', async () => {
+      door = OPEN;
+      const page = { open: true, state: 'other_key' as const, keys: [], seen_key: KEY };
+      services = [{ ...PHOTOS, kind: 'web_secure', page }];
+      const { client } = renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /Look at the key/ }));
+      services = [{ ...PHOTOS, kind: 'web_secure', page: { ...page, seen_key: 'ef'.repeat(32) } }];
+      await client.invalidateQueries();
+      expect(await screen.findByText(/showed another key/)).toHaveAttribute('role', 'alert');
+      expect(screen.getByText(KEY)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Accept this key' })).toBeDisabled();
+    });
+
+    it('says why a page does not open', async () => {
+      services = [{ ...PHOTOS, page: { open: true, state: 'door_closed', keys: [], seen_key: null } }];
+      const { unmount } = renderPage();
+      expect(await screen.findByText(/not running on nas/)).toBeInTheDocument();
+      unmount();
+      services = [{ ...PHOTOS, page: { open: true, state: 'refused', keys: [], seen_key: null } }];
+      const refused = renderPage();
+      expect(await screen.findByText(new RegExp(`the program at port ${PHOTOS.port} first`))).toBeInTheDocument();
+      refused.unmount();
+      services = [{ ...PHOTOS, page: { open: false, state: 'answers', keys: [], seen_key: null } }];
+      renderPage();
+      expect(await screen.findByText(/does not open over https for now/)).toBeInTheDocument();
+    });
   });
 });

@@ -178,6 +178,26 @@ the person may have copied: with one of these a **new** device can still ask to 
 Somebody whose account was deleted cannot sign in again through the organisation's identity provider. An owner lifts
 this for everybody deleted so far with `DELETE /api/organizations/{id}/removed-sign-ins`.
 
+### One sign-in for all Nero products
+
+NeroNet can let people in through NeroID, the shared sign-in ([ADR 0069](../adr/0069-shared-sign-in.md)). It is off until a
+platform administrator turns it on, and NeroNet works the same without it.
+
+1. On the server of NeroID run `neroid-product add neronet https://YOUR-NERONET/oidc/callback`.
+2. In the console, signed in with your password, open **Settings > Sign-in with NeroID > Connect NeroID** and enter the
+   address the command printed beside `issuer`.
+3. Compare the fingerprint of the key with that of `neroid-product show neronet`. If it differs, stop.
+4. Copy the secret from `/etc/neroid/neronet.secret`, then delete that file.
+5. People who have an account here connect it on **My devices**, or in **Settings**, with their password.
+
+- **Who gets in.** People with one of the two NeroNet roles there: administrator of the organisation, or member. A change of
+  role or a block reaches the console within 15 minutes.
+- **A block there does not remove devices.** To cut off a person's devices, suspend or remove them here too.
+- **Your own way in stays.** Owners and platform administrators can always use their password here, also when the shared
+  sign-in is down. Other connected people cannot, unless you allow it.
+- **A new key.** When the shared sign-in gets a new signing key, nobody new comes in until you have compared and accepted it.
+- **Turning it off** ends the sessions that came through it. People without a password here need one from you.
+
 ### When the last administrator is locked
 
 The only active platform administrator cannot be deleted or suspended. If their duress password is used, the account is
@@ -268,6 +288,72 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 
 People find what they may use under **My devices**, with a button that opens it.
 
+**Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
+place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It
+is made from the name you give the service, and you can write another.
+
+- It works on every device of the network, also on a phone with the WireGuard app, with the
+  profile it has. The gateway of the phones needs this version; until it is updated the card
+  says so, and **My devices** goes on showing the name of the device.
+- Only who may use the service learns the name. For anybody else it does not exist.
+- The name leads to an address of the service's own ([ADR 0065](../adr/0065-address-for-services.md)), at the port
+  its program has. Two shared folders behind one device are both opened without writing a port. This needs the new
+  version on the device with the service and on the one that serves the phones; until then the name leads to the device.
+- It goes when you remove the service. Nothing else can take it for 30 days, so that nobody who
+  still has it saved ends up in the wrong place; the same program can have it back at once.
+- You choose the ending in **Settings**: a private one such as `casa.internal`, or, if you run this
+  NeroNet, a part of a domain of yours such as `casa.example.com`. Old names work for 30 days
+  after a change. A web page opened by name still
+  shows the browser's warning when its certificate is for another name, unless it opens over https as below.
+
+#### Web pages over https
+
+One device can open the web pages of its services, and of the things in its home network, with the padlock and without
+a browser warning ([ADR 0064](../adr/0064-https-door.md)). It is off until you choose the device.
+
+It takes an ending in a public domain and a certificate for `*.` that ending. NeroNet can get this certificate and renew it
+by itself, as below, or whoever runs the device puts the files there.
+
+1. On a server with containers, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
+   of the gateway; its first lines say what to set. Nothing is opened towards the Internet. On another Linux server run
+   `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET`,
+   `SOVEREIGN_DOOR_SERVICES` and, for the programs of that server itself, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
+   Give `neronet-door` a directory that only its user can open, with `-certificates`.
+2. In **Access > Services**, under "Pages over https", choose the device and confirm with your password. Whoever
+   administers it can read what passes: choose one in your home, not a rented server.
+3. Below, press **Get it by itself** for the certificate. You need a free account at [deSEC](https://desec.io), one for this alone, where NeroNet
+   writes the proof that the names are yours, and a token of it with "Can create domains" and "Can manage tokens". NeroNet
+   uses the token once and ends it; what it keeps can write only the proof. It then shows two records to add to your domain,
+   once. Within a few minutes the certificate is there, and it is renewed when a third of its time is left. NeroNet never
+   sees its key and never needs a key of your domain. If it cannot be renewed for three days, or
+   the device does not take part for as long, you get an alert.
+   With files of your own in the directory of the door those are used: press **Stop getting certificates** then, or you get
+   alerts for one that nobody uses.
+4. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at
+   `https://photos.casa.example.com`; no longer at the port of its program.
+
+In the container the pages are things of the home network. That computer itself stays closed, because the console and more
+runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`.
+In `NERONET_LAN_OWN` goes that computer alone: the address of another machine there closes the services of that machine.
+
+The second record says that only this NeroNet may get certificates for these names. Some providers add records that let
+others do so too: Cloudflare does while it makes certificates for your domain. The console tells you and lets you go on.
+It holds for everything under the ending: a program that gets certificates for a name there by itself is refused at its next
+renewal. A device that had the door before keeps the certificate it has until that ends.
+When you change the ending of the names, add the two records for the new one and delete the old ones. The names of your
+services never appear in the public lists of certificates, the ending does.
+
+When the program speaks https itself, NeroNet knows it by its key. The card shows the key once, and the page opens after
+you accept it. If the key changes, the page closes until you have looked. The card also says when the program does not answer.
+
+Whoever controls the server also controls where the names lead, among the things the device offers. If you use the signed
+list of devices, the pages are on it: sign it again after you add, change or remove one. Until then the card says that the
+signature is missing.
+
+A program that asks nobody for a password on its own computer may let in everybody you chose, because its visits come
+from there. Pages cannot change each other, but a script in one can still set a cookie for the whole domain: keep a page
+you do not trust under another domain.
+
 #### Printers and cameras at home
 
 They cannot run NeroNet, but a device beside them can open them, one at a time.
@@ -282,6 +368,69 @@ They cannot run NeroNet, but a device beside them can open them, one at a time.
 Only that one thing is opened, only for the people you choose. Change the password a camera
 came with first: whoever you let in reaches its sign-in page. A phone does not find the
 printer by itself through NeroNet; add it once by the address that **My devices** shows.
+
+**The same name at home and away.** This is for anything in the home network: files, photos, web pages, desktops.
+
+1. In your DNS, make a name that leads to the address it has at home, for example `files.example.org` to `192.168.1.178`.
+   Each service can have its own.
+2. Change the service and tick "Use the same name away from home too". It is off until you do.
+
+At home, with the VPN off, the name leads straight there. Away, with the VPN on, NeroNet leads the same name to the
+service. Nothing changes on the devices with the WireGuard app, also when you add a service. Several services on one machine
+can have one name, each with its own port. Only the people on the list of each get in.
+
+- The VPN can switch itself off at home: in the app, switch on-demand activation on for mobile data and for Wi-Fi, except
+  the one at home. The device knows that one only by its name, though. On a stranger's Wi-Fi with the same name, or with the
+  VPN off away from home, it may offer its sign-in to whoever has that address there: use long passwords that you use
+  nowhere else.
+- Windows sometimes asks the Wi-Fi it is in for the name, and a browser can have a DNS of its own. If the name does not open
+  away from home, add the home address to the allowed IPs (`AllowedIPs`) in the WireGuard app once, for example
+  `192.168.1.178/32`. The address with the numbers then works too.
+- A computer that uses the NeroNet program in place of WireGuard opens the service by its NeroNet name.
+- Of two homes with the same address and port, one can use it.
+- Put a password on every program that you open this way, web pages too.
+- In your DNS, give the name a short time to live, 60 seconds for example, so that a phone that has just left home does not
+  hold on to the address there.
+- If you use the signed list of devices, sign it again after you tick the box or change the address or the device.
+
+#### The whole network at home
+
+For each device you choose: only the device, or everything in the network it is in as well.
+Five homes with the same addresses can be open at once.
+
+1. Let the device agree. For your NeroNet server, press **Switch on** under "The whole network
+   at home" in its guide. For another Linux server, tick the box when you add it under
+   **Devices**. For one that is there already, start it again with `SOVEREIGN_LAN_NETWORKS=auto`
+   and `SOVEREIGN_LAN_WHOLE=true`. Update the server first.
+2. In **Access > Services**, under "Homes and offices, whole", press **Open the whole network**,
+   give the place a name and choose who may use it and until when.
+3. The card shows the addresses: `192.168.1.50` at home is, for example, `100.112.1.50` from
+   outside. A phone with the WireGuard app needs no new code. A thing can also have a name.
+
+The people you choose reach everything there, also what has no password. The device that opens
+the network stays closed itself. A second device in the same place can stand by: open its
+network too, and answer "In the same place". Choose only devices that never leave the place: in
+another house the same addresses belong to somebody else. A stand-by takes over only while it
+reaches the Internet from the same address as the first one; the card says when it would not. If
+the router got a new address while the first one was off, nobody takes over until it is back. An
+address you set by hand (`SOVEREIGN_PUBLIC_ENDPOINT`) is believed: do not give the same one to
+devices in two places.
+
+To close a home with a rule, name its range, `100.112.1.0/24` for example. A rule for the device
+that opens it closes the home as well only when it closes everything on that device; one port of
+the device is about the device alone.
+
+If you use the signed list of devices, sign it again after you open a home. Ping does not work, and lists that fill by
+themselves, such as AirPrint, stay empty. To close it, take a person off the list, remove the
+card, or switch it off on the machine; open connections end at once.
+
+A node in a container sees only the container's addresses. Name those of the computer around it
+in `SOVEREIGN_LAN_OWN`, separated by commas, or its own programs can be opened too. Those that may be opened one by one go in
+`SOVEREIGN_LAN_OWN_PROGRAMS`, such as `192.168.1.10:2283`; one that is open today and not named there closes. Name only
+that one computer: the address of another machine of the home, such as a NAS, closes the services of that machine. Then
+write the network itself, at its real size: with a `/16` in place of a `/24` the node does not know
+the home's broadcast address and does not refuse it. The gateway of the server does not accept `auto`. The guide of the
+server does all that for you.
 
 ### Decoys
 
@@ -305,7 +454,9 @@ Phones, and devices with an older NeroNet, cannot hold a decoy.
 **Settings > Alerts on this phone or computer** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
 gateway, an exit or a device that opens another network has not answered for 10 minutes. It
-also tells you that somebody else became an owner or administrator or was given a new password. A
+also tells you that somebody else became an owner or administrator or was given a new password, and
+that somebody else changed yours. Whoever runs the platform hears of new owners and administrators
+in every organisation. These come at most every ten minutes, with the number of people. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
 
 - On an iPhone or iPad first put the console on the Home Screen (Share, Add to Home Screen)
@@ -317,6 +468,13 @@ laptop that is switched off raises none. Turn it on in each browser where you wa
   something was sent.
 - Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
 - A phone you lost keeps getting them until you turn it off under **Your other browsers**.
+- If you are no longer an administrator nothing arrives, and you find your browsers under
+  **Privacy**, to turn them off.
+
+Somebody whose password another person chose, for a new account or later, sees a note on every page
+after signing in, and chooses their own there. Until then two people know that password. Owners and
+administrators can change their own at any time under **Settings > Your password**. The other
+sessions of the account end.
 
 ### How the NeroFS storage is
 
@@ -324,9 +482,10 @@ If NeroFS runs on a device and the two are linked, the **Overview** shows how it
 what is wrong and what to do, or that NeroFS does not answer. Real problems also come as alerts,
 notes do not. An alert never says the name of a file.
 
-The link is off until whoever runs that computer turns it on
-([What is wrong with the storage](../STORAGE_ALERTS.md)). It also takes a version of NeroFS that
-can use it, and there is none yet.
+The link is off until whoever runs that computer turns it on, on both sides: the node with
+`-storage-socket`, NeroFS with `nerofs alerts neronet on`
+([What is wrong with the storage](../STORAGE_ALERTS.md)). It takes a NeroFS
+of 23 December 2026 or later.
 
 ### When a device is not connected
 
@@ -375,8 +534,21 @@ Two nodes connect directly over UDP when they can, also behind home routers, and
 DERP relay otherwise; a pair on the relay moves to a direct path as soon as one works. For
 this a relay answers STUN on UDP at the same port number as its HTTPS address, so open that
 port for UDP as well as TCP. See [ADR 0051](../adr/0051-direct-paths-and-relay-limits.md)
-for the relay's limits and how to change them. AmneziaWG-style obfuscation exists in
-the code and is not switched on by the node. There is no OpenVPN or VLESS transport.
+for the relay's limits and how to change them.
+
+Nodes speak WireGuard among themselves. A phone or computer that uses a store app can connect to
+the gateway in four ways, chosen when the device is added and allowed in Settings:
+
+| Way | When it helps |
+|---|---|
+| WireGuard | Normal networks. The default |
+| WireGuard inside HTTPS, TCP 443 | Offices, hotels and schools that let only web traffic out |
+| AmneziaWG | Networks that recognise and block VPNs. The AmneziaWG app must be up to date |
+| VLESS + REALITY | Heavily censored networks. Off until you set `NERONET_REALITY_DEST` |
+
+Each needs its own port on the gateway. OpenVPN, IKEv2 and Hysteria2 are left out on purpose:
+[ADR 0063](../adr/0063-which-vpn-protocols.md) says why, and how to choose a fallback site that
+keeps VLESS hybrid post-quantum.
 
 ## Availability and backups
 

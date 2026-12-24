@@ -136,6 +136,19 @@ describe('AccessMethodsCard: switching a method off', () => {
   });
 });
 
+describe('AccessMethodsCard: a newer AmneziaWG (ADR 0063)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('says so only when the organisation still uses the older parameters', async () => {
+    const first = render(NONE, 200, { ...SETTINGS, amneziawg_upgrade: true });
+    expect(await screen.findByText(/A newer AmneziaWG is ready/)).toBeInTheDocument();
+    first.unmount();
+    render(NONE);
+    await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' });
+    expect(screen.queryByText(/A newer AmneziaWG is ready/)).toBeNull();
+  });
+});
+
 describe('AccessMethodsCard: VLESS + REALITY (ADR 0036)', () => {
   afterEach(async () => {
     vi.unstubAllGlobals();

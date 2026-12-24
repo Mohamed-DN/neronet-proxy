@@ -31,7 +31,7 @@
     "title": "Block {{name}}?",
     "body": "The device cannot communicate with the network until the block is removed. Nothing is deleted.",
     "done": "Device blocked.",
-    "failed": "The device was not blocked. Try again."
+    "failed": "The device was not blocked."
   },
   "blockReason": "Blocked from the risk score page",
   "filters": {
@@ -66,7 +66,7 @@
     "feed": "No alerts yet."
   },
   "error": {
-    "load": "The risk data could not be loaded. Try again.",
-    "feed": "Recent alerts could not be loaded. Try again."
+    "load": "The risk data could not be loaded",
+    "feed": "Recent alerts could not be loaded"
   }
 }

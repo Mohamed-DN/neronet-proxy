@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { useMoveDeviceGateway, useProfileGateways, type MoveDeviceAnswer } from '../../services/queries/devices';
 import { canChooseGateway } from '../../services/roles';
@@ -30,7 +31,7 @@ export function DeviceGatewayCard({ device }: { device: MeshNode }) {
   const [target, setTarget] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [moved, setMoved] = useState<MoveDeviceAnswer | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     if (!others.some((g) => g.node_id === target)) setTarget(others[0]?.node_id ?? '');
@@ -39,12 +40,12 @@ export function DeviceGatewayCard({ device }: { device: MeshNode }) {
   const targetName = others.find((g) => g.node_id === target)?.name ?? '';
 
   const confirmMove = async () => {
-    setFailed(false);
+    setFailed(null);
     try {
       const answer = await move.mutateAsync({ deviceId: device.id, gatewayId: target });
       setMoved(answer);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(because(t('gateway.failed'), error));
     } finally {
       setConfirmOpen(false);
     }
@@ -57,7 +58,7 @@ export function DeviceGatewayCard({ device }: { device: MeshNode }) {
         {gateways.isLoading ? (
           <Skeleton lines={2} />
         ) : gateways.isError ? (
-          <p className="text-muted">{t('gateway.loadFailed')}</p>
+          <p className="text-muted">{because(t('gateway.loadFailed'), gateways.error)}</p>
         ) : current ? (
           <p className="font-medium">{t('gateway.current', { name: current.name, endpoint: current.endpoint })}</p>
         ) : (
@@ -113,7 +114,7 @@ export function DeviceGatewayCard({ device }: { device: MeshNode }) {
 
         {failed && (
           <p role="alert" className="font-medium text-danger">
-            {t('gateway.failed')}
+            {failed}
           </p>
         )}
       </div>

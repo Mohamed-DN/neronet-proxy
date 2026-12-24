@@ -41,6 +41,8 @@ func main() {
 	publicEndpoint := config.BindStringFlag(flag.CommandLine, "public-endpoint", "SOVEREIGN_PUBLIC_ENDPOINT", "", "Address (or address:port) at which other nodes reach this one over UDP, when this computer sees only a private address of its own; without a port it is the published one, or the WireGuard port")
 	whoisSocket := config.BindStringFlag(flag.CommandLine, "whois-socket", "SOVEREIGN_WHOIS_SOCKET", "", "Absolute path of a unix socket that tells services on this computer whose device an overlay address is; empty keeps it off")
 	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket and the storage socket, besides the node's own account")
+	doorSocket := config.BindStringFlag(flag.CommandLine, "door-socket", "SOVEREIGN_DOOR_SOCKET", "", "Absolute path of the unix socket of neronet-door on this computer, which opens the network's web pages over https; empty means there is none")
+	doorServices := config.BindStringFlag(flag.CommandLine, "door-services", "SOVEREIGN_DOOR_SERVICES", "", "Absolute path of the file in which neronet-door reads its pages; this node writes it")
 	storageSocket := config.BindStringFlag(flag.CommandLine, "storage-socket", "SOVEREIGN_STORAGE_SOCKET", "", "Absolute path of a unix socket on which a storage server on this computer (NeroFS) says what is wrong, for the alerts of the console; empty keeps it off")
 	metricsAddr := config.BindStringFlag(flag.CommandLine, "metrics-addr", "SOVEREIGN_METRICS_LISTEN_ADDR", "", "HTTP metrics listen address (e.g. 127.0.0.1:9090); empty disables metrics")
 	dropListen := config.BindStringFlag(flag.CommandLine, "drop-listen", "SOVEREIGN_DROP_LISTEN", "", "NeroDrop mailbox listen address for the console's reverse proxy (e.g. :8788); empty disables the mailbox")
@@ -82,6 +84,16 @@ func main() {
 		log.Fatal(err)
 	}
 
+	lanWhole, err := meshnode.LANWholeFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	lanOwn, err := meshnode.LANOwnFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	meshnode.Run(meshnode.Params{
 		Membership: membership,
 
@@ -115,6 +127,8 @@ func main() {
 		WhoisSocket:      *whoisSocket,
 		WhoisGroup:       *whoisGroup,
 		StorageSocket:    *storageSocket,
+		DoorSocket:       *doorSocket,
+		DoorServices:     *doorServices,
 		MetricsAddr:      *metricsAddr,
 		DropListen:       *dropListen,
 		DropDir:          *dropDir,
@@ -129,6 +143,8 @@ func main() {
 		AWGParams:                 awgParams,
 		MeshDNS:                   meshnode.MeshDNSFromEnv(),
 		LANNetworks:               lanNetworks,
+		LANWhole:                  lanWhole,
+		LANOwn:                    lanOwn,
 		ProxyUsername:             os.Getenv("SOVEREIGN_PROXY_USERNAME"),
 		ProxyPassword:             os.Getenv("SOVEREIGN_PROXY_PASSWORD"),
 		ProxyAllowUnauthenticated: os.Getenv("SOVEREIGN_PROXY_ALLOW_UNAUTHENTICATED") == "true",

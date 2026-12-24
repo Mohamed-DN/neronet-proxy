@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/sovereign/proxy/v4/pkg/homenet"
 )
 
 // Account is the first person of the server. It is handed to the server and not kept.
@@ -305,7 +307,23 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		go func() { defer close(watching); i.watchCertificate(watch, s) }()
 		defer func() { stop(); <-watching }()
 	}
-	_, err := i.compose(up, s, append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)...)
+	args := append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)
+	out, err := i.up(up, s, args)
+	// A port that was free a moment ago: something that has just ended can hold it for a few seconds more.
+	for range 2 {
+		if err == nil || portTaken(out) == "" {
+			break
+		}
+		select {
+		case <-up.Done():
+			return err
+		case <-time.After(5 * i.wait):
+		}
+		out, err = i.up(up, s, args)
+	}
+	if port := portTaken(out); err != nil && port != "" {
+		return errors.Join(&Problem{Code: "port_taken", Detail: port}, err)
+	}
 	if err != nil && s.Reach == Anywhere {
 		// The usual reason on a public server, and one that no log line says in words a person can use.
 		if log, refused := i.certificateRefused(ctx, s); refused {
@@ -313,6 +331,27 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		}
 	}
 	return err
+}
+
+// up starts containers, of all services or of those named, after it has removed the ones that do not run. A container that
+// could not start because its port was taken loses its network in Docker, and some versions of Compose (5.1.3) start it
+// without one the next time: it runs, and nothing reaches it. Volumes and running containers stay.
+func (i *Installer) up(ctx context.Context, s Settings, args []string, services ...string) (string, error) {
+	if out, err := i.compose(ctx, s, append([]string{"rm", "--force"}, services...)...); err != nil {
+		return out, err
+	}
+	return i.compose(ctx, s, append(args, services...)...)
+}
+
+// How Docker, older Dockers and Podman say that another program has a port.
+var portTakenRE = regexp.MustCompile(`(?:host port(?: for)?|Bind for|listen (?:tcp|udp)4?) (?:\[[^\]]*\]|::|[^\s:]*):(\d+).* (?:address already in use|port is already allocated)`)
+
+// portTaken is the port the engine could not open because another program has it, or nothing.
+func portTaken(output string) string {
+	if found := portTakenRE.FindStringSubmatch(output); found != nil {
+		return found[1]
+	}
+	return ""
 }
 
 // certificateRefused tells whether an attempt at the certificate failed and none has worked since. A log without one
@@ -497,16 +536,4 @@ func localAddresses() map[netip.Addr]bool {
 }
 
 // HomeAddress is this machine's address on its own network, as a first suggestion; empty when there is none.
-func HomeAddress() string {
-	// No packet leaves: connecting a UDP socket only makes the system choose the way out.
-	c, err := net.Dial("udp4", "192.0.2.1:9")
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = c.Close() }()
-	ip := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr()
-	if ip.IsLoopback() {
-		return ""
-	}
-	return ip.String()
-}
+func HomeAddress() string { return homenet.Address() }

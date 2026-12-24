@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"sync"
 	"sync/atomic"
@@ -93,6 +94,15 @@ func (t *ForwardTable) involves(p Packet) bool {
 	return ok
 }
 
+// serves is whether an address is that of a device behind this node.
+func (t *ForwardTable) serves(a netip.Addr) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := t.devices[a.Unmap()]
+	return ok
+}
+
 // Decide applies the policy of every profile device at an end of p.
 func (t *ForwardTable) Decide(p Packet) error {
 	srcFilter, fromDevice := t.devices[p.Src.Unmap()]
@@ -167,18 +177,11 @@ func (d *Device) SetForwarding(t *ForwardTable) {
 	if closed {
 		return
 	}
-	// Both wrappers get the same table, so a profile device's policy and conntrack are the
-	// same objects on whichever device carries it (awg.go).
-	d.fwdMu.Lock()
 	installed := t
 	if t.Len() == 0 {
 		installed = nil
 	}
 	d.filter.forward.Store(installed)
-	if r := d.filter.route.Load(); r != nil {
-		r.awg.forward.Store(installed)
-	}
-	d.fwdMu.Unlock()
 	if installed == nil {
 		return
 	}
@@ -194,22 +197,33 @@ func (d *Device) SetForwarding(t *ForwardTable) {
 // packet and without recording any state, and mesh names use it to decide what a
 // device may learn exists (ADR 0034).
 func (t *ForwardTable) CanOpen(src, dst netip.Addr) bool {
+	return t.canOpen(src, dst, (*acl.NetstackFilter).CanOpenTo, (*acl.NetstackFilter).CanBeOpenedBy)
+}
+
+// CanOpenPort is CanOpen for one port.
+func (t *ForwardTable) CanOpenPort(src, dst netip.Addr, proto acl.Protocol, port uint16) bool {
+	return t.canOpen(src, dst,
+		func(f *acl.NetstackFilter, ip net.IP) bool { return f.CanOpenPortTo(ip, proto, port) },
+		func(f *acl.NetstackFilter, ip net.IP) bool { return f.PortCanBeOpenedBy(ip, proto, port) })
+}
+
+func (t *ForwardTable) canOpen(src, dst netip.Addr, out, in func(*acl.NetstackFilter, net.IP) bool) bool {
 	if t == nil {
 		return false
 	}
 	src, dst = src.Unmap(), dst.Unmap()
 	srcFilter, ok := t.devices[src]
-	if !ok || !srcFilter.CanOpenTo(toNetIP(dst)) {
+	if !ok || !out(srcFilter, toNetIP(dst)) {
 		return false
 	}
-	if dstFilter, toDevice := t.devices[dst]; toDevice && !dstFilter.CanBeOpenedBy(toNetIP(src)) {
+	if dstFilter, toDevice := t.devices[dst]; toDevice && !in(dstFilter, toNetIP(src)) {
 		return false
 	}
 	return true
 }
 
 // relayRoute joins the gateway's two tun wrappers (ADR 0036). Policy is decided in the
-// wrapper that decrypted a packet; the packet then has to be encrypted by the WireGuard
+// first one, whichever device decrypted a packet (awg.go); the packet then has to be encrypted by the WireGuard
 // device that holds the destination peer, which may be the other one. forDestination
 // names the wrapper whose queue the packet goes to: the AmneziaWG one for an address
 // that is one of its peers, the first one for everything else.

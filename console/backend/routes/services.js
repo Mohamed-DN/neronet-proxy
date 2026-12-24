@@ -6,16 +6,18 @@ const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
-const { authenticateToken, requireRole } = require('../middleware/auth');
-const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+const ServiceNames = require('../services/ServiceNames');
+const DoorPages = require('../services/DoorPages');
+const DoorCertificates = require('../services/DoorCertificates');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
+const { requireOwnPassword } = require('../middleware/ownPassword');
 const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
-// The same people as for the access rules: a service decides who gets in, before them.
-const requireAdmin = requireRole('super-admin', 'admin');
 const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor');
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
@@ -76,17 +78,31 @@ const CHECKS = {
     }
     return value;
   },
+  dns_label: (value) => ServiceNames.parseLabel(value),
   lan_host(value) {
     if (typeof value !== 'string' || !net.isIPv4(value))
       throw bad('lan_host must be an IPv4 address', 'invalid_address');
     return value;
   },
   lan_port: (value) => CHECKS.port(value),
-  requestable(value) {
-    if (typeof value !== 'boolean') throw bad('requestable must be true or false');
+  lan_network(value) {
+    if (typeof value !== 'string' || value.length > 18) throw bad('lan_network must be a network', 'invalid_network');
     return value;
-  }
+  },
+  // Judged with the network (WholeNetwork.parseNames).
+  lan_names: (value) => value,
+  requestable: (value) => yesOrNo(value, 'requestable'),
+  // Phones may open it at the address it has at home (ADR 0067).
+  home_address: (value) => yesOrNo(value, 'home_address'),
+  // Opened over https by the door of the device (ADR 0064).
+  page: (value) => yesOrNo(value, 'page'),
+  other_origins: (value) => yesOrNo(value, 'other_origins')
 };
+
+function yesOrNo(value, field) {
+  if (typeof value !== 'boolean') throw bad(`${field} must be true or false`);
+  return value;
+}
 
 const checked = (body, fields) => Object.fromEntries(fields.map((field) => [field, CHECKS[field](body[field])]));
 
@@ -113,7 +129,7 @@ const audit = (req, eventType, service, message, metadata) =>
   });
 
 const grantState = ({ id, subject, user_id, node_id, expires_at }) => ({ id, subject, user_id, node_id, expires_at });
-const serviceState = ({ id, node_id, name, description, kind, protocol, port, requestable, lan_host, lan_port }) => ({
+const serviceState = ({
   id,
   node_id,
   name,
@@ -122,7 +138,29 @@ const serviceState = ({ id, node_id, name, description, kind, protocol, port, re
   protocol,
   port,
   requestable,
-  ...(lan_host ? { lan_host, lan_port } : {})
+  lan_host,
+  lan_port,
+  lan_network,
+  mapped_network,
+  lan_names,
+  dns_label,
+  page,
+  other_origins,
+  page_keys,
+  home_address
+}) => ({
+  id,
+  node_id,
+  name,
+  description,
+  kind,
+  protocol,
+  port,
+  requestable,
+  ...(dns_label ? { dns_label } : {}),
+  ...(page ? { page, other_origins, page_keys } : {}),
+  ...(lan_host ? { lan_host, lan_port, home_address } : {}),
+  ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
 
 // --- Everybody ---------------------------------------------------------------
@@ -164,9 +202,17 @@ router.get(
 
 router.post(
   '/',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
-    const body = { description: '', kind: 'other', protocol: 'TCP', requestable: false, access: [], ...bodyOf(req) };
+    const body = {
+      description: '',
+      kind: 'other',
+      protocol: 'TCP',
+      requestable: false,
+      page: false,
+      access: [],
+      ...bodyOf(req)
+    };
     if (typeof body.node_id !== 'string' || !body.node_id) throw bad('node_id is required');
     if (!Array.isArray(body.access) || body.access.length > ServiceAccess.MAX_GRANTS) {
       throw bad(`access must be a list of at most ${ServiceAccess.MAX_GRANTS}`);
@@ -174,10 +220,22 @@ router.post(
     const fields = {
       node_id: body.node_id,
       ...checked(body, ['name', 'description', 'kind', 'protocol', 'requestable']),
-      // A thing of the home network says where it is, and gets a port of the device that leads there.
-      ...(body.lan_host === undefined
-        ? checked(body, ['port'])
-        : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])]))
+      // A whole home network has no port. A thing of the home network says where it is, and gets a port of the device that leads there.
+      ...(body.kind === ServiceAccess.NETWORK
+        ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
+        : body.lan_host === undefined
+          ? checked({ home_address: false, ...body }, ['port', 'home_address'])
+          : checked({ home_address: false, ...body }, [
+              'lan_host',
+              'lan_port',
+              'home_address',
+              ...(body.port === undefined ? [] : ['port'])
+            ])),
+      // Made from the name when it is left out.
+      ...(body.page
+        ? { page: CHECKS.page(body.page), other_origins: CHECKS.other_origins(body.other_origins ?? false) }
+        : {}),
+      ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
     const access = body.access.map(grantOf);
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));
@@ -189,9 +247,160 @@ router.post(
   })
 );
 
+// The device whose door opens the pages over https (ADR 0064).
+router.get(
+  '/door',
+  requireReader,
+  route(async (req, res) => {
+    res.json(await DoorPages.doorOf(orgOf(req), actorOf(req)));
+  })
+);
+
+const doorPassword = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'HTTPS_DOOR_REJECTED',
+  what: 'Pages over https not changed',
+  freshSignIn: true
+});
+
+router.put(
+  '/door',
+  requireAdministrator,
+  // Closing it is never made harder.
+  (req, res, next) => (bodyOf(req).node_id === null ? next() : doorPassword(req, res, next)),
+  route(async (req, res) => {
+    const { node_id: nodeId } = bodyOf(req);
+    if (nodeId !== null && (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64))
+      throw bad('node_id is required');
+    const before = await DoorPages.chooseDoor(orgOf(req), nodeId, actorOf(req));
+    await logAuditEvent({
+      eventType: 'HTTPS_DOOR_CHOSEN',
+      organizationId: orgOf(req),
+      severity: 'warn',
+      actorUserId: req.user.id,
+      actorUsername: req.user.username,
+      targetId: nodeId || before,
+      targetType: 'node',
+      message: nodeId
+        ? 'A device opens the pages of the network over https'
+        : 'No device opens pages over https any more',
+      ipAddress: req.ip,
+      metadata: { before, after: nodeId }
+    });
+    res.json(await DoorPages.doorOf(orgOf(req), actorOf(req)));
+  })
+);
+
+// The certificate of the door (ADR 0066). Nothing outside is asked before an administrator turns it on.
+const CERTIFICATE = '/door/certificate';
+const auditCertificate = (req, eventType, message, metadata = {}) =>
+  logAuditEvent({
+    eventType,
+    organizationId: orgOf(req),
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: orgOf(req),
+    targetType: 'organization',
+    message,
+    ipAddress: req.ip,
+    metadata
+  });
+
+router.get(
+  CERTIFICATE,
+  requireReader,
+  route(async (req, res) => {
+    res.json(await DoorCertificates.overview(orgOf(req)));
+  })
+);
+
+// Asks the authority where its terms are, when somebody is about to agree to them.
+router.get(
+  `${CERTIFICATE}/terms`,
+  requireAdministrator,
+  route(async (req, res) => {
+    try {
+      res.json(await DoorCertificates.terms());
+    } catch (err) {
+      if (!err.code) throw err;
+      throw Object.assign(err, { status: 502 });
+    }
+  })
+);
+
+router.post(
+  CERTIFICATE,
+  requireAdministrator,
+  doorPassword,
+  route(async (req, res) => {
+    const { desec_token: token, agreed } = bodyOf(req);
+    const { forgotten } = await DoorCertificates.start(orgOf(req), { token, agreed });
+    const now = await DoorCertificates.overview(orgOf(req));
+    await auditCertificate(
+      req,
+      'DOOR_CERTIFICATE_STARTED',
+      `Certificates for ${now.name} are got from ${now.authority}`,
+      {
+        name: now.name,
+        authority: now.authority
+      }
+    );
+    res.status(201).json({ ...now, token_forgotten: forgotten });
+  })
+);
+
+router.post(
+  `${CERTIFICATE}/check`,
+  requireAdministrator,
+  route(async (req, res) => {
+    const { accept_others: accept = null } = bodyOf(req);
+    const readable = (r) => typeof r === 'string' && r.length <= 300;
+    if (accept !== null && !(Array.isArray(accept) && accept.length <= 50 && accept.every(readable))) {
+      throw bad('accept_others must be the records that are accepted');
+    }
+    const { accepted } = await DoorCertificates.check(orgOf(req), { accept });
+    if (accepted) {
+      await auditCertificate(
+        req,
+        'DOOR_CERTIFICATE_OTHERS',
+        'Records that let others order certificates for the names of the network were accepted',
+        { records: accepted }
+      );
+    }
+    res.json(await DoorCertificates.overview(orgOf(req)));
+  })
+);
+
+router.delete(
+  CERTIFICATE,
+  requireAdministrator,
+  route(async (req, res) => {
+    const left = await DoorCertificates.stop(orgOf(req));
+    await auditCertificate(req, 'DOOR_CERTIFICATE_STOPPED', 'Certificates for the pages are not got any more');
+    res.json(left);
+  })
+);
+
+// Whoever has the key is taken for the program from then on.
+router.put(
+  '/:id/page-keys',
+  requireAdministrator,
+  doorPassword,
+  route(async (req, res) => {
+    const keys = DoorPages.parseKeys(bodyOf(req).keys);
+    const { before, after } = await ServiceAccess.setPageKeys(orgOf(req), req.params.id, keys, actorOf(req));
+    await audit(req, 'SERVICE_PAGE_KEY_ACCEPTED', after, `Key of the page ${after.name} accepted`, {
+      before: before.page_keys,
+      after: keys
+    });
+    res.json({ service: serviceState(after) });
+  })
+);
+
 router.put(
   '/:id',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const body = bodyOf(req);
     const fields = checked(
@@ -209,7 +418,7 @@ router.put(
 
 router.delete(
   '/:id',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const service = await ServiceAccess.remove(orgOf(req), req.params.id, actorOf(req));
     await audit(req, 'SERVICE_DELETED', service, `Service ${service.name} deleted`, { before: serviceState(service) });
@@ -219,7 +428,7 @@ router.delete(
 
 router.post(
   '/:id/access',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const wanted = grantOf(bodyOf(req));
     const { service, grant } = await ServiceAccess.grant(orgOf(req), req.params.id, wanted, actorOf(req));
@@ -232,7 +441,7 @@ router.post(
 
 router.delete(
   '/:id/access/:accessId',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const { service, grant } = await ServiceAccess.withdraw(
       orgOf(req),
@@ -247,9 +456,31 @@ router.delete(
   })
 );
 
+// The devices of one home that can carry its network: one does, and another takes over when it is gone.
+for (const add of [true, false]) {
+  router[add ? 'post' : 'delete'](
+    add ? '/:id/devices' : '/:id/devices/:nodeId',
+    requireAdministrator,
+    route(async (req, res) => {
+      const nodeId = add ? bodyOf(req).node_id : req.params.nodeId;
+      if (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64) throw bad('node_id is required');
+      const { seesHidden } = actorOf(req);
+      const service = await ServiceAccess.changeCarrier(orgOf(req), req.params.id, nodeId, { add, seesHidden });
+      await audit(
+        req,
+        'SERVICE_UPDATED',
+        service,
+        `A device of the home network ${service.name} ${add ? 'added' : 'removed'}`,
+        { [add ? 'added' : 'removed']: nodeId }
+      );
+      res.status(add ? 201 : 200).json({ node_id: nodeId });
+    })
+  );
+}
+
 router.post(
   '/requests/:requestId/:answer(approve|deny)',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const approve = req.params.answer === 'approve';
     const { minutes: stated } = bodyOf(req);

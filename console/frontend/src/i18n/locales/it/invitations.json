@@ -25,7 +25,7 @@
       "title": "Ancora nessun invito",
       "body": "Invita una persona per darle accesso senza scegliere tu la sua password."
     },
-    "loadFailed": "Non è stato possibile caricare gli inviti. Riprova.",
+    "loadFailed": "Non è stato possibile caricare gli inviti.",
     "noOrganisation": "Non gestisci nessuna organizzazione, quindi non puoi invitare nessuno."
   },
   "withdraw": {
@@ -33,7 +33,7 @@
     "body": "Il link e il codice smettono subito di funzionare. Chi li ha non può più entrare.",
     "confirm": "Ritira l'invito",
     "done": "Invito ritirato.",
-    "failed": "L'invito non è stato ritirato. Forse nel frattempo è stato usato."
+    "failed": "L'invito non è stato ritirato."
   },
   "create": {
     "title": "Invita una persona",
@@ -51,7 +51,7 @@
     "submit": "Crea l'invito",
     "working": "Creazione…",
     "cancel": "Annulla",
-    "failed": "L'invito non è stato creato. Riprova.",
+    "failed": "L'invito non è stato creato.",
     "forbidden": "Non puoi invitare qualcuno con questo ruolo."
   },
   "result": {
@@ -90,7 +90,7 @@
       "invalid": "Questo invito non funziona: potrebbe essere scaduto, già usato o ritirato. Chiedine uno nuovo a chi te l'ha mandato.",
       "tooMany": "Troppi tentativi da questa rete. Riprova tra 15 minuti.",
       "unreachable": "Il server non risponde. Controlla la connessione e riprova.",
-      "generic": "L'account non è stato creato. Riprova."
+      "generic": "L'account non è stato creato."
     },
     "ready": {
       "title": "Il tuo account è pronto",

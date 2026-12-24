@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../services/because';
 import { formatDate } from '../../i18n/format';
 import { useChangePrivacy, usePrivacy, type HistoryDays, type PrivacyData } from '../../services/queries/privacy';
+import { AlertsCard } from './AlertsCard';
 import {
   Card,
   CardHeader,
@@ -70,7 +72,7 @@ function LogSettings({ data, readOnly }: { data: PrivacyData; readOnly: boolean 
   const stopped = data.history?.on_hold ? 'legal_hold' : data.stopped ? 'other' : null;
   const refusal = change.isError && (
     <p role="alert" className="text-body text-danger">
-      {t('errors.failed')}
+      {because(t('errors.failed'), change.error)}
     </p>
   );
 
@@ -142,6 +144,7 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
         <ErrorState title={t('loadFailed')} error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <div className="space-y-4">
+          <AlertsCard leftOver />
           <LogSettings data={query.data} readOnly={readOnly} />
           <Card>
             <CardHeader as="h2" title={t('keeps.title')} />

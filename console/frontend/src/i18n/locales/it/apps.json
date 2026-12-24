@@ -57,7 +57,7 @@
     "installation": "Questa installazione non può essere collegata. Reinstalla l'app e riprova.",
     "tooMany": "Troppi tentativi. Aspetta qualche minuto e riprova.",
     "unreachable": "Il server non risponde. Controlla la connessione e riprova.",
-    "generic": "Non ha funzionato. Riprova tra un momento.",
+    "generic": "Non ha funzionato.",
     "codeRequired": "Scrivi il codice mostrato nell'app per confermare.",
     "codeMismatch": "Quel codice non corrisponde a quello dell'app. Se non l'hai avviata tu, rifiuta.",
     "recoveryRequired": "Inserisci un codice di recupero per approvare.",
@@ -75,7 +75,7 @@
       "body": "L'app esce e la sua connessione alla tua rete viene interrotta subito. Per usarla di nuovo devi accedere con un nuovo codice.",
       "confirm": "Disconnetti e interrompi",
       "done": "{{name}} è stata disconnessa.",
-      "failed": "Non ha funzionato. Riprova tra un momento."
+      "failed": "Non ha funzionato."
     },
     "suspended": "Sospesa",
     "suspendedNote": "L'approvazione è finita. Apri l'app e accedi di nuovo, oppure rimuovila per sempre.",

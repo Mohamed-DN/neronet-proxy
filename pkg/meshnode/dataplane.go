@@ -48,8 +48,10 @@ type dataplaneOptions struct {
 
 	// WhoisSocket, WhoisGroup and WhoisUID are the fields of Params with the same names.
 	WhoisSocket string
-	WhoisGroup  string
-	WhoisUID    int
+	// DoorSocket and DoorServices lead to the https door of this computer (door.go).
+	DoorSocket, DoorServices string
+	WhoisGroup               string
+	WhoisUID                 int
 
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
@@ -105,6 +107,10 @@ type dataplaneOptions struct {
 	MeshDNS bool
 	// LANNetworks are the networks whose things the node may open.
 	LANNetworks []netip.Prefix
+	// LANWhole is whether it may carry them whole.
+	LANWhole LANWhole
+	// LANOwn is the computer around the container the node is in.
+	LANOwn LANOwn
 
 	// PostQuantum is which kind of handshake this node accepts from other nodes (postquantum.go).
 	PostQuantum PostQuantumMode
@@ -265,7 +271,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		cfg.ListenPort, opts.StunServer,
 		opts.Keypair.PublicKey, nil,
 	)
-	if manager.membership, err = newMembershipGuard(opts.Membership, opts.IdentityPath); err != nil {
+	if manager.membership, err = newMembershipGuard(opts.Membership, opts.IdentityPath, hex.EncodeToString(opts.Keypair.PublicKey[:])); err != nil {
 		return nil, err
 	}
 	manager.pin = opts.Pin
@@ -299,6 +305,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	meshUp, _ := opts.exitResolver()
 	manager.SetMeshDNS(opts.MeshDNS, meshUp)
 	manager.SetNamesSink(opts.OnNames)
+	if err := manager.UseDoor(opts.DoorSocket, opts.DoorServices, opts.LANOwn.Programs); err != nil {
+		// Its pages stay closed. The mesh goes on.
+		log.Printf("[SOVEREIGN-NODE] Door: %v", err)
+	}
 	if !opts.MeshDNS {
 		log.Printf("[SOVEREIGN-NODE] Mesh names for profile devices are off (SOVEREIGN_MESH_DNS)")
 	}
@@ -318,7 +328,11 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	if opts.ExternalTUN == nil {
 		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen, manager.lanAdmits)
+		if manager.lan != nil {
+			manager.lan.around = opts.LANOwn
+		}
 		undo = append(undo, manager.lan.close)
+		manager.carrier = newLANCarrier(opts.LANNetworks, opts.LANWhole, opts.LANOwn)
 	}
 
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)

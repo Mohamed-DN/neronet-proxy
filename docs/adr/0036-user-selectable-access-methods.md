@@ -1,6 +1,7 @@
 # ADR 0036: Access methods the user can choose, starting with AmneziaWG
 
-Status: accepted. 18 November 2026.
+Status: accepted. 18 November 2026. [ADR 0063](0063-which-vpn-protocols.md) (December 2026) raises AmneziaWG to
+generation 3, gives every method one way into the gateway and decides against OpenVPN and IKEv2.
 
 ## Context
 
@@ -173,5 +174,4 @@ Decision taken before coding, checked against what the code allows.
   apps are not confirmed, so the steps say "add a profile from the clipboard or a QR code" and name no button.
 - **Connection order.** `vless-reality` is a selectable method, last in Automatico and only where the organisation
   allows it; `openvpn` and `ikev2` stay reserved.
-- **Not covered yet.** Exit clients on VLESS (the egress table is keyed by the same addresses, so it should work;
-  untested) and hot add/remove through Xray's API.
+- **Not covered yet.** Hot add and remove through Xray's API. Exit clients on VLESS work and are tested (ADR 0063).

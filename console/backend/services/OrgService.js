@@ -1,5 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
+const { parseEnding } = require('../utils/meshNames');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
 
@@ -111,6 +112,18 @@ class OrgService {
     return org;
   }
 
+  /** The host names devices need before they are in the network: of the console, and of the gateways. */
+  static async outsideHosts(orgId) {
+    const { rows } = await getPgPool().query(
+      'SELECT profile_gateway_endpoint AS at FROM nodes WHERE organization_id = $1 AND profile_gateway_endpoint IS NOT NULL',
+      [orgId]
+    );
+    const written = [process.env.CORS_ORIGIN, process.env.SOVEREIGN_CONTROL_PLANE_URL].join(',').split(',');
+    return [...written, ...rows.map((r) => `udp://${r.at}`)]
+      .map((text) => /^\w+:\/\/([^/:]+)/.exec(text.trim())?.[1].toLowerCase())
+      .filter(Boolean);
+  }
+
   /**
    * Update an organization
    */
@@ -190,8 +203,23 @@ class OrgService {
       params.push(default_daita_mode);
     }
     if (search_domain !== undefined) {
-      updates.push(`search_domain = $${idx++}`);
-      params.push(search_domain ? search_domain.toLowerCase().trim() : null);
+      const ending = parseEnding(search_domain, {
+        hosts: await OrgService.outsideHosts(orgId),
+        mayUsePublic: actor?.role === 'super-admin'
+      });
+      // The names people have saved go on working for 30 days, unless this puts right what was only just written, or
+      // changes nothing.
+      const inUse = "COALESCE(NULLIF(search_domain, ''), slug || '.neronet')";
+      const same = `${inUse} = COALESCE($${idx}::varchar, slug || '.neronet')`;
+      const lately = `(search_domain_since > NOW() - INTERVAL '1 day' OR ${same})`;
+      updates.push(
+        `old_search_domain = CASE WHEN ${lately} THEN old_search_domain
+           ELSE ${inUse} END`,
+        `old_search_domain_until = CASE WHEN ${lately} THEN old_search_domain_until ELSE NOW() + INTERVAL '30 days' END`,
+        `search_domain_since = CASE WHEN ${same} THEN search_domain_since ELSE NOW() END`,
+        `search_domain = $${idx++}`
+      );
+      params.push(ending);
     }
 
     if (require_device_approval !== undefined) {
@@ -230,6 +258,7 @@ class OrgService {
     if (default_policy) {
       await require('./AclEngine').bumpEpoch('acl');
     }
+    if (search_domain !== undefined) await require('./AclEngine').bumpNetmap();
 
     logAuditEvent({
       eventType: 'ORG_UPDATE',

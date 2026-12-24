@@ -12,33 +12,33 @@ import (
 	"strings"
 	"sync"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/conn"
-	awgdevice "github.com/amnezia-vpn/amneziawg-go/device"
-	awgtun "github.com/amnezia-vpn/amneziawg-go/tun"
+	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
+	awgdevice "github.com/amnezia-vpn/amneziawg-go/v3/device"
+	awgtun "github.com/amnezia-vpn/amneziawg-go/v3/tun"
 )
 
 // The gateway's second device (ADR 0036): amneziawg-go on its own UDP port, serving the
 // profile devices an organisation put on AmneziaWG.
 //
-// How it shares the policy point. The first device and this one each have a tun wrapper
-// (filteredTUN), and every policy decision is made in the wrapper that decrypted the
-// packet, against the one ForwardTable both are given (SetForwarding installs it in both
-// under fwdMu), so a profile device's ACL and conntrack are the same objects whichever
-// device carries it. What the wrappers do not share is the WireGuard peer table: a
-// decrypted packet that passed policy has to be encrypted by the device that holds the
-// destination peer. relayRoute is that switch: it sends a packet to this device's queue
-// when the destination is one of its peers and to the first device's otherwise, so a
-// reply from the mesh reaches an AmneziaWG device and a packet from one reaches the mesh.
+// One way in. What this device decrypts is handed to the first wrapper's Write, exactly as
+// a packet the first device decrypted or a virtual device (virtdev.go) sent: mesh names, the
+// exit, the forwarding table with the device's ACL and conntrack, decoys and the gateway's
+// own stack are one code path on one set of objects, so nothing the gateway decides can
+// differ by access method. The source address is already authenticated here: amneziawg-go
+// drops a packet whose source is not in the peer's allowed addresses.
+//
+// Two ways out. The wrappers do not share the WireGuard peer table: a packet that passed
+// has to be encrypted by the device that holds the destination peer. relayRoute is that
+// switch: it queues a packet on this device's wrapper when the destination is one of its
+// peers and on the first one's otherwise.
 //
 // A peer is on one device. SetPeers partitions the netmap's peers by Peer.AWG, refuses a
 // key named on both, and removes a key from the device it left, so a profile device is
 // never reachable over both with different rules (the rules are the same objects anyway).
 //
-// This device has no IP stack of its own. A packet addressed to the gateway itself (the
-// tunnel check, mesh names) is handed to the first wrapper's Write, which is the one place
-// the local stack, the mesh DNS and the gateway's own filter sit; its answers leave
-// through the first wrapper's Read, where keepOutbound moves the ones addressed to an
-// AmneziaWG peer onto this device's queue.
+// This device has no IP stack of its own. The answers of the gateway's stack leave through
+// the first wrapper's Read, where keepOutbound moves the ones addressed to an AmneziaWG
+// peer onto this device's queue.
 
 // AWGBuilt reports whether this binary can run an AmneziaWG device.
 func AWGBuilt() bool { return true }
@@ -70,7 +70,6 @@ func (d *Device) StartAWG(cfg AWGConfig) error {
 	}
 
 	wrap := newFilteredTUN(newNullTUN(), nil)
-	wrap.local = append([]netip.Addr(nil), d.filter.local...)
 	router := &relayRoute{main: d.filter, awg: wrap}
 
 	logger := &awgdevice.Logger{Verbosef: awgdevice.DiscardLogf, Errorf: awgdevice.DiscardLogf}
@@ -80,10 +79,14 @@ func (d *Device) StartAWG(cfg AWGConfig) error {
 			logger.Verbosef = func(format string, args ...any) { d.logf("[dataplane/awg] "+format, args...) }
 		}
 	}
-	dev := awgdevice.NewDevice(newAWGTUN(wrap, d.mtu), awgconn.NewDefaultBind(), logger)
+	bind, listenPort, err := portedAWGBind(cfg.ListenPort)
+	if err != nil {
+		return err
+	}
+	dev := awgdevice.NewDevice(newAWGTUN(wrap, d.filter, d.mtu), bind, logger)
 	// Parameters before the port, and the device is still down: it comes up only at Up.
 	uapi := fmt.Sprintf("private_key=%s\n", hex.EncodeToString(d.privKey[:])) +
-		cfg.Params.uapi() + fmt.Sprintf("listen_port=%d\n", cfg.ListenPort)
+		cfg.Params.uapi() + fmt.Sprintf("listen_port=%d\n", listenPort)
 	if err := dev.IpcSet(uapi); err != nil {
 		dev.Close()
 		return fmt.Errorf("dataplane: configuring the AmneziaWG device: %w", err)
@@ -98,11 +101,7 @@ func (d *Device) StartAWG(cfg AWGConfig) error {
 		return err
 	}
 
-	d.fwdMu.Lock()
-	wrap.forward.Store(d.filter.forward.Load())
-	wrap.route.Store(router)
 	d.filter.route.Store(router)
-	d.fwdMu.Unlock()
 	d.awg = &awgRuntime{dev: dev, wrap: wrap, router: router, port: port, peerKeys: map[string]struct{}{}}
 	return nil
 }
@@ -122,9 +121,7 @@ func (d *Device) shutdownAWG() {
 	if len(rt.peerKeys) > 0 && d.counterEpoch != ^uint64(0) {
 		d.counterEpoch++
 	}
-	d.fwdMu.Lock()
 	d.filter.route.Store(nil)
-	d.fwdMu.Unlock()
 	rt.dev.Close()
 }
 
@@ -143,6 +140,36 @@ func (d *Device) AWGPort() (uint16, error) {
 		return 0, ErrAWGNotRunning
 	}
 	return d.awg.port, nil
+}
+
+// awgIPv4PortBind and portedAWGBind are ipv4PortBind and portedBind (bind_port.go) for
+// amneziawg-go, whose bind has the same defect on a host without IPv6: the socket is open and
+// the device reports no port, so the gateway's AmneziaWG device would not start there.
+type awgIPv4PortBind struct {
+	awgconn.Bind
+}
+
+func (b awgIPv4PortBind) Open(port uint16) ([]awgconn.ReceiveFunc, uint16, error) {
+	fns, actual, err := b.Bind.Open(port)
+	if err == nil && actual == 0 && port != 0 {
+		actual = port
+	}
+	return fns, actual, err
+}
+
+func portedAWGBind(listenPort uint16) (awgconn.Bind, uint16, error) {
+	bind := awgconn.NewDefaultBind()
+	if ipv6Available() {
+		return bind, listenPort, nil
+	}
+	if listenPort == 0 {
+		p, err := freeUDP4Port()
+		if err != nil {
+			return nil, 0, err
+		}
+		listenPort = p
+	}
+	return awgIPv4PortBind{Bind: bind}, listenPort, nil
 }
 
 func awgListenPort(dev *awgdevice.Device) (uint16, error) {
@@ -232,26 +259,27 @@ func (d *Device) awgIpcGet() string {
 
 // awgTUN presents the AmneziaWG wrapper to amneziawg-go, whose tun.Device is a distinct
 // type from wireguard-go's with the same methods. It has no kernel or stack behind it: Read
-// serves the relay queue only.
+// serves the relay queue only, and Write is the first wrapper's.
 type awgTUN struct {
 	f      *filteredTUN
+	main   *filteredTUN
 	mtu    int
 	events chan awgtun.Event
 	once   sync.Once
 }
 
-func newAWGTUN(f *filteredTUN, mtu int) *awgTUN {
+func newAWGTUN(f, main *filteredTUN, mtu int) *awgTUN {
 	// No EventUp is queued: amneziawg-go would bring itself up the moment it is created,
 	// opening the socket and starting its receive routines while StartAWG is still writing
 	// the parameters they read. StartAWG calls Up once the configuration is in.
-	return &awgTUN{f: f, mtu: mtu, events: make(chan awgtun.Event, 1)}
+	return &awgTUN{f: f, main: main, mtu: mtu, events: make(chan awgtun.Event, 1)}
 }
 
 func (a *awgTUN) File() *os.File { return nil }
 func (a *awgTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 	return a.f.readMerged(bufs, sizes, offset)
 }
-func (a *awgTUN) Write(bufs [][]byte, offset int) (int, error) { return a.f.Write(bufs, offset) }
+func (a *awgTUN) Write(bufs [][]byte, offset int) (int, error) { return a.main.Write(bufs, offset) }
 func (a *awgTUN) MTU() (int, error)                            { return a.mtu, nil }
 func (a *awgTUN) Name() (string, error)                        { return "awg0", nil }
 func (a *awgTUN) Events() <-chan awgtun.Event                  { return a.events }
