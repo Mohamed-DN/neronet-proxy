@@ -551,12 +551,6 @@ describe('services', () => {
           ]
         );
         assert.notStrictEqual(told[0][0], told[1][0]);
-        // A gateway that does not know the addresses sends its phones to the device.
-        await pool.query(
-          `UPDATE nodes SET profile_gateway_endpoint = 'gw:51820', node_capabilities = '{service-names-v1}' WHERE id = 'node-tv'`
-        );
-        assert.deepStrictEqual(await ports(), [445, 4451]);
-
         // The simulator asks the rules about the device behind the address.
         const simulate = (source, port, destination = told[1][0]) =>
           AclEngine.simulatePacket({
@@ -571,6 +565,71 @@ describe('services', () => {
         assert.strictEqual((await simulate(ANNA_PHONE, 4451)).verdict, 'DROP');
         assert.strictEqual((await simulate(ANNA_PHONE, 445, '100.127.200.200')).verdict, 'DROP');
         assert.ok(id);
+      });
+
+      it('sends every person to the port that their own devices know', async () => {
+        const id = await make({ name: 'Old files', port: 4451, access: [person('anna')] });
+        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [id]);
+        const seen = async () => (await mine('anna')).services.map((s) => [s.host, s.port])[0];
+        const NAME = 'old-files.casa.neronet';
+        const DEVICE = 'nas.casa.neronet';
+        const gateway = (name, ...capabilities) =>
+          pool.query(
+            "UPDATE nodes SET profile_gateway_endpoint = 'gw:51820', node_capabilities = $2 WHERE id = 'node-' || $1",
+            [name, ['service-names-v1', ...capabilities]]
+          );
+
+        // An old computer beside a new gateway, which has nothing to say to it.
+        await knows('nas');
+        await gateway('tv', 'service-address-v1');
+        assert.deepStrictEqual(await seen(), [NAME, 4451]);
+        // A new one beside an old gateway.
+        await knows('anna-phone');
+        await gateway('tv');
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+
+        // A store app knows what its gateway knows.
+        await pool.query(
+          "UPDATE nodes SET device_kind = 'profile', gateway_node_id = 'node-tv', node_capabilities = '{}' WHERE id = 'node-anna-phone'"
+        );
+        assert.deepStrictEqual(await seen(), [NAME, 4451]);
+        await gateway('tv', 'service-address-v1');
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+
+        // One device knows and one does not: the name of the device means the same to both.
+        await pool.query("UPDATE nodes SET person_user_id = 'usr-svc-anna' WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
+        await knows('bruno-pc');
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+
+        // Nobody's devices are known: what the gateways know counts.
+        await pool.query("UPDATE nodes SET person_user_id = NULL WHERE id IN ('node-anna-phone', 'node-bruno-pc')");
+        await post(`/${id}/access`, { subject: 'everyone', minutes: null });
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+        await gateway('tv');
+        assert.deepStrictEqual(await seen(), [NAME, 4451]);
+      });
+
+      it('forgets the addresses that have rested, when it gives the next', async () => {
+        await pool.query("INSERT INTO resting_service_addresses VALUES ('100.127.9.9', NOW() - INTERVAL '1 day')");
+        await make({ name: 'Files', port: 445 });
+        const { rowCount } = await pool.query("SELECT 1 FROM resting_service_addresses WHERE address = '100.127.9.9'");
+        assert.strictEqual(rowCount, 0);
+      });
+
+      it('says nothing of an address in a hidden sub-network, also when that is the first of all', async () => {
+        const id = await make({ name: 'Files', port: 445 });
+        const at = (await pool.query('SELECT HOST(mesh_address) AS at FROM services WHERE id = $1', [id])).rows[0].at;
+        const behind = (seesHidden) => require('../services/ServiceNames').deviceBehind(at, ORG, seesHidden, pool);
+        assert.ok(await behind(false));
+        await pool.query(
+          `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-' || $1, $1, 'Main', 'main', TRUE)
+             ON CONFLICT (id) DO UPDATE SET is_hidden = TRUE`,
+          [ORG]
+        );
+        await pool.query("UPDATE nodes SET compartment_id = NULL WHERE id = 'node-nas'");
+        assert.strictEqual(await behind(false), null);
+        assert.ok(await behind(true));
       });
 
       it('keeps it, and leaves it to nobody for a while when it goes', async () => {

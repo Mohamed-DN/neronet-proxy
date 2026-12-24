@@ -117,20 +117,45 @@ async function waitingFor(organizationId, capability = CAPABILITY) {
 }
 
 /**
- * How people open each service by its name: the port, and the kind. The port is that of the thing at home where the
- * service has an address of its own, or the one its device opens for it, and a page of the door is an https page whatever
- * its program speaks. `device_capabilities` and `device_networks` are those of the device.
+ * Whether the devices that answer the names for some others know addresses of services: 'all' of them, 'none', or 'some'.
+ * A device answers for itself, and for a store app its gateway does.
  */
-async function openedAs(organizationId) {
-  const gateways = (await waitingFor(organizationId, ADDRESS_CAPABILITY)).length === 0;
+async function knowing(organizationId, own) {
+  const { gateways, servingGatewaySql } = require('./ProfileGatewayService');
+  const { rows } = own.length
+    ? await getPgPool().query(
+        `SELECT a.node_capabilities FROM nodes d JOIN nodes a
+             ON a.id = CASE WHEN d.device_kind = 'profile' THEN ${servingGatewaySql('d')} ELSE d.id END
+          WHERE COALESCE(d.organization_id, '${DEFAULT_ORG}') = $1 AND d.id = ANY($2)`,
+        [organizationId, own]
+      )
+    : { rows: (await gateways(organizationId)).filter((g) => !g.is_quarantined) };
+  const know = rows.filter((r) => (r.node_capabilities || []).includes(ADDRESS_CAPABILITY)).length;
+  if (know === rows.length) return 'all';
+  return know === 0 ? 'none' : 'some';
+}
+
+/**
+ * How one person opens each service by its name: the port, and the kind. The port is that of the thing at home where the
+ * service has an address of its own, or the one its device opens for it, and a page of the door is an https page whatever
+ * its program speaks. `device_capabilities` and `device_networks` are those of the device with the program, `own` are the
+ * devices of the person; with none known, those of the gateways count.
+ *
+ * Where the name leads is for the node to say that answers the device of the person. If some of those know addresses of
+ * services and some do not, one name leads to two places, and the port of the one can be another service at the other:
+ * then `direct` says to go by the name of the device, which means the same to all of them.
+ */
+async function openedAs(organizationId, own) {
+  const known = await knowing(organizationId, own);
   return (service) => {
     const { kind, port } = service;
-    if (!gateways || !service.mesh_address || !(service.device_capabilities || []).includes(ADDRESS_CAPABILITY)) {
-      return { kind, port };
-    }
-    return DoorPages.isOpen(service, service)
+    const plain = { kind, port };
+    if (!service.mesh_address || !(service.device_capabilities || []).includes(ADDRESS_CAPABILITY)) return plain;
+    const there = DoorPages.isOpen(service, service)
       ? { kind: 'web_secure', port: HTTPS }
       : { kind, port: service.lan_port ?? port };
+    if (known === 'all' || (there.kind === kind && there.port === port)) return there;
+    return known === 'none' ? plain : { ...plain, direct: true };
   };
 }
 
@@ -143,7 +168,8 @@ async function deviceBehind(address, organizationId, seesHidden, client) {
             o.slug AS org_slug, s.lan_host, n.lan_networks AS device_networks
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE HOST(s.mesh_address) = $1 AND s.organization_id = $2 AND n.overlay_ipv4 IS NOT NULL
-        AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden AND h.id = n.compartment_id))`,
+        AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
+              AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))))`,
     [address, organizationId || DEFAULT_ORG, seesHidden]
   );
   if (!rows[0]) return null;

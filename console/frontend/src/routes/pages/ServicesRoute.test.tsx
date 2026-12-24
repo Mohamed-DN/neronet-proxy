@@ -449,9 +449,12 @@ describe('ServicesRoute', () => {
     });
 
     it('asks for the password to choose the device, and says who can read what passes', async () => {
-      door = DOOR;
+      door = { ...DOOR, devices: [{ id: 'n-nas', name: 'nas', owner: 'anna' }] };
       const { container } = renderPage();
       expect(within(await card()).getByText(/can read what passes/)).toBeInTheDocument();
+      // Also the only device is chosen by hand, seeing whose it is.
+      expect(screen.getByRole('button', { name: 'Open pages over https' })).toBeDisabled();
+      await choose(/Which device|device/i, 'nas (anna)');
       await expectNoAxeViolations(container);
       refuse = { status: 400, body: { error: 'no', code: 'own_password_wrong' } };
       await userEvent.type(screen.getByLabelText(/password/i), 'secret');

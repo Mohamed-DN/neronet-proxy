@@ -112,13 +112,21 @@ async function doorOf(organizationId, { seesHidden }) {
   const ending = effectiveSearchDomain(rows[0]?.search_domain, rows[0]?.org_slug);
   const devices = rows.filter((r) => r.id);
   const chosen = devices.find((r) => r.id === r.door_node_id);
+  // Whose device it is: whoever has the door reads all that goes through it.
+  const people = await require('./DevicePersonService').peopleOf(organizationId);
+  const users = await getPgPool().query('SELECT id, username FROM users WHERE id = ANY($1)', [
+    devices.map((r) => people.get(r.id)?.person_id).filter(Boolean)
+  ]);
+  const ownerOf = (id) => users.rows.find((u) => u.id === people.get(id)?.person_id)?.username;
   return {
     node_id: chosen?.id || null,
     name: chosen?.name || null,
     ready: Boolean(chosen?.node_capabilities.includes(CAPABILITY)),
     ending,
     ending_public: isPublicEnding(ending),
-    devices: devices.filter((r) => r.node_capabilities.includes(CAPABILITY)).map(({ id, name }) => ({ id, name }))
+    devices: devices
+      .filter((r) => r.node_capabilities.includes(CAPABILITY))
+      .map(({ id, name }) => ({ id, name, owner: ownerOf(id) }))
   };
 }
 

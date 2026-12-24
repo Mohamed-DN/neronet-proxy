@@ -715,7 +715,7 @@ async function listFor(organizationId, userId) {
   );
   const reach = await reachOf(organizationId, rows);
   const named = (await ServiceNames.waitingFor(organizationId)).length === 0;
-  const openedAs = await ServiceNames.openedAs(organizationId);
+  const openedAs = await ServiceNames.openedAs(organizationId, own);
   // Whether one of the person's devices gets through. With no known device of theirs, an access for everybody is all
   // there is to go by.
   const available = (s) => {
@@ -730,16 +730,19 @@ async function listFor(organizationId, userId) {
       .map((s) => {
         const known = { id: s.id, name: s.name, description: s.description, kind: s.kind, granted: s.granted };
         if (!s.granted) return { ...known, asked: s.asked };
+        const { direct, ...opened } = openedAs(s);
         return {
           ...known,
           protocol: s.protocol,
-          ...(named ? openedAs(s) : { port: s.port }),
+          ...(named ? opened : { port: s.port }),
           device_name: s.device_name,
           // What answers is something beside the device, not a program on it.
           at_home: Boolean(s.lan_host),
           ...(s.lan_network && { home: homeFor(s) }),
           host:
-            (named && ServiceNames.fullName(s.dns_label, s)) || meshNameOf({ ...s, name: s.device_name }) || s.address,
+            (named && !direct && ServiceNames.fullName(s.dns_label, s)) ||
+            meshNameOf({ ...s, name: s.device_name }) ||
+            s.address,
           address: s.address,
           available: available(s),
           // A person's access opens the devices known to be theirs, and nothing when none is.

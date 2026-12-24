@@ -26,7 +26,9 @@ brings an administration of its own, and it would have to be kept up to date bes
    a private network. https is accepted by the program's public key and nothing else.
 5. **A program is told who calls by the door alone.** Headers with which proxies say this are removed when they come from
    outside, and so is every name with an underscore, which many programs read as a hyphen. The door writes three:
-   `X-Forwarded-For`, `-Proto` and `-Host`. It calls programs of its machine from 127.0.0.2.
+   `X-Forwarded-For`, `-Proto` and `-Host`, and a program should be set to trust those from the door and no other:
+   proxies have too many names for the same thing for a list of them to be complete. It calls programs of its machine
+   from 127.0.0.2.
 6. **Neighbours are strangers.** All pages share a domain, so a browser counts them as one site and sends their cookies
    along. A change, or a WebSocket, asked for by a page of another name is refused, with an exception per service. `Domain`
    is taken out of every cookie.
