@@ -99,10 +99,24 @@ func TestAPageIsOpenedByTheDoorForWhoMay(t *testing.T) {
 	if got, err := ask(c, r); got == "" {
 		t.Fatalf("a connection that may stay was closed: %v", err)
 	}
+	// The address goes to another page that the phone may open too: what is open was for the first one.
+	other := services(t, ServiceAddress{Proto: ProtoTCP, At: at, Node: netip.MustParseAddrPort(meshAddr + ":2342"), Page: "notes"})
+	tr.n.dev.SetServices(other(meshAddr))
+	var late net.Error
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := r.ReadByte(); err == nil || errors.As(err, &late) && late.Timeout() {
+		t.Errorf("a connection to one page went on at the address of another: %v", err)
+	}
+	if c, r, err = open(3 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if got, err := ask(c, r); got != deviceAddr+" for notes: hello\n" {
+		t.Fatalf("%q, %v", got, err)
+	}
 	may.Store(false)
 	tr.n.dev.JudgePages()
 	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	var late net.Error
 	if _, err := r.ReadByte(); err == nil || errors.As(err, &late) && late.Timeout() {
 		t.Errorf("the connection outlived the access: %v", err)
 	}

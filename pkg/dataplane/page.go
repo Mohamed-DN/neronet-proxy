@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"time"
 
+	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/waiter"
@@ -31,11 +33,14 @@ const (
 	// it asks for everything on a page over one.
 	maxPageFlows     = 4096
 	maxPageFlowsFrom = 128
+	// pageIdle is how long a silent connection is believed before the device is asked.
+	pageIdle = time.Minute
 )
 
 type pageFlow struct {
 	from   netip.Addr
 	at     netip.AddrPort
+	page   string // another one can have the address later
 	ctx    context.Context
 	cancel context.CancelFunc
 	ends   []io.Closer // guarded by the lock of pageFlows
@@ -70,7 +75,7 @@ func (l *pageFlows) take(from netip.Addr, at netip.AddrPort) (*pageFlow, Service
 	if held >= maxPageFlowsFrom {
 		return nil, s
 	}
-	c := &pageFlow{from: from, at: at}
+	c := &pageFlow{from: from, at: at, page: s.Page}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	l.open[c] = struct{}{}
 	return c, s
@@ -109,7 +114,7 @@ func (l *pageFlows) judge(t *ServiceTable) {
 	defer l.mu.Unlock()
 	l.table = t
 	for c := range l.open {
-		if _, ok := l.mayLocked(c.from, c.at); !ok {
+		if s, ok := l.mayLocked(c.from, c.at); !ok || s.Page != c.page {
 			l.endLocked(c)
 		}
 	}
@@ -145,6 +150,9 @@ func (l *pageFlows) handleTCP(r *tcp.ForwarderRequest) {
 	}
 	r.Complete(false)
 	// A device that goes away without a word is noticed, and its place is free again.
+	idle, every := tcpip.KeepaliveIdleOption(pageIdle), tcpip.KeepaliveIntervalOption(pageIdle/4)
+	_ = ep.SetSockOpt(&idle)
+	_ = ep.SetSockOpt(&every)
 	ep.SocketOptions().SetKeepAlive(true)
 	client := gonet.NewTCPConn(&wq, ep)
 	if !l.join(c, client) {

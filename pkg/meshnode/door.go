@@ -142,10 +142,28 @@ func (w *doorway) states() []control.DoorPageState {
 		if err != nil {
 			out = append(out, control.DoorPageState{ID: id, State: "door_closed"})
 		} else if i := slices.IndexFunc(said, func(s door.State) bool { return s.ID == id }); i >= 0 {
-			out = append(out, control.DoorPageState{ID: id, State: said[i].State, Key: said[i].Key})
+			if s, ok := plausible(said[i]); ok {
+				out = append(out, s)
+			}
 		}
 	}
 	return out
+}
+
+// plausible passes on what a door can say and nothing else: the control plane refuses a heartbeat with anything more in it,
+// and the door reads what strangers send.
+func plausible(s door.State) (control.DoorPageState, bool) {
+	out := control.DoorPageState{ID: s.ID, State: s.State}
+	switch s.State {
+	case door.Answers, door.NoAnswer, door.Refused, door.NoCertificate:
+	case door.OtherKey:
+		if door.IsKey(s.Key) {
+			out.Key = s.Key
+		}
+	default:
+		return control.DoorPageState{}, false
+	}
+	return out, true
 }
 
 func (w *doorway) ask() ([]door.State, error) {

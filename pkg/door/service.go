@@ -44,6 +44,9 @@ func KeyOf(c *x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// IsKey is whether a text has the form of KeyOf.
+func IsKey(k string) bool { return keyShape.MatchString(k) }
+
 var (
 	nameShape = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	keyShape  = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -94,7 +97,7 @@ func (s *Service) Check(closed []netip.AddrPort) error {
 		if len(s.Target.Keys) > 2 {
 			return fmt.Errorf("service %s: https takes the key its program shows, and at most the next one", s.Name)
 		}
-		if slices.ContainsFunc(s.Target.Keys, func(k string) bool { return !keyShape.MatchString(k) }) {
+		if slices.ContainsFunc(s.Target.Keys, func(k string) bool { return !IsKey(k) }) {
 			return fmt.Errorf("service %s: a key is 64 hexadecimal digits", s.Name)
 		}
 	default:

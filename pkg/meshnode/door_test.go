@@ -8,6 +8,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
@@ -131,6 +134,7 @@ func TestTheNodeSaysHowItsPagesAreDoing(t *testing.T) {
 	if got := w.states(); len(got) != 2 || got[0] != (control.DoorPageState{ID: "a", State: "door_closed"}) {
 		t.Errorf("without a door: %v", got)
 	}
+	var said atomic.Pointer[[]door.State]
 	l, err := net.Listen("unix", w.socket)
 	if err != nil {
 		t.Fatal(err)
@@ -144,12 +148,26 @@ func TestTheNodeSaysHowItsPagesAreDoing(t *testing.T) {
 			}
 			line, _ := bufio.NewReader(c).ReadString('\n')
 			if line == "{\"states\":true}\n" {
-				_ = json.NewEncoder(c).Encode([]door.State{{ID: "b", State: door.OtherKey, Key: "k"}, {ID: "stranger", State: door.Answers}})
+				_ = json.NewEncoder(c).Encode(said.Load())
 			}
 			_ = c.Close()
 		}
 	}()
-	if got := w.states(); len(got) != 1 || got[0] != (control.DoorPageState{ID: "b", State: "other_key", Key: "k"}) {
-		t.Errorf("with a door: %v", got)
+	key := strings.Repeat("0a", 32)
+	for _, c := range []struct {
+		said door.State
+		want []control.DoorPageState
+	}{
+		{door.State{ID: "b", State: door.OtherKey, Key: key}, []control.DoorPageState{{ID: "b", State: "other_key", Key: key}}},
+		{door.State{ID: "b", State: door.Answers, Key: key}, []control.DoorPageState{{ID: "b", State: "answers"}}},
+		{door.State{ID: "b", State: door.OtherKey, Key: strings.Repeat("k", 900_000)}, []control.DoorPageState{{ID: "b", State: "other_key"}}},
+		{door.State{ID: "b", State: door.OtherKey, Key: strings.ToUpper(key)}, []control.DoorPageState{{ID: "b", State: "other_key"}}},
+		{door.State{ID: "b", State: "<BAD>"}, nil},
+		{door.State{ID: "stranger", State: door.Answers}, nil},
+	} {
+		said.Store(&[]door.State{c.said})
+		if got := w.states(); !slices.Equal(got, c.want) {
+			t.Errorf("a door that says %.80v is passed on as %.80v", c.said, got)
+		}
 	}
 }
