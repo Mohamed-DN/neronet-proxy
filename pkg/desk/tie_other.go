@@ -9,4 +9,6 @@ import (
 
 func tie(*exec.Cmd) {}
 
+const asItIs = 0
+
 func mine(fs.FileInfo) bool { return true }
