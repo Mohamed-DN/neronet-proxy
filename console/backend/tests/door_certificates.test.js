@@ -996,9 +996,18 @@ describe('the certificate of the door', () => {
       assert.ok(Date.now() - new Date(lists.seen_at) < 60_000);
       entries = new Error('away');
       await lookNow();
-      assert.deepStrictEqual((await admin('get', CERTIFICATE)).body.lists, lists);
+      assert.deepStrictEqual((await admin('get', CERTIFICATE)).body.lists, { ...lists, failing: true });
+      const silent = async () =>
+        (await pool.query(AlertService.OPEN, [false, []])).rows.filter((r) => r.kind === 'lists-silent').length;
+      assert.strictEqual(await silent(), 0);
+      await change("lists_failing_since = NOW() - INTERVAL '4 days'");
+      await lookNow();
+      assert.strictEqual(await silent(), 1);
       const hours = Math.round(((await row()).lists_next_at - Date.now()) / 3600_000);
       assert.strictEqual(hours, 6);
+      entries = [];
+      await lookNow();
+      assert.strictEqual(await silent(), 0);
       // Of the names there were before nothing is said.
       await pool.query("UPDATE organizations SET search_domain = 'villa.example.com' WHERE id = $1", [ORG]);
       assert.deepStrictEqual(await strange(), []);
@@ -1010,6 +1019,7 @@ describe('the certificate of the door', () => {
       entries = Array.from({ length: 45 }, (_, i) => entry(`n${i}`, i.toString(16).padStart(64, '0'), [NAME]));
       await lookNow();
       assert.strictEqual((await strange()).length, 20);
+      assert.strictEqual((await admin('get', CERTIFICATE)).body.lists.more, true);
       assert.strictEqual((await admin('get', CERTIFICATE)).body.lists.seen_at, null, 'not read to the end yet');
       // Those that were not kept come back once the first are known.
       for (let left = 45; left > 0; ) {

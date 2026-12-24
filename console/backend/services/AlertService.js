@@ -120,6 +120,12 @@ const OPEN = `
    WHERE s.page AND s.page_state = 'other_key' AND s.page_keys <> '{}' AND s.page_seen_key IS NOT NULL
      AND o.door_node_id = s.node_id AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
   UNION ALL
+  -- The lists were not read for days: without this, silence would mean that nobody got a certificate.
+  SELECT 'lists-silent:' || md5(c.organization_id) || ':' || EXTRACT(EPOCH FROM c.lists_failing_since)::bigint, 'lists-silent',
+         c.organization_id, NULL, NULL, FALSE
+    FROM door_certificates c
+   WHERE c.watch_lists AND c.lists_failing_since < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
+  UNION ALL
   -- A certificate for the names of the network that this server did not order (ADR 0070).
   SELECT 'certificate-found:' || md5(concat_ws('/', c.organization_id, one->>'key')), 'certificate-found', c.organization_id,
          'certificates-of:' || md5(c.organization_id), NULL, FALSE

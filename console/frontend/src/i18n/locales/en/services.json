@@ -354,7 +354,9 @@
       "none": "None, as of {{date}}.",
       "found": "There is a certificate for your names that NeroNet did not ask for:",
       "one": "from {{issuer}}, until {{date}}",
-      "what": "If you got it with another program, all is well. If not, somebody can write in your domain: change the password where you manage it, and ask the authority to revoke the certificate."
+      "what": "If you got it with another program, all is well. If not, somebody can write in your domain: change the password where you manage it, and ask the authority to revoke the certificate.",
+      "more": "There may be more: they show once you say that you know these.",
+      "failing": "The last look did not work. NeroNet tries again by itself."
     }
   }
 }

@@ -56,6 +56,10 @@ const ALERTS = {
       'Somebody got a certificate for your names',
       'NeroNet did not ask for it. Open NeroNet to see which one it is.'
     ],
+    'lists-silent': [
+      'The lists of certificates cannot be read',
+      'For days NeroNet has not seen whether others got one.'
+    ],
     administrator: [
       'An administrator is new or has a new password',
       'If you did not expect it, look into it in NeroNet now.'
@@ -86,6 +90,10 @@ const ALERTS = {
       'Qualcuno ha preso un certificato per i tuoi nomi',
       'Non lo ha chiesto NeroNet. Apri NeroNet per vedere quale.'
     ],
+    'lists-silent': [
+      'Gli elenchi dei certificati non si leggono',
+      'Da giorni NeroNet non può vedere se altri ne hanno preso uno.'
+    ],
     administrator: [
       'Un amministratore è nuovo o ha una password nuova',
       'Se non te lo aspettavi, controlla subito in NeroNet.'
@@ -108,6 +116,7 @@ const PAGES = {
   certificate: '/services',
   page: '/services',
   'certificate-found': '/services',
+  'lists-silent': '/services',
   administrator: '/users',
   password: '/'
 };

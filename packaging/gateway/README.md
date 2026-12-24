@@ -176,6 +176,10 @@ console. Use it on a server at your home: whoever administers it can read what p
    With a certificate of your own, put `fullchain.pem` and `privkey.pem` in `/var/lib/neronet-gateway-door`
    (`neronet-door`, mode 0600) and restart the door.
 
+The unit keeps the door from link-local addresses, where rented machines offer their metadata. In an unprivileged container
+(LXC, for example) systemd may not load the filter for that and only warns: block `169.254.0.0/16` with a firewall rule
+there. The door calls only the addresses the node offers in any case.
+
 Going back to a package without the door: remove it first as in the table, or the node will not start.
 
 ## The mesh exit (optional, off by default)

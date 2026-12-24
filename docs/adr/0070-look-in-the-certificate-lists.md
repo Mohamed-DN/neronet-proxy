@@ -32,7 +32,9 @@ that has read them.
 - Whoever controls the server can turn this off, or hide what is found. It watches the domain, not the server.
 - A certificate is seen up to a day and a half after it was made, and nothing is closed by it.
 - A program of the owner that makes a new key at each renewal rings each time. The CAA record refuses it anyway.
-- If the service is away, the page keeps the date of the last look that went well, and it is asked again after six hours.
+- If the service is away, the page keeps the date of the last look that went well, and it is asked again after six hours. After three days without a look that
+  worked, administrators with alerts on are told.
+- Twenty findings are kept. The page says that there may be more, which are read once those are known.
 
 ## Tried
 

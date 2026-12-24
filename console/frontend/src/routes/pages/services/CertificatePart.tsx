@@ -292,6 +292,7 @@ function Lists({ lists }: { lists: NonNullable<Running['lists']> }) {
               </li>
             ))}
           </ul>
+          {lists.more && <p>{t('certificate.lists.more')}</p>}
           <p>{t('certificate.lists.what')}</p>
         </>
       ) : (
@@ -303,6 +304,7 @@ function Lists({ lists }: { lists: NonNullable<Running['lists']> }) {
               : t('certificate.lists.soon')}
         </p>
       )}
+      {on && lists.failing && <p>{t('certificate.lists.failing')}</p>}
       {(asking || found) && <OwnPasswordField optional value={password} onChange={setPassword} error={change.error} />}
       <div className="flex flex-wrap gap-2">
         {found && (

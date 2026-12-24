@@ -90,6 +90,7 @@ async function look(organizationId, ending) {
   // One key is one finding, however often a certificate was made for it. Ours were ordered, and are known before they are listed.
   await pool.query(
     `UPDATE door_certificates SET lists_after = $3, lists_seen_at = CASE WHEN $5 THEN NOW() ELSE lists_seen_at END,
+            lists_failing_since = NULL,
             lists_next_at = NOW() + CASE WHEN $5 THEN INTERVAL '1 day' ELSE INTERVAL '10 minutes' END,
             strange_certificates = (SELECT COALESCE(jsonb_agg(one), '[]') FROM (
               SELECT DISTINCT ON (one->>'key') one FROM jsonb_array_elements(strange_certificates || $4::jsonb) one
@@ -100,17 +101,27 @@ async function look(organizationId, ending) {
   );
 }
 
+/** A look that did not come to its end. AlertService rings when this lasts for days. */
+const failed = (organizationId) =>
+  getPgPool().query(
+    'UPDATE door_certificates SET lists_failing_since = COALESCE(lists_failing_since, NOW()) WHERE organization_id = $1',
+    [organizationId]
+  );
+
 /** For the page of an administrator. */
 const overview = (row, ending) => ({
   on: row.watch_lists,
   seen_at: row.lists_ending === ending ? row.lists_seen_at : null,
+  failing: row.lists_failing_since !== null,
+  // With so many kept there may be more, which are read once these are known.
+  more: row.lists_ending === ending && row.strange_certificates.length >= MOST,
   strange: row.lists_ending === ending ? row.strange_certificates.filter((one) => !isOver(one)) : []
 });
 
 /** Turns it on or off. What was found stays, and so does the time of the next look: to and fro is no way to ask more often. */
 async function watch(organizationId, on) {
   const { rowCount } = await getPgPool().query(
-    'UPDATE door_certificates SET watch_lists = $2 WHERE organization_id = $1 AND watch_lists <> $2',
+    'UPDATE door_certificates SET watch_lists = $2, lists_failing_since = NULL WHERE organization_id = $1 AND watch_lists <> $2',
     [organizationId, on]
   );
   return rowCount > 0;
@@ -134,4 +145,4 @@ async function know(organizationId, keys) {
   return rows[0]?.known || [];
 }
 
-module.exports = { nameOfKey, look, overview, watch, know };
+module.exports = { nameOfKey, look, failed, overview, watch, know };

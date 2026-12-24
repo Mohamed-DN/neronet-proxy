@@ -354,7 +354,9 @@
       "none": "Nessuno, fino al {{date}}.",
       "found": "Per i tuoi nomi c'è un certificato che NeroNet non ha chiesto:",
       "one": "da {{issuer}}, fino al {{date}}",
-      "what": "Se lo hai preso tu con un altro programma, va bene. Altrimenti qualcuno può scrivere nel tuo dominio: cambia la password dove lo gestisci e chiedi all'autorità di annullare il certificato."
+      "what": "Se lo hai preso tu con un altro programma, va bene. Altrimenti qualcuno può scrivere nel tuo dominio: cambia la password dove lo gestisci e chiedi all'autorità di annullare il certificato.",
+      "more": "Possono essercene altri: li vedi dopo aver detto che conosci questi.",
+      "failing": "L'ultimo controllo non è riuscito. NeroNet riprova da solo."
     }
   }
 }

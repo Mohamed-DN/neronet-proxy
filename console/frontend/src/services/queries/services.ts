@@ -150,6 +150,8 @@ export type DoorCertificate =
       lists?: {
         on: boolean;
         seen_at: string | null;
+        failing?: boolean;
+        more?: boolean;
         strange: { key: string; names: string[]; issuer: string; until: string }[];
       };
       problem: string | null;
