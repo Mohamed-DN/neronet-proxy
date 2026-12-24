@@ -300,7 +300,7 @@ export const useStartCertificate = () =>
   );
 
 export const useCheckCertificate = () =>
-  useServiceMutation((body: { accept_others?: string[] }) =>
+  useServiceMutation((body: { accept_others?: string[]; current_password?: string }) =>
     apiRequest(`${CERTIFICATE}/check`, { method: 'POST', body })
   );
 

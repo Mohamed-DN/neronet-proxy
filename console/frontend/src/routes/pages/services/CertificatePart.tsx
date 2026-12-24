@@ -27,6 +27,8 @@ const PROBLEMS = [
   'dns_silent',
   'door_waits',
   'authority_silent',
+  'authority_slow',
+  'authority_answer',
   'authority_later',
   'authority_caa',
   'authority_terms',
@@ -182,6 +184,7 @@ function Beginning({ start, onCancel }: { start: ReturnType<typeof useStartCerti
 function State({ certificate, device }: { certificate: Running; device: string }) {
   const { t, i18n } = useTranslation('services');
   const check = useCheckCertificate();
+  const [password, setPassword] = useState('');
   const { problem, until, others, accepted } = certificate;
   const unseen = others.filter((r) => !accepted?.includes(r));
   const known = knownProblem(problem) ?? 'other';
@@ -230,7 +233,11 @@ function State({ certificate, device }: { certificate: Running; device: string }
               </li>
             ))}
           </ul>
-          <Button loading={check.isPending} onClick={() => check.mutate({ accept_others: others })}>
+          <OwnPasswordField optional value={password} onChange={setPassword} error={check.error} />
+          <Button
+            loading={check.isPending}
+            onClick={() => check.mutate({ accept_others: others, current_password: password })}
+          >
             {t(accepted ? 'certificate.known' : 'certificate.accept')}
           </Button>
         </div>

@@ -638,8 +638,8 @@ describe('services', () => {
           return [id, second].map((one) => all.find((s) => s.id === one).sign_again);
         };
         assert.deepStrictEqual(await again(), [undefined, undefined], 'nobody uses a list');
-        const upload = (homes, serial) => {
-          const list = { organization: ORG, serial, devices: [{ node_id: 'node-nas', homes }] };
+        const upload = (homes, serial, routes = undefined, more = []) => {
+          const list = { organization: ORG, serial, devices: [{ node_id: 'node-nas', homes, routes }, ...more] };
           const payload = Buffer.from(JSON.stringify(list)).toString('base64');
           return SignedDeviceList.put(
             ORG,
@@ -651,6 +651,11 @@ describe('services', () => {
         assert.deepStrictEqual(await again(), [undefined, { waits: [] }]);
         await upload([{ ...files, at: '192.168.1.7:445' }], 2);
         assert.deepStrictEqual(await again(), [{ waits: [] }, { waits: [] }]);
+        // The network around it may be signed for the device, but not where the address is signed for another one.
+        await upload([], 3, ['fd00::/8', '192.168.1.0/24']);
+        assert.deepStrictEqual((await again())[0], undefined);
+        await upload([], 4, ['192.168.1.0/24'], [{ node_id: 'node-other', homes: [files] }]);
+        assert.deepStrictEqual((await again())[0], { waits: [] });
         // The devices to update are named, but not to who may not know of them.
         await pool.query(
           "UPDATE nodes SET node_capabilities = array_remove(node_capabilities, 'signed-home-addresses-v2') WHERE id = 'node-bruno-pc'"

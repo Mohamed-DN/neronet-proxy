@@ -154,14 +154,20 @@ async function inUse(orgId) {
 async function homesOnList(orgId) {
   const list = await stored(orgId);
   if (!list) return null;
-  const homes = new Map(read(list.bundle).devices.map((d) => [d?.node_id, Array.isArray(d?.homes) ? d.homes : []]));
+  const { cidrContains } = require('./AclEngine');
+  const some = (list, is) => Array.isArray(list) && list.some(is);
+  const { devices } = read(list.bundle);
   return {
     waits: await homeAddressesWaitFor(orgId),
-    /** One that is turned off again matters only where its port is signed for something else. */
+    /** As List.homeOf and List.Shares of the nodes decide (pkg/membership). */
     has(service) {
-      const at = `${service.lan_host}:${service.lan_port}`;
-      const behind = (homes.get(service.node_id) || []).filter((h) => h?.port === service.port);
-      return behind.length === 0 ? !service.home_address : behind.some((h) => h.at === at);
+      const own = devices.find((d) => d?.node_id === service.node_id);
+      const isIt = (h) => h?.at === `${service.lan_host}:${service.lan_port}`;
+      const isBehind = (h) => h?.port === service.port;
+      if (some(own?.homes, isBehind)) return some(own.homes, (h) => isBehind(h) && isIt(h));
+      // One that is turned off matters only where its port is signed for something else.
+      if (!service.home_address) return true;
+      return !devices.some((d) => some(d?.homes, isIt)) && some(own?.routes, (r) => cidrContains(r, service.lan_host));
     }
   };
 }

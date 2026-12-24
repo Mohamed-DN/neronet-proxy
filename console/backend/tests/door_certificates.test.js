@@ -426,10 +426,14 @@ describe('the certificate of the door', () => {
     assert.deepStrictEqual([said.problem, said.others, said.accepted], ['other_caa', list, null]);
     assert.deepStrictEqual(await told(), ['DOOR_CERTIFICATE_OTHERS_SEEN', list]);
     // Only what the administrator saw is accepted.
-    said = await check({ accept_others: list.slice(1) });
+    assert.strictEqual((await check({ accept_others: list })).code, 'own_password_needed');
+    said = await check({ accept_others: list.slice(1), current_password: PASSWORD });
     assert.deepStrictEqual([said.problem, said.accepted], ['other_caa', null]);
-    assert.strictEqual((await admin('post', `${CERTIFICATE}/check`).send({ accept_others: true })).status, 400);
-    said = await check({ accept_others: list });
+    assert.strictEqual(
+      (await admin('post', `${CERTIFICATE}/check`).send({ accept_others: true, current_password: PASSWORD })).status,
+      400
+    );
+    said = await check({ accept_others: list, current_password: PASSWORD });
     assert.deepStrictEqual([said.problem, said.accepted], [null, list]);
     assert.deepStrictEqual(await told(), ['DOOR_CERTIFICATE_OTHERS', list]);
     records.caa = theirs;

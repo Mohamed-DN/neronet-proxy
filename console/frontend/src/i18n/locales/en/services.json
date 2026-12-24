@@ -319,6 +319,8 @@
       "dns_silent": "The name servers of your domain do not answer.",
       "door_waits": "{{device}} has not asked for the present names yet. If the program is running, it does so within a few minutes.",
       "authority_silent": "The authority does not answer.",
+      "authority_slow": "The authority takes longer than usual.",
+      "authority_answer": "The authority answered in a way that NeroNet does not understand.",
       "authority_later": "The authority asks to wait before the next try.",
       "authority_caa": "The authority does not accept the records of your domain.",
       "authority_terms": "The authority has new terms. Stop, and begin again to read them.",

@@ -319,6 +319,8 @@
       "dns_silent": "I server dei nomi del tuo dominio non rispondono.",
       "door_waits": "{{device}} non ha ancora chiesto un certificato per i nomi di adesso. Se il programma è acceso, lo fa entro qualche minuto.",
       "authority_silent": "L'autorità non risponde.",
+      "authority_slow": "L'autorità ci mette più del solito.",
+      "authority_answer": "L'autorità ha risposto in un modo che NeroNet non capisce.",
       "authority_later": "L'autorità chiede di aspettare prima del prossimo tentativo.",
       "authority_caa": "L'autorità non accetta i record del tuo dominio.",
       "authority_terms": "L'autorità ha condizioni nuove. Ferma tutto e ricomincia per leggerle.",

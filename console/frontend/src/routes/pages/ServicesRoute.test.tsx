@@ -584,11 +584,12 @@ describe('ServicesRoute', () => {
         renderPage();
         expect(await within(await part()).findByText(/Cloudflare adds some/)).toBeInTheDocument();
         expect(screen.getByText('issue pki.goog')).toBeInTheDocument();
+        await userEvent.type(screen.getByLabelText(/password/i), 'secret');
         await userEvent.click(screen.getByRole('button', { name: 'Go on with these records too' }));
         await waitFor(() =>
           expect(sent[0]).toMatchObject({
             path: '/services/door/certificate/check',
-            body: { accept_others: ['issue pki.goog'] }
+            body: { accept_others: ['issue pki.goog'], current_password: 'secret' }
           })
         );
       });

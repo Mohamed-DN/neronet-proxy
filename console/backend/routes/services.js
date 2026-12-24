@@ -353,6 +353,8 @@ router.post(
 router.post(
   `${CERTIFICATE}/check`,
   requireAdministrator,
+  // To accept records of others makes the protection weaker. A new look at the records needs no password.
+  (req, res, next) => ((bodyOf(req).accept_others ?? null) === null ? next() : doorPassword(req, res, next)),
   route(async (req, res) => {
     const { accept_others: accept = null } = bodyOf(req);
     const readable = (r) => typeof r === 'string' && r.length <= 300;

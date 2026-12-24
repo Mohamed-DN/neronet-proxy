@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/mod/semver"
 
@@ -123,6 +124,9 @@ func (i *Installer) SetHomeNetwork(ctx context.Context, open, whole bool, progra
 		if err := writeEnv(i.Dir, rec.Settings, values); err != nil {
 			return err
 		}
+		// It is here already: nothing is downloaded.
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
 		_, err := i.up(ctx, rec.Settings, []string{"up", "--detach", "--no-build", "--no-deps"}, "gateway")
 		return err
 	})
