@@ -263,10 +263,13 @@ const confirm = {
   freshSignIn: true
 };
 const confirmed = requireOwnPassword(confirm);
-// Where people are sent with the password of their files, and what they are let into.
+// Where people are sent with the password of their files, what they are let into, and everybody who may ask.
 const confirmedPlace = requireOwnPassword({
   ...confirm,
-  when: (req) => bodyOf(req).host !== undefined || bodyOf(req).service_id !== undefined
+  when: (req) => {
+    const { host, service_id: service, everyone_may_ask: everyone } = bodyOf(req);
+    return host !== undefined || service !== undefined || everyone === true;
+  }
 });
 
 const fieldsOf = (body, fields) => Object.fromEntries(fields.map((f) => [f, PROVIDER[f](body[f])]));

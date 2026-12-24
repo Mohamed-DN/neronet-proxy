@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { Suspense, lazy, useContext, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,6 +23,8 @@ import { ServiceCard, accessName } from './services/ServiceCard';
 import { ServiceDialog } from './services/ServiceDialog';
 import { WaitingRequests } from './services/WaitingRequests';
 import { isHome, type Offer } from './services/homeModel';
+
+const FileServers = lazy(() => import('./services/FileServers'));
 
 type Open =
   | { what: 'add' }
@@ -102,6 +104,12 @@ export default function ServicesRoute() {
           </div>
           {homes}
         </div>
+      )}
+
+      {services.isSuccess && (
+        <Suspense fallback={null}>
+          <FileServers services={list} people={people} mayDecide={mayDecide} />
+        </Suspense>
       )}
 
       {(open?.what === 'network' || home) && (
