@@ -535,13 +535,63 @@ describe('Browser-v2 login, selection, refresh and logout use the selected issua
     }
   });
 
-  it('refuses the OIDC callback for browser-v2 instead of writing legacy credentials', async () => {
-    const context = await bootstrap(new Jar());
-    const response = await bound(context, request(app).post('/api/auth/oidc/callback')).send({ code: 'x', state: 'y' });
-    assert.equal(response.status, 400);
-    assert.match(response.body.error, /browser-v2/, 'refused by the protocol gate, not by a missing IdP');
-    assert.equal(response.body.token, undefined);
-    assert.equal(response.headers['set-cookie'], undefined);
+  it('signs in through an identity provider with the credentials of an issuance only', async () => {
+    const OidcService = require('../services/OidcService');
+    const idp = await require('./helpers/identityProvider').startIdentityProvider();
+    try {
+      await db.pool.query("INSERT INTO organizations (id, name, slug) VALUES ('org-v2-sso', 'SSO', 'org-v2-sso')");
+      await OidcService.saveOidcConfig('org-v2-sso', {
+        issuerUrl: idp.issuer,
+        clientId: idp.clientId,
+        clientSecret: idp.clientSecret
+      });
+      idp.people.set('sub-v2', { groups: [], email: 'v2@sso.test' });
+      const redirect = `${origin}/oidc/callback`;
+      const context = await bootstrap(new Jar());
+      const begun = context.jar.take(
+        await request(app)
+          .get('/api/auth/oidc/authorize')
+          .query({ organization_id: 'org-v2-sso', redirect_uri: redirect })
+      );
+      const back = idp.authorize(begun.body.authUrl, 'sub-v2');
+      const finish = (operation_id) =>
+        bound(context, request(app).post('/api/auth/oidc/callback')).send({ ...back, operation_id });
+
+      const operation = await admit(context, 'login');
+      const response = context.jar.take(await finish(operation.operation_id));
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      assert.equal(response.body.token, undefined);
+      assert.equal(response.body.candidate.issuance_id, operation.successor_issuance_id);
+      assert.ok(!context.jar.names().some((name) => ['token', 'refreshToken', 'neronet_oidc'].includes(name)));
+      assert.equal((await select(context, operation)).status, 200);
+      context.selected = operation.successor_issuance_id;
+      assert.equal((await me(context)).body.user.id, response.body.user.id);
+
+      // Renewed at the provider, and signed out there too.
+      const renewal = await admit(context, 'refresh');
+      const call = (path, kind) =>
+        bound(context, request(app).post(path))
+          .set('X-NeroNet-Browser-Issuance', context.selected)
+          .send({ operation_id: kind.operation_id });
+      const renewed = context.jar.take(await call('/api/auth/refresh', renewal));
+      assert.equal(renewed.status, 200, JSON.stringify(renewed.body));
+      assert.equal(idp.renewals, 1);
+      context.selected = renewal.successor_issuance_id;
+      assert.equal((await call('/api/auth/logout', await admit(context, 'logout'))).status, 200);
+      for (let i = 0; i < 50 && idp.revoked.length === 0; i += 1) await new Promise((r) => setTimeout(r, 20));
+      assert.equal(idp.revoked.length, 1);
+
+      // Without an admitted operation the code is not even spent.
+      const other = await bootstrap(new Jar());
+      const refused = await bound(other, request(app).post('/api/auth/oidc/callback')).send({
+        code: 'x',
+        state: 'y',
+        operation_id: crypto.randomUUID()
+      });
+      assert.equal(refused.status, 409);
+    } finally {
+      await idp.close();
+    }
   });
 
   it('meters MFA completion per challenge, whatever username the body claims', () => {

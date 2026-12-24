@@ -454,7 +454,7 @@ describe('OIDC sign-in', () => {
     assert.strictEqual(row.oidc_sub, null);
   });
 
-  it('ends the session when the provider has deactivated the user', async () => {
+  it('ends the session, and only that, when the provider has deactivated the user', async () => {
     const login = await signIn({ sub: 'idp-sub-bob', email: 'bob@enterprise.test', groups: ['idp-general'] });
     assert.strictEqual(login.status, 200);
 
@@ -469,10 +469,23 @@ describe('OIDC sign-in', () => {
       .post('/api/auth/refresh')
       .send({ refreshToken: refreshCookie(ok) });
     assert.strictEqual(refused.status, 401);
-    assert.match(refused.body.error, /deactivated/i);
+    assert.strictEqual(refused.body.code, 'provider_session_over');
 
+    // The same answer comes for a token that ran out: it says nothing about the account.
     const row = (await pool.query('SELECT status FROM users WHERE oidc_sub = $1', ['idp-sub-bob'])).rows[0];
-    assert.strictEqual(row.status, 'suspended');
+    assert.strictEqual(row.status, 'active');
+  });
+
+  it('goes on with a provider that gives no refresh token', async () => {
+    const login = await signIn({ sub: 'idp-sub-plain', email: 'plain@enterprise.test', groups: [] });
+    await pool.query(
+      `UPDATE provider_sign_ins SET refresh_token = NULL, confirmed_at = NOW() - INTERVAL '3 hours' WHERE sub = $1`,
+      ['idp-sub-plain']
+    );
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .send({ refreshToken: refreshCookie(login) });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
   });
 
   it('does not lift a local suspension when the user signs in at the provider', async () => {
