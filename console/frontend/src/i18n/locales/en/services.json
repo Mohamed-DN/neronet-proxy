@@ -315,12 +315,16 @@
       "desec_refused": "deSEC refused. If you deleted something there, stop and begin again.",
       "already_on": "It is on already.",
       "terms": "Agree to the terms first.",
-      "other": "It did not work."
+      "other": "It did not work.",
+      "authority_account": "The authority no longer knows the account. Stop, and begin again.",
+      "authority_name": "The authority gives no certificates for these names."
     },
     "again": "NeroNet goes on trying by itself.",
     "others": "Your domain has new records that let others get a certificate too:",
     "known": "I know these",
     "below": "The second record holds for everything under {{ending}}. If another program gets certificates for a name there by itself, it will be refused at its next renewal.",
-    "other": "The last certificate is for a key that {{device}} does not have, so pages stay closed there unless it still has an older one. It gets its own after {{date}}: authorities give only a few a week."
+    "other": "The last certificate is for a key that {{device}} does not have, so pages stay closed there unless it still has an older one. It gets its own after {{date}}: authorities give only a few a week.",
+    "kept": "A token that can write only the proof could not be ended. Delete it at deSEC, or the whole account there.",
+    "late": "{{device}} is days late with this. See whether it is on and the program that opens the pages is running."
   }
 }

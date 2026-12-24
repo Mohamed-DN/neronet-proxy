@@ -31,6 +31,8 @@ const PROBLEMS = [
   'authority_caa',
   'authority_terms',
   'authority_refused',
+  'authority_account',
+  'authority_name',
   'proof_unseen',
   'desec_silent',
   'desec_token',
@@ -42,7 +44,17 @@ const PROBLEMS = [
 ] as const;
 
 /** What only the person can end. Everything else is tried again without them. */
-const THEIRS = ['no_cname', 'no_caa', 'open_caa', 'other_caa', 'private_ending', 'authority_terms', 'desec_refused'];
+const THEIRS = [
+  'no_cname',
+  'no_caa',
+  'open_caa',
+  'other_caa',
+  'private_ending',
+  'authority_terms',
+  'authority_account',
+  'authority_name',
+  'desec_refused'
+];
 
 const knownProblem = (code: string | null | undefined) => PROBLEMS.find((one) => one === code);
 
@@ -102,6 +114,11 @@ export function CertificatePart({ device }: { device: string }) {
             <>
               <p className="text-body text-content">{t('certificate.left')}</p>
               <Records records={left} />
+              {stop.data?.token_forgotten === false && (
+                <p role="alert" className="text-body text-danger">
+                  {t('certificate.kept')}
+                </p>
+              )}
             </>
           ) : (
             <p className="text-body text-ink-muted">{t('certificate.off', { authority: data.authority, device })}</p>
@@ -179,6 +196,7 @@ function State({ certificate, device }: { certificate: Running; device: string }
               : certificate.door_asked
                 ? t('certificate.other', { device, date: formatDateTime(i18n.language, certificate.next_try_at) })
                 : t('certificate.asking', { device })}
+          {certificate.late && <> {t('certificate.late', { device })}</>}
         </p>
       )}
       {problem ? (

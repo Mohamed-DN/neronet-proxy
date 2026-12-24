@@ -3,8 +3,10 @@
  * kept of it is a token that can write that one record and nothing else (ADR 0066).
  */
 const crypto = require('crypto');
+const { readAnswer } = require('../utils/readAnswer');
 
 const TIMEOUT_MS = 20_000;
+const MAX_ANSWER = 1024 * 1024;
 /** It takes two writes a second for a domain, and fifteen a minute. */
 let gap = 1100;
 const rest = (times = 1) => new Promise((resolve) => setTimeout(resolve, gap * times));
@@ -34,7 +36,7 @@ async function call(token, method, path, body, again = true) {
       redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS)
     });
-    said = await res.text();
+    said = await readAnswer(res, MAX_ANSWER);
   } catch (err) {
     throw new DeSecError('desec_silent', `deSEC cannot be reached: ${err.cause?.code || err.message}`);
   }

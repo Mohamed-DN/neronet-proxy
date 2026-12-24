@@ -586,6 +586,13 @@ describe('ServicesRoute', () => {
         expect(await within(await part()).findByText(/nas has not asked for a certificate yet/)).toBeInTheDocument();
       });
 
+      it('says when the device is late', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true, late: true };
+        renderPage();
+        expect(await within(await part()).findByText(/nas is days late with this/)).toBeInTheDocument();
+      });
+
       it('repeats the words of the authority and that it goes on by itself', async () => {
         door = OPEN;
         certificate = { ...ORDERED, problem: 'authority_refused', detail: 'too many today' };

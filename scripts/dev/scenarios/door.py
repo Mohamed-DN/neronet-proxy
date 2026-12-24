@@ -5,8 +5,8 @@
 
 The stack is up, started with docker-compose.gateway.yml and docker-compose.gateway-door.yml among
 NERONET_EXTRA_COMPOSE_FILE, NERONET_LAN_NETWORKS=172.16.0.0/12 and NERONET_LAN_OWN set, and has a gateway and a door.
-A container stands in for a thing at home. The door says of its page that a certificate is missing, gets one made here into
-its volume, and then says that the program answers. The browser's side is scripts/dev/test-door.py.
+A container stands in for a thing at home. The door says of its page that a certificate is missing, makes a key to ask
+with, gets a certificate made here into its volume, and then says that the program answers. The browser's side is scripts/dev/test-door.py.
 """
 import json
 import os
@@ -82,6 +82,17 @@ try:
         return next(s for s in api('GET', '/services')['services'] if s['id'] == page)['page']['state']
 
     check('without a certificate the door says so', until(lambda: state() == 'no_certificate', 120), state())
+    # With a row as the console makes it, but no account anywhere: the door makes a key and asks with it, and nothing is
+    # ordered, because the records of the domain are not there.
+    compose('exec', '-T', 'postgres', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"', input='''
+        INSERT INTO door_certificates (organization_id, directory, account_url, account_key, authority, proof_domain, proof_token)
+        VALUES ('org-default', 'https://authority.invalid/', 'https://authority.invalid/1', 'none', 'authority.invalid', 'proof.invalid', 'none')''')
+    api('PUT', '/services/door', {'node_id': node['id'], **password})  # the devices hear of it
+    check('the door asks for a certificate with a key of its own', until(lambda: api('GET', '/services/door/certificate')['door_asked'], 180))
+    kept = compose('exec', '-T', 'door', 'stat', '-c', '%a %u', '/certificates/next.pem')
+    check('which only its user can read', kept == '600 10002', kept)
+    compose('exec', '-T', 'postgres', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+            input="DELETE FROM door_certificates WHERE authority = 'authority.invalid'")
     # In the door's volume, as its user, which nobody else may enter.
     made = run('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '30', '-subj', '/CN=door',
                '-addext', f'subjectAltName=DNS:*.{ENDING}', '-keyout', '-')

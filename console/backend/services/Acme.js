@@ -3,6 +3,7 @@
  * The key of the certificate is not here and never was: the request comes from the door (DoorRequest.js).
  */
 const crypto = require('crypto');
+const { readAnswer } = require('../utils/readAnswer');
 
 const TIMEOUT_MS = 20_000;
 const MAX_ANSWER = 256 * 1024;
@@ -33,14 +34,7 @@ async function ask(url, options = {}) {
   let res;
   try {
     res = await fetch(checkUrl(url), { ...options, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const parts = [];
-    let size = 0;
-    for await (const part of res.body ?? []) {
-      size += part.length;
-      if (size > MAX_ANSWER) throw new Error('its answer is too long');
-      parts.push(part);
-    }
-    return { res, text: Buffer.concat(parts).toString('utf8') };
+    return { res, text: await readAnswer(res, MAX_ANSWER) };
   } catch (err) {
     if (err instanceof AcmeError) throw err;
     throw new AcmeError('authority_silent', `the authority cannot be reached: ${err.cause?.code || err.message}`);
@@ -69,6 +63,15 @@ class Acme {
     this.nonce = null;
   }
 
+  /** An address the authority named. Only its own host is asked, so that no answer can send this server somewhere else. */
+  its(value) {
+    const url = checkUrl(value);
+    if (new URL(url).host !== new URL(this.directory).host) {
+      throw new AcmeError('authority_answer', 'the authority named an address that is not its own');
+    }
+    return url;
+  }
+
   static newKey() {
     const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
     return privateKey.export({ type: 'pkcs8', format: 'pem' });
@@ -88,8 +91,9 @@ class Acme {
 
   /** A signed question. Without a payload it only reads. A nonce that ran out is asked for again. */
   async post(url, payload, { again = 3 } = {}) {
+    const to = this.its(url);
     if (!this.nonce) {
-      const { res } = await ask((await this.links()).newNonce, { method: 'HEAD' });
+      const { res } = await ask(this.its((await this.links()).newNonce), { method: 'HEAD' });
       this.nonce = res.headers.get('replay-nonce');
     }
     const who = this.url ? { kid: this.url } : { jwk: this.jwk };
@@ -100,7 +104,7 @@ class Acme {
       dsaEncoding: 'ieee-p1363'
     });
     this.nonce = null;
-    const { res, text } = await ask(url, {
+    const { res, text } = await ask(to, {
       method: 'POST',
       headers: { 'Content-Type': 'application/jose+json' },
       body: JSON.stringify({ protected: head, payload: body, signature: b64(signature) })
@@ -110,14 +114,14 @@ class Acme {
     const said = parse(text);
     const kind = String(said.type || '').replace('urn:ietf:params:acme:error:', '');
     if (kind === 'badNonce' && again > 0) return this.post(url, payload, { again: again - 1 });
-    throw refusal(kind, res.status, said);
+    throw Object.assign(refusal(kind, res.status, said), { later: secondsOf(res.headers.get('retry-after')) });
   }
 
   /** Makes the account, or finds the one this key has. The person agreed to the terms before. */
   async register() {
     const { location } = await this.post((await this.links()).newAccount, { termsOfServiceAgreed: true });
     if (!location) throw new AcmeError('authority_answer', 'the authority gave the account no address');
-    this.url = checkUrl(location);
+    this.url = this.its(location);
     return this.url;
   }
 
@@ -172,6 +176,12 @@ class Acme {
   }
 }
 
+/** Retry-After (RFC 9110): seconds, or a date. Zero if there is none. */
+function secondsOf(value) {
+  const seconds = /^\d{1,9}$/.test(value || '') ? Number(value) : (Date.parse(value || '') - Date.now()) / 1000;
+  return seconds > 0 ? Math.ceil(seconds) : 0;
+}
+
 /** Why an authority said no, in codes the console has words for. The whole answer goes to the log and to the administrator. */
 function refusal(kind, status, said) {
   const first = said.subproblems?.[0] || said;
@@ -194,4 +204,4 @@ function invalid(said) {
   return refusal(String(error.type || '').replace('urn:ietf:params:acme:error:', ''), error.status || 400, error);
 }
 
-module.exports = { Acme, AcmeError };
+module.exports = { Acme, AcmeError, secondsOf };

@@ -141,10 +141,18 @@ async function chooseDoor(organizationId, nodeId, { seesHidden }) {
     }
   }
   const { rows } = await getPgPool().query(
-    `UPDATE organizations o SET door_node_id = $2 FROM organizations was WHERE o.id = $1 AND was.id = o.id
+    `UPDATE organizations o SET door_node_id = $2::text,
+            door_since = CASE WHEN o.door_node_id IS DISTINCT FROM $2::text THEN NOW() ELSE o.door_since END
+       FROM organizations was WHERE o.id = $1 AND was.id = o.id
      RETURNING was.door_node_id AS before`,
     [organizationId, nodeId]
   );
+  // While the door was closed nothing had to be renewed: what failed before that is no news now.
+  if (nodeId !== null && rows[0]?.before === null) {
+    await getPgPool().query('UPDATE door_certificates SET failing_since = NULL WHERE organization_id = $1', [
+      organizationId
+    ]);
+  }
   await require('./AclEngine').bumpNetmap();
   return rows[0]?.before ?? null;
 }

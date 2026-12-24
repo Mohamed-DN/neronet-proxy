@@ -138,6 +138,8 @@ export type DoorCertificate =
       /** It is for a key that the device with the door does not have, which gets its own after `next_try_at`. */
       other_key?: boolean;
       next_try_at?: string;
+      /** The door is days behind with it, although nothing failed. */
+      late?: boolean;
       door_asked: boolean;
       problem: string | null;
       /** CAA records beside ours, which let others order too, and those an administrator accepted. */
@@ -297,7 +299,8 @@ export const useCheckCertificate = () =>
     apiRequest(`${CERTIFICATE}/check`, { method: 'POST', body })
   );
 
-export const useStopCertificate = () => useServiceMutation(() => apiRequest(CERTIFICATE, { method: 'DELETE' }));
+export const useStopCertificate = () =>
+  useServiceMutation(() => apiRequest<{ token_forgotten: boolean }>(CERTIFICATE, { method: 'DELETE' }));
 
 export const useAcceptPageKey = () =>
   useServiceMutation(({ id, ...body }: { id: string; keys: string[]; current_password: string }) =>

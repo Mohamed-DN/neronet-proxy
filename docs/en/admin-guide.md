@@ -305,7 +305,10 @@ by itself, as below, or whoever runs the device puts the files there.
    writes the proof that the names are yours, and a token of it with "Can create domains" and "Can manage tokens". NeroNet
    uses the token once and ends it; what it keeps can write only the proof. It then shows two records to add to your domain,
    once. Within a few minutes the certificate is there, and it is renewed when a third of its time is left. NeroNet never
-   sees its key and never needs a key of your domain. If it cannot be renewed for three days you get an alert.
+   sees its key and never needs a key of your domain. If it cannot be renewed for three days, or
+   the device does not take part for as long, you get an alert.
+   With files of your own in the directory of the door those are used: press **Stop getting certificates** then, or you get
+   alerts for one that nobody uses.
 4. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at
    `https://photos.casa.example.com`; no longer at the port of its program.
 

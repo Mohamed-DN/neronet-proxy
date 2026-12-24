@@ -15,7 +15,7 @@ const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
-const { Acme, AcmeError } = require('../services/Acme');
+const { Acme, AcmeError, secondsOf } = require('../services/Acme');
 const AlertService = require('../services/AlertService');
 const DoorCertificates = require('../services/DoorCertificates');
 const DeSec = require('../services/DeSec');
@@ -668,6 +668,172 @@ describe('the certificate of the door', () => {
     global.fetch = (url, options) =>
       options.method === 'PUT' && refused++ === 1 ? new Response('{}', { status: 429 }) : fetch(url, options);
     assert.strictEqual((await turnOn()).status, 201);
+  });
+
+  it('lets a move of the door end the rest once, not to and fro', async () => {
+    await turnOn();
+    await inPlace();
+    const [one, two] = [doorKey(), doorKey()];
+    await asks(home, one);
+    sign = () => certificateOf(one);
+    assert.strictEqual(await DoorCertificates.sweep(), 1);
+    const moveTo = (id) => pool.query('UPDATE organizations SET door_node_id = $2 WHERE id = $1', [ORG, id]);
+    await moveTo(other.id);
+    await asks(other, two);
+    sign = () => certificateOf(two);
+    assert.strictEqual(await DoorCertificates.sweep(), 1);
+    await moveTo(home.id);
+    await asks(home, one);
+    sign = () => certificateOf(one);
+    assert.strictEqual(await DoorCertificates.sweep(), 0);
+    await change("rest_ended_at = NOW() - INTERVAL '37 hours'");
+    await moveTo(other.id);
+    await asks(other, doorKey());
+    assert.ok((await row()).next_try_at <= new Date());
+  });
+
+  it('tells the administrators of a device that has the door for days and never asks', async () => {
+    await turnOn();
+    const open = async () =>
+      (await pool.query(AlertService.OPEN, [false, []])).rows.filter((r) => r.kind === 'certificate').length;
+    const choose = (node_id) => admin('put', '/api/services/door', { node_id, current_password: PASSWORD });
+    const chosen = (days) =>
+      pool.query(`UPDATE organizations SET door_since = NOW() - INTERVAL '${days} days' WHERE id = $1`, [ORG]);
+    await asks(home, doorKey());
+    await change("created_at = NOW() - INTERVAL '9 days'");
+    assert.strictEqual((await choose(other.id)).status, 200);
+    assert.strictEqual(await open(), 0, 'it got the door just now');
+    await chosen(4);
+    assert.strictEqual((await choose(other.id)).status, 200);
+    assert.strictEqual(await open(), 1, 'choosing it again is no new start');
+    await asks(other, doorKey());
+    assert.strictEqual(await open(), 0);
+
+    // What failed before the door was closed is no news when it opens again.
+    await change("failing_since = NOW() - INTERVAL '9 days'");
+    await chosen(4);
+    assert.strictEqual(await open(), 1);
+    assert.strictEqual((await choose(null)).status, 200);
+    assert.strictEqual((await choose(home.id)).status, 200);
+    assert.strictEqual(await open(), 0);
+  });
+
+  it('says on the page what the alert is about', async () => {
+    await turnOn();
+    await inPlace();
+    const key = doorKey();
+    await asks(home, key);
+    sign = () => certificateOf(key);
+    assert.strictEqual(await DoorCertificates.sweep(), 1);
+    const both = async () => [
+      (await admin('get', CERTIFICATE)).body.late,
+      (await pool.query(AlertService.OPEN, [false, []])).rows.some((r) => r.kind === 'certificate')
+    ];
+    const age = (days) =>
+      change(`not_before = NOW() - INTERVAL '${days} days', not_after = NOW() + INTERVAL '${90 - days} days'`);
+    await pool.query('UPDATE organizations SET door_since = NULL WHERE id = $1', [ORG]);
+    for (const [days, set, late] of [
+      [2, 'in_use = NULL', false],
+      [4, 'in_use = NULL', true],
+      [4, "request_key = 'another'", false],
+      [4, 'request_key = chain_key, in_use = fingerprint', false],
+      [62, 'in_use = fingerprint', false],
+      [64, 'in_use = fingerprint', true]
+    ]) {
+      await age(days);
+      await change(set);
+      assert.deepStrictEqual(await both(), [late, late], `${days} days, ${set}`);
+    }
+    await pool.query('UPDATE organizations SET door_since = NOW() WHERE id = $1', [ORG]);
+    assert.deepStrictEqual(await both(), [false, false]);
+  });
+
+  it('serves a network while the name servers of another do not answer', async () => {
+    await turnOn();
+    await inPlace();
+    const key = doorKey();
+    await asks(home, key);
+    sign = () => certificateOf(key);
+    const far = await enrol('far', 'https-door-v1');
+    let free;
+    const silent = new Promise((resolve) => (free = resolve));
+    await pool.query(
+      `INSERT INTO organizations (id, name, slug, search_domain, door_node_id)
+       VALUES ('org-far', 'far', 'far', 'far.example.com', $1)`,
+      [far.id]
+    );
+    await pool.query("UPDATE nodes SET organization_id = 'org-far' WHERE id = $1", [far.id]);
+    const first = doorKey('*.far.example.com');
+    await pool.query(
+      `INSERT INTO door_certificates (organization_id, directory, account_url, account_key, authority, proof_domain, proof_token,
+              request_node, request_key, request_signature, next_try_at)
+       SELECT 'org-far', directory, account_url, account_key, authority, 'far.dedyn.io', proof_token, $1, $2, $3, NOW() - INTERVAL '1 day'
+         FROM door_certificates`,
+      [far.id, first.public_key, first.signature]
+    );
+    const { resolveCname } = dns.Resolver.prototype;
+    dns.Resolver.prototype.resolveCname = (name) =>
+      name.endsWith('.far.example.com') ? silent.then(() => []) : resolveCname(name);
+    const sweep = DoorCertificates.sweep();
+    try {
+      const end = Date.now() + 5000;
+      while (ordered.length === 0 && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.strictEqual(ordered.length, 1);
+    } finally {
+      free();
+      await sweep;
+      await pool.query("DELETE FROM organizations WHERE id = 'org-far'");
+    }
+  });
+
+  it('asks no name server at home, and only the authority itself', async () => {
+    await turnOn();
+    await asks(home, doorKey());
+    let address = '192.168.1.1';
+    const asked = [];
+    dns.Resolver.prototype.resolveNs = async () => ['ns.example.com'];
+    dns.Resolver.prototype.resolve4 = async () => [address];
+    dns.Resolver.prototype.resolveSoa = async () => ({});
+    dns.Resolver.prototype.setServers = (list) => asked.push(...list);
+    await admin('post', `${CERTIFICATE}/check`);
+    assert.deepStrictEqual(asked, []);
+    address = '198.51.100.7';
+    await admin('post', `${CERTIFICATE}/check`);
+    assert.ok(asked.length > 0 && asked.every((a) => a === address));
+
+    const acme = new Acme({ directory: 'https://authority.example/dir', key: Acme.newKey() });
+    global.fetch = () => assert.fail('somebody else was asked');
+    for (const url of [
+      'https://192.168.1.1/order',
+      'https://authority.example:8443/order',
+      'http://authority.example/'
+    ]) {
+      await assert.rejects(acme.post(url, {}), { code: 'authority_answer' });
+    }
+  });
+
+  it('waits as long as the authority says, but no more than a week', async () => {
+    assert.deepStrictEqual(['120', '-1', 'soon', null].map(secondsOf), [120, 0, 0, 0]);
+    assert.ok(Math.abs(secondsOf(new Date(Date.now() + 3600_000).toUTCString()) - 3600) <= 2);
+    await turnOn();
+    await inPlace();
+    await asks(home, doorKey());
+    for (const [later, hours] of [
+      [3600 * 30, 30],
+      [3600 * 24 * 365, 24 * 7]
+    ]) {
+      sign = () => {
+        throw Object.assign(new AcmeError('authority_later', 'later'), { later });
+      };
+      await change('next_try_at = NOW()');
+      assert.strictEqual(await DoorCertificates.sweep(), 0);
+      assert.strictEqual(Math.round(((await row()).next_try_at - Date.now()) / 3600_000), hours);
+    }
+  });
+
+  it('reads no endless answer of deSEC', async () => {
+    global.fetch = async () => new Response(`[${' '.repeat(1024 * 1024)}]`);
+    assert.strictEqual((await turnOn()).body.code, 'desec_silent');
   });
 
   it('follows the ending of the names, without waiting for the rest', async () => {

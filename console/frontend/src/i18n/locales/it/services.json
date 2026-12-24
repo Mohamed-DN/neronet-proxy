@@ -315,12 +315,16 @@
       "desec_refused": "deSEC ha rifiutato. Se lì hai cancellato qualcosa, ferma tutto e ricomincia.",
       "already_on": "È già attivo.",
       "terms": "Prima accetta le condizioni.",
-      "other": "Non ha funzionato."
+      "other": "Non ha funzionato.",
+      "authority_account": "L'autorità non conosce più l'account. Interrompi e ricomincia.",
+      "authority_name": "L'autorità non dà certificati per questi nomi."
     },
     "again": "NeroNet continua a provare da solo.",
     "others": "Nel tuo dominio ci sono record nuovi che permettono anche ad altri di prendere un certificato:",
     "known": "Li conosco",
     "below": "Il secondo record vale per tutto quello che sta sotto {{ending}}. Se un altro programma prende da solo certificati per un nome lì sotto, al prossimo rinnovo verrà rifiutato.",
-    "other": "L'ultimo certificato è per una chiave che {{device}} non ha, quindi lì le pagine restano chiuse, a meno che ne abbia ancora uno vecchio. Avrà il suo dopo {{date}}: le autorità ne danno solo pochi alla settimana."
+    "other": "L'ultimo certificato è per una chiave che {{device}} non ha, quindi lì le pagine restano chiuse, a meno che ne abbia ancora uno vecchio. Avrà il suo dopo {{date}}: le autorità ne danno solo pochi alla settimana.",
+    "kept": "Un token che può scrivere solo la prova non si è potuto chiudere. Cancellalo su deSEC, o cancella lì tutto l'account.",
+    "late": "{{device}} è in ritardo di giorni. Guarda se è acceso e se il programma che apre le pagine è in funzione."
   }
 }

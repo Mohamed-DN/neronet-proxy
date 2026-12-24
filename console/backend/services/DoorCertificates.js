@@ -8,6 +8,7 @@
  */
 const crypto = require('crypto');
 const dns = require('dns').promises;
+const { BlockList } = require('net');
 const { getPgPool, isPostgres } = require('../db/index');
 const { effectiveSearchDomain, isPublicEnding } = require('../utils/meshNames');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
@@ -27,6 +28,12 @@ const REST_HOURS = 36;
 const LONGEST_PAUSE_MINUTES = 12 * 60;
 /** How long the text record may take to be seen everywhere. */
 const PROOF_PATIENCE_MS = 150_000;
+/** The longest an authority can put off the next try. */
+const LONGEST_WISH_SECONDS = 7 * 24 * 3600;
+/** How many networks are served at a time. One can take minutes, when name servers do not answer. */
+const AT_ONCE = 4;
+/** After this long, what the door should have done is overdue (AlertService). */
+const LATE_MS = 3 * 24 * 3600 * 1000;
 /** Problems that only the person can end. */
 const theirs = ['no_cname', 'no_caa', 'open_caa', 'other_caa', 'private_ending'];
 
@@ -37,7 +44,22 @@ const trouble = (code, message) => Object.assign(new Error(message), { code });
 const directoryUrl = () => process.env.SOVEREIGN_ACME_DIRECTORY || DIRECTORY;
 const bare = (name) => String(name).toLowerCase().replace(/\.$/, '');
 
-const READ = `SELECT c.*, o.door_node_id, o.search_domain, o.slug AS org_slug, n.node_capabilities
+/** Where no name server of a public domain is: whoever holds the domain could have this server ask around at home. */
+const NOT_PUBLIC = new BlockList();
+for (const [net, bits] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+  ['224.0.0.0', 3]
+]) {
+  NOT_PUBLIC.addSubnet(net, bits);
+}
+
+const READ = `SELECT c.*, o.door_node_id, o.door_since, o.search_domain, o.slug AS org_slug, n.node_capabilities
     FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
     LEFT JOIN nodes n ON n.id = o.door_node_id AND NOT n.is_quarantined AND n.admission_hold IS NULL
      AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = o.id`;
@@ -80,7 +102,9 @@ async function resolverFor(name) {
     try {
       const servers = await own.resolveNs(labels.slice(i).join('.'));
       const found = await Promise.allSettled(servers.slice(0, 3).map((server) => own.resolve4(server)));
-      const addresses = found.flatMap((f) => (f.status === 'fulfilled' ? f.value : []));
+      const addresses = found
+        .flatMap((f) => (f.status === 'fulfilled' ? f.value : []))
+        .filter((a) => !NOT_PUBLIC.check(a));
       if (addresses.length === 0) return own;
       const direct = new dns.Resolver({ timeout: 5000, tries: 2 });
       direct.setServers(addresses);
@@ -184,6 +208,17 @@ const holds = (row) =>
 
 const isServed = (row) => Boolean(row.door_node_id) && (row.node_capabilities || []).includes(CAPABILITY);
 
+/**
+ * Whether the door is days behind though nothing failed: it does not use a certificate it has the key of, or did not ask for
+ * the next in time. The page says so, and AlertService asks the same of the database.
+ */
+function isLate(row, now = Date.now()) {
+  if (!row.door_node_id || !row.chain || row.failing_since || now - (row.door_since || 0) < LATE_MS) return false;
+  const from = row.not_before.getTime();
+  if (now > from + ((row.not_after.getTime() - from) * 2) / 3 + LATE_MS) return true;
+  return row.in_use !== row.fingerprint && row.request_key === row.chain_key && now > from + LATE_MS;
+}
+
 /** What the authority sent, if it is what was asked for: the key of the door, one name, and good now. */
 function readChain(text, row) {
   const blocks = text.match(/-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----/g) || [];
@@ -284,25 +319,38 @@ async function attempt(row) {
     await pool.query(
       `UPDATE door_certificates SET problem = $2, detail = $3::text,
               failing_since = CASE WHEN $4 AND chain IS NULL THEN NULL ELSE COALESCE(failing_since, NOW()) END,
-              attempts = CASE WHEN $4 THEN 0 ELSE attempts END
+              attempts = CASE WHEN $4 THEN 0 ELSE attempts END,
+              next_try_at = GREATEST(next_try_at, NOW() + $5::int * INTERVAL '1 second')
         WHERE organization_id = $1`,
-      [org, code, err.detail || null, waits]
+      [org, code, err.detail || null, waits, Math.min(err.later || 0, LONGEST_WISH_SECONDS)]
     );
     return false;
   }
 }
 
-/** Orders what is due, one after the other. */
+/** Orders what is due. Networks that share a place for the proof take turns, or one would write over the other's. */
 async function sweep() {
   const { rows } = await getPgPool().query(`${READ} WHERE c.next_try_at <= NOW() ORDER BY c.next_try_at`);
+  const due = rows.filter((row) => isServed(row) && needsOne(row));
+  const places = [...new Set(due.map((row) => row.proof_domain))];
   let made = 0;
-  for (const { organization_id: org } of rows.filter((row) => isServed(row) && needsOne(row))) {
-    // As it is now: the one before may have taken minutes.
-    const row = await readRow(org);
-    if (row && isServed(row) && needsOne(row) && (await attempt(row))) made++;
-  }
+  const work = async () => {
+    for (let place = places.shift(); place; place = places.shift()) {
+      for (const { organization_id: org } of due.filter((row) => row.proof_domain === place)) {
+        // As it is now: the one before may have taken minutes.
+        const row = await readRow(org);
+        if (row && isServed(row) && needsOne(row) && (await attempt(row))) made++;
+      }
+    }
+  };
+  const ends = await Promise.allSettled(Array.from({ length: AT_ONCE }, work));
+  const broken = ends.find((e) => e.status === 'rejected');
+  if (broken) throw broken.reason;
   return made;
 }
+
+const MOVED = `(request_node <> $6::text
+  AND COALESCE(rest_ended_at, '-infinity') < NOW() - INTERVAL '${REST_HOURS} hours')`;
 
 /**
  * What the door asks with. Believed only from the device that has the door, and only if the key signed the request for the
@@ -321,9 +369,10 @@ async function record(nodeId, said) {
   }
   await getPgPool().query(
     // The names have another ending, or another device has the door: that is another certificate, and does not wait for the
-    // rest after the last.
+    // rest after the last. A move does this once in that time, or moving to and fro would use up what an authority gives.
     `UPDATE door_certificates SET request_key = $2, request_signature = $3, in_use = NULLIF($4, ''), request_node = $6::text,
-            next_try_at = CASE WHEN attempts = 0 AND (name <> $5::text OR request_node <> $6::text) THEN NOW() ELSE next_try_at END
+            next_try_at = CASE WHEN attempts = 0 AND (name <> $5::text OR ${MOVED}) THEN NOW() ELSE next_try_at END,
+            rest_ended_at = CASE WHEN attempts = 0 AND ${MOVED} THEN NOW() ELSE rest_ended_at END
       WHERE organization_id = $1`,
     [row.organization_id, said.public_key, said.signature, said.in_use || '', nameOf(row), nodeId]
   );
@@ -354,6 +403,7 @@ async function overview(organizationId) {
     in_use: current && row.in_use === row.fingerprint && row.request_node === row.door_node_id,
     // The door has the key of another one: it lost its own, or got the door after this one was made.
     other_key: current && !holds(row),
+    late: current && isLate(row),
     others: row.other_records,
     accepted: row.accepted_records,
     door_asked: Boolean(row.request_key) && row.request_node === row.door_node_id,

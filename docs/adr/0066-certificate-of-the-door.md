@@ -25,11 +25,12 @@ the mail and the web site included. People do not hand that to a program at home
    chance and a token that may write that one text record; it tries that this token can do nothing else, keeps it sealed
    with the organisation's data key, and ends the strong one. If that fails, the console says so.
 5. **Nothing is ordered before the records are right.** The server asks the domain's own name servers. A certificate is
-   ordered at most every 36 hours, except for another ending of the names or another device with the door; a refusal doubles the pause from five minutes to twelve hours, and no button shortens
-   it: an authority stops answering who asks too often. Renewal starts with a third of the time left.
+   ordered at most every 36 hours, except for another ending of the names, or once in that time for another device with the
+   door. A refusal doubles the pause from five minutes to twelve hours, or makes it as long as the authority says, up to a
+   week, and no button shortens it: an authority stops answering who asks too often. Renewal starts with a third of the time left.
 6. **Off until an administrator wants it**, with their password, after reading the authority's terms. Before that nothing
    outside is asked. A failure of three days is an alert, and so is a door that does not ask for the next certificate or
-   does not use the one there is, but not a door that was closed. A certificate of one's own in the door's directory goes
+   does not use the one there is, and a device that got the door and never asks, but not a door that was closed. A certificate of one's own in the door's directory goes
    first.
 7. **Records that let others order too can be accepted.** Some DNS providers add CAA records by themselves; Cloudflare does
    while it makes certificates for the domain, and they cannot be removed one by one. The console shows them and
@@ -54,6 +55,6 @@ the mail and the web site included. People do not hand that to a program at home
 
 `scripts/dev/test-door.py` has a door that makes its key, a server that orders from a test authority (Pebble) and a stand-in
 for deSEC with its rules, and a browser that trusts that authority and opens the pages: missing and foreign records, a renewal
-while the door runs, and that the key is only in the door's directory. The container of the door runs
+while the door runs, and that the key is only in the door's directory. The container of the door runs, and makes its key,
 beside a real gateway in `scripts/dev/scenarios/door.py`, with a certificate made there. The stand-in follows deSEC's documentation, not a
 trial with it.

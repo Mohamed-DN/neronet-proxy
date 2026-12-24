@@ -19,6 +19,8 @@ const MAX_BROWSERS = 20;
 const SILENT_MINUTES = 10;
 /** A certificate that could not be got for this long. One refusal or two are ordinary. */
 const CERTIFICATE_DAYS = 3;
+/** The device has had the door for as long: one that got it today is not late. */
+const LONG_CHOSEN = `COALESCE(o.door_since, '-infinity') < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'`;
 /** After this long it is not news any more: it was put away. */
 const FORGOTTEN_DAYS = 7;
 /** The least time between two alerts about one subject, so that a device that comes and goes does not ring each time. */
@@ -95,13 +97,21 @@ const OPEN = `
    WHERE o.door_node_id IS NOT NULL AND c.failing_since < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
   UNION ALL
   -- Nothing failed, and still: nobody asked for the next one, or the door does not use the one there is although it has
-  -- the key. With another key, after a move or a loss, an order follows, and that one can fail.
+  -- the key (DoorCertificates.isLate). With another key, after a move or a loss, an order follows, and that one can fail.
   SELECT 'certificate:' || md5(c.organization_id) || ':' || c.fingerprint, 'certificate', c.organization_id, NULL, NULL, FALSE
     FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
-   WHERE o.door_node_id IS NOT NULL AND c.failing_since IS NULL
+   WHERE o.door_node_id IS NOT NULL AND c.failing_since IS NULL AND ${LONG_CHOSEN}
      AND (c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
           OR (c.in_use IS DISTINCT FROM c.fingerprint AND c.request_key = c.chain_key
               AND c.not_before < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'))
+  UNION ALL
+  -- The device that got the door never asked for a certificate of its own.
+  SELECT 'certificate:' || md5(c.organization_id) || ':silent:' || md5(o.door_node_id), 'certificate', c.organization_id,
+         NULL, NULL, FALSE
+    FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
+   WHERE o.door_node_id IS NOT NULL AND c.failing_since IS NULL AND c.request_node IS DISTINCT FROM o.door_node_id
+     AND ${LONG_CHOSEN} AND c.created_at < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
+     AND NOT COALESCE(c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days', FALSE)
   UNION ALL
   SELECT 'administrator:' || m.id || ':' || (EXTRACT(EPOCH FROM GREATEST(m.authority_since, u.authority_since)) * 1000000)::bigint,
          'administrator', m.organization_id, 'administrators-of:' || md5(m.organization_id), u.id, FALSE

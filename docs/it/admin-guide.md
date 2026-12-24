@@ -320,7 +320,9 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    il token una volta e lo annulla; quello che conserva può scrivere solo la prova. Poi ti mostra due record da aggiungere al
    tuo dominio, una volta sola. Dopo qualche minuto il certificato c'è, e si rinnova quando gli resta un terzo del tempo.
    NeroNet non ne vede mai la chiave e non ha mai bisogno di una chiave del tuo dominio. Se per tre giorni non riesce a
-   rinnovarlo ti avvisa.
+   rinnovarlo, o il dispositivo non fa la sua parte, ti avvisa.
+   Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Non prendere più certificati**, altrimenti
+   ricevi avvisi per un certificato che nessuno usa.
 4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
    `https://foto.casa.example.com`, e non più alla porta del suo programma.
 
