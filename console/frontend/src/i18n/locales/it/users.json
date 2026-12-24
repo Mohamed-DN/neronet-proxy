@@ -140,7 +140,10 @@
     "stay": "I dispositivi bloccati o rifiutati restano come sono: {{names}}.",
     "isBackAlone": "{{name}} è di nuovo nella rete.",
     "notMember": "Questa persona non fa più parte della rete. L'elenco ora mostra chi c'è.",
-    "ownerOnly": "Solo un proprietario può togliere un proprietario."
+    "ownerOnly": "Solo un proprietario può togliere un proprietario.",
+    "shared": "Entra con NeroID",
+    "sharedOff": "Scollega NeroID",
+    "sharedOffLabel": "Scollega {{name}} da NeroID"
   },
   "createUser": {
     "failed": "L'account non è stato creato.",

@@ -159,5 +159,17 @@
       "go": "Remove",
       "done": "Connection removed."
     }
+  },
+  "person": {
+    "title": "Disconnect {{name}} from NeroID?",
+    "body": "For when {{name}} can no longer sign in there. They then sign in with the password they have in NeroNet.",
+    "noPassword": "{{name}} has no NeroNet password: give them one here, or they would be locked out.",
+    "role": "If NeroID had given them a higher role, the earlier one returns.",
+    "sessions": "They are signed out wherever they came in with NeroID. Their devices stay in the network.",
+    "theirs": "Password for {{name}}",
+    "theirsHint": "At least 8 characters. Tell them yourself, in person if you can.",
+    "weak": "Choose a password of at least 8 characters, and not a very long one.",
+    "failed": "The account is still connected to NeroID.",
+    "done": "Done: {{name}} now signs in with the NeroNet password."
   }
 }

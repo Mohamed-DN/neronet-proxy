@@ -14,6 +14,10 @@ export interface Member {
   role: MemberRole;
   status: string;
   platform_role: string;
+  /** Comes in through NeroID. */
+  shared_sign_in?: boolean;
+  /** Has a password here, also beside NeroID. */
+  has_password?: boolean;
 }
 
 /** What became of somebody's devices and account when they were removed; the lists hold device ids. */
@@ -27,11 +31,11 @@ export interface Removal {
 
 const path = (orgId: string, userId?: string) =>
   `/organizations/${encodeURIComponent(orgId)}/members${userId ? `/${encodeURIComponent(userId)}` : ''}`;
-const listKey = (orgId: string) => [...queryKeys.organization(orgId), 'members'] as const;
+export const membersKey = (orgId: string) => [...queryKeys.organization(orgId), 'members'] as const;
 
 export function useMembers(orgId: string | null): UseQueryResult<Member[], Error> {
   return useQuery({
-    queryKey: listKey(orgId ?? ''),
+    queryKey: membersKey(orgId ?? ''),
     enabled: Boolean(orgId),
     queryFn: async ({ signal }) => (await apiRequest<{ members: Member[] }>(path(orgId ?? ''), { signal })).members
   });
@@ -67,7 +71,7 @@ export function useChangeMember(orgId: string) {
     },
     // Also after a refusal: somebody else may have changed the list.
     onSettled: () => {
-      for (const queryKey of [listKey(orgId), queryKeys.users, queryKeys.nodes, queryKeys.statsOverview]) {
+      for (const queryKey of [membersKey(orgId), queryKeys.users, queryKeys.nodes, queryKeys.statsOverview]) {
         void queryClient.invalidateQueries({ queryKey });
       }
     }

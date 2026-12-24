@@ -200,6 +200,8 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
 - **Un blocco lì non toglie i dispositivi.** Per escludere i dispositivi di una persona, sospendila o toglila anche qui.
 - **La tua porta resta.** Owner e amministratori di piattaforma possono sempre usare la password che hanno qui, anche
   quando l'accesso comune non risponde. Le altre persone collegate no, a meno che tu lo permetta.
+- **Una sola persona.** A chi non riesce più a entrare da lì ridai l'accesso con la password in **Accesso > Persone >
+  Persone della rete**: **Scollega NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
 - **Una chiave nuova.** Quando l'accesso comune cambia la chiave con cui firma, non entra nessuno di nuovo finché non l'hai
   confrontata e accettata.
 - **Se lo spegni** finiscono le sessioni entrate da lì. A chi non ha una password qui devi darne una.
