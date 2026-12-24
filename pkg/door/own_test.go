@@ -288,6 +288,10 @@ func TestADoorMendsTheChainOfItsCertificate(t *testing.T) {
 	if fresh, err := f.loadCertificate(); fresh || err != nil {
 		t.Fatalf("and is taken again and again: %v", err)
 	}
+	offer(first)
+	if fresh, err := f.loadCertificate(); fresh || err != nil || len(f.own.now.Certificate) != 2 {
+		t.Fatalf("a chain cut short took the place of the whole one: %v %v", fresh, err)
+	}
 }
 
 // The control plane writes the certification request by itself, from the key and the name alone. Both have to come to the

@@ -147,7 +147,7 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 		return nil, errors.New("the certificate offered is too long")
 	}
 	chain := []byte(offer.Chain)
-	// The certificate in use, and also with the same ones after it.
+	// The certificate in use, and also with the same ones after it, or with fewer: those would mend nothing.
 	again := false
 	if o.now != nil {
 		var offered [][]byte
@@ -155,7 +155,7 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 			offered = append(offered, block.Bytes)
 		}
 		again = len(offered) > 0 && bytes.Equal(offered[0], o.now.Leaf.Raw)
-		if again && slices.EqualFunc(offered, o.now.Certificate, bytes.Equal) {
+		if again && (len(offered) < len(o.now.Certificate) || slices.EqualFunc(offered, o.now.Certificate, bytes.Equal)) {
 			return nil, nil
 		}
 	}
