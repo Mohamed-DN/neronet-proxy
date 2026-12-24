@@ -373,3 +373,33 @@ func TestPagesAreSignedAsAWhole(t *testing.T) {
 		t.Error("two devices have the same page")
 	}
 }
+
+// Whatever else is on the list, no service is at an address of its devices or of the networks they carry.
+func TestNoServiceIsAtAnAddressOfTheList(t *testing.T) {
+	service := func(at string) control.ServiceName {
+		return control.ServiceName{Name: "notes.home.example.org", Address: "100.64.0.2", Port: 445, At: at, AtPort: 445}
+	}
+	for what, l := range map[string]*List{"with pages": sample(), "without": sample()} {
+		if what == "with pages" {
+			l.Devices[0].Pages = []Page{{Name: "photos.home.example.org", At: "100.127.0.1", Scheme: "https", Address: "10.1.0.5:8443", Keys: []string{hexKey("1")}}}
+		}
+		for at, kept := range map[string]bool{
+			"": true, "100.127.0.9": true, "fd7a::9": true, "10.2.0.5": true,
+			"10.1.0.5": false, "::ffff:10.1.0.5": false, "100.64.0.1": false, "100.64.0.4": false, "fd7a::1": false,
+		} {
+			doc := &control.NetmapResponse{DNS: &control.DNSConfig{MagicDNS: true, Services: []control.ServiceName{service(at), service("")}}}
+			out, refused := l.Filter(doc)
+			if (len(out.DNS.Services) == 2) != kept || (len(refused) == 0) != kept || !out.DNS.MagicDNS {
+				t.Errorf("%s, a service at %q: %+v, %q", what, at, out.DNS.Services, refused)
+			}
+			if len(doc.DNS.Services) != 2 {
+				t.Error("the document that arrived was changed")
+			}
+		}
+	}
+	var none *List
+	doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{service("100.64.0.1")}}}
+	if out, _ := none.Filter(doc); len(out.DNS.Services) != 1 {
+		t.Error("a node without a list lost a service")
+	}
+}

@@ -353,6 +353,26 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		out.Self.LANNetworks = append(out.Self.LANNetworks, n)
 	}
 
+	// The address of a service is its own (ADR 0065), so it is none of a device of the list or of a network one carries.
+	if doc.DNS != nil && len(devices) > 0 {
+		var held []netip.Prefix
+		for _, d := range devices {
+			own, _ := parsePrefixes(d.Addresses)
+			routes, _ := parsePrefixes(d.Routes)
+			held = append(append(held, own...), routes...)
+		}
+		dns := *doc.DNS
+		dns.Services = slices.DeleteFunc(slices.Clone(dns.Services), func(s control.ServiceName) bool {
+			at, err := netip.ParseAddr(s.At)
+			if err != nil || !slices.ContainsFunc(held, func(p netip.Prefix) bool { return p.Contains(at.Unmap()) }) {
+				return false
+			}
+			say("%q is said to be at %s, which belongs to a device on the list or to its network", s.Name, s.At)
+			return true
+		})
+		out.DNS = &dns
+	}
+
 	// A page on the list, its name and its address in the mesh, leads to the device it was signed for and nowhere else.
 	type signedPage struct {
 		at      netip.Addr
@@ -368,8 +388,8 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 	}
 	if len(pages) > 0 {
 		var dns control.DNSConfig
-		if doc.DNS != nil {
-			dns = *doc.DNS
+		if out.DNS != nil {
+			dns = *out.DNS
 		}
 		dns.SignedPages = names
 		dns.Services = slices.DeleteFunc(slices.Clone(dns.Services), func(s control.ServiceName) bool {
