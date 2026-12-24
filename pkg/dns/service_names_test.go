@@ -148,3 +148,20 @@ func TestASignedPageIsNobodyElse(t *testing.T) {
 		}
 	}
 }
+
+// A program on the device with the service is led to the device itself, but only where the port there is the same.
+func TestAServiceOfThisDeviceHasNoNameHereAtAnotherPort(t *testing.T) {
+	s := NewServer(Config{SingleAnswer: true})
+	s.UpdateNetmap(control.NetmapSelf{OverlayIPv4: "100.64.0.1"}, nil, &control.DNSConfig{SearchDomains: []string{"casa.mesh"},
+		Services: []control.ServiceName{
+			{Name: "files.casa.mesh", Address: "100.64.0.1", Protocol: "TCP", Port: 445, At: "100.127.0.1", AtPort: 445},
+			{Name: "photos.casa.mesh", Address: "100.64.0.1", Protocol: "TCP", Port: 2342, At: "100.127.0.2", AtPort: 443},
+		}})
+	for name, want := range map[string]int{"files.casa.mesh.": 1, "photos.casa.mesh.": 0} {
+		reply, _ := s.AnswerFor(packQuery(t, name, dnsmessage.TypeA), nil)
+		var msg dnsmessage.Message
+		if err := msg.Unpack(reply); err != nil || len(msg.Answers) != want {
+			t.Errorf("%s: %v, %+v", name, err, msg.Answers)
+		}
+	}
+}

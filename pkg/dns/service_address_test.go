@@ -39,7 +39,7 @@ func TestAServiceIsNamedAtItsAddressAndJudgedAtItsDevice(t *testing.T) {
 		"somebody who may open it":       {ask(gateway, may), "100.127.0.7"},
 		"the same, asking the device":    {ask(host, may), "100.127.0.7"},
 		"another computer for itself":    {ask(gateway, nil), "100.127.0.7"},
-		"the computer with the program":  {ask(host, nil), "100.64.0.2"},
+		"the computer with the program":  {ask(host, nil), "RCodeNameError"},
 		"somebody who may not (gateway)": {ask(gateway, func(netip.Addr, *Door) bool { return false }), "RCodeNameError"},
 		"somebody who may not (device)":  {ask(host, func(netip.Addr, *Door) bool { return false }), "RCodeNameError"},
 	} {

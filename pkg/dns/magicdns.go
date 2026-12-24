@@ -31,6 +31,8 @@ type RecordEntry struct {
 	door *Door
 	// device is where a service with an address of its own (ADR 0065) really answers, which is what the policy knows.
 	device netip.Addr
+	// elsewhere: the port at its own address is not the one at the device.
+	elsewhere bool
 }
 
 // Door is one port of an address.
@@ -502,6 +504,10 @@ func (s *Server) visibleEntry(e *RecordEntry, visible Visible) *RecordEntry {
 		switch {
 		case visible == nil && here:
 			// Nothing leaves this computer for a program on it, so only its own address leads there.
+			// With another port there, the name would lead to something else, or nowhere.
+			if e.elsewhere {
+				return nil
+			}
 			return &RecordEntry{IPv4: []net.IP{e.device.AsSlice()}, door: e.door, device: e.device}
 		case visible == nil || visible(e.device, e.door):
 			return e
@@ -681,6 +687,7 @@ func (s *Server) addServicesLocked(services []control.ServiceName) {
 			}
 		}
 		entry := &RecordEntry{IPv4: []net.IP{opens.AsSlice()}, device: at, door: &Door{Protocol: svc.Protocol, Port: svc.Port}}
+		entry.elsewhere = svc.At != "" && svc.AtPort != svc.Port
 		s.records[label] = entry
 		for _, d := range s.searchDomains {
 			s.records[label+"."+d] = entry
