@@ -186,8 +186,14 @@ blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/org
 ### Un solo accesso per tutti i prodotti Nero
 
 NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../adr/0069-shared-sign-in.md), in inglese). È
-spento finché un amministratore di piattaforma non lo imposta, e senza NeroNet funziona come sempre. La console non ha ancora
-una pagina per questo; le chiamate sono sotto `/api/shared-sign-in` in `api/openapi.yaml`.
+spento finché un amministratore di piattaforma non lo accende, e anche da spento NeroNet funziona come sempre.
+
+1. Sul server di NeroID lancia `neroid-product add neronet https://IL-TUO-NERONET/oidc/callback`.
+2. Nella console, entrato con la tua password, apri **Impostazioni > Accesso con NeroID > Collega NeroID** e scrivi
+   l'indirizzo che il comando ha stampato accanto a `issuer`.
+3. Confronta l'impronta della chiave con quella di `neroid-product show neronet`. Se è diversa, fermati.
+4. Copia il segreto da `/etc/neroid/neronet.secret`, poi cancella quel file.
+5. Chi ha già un account lo collega da **I miei dispositivi**, o da **Impostazioni**, con la sua password.
 
 - **Chi entra.** Chi ha lì uno dei due ruoli di NeroNet: amministratore dell'organizzazione, o membro. Un cambio di ruolo o
   un blocco arriva alla console entro 15 minuti.

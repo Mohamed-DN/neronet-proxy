@@ -181,8 +181,14 @@ this for everybody deleted so far with `DELETE /api/organizations/{id}/removed-s
 ### One sign-in for all Nero products
 
 NeroNet can let people in through NeroID, the shared sign-in ([ADR 0069](../adr/0069-shared-sign-in.md)). It is off until a
-platform administrator sets it up, and NeroNet works the same without it. The console has no page for this yet; the calls
-are under `/api/shared-sign-in` in `api/openapi.yaml`.
+platform administrator turns it on, and NeroNet works the same without it.
+
+1. On the server of NeroID run `neroid-product add neronet https://YOUR-NERONET/oidc/callback`.
+2. In the console, signed in with your password, open **Settings > Sign-in with NeroID > Connect NeroID** and enter the
+   address the command printed beside `issuer`.
+3. Compare the fingerprint of the key with that of `neroid-product show neronet`. If it differs, stop.
+4. Copy the secret from `/etc/neroid/neronet.secret`, then delete that file.
+5. People who have an account here connect it on **My devices**, or in **Settings**, with their password.
 
 - **Who gets in.** People with one of the two NeroNet roles there: administrator of the organisation, or member. A change of
   role or a block reaches the console within 15 minutes.
