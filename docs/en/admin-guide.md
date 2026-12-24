@@ -296,7 +296,8 @@ by itself, as below, or whoever runs the device puts the files there.
 
 1. On a server installed with `neronet-server`, open its guide, switch on the home network and then "Web pages at home
    with the padlock". On a server with containers that you start yourself, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
-   of the gateway; its first lines say what to set. Nothing is opened towards the Internet. On another Linux server run
+   of the gateway; its first lines say what to set. Nothing is opened towards the Internet. With the
+   package `neronet-gateway` follow its [README](../../packaging/gateway/README.md). On another Linux server run
    `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` and, for the programs of that server itself, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
    Give `neronet-door` a directory that only its user can open, with `-certificates`.

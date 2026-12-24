@@ -12,7 +12,9 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -51,7 +53,11 @@ func parse(args []string) (*options, error) {
 	flags.StringVar(&o.files.Key, "key", "", "File with the certificate's private key (PEM)")
 	flags.StringVar(&o.files.Own, "certificates", "", "Directory of the door alone, in place of the two above. With fullchain.pem and privkey.pem in it the door uses those; without, it makes its own key there and gets the certificate through NeroNet")
 	flags.StringVar(&o.files.Services, "services", "", "File with the list of pages (JSON)")
-	flags.IntVar(&o.config.NodeUID, "node-uid", -1, "The user id the node runs as; nobody else may bring a connection")
+	o.config.NodeUID = -1
+	flags.Func("node-uid", "The user the node runs as, by number or name; nobody else may bring a connection", func(v string) (err error) {
+		o.config.NodeUID, err = userID(v)
+		return err
+	})
 	flags.Func("closed", "A program of NeroNet that no page may lead to, as address:port, or address:0 for all of that address; may be repeated", func(v string) error {
 		at, err := netip.ParseAddrPort(v)
 		o.config.Closed = append(o.config.Closed, at)
@@ -79,6 +85,17 @@ func parse(args []string) (*options, error) {
 		return nil, errors.New("the door needs -node-uid: the user id the node runs as")
 	}
 	return o, nil
+}
+
+func userID(v string) (int, error) {
+	if id, err := strconv.Atoi(v); err == nil {
+		return id, nil
+	}
+	u, err := user.Lookup(v)
+	if err != nil {
+		return -1, err
+	}
+	return strconv.Atoi(u.Uid)
 }
 
 func run(ctx context.Context, o *options) error {

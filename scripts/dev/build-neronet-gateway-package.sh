@@ -61,23 +61,26 @@ make_deb() {
 	P=$ROOT/packaging/gateway
 	rm -rf "$pkg"
 	mkdir -p "$pkg/DEBIAN" "$pkg/usr/lib/neronet-gateway" "$pkg/usr/lib/systemd/system" \
-		"$pkg/usr/lib/sysusers.d" "$pkg/usr/sbin" "$pkg/etc/neronet-gateway" \
+		"$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d" "$pkg/usr/sbin" "$pkg/etc/neronet-gateway" \
 		"$pkg/usr/share/doc/neronet-gateway/examples"
 
 	install -m 0755 "$OUT/stage/$arch/sovereign-node" "$pkg/usr/lib/neronet-gateway/sovereign-node"
 	install -m 0755 "$OUT/stage/$arch/xray" "$pkg/usr/lib/neronet-gateway/xray"
 	install -m 0755 "$OUT/stage/$arch/sovereign-derp-relay" "$pkg/usr/lib/neronet-gateway/sovereign-derp-relay"
+	install -m 0755 "$OUT/stage/$arch/neronet-door" "$pkg/usr/lib/neronet-gateway/neronet-door"
 	install -m 0755 "$P/relay-cert-hook" "$pkg/usr/lib/neronet-gateway/relay-cert-hook"
 	install -m 0755 "$P/sbin/neronet-443-swap" "$pkg/usr/sbin/neronet-443-swap"
 	for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-gateway-xray.path \
-		neronet-gateway-xray-restart.service neronet-443-router.service neronet-gateway-relay.service; do
+		neronet-gateway-xray-restart.service neronet-443-router.service neronet-gateway-relay.service neronet-gateway-door.service; do
 		install -m 0644 "$P/$u" "$pkg/usr/lib/systemd/system/$u"
 	done
 	install -m 0644 "$P/neronet-gateway.sysusers" "$pkg/usr/lib/sysusers.d/neronet-gateway.conf"
+	install -m 0644 "$P/neronet-gateway.tmpfiles" "$pkg/usr/lib/tmpfiles.d/neronet-gateway.conf"
 	install -m 0600 "$P/node.env" "$pkg/etc/neronet-gateway/node.env"
 	install -m 0600 "$P/relay.env" "$pkg/etc/neronet-gateway/relay.env"
 	install -m 0644 "$P/router/nginx.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/nginx-sni-router.conf"
 	install -m 0644 "$P/swap.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/swap.conf"
+	install -m 0644 "$P/node-door.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/node-door.conf"
 	install -m 0644 "$P/README.md" "$pkg/usr/share/doc/neronet-gateway/README.md"
 	install -m 0644 "$OUT/stage/$arch/LICENSE.xray" "$pkg/usr/share/doc/neronet-gateway/LICENSE.xray-core"
 
@@ -133,6 +136,7 @@ EOF
 		'neronet-gateway: statically-linked-binary [usr/lib/neronet-gateway/sovereign-node]' \
 		'neronet-gateway: statically-linked-binary [usr/lib/neronet-gateway/xray]' \
 		'neronet-gateway: statically-linked-binary [usr/lib/neronet-gateway/sovereign-derp-relay]' \
+		'neronet-gateway: statically-linked-binary [usr/lib/neronet-gateway/neronet-door]' \
 		>"$pkg/usr/share/lintian/overrides/neronet-gateway"
 	chmod 0644 "$pkg/usr/share/lintian/overrides/neronet-gateway"
 
@@ -149,6 +153,7 @@ package_in_container() {
 		[ -s "$OUT/stage/$arch/sovereign-node" ] || die "missing staged node for $arch"
 		[ -s "$OUT/stage/$arch/xray" ] || die "missing staged xray for $arch"
 		[ -s "$OUT/stage/$arch/sovereign-derp-relay" ] || die "missing staged relay for $arch"
+		[ -s "$OUT/stage/$arch/neronet-door" ] || die "missing staged door for $arch"
 		make_deb "$arch"
 	done
 	rm -rf "$BUILD" "$OUT/stage"
@@ -197,6 +202,8 @@ for pair in amd64:64:$XRAY_SHA256_AMD64 arm64:arm64-v8a:$XRAY_SHA256_ARM64; do
 		-ldflags "-s -w" -o dist/gateway/stage/$arch/sovereign-node ./cmd/sovereign-node
 	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
 		-ldflags "-s -w" -o dist/gateway/stage/$arch/sovereign-derp-relay ./cmd/sovereign-derp-relay
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
+		-ldflags "-s -w" -o dist/gateway/stage/$arch/neronet-door ./cmd/neronet-door
 done' || die "build or Xray verification failed"
 
 printf '\n== package in %s\n' "$DEBIMG"

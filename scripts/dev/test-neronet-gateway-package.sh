@@ -65,7 +65,7 @@ dpkg -s neronet-gateway | grep -E '^(Status|Version|Architecture):'
 step "install started nothing, enabled nothing, opened nothing"
 [ "$(listeners | sha256sum)" = "$before_listen" ] || die "a listening socket appeared"
 if command -v systemctl >/dev/null 2>&1; then
-	for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-gateway-xray.path neronet-443-router.service; do
+	for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-gateway-xray.path neronet-443-router.service neronet-gateway-door.service; do
 		st=$(systemctl is-enabled "$u" 2>&1 || true)
 		case $st in
 		enabled*) die "$u is enabled" ;;
@@ -75,19 +75,19 @@ fi
 ls /etc/systemd/system/multi-user.target.wants 2>/dev/null | grep -i neronet && die "a unit was wanted by multi-user.target" || true
 [ "$(cat /etc/other-service/conf)" = keep ] || die "another service's file changed"
 command -v nft >/dev/null 2>&1 && [ -n "$(nft list ruleset 2>/dev/null)" ] && die "a firewall rule appeared" || true
-cat /proc/[0-9]*/comm 2>/dev/null | grep -E '^(sovereign-node|xray|nginx)$' && die "a process was started" || true
+cat /proc/[0-9]*/comm 2>/dev/null | grep -E '^(sovereign-node|neronet-door|xray|nginx)$' && die "a process was started" || true
 
 step "files, modes and users"
-for f in /usr/lib/neronet-gateway/sovereign-node /usr/lib/neronet-gateway/sovereign-derp-relay /usr/lib/neronet-gateway/xray /usr/sbin/neronet-443-swap; do
+for f in /usr/lib/neronet-gateway/sovereign-node /usr/lib/neronet-gateway/sovereign-derp-relay /usr/lib/neronet-gateway/neronet-door /usr/lib/neronet-gateway/xray /usr/sbin/neronet-443-swap; do
 	[ -x "$f" ] || die "$f is missing or not executable"
 done
 [ "$(stat -c %a /etc/neronet-gateway/node.env)" = 600 ] || die "node.env is not 0600"
-for u in neronet-gw neronet-xray neronet-router neronet-relay; do
+for u in neronet-gw neronet-xray neronet-router neronet-relay neronet-door; do
 	getent passwd "$u" >/dev/null || die "user $u missing"
 	shell=$(getent passwd "$u" | cut -d: -f7)
 	case $shell in */nologin | */false) ;; *) die "$u has a login shell: $shell" ;; esac
 done
-id neronet-gw; id neronet-xray; id neronet-router; id neronet-relay
+id neronet-gw; id neronet-xray; id neronet-router; id neronet-relay; id neronet-door
 
 step "binaries run on this architecture"
 /usr/lib/neronet-gateway/xray version | head -1 | grep -F "Xray 26.11.9" || die "wrong Xray version"
@@ -98,10 +98,10 @@ bash -n /usr/sbin/neronet-443-swap
 /usr/sbin/neronet-443-swap --help | head -3
 
 step "units"
-for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-gateway-xray.path neronet-gateway-xray-restart.service neronet-443-router.service neronet-gateway-relay.service; do
+for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-gateway-xray.path neronet-gateway-xray-restart.service neronet-443-router.service neronet-gateway-relay.service neronet-gateway-door.service; do
 	systemd-analyze verify "/usr/lib/systemd/system/$u" 2>&1 | grep -v -E "nginx|Failed to prepare|not executable|No such file" || true
 done
-for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-443-router.service neronet-gateway-relay.service; do
+for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-443-router.service neronet-gateway-relay.service neronet-gateway-door.service; do
 	printf '%s: ' "$u"
 	systemd-analyze security --offline=true --no-pager "/usr/lib/systemd/system/$u" 2>/dev/null | tail -1
 done
@@ -124,7 +124,7 @@ step "purge deletes state, configuration and users"
 apt-get purge -y -qq neronet-gateway >/dev/null
 [ ! -e /etc/neronet-gateway ] || die "purge left the configuration"
 [ ! -e /var/lib/neronet-gateway ] || die "purge left state"
-for u in neronet-gw neronet-xray neronet-router neronet-relay; do
+for u in neronet-gw neronet-xray neronet-router neronet-relay neronet-door; do
 	! getent passwd "$u" >/dev/null || die "purge left user $u"
 done
 [ "$(cat /etc/other-service/conf)" = keep ] || die "purge touched another service"

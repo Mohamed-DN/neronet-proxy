@@ -8,8 +8,8 @@ configure)
 	if command -v systemd-sysusers >/dev/null 2>&1; then
 		systemd-sysusers /usr/lib/sysusers.d/neronet-gateway.conf || true
 	fi
-	# Without systemd-sysusers (or if it failed) create the same three users by hand.
-	for spec in neronet-gw:/var/lib/neronet-gateway neronet-xray:/nonexistent neronet-router:/nonexistent neronet-relay:/nonexistent; do
+	# Without systemd-sysusers (or if it failed) create the same users by hand.
+	for spec in neronet-gw:/var/lib/neronet-gateway neronet-xray:/nonexistent neronet-router:/nonexistent neronet-relay:/nonexistent neronet-door:/nonexistent; do
 		u=${spec%%:*}
 		home=${spec#*:}
 		if ! getent passwd "$u" >/dev/null 2>&1; then
@@ -20,6 +20,7 @@ configure)
 	install -d -o root -g neronet-relay -m 0750 /etc/neronet-gateway/relay
 	chmod 0600 /etc/neronet-gateway/node.env /etc/neronet-gateway/relay.env
 	if [ -d /run/systemd/system ]; then
+		systemd-tmpfiles --create neronet-gateway.conf || true
 		systemctl daemon-reload || true
 	fi
 	;;
