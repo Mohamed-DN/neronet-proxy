@@ -102,7 +102,7 @@ function ToastRegion({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: s
   const assertive = toasts.filter((toast) => toast.tone === 'danger');
 
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-toast flex w-full max-w-sm flex-col gap-2">
+    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-toast flex flex-col sm:left-auto sm:w-full sm:max-w-sm gap-2">
       <ToastList toasts={assertive} live="assertive" onDismiss={onDismiss} closeLabel={t('dialog.close')} />
       <ToastList toasts={polite} live="polite" onDismiss={onDismiss} closeLabel={t('dialog.close')} />
     </div>
