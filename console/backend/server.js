@@ -170,6 +170,7 @@ async function initDatabase() {
     require('./services/DecoyService').startSweeper();
     require('./services/PrivacyService').startSweeper();
     require('./services/AlertService').startSweeper();
+    require('./services/DoorCertificates').startSweeper();
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission').startSweeper();
 

@@ -17,6 +17,8 @@ const LANGUAGES = ['en', 'it'];
 const MAX_BROWSERS = 20;
 /** A device others go through is down after this long without a word. */
 const SILENT_MINUTES = 10;
+/** A certificate that could not be got for this long. One refusal or two are ordinary. */
+const CERTIFICATE_DAYS = 3;
 /** After this long it is not news any more: it was put away. */
 const FORGOTTEN_DAYS = 7;
 /** The least time between two alerts about one subject, so that a device that comes and goes does not ring each time. */
@@ -85,6 +87,11 @@ const OPEN = `
          COALESCE(n.organization_id, '${DEFAULT_ORG}'), n.id, NULL, FALSE
     FROM storage_servers s JOIN nodes n ON n.id = s.node_id
    WHERE $1 AND ${StorageAlerts.SILENT} AND ${onStorage}
+  UNION ALL
+  -- The pages of the door still open for weeks when this rings (ADR 0066).
+  SELECT 'certificate:' || md5(c.organization_id) || ':' || EXTRACT(EPOCH FROM c.failing_since)::bigint, 'certificate',
+         c.organization_id, NULL, NULL, FALSE
+    FROM door_certificates c WHERE c.failing_since < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
   UNION ALL
   SELECT 'administrator:' || m.id || ':' || (EXTRACT(EPOCH FROM GREATEST(m.authority_since, u.authority_since)) * 1000000)::bigint,
          'administrator', m.organization_id, 'administrators-of:' || md5(m.organization_id), u.id, FALSE

@@ -8,6 +8,7 @@ const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
+const DoorCertificates = require('../services/DoorCertificates');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { requireOwnPassword } = require('../middleware/ownPassword');
@@ -279,6 +280,84 @@ router.put(
       metadata: { before, after: nodeId }
     });
     res.json(await DoorPages.doorOf(orgOf(req), actorOf(req)));
+  })
+);
+
+// The certificate of the door (ADR 0066). Nothing outside is asked before an administrator turns it on.
+const CERTIFICATE = '/door/certificate';
+const auditCertificate = (req, eventType, message, metadata = {}) =>
+  logAuditEvent({
+    eventType,
+    organizationId: orgOf(req),
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: orgOf(req),
+    targetType: 'organization',
+    message,
+    ipAddress: req.ip,
+    metadata
+  });
+
+router.get(
+  CERTIFICATE,
+  requireReader,
+  route(async (req, res) => {
+    res.json(await DoorCertificates.overview(orgOf(req)));
+  })
+);
+
+// Asks the authority where its terms are, when somebody is about to agree to them.
+router.get(
+  `${CERTIFICATE}/terms`,
+  requireAdministrator,
+  route(async (req, res) => {
+    try {
+      res.json(await DoorCertificates.terms());
+    } catch (err) {
+      if (!err.code) throw err;
+      throw Object.assign(err, { status: 502 });
+    }
+  })
+);
+
+router.post(
+  CERTIFICATE,
+  requireAdministrator,
+  doorPassword,
+  route(async (req, res) => {
+    const { desec_token: token, agreed } = bodyOf(req);
+    const { forgotten } = await DoorCertificates.start(orgOf(req), { token, agreed });
+    const now = await DoorCertificates.overview(orgOf(req));
+    await auditCertificate(
+      req,
+      'DOOR_CERTIFICATE_STARTED',
+      `Certificates for ${now.name} are got from ${now.authority}`,
+      {
+        name: now.name,
+        authority: now.authority
+      }
+    );
+    res.status(201).json({ ...now, token_forgotten: forgotten });
+  })
+);
+
+router.post(
+  `${CERTIFICATE}/check`,
+  requireAdministrator,
+  route(async (req, res) => {
+    await DoorCertificates.check(orgOf(req));
+    res.json(await DoorCertificates.overview(orgOf(req)));
+  })
+);
+
+router.delete(
+  CERTIFICATE,
+  requireAdministrator,
+  route(async (req, res) => {
+    const left = await DoorCertificates.stop(orgOf(req));
+    await auditCertificate(req, 'DOOR_CERTIFICATE_STOPPED', 'Certificates for the pages are not got any more');
+    res.json(left);
   })
 );
 

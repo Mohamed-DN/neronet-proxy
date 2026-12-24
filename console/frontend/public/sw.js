@@ -47,6 +47,7 @@ const ALERTS = {
     silent: ['A device others go through is silent', 'It has not answered for 10 minutes.'],
     storage: ['Something is wrong with the storage', 'Open NeroNet to see what to do.'],
     'silent-storage': ['The storage server does not answer', 'Its computer is on. Check that NeroFS is running.'],
+    certificate: ['The certificate of your pages is not renewed', 'Open NeroNet to see why, before the browser warns.'],
     administrator: [
       'An administrator is new or has a new password',
       'If you did not expect it, look into it in NeroNet now.'
@@ -65,6 +66,10 @@ const ALERTS = {
     silent: ['Un dispositivo da cui passano gli altri non risponde', 'Non dà notizie da 10 minuti.'],
     storage: ["Qualcosa non va nell'archivio", 'Apri NeroNet per vedere che cosa fare.'],
     'silent-storage': ["L'archivio non risponde", 'Il suo computer è acceso. Controlla che NeroFS sia in funzione.'],
+    certificate: [
+      'Il certificato delle tue pagine non si rinnova',
+      'Apri NeroNet per vedere perché, prima che il browser avvisi.'
+    ],
     administrator: [
       'Un amministratore è nuovo o ha una password nuova',
       'Se non te lo aspettavi, controlla subito in NeroNet.'
@@ -84,6 +89,7 @@ const PAGES = {
   silent: '/nodes',
   storage: '/',
   'silent-storage': '/',
+  certificate: '/services',
   administrator: '/users',
   password: '/'
 };

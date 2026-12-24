@@ -31,6 +31,7 @@ const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const HomeNetwork = require('../services/HomeNetwork');
 const DoorPages = require('../services/DoorPages');
+const DoorCertificates = require('../services/DoorCertificates');
 const StorageAlerts = require('../services/StorageAlerts');
 const DecoyService = require('../services/DecoyService');
 const AclEngine = require('../services/AclEngine');
@@ -684,6 +685,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       await PeerPaths.record(nodeId, req.body.peer_paths);
       if (req.body.lan_shares) await HomeNetwork.record(nodeId, req.body.lan_shares);
       if (req.body.door_pages) await DoorPages.record(nodeId, req.body.door_pages);
+      if (req.body.door_request) await DoorCertificates.record(nodeId, req.body.door_request);
       if (req.body.storage) await StorageAlerts.record(nodeId, req.body.storage);
     }
 
