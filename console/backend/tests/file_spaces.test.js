@@ -283,8 +283,11 @@ describe('file spaces', () => {
     const [limit, ...rest] = await orders();
     assert.deepStrictEqual([limit.kind, limit.size_gib, rest.length], ['limit', 70, 0]);
     assert.strictEqual((await space('mohamed')).size_gib, 40);
+    const resizing = async () => (await call('admin', 'get', '/')).body.providers[0].spaces[0].resizing;
+    assert.strictEqual(await resizing(), true);
     await answer(limit, { done: true }).expect(204);
     assert.strictEqual((await space('mohamed')).size_gib, 70);
+    assert.strictEqual(await resizing(), undefined);
   });
 
   it('orders end, and a space that was made all the same is not lost', async () => {

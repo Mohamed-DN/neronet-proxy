@@ -414,9 +414,9 @@ async function list(organizationId, { seesHidden }) {
     [ids]
   );
   const { rows: spaces } = await pool.query(
-    `SELECT s.*, u.username, last.kind AS last_kind, last.refusal AS last_refusal
+    `SELECT s.*, u.username, last.kind AS last_kind, last.status AS last_status, last.refusal AS last_refusal
        FROM spaces s LEFT JOIN users u ON u.id = s.user_id
-       LEFT JOIN LATERAL (SELECT kind, refusal FROM space_orders o WHERE o.space_id = s.id
+       LEFT JOIN LATERAL (SELECT kind, status, refusal FROM space_orders o WHERE o.space_id = s.id
                            ORDER BY o.created_at DESC, o.id LIMIT 1) last ON TRUE
       WHERE s.provider_id = ANY($1) AND s.status <> 'withdrawn' ORDER BY s.status <> 'waiting', s.created_at, s.id`,
     [ids]
@@ -433,6 +433,7 @@ async function list(organizationId, { seesHidden }) {
       user_id: s.user_id,
       username: s.username,
       reason: s.reason,
+      ...(s.last_kind === 'limit' && s.last_status === 'waiting' && { resizing: true }),
       ...(s.last_refusal && s.status !== 'failed' && { refused: { kind: s.last_kind, why: s.last_refusal } })
     }))
   }));

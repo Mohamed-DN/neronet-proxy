@@ -16,6 +16,8 @@ interface SpaceState {
   failure: string | null;
   used_bytes: number | null;
   created_at: string;
+  /** Another size is on its way. */
+  resizing?: boolean;
 }
 
 /** A space as its person sees it. Where it is comes only while it is open. */
@@ -56,7 +58,8 @@ export interface FileServer {
 export type FileServerFields = Pick<FileServer, 'name' | 'host' | 'max_gib' | 'service_id' | 'everyone_may_ask'>;
 
 /** Something is on its way to the file server, which looks every few seconds. */
-const moving = (spaces: readonly SpaceState[]) => spaces.some((s) => s.status === 'making' || s.status === 'closing');
+const moving = (spaces: readonly SpaceState[]) =>
+  spaces.some((s) => s.status === 'making' || s.status === 'closing' || s.resizing);
 const every = (spaces: readonly SpaceState[]) => (moving(spaces) ? 3_000 : 30_000);
 
 export function useMySpaces(): UseQueryResult<{ providers: SpaceOffer[]; spaces: MySpace[] }, Error> {

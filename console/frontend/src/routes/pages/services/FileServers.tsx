@@ -26,8 +26,10 @@ type Open =
   | { what: 'edit' | 'token' | 'right' | 'remove'; server: FileServer }
   | { what: 'size' | 'close'; server: FileServer; space: ManagedSpace };
 
-function Requests({ servers, mayDecide }: { servers: readonly FileServer[]; mayDecide: boolean }) {
+/** People waiting for an answer, at the top of the page. */
+export function SpaceRequests({ mayDecide }: { mayDecide: boolean }) {
   const { t, i18n } = useTranslation('spaces');
+  const { data: servers = [] } = useFileServers();
   const decide = useDecideSpace();
   const waiting = servers.flatMap((server) =>
     server.spaces.filter((space) => space.status === 'waiting').map((space) => ({ server, space }))
@@ -147,6 +149,7 @@ function Server({
                 <p className="text-caption text-ink-muted">
                   {usedOf(t, i18n.language, space)}
                   {space.status !== 'open' && ` · ${t(`status.${space.status as 'closed'}`)}`}
+                  {space.resizing && ` · ${t('status.resizing')}`}
                 </p>
                 {(space.status === 'failed' || space.refused) && (
                   <p className="text-caption text-warning">
@@ -246,7 +249,6 @@ export default function FileServers({
 
   return (
     <>
-      <Requests servers={servers} mayDecide={mayDecide} />
       <Card data-testid="file-servers">
         <CardHeader
           as="h2"

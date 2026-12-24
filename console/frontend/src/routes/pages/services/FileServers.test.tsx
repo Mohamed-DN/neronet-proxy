@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FileServer, ManagedSpace } from '../../../services/queries/spaces';
 import { expectNoAxeViolations, renderUI } from '../../../test/harness';
-import FileServers from './FileServers';
+import FileServers, { SpaceRequests } from './FileServers';
 
 const TOKEN = `nfs_${'a'.repeat(43)}`;
 const SPACE: ManagedSpace = {
@@ -44,6 +44,7 @@ function renderWith(providers: FileServer[], mayDecide = true, answer: unknown =
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { container } = renderUI(
     <QueryClientProvider client={client}>
+      <SpaceRequests mayDecide={mayDecide} />
       <FileServers services={[]} people={[{ id: 'usr-ben', username: 'ben' }]} mayDecide={mayDecide} />
     </QueryClientProvider>
   );
