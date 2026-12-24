@@ -195,6 +195,8 @@ platform administrator turns it on, and NeroNet works the same without it.
 - **A block there does not remove devices.** To cut off a person's devices, suspend or remove them here too.
 - **Your own way in stays.** Owners and platform administrators can always use their password here, also when the shared
   sign-in is down. Other connected people cannot, unless you allow it.
+- **One person.** Somebody who can no longer sign in there gets their password way back in **Access > People >
+  People in the network**: **Disconnect NeroID**. Whoever has no password here is given one in the same window.
 - **A new key.** When the shared sign-in gets a new signing key, nobody new comes in until you have compared and accepted it.
 - **Turning it off** ends the sessions that came through it. People without a password here need one from you.
 
