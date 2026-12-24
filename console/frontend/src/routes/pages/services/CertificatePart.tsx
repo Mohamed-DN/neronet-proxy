@@ -174,9 +174,11 @@ function State({ certificate, device }: { certificate: Running; device: string }
         <p className="text-body text-content">
           {certificate.in_use
             ? t('certificate.good', { date: formatDate(i18n.language, until) })
-            : certificate.other_key
-              ? t('certificate.other', { device, date: formatDateTime(i18n.language, certificate.next_try_at) })
-              : t('certificate.ready', { device })}
+            : !certificate.other_key
+              ? t('certificate.ready', { device })
+              : certificate.door_asked
+                ? t('certificate.other', { device, date: formatDateTime(i18n.language, certificate.next_try_at) })
+                : t('certificate.asking', { device })}
         </p>
       )}
       {problem ? (

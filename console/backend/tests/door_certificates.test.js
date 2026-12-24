@@ -584,6 +584,9 @@ describe('the certificate of the door', () => {
     assert.strictEqual(await open(), 0);
     await change("failing_since = NOW() - INTERVAL '73 hours'");
     assert.strictEqual(await open(), 1);
+    // Closed on purpose, there is nothing to renew.
+    await pool.query('UPDATE organizations SET door_node_id = NULL WHERE id = $1', [ORG]);
+    assert.strictEqual(await open(), 0);
   });
 
   it('tells them too when nobody asks for the next one, or the door does not use the one there is', async () => {
@@ -601,6 +604,10 @@ describe('the certificate of the door', () => {
     assert.strictEqual(await open(), 0);
     await age(4);
     assert.strictEqual(await open(), 1, 'the door never took it');
+    // Another key, after a move or a loss: the door cannot take this one, and an order for its own follows.
+    await change("request_key = 'another'");
+    assert.strictEqual(await open(), 0);
+    await change('request_key = chain_key');
     await change('in_use = fingerprint');
     assert.strictEqual(await open(), 0);
     await age(62);

@@ -577,8 +577,13 @@ describe('ServicesRoute', () => {
           other_key: true,
           next_try_at: '2026-12-26T12:00:00Z'
         };
-        renderPage();
+        const { unmount } = renderPage();
         expect(await within(await part()).findByText(/a key that nas does not have.*2026/)).toBeInTheDocument();
+        unmount();
+        // Until the device asks there is no date to give.
+        certificate = { ...certificate, door_asked: false };
+        renderPage();
+        expect(await within(await part()).findByText(/nas has not asked for a certificate yet/)).toBeInTheDocument();
       });
 
       it('repeats the words of the authority and that it goes on by itself', async () => {
