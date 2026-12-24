@@ -16,12 +16,13 @@ CREATE OR REPLACE FUNCTION next_service_address() RETURNS INET AS $$
 DECLARE
     candidate INET;
 BEGIN
+    DELETE FROM resting_service_addresses WHERE until <= NOW();
     FOR tries IN 1..65534 LOOP
         candidate := '100.127.0.0'::inet + nextval('service_address_seq');
         CONTINUE WHEN split_part(host(candidate), '.', 4) IN ('0', '255')
             OR EXISTS (SELECT 1 FROM services WHERE mesh_address = candidate)
             OR EXISTS (SELECT 1 FROM services WHERE mapped_network >>= candidate)
-            OR EXISTS (SELECT 1 FROM resting_service_addresses WHERE address = candidate AND until > NOW())
+            OR EXISTS (SELECT 1 FROM resting_service_addresses WHERE address = candidate)
             OR EXISTS (SELECT 1 FROM nodes WHERE overlay_ipv4 = host(candidate));
         RETURN candidate;
     END LOOP;
