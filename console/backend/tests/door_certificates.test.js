@@ -255,10 +255,11 @@ describe('the certificate of the door', () => {
       this.url = ACCOUNT;
       return ACCOUNT;
     };
-    Acme.prototype.order = async function order(name, csr, prove) {
+    Acme.prototype.order = async function order(name, csr, { prove, confirm }) {
       const undo = await prove('proof');
       ordered.push({ name, csr, url: this.url });
       try {
+        await confirm();
         return await sign(name);
       } finally {
         await undo();
@@ -458,9 +459,9 @@ describe('the certificate of the door', () => {
       const { order } = Acme.prototype;
       let signed = 0;
       sign = () => ((signed += 1), certificateOf(key));
-      Acme.prototype.order = async function moved(name, csr, prove) {
+      Acme.prototype.order = async function moved(name, csr, how) {
         await moveTo(home);
-        return order.call(this, name, csr, prove);
+        return order.call(this, name, csr, how);
       };
       await change('next_try_at = NOW()');
       assert.strictEqual(await DoorCertificates.sweep(), 0);
@@ -473,6 +474,26 @@ describe('the certificate of the door', () => {
     } finally {
       await moveTo(home);
     }
+  });
+
+  it('asks once more just before the certificate is made, also when no proof is needed', async () => {
+    const asked = [];
+    const answers = {
+      '/new': { location: '/order', said: { finalize: '/finalize', authorizations: ['/authorization'] } },
+      '/authorization': { said: { status: 'valid' } },
+      '/order': { said: { status: 'ready' } }
+    };
+    const acme = Object.assign(new Acme({ directory: 'https://authority.example/dir', key: Acme.newKey() }), {
+      links: async () => ({ newOrder: '/new' }),
+      post: async (url) => (asked.push(url), answers[url])
+    });
+    const confirm = async () => {
+      asked.push('confirm');
+      throw new Error('nobody wants it');
+    };
+    const prove = () => assert.fail('a proof was made');
+    await assert.rejects(real.order.call(acme, NAME, Buffer.from('x'), { prove, confirm }), /nobody wants it/);
+    assert.deepStrictEqual(asked, ['/new', '/authorization', '/order', 'confirm']);
   });
 
   it('orders once, gives the chain to the door alone, and rests', async () => {

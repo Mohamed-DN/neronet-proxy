@@ -30,8 +30,8 @@ the mail and the web site included. People do not hand that to a program at home
 6. **Off until an administrator wants it**, with their password, after reading the authority's terms. Before that nothing
    outside is asked. A failure of three days is an alert. A certificate of one's own in the door's directory goes first.
 7. **Records that let others order too can be accepted.** Some DNS providers add CAA records by themselves; Cloudflare does
-   while it makes certificates for the domain, and they cannot be removed one by one. The console says what this means and an
-   shows them, and an administrator may accept these; it is written in the audit log. One that comes later is shown and written
+   while it makes certificates for the domain, and they cannot be removed one by one. The console shows them and
+   says what this means, and an administrator may accept these; it is written in the audit log. One that comes later is shown and written
    down, and does not stop a renewal, which would protect nothing. Without our own record, as `issue`, nothing is ordered.
 
 ## Consequences

@@ -224,26 +224,24 @@ async function order(row) {
     key: await CryptoShreddingService.openForOrg(org, row.account_key),
     url: row.account_url
   });
-  const text = await acme.order(
-    nameOf(row),
-    request,
-    async (proof) => {
+  const text = await acme.order(nameOf(row), request, {
+    prove: async (proof) => {
       await DeSec.write(row.proof_domain, token, [proof]);
-      const undo = () =>
+      await untilSeen(row.proof_domain, proof);
+      return () =>
         DeSec.write(row.proof_domain, token, []).catch((err) =>
           logger.warn(`[DOOR] the proof of ${org} was not removed: ${err.message}`)
         );
-      await untilSeen(row.proof_domain, proof);
-      // That can take minutes, and the door may be another device by now.
+    },
+    // The door may be another device by now.
+    confirm: async () => {
       const now = await readRow(org);
       if (!now || !isServed(now) || !needsOne(now) || now.request_key !== row.request_key) {
-        await undo();
         throw trouble('door_waits', 'the door changed meanwhile');
       }
-      return undo;
     },
-    pace.authority
-  );
+    pace: pace.authority
+  });
   return readChain(text, row);
 }
 

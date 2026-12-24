@@ -139,9 +139,10 @@ class Acme {
 
   /**
    * Orders a certificate for one name. `prove` publishes the text of the proof and answers with what takes it away again.
+   * `confirm` is called just before the certificate is made, which can be minutes later, and throws if nobody wants it now.
    * Answers with the chain as PEM.
    */
-  async order(name, request, prove, pace) {
+  async order(name, request, { prove, confirm, pace }) {
     const { location, said: order } = await this.post((await this.links()).newOrder, {
       identifiers: [{ type: 'dns', value: name }]
     });
@@ -164,6 +165,7 @@ class Acme {
       }
     }
     await this.read(location, (o) => o.status === 'ready', pace);
+    await confirm();
     await this.post(order.finalize, { csr: b64(request) });
     const done = await this.read(location, (o) => o.status === 'valid' && o.certificate, pace);
     return (await this.post(done.certificate)).text;
