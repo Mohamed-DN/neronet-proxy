@@ -69,3 +69,11 @@ it('wifiNames takes one name from each line', () => {
   expect(wifiNames(' Casa Rossi \r\n\ncasa rossi\nCasa Rossi\n')).toEqual(['Casa Rossi', 'casa rossi']);
   expect(wifiNames('  \n')).toEqual([]);
 });
+
+it('wifiNames has a name also as it was before the keyboard changed its signs', () => {
+  expect(wifiNames('Anna\u2019s \u201cloft\u201d\u2014up\nCasa')).toEqual([
+    'Anna\u2019s \u201cloft\u201d\u2014up',
+    `Anna's "loft"--up`,
+    'Casa'
+  ]);
+});

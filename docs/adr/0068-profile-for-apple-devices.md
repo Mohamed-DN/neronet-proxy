@@ -32,7 +32,8 @@ and the person has to find four switches in the app.
 - Whether Safari hands a file made in the page straight to Settings, or saves it first, is not documented. The page has the
   way for both.
 - The app moves the key from the profile to the keychain when it is opened for the first time, so the page asks for that.
-- A device knows its Wi-Fi only by name. On a stranger's network with that name the VPN stays off.
+- A device knows its Wi-Fi only by name. On a stranger's network with that name the VPN stays off, and
+  everything that it would have carried goes over that network. The page says so beside the field.
 - A tunnel that is in the app already cannot be changed from outside. It gets the rules by hand, or is made anew.
 - A Mac on a cable at home connects, as with the app's own rules.
 - Installing a profile for the same device again takes the place of the first. Removing it in Settings removes the tunnel.

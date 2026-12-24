@@ -378,7 +378,7 @@ func TestPagesAreSignedAsAWhole(t *testing.T) {
 // A service answers at a home address only where the list has that for its device: by itself, or by the network around it.
 func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 	l := sample()
-	l.Devices[1].Homes = []Home{{"192.168.1.178:445", 4451}, {"10.1.0.9:80", 4451}}
+	l.Devices[1].Homes = []Home{{"192.168.1.178:445", 4451}, {"10.1.0.9:80", 4453}}
 	if err := l.Check(); err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,11 @@ func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 		{sample(), "100.64.0.2", "192.168.1.178:445", false},
 		{none, "100.64.0.2", "192.168.1.178:445", false},
 	} {
-		s := control.ServiceName{Name: "files.home.example.org", Address: c.device, Port: 4451, At: "100.127.0.9", AtPort: 445, Home: c.home}
+		port := uint16(4451)
+		if c.home == "10.1.0.9:80" {
+			port = 4453
+		}
+		s := control.ServiceName{Name: "files.home.example.org", Address: c.device, Port: port, At: "100.127.0.9", AtPort: 445, Home: c.home}
 		plain := control.ServiceName{Name: "notes.home.example.org", Address: "100.64.0.2", Port: 80}
 		doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{s, plain}}}
 		out, refused := c.list.Filter(doc)
@@ -436,6 +440,14 @@ func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 	l.Devices[0].Homes = []Home{{At: "192.168.1.178:445"}}
 	if l.Check() == nil {
 		t.Error("a home address without a port of the device was accepted")
+	}
+	l.Devices[0].Homes = []Home{{"192.168.1.178:445", 4451}, {"192.168.1.179:445", 4451}}
+	if l.Check() == nil {
+		t.Error("two home addresses behind one port of a device were accepted")
+	}
+	l.Devices[0].Homes, l.Devices[1].Homes = l.Devices[0].Homes[:1], l.Devices[0].Homes[1:]
+	if err := l.Check(); err != nil {
+		t.Errorf("the same port of two devices: %v", err)
 	}
 }
 

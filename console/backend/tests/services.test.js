@@ -651,6 +651,17 @@ describe('services', () => {
         assert.deepStrictEqual(await again(), [undefined, { waits: [] }]);
         await upload([{ ...files, at: '192.168.1.7:445' }], 2);
         assert.deepStrictEqual(await again(), [{ waits: [] }, { waits: [] }]);
+        // The devices to update are named, but not to who may not know of them.
+        await pool.query(
+          "UPDATE nodes SET node_capabilities = array_remove(node_capabilities, 'signed-home-addresses-v2') WHERE id = 'node-bruno-pc'"
+        );
+        assert.deepStrictEqual((await again())[0], { waits: [pc[0].name] });
+        await pool.query(
+          `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-svc-unseen', $1, 'Vault', 'vault', TRUE)`,
+          [ORG]
+        );
+        await pool.query("UPDATE nodes SET compartment_id = 'cmp-svc-unseen' WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual((await again())[0], { waits: [] });
         await SignedDeviceList.remove(ORG, { id: null, username: 'x' });
 
         const plain = await make({ name: 'Here', port: 80 });

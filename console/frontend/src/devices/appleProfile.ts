@@ -100,7 +100,18 @@ export function buildAppleProfile(profile: AppleProfile): string {
   ].join('\n');
 }
 
-/** The names a person typed, one on each line. Upper and lower case matter to the device. */
+/** What an iPhone keyboard puts in place of the plain signs. */
+const plain = (name: string) =>
+  name
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\u2014/g, '--');
+
+/**
+ * The names a person typed, one on each line. Every character matters to the device, so a name with signs that the keyboard
+ * may have changed is there in both ways.
+ */
 export function wifiNames(text: string): string[] {
-  return [...new Set(text.split('\n').map((line) => line.trim()))].filter(Boolean);
+  const typed = text.split('\n').map((line) => line.trim());
+  return [...new Set(typed.flatMap((name) => [name, plain(name)]))].filter(Boolean);
 }

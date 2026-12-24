@@ -299,7 +299,7 @@
     },
     "apple": {
       "wifi": "Dove deve restare spento? Scrivi il nome del Wi-Fi di casa",
-      "wifiHint": "Uno per riga, con maiuscole e minuscole come li vedi nell'elenco dei Wi-Fi. Fuori da lì il collegamento si accende da solo. Se lasci vuoto, è sempre acceso. I nomi restano nel file: non arrivano al server.",
+      "wifiHint": "Uno per riga, con maiuscole e minuscole come li vedi nell'elenco dei Wi-Fi. Fuori da lì il collegamento si accende da solo. Resta spento anche su un Wi-Fi estraneo con lo stesso nome: meglio un nome poco comune. Se lasci vuoto, è sempre acceso. I nomi restano nel file: non arrivano al server.",
       "install": {
         "ios": "Apri Impostazioni e tocca \"Profilo scaricato\" in alto, poi \"Installa\". Se la voce non c'è, apri prima il file dall'app File, cartella Download. Fallo entro 8 minuti e a casa: altrove iPhone può chiederti di disattivare per un momento la protezione del dispositivo rubato.",
         "macos": "Apri il file con un doppio clic. Poi in Impostazioni di Sistema cerca \"Profili\" (\"Gestione dispositivi\" sui Mac recenti), aprilo e scegli \"Installa\"."

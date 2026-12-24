@@ -169,7 +169,8 @@ func (l *List) Check() error {
 			}
 		}
 		for _, h := range d.Homes {
-			if err := errors.Join(h.check(), once("home address", h.At, d.NodeID)); err != nil {
+			if err := errors.Join(h.check(), once("home address", h.At, d.NodeID),
+				once("the home address behind port", fmt.Sprintf("%d of %q", h.Port, d.NodeID), d.NodeID)); err != nil {
 				return fmt.Errorf("device %q: %w", d.NodeID, err)
 			}
 		}
