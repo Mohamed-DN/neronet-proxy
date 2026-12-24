@@ -292,9 +292,12 @@ class OrgService {
     const pool = getPgPool();
     const res = await pool.query(
       `SELECT m.id AS membership_id, m.role, m.created_at AS joined_at,
-              u.id AS user_id, u.username, u.email, u.status, u.role AS platform_role
+              u.id AS user_id, u.username, u.email, u.status, u.role AS platform_role,
+              -- Who comes in through the shared sign-in, and who has a password here beside it (ADR 0069).
+              c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password
        FROM memberships m
        JOIN users u ON m.user_id = u.id
+       LEFT JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id AND c.strict AND u.oidc_sub IS NOT NULL
        WHERE m.organization_id = $1
        ORDER BY m.created_at ASC`,
       [orgId]
