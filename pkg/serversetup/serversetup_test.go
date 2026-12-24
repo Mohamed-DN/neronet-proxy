@@ -211,6 +211,7 @@ func TestAPortInUse(t *testing.T) {
 		"rootlessport listen tcp 0.0.0.0:8443: bind: address already in use":                   "8443",
 		"failed to bind host port for 0.0.0.0:443:172.18.0.5:8443/tcp: address already in use": "443",
 		"failed to bind host port [::]:443/tcp: address already in use":                        "443",
+		"Bind for :::443 failed: port is already allocated":                                    "443",
 		"dial tcp 127.0.0.1:443: connect: connection refused":                                  "",
 	} {
 		if got := portTaken(said); got != port {
