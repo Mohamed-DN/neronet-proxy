@@ -202,6 +202,7 @@ describe('MembersPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Disconnect sara from NeroID' }));
     let dialog = await screen.findByRole('dialog', { name: 'Disconnect sara from NeroID?' });
     expect(within(dialog).queryByLabelText(/Password for sara/)).toBeNull();
+    expect(within(dialog).getByText(/the earlier one usually returns/)).toBeInTheDocument();
     await expectNoAxeViolations(dialog);
     await user.type(within(dialog).getByLabelText(/Your NeroNet password/), 'mine');
     people = people.slice(1);
@@ -213,6 +214,8 @@ describe('MembersPanel', () => {
     sent = [];
     await user.click(await screen.findByRole('button', { name: 'Disconnect marco from NeroID' }));
     dialog = await screen.findByRole('dialog', { name: 'Disconnect marco from NeroID?' });
+    expect(within(dialog).getByText(/They keep the role they have now/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/the earlier one usually returns/)).toBeNull();
     await user.type(within(dialog).getByLabelText(/Your NeroNet password/), 'mine');
     expect(within(dialog).getByRole('button', { name: 'Disconnect NeroID' })).toBeDisabled();
     await user.type(within(dialog).getByLabelText(/Password for marco/), 'long enough');

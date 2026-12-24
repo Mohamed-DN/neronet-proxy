@@ -311,7 +311,8 @@ async function recordSignIn(client, { config, userId, claims, nonce, sealedRefre
   const id = uuidv4();
   await client.query(
     `INSERT INTO provider_sign_ins (id, user_id, config_id, sub, nonce, refresh_token, authenticated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, LEAST(to_timestamp($7), NOW()))`,
+     -- LEAST passes over a NULL: what the provider did not say has to stay unknown, not become this moment.
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::float8 IS NOT NULL THEN LEAST(to_timestamp($7::float8), NOW()) END)`,
     [
       id,
       userId,
