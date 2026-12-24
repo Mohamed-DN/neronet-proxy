@@ -26,7 +26,12 @@ function parseCookies(req) {
     cookieHeader.split(';').forEach((part) => {
       const [name, ...rest] = part.trim().split('=');
       if (name) {
-        cookies[name] = decodeURIComponent(rest.join('='));
+        const value = rest.join('=');
+        try {
+          cookies[name] = decodeURIComponent(value);
+        } catch {
+          cookies[name] = value; // not one of ours, which are always encoded
+        }
       }
     });
   }
