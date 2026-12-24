@@ -173,7 +173,11 @@ function StepForm({
 
       {trusts && look && (
         <div className="space-y-3 rounded-control bg-surface-sunken p-4">
-          <h3 ref={keysTitle} tabIndex={-1} className="text-body font-bold text-content focus-visible:outline-focus">
+          <h3
+            ref={keysTitle}
+            tabIndex={-1}
+            className="text-body font-bold text-content focus-visible:shadow-none focus-visible:outline-none"
+          >
             {t('step.compare', { count: look.keys.length })}
           </h3>
           <p className="text-body text-content">{t('step.compareHow')}</p>
