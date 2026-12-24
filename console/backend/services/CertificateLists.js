@@ -101,11 +101,11 @@ async function look(organizationId, ending) {
   );
 }
 
-/** A look that did not come to its end. AlertService rings when this lasts for days. */
-const failed = (organizationId) =>
+/** Whether the looks fail. AlertService rings when this lasts for days. */
+const failed = (organizationId, is = true) =>
   getPgPool().query(
-    'UPDATE door_certificates SET lists_failing_since = COALESCE(lists_failing_since, NOW()) WHERE organization_id = $1',
-    [organizationId]
+    'UPDATE door_certificates SET lists_failing_since = CASE WHEN $2 THEN COALESCE(lists_failing_since, NOW()) END WHERE organization_id = $1',
+    [organizationId, is]
   );
 
 /** For the page of an administrator. */

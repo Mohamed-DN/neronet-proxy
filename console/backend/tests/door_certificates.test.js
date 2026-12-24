@@ -1011,6 +1011,10 @@ describe('the certificate of the door', () => {
       // Of the names there were before nothing is said.
       await pool.query("UPDATE organizations SET search_domain = 'villa.example.com' WHERE id = $1", [ORG]);
       assert.deepStrictEqual(await strange(), []);
+      // Without a certificate for these nobody is asked, and nobody is told that the lists are silent.
+      await change("lists_failing_since = NOW() - INTERVAL '4 days'");
+      await lookNow();
+      assert.strictEqual(await silent(), 0);
     });
 
     it('goes on where it stopped when there are many', async () => {

@@ -366,7 +366,11 @@ async function sweep() {
 async function sweepLists() {
   const { rows } = await getPgPool().query(`${READ} WHERE c.watch_lists AND c.lists_next_at <= NOW()`);
   for (const row of rows) {
-    if (!isPublicEnding(endingOf(row)) || !row.chain || row.name !== nameOf(row)) continue;
+    if (!isPublicEnding(endingOf(row)) || !row.chain || row.name !== nameOf(row)) {
+      // Nobody is asked, so nothing fails.
+      if (row.lists_failing_since) await CertificateLists.failed(row.organization_id, false);
+      continue;
+    }
     try {
       await CertificateLists.look(row.organization_id, endingOf(row));
     } catch (err) {
