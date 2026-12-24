@@ -174,6 +174,21 @@ describe('pages over https', () => {
     assert.strictEqual((await pages())[0].address, '192.168.1.50:80');
   });
 
+  it('close with the network that their device no longer offers', async () => {
+    await page({ lan_host: '192.168.1.50', lan_port: 80, port: undefined });
+    assert.deepStrictEqual([(await listed()).page.open, (await names())[0].at_port], [true, 443]);
+    try {
+      for (const networks of [[], ['192.168.2.0/24']]) {
+        await pool.query('UPDATE nodes SET lan_networks = $2 WHERE id = $1', [home.id, networks]);
+        assert.strictEqual(await pages(), undefined);
+        assert.deepStrictEqual([(await listed()).page.open, (await names())[0].at_port], [false, 80]);
+        assert.strictEqual((await listed()).device_networks, undefined);
+      }
+    } finally {
+      await pool.query("UPDATE nodes SET lan_networks = '{192.168.1.0/24}' WHERE id = $1", [home.id]);
+    }
+  });
+
   it('need a public ending, and close when it becomes a private one', async () => {
     await page();
     await pool.query("UPDATE organizations SET search_domain = 'casa.internal' WHERE id = $1", [ORG]);

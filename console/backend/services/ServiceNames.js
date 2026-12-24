@@ -69,7 +69,7 @@ async function namesFor(self, addresses, known) {
     `SELECT s.id, s.dns_label, s.protocol, s.port, s.node_id, n.overlay_ipv4 AS address,
             HOST(s.mesh_address) AS at, COALESCE(s.lan_port, s.port) AS at_port,
             $2 = ANY(n.node_capabilities) AS device_knows, s.page, s.mesh_address, n.node_capabilities AS device_capabilities,
-            o.door_node_id, o.search_domain, o.slug AS org_slug
+            s.lan_host, n.lan_networks AS device_networks, o.door_node_id, o.search_domain, o.slug AS org_slug
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE s.organization_id = $1 AND s.dns_label IS NOT NULL AND n.overlay_ipv4 IS NOT NULL AND NOT n.is_quarantined
       ORDER BY s.dns_label`,
@@ -119,7 +119,7 @@ async function waitingFor(organizationId, capability = CAPABILITY) {
 /**
  * How people open each service by its name: the port, and the kind. The port is that of the thing at home where the
  * service has an address of its own, or the one its device opens for it, and a page of the door is an https page whatever
- * its program speaks. `device_capabilities` are those of the device.
+ * its program speaks. `device_capabilities` and `device_networks` are those of the device.
  */
 async function openedAs(organizationId) {
   const gateways = (await waitingFor(organizationId, ADDRESS_CAPABILITY)).length === 0;
@@ -140,7 +140,7 @@ async function deviceBehind(address, organizationId, seesHidden, client) {
   const { rows } = await (client || getPgPool()).query(
     `SELECT s.name, s.protocol, s.port, COALESCE(s.lan_port, s.port) AS at_port, n.overlay_ipv4 AS address,
             s.node_id, s.page, s.mesh_address, n.node_capabilities AS device_capabilities, o.door_node_id, o.search_domain,
-            o.slug AS org_slug
+            o.slug AS org_slug, s.lan_host, n.lan_networks AS device_networks
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE HOST(s.mesh_address) = $1 AND s.organization_id = $2 AND n.overlay_ipv4 IS NOT NULL
         AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden AND h.id = n.compartment_id))`,

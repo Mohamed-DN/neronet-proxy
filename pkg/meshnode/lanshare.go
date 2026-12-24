@@ -163,7 +163,12 @@ func newLANShares(networks []netip.Prefix, self netip.Addr, listen func(string, 
 
 func (l *lanShares) offered(s control.LANShare) bool {
 	a, err := netip.ParseAddr(s.Host)
-	return err == nil && s.Port != 0 && s.HostPort != 0 && !slices.Contains(l.own(), a) &&
+	return err == nil && s.Port != 0 && s.HostPort != 0 && l.offers(a)
+}
+
+// offers says whether an address is one thing of a network that this machine opens, and not the machine itself.
+func (l *lanShares) offers(a netip.Addr) bool {
+	return l != nil && !slices.Contains(l.own(), a) &&
 		slices.ContainsFunc(l.networks, func(n netip.Prefix) bool { return n.Contains(a) && !namesMany(n, a) })
 }
 

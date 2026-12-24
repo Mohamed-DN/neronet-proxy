@@ -6,6 +6,7 @@
  * public key: the first one is accepted by an administrator who saw it, and so is every other after it.
  */
 const { getPgPool, isPostgres } = require('../db/index');
+const { hasPlaceFor } = require('./HomeNetwork');
 const { isPublicEnding, effectiveSearchDomain } = require('../utils/meshNames');
 
 /** What a device with a door reports at registration. */
@@ -21,12 +22,16 @@ const MAX_KEYS = 2;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 
-/** Whether a row of services, with door_node_id and the device's capabilities, is a page that the door opens now. */
+/**
+ * Whether a row of services is a page that the door opens now. It carries door_node_id, and of the device its capabilities
+ * and the networks it offers: a thing at home closes with the offer. The device looks at that again by itself.
+ */
 const isOpen = (service, organization) =>
   Boolean(service.page) &&
   Boolean(service.mesh_address) &&
   service.door_node_id === service.node_id &&
   (service.device_capabilities || []).includes(CAPABILITY) &&
+  (!service.lan_host || (service.device_networks || []).some((network) => hasPlaceFor(network, service.lan_host))) &&
   isPublicEnding(effectiveSearchDomain(organization.search_domain, organization.org_slug));
 
 /** Refuses a page that no door would open. The caller holds the row of the device. */
@@ -63,7 +68,7 @@ async function pagesFor(node) {
     [node.id]
   );
   return rows
-    .filter((s) => isOpen({ ...s, device_capabilities: node.node_capabilities }, s))
+    .filter((s) => isOpen({ ...s, device_capabilities: node.node_capabilities, device_networks: node.lan_networks }, s))
     .map((s) => ({
       id: s.id,
       name: fullName(s.dns_label, s),

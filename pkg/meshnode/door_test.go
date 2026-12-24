@@ -116,6 +116,55 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 	})
 }
 
+func TestAPageLeadsToWhatThisMachineOffers(t *testing.T) {
+	dir := t.TempDir()
+	w, err := newDoorway(filepath.Join(dir, "door.sock"), filepath.Join(dir, "pages.json"), acl.NewNetstackFilter(), newWhoisState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, netip.Addr{}, net.Listen, everybody)
+	home.own = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.168.1.20")} }
+	var pages []control.DoorPage
+	for id, at := range map[string]string{"own": "127.0.0.1:80", "nas": "192.168.1.50:80", "machine": "192.168.1.20:80",
+		"mapped machine": "[::ffff:192.168.1.20]:80", "mapped nas": "[::ffff:192.168.1.50]:80", "everybody": "192.168.1.255:80",
+		"next door": "192.168.77.9:80", "other loopback": "127.0.0.2:80", "nowhere": "nowhere"} {
+		pages = append(pages, control.DoorPage{ID: id, Name: id, Scheme: "http", Address: at})
+	}
+	var none *lanShares
+	for _, c := range []struct {
+		name   string
+		offers func(netip.Addr) bool
+		want   []string
+	}{
+		{"a home network", home.offers, []string{"nas", "own"}},
+		{"no network", none.offers, []string{"own"}},
+		{"nobody to ask", nil, []string{"own"}},
+	} {
+		w.offers = c.offers
+		if err := w.write(pages); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(w.list)
+		var list []door.Service
+		if err != nil || json.Unmarshal(raw, &list) != nil {
+			t.Fatalf("%s, %v", raw, err)
+		}
+		var got []string
+		for _, s := range list {
+			got = append(got, s.ID)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("with %s the door opens %v, want %v", c.name, got, c.want)
+		}
+		for _, s := range w.states() {
+			if want := slices.Contains(c.want, s.ID); (s.State == door.Refused) == want {
+				t.Errorf("with %s, %s is said to be %s", c.name, s.ID, s.State)
+			}
+		}
+	}
+}
+
 func TestTheNodeSaysHowItsPagesAreDoing(t *testing.T) {
 	dir := t.TempDir()
 	w, err := newDoorway(filepath.Join(dir, "door.sock"), filepath.Join(dir, "pages.json"), acl.NewNetstackFilter(), newWhoisState())

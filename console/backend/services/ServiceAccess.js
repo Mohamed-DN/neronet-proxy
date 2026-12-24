@@ -530,7 +530,7 @@ async function list(organizationId, { seesHidden }) {
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
             s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
             s.page, s.other_origins, s.page_keys, s.page_state, s.page_seen_key, s.mesh_address, o.door_node_id,
-            n.node_capabilities AS device_capabilities, o.search_domain, o.slug AS org_slug,
+            n.node_capabilities AS device_capabilities, n.lan_networks AS device_networks, o.search_domain, o.slug AS org_slug,
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
             n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
@@ -557,7 +557,7 @@ async function list(organizationId, { seesHidden }) {
   const outdated = await ServiceNames.waitingFor(organizationId);
   return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...row }) => {
     const { page, other_origins, page_keys, page_state, page_seen_key, mesh_address, door_node_id, ...rest } = row;
-    const { device_capabilities, ...service } = rest;
+    const { device_capabilities, device_networks, ...service } = rest;
     return {
       ...service,
       ...(page && {
@@ -693,7 +693,7 @@ async function listFor(organizationId, userId) {
   const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
   const { rows } = await pool.query(
     `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host, s.lan_port, s.mesh_address,
-            s.page, o.door_node_id, n.node_capabilities AS device_capabilities,
+            s.page, o.door_node_id, n.node_capabilities AS device_capabilities, n.lan_networks AS device_networks,
             s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
