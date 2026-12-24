@@ -35,7 +35,24 @@ func newNetstackBackend(cfg Config) (*netstackBackend, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dataplane: creating userspace stack: %w", err)
 	}
-	return &netstackBackend{dev: dev, tnet: tnet}, nil
+	return &netstackBackend{dev: stackTUN{dev}, tnet: tnet}, nil
+}
+
+// stackTUN is the device of the stack, and closes also when nobody reads it any more.
+type stackTUN struct{ tun.Device }
+
+// Close reads what the stack still sends while it closes: a connection whose packet waits for a reader holds the lock
+// that closing the stack needs, so without one neither would ever end. Read fails once the device is closed.
+func (s stackTUN) Close() error {
+	go func() {
+		buf, sizes := [][]byte{make([]byte, 1)}, make([]int, 1)
+		for {
+			if _, err := s.Read(buf, sizes, 0); err != nil {
+				return
+			}
+		}
+	}()
+	return s.Device.Close()
 }
 
 func (b *netstackBackend) tunDevice() tun.Device { return b.dev }
