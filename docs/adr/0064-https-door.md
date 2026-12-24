@@ -57,5 +57,6 @@ brings an administration of its own, and it would have to be kept up to date bes
 Against real connections in the tests: both HTTP versions, a WebSocket, another name in the handshake and in a request on an
 open connection, forged headers, requests from neighbours, a program with another key, one that is off, a connection
 brought by another user, one device that opens as many as it can, and files replaced while the door runs. The node's side: a
-phone behind a gateway that opens a page, and a connection that ends with the access. Not yet tried with a browser or a
-certificate of a public authority.
+phone behind a gateway that opens a page, and a connection that ends with the access. All together in
+`scripts/dev/test-door.py`: a phone with a store app's profile, whose Chromium trusts one authority made for the test, opens
+two pages of a home by name. Not yet tried with a certificate of a public authority or on a real phone.

@@ -495,6 +495,21 @@ jobs:
           sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
             python3 scripts/dev/test-whole-networks.py --node sovereign-node --neronet ./neronet
 
+      - name: The door and a browser
+        run: |
+          go build -o . ./cmd/neronet-door
+          sudo apt-get update -q
+          sudo apt-get install -yq libnss3-tools
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+          sudo env "PATH=$PATH" npx playwright install --with-deps chromium
+
+      # In a database of its own: the other test left its homes in the first.
+      - name: Open pages of a home over https
+        run: |
+          PGPASSWORD=neronet_dev_password psql -h 127.0.0.1 -U neronet -d postgres -qc 'CREATE DATABASE neronet_door'
+          sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_door" \
+            python3 scripts/dev/test-door.py --node sovereign-node --neronet ./neronet --door ./neronet-door
+
   backup-drill:
     name: backup-drill
     runs-on: ubuntu-latest

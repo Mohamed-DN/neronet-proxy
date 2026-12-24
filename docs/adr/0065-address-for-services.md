@@ -24,7 +24,7 @@ type, and the Files app of a phone does not ask for one. A web page over https
    445 of its own address, whatever port the device opened for it.
 5. **The address is sent to the peer that holds the device's address**, which the node works out by itself. The control
    plane does not name a peer for it, so with a signed device list
-   ([ADR 0047](0047-owner-signed-device-list.md)) it cannot lead anywhere the owner did not sign for.
+   ([ADR 0047](0047-signed-device-list.md)) it cannot lead anywhere the owner did not sign for.
 6. **An address that is given up rests for 30 days**, like a name. Addresses are given in turn, so in practice it takes far
    longer until one comes back.
 7. **Both ends have to know it.** Nodes report `service-address-v1`. The resolver answers with the address of the service

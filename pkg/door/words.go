@@ -16,8 +16,8 @@ var (
 		it: [2]string{"Questa pagina non risponde", "Il programma che la contiene è spento o si sta ancora avviando. Riprova tra un minuto; se resta così, avvisa chi gestisce la rete."},
 	}
 	saysKey = words{
-		en: [2]string{"This page is closed for safety", "The program behind it shows another key than before. An administrator of the network has to look at it in NeroNet and accept the new one."},
-		it: [2]string{"Questa pagina è chiusa per sicurezza", "Il programma dietro mostra una chiave diversa da prima. Un amministratore della rete deve guardarla in NeroNet e accettare quella nuova."},
+		en: [2]string{"This page is closed for safety", "The program behind it shows a key that nobody has accepted yet. An administrator of the network has to look at it in NeroNet and accept it."},
+		it: [2]string{"Questa pagina è chiusa per sicurezza", "Il programma dietro mostra una chiave che nessuno ha ancora accettato. Un amministratore della rete deve guardarla in NeroNet e accettarla."},
 	}
 	saysNeighbour = words{
 		en: [2]string{"Another page tried to change something here", "NeroNet stopped it. If you wanted this, open the page by its own name and do it there."},
