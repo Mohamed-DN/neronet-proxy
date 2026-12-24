@@ -616,6 +616,21 @@ type ServiceName struct {
 	// above. Empty while a device that has to know it does not.
 	At     string `json:"at,omitempty"`
 	AtPort uint16 `json:"at_port,omitempty"`
+	// Page is the id of a web page that the device opens over https (ADR 0064): its door answers at At, not the program.
+	Page string `json:"page,omitempty"`
+}
+
+// DoorPage is a web page the door of a node opens (ADR 0064), and where its program is.
+type DoorPage struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Scheme is http or https, Address an address and a port that the node reaches.
+	Scheme  string `json:"scheme"`
+	Address string `json:"address"`
+	// Keys are the public keys the program may show over https, as SHA-256 in hexadecimal.
+	Keys []string `json:"keys,omitempty" jsonschema:"maxItems=2"`
+	// OtherOrigins lets pages of other names send changes to this one.
+	OtherOrigins bool `json:"other_origins,omitempty"`
 }
 
 // NetmapSelf is how this node is addressed inside the overlay.
@@ -663,6 +678,10 @@ type NetmapSelf struct {
 	// one passes over LANAccess.
 	LANNetworks []LANNetwork `json:"lan_networks,omitempty"`
 	LANAccess   []LANAccess  `json:"lan_access,omitempty"`
+
+	// DoorPages are the web pages the door on this node opens over https (ADR 0064). Sent only to a node that reported
+	// https-door-v1.
+	DoorPages []DoorPage `json:"door_pages,omitempty"`
 
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`

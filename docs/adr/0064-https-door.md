@@ -1,6 +1,6 @@
 # ADR 0064: A door that opens the network's web pages over https
 
-- Status: Accepted; the program is built, nodes and console do not use it yet
+- Status: Accepted; the program and the node's side are built, the console does not use them yet
 - Date: 2026-12-24
 
 ## Context
@@ -47,5 +47,6 @@ brings an administration of its own, and it would have to be kept up to date bes
 
 Against real connections in the tests: both HTTP versions, a WebSocket, another name in the handshake and in a request on an
 open connection, forged headers, requests from neighbours, a program with another key, one that is off, a connection
-brought by another user, one device that opens as many as it can, and files replaced while the door runs. Not yet tried with
-a browser, a certificate of a public authority, or a node.
+brought by another user, one device that opens as many as it can, and files replaced while the door runs. The node's side: a
+phone behind a gateway that opens a page, and a connection that ends with the access. Not yet tried with a browser or a
+certificate of a public authority.

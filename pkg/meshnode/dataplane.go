@@ -48,8 +48,10 @@ type dataplaneOptions struct {
 
 	// WhoisSocket, WhoisGroup and WhoisUID are the fields of Params with the same names.
 	WhoisSocket string
-	WhoisGroup  string
-	WhoisUID    int
+	// DoorSocket and DoorServices lead to the https door of this computer (door.go).
+	DoorSocket, DoorServices string
+	WhoisGroup               string
+	WhoisUID                 int
 
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
@@ -301,6 +303,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	meshUp, _ := opts.exitResolver()
 	manager.SetMeshDNS(opts.MeshDNS, meshUp)
 	manager.SetNamesSink(opts.OnNames)
+	if err := manager.UseDoor(opts.DoorSocket, opts.DoorServices); err != nil {
+		// Its pages stay closed. The mesh goes on.
+		log.Printf("[SOVEREIGN-NODE] Door: %v", err)
+	}
 	if !opts.MeshDNS {
 		log.Printf("[SOVEREIGN-NODE] Mesh names for profile devices are off (SOVEREIGN_MESH_DNS)")
 	}

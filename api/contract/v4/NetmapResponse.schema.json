@@ -184,6 +184,40 @@
         "magic_dns"
       ]
     },
+    "DoorPage": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scheme": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 2
+        },
+        "other_origins": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "scheme",
+        "address"
+      ]
+    },
     "ExitClient": {
       "properties": {
         "node_id": {
@@ -614,6 +648,12 @@
           },
           "type": "array"
         },
+        "door_pages": {
+          "items": {
+            "$ref": "#/$defs/DoorPage"
+          },
+          "type": "array"
+        },
         "dns_name": {
           "type": "string"
         },
@@ -810,6 +850,9 @@
         },
         "at_port": {
           "type": "integer"
+        },
+        "page": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

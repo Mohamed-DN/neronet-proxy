@@ -24,6 +24,8 @@ var ServicePool = netip.MustParsePrefix("100.127.0.0/16")
 type ServiceAddress struct {
 	Proto    uint8 // ProtoTCP or ProtoUDP
 	At, Node netip.AddrPort
+	// Page is the id of the service when its door answers at At and not its program (page.go).
+	Page string
 }
 
 // ServiceTable is what a node knows of the addresses of services. It is immutable once installed; the flows are handed on.
@@ -33,7 +35,9 @@ type ServiceAddress struct {
 type ServiceTable struct {
 	at map[netip.Addr]ServiceAddress
 	// here are those whose program runs on this node, by its port.
-	here  map[servicePort]ServiceAddress
+	here map[servicePort]ServiceAddress
+	// near are the addresses of all that this node answers for, its pages too.
+	near  map[netip.Addr]bool
 	flows *serviceFlows
 }
 
@@ -47,7 +51,7 @@ type servicePort struct {
 // NewServiceTable leaves out what is no service: an address outside the pool could cover a device. local are the
 // addresses of this node.
 func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTable {
-	t := &ServiceTable{at: map[netip.Addr]ServiceAddress{}, here: map[servicePort]ServiceAddress{}}
+	t := &ServiceTable{at: map[netip.Addr]ServiceAddress{}, here: map[servicePort]ServiceAddress{}, near: map[netip.Addr]bool{}}
 	for _, s := range services {
 		_, twice := t.at[s.At.Addr()]
 		if twice || !ServicePool.Contains(s.At.Addr()) || !s.Node.Addr().Is4() || s.At.Port() == 0 || s.Node.Port() == 0 ||
@@ -57,6 +61,9 @@ func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTab
 		t.at[s.At.Addr()] = s
 		for _, a := range local {
 			if a == s.Node.Addr() {
+				t.near[s.At.Addr()] = true
+			}
+			if a == s.Node.Addr() && s.Page == "" {
 				t.here[servicePort{s.Proto, s.Node.Port()}] = s
 			}
 		}
@@ -110,8 +117,7 @@ func (s ServiceAddress) fits(p Packet, port uint16) bool {
 
 // isHere is whether an address is that of a service on this node.
 func (t *ServiceTable) isHere(a netip.Addr) bool {
-	s, ok := t.Address(a)
-	return ok && t.here[servicePort{s.Proto, s.Node.Port()}].At == s.At
+	return t != nil && t.near[a]
 }
 
 // serviceFlow is a conversation of a program here. Which address the other end used is remembered, and nothing else: a
@@ -249,6 +255,7 @@ func (d *Device) SetServices(t *ServiceTable) {
 	}
 	if t.Len() == 0 {
 		d.filter.services.Store(nil)
+		d.JudgePages()
 		return
 	}
 	if before := d.filter.services.Load(); before != nil {
@@ -257,4 +264,5 @@ func (d *Device) SetServices(t *ServiceTable) {
 		t.flows = newServiceFlows()
 	}
 	d.filter.services.Store(t)
+	d.JudgePages()
 }

@@ -80,6 +80,9 @@ type Params struct {
 	// StorageSocket is the absolute path of a unix socket on which a storage server on this computer says what is wrong
 	// with it (storagealerts.go); empty keeps it off. WhoisGroup may open it too.
 	StorageSocket string
+	// DoorSocket and DoorServices are the absolute paths of the socket of the https door on this computer and of the file
+	// with its pages (door.go). Both empty means there is none.
+	DoorSocket, DoorServices string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
@@ -525,6 +528,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	if mode != dataplane.ModeOff {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability)
+		if p.DoorSocket != "" {
+			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
+		}
 	}
 	storage := p.listenForStorage(ctx)
 	declared = withStorage(declared, storage != nil)
@@ -1227,6 +1233,8 @@ func (p Params) operatorOptions() dataplaneOptions {
 		WGPublishedPort: p.WGPublishedPort,
 		WGAlsoPort:      p.WGAlsoPort,
 		WhoisSocket:     p.WhoisSocket,
+		DoorSocket:      p.DoorSocket,
+		DoorServices:    p.DoorServices,
 		WhoisGroup:      p.WhoisGroup,
 		WhoisUID:        p.WhoisUID,
 		NoEndpoints:     p.NoEndpoints,

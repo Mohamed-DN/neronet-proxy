@@ -139,7 +139,10 @@ type netmapManager struct {
 	setLAN func(*dataplane.LANTable) error
 	// setServices is dev.SetServices, for the same reason.
 	setServices func(*dataplane.ServiceTable)
-	lanSaid     string
+	// door is the https door of this computer (door.go), nil without one. judgePages closes what may no longer be open.
+	door       *doorway
+	judgePages func()
+	lanSaid    string
 
 	// listenPort is the local WireGuard port, reported as part of this node's
 	// candidate endpoints.

@@ -142,6 +142,8 @@ type filteredTUN struct {
 
 	// Addresses of services (service.go). Nil on a node that knows of none.
 	services atomic.Pointer[ServiceTable]
+	// pages is where connections to web pages end on a node with a door (page.go).
+	pages atomic.Pointer[egressStack]
 
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
@@ -203,6 +205,9 @@ func (f *filteredTUN) Close() error {
 		close(f.done)
 		if es := f.egressStack.Load(); es != nil {
 			es.close()
+		}
+		if s := f.pages.Load(); s != nil {
+			s.close()
 		}
 		if s := f.lanDial.Load(); s != nil {
 			s.close()
@@ -378,7 +383,7 @@ func (f *filteredTUN) pump(batch, bufLen, offset int) {
 // devices' packets (forwarding) or exit clients' packets and their replies (egress).
 // The answers of its decoys leave through the same queue.
 func (f *filteredTUN) relaying() bool {
-	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil || f.lan.Load() != nil
+	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil || f.lan.Load() != nil || f.pages.Load() != nil
 }
 
 // relay forwards one decrypted packet that belongs to a profile device flow and is
@@ -681,7 +686,12 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		asService := false
 		services := f.serviceTable()
 		if services != nil {
-			if pkt, ok := ParsePacket(raw); ok && services.isHere(pkt.Dst) {
+			pkt, ok := ParsePacket(raw)
+			if ok && f.pageWrite(raw, pkt, services) {
+				startFiltering(i)
+				continue
+			}
+			if ok && services.isHere(pkt.Dst) {
 				if !services.deliver(raw, pkt) {
 					f.inboundDropped.Add(1)
 					startFiltering(i)

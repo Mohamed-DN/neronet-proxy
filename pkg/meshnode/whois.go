@@ -84,9 +84,11 @@ type whoisState struct {
 	seq     uint64
 	raw     string
 	devices []whoisDevice
-	screen  *control.SharedScreen
-	current time.Time
-	changed chan struct{}
+	// byAddress is the device each address belongs to.
+	byAddress map[netip.Addr]string
+	screen    *control.SharedScreen
+	current   time.Time
+	changed   chan struct{}
 }
 
 func newWhoisState() *whoisState { return &whoisState{changed: make(chan struct{})} }
@@ -118,6 +120,14 @@ func (w *whoisState) publish(devices []whoisDevice, screen *control.SharedScreen
 	}
 	w.seq++
 	w.raw, w.devices, w.screen = string(raw), devices, screen
+	w.byAddress = make(map[netip.Addr]string, len(devices))
+	for _, d := range devices {
+		for _, a := range d.Addresses {
+			if at, err := netip.ParseAddr(a); err == nil {
+				w.byAddress[at] = d.NodeID
+			}
+		}
+	}
 	w.wake()
 }
 
@@ -207,6 +217,9 @@ func (m *netmapManager) publishWhois() {
 		screen = doc.Self.SharedScreen
 	}
 	m.whois.publish(whoisDevices(doc, revoked), screen)
+	if m.judgePages != nil {
+		m.judgePages()
+	}
 }
 
 // serveWhois answers on a unix socket until ctx ends. The socket is the access control: only the node's own account

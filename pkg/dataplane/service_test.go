@@ -197,9 +197,9 @@ func TestADeviceOpensServicesAtTheirOwnAddresses(t *testing.T) {
 		rule(meshAddr, acl.ProtocolTCP, 4451, acl.ActionAccept), rule(meshAddr, acl.ProtocolTCP, 4452, acl.ActionAccept),
 	}, nil), true)
 	table := services(t,
-		ServiceAddress{ProtoTCP, netip.MustParseAddrPort(serviceAt + ":445"), netip.MustParseAddrPort(meshAddr + ":4451")},
-		ServiceAddress{ProtoTCP, netip.MustParseAddrPort("100.127.0.8:445"), netip.MustParseAddrPort(meshAddr + ":4452")},
-		ServiceAddress{ProtoTCP, netip.MustParseAddrPort("100.127.0.9:445"), netip.MustParseAddrPort(meshAddr + ":4453")})
+		ServiceAddress{Proto: ProtoTCP, At: netip.MustParseAddrPort(serviceAt + ":445"), Node: netip.MustParseAddrPort(meshAddr + ":4451")},
+		ServiceAddress{Proto: ProtoTCP, At: netip.MustParseAddrPort("100.127.0.8:445"), Node: netip.MustParseAddrPort(meshAddr + ":4452")},
+		ServiceAddress{Proto: ProtoTCP, At: netip.MustParseAddrPort("100.127.0.9:445"), Node: netip.MustParseAddrPort(meshAddr + ":4453")})
 	there := tr.n.peerEntry()
 	there.AllowedIPs = append(there.AllowedIPs, prefix32(serviceAt), prefix32("100.127.0.8"), prefix32("100.127.0.9"))
 	phone := tr.d.peerEntry()
@@ -256,7 +256,7 @@ func TestAMeshDeviceOpensAServiceByThePolicyOfItsDevice(t *testing.T) {
 			if err := errors.Join(a.dev.SetPeers([]Peer{there}), b.dev.SetPeers([]Peer{a.peerEntry()})); err != nil {
 				t.Fatal(err)
 			}
-			table := services(t, ServiceAddress{ProtoTCP, netip.MustParseAddrPort(serviceAt + ":445"), netip.MustParseAddrPort(meshAddr + ":4451")})
+			table := services(t, ServiceAddress{Proto: ProtoTCP, At: netip.MustParseAddrPort(serviceAt + ":445"), Node: netip.MustParseAddrPort(meshAddr + ":4451")})
 			a.dev.SetServices(table(otherAddr))
 			b.dev.SetServices(table(meshAddr))
 			callers(t, b.dev, meshAddr+":4451")
@@ -269,5 +269,51 @@ func TestAMeshDeviceOpensAServiceByThePolicyOfItsDevice(t *testing.T) {
 				t.Errorf("%q, %v", got, err)
 			}
 		})
+	}
+}
+
+// A service is IPv4. A packet of IPv6 to the same number written in its way goes to nobody, and stays as it was.
+func TestAnIPv6PacketIsNeverToAService(t *testing.T) {
+	at, node := netip.MustParseAddrPort(serviceAt+":445"), netip.MustParseAddrPort(meshAddr+":4451")
+	fake := newFakeTUN()
+	f := newFilteredTUN(fake, nil)
+	table := NewServiceTable([]ServiceAddress{{Proto: ProtoTCP, At: at, Node: node}, {Proto: ProtoUDP, At: netip.MustParseAddrPort("100.127.0.8:53"), Node: node},
+		{Proto: ProtoTCP, At: netip.MustParseAddrPort("100.127.0.9:443"), Node: node, Page: "svc"}}, node.Addr())
+	table.flows = newServiceFlows()
+	f.services.Store(table)
+	for _, to := range []struct {
+		proto uint8
+		at    string
+		port  uint16
+	}{{ProtoTCP, serviceAt, 445}, {ProtoUDP, "100.127.0.8", 53}, {ProtoTCP, "100.127.0.9", 443}} {
+		mapped := netip.AddrFrom16(netip.MustParseAddr(to.at).As16())
+		for class := range 256 {
+			for n := 0; n < 40; n++ {
+				b := make([]byte, 40+n)
+				b[0], b[1], b[6], b[7] = 0x60|byte(class>>4), byte(class<<4), to.proto, 64
+				binary.BigEndian.PutUint16(b[4:], uint16(n))
+				src, dst := netip.MustParseAddr("fd7a:115c:a1e0::9").As16(), mapped.As16()
+				copy(b[8:], src[:])
+				copy(b[24:], dst[:])
+				if n >= 4 {
+					binary.BigEndian.PutUint16(b[42:], to.port)
+				}
+				was := bytes.Clone(b)
+				if _, err := f.Write([][]byte{b}, 0); err != nil {
+					t.Fatal(err)
+				}
+				table.answer(b)
+				if !bytes.Equal(b, was) {
+					t.Fatalf("traffic class %#x, %d bytes: the packet was changed", class, n)
+				}
+			}
+		}
+		if _, is := table.Address(mapped); is {
+			t.Errorf("%s is a service", mapped)
+		}
+	}
+	if readdress(make([]byte, 60), 16, 2, node) || readdress(append([]byte{0x6f}, make([]byte, 80)...), 16, 2, node) ||
+		readdress(append([]byte{0x44}, make([]byte, 80)...), 16, 2, node) || readdress([]byte{0x4f, 0, 0}, 16, 2, node) {
+		t.Error("what is no IPv4 packet was changed")
 	}
 }

@@ -29,7 +29,7 @@ func serviceAddresses(doc *control.NetmapResponse) []dataplane.ServiceAddress {
 			proto = dataplane.ProtoUDP
 		}
 		out = append(out, dataplane.ServiceAddress{Proto: uint8(proto),
-			At: netip.AddrPortFrom(at, s.AtPort), Node: netip.AddrPortFrom(node, s.Port)})
+			At: netip.AddrPortFrom(at, s.AtPort), Node: netip.AddrPortFrom(node, s.Port), Page: s.Page})
 	}
 	return out
 }
@@ -60,6 +60,7 @@ func (m *netmapManager) installServices(doc *control.NetmapResponse, services []
 	if m.setServices == nil {
 		return
 	}
+	m.installPages(doc)
 	if doc == nil {
 		m.setServices(nil)
 		return

@@ -55,6 +55,8 @@ type egressStack struct {
 
 	// lan is set on the stack of a carrier of home networks (lan.go), and then takes every flow.
 	lan *lanFlows
+	// pages is set on the stack of a node with a door (page.go), which takes TCP and nothing else.
+	pages *pageFlows
 
 	closeOnce sync.Once
 }
@@ -172,6 +174,10 @@ func (e *egressStack) handleTCP(r *tcp.ForwarderRequest) {
 		e.lan.handleTCP(r)
 		return
 	}
+	if e.pages != nil {
+		e.pages.handleTCP(r)
+		return
+	}
 	id := r.ID()
 	if e.isMeshDNS(id) {
 		e.serveMeshTCP(r)
@@ -228,6 +234,9 @@ func pipeTCP(client *gonet.TCPConn, host net.Conn) {
 func (e *egressStack) handleUDP(r *udp.ForwarderRequest) bool {
 	if e.lan != nil {
 		return e.lan.handleUDP(r)
+	}
+	if e.pages != nil {
+		return false
 	}
 	id := r.ID()
 	if e.isMeshDNS(id) {
