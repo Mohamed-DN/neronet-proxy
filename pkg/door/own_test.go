@@ -184,6 +184,45 @@ func TestADoorAsksForNothingWithAKeyItCouldNotKeep(t *testing.T) {
 	}
 }
 
+// The certificate is in use by then: what fails is only the key of the one after it.
+func TestADoorTakesACertificateAlsoWhenTheNextKeyFails(t *testing.T) {
+	for what, spoil := range map[string]func(string) error{
+		"gone":            os.Remove,
+		"not replaceable": func(p string) error { return errors.Join(os.Remove(p), os.MkdirAll(filepath.Join(p, "x"), 0o700)) },
+	} {
+		t.Run(what, func(t *testing.T) {
+			dir := t.TempDir()
+			offers := filepath.Join(dir, OffersFile)
+			offer := func(o Offer) {
+				raw, err := json.Marshal(o)
+				if err = errors.Join(err, os.WriteFile(offers, raw, 0o600)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := &Files{own: &ownCertificate{dir: dir, offers: offers}, Logf: t.Logf}
+			offer(Offer{Name: wildcard})
+			if _, err := f.loadCertificate(); err != nil {
+				t.Fatal(err)
+			}
+			asked := f.Request()
+			if err := spoil(filepath.Join(dir, next)); err != nil {
+				t.Fatal(err)
+			}
+			offer(Offer{Name: wildcard, Chain: signer(t)(asked.PublicKey, time.Now().Add(time.Hour), wildcard)})
+			_, _ = f.loadCertificate()
+			if f.own.now == nil {
+				t.Fatal("the certificate was not taken")
+			}
+			if err := os.RemoveAll(filepath.Join(dir, next)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.loadCertificate(); err != nil || f.Request() == nil || bytes.Equal(f.Request().PublicKey, asked.PublicKey) || f.Request().InUse == "" {
+				t.Fatalf("it does not go on with a new key: %v, %+v", err, f.Request())
+			}
+		})
+	}
+}
+
 func TestADoorOpensWithADamagedCertificate(t *testing.T) {
 	dir, list := t.TempDir(), filepath.Join(t.TempDir(), "pages.json")
 	if err := errors.Join(os.WriteFile(list, []byte("[]"), 0o600), os.WriteFile(filepath.Join(dir, inUse), []byte("half"), 0o600),

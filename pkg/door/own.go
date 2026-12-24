@@ -110,6 +110,10 @@ func (o *ownCertificate) step() (*tls.Certificate, *Request, error) {
 			o.seen = raw
 		}
 	}
+	if o.next == nil {
+		// The new certificate is in use, and the key after it could not be kept: the next look makes one.
+		return fresh, nil, refused
+	}
 	if o.asked == nil || o.asked.Name != offer.Name {
 		if o.asked, err = newRequest(o.next, offer.Name); err != nil {
 			return fresh, nil, err
@@ -166,7 +170,7 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 	if renewed {
 		// The file is written over by the key after it, or read again as the present key, which harms nobody.
 		o.next, o.asked = nil, nil
-		if err := os.Remove(filepath.Join(o.dir, next)); err != nil {
+		if err := os.Remove(filepath.Join(o.dir, next)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return &pair, err
 		}
 		if o.next, err = o.nextKey(); err != nil {
