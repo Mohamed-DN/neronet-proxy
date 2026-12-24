@@ -288,6 +288,10 @@ che dai al servizio, e puoi scriverne un altro.
   profilo che ha già. Il gateway dei telefoni deve avere questa versione: finché non è aggiornato
   la scheda lo dice, e **I miei dispositivi** continua a mostrare il nome del dispositivo.
 - Conosce il nome solo chi può usare il servizio. Per tutti gli altri non esiste.
+- Il nome porta a un indirizzo tutto del servizio ([ADR 0065](../adr/0065-address-for-services.md)), alla porta
+  del suo programma. Due cartelle condivise dietro lo stesso dispositivo si aprono entrambe senza scrivere la porta.
+  Serve la nuova versione sul dispositivo con il servizio e su quello che serve i telefoni; fino ad allora il nome
+  porta al dispositivo.
 - Sparisce quando rimuovi il servizio. Per 30 giorni nient'altro può prenderlo, così chi lo ha
   ancora salvato non finisce nel posto sbagliato; lo stesso programma può riaverlo subito.
 - Il finale lo scegli nelle **Impostazioni**: uno privato come `casa.internal` oppure, se gestisci

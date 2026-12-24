@@ -10,8 +10,8 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
   closed     before anybody is let in, nothing at any home answers
   five       the phone reads the right page at all five homes, over TCP and UDP, with the profile it had before
   not that   the node's own computer and everybody who is not on the list stay out
-  names      the phone finds a thing by its name, and a service by its own (ADR 0062): from when it may open it, until
-             the service is removed
+  names      the phone finds a thing by its name, and a service by its own (ADR 0062), at an address of its own (ADR
+             0065): from when it may open it, until the service is removed
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
   large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
@@ -48,6 +48,20 @@ NETWORK, ROUTER, NODE, SPARE, NAS = '192.168.1.0/24', '192.168.1.1', '192.168.1.
 GATEWAY_PORT, WEB, UDP, OWN = 51820, 80, 5000, 9090
 TAKEOVER_LIMIT = 90
 MESH_DNS = '100.100.100.100'
+
+# A program that answers with the address of whoever calls.
+CALLER = '''
+import socket, sys
+s = socket.create_server(('0.0.0.0', int(sys.argv[1])))
+while True:
+    c, who = s.accept()
+    try:
+        c.recv(1000)
+        c.sendall(who[0].replace('.', '-').encode())
+    except OSError:
+        pass
+    c.close()
+'''
 
 # What stands at home: a page and a UDP answer that say where they are.
 THING = '''
@@ -219,6 +233,7 @@ class Lab(joint.Lab):
         made = self.api('POST', '/devices/profile', {
             'name': 'phone', 'public_key': public, 'preshared_key': shared, 'access_method': 'wireguard'})
         self.phone, self.search = made['device_id'], made['search_domain']
+        self.phone_address = made['overlay_ipv4']
         profile = self.work / 'phone.conf'
         profile.touch(0o600)
         # As console/frontend/src/devices/wgConfig.ts writes it, without the DNS line: the resolver of this machine is
@@ -360,13 +375,26 @@ def service_names(lab, node):
     time.sleep(5)
     check('the name of a service is unknown to who may not open it', look_up_quiet(lab, 'phone', name) is None)
     lab.api('POST', f"/services/{files['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
-    waited = until(lambda: look_up_quiet(lab, 'phone', name) == node['overlay_ipv4'], 60)
-    check(f'once it may, {name} leads to its device', waited is not None)
-    check('which opens it', (got := lab.ask('phone', node['overlay_ipv4'], OWN)) == 'laptop hello', got)
+    at = lambda: look_up_quiet(lab, 'phone', name) or ''
+    waited = until(lambda: at().startswith('100.127.'), 60)
+    check(f'once it may, {name} leads to an address of its own (ADR 0065)', waited is not None, at())
+    address = at()
+    check('which opens it', (got := lab.ask('phone', address, OWN)) == 'laptop hello', got)
+    lab.start('caller', inside('laptop', sys.executable, '-c', CALLER, OWN + 1))
+    lab.api('POST', f"/services/{other['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
+    second = f"{other['dns_label']}.{lab.search}"
+    until(lambda: (look_up_quiet(lab, 'phone', second) or '').startswith('100.127.'), 60)
+    got = lab.ask('phone', look_up_quiet(lab, 'phone', second), OWN + 1)
+    check('a program sees which device calls it there', got == lab.phone_address.replace('.', '-'), got)
+    check('one service does not answer at the address of another', lab.ask('phone', address, OWN + 1) == '')
+    grant = next(s for s in lab.api('GET', '/services')['services'] if s['id'] == other['id'])['access'][0]
+    lab.api('DELETE', f"/services/{other['id']}/access/{grant['id']}")
+    until(lambda: look_up_quiet(lab, 'phone', second) is None, 60)
     got = look_up_quiet(lab, 'phone', f"{other['dns_label']}.{lab.search}")
     check('and not the other service of that device', got is None, got)
     lab.api('DELETE', f"/services/{files['id']}")
     check('the name goes with the service', until(lambda: look_up_quiet(lab, 'phone', name) is None, 60) is not None)
+    check('and so does its address', lab.ask('phone', address, OWN) == '')
     lab.api('DELETE', f"/services/{other['id']}")
 
 

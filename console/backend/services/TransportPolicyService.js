@@ -44,6 +44,7 @@ const KNOWN_CAPABILITIES = [
   HomeNetwork.CAPABILITY,
   WholeNetwork.CAPABILITY,
   ServiceNames.CAPABILITY,
+  ServiceNames.ADDRESS_CAPABILITY,
   StorageAlerts.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates

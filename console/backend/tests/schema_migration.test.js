@@ -2,6 +2,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { Pool } = require('pg');
 const { setupTestDatabase } = require('./helpers/db');
 
 const MIGRATIONS_DIR = path.resolve(__dirname, '../db/migrations');
@@ -31,6 +32,49 @@ describe('PostgreSQL Schema & Migration Verification', () => {
       assert.ok(applied.has(file), `Migration ${file} is not recorded in _migrations`);
     }
     assert.strictEqual(applied.size >= 19, true, 'At least 19 migrations must be applied');
+  });
+
+  it('applies what a server passed over because it took later ones first', async () => {
+    const { runPostgresMigrations } = require('../db/migrator');
+    const url = new URL(process.env.DATABASE_URL);
+    const name = `${url.pathname.slice(1)}_order`;
+    await dbHelper.pool.query(`CREATE DATABASE "${name}"`);
+    url.pathname = `/${name}`;
+    const pool = new Pool({ connectionString: url.toString(), max: 2 });
+    try {
+      // The home server went from 097 to 105 before 098 and 099 were there.
+      const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql'));
+      const later = files.filter((f) => ['098', '099'].includes(f.slice(0, 3)) || f.slice(0, 3) > '105');
+      assert.ok(later.length >= 3);
+      await pool.query(`CREATE TABLE _migrations (id SERIAL PRIMARY KEY, name VARCHAR(255) UNIQUE NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+      await pool.query('INSERT INTO _migrations (name) SELECT UNNEST($1::text[])', [later]);
+      await runPostgresMigrations(pool);
+      const columns = async () =>
+        (
+          await pool.query(
+            `SELECT column_name AS c FROM information_schema.columns WHERE table_name = 'services'
+              AND column_name IN ('lan_network', 'dns_label', 'mesh_address') ORDER BY 1`
+          )
+        ).rows.map((r) => r.c);
+      assert.deepStrictEqual(await columns(), []);
+      // What is there already is kept, and gets a name and an address.
+      await pool.query(`INSERT INTO organizations (id, name, slug) VALUES ('org-order', 'Order', 'order')`);
+      await pool.query(`INSERT INTO users (id, username, email, password_hash)
+        VALUES ('usr-order', 'order', 'order@test.local', 'x')`);
+      await pool.query(`INSERT INTO nodes (id, user_id, name, public_key, overlay_ipv4, overlay_ipv6, organization_id)
+        VALUES ('node-order', 'usr-order', 'nas', 'x', '100.64.77.1', 'fd7a:115c:a1e0::4d01', 'org-order')`);
+      await pool.query(`INSERT INTO services (id, organization_id, node_id, name, kind, protocol, port)
+        VALUES ('svc-order', 'org-order', 'node-order', 'Photos', 'web', 'TCP', 2342)`);
+      await pool.query('DELETE FROM _migrations WHERE name = ANY($1)', [later]);
+      await runPostgresMigrations(pool);
+      assert.deepStrictEqual(await columns(), ['dns_label', 'lan_network', 'mesh_address']);
+      const { rows } = await pool.query('SELECT dns_label, HOST(mesh_address) AS at FROM services');
+      assert.deepStrictEqual(rows, [{ dns_label: 'photos', at: '100.127.0.1' }]);
+    } finally {
+      await pool.end();
+      await dbHelper.pool.query(`DROP DATABASE "${name}"`);
+    }
   });
 
   it('declares the expected production schema tables', async () => {

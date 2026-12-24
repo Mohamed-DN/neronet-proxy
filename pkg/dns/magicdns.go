@@ -29,6 +29,8 @@ type RecordEntry struct {
 	// door is where a service answers (ADR 0062). Its name is for those who may open that port, which is less than
 	// knowing the device it runs on.
 	door *Door
+	// device is where a service with an address of its own (ADR 0065) really answers, which is what the policy knows.
+	device netip.Addr
 }
 
 // Door is one port of an address.
@@ -483,14 +485,20 @@ func (s *Server) addrVisible(a netip.Addr, visible Visible) bool {
 // visibleEntry returns the entry cut down to the addresses the asker may see, or nil
 // when none is left.
 func (s *Server) visibleEntry(e *RecordEntry, visible Visible) *RecordEntry {
-	if visible == nil {
-		return e
-	}
 	if e.door != nil {
-		at, ok := netip.AddrFromSlice(e.IPv4[0])
-		if !ok || !visible(at.Unmap(), e.door) {
-			return nil
+		s.mu.RLock()
+		here := s.selfAddrs[e.device]
+		s.mu.RUnlock()
+		switch {
+		case visible == nil && here:
+			// Nothing leaves this computer for a program on it, so only its own address leads there.
+			return &RecordEntry{IPv4: []net.IP{e.device.AsSlice()}, door: e.door, device: e.device}
+		case visible == nil || visible(e.device, e.door):
+			return e
 		}
+		return nil
+	}
+	if visible == nil {
 		return e
 	}
 	out := &RecordEntry{}
@@ -652,7 +660,13 @@ func (s *Server) addServicesLocked(services []control.ServiceName) {
 		if label == "" || !slices.Contains(s.searchDomains, ending) {
 			continue
 		}
-		entry := &RecordEntry{IPv4: []net.IP{at.AsSlice()}, door: &Door{Protocol: svc.Protocol, Port: svc.Port}}
+		opens := at
+		if svc.At != "" {
+			if opens, err = netip.ParseAddr(svc.At); err != nil || !overlayV4.Contains(opens) {
+				continue
+			}
+		}
+		entry := &RecordEntry{IPv4: []net.IP{opens.AsSlice()}, device: at, door: &Door{Protocol: svc.Protocol, Port: svc.Port}}
 		s.records[label] = entry
 		for _, d := range s.searchDomains {
 			s.records[label+"."+d] = entry

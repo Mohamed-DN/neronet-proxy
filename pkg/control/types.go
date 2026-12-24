@@ -612,6 +612,10 @@ type ServiceName struct {
 	Address  string `json:"address"`
 	Protocol string `json:"protocol"`
 	Port     uint16 `json:"port"`
+	// At and AtPort are an address of the service's own and the port people use there (ADR 0065), which stand for the two
+	// above. Empty while a device that has to know it does not.
+	At     string `json:"at,omitempty"`
+	AtPort uint16 `json:"at_port,omitempty"`
 }
 
 // NetmapSelf is how this node is addressed inside the overlay.

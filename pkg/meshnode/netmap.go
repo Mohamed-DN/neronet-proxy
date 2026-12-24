@@ -136,8 +136,10 @@ type netmapManager struct {
 	// carrier is what this machine consented to for whole networks (lannetwork.go), nil for nothing. Set once, as lan.
 	carrier *lanCarrier
 	// setLAN is dev.SetLAN, a field so that a test can stand in for the device.
-	setLAN  func(*dataplane.LANTable) error
-	lanSaid string
+	setLAN func(*dataplane.LANTable) error
+	// setServices is dev.SetServices, for the same reason.
+	setServices func(*dataplane.ServiceTable)
+	lanSaid     string
 
 	// listenPort is the local WireGuard port, reported as part of this node's
 	// candidate endpoints.
@@ -349,6 +351,7 @@ func newNetmapManager(
 	var setEgress func(*dataplane.EgressTable, netip.AddrPort) error
 	var setMeshDNS func(*dataplane.MeshDNS) error
 	var setLAN func(*dataplane.LANTable) error
+	var setServices func(*dataplane.ServiceTable)
 	awg := awgState{built: dataplane.AWGBuilt()}
 	if dev != nil {
 		awg.start, awg.stop = dev.StartAWG, dev.StopAWG
@@ -358,6 +361,7 @@ func newNetmapManager(
 		setEgress = dev.SetEgress
 		setMeshDNS = dev.SetMeshDNS
 		setLAN = dev.SetLAN
+		setServices = dev.SetServices
 	}
 	return &netmapManager{
 		client:        client,
@@ -367,6 +371,7 @@ func newNetmapManager(
 		setEgress:     setEgress,
 		setMeshDNS:    setMeshDNS,
 		setLAN:        setLAN,
+		setServices:   setServices,
 		awg:           awg,
 		netfilter:     netfilter,
 		path:          netmapPathFor(identityPath),
@@ -553,9 +558,11 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	peers, dropped = m.settleHandshakes(peers, dropped)
 	owners := ipv6Owners(netmap)
 	m.netfilter.RetireIPv6(owners)
-	if err := m.setPeers(m.withKeys(peers)); err != nil {
+	services := serviceAddresses(netmap)
+	if err := m.setPeers(m.withKeys(withServices(peers, services))); err != nil {
 		return err
 	}
+	m.installServices(netmap, services)
 	m.installForwarding(netmap.Peers, peers)
 	m.installEgress(netmap, peers)
 	m.installLAN(netmap, peers, revoked)
@@ -668,13 +675,15 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	peers, dropped = m.withoutUnservedAWG(peers, dropped, current)
 	m.reconcileVLESS(doc, revoked)
 	peers, dropped = m.settleHandshakes(peers, dropped)
-	if err := m.setPeers(m.withKeys(peers)); err != nil {
+	services := serviceAddresses(doc)
+	if err := m.setPeers(m.withKeys(withServices(peers, services))); err != nil {
 		m.markRevocationPending(true)
 		log.Printf("[SOVEREIGN-NODE] Could not apply %d revocation(s) to the data plane, retrying at the next heartbeat: %v", newly, err)
 		return
 	}
 	m.markRevocationPending(false)
 	m.syncPSKPeers(peers)
+	m.installServices(doc, services)
 	m.installForwarding(current, peers)
 	m.installEgress(doc, peers)
 	m.installLAN(doc, peers, revoked)
@@ -770,6 +779,7 @@ func (m *netmapManager) failClosedLocked() error {
 	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
 	m.lan.keep(nil)
 	m.installLAN(nil, nil, nil)
+	m.installServices(nil, nil)
 	if err := m.setPeers(nil); err != nil {
 		return err
 	}

@@ -523,6 +523,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if mode != dataplane.ModeOff && p.MeshDNS {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceNamesCapability)
 	}
+	if mode != dataplane.ModeOff {
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability)
+	}
 	storage := p.listenForStorage(ctx)
 	declared = withStorage(declared, storage != nil)
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)

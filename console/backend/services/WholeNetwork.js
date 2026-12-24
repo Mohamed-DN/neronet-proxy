@@ -17,6 +17,8 @@ const CAPABILITY = 'lan-network-v1';
 /** The ranges come from here. No device gets an address in it (utils/crypto.js). */
 const POOL_FIRST_OCTET = 112;
 const POOL_OCTETS = 16;
+/** The last part of it is for the services of one port (ADR 0065). */
+const HOME_OCTETS = POOL_OCTETS - 1;
 /** The largest network that is carried whole, as the node says too. */
 const SHORTEST_PREFIX = 16;
 const MAX_NAMES = 100;
@@ -90,11 +92,11 @@ async function rangeFor(client, network) {
   const taken = rows.map((r) => split(r.range));
   const base = toInt(`100.${POOL_FIRST_OCTET}.0.0`);
   const free = (at) => taken.every((t) => t.last < at || at + size - 1 < t.first);
-  for (let home = 0; home < POOL_OCTETS; home++) {
+  for (let home = 0; home < HOME_OCTETS; home++) {
     const at = base + home * 65536 + (first % 65536);
     if (free(at)) return `${toAddress(at)}/${bits}`;
   }
-  for (let at = base; at < base + POOL_OCTETS * 65536; at += size) {
+  for (let at = base; at < base + HOME_OCTETS * 65536; at += size) {
     if (free(at)) return `${toAddress(at)}/${bits}`;
   }
   throw refuse(409, 'no_range_left', 'there is no range left for another network of this size');

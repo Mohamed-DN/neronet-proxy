@@ -610,6 +610,32 @@ async function simulatePacket({
   const proto = String(protocol).toUpperCase();
   const portNum = Number(port) || 0;
 
+  // The address of a service stands for a port of its device, and the rules are about that (ADR 0065).
+  const meant = await require('./ServiceNames').deviceBehind(
+    destination_ip,
+    organizationId,
+    accessTier === 'root',
+    client
+  );
+  if (meant) {
+    const packet = { source_ip, destination_ip, protocol: proto, port: portNum };
+    if (proto !== meant.protocol || portNum !== meant.at_port) {
+      return { verdict: 'DROP', matched_rule: null, reason: 'A service answers at one port of its address', packet };
+    }
+    const said = await simulatePacket({
+      source_ip,
+      destination_ip: meant.address,
+      protocol: proto,
+      port: meant.port,
+      defaultPolicy,
+      organizationId,
+      accessTier,
+      rules,
+      client
+    });
+    return { ...said, packet };
+  }
+
   // An address that stands for something at home (ADR 0061).
   const home = await require('./WholeNetwork').simulate({
     organizationId,

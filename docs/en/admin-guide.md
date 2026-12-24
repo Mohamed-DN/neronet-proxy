@@ -276,6 +276,9 @@ is made from the name you give the service, and you can write another.
   profile it has. The gateway of the phones needs this version; until it is updated the card
   says so, and **My devices** goes on showing the name of the device.
 - Only who may use the service learns the name. For anybody else it does not exist.
+- The name leads to an address of the service's own ([ADR 0065](../adr/0065-address-for-services.md)), at the port
+  its program has. Two shared folders behind one device are both opened without writing a port. This needs the new
+  version on the device with the service and on the one that serves the phones; until then the name leads to the device.
 - It goes when you remove the service. Nothing else can take it for 30 days, so that nobody who
   still has it saved ends up in the wrong place; the same program can have it back at once.
 - You choose the ending in **Settings**: a private one such as `casa.internal`, or, if you run this

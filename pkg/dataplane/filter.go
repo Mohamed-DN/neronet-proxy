@@ -140,6 +140,9 @@ type filteredTUN struct {
 	lan     atomic.Pointer[LANTable]
 	lanDial atomic.Pointer[egressStack]
 
+	// Addresses of services (service.go). Nil on a node that knows of none.
+	services atomic.Pointer[ServiceTable]
+
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
 
@@ -279,6 +282,9 @@ func (f *filteredTUN) keepOutbound(bufs [][]byte, sizes []int, offset, n int) in
 			continue
 		}
 		f.clampSegments(raw)
+		if t := f.serviceTable(); t != nil {
+			t.answer(raw)
+		}
 		if f.divertToVirt(raw) {
 			continue
 		}
@@ -654,7 +660,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 			// The AmneziaWG wrapper has no stack: what is addressed to the gateway goes to the
 			// first wrapper's Write, where the stack, mesh names and the gateway's own
 			// filter are.
-			if pkt, ok := ParsePacket(raw); ok && f.isLocal(pkt.Dst) {
+			if pkt, ok := ParsePacket(raw); ok && (f.isLocal(pkt.Dst) || f.serviceTable().isHere(pkt.Dst)) {
 				toLocal = append(toLocal, b)
 				startFiltering(i)
 				continue
@@ -672,6 +678,19 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				continue
 			}
 		}
+		asService := false
+		services := f.serviceTable()
+		if services != nil {
+			if pkt, ok := ParsePacket(raw); ok && services.isHere(pkt.Dst) {
+				if !services.deliver(raw, pkt) {
+					f.inboundDropped.Add(1)
+					startFiltering(i)
+					continue
+				}
+				// From here on it is a packet to this node like any other.
+				asService = true
+			}
+		}
 		if t := f.egress.Load(); t != nil {
 			if pkt, ok := ParsePacket(raw); ok && f.egressWrite(raw, pkt, t) {
 				startFiltering(i)
@@ -680,7 +699,11 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		}
 		if t := f.forward.Load(); t != nil {
 			if pkt, ok := ParsePacket(raw); ok && t.involves(pkt) && !f.isLocal(pkt.Dst) {
-				f.relay(raw, pkt, t)
+				if pkt, ok = services.meant(pkt); ok {
+					f.relay(raw, pkt, t)
+				} else {
+					f.forwardDropped.Add(1)
+				}
 				startFiltering(i)
 				continue
 			}
@@ -692,6 +715,11 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		if f.filter != nil && !f.allow(raw, false) {
 			startFiltering(i)
 			continue
+		}
+		if services != nil {
+			if pkt, ok := ParsePacket(raw); ok {
+				services.arrived(pkt, asService)
+			}
 		}
 		if filtering {
 			allowed = append(allowed, b)
@@ -737,6 +765,11 @@ func (f *filteredTUN) allow(raw []byte, outbound bool) bool {
 	}
 
 	taken, err := f.lanOwn(pkt, outbound)
+	if !taken {
+		if pkt, ok = f.serviceTable().meant(pkt); !ok {
+			taken, err = true, errService
+		}
+	}
 	switch {
 	case taken:
 	case outbound:

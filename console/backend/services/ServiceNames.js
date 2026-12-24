@@ -8,6 +8,8 @@ const { slugLabel, isReservedLabel, labelWithSuffix, effectiveSearchDomain } = r
 
 /** The node answers the names of services, each to those who may open its port. */
 const CAPABILITY = 'service-names-v1';
+/** The node knows services with an address of their own (ADR 0065). */
+const ADDRESS_CAPABILITY = 'service-address-v1';
 const DEFAULT_ORG = 'org-default';
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
@@ -62,11 +64,13 @@ async function namesFor(self, addresses, known) {
   if (!isPostgres() || self.is_quarantined) return [];
   const organizationId = self.organization_id || DEFAULT_ORG;
   const { rows } = await getPgPool().query(
-    `SELECT s.id, s.dns_label, s.protocol, s.port, s.node_id, n.overlay_ipv4 AS address
+    `SELECT s.id, s.dns_label, s.protocol, s.port, s.node_id, n.overlay_ipv4 AS address,
+            HOST(s.mesh_address) AS at, COALESCE(s.lan_port, s.port) AS at_port,
+            $2 = ANY(n.node_capabilities) AS device_knows
        FROM services s JOIN nodes n ON n.id = s.node_id
       WHERE s.organization_id = $1 AND s.dns_label IS NOT NULL AND n.overlay_ipv4 IS NOT NULL AND NOT n.is_quarantined
       ORDER BY s.dns_label`,
-    [organizationId]
+    [organizationId, ADDRESS_CAPABILITY]
   );
   if (rows.length === 0) return [];
   const open = new Set();
@@ -75,30 +79,69 @@ async function namesFor(self, addresses, known) {
       open.add(rule.service_id);
     }
   }
+  // Both ends have to know what the address stands for: whoever sends there, and the device with the program.
+  const knows = (self.node_capabilities || []).includes(ADDRESS_CAPABILITY);
   return rows
     .filter((s) => addresses.has(s.address) || (open.has(s.id) && known.has(s.node_id)))
     .map((s) => ({
       name: fullName(s.dns_label, self),
       address: s.address,
       protocol: s.protocol,
-      port: s.port
+      port: s.port,
+      ...(knows && s.device_knows && s.at ? { at: s.at, at_port: s.at_port } : {})
     }));
 }
 
 /**
  * The devices that would have to answer the names and do not know them yet: the gateways of the store apps, by name.
- * While there is one the pages go on showing the name of the device, which works everywhere.
+ * While there is one the pages go on showing the name of the device, which works everywhere. The same for another
+ * capability that the gateways need.
  */
-async function waitingFor(organizationId) {
+async function waitingFor(organizationId, capability = CAPABILITY) {
   const { rows } = await getPgPool().query(
     `SELECT name FROM nodes
       WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND device_kind <> 'profile' AND NOT is_quarantined
         AND profile_gateway_endpoint IS NOT NULL
         AND NOT $2 = ANY(node_capabilities)
       ORDER BY name`,
-    [organizationId, CAPABILITY]
+    [organizationId, capability]
   );
   return rows.map((r) => r.name);
 }
 
-module.exports = { CAPABILITY, parseLabel, choose, fullName, namesFor, waitingFor };
+/**
+ * The port people use with the name of each service: that of the thing at home where the service has an address of its
+ * own, or the one its device opens for it. `device_capabilities` are those of the device.
+ */
+async function portsOf(organizationId) {
+  const gateways = (await waitingFor(organizationId, ADDRESS_CAPABILITY)).length === 0;
+  return (service) =>
+    gateways && service.mesh_address && (service.device_capabilities || []).includes(ADDRESS_CAPABILITY)
+      ? (service.lan_port ?? service.port)
+      : service.port;
+}
+
+/** The device and the port behind the address of a service, or null for any other address. */
+async function deviceBehind(address, organizationId, seesHidden, client) {
+  if (!isPostgres() || !/^100[.]127([.][0-9]{1,3}){2}$/.test(String(address))) return null;
+  const { rows } = await (client || getPgPool()).query(
+    `SELECT s.name, s.protocol, s.port, COALESCE(s.lan_port, s.port) AS at_port, n.overlay_ipv4 AS address
+       FROM services s JOIN nodes n ON n.id = s.node_id
+      WHERE HOST(s.mesh_address) = $1 AND s.organization_id = $2 AND n.overlay_ipv4 IS NOT NULL
+        AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden AND h.id = n.compartment_id))`,
+    [address, organizationId || DEFAULT_ORG, seesHidden]
+  );
+  return rows[0] || null;
+}
+
+module.exports = {
+  CAPABILITY,
+  ADDRESS_CAPABILITY,
+  parseLabel,
+  choose,
+  fullName,
+  namesFor,
+  waitingFor,
+  portsOf,
+  deviceBehind
+};

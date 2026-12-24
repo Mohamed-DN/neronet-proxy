@@ -28,6 +28,7 @@ weeks, L is more.
 | Things of the home network ([ADR 0058](adr/0058-things-of-the-home-network.md)) | The printer and the cameras at home from anywhere, one at a time, for the people chosen | M | What a camera itself lets a visitor do | Services |
 | A whole home network ([ADR 0061](adr/0061-whole-home-networks.md)) | Everything in a home, or in five homes with the same addresses at once, also from a phone with the WireGuard app | L | It opens what has no password too: off until the machine at home agrees | Services |
 | Names for services ([ADR 0062](adr/0062-names-for-services.md)) | `nerofs.casa.neronet` in place of an address, made with the service and gone with it, also on a phone with the WireGuard app | M | A name that leads to the wrong machine | Services |
+| An address for every service ([ADR 0065](adr/0065-address-for-services.md)) | Two shared folders at one home, both opened by name and without a port; the program still sees which device calls | M | A second policy that drifts from the first: there is none | Names for services |
 | Alerts of the storage server ([ADR 0059](adr/0059-alerts-of-the-storage-server.md)) | A failing disk or a late backup of NeroFS rings on the same phone, with words on what to do | S | False alarms | The NeroFS side |
 
 ### Next

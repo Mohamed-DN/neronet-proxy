@@ -804,6 +804,12 @@
         },
         "port": {
           "type": "integer"
+        },
+        "at": {
+          "type": "string"
+        },
+        "at_port": {
+          "type": "integer"
         }
       },
       "additionalProperties": false,

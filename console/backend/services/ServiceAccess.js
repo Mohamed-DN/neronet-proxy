@@ -631,7 +631,8 @@ async function listFor(organizationId, userId) {
   const people = await require('./DevicePersonService').peopleOf(organizationId);
   const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
   const { rows } = await pool.query(
-    `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host,
+    `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host, s.lan_port, s.mesh_address,
+            n.node_capabilities AS device_capabilities,
             s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
@@ -653,6 +654,7 @@ async function listFor(organizationId, userId) {
   );
   const reach = await reachOf(organizationId, rows);
   const named = (await ServiceNames.waitingFor(organizationId)).length === 0;
+  const portOf = await ServiceNames.portsOf(organizationId);
   // Whether one of the person's devices gets through. With no known device of theirs, an access for everybody is all
   // there is to go by.
   const available = (s) => {
@@ -670,7 +672,7 @@ async function listFor(organizationId, userId) {
         return {
           ...known,
           protocol: s.protocol,
-          port: s.port,
+          port: named ? portOf(s) : s.port,
           device_name: s.device_name,
           // What answers is something beside the device, not a program on it.
           at_home: Boolean(s.lan_host),
