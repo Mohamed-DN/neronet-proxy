@@ -340,7 +340,8 @@ ha finché non scade. Se cambi la parte finale dei nomi, aggiungi i due record p
 tuoi servizi non finiscono mai negli elenchi pubblici dei certificati, la parte finale sì.
 
 Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La scheda la mostra una volta e la pagina si apre
-dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata. La scheda dice anche quando
+dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata, e se hai attivato gli
+avvisi lo sai subito. La scheda dice anche quando
 il programma non risponde.
 
 Chi controlla il server controlla anche dove portano i nomi, tra le cose che il dispositivo offre. Se usi la lista firmata

@@ -326,7 +326,8 @@ When you change the ending of the names, add the two records for the new one and
 services never appear in the public lists of certificates, the ending does.
 
 When the program speaks https itself, NeroNet knows it by its key. The card shows the key once, and the page opens after
-you accept it. If the key changes, the page closes until you have looked. The card also says when the program does not answer.
+you accept it. If the key changes, the page closes until you have looked, and
+you get an alert if you switched alerts on. The card also says when the program does not answer.
 
 Whoever controls the server also controls where the names lead, among the things the device offers. If you use the signed
 list of devices, the pages are on it: sign it again after you add, change or remove one. Until then the card says that the

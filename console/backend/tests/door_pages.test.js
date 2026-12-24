@@ -274,6 +274,11 @@ describe('pages over https', () => {
     const id = await page({ kind: 'web_secure', port: 8443 });
     assert.deepStrictEqual([(await pages())[0].scheme, (await pages())[0].keys], ['https', undefined]);
     assert.strictEqual((await beat(home, [{ id, state: 'other_key', key: KEY }])).status, 200);
+    const { OPEN } = require('../services/AlertService');
+    assert.ok(
+      !(await pool.query(OPEN, [false, []])).rows.some((r) => r.kind === 'page'),
+      'the first key rings nowhere'
+    );
     assert.deepStrictEqual((await listed()).page, {
       open: true,
       state: 'other_key',
@@ -292,6 +297,18 @@ describe('pages over https', () => {
     }
     assert.strictEqual((await accept([KEY.toUpperCase().match(/../g).join(':')])).status, 200);
     assert.deepStrictEqual((await pages())[0].keys, [KEY]);
+
+    // The first key is asked for in the console. Another one than was accepted closes the page, and rings.
+    const told = async () =>
+      (await pool.query(OPEN, [false, []])).rows.filter((r) => r.kind === 'page').map((r) => r.subject);
+    assert.deepStrictEqual(await told(), []);
+    await beat(home, [{ id, state: 'other_key', key: 'ab'.repeat(32) }]);
+    const first = await told();
+    assert.strictEqual(first.length, 1);
+    await beat(home, [{ id, state: 'other_key', key: 'cd'.repeat(32) }]);
+    assert.notDeepStrictEqual(await told(), first, 'a third key is news again');
+    await beat(home, [{ id, state: 'answers' }]);
+    assert.deepStrictEqual(await told(), []);
 
     // A name in the console changes nothing; another program is looked at again.
     await put(`/${id}`, { name: 'Pictures' });
