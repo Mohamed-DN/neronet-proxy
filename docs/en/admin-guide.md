@@ -364,7 +364,8 @@ themselves, such as AirPrint, stay empty. To close it, take a person off the lis
 card, or switch it off on the machine; open connections end at once.
 
 A node in a container sees only the container's addresses. Name those of the computer around it
-in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separated by commas, or its own programs are open too, and
+in `SOVEREIGN_LAN_OWN`, separated by commas, or its own programs can be opened too. Those that may be opened one by one go in
+`SOVEREIGN_LAN_OWN_PROGRAMS`, such as `192.168.1.10:2283`. Then
 write the network itself, at its real size: with a `/16` in place of a `/24` the node does not know
 the home's broadcast address and does not refuse it. The gateway of the server does not accept `auto`. The guide of the
 server does all that for you.

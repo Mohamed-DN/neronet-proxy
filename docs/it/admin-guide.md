@@ -382,8 +382,8 @@ persona dall'elenco, rimuovi la scheda o disattiva la funzione sulla macchina: i
 aperti finiscono subito.
 
 Un nodo in un contenitore vede solo gli indirizzi del contenitore. Scrivi quelli del computer
-che lo ospita in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separati da virgole, altrimenti sono aperti anche
-i suoi programmi, e scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
+che lo ospita in `SOVEREIGN_LAN_OWN`, separati da virgole, altrimenti si possono aprire anche i suoi programmi. Quelli che
+vuoi poter aprire uno per uno vanno in `SOVEREIGN_LAN_OWN_PROGRAMS`, per esempio `192.168.1.10:2283`. Poi scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
 l'indirizzo di broadcast della casa e non lo rifiuta. Il gateway del server non accetta `auto`. La guida
 del server fa tutto questo per te.
 
