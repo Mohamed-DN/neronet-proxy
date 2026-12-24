@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/dataplane"
 	"github.com/sovereign/proxy/v4/pkg/homenet"
 )
 
@@ -47,6 +48,16 @@ const (
 	// switched the tunnel off says goodbye to nothing. It is also what is left to a connection when one side has
 	// said everything.
 	lanQuiet = time.Minute
+	// A device that says nothing for lanAskAfter is asked every lanAskEvery whether it is still there, and has gone after
+	// lanUnanswered questions: ten minutes in all, so a session outlives a laptop that is closed for a moment. A file
+	// server keeps files locked for as long as we hold on, and there it is two minutes, also in the middle of an answer:
+	// a device takes at once what it asked of one. Of another service it may not, as with a film that is paused.
+	lanAskAfter      = 6 * time.Minute
+	lanAskEvery      = time.Minute
+	lanFilesAskAfter = time.Minute
+	lanFilesAskEvery = 15 * time.Second
+	lanUnanswered    = 4
+	lanFilesPort     = 445
 )
 
 // The states of a thing, as the console shows them.
@@ -139,6 +150,7 @@ type lanShares struct {
 	// admits says whether the policy in force lets a device use a port of this node. In TUN mode the port is a socket of
 	// the system: a machine beside the node can reach it without passing the tunnel and its filter.
 	admits func(device netip.Addr, port uint16) bool
+	ask    func(visitor net.Conn, hostPort uint16)
 	// own is every address of this machine. The network is offered, not the machine's own programs.
 	own func() []netip.Addr
 	// around are those of the computer around a container, and what of it may be opened.
@@ -158,7 +170,7 @@ func newLANShares(networks []netip.Prefix, self netip.Addr, listen func(string, 
 	}
 	return &lanShares{
 		networks: networks, listen: listen, self: self, dial: (&net.Dialer{Timeout: lanDialTime}).DialContext,
-		admits: admits, own: machineAddresses,
+		admits: admits, own: machineAddresses, ask: askVisitor,
 		open: map[control.LANShare]*lanShare{}, state: map[control.LANShare]string{}, kick: make(chan struct{}, 1),
 	}
 }
@@ -183,6 +195,17 @@ func (l *lanShares) offers(at netip.AddrPort) bool {
 // namesMany says whether a is the address of the network itself or of everybody in it.
 func namesMany(n netip.Prefix, a netip.Addr) bool {
 	return n.Bits() < 31 && (!n.Contains(a.Prev()) || !n.Contains(a.Next()))
+}
+
+func askVisitor(c net.Conn, hostPort uint16) {
+	after, every, stuck := lanAskAfter, lanAskEvery, time.Duration(0)
+	if hostPort == lanFilesPort {
+		after, every = lanFilesAskAfter, lanFilesAskEvery
+		stuck = after + lanUnanswered*every
+	}
+	if !dataplane.EndWhenGone(c, after, every, lanUnanswered, stuck) {
+		log.Printf("[SOVEREIGN-NODE] Home network: a device that goes away is not noticed on port %d, its connection stays for %v", hostPort, lanIdle)
+	}
 }
 
 func machineAddresses() []netip.Addr {
@@ -255,7 +278,7 @@ func (l *lanShares) openLocked() {
 			l.state[s] = lanPortInUse
 			continue
 		}
-		share := &lanShare{ln: ln, conns: map[*lanConn]struct{}{}, admits: func(a netip.Addr) bool { return l.admits(a, s.Port) }}
+		share := &lanShare{ln: ln, ask: func(c net.Conn) { l.ask(c, s.HostPort) }, conns: map[*lanConn]struct{}{}, admits: func(a netip.Addr) bool { return l.admits(a, s.Port) }}
 		l.open[s] = share
 		delete(l.state, s)
 		opened = true
@@ -359,6 +382,7 @@ func (l *lanShares) states() []control.LANShareState {
 // lanShare is one opened port.
 type lanShare struct {
 	ln     net.Listener
+	ask    func(net.Conn) // has the visitor's side end when its device is gone
 	admits func(device netip.Addr) bool
 
 	mu     sync.Mutex
@@ -485,6 +509,7 @@ func (s *lanShare) serve(reach func(context.Context) (net.Conn, error)) {
 			_ = visitor.Close()
 			continue
 		}
+		s.ask(visitor)
 		go func() {
 			defer s.end(c)
 			ctx, cancel := context.WithTimeout(context.Background(), lanDialTime)
