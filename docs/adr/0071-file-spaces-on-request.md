@@ -28,7 +28,7 @@ There can be several file servers, and other things that are given out in the sa
    space, need the owner at the file server.
 6. **Access comes with the space.** If the administrator named a service for the file server, whoever has an open space gets
    that service, and loses it with their last one, or when the file server or its service is changed here. What an administrator
-   gives or takes by hand is left as it is.
+   gives by hand stays. What they take from a person by hand no space gives back, until somebody gives it by hand.
 7. **Whoever leaves the organisation, or whose account is suspended, loses the access:** the space is closed, the files stay on
    the file server. If the person comes back, its owner opens the space there again.
 8. **Where people are sent is confirmed.** Adding a file server, a new token, and a change of its address or service ask the

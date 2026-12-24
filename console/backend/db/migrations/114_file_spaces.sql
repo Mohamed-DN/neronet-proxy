@@ -47,8 +47,6 @@ CREATE TABLE IF NOT EXISTS spaces (
     -- Why it failed, as a code.
     failure VARCHAR(32),
     used_bytes NUMERIC(20) CHECK (used_bytes >= 0),
-    -- The service that its person was let into because of it. Whoever takes that access away by hand is not overruled.
-    access_service_id VARCHAR(64),
     -- When the first password was asked for. There is no second one this way.
     password_at TIMESTAMPTZ,
     decided_by VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
@@ -66,6 +64,13 @@ CREATE INDEX IF NOT EXISTS idx_spaces_user ON spaces (user_id);
 -- space or its provider is gone from here.
 CREATE TABLE IF NOT EXISTS space_grants (
     grant_id VARCHAR(64) PRIMARY KEY REFERENCES service_grants(id) ON DELETE CASCADE
+);
+
+-- Who had the access taken away by hand. No space gives it back, until somebody gives it by hand.
+CREATE TABLE IF NOT EXISTS space_grants_refused (
+    service_id VARCHAR(64) NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+    user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (service_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS space_orders (
