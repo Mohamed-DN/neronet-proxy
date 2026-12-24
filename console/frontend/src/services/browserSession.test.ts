@@ -240,6 +240,38 @@ describe('Browser-v2 console session', () => {
     expect(token.readAccessToken()).toBeNull();
   });
 
+  it('keeps why the shared sign-in ended a session, for the sign-in page', async () => {
+    const said = async (code?: string) => {
+      const { token } = await loadV2();
+      const { apiRequest } = await import('./apiClient');
+      const { readArrival } = await import('./sharedSignIn');
+      token.storeSession({ token: 'mine', role: 'user' });
+      routes['/api/nodes'] = () => json(401, { error: 'expired' });
+      routes['/api/auth/refresh'] = () => json(401, { error: 'x', ...(code ? { code } : {}) });
+      await expect(apiRequest('/nodes')).rejects.toMatchObject({ status: 401 });
+      expect(token.readAccessToken()).toBeNull();
+      return readArrival().problem;
+    };
+    expect(await said('provider_session_over')).toBe('provider_session_over');
+    expect(await said('something_else')).toBeUndefined();
+    expect(await said()).toBeUndefined();
+  });
+
+  it('signs in with what came back from the shared sign-in as one admitted intent', async () => {
+    const { session, token } = await loadV2();
+    routes['/api/auth/oidc/callback'] = () =>
+      json(200, { candidate: { sid: 's', issuance_id: 'x' }, user: { id: 'n' } });
+    await session.signInFromShared('code', 'state');
+    const intent = calls.find((call) => call.url === '/api/auth/browser/intent')!.body;
+    expect(intent.kind).toBe('login');
+    expect(calls.find((call) => call.url === '/api/auth/oidc/callback')!.body).toEqual({
+      code: 'code',
+      state: 'state',
+      operation_id: intent.operation_id
+    });
+    expect(token.readAccessToken()).toBe(intent.successor_issuance_id);
+  });
+
   it('signs out the rotated issuance of its own family when another tab refreshed meanwhile', async () => {
     const { session, issuance, sid } = await signedIn();
     const loggedOut: string[] = [];

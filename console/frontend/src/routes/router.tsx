@@ -11,6 +11,7 @@ import { RequireRole, RoleLanding } from './RequireRole';
 import { RootLayout } from './RootLayout';
 import { RouteError } from './RouteError';
 import { APP_CONNECT_PATH, PORTAL_PRIVACY_PATH, INVITE_PATH, LOGIN_PATH, ROUTES } from './paths';
+import { SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { ShellProvider } from './shell';
 
 /*
@@ -20,6 +21,7 @@ import { ShellProvider } from './shell';
  * (`/me`) is a chunk of its own, so its first load is measured on its own.
  */
 const LoginRoute = lazy(() => import('./LoginRoute'));
+const SharedReturnRoute = lazy(() => import('./SharedReturnRoute'));
 const NotFoundRoute = lazy(() => import('./NotFoundRoute'));
 const GlossaryRoute = lazy(() => import('./GlossaryRoute'));
 const MeRoute = lazy(() => import('../portal/MeRoute'));
@@ -102,6 +104,16 @@ export const routes: RouteObject[] = [
   {
     path: LOGIN_PATH,
     element: <LoginRoute />,
+    errorElement: <RouteError />
+  },
+  {
+    // Where NeroID sends the browser back to, signed in here or not.
+    path: SHARED_RETURN_PATH,
+    element: (
+      <Suspense fallback={<Skeleton lines={6} />}>
+        <SharedReturnRoute />
+      </Suspense>
+    ),
     errorElement: <RouteError />
   },
   {

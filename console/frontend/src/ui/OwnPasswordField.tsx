@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { askAgainNextTime } from '../services/sharedSignIn';
 import { FormField } from './FormField';
 import { Input } from './Input';
 
@@ -26,6 +28,10 @@ export function OwnPasswordField({
   const { t } = useTranslation('ui');
   const { status, code } = (error ?? {}) as { status?: number; code?: string | null };
   const reason = status === 429 ? 'too_many' : REASONS.find((known) => known === code);
+  // Signing out and in again helps only if NeroID asks who it is.
+  useEffect(() => {
+    if (reason === 'sign_in_again') askAgainNextTime();
+  }, [reason]);
   return (
     <FormField
       label={label ?? t('ownPassword.label')}
