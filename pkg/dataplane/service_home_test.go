@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/dns/dnsmessage"
+
 	"github.com/sovereign/proxy/v4/pkg/acl"
+	"github.com/sovereign/proxy/v4/pkg/dns"
 )
 
 const homeAt = "192.168.1.178"
@@ -193,30 +196,203 @@ func TestADeviceOfTheMeshDoesNotUseAHomeAddress(t *testing.T) {
 	}
 }
 
-// One port of a phone may go from one address of a service to another. The answers come from the one it called last.
-func TestAnAnswerComesFromTheAddressCalledLast(t *testing.T) {
-	client, node := netip.MustParseAddrPort(deviceAddr+":40000"), netip.MustParseAddrPort(meshAddr+":4451")
-	fake := newFakeTUN()
-	f := newFilteredTUN(fake, nil)
-	table := NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", node.String())}, node.Addr())
+// homeGateway is the filter of a gateway with one phone behind it, which may open the ports.
+func homeGateway(t *testing.T, table *ServiceTable, node netip.Addr, ports ...uint16) (*filteredTUN, *acl.NetstackFilter) {
+	t.Helper()
+	f := newFilteredTUN(newFakeTUN(), nil)
 	table.flows = newServiceFlows()
 	f.services.Store(table)
+	var rules []acl.CompiledFilterRule
+	for _, port := range ports {
+		rules = append(rules, rule(node.String(), acl.ProtocolTCP, port, acl.ActionAccept))
+	}
+	may := acl.NewNetstackFilter()
+	may.UpdatePolicy(devicePolicy(deviceAddr, rules, nil))
 	phones := NewForwardTable()
-	phones.AddDevice(client.Addr(), acl.NewNetstackFilter())
+	phones.AddDevice(netip.MustParseAddr(deviceAddr), may)
 	f.forward.Store(phones)
-	f.local = []netip.Addr{node.Addr()}
-	home, own := netip.MustParseAddrPort(homeAt+":445"), netip.MustParseAddrPort(serviceAt+":445")
-	for i, at := range []netip.AddrPort{home, own, home, node, home, node, own, node, own, home, home} {
-		in := packetTo(ProtoTCP, client, at, nil)
+	f.local = []netip.Addr{node}
+	return f, may
+}
+
+// One port of a phone may go from one address of a service to another. The answers come from the one it called last. A name
+// that leads home has one address for all that is on the machine there, each at its own port.
+func TestAnAnswerComesFromTheAddressCalledLast(t *testing.T) {
+	client := netip.MustParseAddrPort(deviceAddr + ":40000")
+	files, page := netip.MustParseAddrPort(meshAddr+":4451"), netip.MustParseAddrPort(meshAddr+":8080")
+	table := NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", files.String()),
+		homeService(homeAt+":80", "100.127.0.8:80", page.String()),
+		homeService("192.168.1.9:22", "100.127.0.9:22", meshAddr+":2222")}, files.Addr())
+	f, _ := homeGateway(t, table, files.Addr())
+	call := func(at string, node netip.AddrPort) bool {
+		to := netip.MustParseAddrPort(at)
+		in := packetTo(ProtoTCP, client, to, nil)
 		if _, err := f.Write([][]byte{in}, 0); err != nil {
 			t.Fatal(err)
+		}
+		if p, _ := ParsePacket(in); netip.AddrPortFrom(p.Dst, p.DstPort) != node {
+			return false
 		}
 		out := packetTo(ProtoTCP, node, client, nil)
 		table.answer(out)
 		table.answerHome(out)
 		p, _ := ParsePacket(out)
-		if got := netip.AddrPortFrom(p.Src, p.SrcPort); got != at || ones(out[:20]) != 0xffff || transportSum(out) != 0xffff {
-			t.Errorf("packet %d to %s is answered from %s", i, at, got)
+		if got := netip.AddrPortFrom(p.Src, p.SrcPort); got != to || ones(out[:20]) != 0xffff || transportSum(out) != 0xffff {
+			t.Errorf("a packet to %s is answered from %s", at, got)
+		}
+		return true
+	}
+	for _, at := range []string{homeAt, "100.127.0.8", serviceAt, homeAt, "100.127.0.8", "100.127.0.8", serviceAt, homeAt} {
+		if !call(at+":445", files) || !call(at+":80", page) {
+			t.Errorf("a service is not at %s", at)
 		}
 	}
+	if !call(files.String(), files) || !call(homeAt+":445", files) || !call(files.String(), files) {
+		t.Error("the address of the device")
+	}
+	for _, at := range []string{serviceAt + ":22", "100.127.0.9:445", serviceAt + ":4451", homeAt + ":22", "100.127.0.10:445"} {
+		if call(at, files) || call(at, page) {
+			t.Errorf("%s leads to a service", at)
+		}
+	}
+}
+
+// The door's page keeps its own port, and is the last to stand for the machine behind it.
+func TestAPageStandsForItsMachineOnlyWhenNothingElseDoes(t *testing.T) {
+	page := homeService(homeAt+":2283", "100.127.0.3:443", meshAddr+":2283")
+	page.Page = "photos"
+	all := func(netip.Addr, *dns.Door) bool { return true }
+	host := netip.MustParseAddr(homeAt)
+	if at, ok := NewServiceTable([]ServiceAddress{page}).away(host, all); !ok || at != page.At.Addr() {
+		t.Errorf("alone it is at %v", at)
+	}
+	table := NewServiceTable([]ServiceAddress{page, homeService(homeAt+":443", "100.127.0.9:443", meshAddr+":4430"),
+		homeService(homeAt+":445", "100.127.0.8:445", meshAddr+":445")})
+	if at, _ := table.away(host, all); at.String() != "100.127.0.8" {
+		t.Errorf("beside others the machine is at %v", at)
+	}
+	if _, is := table.meantHome(lanTCP(deviceAddr, "100.127.0.3", 443)); is {
+		t.Error("the port of the door leads past it")
+	}
+	if s, is := table.meantHome(lanTCP(deviceAddr, "100.127.0.8", 2283)); !is || s.Node != page.Node {
+		t.Error("the program of the page is not beside the files")
+	}
+}
+
+func dnsAnswer(t *testing.T, name string, kind dnsmessage.Type, bodies ...dnsmessage.ResourceBody) (query, answer []byte) {
+	t.Helper()
+	n := dnsmessage.MustNewName(name)
+	m := dnsmessage.Message{Header: dnsmessage.Header{ID: 7, RecursionDesired: true},
+		Questions: []dnsmessage.Question{{Name: n, Type: kind, Class: dnsmessage.ClassINET}}}
+	query, err := m.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Response, m.AuthenticData = true, true
+	for _, b := range bodies {
+		of := dnsmessage.TypeA
+		switch b.(type) {
+		case *dnsmessage.AAAAResource:
+			of = dnsmessage.TypeAAAA
+		case *dnsmessage.CNAMEResource:
+			of = dnsmessage.TypeCNAME
+		}
+		m.Answers = append(m.Answers, dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: n, Type: of, Class: dnsmessage.ClassINET, TTL: 3600}, Body: b})
+	}
+	if answer, err = m.Pack(); err != nil {
+		t.Fatal(err)
+	}
+	return query, answer
+}
+
+func aRecord(a string) *dnsmessage.AResource {
+	return &dnsmessage.AResource{A: netip.MustParseAddr(a).As4()}
+}
+
+// Any name with a home address in its answer leads to the service there, for a device that may open it. Nothing else in
+// the DNS changes, and a device that may not open it learns nothing.
+func TestANameThatLeadsHomeLeadsToTheService(t *testing.T) {
+	node := netip.MustParseAddr(meshAddr)
+	f, may := homeGateway(t, NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", meshAddr+":4451"),
+		homeService(homeAt+":80", "100.127.0.3:80", meshAddr+":8080"),
+		homeService("192.168.1.9:22", "100.127.0.9:22", meshAddr+":2222")}), node, 4451, 2222)
+	phone := netip.MustParseAddr(deviceAddr)
+	never := func([]byte) ([]byte, error) { t.Error("another question was asked"); return nil, io.EOF }
+	for _, c := range []struct{ name, said, want string }{
+		{"files.example.org.", homeAt, serviceAt}, // not 100.127.0.3, which this device may not open
+		{"photos.example.net.", homeAt, serviceAt},
+		{"box.example.org.", "192.168.1.9", "100.127.0.9"},
+		{"other.example.org.", "192.168.1.179", "192.168.1.179"},
+		{"public.example.org.", "192.0.2.7", "192.0.2.7"},
+	} {
+		query, answer := dnsAnswer(t, c.name, dnsmessage.TypeA, &dnsmessage.CNAMEResource{CNAME: dnsmessage.MustNewName("home.example.org.")}, aRecord(c.said))
+		was := bytes.Clone(answer)
+		var m dnsmessage.Message
+		if err := m.Unpack(f.homeNames(query, answer, phone, never)); err != nil {
+			t.Fatal(err)
+		}
+		if got := aOf(t, m); len(got) != 1 || got[0].String() != c.want {
+			t.Errorf("%s: %v, want %s", c.name, got, c.want)
+		}
+		if changed := c.said != c.want; changed && m.Answers[1].Header.TTL != homeNameTTL || changed == m.AuthenticData || !changed && !bytes.Equal(answer, was) {
+			t.Errorf("%s: %+v", c.name, m)
+		}
+	}
+
+	// Somebody without the access, and this phone once it is taken away, hear what the DNS says.
+	query, answer := dnsAnswer(t, "files.example.org.", dnsmessage.TypeA, aRecord(homeAt))
+	was := bytes.Clone(answer)
+	if got := f.homeNames(query, answer, netip.MustParseAddr(otherAddr), never); !bytes.Equal(got, was) {
+		t.Error("another device hears of the service")
+	}
+	may.UpdatePolicy(devicePolicy(deviceAddr, nil, nil))
+	if got := f.homeNames(query, answer, phone, never); !bytes.Equal(got, was) {
+		t.Error("without the access the phone still hears of the service")
+	}
+}
+
+// A machine at home can have an address of IPv6 under the same name, by which a phone would go past the mesh.
+func TestANameThatLeadsHomeHasNoOtherWay(t *testing.T) {
+	f, _ := homeGateway(t, NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", meshAddr+":4451")}), netip.MustParseAddr(meshAddr), 4451)
+	phone := netip.MustParseAddr(deviceAddr)
+	six := &dnsmessage.AAAAResource{AAAA: netip.MustParseAddr("2001:db8::9").As16()}
+	for four, kept := range map[string]bool{homeAt: false, "192.0.2.7": true, "": true} {
+		query, answer := dnsAnswer(t, "files.example.org.", dnsmessage.TypeAAAA, six)
+		was := bytes.Clone(answer)
+		got := f.homeNames(query, answer, phone, func(q []byte) ([]byte, error) {
+			var asked dnsmessage.Message
+			if err := asked.Unpack(q); err != nil || asked.Questions[0].Type != dnsmessage.TypeA {
+				t.Errorf("asked %+v, %v", asked, err)
+			}
+			if four == "" {
+				return nil, io.EOF
+			}
+			_, a := dnsAnswer(t, "files.example.org.", dnsmessage.TypeA, aRecord(four))
+			return a, nil
+		})
+		var m dnsmessage.Message
+		if err := m.Unpack(got); err != nil || m.RCode != dnsmessage.RCodeSuccess || !m.Response || m.ID != 7 || len(m.Questions) != 1 ||
+			(len(m.Answers) == 1) != kept || kept != bytes.Equal(got, was) {
+			t.Errorf("beside %q: %+v, %v", four, m, err)
+		}
+	}
+	// None to take away, none to ask about.
+	query, answer := dnsAnswer(t, "files.example.org.", dnsmessage.TypeAAAA)
+	f.homeNames(query, answer, phone, func([]byte) ([]byte, error) { t.Error("asked"); return nil, io.EOF })
+}
+
+func FuzzHomeNames(f *testing.F) {
+	g, _ := homeGateway(&testing.T{}, NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", meshAddr+":4451")}), netip.MustParseAddr(meshAddr), 4451)
+	query, answer := dnsAnswer(&testing.T{}, "files.example.org.", dnsmessage.TypeA, aRecord(homeAt))
+	f.Add(query, answer)
+	six, answer6 := dnsAnswer(&testing.T{}, "files.example.org.", dnsmessage.TypeAAAA, &dnsmessage.AAAAResource{})
+	f.Add(six, answer6)
+	f.Add(query, answer[:40])
+	f.Fuzz(func(t *testing.T, query, answer []byte) {
+		n := len(answer)
+		got := g.homeNames(query, answer, netip.MustParseAddr(deviceAddr), func([]byte) ([]byte, error) { return bytes.Clone(answer), nil })
+		if len(got) != n && len(got) > len(query) {
+			t.Errorf("%d bytes became %d", n, len(got))
+		}
+	})
 }

@@ -1,4 +1,4 @@
-# ADR 0067: One address at home and away
+# ADR 0067: One name at home and away
 
 - Status: Accepted
 - Date: 2026-12-24
@@ -22,13 +22,18 @@ they want is one entry that works at home with the VPN off and away with it on.
    written in the audit log.
 4. **One service for an address and port in an organisation.** Two homes can have the same addresses, but a phone has only
    one way to them; the second is refused with the reason. Whoever wants both opens them at the services' own addresses.
-5. **Only phones.** A device with a NeroNet node has names and does not get routes for home addresses. A node takes such a
-   packet only from a device it is the gateway of.
-6. **The person adds the address once to the profile in the app** (`192.168.1.178/32` in the allowed IPs). The app makes a
-   route of it, which is narrower than that of a foreign network with the same range. The VPN can stay on at home,
-   which is the safer choice. An app that switches it off there knows the home only by the name of its Wi-Fi.
-7. **A public name may lead there.** The resolver of the gateway passes on the answer for a name outside the mesh as it is,
-   also when it is a private address.
+5. **Only devices with a store app**, phones and computers alike. A device with a NeroNet node opens a service by its name
+   in the mesh. A node takes such a packet only from a device it is the gateway of.
+6. **Any name of the person's own that leads there works away too, and nothing changes on the device.** Every profile sends
+   its names to the resolver of the gateway ([ADR 0034](0034-mesh-names-for-profiles.md)). Where the answer from outside
+   is exactly a home address of a service that this device may open, the resolver gives an address of the service in the
+   mesh instead, which every profile has already. There is no list of names: any number of them, for any kind of service,
+   also one that is added later. A name never leads to another machine than at home, only by another way. A device without
+   the access gets the answer as it was, and so does everybody for every other name.
+7. **One name is the whole machine.** The DNS knows no ports, so the address that is given stands for all services of that
+   machine at home that are turned on, each at its own port and by its own list. The answer is good for 30 seconds, because
+   it is another one at home. Where the name has an address of IPv6 too, the device is told of none, or it would go past
+   the mesh.
 8. **The owner's signed list** ([ADR 0047](0047-signed-device-list.md)) **does not vouch for home addresses yet.** One in a
    network that the list names for a device is taken only for a service of that device. Any other is the word of the
    control plane, within what the rules let the phone open. Signing the address with its device is the next step.
@@ -43,15 +48,23 @@ console names the gateways that do not. The device beside the thing needs nothin
   the two; the systems choose another port for each connection.
 - With the VPN on, a phone cannot reach a stranger's machine that has the same address in the network it visits. Only that
   one address is concerned.
-- The console does not put the address into new profiles: at that time nobody knows which services the phone will get.
+- Whoever wants to use the numbers themselves adds the address to the profile once (`192.168.1.178/32` in the allowed IPs).
+  The app makes a route of it, which is narrower than that of a foreign network with the same range.
+- That is also the way for a device that does not ask the gateway: Windows may take the answer of the Wi-Fi it is in, and a
+  browser can have a resolver of its own.
+- An app that switches the VPN off at home knows the home only by the name of its Wi-Fi.
+- A device whose exit is another node of the mesh asks that node's resolver, and gets the answer as it is.
+- For each question for an address of IPv6 with an answer, the gateway asks for the one of IPv4 as well, while a service has
+  a home address.
 - `scripts/dev/test-whole-networks.py` tries it with a stock WireGuard client: away, in a foreign network with the same
-  addresses, at home with and without the tunnel, and by a public name. How iOS itself chooses between the two routes, and
+  addresses, at home with and without the tunnel, and by a public name with a profile that knows nothing of it. How iOS itself chooses between the two routes, and
   its automatic connection, need a real iPhone.
 
 ## Alternatives
 
-- **An exit with access to the home network** ([ADR 0032](0032-exit-nodes-for-profile-devices.md)) opens far more than one service, and takes all
-  other traffic too.
+- **An exit with access to the home network** ([ADR 0032](0032-exit-nodes-for-profile-devices.md)) opens
+  far more than one service, and takes all other traffic too.
 - **A whole home network under its real addresses** cannot work for two homes with the same range, which is why
   [ADR 0061](0061-whole-home-networks.md) gives each its own.
-- **A name with two answers**, one at home and one away, depends on what the phone still remembers when it changes networks.
+- **The home addresses in each new profile** need a new scan for every service that comes later.
+- **A list of names in the console** is one more thing to keep, and could lead a name somewhere else than its owner says.

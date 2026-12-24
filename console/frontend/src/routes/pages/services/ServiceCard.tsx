@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardHeader, CodeText, IconButton } from '../../../
 import { HomeDetails } from './HomeDetails';
 import { isHome } from './homeModel';
 import { PageState } from './PageState';
+import { SameAddress } from './SameAddress';
 
 export const accessName = (t: TFunction<'services'>, access: ServiceAccess): string =>
   access.subject === 'everyone' ? t('access.everyone') : ((access.username ?? access.device_name) as string);
@@ -88,9 +89,7 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
           {t('card.nameWaits', { devices: service.outdated?.join(', ') })}
         </p>
       )}
-      {service.home_address && (
-        <p className="mt-2 text-body text-ink-muted">{t('card.sameAddress', { address: service.lan_host })}</p>
-      )}
+      {service.home_address && <SameAddress service={service} />}
       {service.home_address && Boolean(service.home_address_waits?.length) && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />

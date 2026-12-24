@@ -365,21 +365,24 @@ telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il t
 trova la stampante da solo attraverso NeroNet: aggiungila una volta con l'indirizzo che vedi
 in **I miei dispositivi**.
 
-**Lo stesso indirizzo a casa e fuori.** Per un server di file sul telefono basta una voce sola:
+**Lo stesso nome a casa e fuori.** Vale per ogni cosa della rete di casa: file, foto, pagine web, desktop.
 
-1. Modifica il servizio e spunta «Usa lo stesso indirizzo anche fuori casa». È spento finché non lo fai.
-2. Sul telefono, nell'app WireGuard, apri il profilo, premi **Modifica** e aggiungi agli IP consentiti
-   l'indirizzo che ha a casa, per esempio `192.168.1.178/32`. Si fa una volta sola.
-3. Lascia la VPN accesa anche a casa: è la scelta più sicura, e l'indirizzo è lo stesso. Se a casa la vuoi spenta, nello
-   stesso profilo attiva la connessione su richiesta per la rete cellulare e per il Wi-Fi, tranne quello di casa: così si
-   accende e si spegne da sola.
+1. Nel tuo DNS crea un nome che porta all'indirizzo che ha in casa, per esempio `file.example.org` a `192.168.1.178`. Ogni
+   servizio può avere il suo.
+2. Modifica il servizio e spunta «Usa lo stesso nome anche fuori casa». È spento finché non lo fai.
 
-Il telefono riconosce il Wi-Fi di casa solo dal nome. Su un Wi-Fi estraneo con lo stesso nome, o con la VPN spenta fuori
-casa, può offrire l'accesso al server di file a chi ha quell'indirizzo lì. Per il server scegli quindi una password lunga,
-che non usi altrove.
+A casa, con la VPN spenta, il nome porta dritto lì. Fuori, con la VPN accesa, NeroNet porta lo stesso nome al servizio. Sui
+dispositivi con l'app WireGuard non cambi nulla, nemmeno quando aggiungi un servizio. Più servizi sulla stessa macchina
+possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'elenco di ciascuno.
 
-Vale solo per quell'indirizzo, quella porta e chi è nell'elenco del servizio. Se hai un tuo nome nel DNS che porta a
-quell'indirizzo, funziona anche quello. Di due case con lo stesso indirizzo può usarlo una sola.
+- La VPN può spegnersi da sola in casa: nell'app attiva la connessione su richiesta per la rete cellulare e per il Wi-Fi,
+  tranne quello di casa. Il dispositivo lo riconosce però solo dal nome. Su un Wi-Fi estraneo con lo stesso nome, o con la
+  VPN spenta fuori casa, può offrire l'accesso a chi ha quell'indirizzo lì: usa password lunghe, che non usi altrove.
+- Windows a volte chiede il nome al Wi-Fi in cui si trova, e un browser può avere un suo DNS. Se fuori casa il nome non si
+  apre, nell'app WireGuard aggiungi una volta l'indirizzo di casa agli IP consentiti (`AllowedIPs`), per esempio
+  `192.168.1.178/32`. Così funziona anche l'indirizzo con i numeri.
+- Un computer che usa il programma NeroNet al posto di WireGuard apre il servizio con il suo nome NeroNet.
+- Di due case con lo stesso indirizzo e la stessa porta può usarlo una sola.
 
 #### Tutta la rete di casa
 

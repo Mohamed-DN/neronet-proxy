@@ -349,21 +349,25 @@ Only that one thing is opened, only for the people you choose. Change the passwo
 came with first: whoever you let in reaches its sign-in page. A phone does not find the
 printer by itself through NeroNet; add it once by the address that **My devices** shows.
 
-**The same address at home and away.** For a file server, one entry on the phone is enough:
+**The same name at home and away.** This is for anything in the home network: files, photos, web pages, desktops.
 
-1. Change the service and tick "Use the same address away from home too". It is off until you do.
-2. On the phone, open the profile in the WireGuard app, press **Edit** and add the address it has at home to the
-   allowed IPs, for example `192.168.1.178/32`. This is done once.
-3. Leave the VPN on at home too: that is the safer choice, and the address is the same. If you want it off at home, switch
-   on-demand activation on in the same profile for mobile data and for Wi-Fi, except the one at home: it then comes and
-   goes by itself.
+1. In your DNS, make a name that leads to the address it has at home, for example `files.example.org` to `192.168.1.178`.
+   Each service can have its own.
+2. Change the service and tick "Use the same name away from home too". It is off until you do.
 
-The phone knows the Wi-Fi at home only by its name. On a stranger's Wi-Fi with the same name, or with the VPN off away from
-home, it may offer its sign-in for the file server to whoever has that address there. So give the server a long password
-that you use nowhere else.
+At home, with the VPN off, the name leads straight there. Away, with the VPN on, NeroNet leads the same name to the
+service. Nothing changes on the devices with the WireGuard app, also when you add a service. Several services on one machine
+can have one name, each with its own port. Only the people on the list of each get in.
 
-It is for that address, that port and the people on the service's list only. A name of yours in the DNS that leads to the
-address works as well. Of two homes with the same address, one can use it.
+- The VPN can switch itself off at home: in the app, switch on-demand activation on for mobile data and for Wi-Fi, except
+  the one at home. The device knows that one only by its name, though. On a stranger's Wi-Fi with the same name, or with the
+  VPN off away from home, it may offer its sign-in to whoever has that address there: use long passwords that you use
+  nowhere else.
+- Windows sometimes asks the Wi-Fi it is in for the name, and a browser can have a DNS of its own. If the name does not open
+  away from home, add the home address to the allowed IPs (`AllowedIPs`) in the WireGuard app once, for example
+  `192.168.1.178/32`. The address with the numbers then works too.
+- A computer that uses the NeroNet program in place of WireGuard opens the service by its NeroNet name.
+- Of two homes with the same address and port, one can use it.
 
 #### The whole network at home
 

@@ -12,8 +12,9 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
   not that   the node's own computer and everybody who is not on the list stay out
   names      the phone finds a thing by its name, and a service by its own (ADR 0062), at an address of its own (ADR
              0065): from when it may open it, until the service is removed
-  one address  the NAS of the first home answers the phone at the address it has there (ADR 0067): away, in a foreign
-             network with the same addresses, and at home with the tunnel and without; also by a public name
+  one address  two services of the NAS of the first home answer the phone by a public name with the address at home, and
+             the profile from before (ADR 0067). With that address in the profile, by the address too: away, in a foreign
+             network with the same addresses, and at home with the tunnel and without
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
   large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
@@ -391,19 +392,36 @@ def one_address(lab):
     thing = {'name': 'NAS', 'kind': 'web', 'lan_host': NAS, 'lan_port': WEB}
     made = lab.api('POST', '/services', {**thing, 'node_id': lab.node[1]['id'], 'access': [
         {'subject': 'device', 'id': lab.phone, 'minutes': None}]})['service']
-    # What the person does once in the app.
+    gateway, name = lab.node[1]['overlay_ipv4'], 'nas.example.org'
+    until(lambda: lab.ask('phone', gateway, made['port']) == 'nas1 hello', 60)
+    check('a public name is what the DNS says until somebody turns the service on', look_up_quiet(lab, 'phone', name) == NAS)
+    lab.api('PUT', f"/services/{made['id']}", {'home_address': True})
+    at = lambda: look_up_quiet(lab, 'phone', name) or ''
+    until(lambda: at().startswith('100.127.'), 60)
+    check('then it leads to the service, with the profile from before', lab.ask('phone', at()) == 'nas1 hello', at())
+    lab.start('second', inside('nas1', sys.executable, '-c', CALLER, WEB + 1))
+    second = lab.api('POST', '/services', {**thing, 'name': 'Second', 'lan_port': WEB + 1, 'home_address': True,
+                                           'node_id': lab.node[1]['id'], 'access': []})['service']
+    time.sleep(5)
+    check('another service there is closed to who may not open it', lab.ask('phone', at(), WEB + 1) == '')
+    access = lab.api('POST', f"/services/{second['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
+    waited = until(lambda: lab.ask('phone', at(), WEB + 1), 60)
+    check('and open by the same name once they may', waited is not None and lab.ask('phone', at()) == 'nas1 hello')
+    lab.api('DELETE', f"/services/{second['id']}/access/{access['access']['id']}")
+    check('and closed again', until(lambda: lab.ask('phone', at(), WEB + 1) == '', 30) is not None)
+    lab.api('PUT', f"/services/{made['id']}", {'home_address': False})
+
+    # What a person who wants the address itself does once in the app.
     lab.stop('phone')
     lab.profile.write_text(lab.profile.read_text().replace('AllowedIPs = ', f'AllowedIPs = {NAS}/32, {ROUTER}/32, '))
     lab.tunnel_up()
-    gateway = lab.node[1]['overlay_ipv4']
     until(lambda: lab.ask('phone', gateway, made['port']) == 'nas1 hello', 60)
-    check('a service has its home address only once somebody turned that on', lab.ask('phone', NAS) == '')
+    closed = until(lambda: lab.ask('phone', NAS) == '' and at() == NAS, 60)
+    check('turned off again, neither the address nor the name leads there', closed is not None, f'after {closed or 0:.0f} s')
     lab.api('PUT', f"/services/{made['id']}", {'home_address': True})
     waited = until(lambda: lab.ask('phone', NAS) == 'nas1 hello', 60)
     check('then the NAS answers the phone at the address it has at home', waited is not None)
     check('and at the one of the device, as before', lab.ask('phone', gateway, made['port']) == 'nas1 hello')
-    got = look_up_quiet(lab, 'phone', 'nas.example.org')
-    check('a public name with that address in it reaches the phone', got == NAS, got)
     check('nothing else there answers', not lab.ask('phone', NAS, UDP, 'udp') and not lab.ask('phone', ROUTER))
 
     lab.place('stranger')

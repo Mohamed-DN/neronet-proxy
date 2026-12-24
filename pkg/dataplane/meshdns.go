@@ -34,6 +34,8 @@ import (
 //     A name the asking device's policy would not let it reach is NXDOMAIN too, the
 //     same bytes as an unknown name (ADR 0034 phase 3).
 //   - anything else from a device without an exit goes to MeshDNS.Upstream.
+//   - an answer from outside with the home address of a service is changed to one of the
+//     mesh for a device that may open the service (ADR 0067, service_home.go).
 //   - for a device with an exit, a single-label name that is not a mesh name is not
 //     answered here either: it goes to the exit's resolver, so `printer` on the LAN
 //     behind the exit resolves. Mesh names, hidden ones included, stay local.
@@ -107,7 +109,7 @@ func (d *Device) SetMeshDNS(m *MeshDNS) error {
 			return fmt.Errorf("dataplane: userspace stack for mesh names: %w", err)
 		}
 		es.exitClient = f.exitVia
-		es.visibility = f.nameVisibility
+		es.visibility, es.homeNames = f.nameVisibility, f.homeNames
 		f.egressStack.Store(es)
 	}
 	es.mesh.Store(m)
@@ -363,9 +365,13 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	if overTCP {
 		network = "tcp"
 	}
-	answer, err := e.relay(network, upstream, query)
+	ask := func(query []byte) ([]byte, error) { return e.relay(network, upstream, query) }
+	answer, err := ask(query)
 	if err != nil {
 		return servfail(query)
+	}
+	if e.homeNames != nil {
+		return e.homeNames(query, answer, src, ask)
 	}
 	return answer
 }

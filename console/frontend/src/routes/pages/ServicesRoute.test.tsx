@@ -282,20 +282,28 @@ describe('ServicesRoute', () => {
     expect(sent[0]?.body).not.toHaveProperty('port');
   });
 
-  it('lets a thing of the home network keep its address away from home, and says what the phone needs', async () => {
+  it('lets a thing of the home network keep its name away from home, and says how to open it', async () => {
     const files = { ...PHOTOS, name: 'Files', kind: 'files_smb' as const, lan_host: '192.168.1.178', lan_port: 445 };
     services = [files];
     const { container } = renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Change Files' }));
-    const same = screen.getByRole('checkbox', { name: 'Use the same address away from home too' });
+    const same = screen.getByRole('checkbox', { name: 'Use the same name away from home too' });
     expect(same).not.toBeChecked();
     await userEvent.click(same);
-    expect(screen.getByText(/add 192\.168\.1\.178\/32 to/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/a name of your own that leads to 192\.168\.1\.178, it opens by that name/)
+    ).toBeInTheDocument();
     await expectNoAxeViolations(container);
     services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true }));
-    expect(await screen.findByText(/Phones: 192\.168\.1\.178 works from outside too/)).toBeInTheDocument();
+    expect(await screen.findByText(/192\.168\.1\.178 is the address this service has at home/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
+    expect(screen.getByText('192.168.1.178/32')).toBeVisible();
+    expect(
+      screen.getByText(/Write smb:\/\/your-name in the Files app .* \\\\your-name in File Explorer/)
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
     expect(screen.getByText(/does not work away from home yet: update NeroNet on gate first/)).toBeInTheDocument();
   });
 

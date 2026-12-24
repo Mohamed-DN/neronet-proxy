@@ -40,8 +40,11 @@ type ServiceTable struct {
 	here map[servicePort]ServiceAddress
 	// near are the addresses of all that this node answers for, its pages too.
 	near map[netip.Addr]bool
-	// home are those that answer at their home address too, by that and by where they really answer.
+	// home are those that answer at their home address too, by that and by where they really answer. hosts are the same by
+	// the machine at home (service_home.go).
 	home, homeOf map[netip.AddrPort]ServiceAddress
+	hosts        map[netip.Addr][]ServiceAddress
+	called       map[netip.AddrPort][]netip.AddrPort
 	flows        *serviceFlows
 }
 
@@ -56,7 +59,8 @@ type servicePort struct {
 // addresses of this node.
 func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTable {
 	t := &ServiceTable{at: map[netip.Addr]ServiceAddress{}, here: map[servicePort]ServiceAddress{}, near: map[netip.Addr]bool{},
-		home: map[netip.AddrPort]ServiceAddress{}, homeOf: map[netip.AddrPort]ServiceAddress{}}
+		home: map[netip.AddrPort]ServiceAddress{}, homeOf: map[netip.AddrPort]ServiceAddress{}, hosts: map[netip.Addr][]ServiceAddress{},
+		called: map[netip.AddrPort][]netip.AddrPort{}}
 	for _, s := range services {
 		_, twice := t.at[s.At.Addr()]
 		if twice || !ServicePool.Contains(s.At.Addr()) || !s.Node.Addr().Is4() || s.At.Port() == 0 || s.Node.Port() == 0 ||
@@ -64,9 +68,7 @@ func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTab
 			continue
 		}
 		t.at[s.At.Addr()] = s
-		if _, twice := t.home[s.Home]; !twice && s.Proto == ProtoTCP && s.Home.Addr().Is4() && s.Home.Addr().IsPrivate() && s.Home.Port() != 0 {
-			t.home[s.Home], t.homeOf[s.Node] = s, s
-		}
+		t.addHome(s)
 		for _, a := range local {
 			if a == s.Node.Addr() {
 				t.near[s.At.Addr()] = true
@@ -76,6 +78,7 @@ func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTab
 			}
 		}
 	}
+	t.noteCalled()
 	return t
 }
 
@@ -204,64 +207,6 @@ func (t *ServiceTable) answer(raw []byte) {
 func (t *ServiceTable) deliver(raw []byte, p Packet) bool {
 	_, fits := t.meant(p)
 	return fits && readdress(raw, 16, 2, t.at[p.Dst].Node)
-}
-
-// homeFlow is a TCP connection of a phone to a service, by where the service really answers.
-type homeFlow struct{ client, node netip.AddrPort }
-
-// fromHome gives a packet of a phone to the home address of a service the one the service really has. Every policy is
-// asked about that, so the home address opens nothing by itself. Any other packet stays as it is.
-func (t *ServiceTable) fromHome(raw []byte, p Packet) bool {
-	if t == nil || p.Protocol != ProtoTCP || p.Fragment || p.First {
-		return false
-	}
-	s, is := t.home[netip.AddrPortFrom(p.Dst, p.DstPort)]
-	return is && readdress(raw, 16, 2, s.Node)
-}
-
-// usedHome notes at which of its addresses a phone calls a service. p is the packet as the service gets it.
-func (t *ServiceTable) usedHome(p Packet, atHome bool) {
-	node := netip.AddrPortFrom(p.Dst, p.DstPort)
-	if t == nil || p.Protocol != ProtoTCP {
-		return
-	}
-	if _, is := t.homeOf[node]; !is {
-		return
-	}
-	key, now := homeFlow{netip.AddrPortFrom(p.Src, p.SrcPort), node}, time.Now()
-	t.flows.mu.Lock()
-	defer t.flows.mu.Unlock()
-	if atHome {
-		t.flows.home.Put(key, p.Src, now, now.Add(serviceFlowTTL), 0)
-	} else {
-		t.flows.home.Delete(key)
-	}
-}
-
-// answerHome gives a packet of a service to a phone the home address, if the phone called that.
-func (t *ServiceTable) answerHome(raw []byte) {
-	if t == nil || len(t.homeOf) == 0 {
-		return
-	}
-	p, ok := ParsePacket(raw)
-	if !ok || p.Protocol != ProtoTCP || p.Fragment || p.First {
-		return
-	}
-	node := netip.AddrPortFrom(p.Src, p.SrcPort)
-	s, is := t.homeOf[node]
-	if !is {
-		return
-	}
-	key, now := homeFlow{netip.AddrPortFrom(p.Dst, p.DstPort), node}, time.Now()
-	t.flows.mu.Lock()
-	live := t.flows.home.Live(key, now)
-	if live {
-		t.flows.home.Put(key, p.Dst, now, now.Add(serviceFlowTTL), 0)
-	}
-	t.flows.mu.Unlock()
-	if live {
-		readdress(raw, 12, 0, s.Home)
-	}
 }
 
 // readdress replaces an address and a port of a whole IPv4 packet with TCP or UDP in it, and what the checksums say of

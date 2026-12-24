@@ -52,6 +52,8 @@ type egressStack struct {
 	exitClient func(netip.Addr) (EgressVia, bool)
 	// visibility returns, for a source device, the filter for the mesh names it may learn.
 	visibility func(src netip.Addr) dns.Visible
+	// homeNames changes an answer from outside for a device that may open a service at a home address (ADR 0067).
+	homeNames func(query, answer []byte, src netip.Addr, ask func([]byte) ([]byte, error)) []byte
 
 	// lan is set on the stack of a carrier of home networks (lan.go), and then takes every flow.
 	lan *lanFlows
