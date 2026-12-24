@@ -55,7 +55,8 @@ export default function SharedDisconnectDialog({
     >
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <ul className="list-disc space-y-1.5 pl-5 text-body text-content">
-          <li>{t('person.role')}</li>
+          {/* NeroID made this account, so there is no earlier role to go back to. */}
+          <li>{t(needsPassword ? 'person.roleStays' : 'person.role')}</li>
           <li>{t('person.sessions', { name })}</li>
         </ul>
         {needsPassword && (
