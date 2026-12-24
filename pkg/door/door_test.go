@@ -166,6 +166,9 @@ func TestAPageIsServedAndItsProgramLearnsWhoCalls(t *testing.T) {
 			"X-Forwarded-For": "1.2.3.4", "X-Forwarded-User": "admin", "Remote-User": "admin", "X-Remote-User": "admin",
 			"Remote_User": "admin", "X_forwarded_for": "1.2.3.4", "Forwarded": "for=1.2.3.4", "X-Authentik-Username": "admin",
 			"X-Real-Ip": "1.2.3.4", "X-Webauth-User": "admin", "Tailscale-User-Login": "admin", "X-Original-Url": "/admin",
+			"X-User": "admin", "X-Email": "admin", "X-Token-User-Name": "admin", "X-Goog-Authenticated-User-Email": "admin",
+			"X-Pomerium-Claim-Email": "admin", "X-Ms-Client-Principal": "admin", "X-Ms-Client-Principal-Name": "admin",
+			"X-Envoy-External-Address": "1.2.3.4", "Fastly-Client-Ip": "1.2.3.4", "X-Host": "admin",
 			"Cookie": "session=mine", "Authorization": "Bearer mine", "X-Requested-With": "XMLHttpRequest",
 		})
 		if a.StatusCode != 200 || body != "hello" || (a.ProtoMajor == 2) != http2 {

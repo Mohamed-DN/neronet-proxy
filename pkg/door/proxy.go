@@ -27,10 +27,11 @@ var (
 	foreign = []string{
 		"Forwarded", "Proxy", "Via", "True-Client-Ip", "X-Client-Ip", "X-Cluster-Client-Ip", "X-Real-Ip", "X-Rewrite-Url",
 		"X-Url-Scheme", "X-Scheme", "Front-End-Https", "Client-Ip", "Alt-Used",
+		"X-Host", "X-User", "X-Email", "Fastly-Client-Ip",
 	}
 	foreignStarts = []string{
 		"X-Forwarded", "X-Original-", "Remote-", "X-Remote-", "X-Auth", "X-Webauth-", "X-Neronet-", "X-Client-Cert", "X-Ssl-",
-		"Ssl-", "Cf-", "Tailscale-", "X-Tailscale-",
+		"Ssl-", "Cf-", "Tailscale-", "X-Tailscale-", "X-Token-", "X-Goog-Authenticated-", "X-Pomerium-", "X-Ms-Client-Principal", "X-Envoy-",
 	}
 )
 
