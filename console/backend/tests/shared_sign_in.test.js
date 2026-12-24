@@ -579,10 +579,24 @@ describe('the shared sign-in', () => {
     it('can be freed by an administrator, but never left without a way in', async () => {
       const free = (id) =>
         call('post', `${BASE}/people/${id}/disconnect`, boss.body.token, { current_password: OWN_PASSWORD });
+      const made = await signIn(person([MEMBER]));
+      const listed = async (id) => {
+        const { body } = await call('get', '/api/organizations/org-default/members', boss.body.token);
+        const { shared_sign_in, has_password } = body.members.find((m) => m.user_id === id);
+        return [shared_sign_in, has_password];
+      };
+      assert.deepEqual(
+        [await listed('dario'), await listed(made.body.user.id), await listed('elena')],
+        [
+          [true, true],
+          [true, false],
+          [false, true]
+        ]
+      );
       assert.equal((await free('dario')).status, 200);
+      assert.deepEqual(await listed('dario'), [false, true]);
       assert.equal((await local('dario')).status, 200);
       assert.equal((await free('dario')).body.code, 'not_connected');
-      const made = await signIn(person([MEMBER]));
       assert.equal((await free(made.body.user.id)).body.code, 'no_other_way');
       const remove = await call('delete', `${BASE}/connection`, boss.body.token, { current_password: OWN_PASSWORD });
       assert.equal(remove.body.code, 'people_without_password');

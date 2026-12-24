@@ -6,6 +6,7 @@ import {
   type UseQueryResult
 } from '@tanstack/react-query';
 
+import { membersKey } from './members';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, type ApiError } from '../apiClient';
 
 const BASE = '/shared-sign-in';
@@ -63,6 +64,25 @@ export function useDisconnectAccount(): UseMutationResult<{ signed_out: boolean 
     onSuccess: ({ signed_out }) => {
       // Asking again after the session ended would only be refused.
       if (!signed_out) void client.invalidateQueries({ queryKey: ACCOUNT });
+    }
+  });
+}
+
+/** For somebody else. An account that came from NeroID has no password here, so it is given one first. */
+export function useDisconnectPerson(
+  orgId: string
+): UseMutationResult<unknown, ApiError, { userId: string; current_password: string; password?: string }> {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, current_password, password }) => {
+      const id = encodeURIComponent(userId);
+      if (password) await apiPut(`/users/${id}`, { password, current_password });
+      return apiPost(`${BASE}/people/${id}/disconnect`, { current_password });
+    },
+    // Also after a refusal: the password may be set, or somebody else may have disconnected them.
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: membersKey(orgId) });
+      void client.invalidateQueries({ queryKey: CONNECTION });
     }
   });
 }
