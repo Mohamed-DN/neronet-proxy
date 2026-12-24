@@ -62,7 +62,7 @@ make_deb() {
 	rm -rf "$pkg"
 	mkdir -p "$pkg/DEBIAN" "$pkg/usr/lib/neronet-gateway" "$pkg/usr/lib/systemd/system" \
 		"$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d" "$pkg/usr/sbin" "$pkg/etc/neronet-gateway" \
-		"$pkg/usr/share/doc/neronet-gateway/examples"
+		"$pkg/usr/share/doc/neronet-gateway/examples" "$pkg/usr/share/neronet-gateway"
 
 	install -m 0755 "$OUT/stage/$arch/sovereign-node" "$pkg/usr/lib/neronet-gateway/sovereign-node"
 	install -m 0755 "$OUT/stage/$arch/xray" "$pkg/usr/lib/neronet-gateway/xray"
@@ -80,7 +80,7 @@ make_deb() {
 	install -m 0600 "$P/relay.env" "$pkg/etc/neronet-gateway/relay.env"
 	install -m 0644 "$P/router/nginx.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/nginx-sni-router.conf"
 	install -m 0644 "$P/swap.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/swap.conf"
-	install -m 0644 "$P/node-door.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/node-door.conf"
+	install -m 0644 "$P/node-door.conf.example" "$pkg/usr/share/neronet-gateway/node-door.conf"
 	install -m 0644 "$P/README.md" "$pkg/usr/share/doc/neronet-gateway/README.md"
 	install -m 0644 "$OUT/stage/$arch/LICENSE.xray" "$pkg/usr/share/doc/neronet-gateway/LICENSE.xray-core"
 

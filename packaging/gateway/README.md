@@ -165,7 +165,7 @@ console. Use it on a server at your home: whoever administers it can read what p
 2. Give the node its door and start both:
 
    ```sh
-   sudo install -D -m 0644 /usr/share/doc/neronet-gateway/examples/node-door.conf \
+   sudo install -D -m 0644 /usr/share/neronet-gateway/node-door.conf \
      /etc/systemd/system/neronet-gateway-node.service.d/door.conf
    sudo systemctl daemon-reload
    sudo systemctl enable --now neronet-gateway-door

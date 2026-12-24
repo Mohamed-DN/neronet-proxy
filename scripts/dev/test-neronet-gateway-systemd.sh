@@ -248,7 +248,7 @@ systemctl stop neronet-gateway-relay.service
 step "the door: under its own user, sharing one directory with the node and nothing else"
 dd=/run/neronet-gateway-door
 [ "$(stat -c '%U %G %a' $dd)" = "neronet-door neronet-door 2770" ] || die "the shared directory: $(stat -c '%U %G %a' $dd)"
-install -D -m 0644 /usr/share/doc/neronet-gateway/examples/node-door.conf /etc/systemd/system/neronet-gateway-node.service.d/door.conf
+install -D -m 0644 /usr/share/neronet-gateway/node-door.conf /etc/systemd/system/neronet-gateway-node.service.d/door.conf
 systemctl daemon-reload
 systemctl restart neronet-gateway-node.service
 wait_until 20 "the node with a door" active neronet-gateway-node.service
