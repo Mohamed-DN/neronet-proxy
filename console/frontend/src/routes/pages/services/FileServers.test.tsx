@@ -39,9 +39,9 @@ const json = (body: unknown, status = 200) =>
 /** How many answers, with their passwords and tokens, are still in memory. */
 let held: () => number;
 
-function renderWith(providers: FileServer[], mayDecide = true, answer: unknown = { token: TOKEN }) {
+function renderWith(providers: FileServer[], mayDecide = true, answer: unknown = { token: TOKEN }, status = 200) {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
-    init?.method && init.method !== 'GET' ? json(answer) : json({ providers })
+    init?.method && init.method !== 'GET' ? json(answer, status) : json({ providers })
   );
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -133,6 +133,13 @@ describe('FileServers', () => {
     expect(within(dialog).queryByLabelText(/password/i)).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent()).toEqual([['PATCH', '/providers/spp-1', { name: 'Cellar', max_gib: 100 }]]));
+  });
+
+  it('says a refusal about the password when no field for it is shown', async () => {
+    renderWith([SERVER], true, { error: 'Current password is required', code: 'own_password_needed' }, 400);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^Nothing was changed\./)).toBeInTheDocument();
   });
 
   it('gives and takes rights', async () => {

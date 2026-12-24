@@ -403,6 +403,32 @@ describe('file spaces', () => {
       assert.deepStrictEqual(await grants(), [[service, id('anna')]], 'given');
     });
 
+    it('an end that an administrator set is not undone by the space', async () => {
+      const give = (who, minutes) =>
+        request(app)
+          .post(`/api/services/${service}/access`)
+          .set(as.admin)
+          .send({ subject: 'user', id: id(who), minutes })
+          .expect(201);
+      const runOut = async () => {
+        await pool.query(
+          "UPDATE service_grants SET expires_at = NOW() - INTERVAL '1 second' WHERE expires_at IS NOT NULL"
+        );
+        await ServiceAccess.endExpired();
+        await FileSpaces.lookAfter();
+      };
+      await allow('bruno', { free_spaces: 1, free_gib: 50 });
+      await made('anna', 'one', 1900000001);
+      await give('anna', 60);
+      await give('bruno', 60);
+      await runOut();
+      assert.deepStrictEqual(await grants(), []);
+      await made('bruno', 'two', 1900000002);
+      assert.deepStrictEqual(await grants(), [[service, id('bruno')]], 'a visit from before the space does not count');
+      await give('anna', null);
+      assert.strictEqual((await grants()).length, 2);
+    });
+
     it('does not touch an access that was given at the same moment', async () => {
       const wanted = { subject: 'user', id: id('anna'), minutes: 60 };
       const actor = { actorId: null, seesHidden: true };

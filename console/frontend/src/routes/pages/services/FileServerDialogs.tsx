@@ -19,9 +19,10 @@ import { isAboutPassword } from './Refusal';
 const NONE = 'none';
 const MOST_GIB = 1048576;
 
-export function Problem({ error }: { error: unknown }) {
+/** Why it was refused. With a field for the own password on the screen, that field says what is about it. */
+export function Problem({ error, besideField = false }: { error: unknown; besideField?: boolean }) {
   const { t } = useTranslation('spaces');
-  if (!error || isAboutPassword(error)) return null;
+  if (!error || (besideField && isAboutPassword(error))) return null;
   return (
     <p role="alert" className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-body text-danger">
       {spaceRefusal(t, error)}
@@ -201,7 +202,7 @@ export function FileServerDialog({
       </FormField>
       <Checkbox label={t('right.everyone')} checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />
       {place && <OwnPasswordField optional value={password} onChange={setPassword} error={error} />}
-      <Problem error={error} />
+      <Problem error={error} besideField={place} />
     </FormDialog>
   );
 }
@@ -222,7 +223,7 @@ export function TokenDialog({ server, onClose }: { server: FileServer; onClose: 
       onClose={onClose}
     >
       <OwnPasswordField optional value={password} onChange={setPassword} error={renew.error} />
-      <Problem error={renew.error} />
+      <Problem error={renew.error} besideField />
     </FormDialog>
   );
 }

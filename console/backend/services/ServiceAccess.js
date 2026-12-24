@@ -883,7 +883,14 @@ async function endExpired() {
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `WITH gone AS (DELETE FROM service_grants WHERE expires_at <= NOW() RETURNING *)
+        // Only what an administrator gave has an end. An open space of the person must not give it back without one.
+        `WITH gone AS (DELETE FROM service_grants WHERE expires_at <= NOW() RETURNING *),
+         kept_out AS (
+           INSERT INTO space_grants_refused (service_id, user_id)
+           SELECT DISTINCT gone.service_id, gone.user_id
+             FROM gone JOIN space_providers p ON p.service_id = gone.service_id
+             JOIN spaces o ON o.provider_id = p.id AND o.user_id = gone.user_id AND o.status = 'open'
+           ON CONFLICT DO NOTHING)
          SELECT gone.*, s.name, s.organization_id FROM gone JOIN services s ON s.id = gone.service_id`
       );
       if (rows.length > 0) await require('./AclEngine').bumpEpoch('acl', client);
