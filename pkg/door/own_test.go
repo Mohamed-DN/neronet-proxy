@@ -24,11 +24,23 @@ const wildcard = "*.home.example.org"
 // signer makes what an authority would, for the public key of a request.
 func signer(t *testing.T) func(key []byte, until time.Time, names ...string) string {
 	t.Helper()
+	sign, _ := authority(t)
+	return sign
+}
+
+// authority is the same, with the certificate of the authority itself.
+func authority(t *testing.T) (func(key []byte, until time.Time, names ...string) string, string) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test"}, IsCA: true, BasicConstraintsValid: true}
+	own, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: ca.SerialNumber, Subject: ca.Subject, IsCA: true,
+		BasicConstraintsValid: true, NotAfter: time.Now().Add(time.Hour)}, ca, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	serial := int64(1)
 	return func(public []byte, until time.Time, names ...string) string {
 		t.Helper()
@@ -48,7 +60,7 @@ func signer(t *testing.T) func(key []byte, until time.Time, names ...string) str
 			t.Fatal(err)
 		}
 		return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	}
+	}, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: own}))
 }
 
 func TestADoorGetsACertificateForAKeyOfItsOwn(t *testing.T) {
@@ -241,7 +253,9 @@ func TestADoorOpensWithADamagedCertificate(t *testing.T) {
 // A browser refuses a chain with a gap, and the first certificate alone looks whole.
 func TestADoorMendsTheChainOfItsCertificate(t *testing.T) {
 	dir := t.TempDir()
-	offers, sign := filepath.Join(dir, OffersFile), signer(t)
+	offers := filepath.Join(dir, OffersFile)
+	sign, second := authority(t)
+	_, stranger := authority(t)
 	offer := func(chain string) {
 		raw, err := json.Marshal(Offer{Name: wildcard, Chain: chain})
 		if err = errors.Join(err, os.WriteFile(offers, raw, 0o600)); err != nil {
@@ -263,12 +277,14 @@ func TestADoorMendsTheChainOfItsCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := f.Request().PublicKey
-	first, second := sign(key, time.Now().Add(time.Hour), wildcard), sign(key, time.Now().Add(time.Hour), "above")
+	first := sign(key, time.Now().Add(time.Hour), wildcard)
 	damaged := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("half")}))
 
-	offer(first + damaged)
-	if fresh, err := f.loadCertificate(); fresh || err == nil {
-		t.Fatal("a damaged chain was taken")
+	for what, after := range map[string]string{"damaged": damaged, "of somebody else": stranger} {
+		offer(first + after)
+		if fresh, err := f.loadCertificate(); fresh || err == nil {
+			t.Fatalf("a chain with a certificate that is %s was taken", what)
+		}
 	}
 	offer(first + second)
 	if fresh, err := f.loadCertificate(); !fresh || err != nil {

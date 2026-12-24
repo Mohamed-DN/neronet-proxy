@@ -53,7 +53,9 @@ for (const [net, bits] of [
   ['127.0.0.0', 8],
   ['169.254.0.0', 16],
   ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
   ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
   ['224.0.0.0', 3]
 ]) {
   NOT_PUBLIC.addSubnet(net, bits);
@@ -216,7 +218,9 @@ function isLate(row, now = Date.now()) {
   if (!row.door_node_id || !row.chain || row.failing_since || now - (row.door_since || 0) < LATE_MS) return false;
   const from = row.not_before.getTime();
   if (now > from + ((row.not_after.getTime() - from) * 2) / 3 + LATE_MS) return true;
-  return row.in_use !== row.fingerprint && row.request_key === row.chain_key && now > from + LATE_MS;
+  // A device that got the door and says nothing is an alert of its own.
+  const hasKey = row.request_key === row.chain_key && row.request_node === row.door_node_id;
+  return hasKey && row.in_use !== row.fingerprint && now > from + LATE_MS;
 }
 
 /** What the authority sent, if it is what was asked for: the key of the door, one name, and good now. */
@@ -225,7 +229,11 @@ function readChain(text, row) {
   if (blocks.length < 1 || blocks.length > 6 || text.length > 60_000) {
     throw trouble('authority_answer', 'the authority sent no certificate');
   }
-  const leaf = new crypto.X509Certificate(blocks[0]);
+  const [leaf, ...above] = blocks.map((block) => new crypto.X509Certificate(block));
+  // The door refuses a chain in which one did not sign the one before it, as a browser does.
+  if (!above.every((one, i) => [leaf, ...above][i].verify(one.publicKey))) {
+    throw trouble('authority_answer', 'the authority sent a chain that does not hold together');
+  }
   const key = leaf.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   if (key !== row.request_key || leaf.subjectAltName !== `DNS:${nameOf(row)}`) {
     throw trouble('authority_answer', 'the authority sent a certificate for something else');
@@ -285,11 +293,14 @@ async function order(row) {
   return readChain(text, row);
 }
 
+/** Minutes until the next try, after so many that failed. */
+const pauseAfter = (attempts) => Math.min(5 * 2 ** Math.min(attempts, 12), LONGEST_PAUSE_MINUTES);
+
 /** One organisation's turn. The next try is set before anything outside is asked, so a crash does not ask in a circle. */
 async function attempt(row) {
   const pool = getPgPool();
   const org = row.organization_id;
-  const pause = Math.min(5 * 2 ** Math.min(row.attempts, 12), LONGEST_PAUSE_MINUTES);
+  const pause = pauseAfter(row.attempts);
   const claimed = await pool.query(
     `UPDATE door_certificates SET attempts = attempts + 1, next_try_at = NOW() + $2::int * INTERVAL '1 minute'
       WHERE organization_id = $1 AND next_try_at <= NOW()`,
@@ -367,14 +378,28 @@ async function record(nodeId, said) {
     logger.warn(`[DOOR] ${nodeId} asked for a certificate with a request that is none`);
     return false;
   }
+  // How long the authority asked to wait was said to an order for other names, or for another device. The usual pause stays.
+  const isOther =
+    row.request_node !== nodeId || !DoorRequest.write(nameOf(row), row.request_key, row.request_signature);
   await getPgPool().query(
     // The names have another ending, or another device has the door: that is another certificate, and does not wait for the
     // rest after the last. A move does this once in that time, or moving to and fro would use up what an authority gives.
     `UPDATE door_certificates SET request_key = $2, request_signature = $3, in_use = NULLIF($4, ''), request_node = $6::text,
-            next_try_at = CASE WHEN attempts = 0 AND (name <> $5::text OR ${MOVED}) THEN NOW() ELSE next_try_at END,
+            next_try_at = CASE WHEN attempts = 0 AND (name <> $5::text OR ${MOVED}) THEN NOW()
+                               WHEN $7 THEN LEAST(next_try_at, NOW() + $8::int * INTERVAL '1 minute')
+                               ELSE next_try_at END,
             rest_ended_at = CASE WHEN attempts = 0 AND ${MOVED} THEN NOW() ELSE rest_ended_at END
       WHERE organization_id = $1`,
-    [row.organization_id, said.public_key, said.signature, said.in_use || '', nameOf(row), nodeId]
+    [
+      row.organization_id,
+      said.public_key,
+      said.signature,
+      said.in_use || '',
+      nameOf(row),
+      nodeId,
+      isOther && row.attempts > 0,
+      pauseAfter(Math.max(row.attempts - 1, 0))
+    ]
   );
   return true;
 }
@@ -403,7 +428,7 @@ async function overview(organizationId) {
     in_use: current && row.in_use === row.fingerprint && row.request_node === row.door_node_id,
     // The door has the key of another one: it lost its own, or got the door after this one was made.
     other_key: current && !holds(row),
-    late: current && isLate(row),
+    late: isLate(row),
     others: row.other_records,
     accepted: row.accepted_records,
     door_asked: Boolean(row.request_key) && row.request_node === row.door_node_id,

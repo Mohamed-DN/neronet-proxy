@@ -595,6 +595,10 @@ describe('ServicesRoute', () => {
 
       it('repeats the words of the authority and that it goes on by itself', async () => {
         door = OPEN;
+        certificate = { ...ORDERED, problem: 'authority_later', next_try_at: '2099-05-04T12:00:00Z' };
+        const { unmount } = renderPage();
+        expect(await within(await part()).findByText(/tries again by itself after.*2099/)).toBeInTheDocument();
+        unmount();
         certificate = { ...ORDERED, problem: 'authority_refused', detail: 'too many today' };
         renderPage();
         expect(await within(await part()).findByText(/too many today.*goes on trying/)).toBeInTheDocument();

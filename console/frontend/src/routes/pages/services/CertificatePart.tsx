@@ -185,6 +185,11 @@ function State({ certificate, device }: { certificate: Running; device: string }
   const { problem, until, others, accepted } = certificate;
   const unseen = others.filter((r) => !accepted?.includes(r));
   const known = knownProblem(problem) ?? 'other';
+  const next = certificate.next_try_at;
+  const again =
+    next && new Date(next) > new Date()
+      ? t('certificate.later', { date: formatDateTime(i18n.language, next) })
+      : t('certificate.again');
   return (
     <>
       {until && (
@@ -196,9 +201,9 @@ function State({ certificate, device }: { certificate: Running; device: string }
               : certificate.door_asked
                 ? t('certificate.other', { device, date: formatDateTime(i18n.language, certificate.next_try_at) })
                 : t('certificate.asking', { device })}
-          {certificate.late && <> {t('certificate.late', { device })}</>}
         </p>
       )}
+      {certificate.late && <p className="text-body text-content">{t('certificate.late', { device })}</p>}
       {problem ? (
         <p
           role="status"
@@ -206,7 +211,7 @@ function State({ certificate, device }: { certificate: Running; device: string }
         >
           {t(`certificate.problem.${known}`, { device })}
           {certificate.detail && <> {t('certificate.said', { detail: certificate.detail })}</>}
-          {!THEIRS.includes(problem) && <> {t('certificate.again')}</>}
+          {!THEIRS.includes(problem) && <> {again}</>}
         </p>
       ) : (
         !until && (

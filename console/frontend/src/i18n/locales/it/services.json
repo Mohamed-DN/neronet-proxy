@@ -325,6 +325,7 @@
     "below": "Il secondo record vale per tutto quello che sta sotto {{ending}}. Se un altro programma prende da solo certificati per un nome lì sotto, al prossimo rinnovo verrà rifiutato.",
     "other": "L'ultimo certificato è per una chiave che {{device}} non ha, quindi lì le pagine restano chiuse, a meno che ne abbia ancora uno vecchio. Avrà il suo dopo {{date}}: le autorità ne danno solo pochi alla settimana.",
     "kept": "Un token che può scrivere solo la prova non si è potuto chiudere. Cancellalo su deSEC, o cancella lì tutto l'account.",
-    "late": "{{device}} è in ritardo di giorni. Guarda se è acceso e se il programma che apre le pagine è in funzione."
+    "late": "{{device}} è in ritardo di giorni. Guarda se è acceso e se il programma che apre le pagine è in funzione.",
+    "later": "NeroNet riprova da solo dopo il {{date}}."
   }
 }

@@ -103,6 +103,7 @@ const OPEN = `
    WHERE o.door_node_id IS NOT NULL AND c.failing_since IS NULL AND ${LONG_CHOSEN}
      AND (c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
           OR (c.in_use IS DISTINCT FROM c.fingerprint AND c.request_key = c.chain_key
+              AND c.request_node = o.door_node_id
               AND c.not_before < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'))
   UNION ALL
   -- The device that got the door never asked for a certificate of its own.

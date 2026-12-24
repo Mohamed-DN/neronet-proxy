@@ -82,12 +82,18 @@ func (o *ownCertificate) load() (*tls.Certificate, error) {
 	return &pair, nil
 }
 
-// whole looks at the certificates after the first, of which tls reads nothing.
+// whole looks at the certificates after the first, of which tls reads nothing: each has to have signed the one before it.
 func whole(pair *tls.Certificate) error {
+	below := pair.Leaf
 	for _, raw := range pair.Certificate[1:] {
-		if _, err := x509.ParseCertificate(raw); err != nil {
+		above, err := x509.ParseCertificate(raw)
+		if err != nil {
 			return err
 		}
+		if err := below.CheckSignatureFrom(above); err != nil {
+			return err
+		}
+		below = above
 	}
 	return nil
 }
@@ -175,7 +181,7 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 	case err != nil:
 		return nil, fmt.Errorf("the certificate offered is not for a key of this door: %w", err)
 	case whole(&pair) != nil:
-		return nil, fmt.Errorf("the certificate offered is damaged: %w", whole(&pair))
+		return nil, fmt.Errorf("the chain offered does not hold together: %w", whole(&pair))
 	case !slices.Equal(pair.Leaf.DNSNames, []string{offer.Name}):
 		return nil, fmt.Errorf("the certificate offered is for %v and not for %s", pair.Leaf.DNSNames, offer.Name)
 	case time.Now().After(pair.Leaf.NotAfter):

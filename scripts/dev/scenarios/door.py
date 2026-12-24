@@ -91,8 +91,11 @@ try:
     check('the door asks for a certificate with a key of its own', until(lambda: api('GET', '/services/door/certificate')['door_asked'], 180))
     kept = compose('exec', '-T', 'door', 'stat', '-c', '%a %u', '/certificates/next.pem')
     check('which only its user can read', kept == '600 10002', kept)
-    compose('exec', '-T', 'postgres', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
-            input="DELETE FROM door_certificates WHERE authority = 'authority.invalid'")
+    look = ('exec', '-T', 'door', 'sha256sum', '/certificates/next.pem')
+    before = compose(*look)
+    compose('restart', 'door')
+    time.sleep(10)  # it has read its files by then, and would have made another key
+    check('and which it still has after a restart', compose(*look) == before)
     # In the door's volume, as its user, which nobody else may enter.
     made = run('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '30', '-subj', '/CN=door',
                '-addext', f'subjectAltName=DNS:*.{ENDING}', '-keyout', '-')
@@ -105,4 +108,6 @@ try:
     check('and the gateway has no way to the key', mounts and not any('certificates' in str(m) for m in mounts), mounts)
 finally:
     run(ENGINE, 'rm', '-f', PROGRAM)
+    compose('exec', '-T', 'postgres', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+            input="DELETE FROM door_certificates WHERE authority = 'authority.invalid'")
 print('all passed')

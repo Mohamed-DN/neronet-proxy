@@ -547,6 +547,7 @@ describe('the certificate of the door', () => {
       () => certificateOf(doorKey()),
       () => certificateOf(key, 'DNS:*.example.com'),
       () => certificateOf(key, `DNS:${NAME},DNS:casa.example.com`),
+      () => certificateOf(key) + certificateOf(doorKey()),
       () => 'nothing'
     ]) {
       sign = wrong;
@@ -829,6 +830,43 @@ describe('the certificate of the door', () => {
       assert.strictEqual(await DoorCertificates.sweep(), 0);
       assert.strictEqual(Math.round(((await row()).next_try_at - Date.now()) / 3600_000), hours);
     }
+  });
+
+  it('does not hold the names of today to a wait for the ones before', async () => {
+    await turnOn();
+    await inPlace();
+    const key = doorKey();
+    await asks(home, key);
+    sign = () => {
+      throw Object.assign(new AcmeError('authority_later', 'later'), { later: 3600 * 24 * 6 });
+    };
+    assert.strictEqual(await DoorCertificates.sweep(), 0);
+    const minutes = async () => Math.round(((await row()).next_try_at - Date.now()) / 60_000);
+    // The same device with another key for the same names has to wait.
+    await asks(home, doorKey());
+    assert.strictEqual(await minutes(), 6 * 24 * 60);
+    await pool.query("UPDATE organizations SET search_domain = 'villa.example.com' WHERE id = $1", [ORG]);
+    await asks(home, doorKey('*.villa.example.com'));
+    assert.strictEqual(await minutes(), 5);
+  });
+
+  it('counts one device that is silent once', async () => {
+    await turnOn();
+    await inPlace();
+    const key = doorKey();
+    await asks(home, key);
+    sign = () => certificateOf(key);
+    assert.strictEqual(await DoorCertificates.sweep(), 1);
+    await change(
+      "not_before = NOW() - INTERVAL '9 days', not_after = NOW() + INTERVAL '81 days', created_at = NOW() - INTERVAL '9 days'"
+    );
+    await pool.query('UPDATE organizations SET door_node_id = $2, door_since = NULL WHERE id = $1', [ORG, other.id]);
+    const open = (await pool.query(AlertService.OPEN, [false, []])).rows.filter((r) => r.kind === 'certificate');
+    assert.deepStrictEqual(
+      open.map((r) => r.subject.includes(':silent:')),
+      [true]
+    );
+    assert.strictEqual((await admin('get', CERTIFICATE)).body.late, false);
   });
 
   it('reads no endless answer of deSEC', async () => {
