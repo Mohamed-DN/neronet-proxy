@@ -39,8 +39,9 @@ brings an administration of its own, and it would have to be kept up to date bes
    when the program shows another one.
 10. **What changed is closed.** A page that gets another target, or goes, ends its open connections, downloads too.
 11. **`Clear-Site-Data` does not pass.** A browser clears the cookies of the whole domain with it.
-12. **The machine has the last word on where a page leads.** The node takes a program of its own at 127.0.0.1, or a thing of
-    a home network it was told to offer, and leaves everything else out of the door's list.
+12. **The machine has the last word on where a page leads.** The node takes a program of its own that was named to
+    it (`SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`), or a thing of a home network it was told to offer, and leaves everything
+    else out of the door's list. A program that listens only to its own machine often asks nobody for a password.
 13. **As a container it has nothing but its files.** `docker-compose.gateway-door.yml`: a user of its own, no capability, a
     read-only system, no port on the host, and a network apart from the console's containers. No page leads to 127.0.0.1,
     where in there no program of the user's is.

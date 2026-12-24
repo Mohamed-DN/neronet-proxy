@@ -772,7 +772,7 @@ func TestAPasswordTheServerWouldRefuseIsRefusedAtOnce(t *testing.T) {
 
 func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	dir := t.TempDir()
-	if got := code(open(t, dir, &fakeEngine{}).SetHomeNetwork(context.Background(), false, false)); got != "no_server" {
+	if got := code(open(t, dir, &fakeEngine{}).SetHomeNetwork(context.Background(), false, false, nil)); got != "no_server" {
 		t.Errorf("without a server: %q", got)
 	}
 	ready(t, dir)
@@ -784,7 +784,7 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	}
 	turn := func(on, whole bool) (HomeState, map[string]string) {
 		t.Helper()
-		if err := i.SetHomeNetwork(context.Background(), on, whole); err != nil {
+		if err := i.SetHomeNetwork(context.Background(), on, whole, []uint16{2283, 80}); err != nil {
 			t.Fatal(err)
 		}
 		if s := finish(t, i); s.Phase != "ready" {
@@ -794,13 +794,21 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 		return i.HomeNetwork(), env
 	}
 	if s := i.HomeNetwork(); s.Network == "" {
-		if got := code(i.SetHomeNetwork(context.Background(), true, false)); got != "no_home_network" {
+		if got := code(i.SetHomeNetwork(context.Background(), true, false, nil)); got != "no_home_network" {
 			t.Errorf("on a machine in no home network: %q", got)
 		}
 	} else {
 		now, env := turn(true, false)
 		if now.Open != s.Network || now.Whole || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
 			t.Errorf("opened %+v for %q, commands %q", now, s.Network, e.calls)
+		}
+		// This computer stays closed, but for the programs that were named.
+		if now.Moved || !slices.Equal(now.Programs, []uint16{2283, 80}) || !strings.Contains(","+env[lanOwn]+",", ","+HomeAddress()+",") ||
+			!strings.Contains(","+env[lanPrograms]+",", ","+HomeAddress()+":2283,") {
+			t.Errorf("own addresses %q, programs %q: %+v", env[lanOwn], env[lanPrograms], now)
+		}
+		if got := code(i.SetHomeNetwork(context.Background(), true, false, []uint16{0})); got != "bad_request" {
+			t.Errorf("port 0: %q", got)
 		}
 		if s.WholeFits {
 			now, env = turn(true, true)
@@ -811,20 +819,20 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	}
 	// This computer got another address: the page says so instead of leaving it open.
 	rec := i.Status().Record
-	if err := writeEnv(dir, rec.Settings, map[string]string{lanSetting: "0.0.0.0/0", lanWhole: "true", lanExcept: ""}); err != nil {
+	if err := writeEnv(dir, rec.Settings, map[string]string{lanSetting: "0.0.0.0/0", lanWhole: "true", lanOwn: ""}); err != nil {
 		t.Fatal(err)
 	}
 	if s := i.HomeNetwork(); !s.Whole || s.Moved != (len(ownAddresses("0.0.0.0/0", homenet.Interfaces())) > 0) {
 		t.Errorf("after a move: %+v", s)
 	}
-	if now, env := turn(false, false); now.Open != "" || now.Whole || env[lanWhole] != "" || env[lanExcept] != "" {
+	if now, env := turn(false, false); now.Open != "" || now.Whole || env[lanWhole] != "" || env[lanExcept] != "" || env[lanOwn] != "" || env[lanPrograms] != "" || len(now.Programs) != 0 {
 		t.Errorf("still open: %+v", now)
 	}
 	older, err := Open(dir, "v1.3.0", Images{}, e)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := code(older.SetHomeNetwork(context.Background(), true, true)); got != "update_first" {
+	if got := code(older.SetHomeNetwork(context.Background(), true, true, nil)); got != "update_first" {
 		t.Errorf("before the update: %q", got)
 	}
 }

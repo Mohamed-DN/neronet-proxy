@@ -146,7 +146,7 @@ def main(lab):
     shared = lab.door_dir()
     lab.node = {1: lab.join('node1', **lab.consent(), SOVEREIGN_PUBLIC_ENDPOINT=f'10.77.0.11:{whole.GATEWAY_PORT}',
                             SOVEREIGN_DOOR_SOCKET=str(shared / 'door.sock'), SOVEREIGN_DOOR_SERVICES=str(shared / 'pages.json'),
-                            SOVEREIGN_LAN_OWN=COMPUTER)}
+                            SOVEREIGN_LAN_OWN=COMPUTER, SOVEREIGN_LAN_OWN_PROGRAMS=f'127.0.0.1:{PHOTOS_PORT}')}
     lab.program('node1', 'photos', PHOTOS_PORT)
     lab.program('nas1', 'notes', NOTES_PORT, lab.work / 'notes.key', lab.work / 'notes.pem')
     lab.phone_up()
@@ -204,6 +204,11 @@ def main(lab):
         'access': [phone]})['service']['id']
     check('the computer around the node has no page', until(lambda: lab.page(closed).get('state') == 'refused', 90) is not None,
           lab.page(closed))
+
+    hidden = lab.api('POST', '/services', {
+        'node_id': node, 'name': 'Hidden', 'kind': 'web', 'port': 9200, 'page': True, 'access': [phone]})['service']['id']
+    check('nor has a program of the node that nobody named', until(lambda: lab.page(hidden).get('state') == 'refused', 90) is not None,
+          lab.page(hidden))
 
     got = browser.run('notes', f"return (await fetch('https://{PHOTOS}/change', {{ method: 'POST', mode: 'no-cors', "
                                "credentials: 'include' })).type")

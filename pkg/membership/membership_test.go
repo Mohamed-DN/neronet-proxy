@@ -337,6 +337,9 @@ func TestPagesAreSignedAsAWhole(t *testing.T) {
 		"another address":      func(s *control.ServiceName) { s.At = "100.127.0.2" },
 		"another port":         func(s *control.ServiceName) { s.AtPort = 8443 },
 		"the program directly": func(s *control.ServiceName) { s.Page = "" },
+		"another device":       func(s *control.ServiceName) { s.Address = "100.64.0.2" },
+		"nobody":               func(s *control.ServiceName) { s.Address = "" },
+		"a page, called other": func(s *control.ServiceName) { s.Name = "zzz.home.example.org" },
 		"the device":           func(s *control.ServiceName) { s.At, s.AtPort, s.Page = "", 0, "" },
 	} {
 		s := name

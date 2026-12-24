@@ -2,6 +2,7 @@ package meshnode
 
 import (
 	"encoding/json"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,6 +221,7 @@ func TestThePagesOfTheDoorAreThoseTheOwnerSigned(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		w.programs = []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:2342"), netip.MustParseAddrPort("127.0.0.1:9200")}
 		doc := &control.NetmapResponse{MembershipList: string(list), Self: control.NetmapSelf{DoorPages: []control.DoorPage{
 			{ID: "svc", Name: "photos.home.example.org", Scheme: "http", Address: c.address}}}}
 		if err := w.write(g.admit(doc).Self.DoorPages); err != nil {

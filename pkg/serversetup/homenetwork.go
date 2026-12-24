@@ -2,6 +2,7 @@ package serversetup
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -19,6 +20,9 @@ const (
 	// it: the node runs in a container and cannot know the addresses of the computer around it.
 	lanWhole  = "NERONET_LAN_WHOLE"
 	lanExcept = "NERONET_LAN_WHOLE_EXCEPT"
+	// lanOwn are those addresses as well: nothing on this computer is opened, one by one either, but for lanPrograms.
+	lanOwn      = "NERONET_LAN_OWN"
+	lanPrograms = "NERONET_LAN_OWN_PROGRAMS"
 )
 
 // widestWhole is the largest network a node carries whole.
@@ -33,8 +37,10 @@ type HomeState struct {
 	// WholeFits says whether Network is small enough to be opened whole, and Whole whether that is allowed.
 	WholeFits bool `json:"wholeFits"`
 	Whole     bool `json:"whole"`
-	// Moved says that this computer has an address now that was not kept out when the network was opened whole.
+	// Moved says that this computer has an address now that is not kept closed.
 	Moved bool `json:"moved"`
+	// Programs are the ports of this computer that can be opened like the things of the home.
+	Programs []uint16 `json:"programs"`
 }
 
 // HomeNetwork reads the state of the home network.
@@ -45,14 +51,23 @@ func (i *Installer) HomeNetwork() HomeState {
 		s.WholeFits = p.Bits() >= widestWhole
 	}
 	s.Whole = s.Open != "" && env[lanWhole] == "true"
-	if s.Whole {
-		kept := strings.Split(env[lanExcept], ",")
+	if s.Open != "" {
+		kept := strings.Split(env[lanOwn], ",")
 		s.Moved = slices.ContainsFunc(ownAddresses(s.Open, homenet.Interfaces()), func(a string) bool { return !slices.Contains(kept, a) })
+	}
+	s.Programs = []uint16{}
+	for _, text := range strings.Split(env[lanPrograms], ",") {
+		if at, err := netip.ParseAddrPort(strings.TrimSpace(text)); err == nil && !slices.Contains(s.Programs, at.Port()) {
+			s.Programs = append(s.Programs, at.Port())
+		}
 	}
 	return s
 }
 
-// ownAddresses are the addresses of this computer in a network, which stay closed when that is opened whole.
+// maxPrograms is how many programs of this computer are opened at most: each one is written for every address it has.
+const maxPrograms = 16
+
+// ownAddresses are the addresses of this computer in a network, which stay closed.
 func ownAddresses(network string, mine []netip.Prefix) []string {
 	whole, err := netip.ParsePrefix(network)
 	if err != nil {
@@ -68,9 +83,9 @@ func ownAddresses(network string, mine []netip.Prefix) []string {
 	return slices.Compact(out)
 }
 
-// SetHomeNetwork lets the server open things of this machine's network, all of it, or nothing any more. Allowing it
-// opens nothing by itself.
-func (i *Installer) SetHomeNetwork(ctx context.Context, open, whole bool) error {
+// SetHomeNetwork lets the server open things of this machine's network, all of it, or nothing any more, and the programs of
+// this computer at the ports given. Allowing it opens nothing by itself.
+func (i *Installer) SetHomeNetwork(ctx context.Context, open, whole bool, programs []uint16) error {
 	rec := i.Status().Record
 	if rec == nil || !rec.Ready {
 		return &Problem{Code: "no_server"}
@@ -79,16 +94,28 @@ func (i *Installer) SetHomeNetwork(ctx context.Context, open, whole bool) error 
 	if semver.Compare(i.Version, rec.Version) > 0 {
 		return &Problem{Code: "update_first"}
 	}
-	values := map[string]string{lanSetting: "", lanWhole: "", lanExcept: ""}
+	values := map[string]string{lanSetting: "", lanWhole: "", lanExcept: "", lanOwn: "", lanPrograms: ""}
 	if open || whole {
 		s := i.HomeNetwork()
 		if s.Network == "" || (whole && !s.WholeFits) {
 			return &Problem{Code: "no_home_network"}
 		}
+		if len(programs) > maxPrograms || slices.Contains(programs, 0) {
+			return &Problem{Code: "bad_request"}
+		}
 		values[lanSetting] = s.Network
+		own := ownAddresses(s.Network, homenet.Interfaces())
+		values[lanOwn] = strings.Join(own, ",")
+		var named []string
+		for _, a := range own {
+			for _, port := range programs {
+				named = append(named, fmt.Sprintf("%s:%d", a, port))
+			}
+		}
+		values[lanPrograms] = strings.Join(named, ",")
 		if whole {
 			values[lanWhole] = "true"
-			values[lanExcept] = strings.Join(ownAddresses(s.Network, homenet.Interfaces()), ",")
+			values[lanExcept] = values[lanOwn]
 		}
 	}
 	return i.run(ctx, "network", func(ctx context.Context) error {

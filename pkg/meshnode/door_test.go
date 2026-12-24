@@ -36,6 +36,8 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	w.programs = []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:2342")}
+
 	t.Run("gets the list as neronet-door reads it", func(t *testing.T) {
 		pages := []control.DoorPage{{ID: "svc-1", Name: "photos.home.example.org", Scheme: "http", Address: "127.0.0.1:2342"},
 			{ID: "svc-2", Name: "broken.home.example.org", Scheme: "http", Address: "nowhere"}}
@@ -125,7 +127,8 @@ func TestAPageLeadsToWhatThisMachineOffers(t *testing.T) {
 	home := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, netip.Addr{}, net.Listen, everybody)
 	home.own = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.168.1.20")} }
 	var pages []control.DoorPage
-	for id, at := range map[string]string{"own": "127.0.0.1:80", "nas": "192.168.1.50:80", "machine": "192.168.1.20:80",
+	w.programs = []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:80")}
+	for id, at := range map[string]string{"own": "127.0.0.1:80", "own, not named": "127.0.0.1:9200", "nas": "192.168.1.50:80", "machine": "192.168.1.20:80",
 		"mapped machine": "[::ffff:192.168.1.20]:80", "mapped nas": "[::ffff:192.168.1.50]:80", "everybody": "192.168.1.255:80",
 		"next door": "192.168.77.9:80", "other loopback": "127.0.0.2:80", "nowhere": "nowhere"} {
 		pages = append(pages, control.DoorPage{ID: id, Name: id, Scheme: "http", Address: at})
@@ -174,6 +177,7 @@ func TestTheNodeSaysHowItsPagesAreDoing(t *testing.T) {
 	if got := w.states(); got != nil {
 		t.Errorf("without a page: %v", got)
 	}
+	w.programs = []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:1")}
 	page := func(id string) control.DoorPage {
 		return control.DoorPage{ID: id, Name: id + ".home.example.org", Scheme: "http", Address: "127.0.0.1:1"}
 	}

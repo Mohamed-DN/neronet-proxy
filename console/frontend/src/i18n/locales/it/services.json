@@ -248,6 +248,7 @@
     "no_certificate": "Manca un certificato valido per questo nome.",
     "refused": "{{device}} non permette di aprire questo indirizzo.",
     "unsigned": "Manca la firma del proprietario: questa pagina è nuova o è cambiata. Firma di nuovo l'elenco dei dispositivi.",
+    "refused_own": "{{device}} deve prima permettere il programma alla porta {{port}}. La guida per amministratori dice come.",
     "first_key": "Manca un passo: guarda la chiave del programma e accettala.",
     "other_key": "Il programma mostra una chiave diversa. La pagina resta chiusa finché non la controlli.",
     "look": "Guarda la chiave",

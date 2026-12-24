@@ -68,13 +68,19 @@ func parseLANWhole(allowed, except string) (LANWhole, error) {
 // not a thing of the home, just as this machine's own programs are not, unless whoever runs the node names it.
 type LANOwn struct {
 	Addresses []netip.Addr
-	// Programs are those of this computer that may be opened one by one all the same.
+	// Programs are those of this computer that may be opened one by one all the same. At 127.0.0.1 they may have a page of
+	// the https door (ADR 0064).
 	Programs []netip.AddrPort
 }
 
 // LANOwnFromEnv reads SOVEREIGN_LAN_OWN and SOVEREIGN_LAN_OWN_PROGRAMS.
 func LANOwnFromEnv() (LANOwn, error) {
-	return parseLANOwn(os.Getenv("SOVEREIGN_LAN_OWN"), os.Getenv("SOVEREIGN_LAN_OWN_PROGRAMS"))
+	own, err := parseLANOwn(os.Getenv("SOVEREIGN_LAN_OWN"), os.Getenv("SOVEREIGN_LAN_OWN_PROGRAMS"))
+	inContainer := strings.TrimSpace(os.Getenv("SOVEREIGN_LAN_AUTO")) == "false"
+	if err == nil && inContainer && len(own.Addresses) == 0 && strings.TrimSpace(os.Getenv("SOVEREIGN_LAN_NETWORKS")) != "" {
+		log.Printf("[LAN] WARNING: the programs of the computer around this container can be opened as well: name its addresses in SOVEREIGN_LAN_OWN to keep them closed")
+	}
+	return own, err
 }
 
 func parseLANOwn(addresses, programs string) (LANOwn, error) {

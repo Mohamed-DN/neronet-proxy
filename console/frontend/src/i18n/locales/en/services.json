@@ -248,6 +248,7 @@
     "no_certificate": "There is no valid certificate for this name.",
     "refused": "{{device}} does not allow this address to be opened.",
     "unsigned": "The owner's signature is missing: this page is new or has changed. Sign the list of devices again.",
+    "refused_own": "{{device}} has to allow the program at port {{port}} first. The administrator guide says how.",
     "first_key": "One step is left: look at the key of the program and accept it.",
     "other_key": "The program shows another key. The page stays closed until you check it.",
     "look": "Look at the key",

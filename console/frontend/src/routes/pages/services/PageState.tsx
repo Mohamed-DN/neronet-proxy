@@ -19,6 +19,10 @@ export function PageState({ service, mayDecide }: { service: NetworkService; may
   if (!trouble || trouble === 'answers') return null;
   const key = page.open && trouble === 'other_key' ? page.seen_key : null;
   const before = page.keys[0];
+  const text =
+    trouble === 'other_key' && !before
+      ? 'page.first_key'
+      : `page.${trouble}${trouble === 'refused' && !service.lan_host ? '_own' : ''}`;
   // What is accepted is the key the person compared, also when the page learns of another one meanwhile.
   const moved = looking !== null && key !== null && key !== looking;
   const close = () => {
@@ -31,7 +35,7 @@ export function PageState({ service, mayDecide }: { service: NetworkService; may
     <div className="mt-2 text-body text-warning">
       <p className="flex items-center gap-2">
         <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
-        {t(trouble === 'other_key' && !before ? 'page.first_key' : `page.${trouble}`, { device: service.device_name })}
+        {t(text, { device: service.device_name, port: service.port })}
       </p>
       {mayDecide && key && (
         <Button className="mt-2" size="sm" onClick={() => setLooking(key)}>

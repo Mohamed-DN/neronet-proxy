@@ -554,6 +554,10 @@ describe('ServicesRoute', () => {
       const { unmount } = renderPage();
       expect(await screen.findByText(/not running on nas/)).toBeInTheDocument();
       unmount();
+      services = [{ ...PHOTOS, page: { open: true, state: 'refused', keys: [], seen_key: null } }];
+      const refused = renderPage();
+      expect(await screen.findByText(new RegExp(`the program at port ${PHOTOS.port} first`))).toBeInTheDocument();
+      refused.unmount();
       services = [{ ...PHOTOS, page: { open: false, state: 'answers', keys: [], seen_key: null } }];
       renderPage();
       expect(await screen.findByText(/does not open over https for now/)).toBeInTheDocument();

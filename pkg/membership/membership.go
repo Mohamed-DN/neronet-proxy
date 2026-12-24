@@ -353,18 +353,34 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		out.Self.LANNetworks = append(out.Self.LANNetworks, n)
 	}
 
-	// The name of a page on the list leads to that page and nowhere else.
-	if doc.DNS != nil && l != nil {
-		pages := map[string]string{}
-		for _, d := range l.Devices {
-			for _, p := range d.Pages {
-				pages[p.Name] = p.At
-			}
+	// A page on the list, its name and its address in the mesh, leads to the device it was signed for and nowhere else.
+	type signedPage struct {
+		at      netip.Addr
+		devices []netip.Prefix
+	}
+	pages, byAddress, names := map[string]signedPage{}, map[netip.Addr]bool{}, map[string]string{}
+	for _, d := range devices {
+		own, _ := parsePrefixes(d.Addresses)
+		for _, p := range d.Pages {
+			at, _ := netip.ParseAddr(p.At) // Check has parsed it
+			pages[p.Name], byAddress[at], names[p.Name] = signedPage{at, own}, true, p.At
 		}
-		dns := *doc.DNS
+	}
+	if len(pages) > 0 {
+		var dns control.DNSConfig
+		if doc.DNS != nil {
+			dns = *doc.DNS
+		}
+		dns.SignedPages = names
 		dns.Services = slices.DeleteFunc(slices.Clone(dns.Services), func(s control.ServiceName) bool {
-			at, signed := pages[plainName(s.Name)]
-			if !signed || (s.At == at && s.AtPort == 443 && s.Page != "") {
+			at, _ := netip.ParseAddr(s.At)
+			page, signed := pages[plainName(s.Name)]
+			if !signed && !byAddress[at.Unmap()] {
+				return false
+			}
+			device, err := netip.ParseAddr(s.Address)
+			if signed && err == nil && at == page.at && s.AtPort == 443 && s.Page != "" &&
+				slices.Contains(page.devices, netip.PrefixFrom(device, device.BitLen())) {
 				return false
 			}
 			say("%q does not lead to the page on the list", s.Name)

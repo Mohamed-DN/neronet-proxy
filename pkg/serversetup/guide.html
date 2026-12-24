@@ -75,10 +75,11 @@ en: {
   titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
   lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
-  lanWhich: "This computer is in the network {d}. Programs on this computer itself can then be opened the same way. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
+  lanWhich: "This computer is in the network {d}. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
   lanOn: "Switched on for the network {d}.", lanTurnOn: "Switch on", lanTurnOff: "Switch off",
+  lanOwn: "Programs of this computer (optional)", lanOwnHelp: "Their ports, with commas between them: 2283 for Immich, for example. Everything else on this computer stays closed, the NeroNet site included.", lanOwnBad: "Write only port numbers, with commas between them. At most 16.", lanOwnSave: "Save the programs",
   wholeTitle: "The whole network at home", wholeBody: "NAS, router, computers, cameras: everything in {d}, reachable from outside by the people you choose. In the site, under Services, you then open it and say for whom. Also what has no password can then be reached, so switch it on only if you need more than a few things.",
-  wholeKeeps: "This computer itself stays closed. Give it a fixed address in the router, or it may lose that protection.", wholeOn: "Allowed for the network {d}.", wholeMoved: "This computer has a new address, which is not closed yet.", wholeAgain: "Close the new address too",
+  wholeKeeps: "This computer itself stays closed. Give it a fixed address in the router, or it may lose that protection.", wholeOn: "Allowed for the network {d}.", wholeMoved: "This computer has an address that is not closed yet.", wholeAgain: "Close it",
   updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
   still: "Go back",
@@ -141,10 +142,11 @@ it: {
   titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
   lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
-  lanWhich: "Questo computer è nella rete {d}. Allo stesso modo si potranno aprire anche i programmi di questo stesso computer. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
+  lanWhich: "Questo computer è nella rete {d}. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
   lanOn: "Attivo per la rete {d}.", lanTurnOn: "Attiva", lanTurnOff: "Disattiva",
+  lanOwn: "Programmi di questo computer (facoltativo)", lanOwnHelp: "Le loro porte, separate da virgole: 2283 per Immich, per esempio. Tutto il resto di questo computer resta chiuso, compreso il sito di NeroNet.", lanOwnBad: "Scrivi solo numeri di porta, separati da virgole. Al massimo 16.", lanOwnSave: "Salva i programmi",
   wholeTitle: "Tutta la rete di casa", wholeBody: "NAS, router, computer, telecamere: tutto quello che c'è in {d}, raggiungibile da fuori dalle persone che scegli. Poi nel sito, alla voce Servizi, la apri e dici per chi. Si raggiunge anche quello che non ha una password, quindi attivala solo se ti serve più di qualche cosa.",
-  wholeKeeps: "Questo computer invece resta chiuso. Dagli un indirizzo fisso nel router, altrimenti può perdere questa protezione.", wholeOn: "Permessa per la rete {d}.", wholeMoved: "Questo computer ha un indirizzo nuovo, che non è ancora chiuso.", wholeAgain: "Chiudi anche l'indirizzo nuovo",
+  wholeKeeps: "Questo computer invece resta chiuso. Dagli un indirizzo fisso nel router, altrimenti può perdere questa protezione.", wholeOn: "Permessa per la rete {d}.", wholeMoved: "Questo computer ha un indirizzo che non è ancora chiuso.", wholeAgain: "Chiudilo",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
   still: "Torna indietro",
@@ -333,15 +335,23 @@ async function newer(box) {
 // The home network, only where there is one to open or to close.
 async function homeNetwork(box) {
   try {
-    const { network, open, whole, wholeFits, moved } = await call("GET", "/api/suggest");
-    const set = (open, whole) => () => run("/api/home-network", { open, whole });
+    const { network, open, whole, wholeFits, moved, programs } = await call("GET", "/api/suggest");
+    const own = el("input", { type: "text", value: programs.join(", "), autocomplete: "off", inputMode: "numeric" });
+    const bad = el("div", { role: "alert" });
+    const set = (open, whole) => () => {
+      const ports = own.value.split(/[\s,]+/).filter(Boolean);
+      if (open && (ports.length > 16 || ports.some((p) => !/^\d{1,5}$/.test(p) || Number(p) < 1 || Number(p) > 65535))) { bad.replaceChildren(el("div", { className: "note warn" }, T.lanOwnBad)); own.focus(); return; }
+      run("/api/home-network", { open, whole, programs: open ? [...new Set(ports.map(Number))] : [] });
+    };
     if (network || open) box.replaceChildren(el("div", { className: "plate" }, el("b", {}, T.lanTitle), el("p", { className: "muted" }, T.lanBody), open ? el("p", {}, T.lanOn.replace("{d}", open)) : el("p", {}, T.lanWhich.replace("{d}", network)),
       !open && Number(network.split("/")[1]) < 22 && el("div", { className: "note warn" }, T.lanWide),
-      el("div", { className: "row" }, el("button", { onclick: set(!open, false) }, open ? T.lanTurnOff : T.lanTurnOn))),
+      el("label", { className: "field" }, T.lanOwn, own, el("small", {}, T.lanOwnHelp)), bad,
+      open && moved && el("div", { className: "note warn" }, T.wholeMoved),
+      el("div", { className: "row" }, open && el("button", { className: moved ? "main" : "", onclick: set(true, whole) }, moved ? T.wholeAgain : T.lanOwnSave),
+        el("button", { onclick: set(!open, false) }, open ? T.lanTurnOff : T.lanTurnOn))),
       (whole || wholeFits) && el("div", { className: "plate" }, el("b", {}, T.wholeTitle), el("p", { className: "muted" }, T.wholeBody.replace("{d}", whole ? open : network)),
-        el("p", {}, T.wholeKeeps), whole && el("p", {}, T.wholeOn.replace("{d}", open)), moved && wholeFits && el("div", { className: "note warn" }, T.wholeMoved),
-        el("div", { className: "row" }, moved && wholeFits && el("button", { className: "main", onclick: set(true, true) }, T.wholeAgain),
-          el("button", { onclick: set(true, !whole) }, whole ? T.lanTurnOff : T.lanTurnOn))));
+        el("p", {}, T.wholeKeeps), whole && el("p", {}, T.wholeOn.replace("{d}", open)),
+        el("div", { className: "row" }, el("button", { onclick: set(true, !whole) }, whole ? T.lanTurnOff : T.lanTurnOn))));
   } catch { lost(); }
 }
 function ready(s) {

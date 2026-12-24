@@ -296,8 +296,8 @@ itself yet: whoever runs the device puts the files there.
 
 1. On a server with containers, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
    of the gateway; its first lines say what to set. Nothing is opened towards the Internet. On another Linux server run
-   `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET` and
-   `SOVEREIGN_DOOR_SERVICES`.
+   `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET`,
+   `SOVEREIGN_DOOR_SERVICES` and, for the programs of that server itself, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
 2. In **Access > Services**, under "Pages over https", choose the device and confirm with your password. Whoever
    administers it can read what passes: choose one in your home, not a rented server.
 3. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at

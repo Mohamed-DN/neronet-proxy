@@ -36,6 +36,9 @@ type doorway struct {
 	whois        *whoisState
 	// offers says whether an address is a thing of the home network that this machine agreed to open. Nil is none.
 	offers func(netip.AddrPort) bool
+	// programs are those of this machine that whoever runs it lets have a page (LANOwn). One that listens to nobody else
+	// often asks for no password.
+	programs []netip.AddrPort
 
 	mu      sync.Mutex
 	written []byte
@@ -91,13 +94,10 @@ func (w *whoisState) device(at netip.Addr) string {
 	return w.byAddress[at]
 }
 
-// ownPrograms is where a program of this machine is reached.
-var ownPrograms = netip.AddrFrom4([4]byte{127, 0, 0, 1})
-
 // write gives the door its pages. A list that did not change is not written again.
 //
-// The control plane chooses among what this machine offers, as it does for the ports of the home network: an address
-// that is neither a program here nor a thing offered is left out, whatever the document says.
+// The control plane chooses among what this machine offers, as it does for the ports of the home network: what is neither a
+// program that was named here nor a thing offered is left out, whatever the document says.
 func (w *doorway) write(pages []control.DoorPage) error {
 	list, ids := make([]door.Service, 0, len(pages)), make([]string, 0, len(pages))
 	left := map[string]string{}
@@ -113,7 +113,7 @@ func (w *doorway) write(pages []control.DoorPage) error {
 			left[p.ID] = door.Refused
 			continue
 		}
-		if at.Addr() != ownPrograms && (w.offers == nil || !w.offers(at)) {
+		if !slices.Contains(w.programs, at) && (w.offers == nil || !w.offers(at)) {
 			log.Printf("[SOVEREIGN-NODE] Door: %s leads to %s, which this node does not offer, not opened", p.Name, at)
 			left[p.ID] = door.Refused
 			continue
@@ -218,7 +218,7 @@ func (m *netmapManager) installPages(doc *control.NetmapResponse) {
 }
 
 // UseDoor opens the way to the door of this computer. Called once, before the first document is applied.
-func (m *netmapManager) UseDoor(socket, list string) error {
+func (m *netmapManager) UseDoor(socket, list string, programs []netip.AddrPort) error {
 	way, err := newDoorway(socket, list, m.netfilter, m.whois)
 	if err != nil || way == nil {
 		return err
@@ -229,6 +229,7 @@ func (m *netmapManager) UseDoor(socket, list string) error {
 	if err := m.dev.SetDoorway(&dataplane.Doorway{May: way.may, Bring: way.bring}); err != nil {
 		return fmt.Errorf("door: %w", err)
 	}
+	way.programs = programs
 	way.offers = func(at netip.AddrPort) bool { return m.lan.offers(at) }
 	m.door, m.judgePages = way, m.dev.JudgePages
 	return nil

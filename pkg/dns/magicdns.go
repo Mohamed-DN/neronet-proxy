@@ -80,6 +80,7 @@ type Server struct {
 
 	mu            sync.RWMutex
 	records       map[string]*RecordEntry // name -> IPs (case-insensitive, without trailing dot)
+	signedPages   map[string]string       // full names of the pages on the owner's list, and the one address of each
 	reversePtr    map[string]string       // ip string -> FQDN
 	ptrAddr       map[string]netip.Addr   // reverse name -> the address it stands for
 	selfAddrs     map[netip.Addr]bool     // this node's own overlay addresses
@@ -445,6 +446,15 @@ func (s *Server) lookupName(name string) (*RecordEntry, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	entry, ok := s.recordLocked(lower)
+	// A page the owner signed is at its address or nowhere, whoever else is called the same.
+	if at, signed := s.signedPages[lower]; ok && signed && (entry.door == nil || len(entry.IPv4) != 1 || entry.IPv4[0].String() != at) {
+		return nil, false
+	}
+	return entry, ok
+}
+
+func (s *Server) recordLocked(lower string) (*RecordEntry, bool) {
 	if entry, ok := s.records[lower]; ok {
 		return entry, true
 	}
@@ -581,6 +591,10 @@ func (s *Server) UpdateNetmap(self control.NetmapSelf, peers []control.NetmapPee
 
 	// Reset records while preserving structure
 	s.records = make(map[string]*RecordEntry)
+	s.signedPages = nil
+	if dnsConfig != nil {
+		s.signedPages = dnsConfig.SignedPages
+	}
 	s.reversePtr = make(map[string]string)
 	s.ptrAddr = make(map[string]netip.Addr)
 	s.selfAddrs = make(map[netip.Addr]bool)

@@ -107,3 +107,44 @@ func TestAHiddenBareNameGoesToTheExitLikeAnUnknownOne(t *testing.T) {
 		t.Error("a name the device may open was asked outside")
 	}
 }
+
+// The full name of a page the owner signed leads to its address or nowhere, whoever else is called the same.
+func TestASignedPageIsNobodyElse(t *testing.T) {
+	const name = "photos.casa.mesh"
+	page := control.ServiceName{Name: name, Address: "100.64.0.10", Protocol: "TCP", Port: 2342, At: "100.127.0.1", AtPort: 443, Page: "svc"}
+	at := func(services []control.ServiceName, peer control.NetmapPeer, self control.NetmapSelf) string {
+		s := NewServer(Config{SingleAnswer: true})
+		self.OverlayIPv4 = "100.64.0.1"
+		peer.AllowedIPs = []string{"100.64.0.66/32"}
+		s.UpdateNetmap(self, []control.NetmapPeer{peer}, &control.DNSConfig{SearchDomains: []string{"casa.mesh", "mesh"},
+			Services: services, SignedPages: map[string]string{name: "100.127.0.1"}})
+		ips, _ := s.Lookup(t.Context(), name)
+		if len(ips) == 0 {
+			return ""
+		}
+		return ips[0].String()
+	}
+	home := []control.LANAccess{{Mapped: "100.112.1.0/24", Names: []control.LANName{{Name: name, Address: "100.112.1.5"}}}}
+	other := page
+	other.Name, other.At = "photos.mesh", "100.127.0.9"
+	for what, c := range map[string]struct {
+		services []control.ServiceName
+		peer     control.NetmapPeer
+		self     control.NetmapSelf
+		want     string
+	}{
+		"the page":                    {services: []control.ServiceName{page}, want: "100.127.0.1"},
+		"the page before a device":    {services: []control.ServiceName{page}, peer: control.NetmapPeer{NodeID: "m", DNSName: name}, want: "100.127.0.1"},
+		"a device's name":             {peer: control.NetmapPeer{NodeID: "m", DNSName: name}},
+		"a device's short name":       {peer: control.NetmapPeer{NodeID: "m", Name: "photos"}},
+		"this node":                   {self: control.NetmapSelf{DNSName: name}},
+		"a thing in a home":           {self: control.NetmapSelf{LANAccess: home}},
+		"the same in another ending":  {services: []control.ServiceName{other}},
+		"another service after it":    {services: []control.ServiceName{page, other}},
+		"a thing in a home of a peer": {peer: control.NetmapPeer{NodeID: "m", LANAccess: home}},
+	} {
+		if got := at(c.services, c.peer, c.self); got != c.want {
+			t.Errorf("%s: %q, want %q", what, got, c.want)
+		}
+	}
+}

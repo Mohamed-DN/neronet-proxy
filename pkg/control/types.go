@@ -607,6 +607,9 @@ type DNSConfig struct {
 	Nameservers   []string `json:"nameservers,omitempty"`
 	// Services are the names of what runs in the mesh (ADR 0062), of those this node or a device it serves may open.
 	Services []ServiceName `json:"services,omitempty"`
+	// SignedPages is this node's own finding, from the owner's list: the full names that lead to one address and otherwise
+	// nowhere, whoever else is called the same.
+	SignedPages map[string]string `json:"-"`
 }
 
 // ServiceName is one service: its full name and where it answers. Who may open that port may learn the name.

@@ -305,7 +305,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	meshUp, _ := opts.exitResolver()
 	manager.SetMeshDNS(opts.MeshDNS, meshUp)
 	manager.SetNamesSink(opts.OnNames)
-	if err := manager.UseDoor(opts.DoorSocket, opts.DoorServices); err != nil {
+	if err := manager.UseDoor(opts.DoorSocket, opts.DoorServices, opts.LANOwn.Programs); err != nil {
 		// Its pages stay closed. The mesh goes on.
 		log.Printf("[SOVEREIGN-NODE] Door: %v", err)
 	}

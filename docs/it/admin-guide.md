@@ -310,8 +310,8 @@ ottiene ancora da solo: mette i file sul dispositivo chi lo gestisce.
 
 1. Su un server con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
    del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Su un altro server Linux avvia
-   `neronet-door` accanto al nodo con un utente tutto suo, e il nodo con `SOVEREIGN_DOOR_SOCKET` e
-   `SOVEREIGN_DOOR_SERVICES`.
+   `neronet-door` accanto al nodo con un utente tutto suo, e il nodo con `SOVEREIGN_DOOR_SOCKET`,
+   `SOVEREIGN_DOOR_SERVICES` e, per i programmi di quel server stesso, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
 2. In **Accesso > Servizi**, alla voce «Pagine con https», scegli il dispositivo e conferma con la tua password. Chi lo
    amministra può leggere quello che passa: scegline uno a casa tua, non un server in affitto.
 3. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
