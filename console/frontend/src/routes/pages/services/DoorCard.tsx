@@ -28,6 +28,7 @@ export function DoorCard() {
           {t(door.ready ? 'door.open' : 'door.away', { device: door.name })}
         </p>
       )}
+      {door.hidden && <p className="mb-4 text-body text-content">{t('door.hidden')}</p>}
       {waits && (
         <p className="text-body text-ink-muted">
           {t(waits, { ending: door.ending })}{' '}
@@ -57,7 +58,7 @@ export function DoorCard() {
               value={chosen || undefined}
               onValueChange={(next) => next && setChosen(next)}
               placeholder={t('form.choose')}
-              options={door.devices.map((d) => ({ value: d.id, label: d.owner ? `${d.name} (${d.owner})` : d.name }))}
+              options={door.devices.map((d) => ({ value: d.id, label: `${d.name} (${d.owner ?? t('door.nobody')})` }))}
             />
           </FormField>
           <p className="rounded-control border border-warning/40 bg-warning-subtle p-3 text-body text-content">

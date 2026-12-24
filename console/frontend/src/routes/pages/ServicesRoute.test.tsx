@@ -494,6 +494,13 @@ describe('ServicesRoute', () => {
       expect(screen.queryByText(/Nothing was changed/)).toBeNull();
     });
 
+    it('says that a device has it which this administrator may not see, and when nobody is known for one', async () => {
+      door = { ...DOOR, hidden: true };
+      renderPage();
+      expect(within(await card()).getByText(/you may not see opens them/)).toBeInTheDocument();
+      await choose(/Which device opens/, 'nas (nobody known)');
+    });
+
     it('closes them without a password', async () => {
       door = OPEN;
       renderPage();

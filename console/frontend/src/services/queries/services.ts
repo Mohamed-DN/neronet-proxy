@@ -116,6 +116,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
 export interface Door {
   node_id: string | null;
   name: string | null;
+  /** A device that this administrator may not know of has the door. */
+  hidden?: boolean;
   ready: boolean;
   ending: string;
   ending_public: boolean;

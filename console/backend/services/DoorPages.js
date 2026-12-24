@@ -121,6 +121,8 @@ async function doorOf(organizationId, { seesHidden }) {
   return {
     node_id: chosen?.id || null,
     name: chosen?.name || null,
+    // A device that the asker may not know of has it.
+    hidden: Boolean(rows[0]?.door_node_id) && !chosen,
     ready: Boolean(chosen?.node_capabilities.includes(CAPABILITY)),
     ending,
     ending_public: isPublicEnding(ending),

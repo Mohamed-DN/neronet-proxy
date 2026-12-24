@@ -148,6 +148,23 @@ describe('pages over https', () => {
     assert.strictEqual(await pages(), undefined);
   });
 
+  it('say that a device has the door which the administrator may not know of', async () => {
+    await choose(home.id);
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-door-vault', $1, 'Vault', 'vault', TRUE)`,
+      [ORG]
+    );
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-door-vault' WHERE id = $1", [home.id]);
+    const of = (seesHidden) => require('../services/DoorPages').doorOf(ORG, { seesHidden });
+    try {
+      const said = await of(false);
+      assert.deepStrictEqual([said.node_id, said.hidden, said.devices.map((d) => d.name)], [null, true, ['other']]);
+      assert.deepStrictEqual([(await of(true)).name, (await of(true)).hidden], ['home', false]);
+    } finally {
+      await pool.query('UPDATE nodes SET compartment_id = NULL WHERE id = $1', [home.id]);
+    }
+  });
+
   it('lead to the program, and say 443 to who may open it', async () => {
     const id = await page();
     assert.deepStrictEqual(await pages(), [

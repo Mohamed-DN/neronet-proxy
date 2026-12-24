@@ -239,7 +239,9 @@
     "device": "Which device opens them?",
     "warning": "Whoever administers that computer can read what passes and act as the person who signed in. Choose one that is in your home, not a rented server.",
     "choose": "Open pages over https",
-    "close": "Stop opening pages over https"
+    "close": "Stop opening pages over https",
+    "hidden": "A device that you may not see opens them. If you choose another, that one stops.",
+    "nobody": "nobody known"
   },
   "page": {
     "closed": "It does not open over https for now: the device that opens pages is missing, or names are no longer in a public domain.",

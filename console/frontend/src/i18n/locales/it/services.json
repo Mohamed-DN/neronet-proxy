@@ -239,7 +239,9 @@
     "device": "Quale dispositivo le apre?",
     "warning": "Chi amministra quel computer può leggere quello che passa e agire al posto di chi è entrato. Scegline uno che sta a casa tua, non un server in affitto.",
     "choose": "Apri le pagine con https",
-    "close": "Non aprire più pagine con https"
+    "close": "Non aprire più pagine con https",
+    "hidden": "Le apre un dispositivo che tu non puoi vedere. Se ne scegli un altro, quello smette.",
+    "nobody": "non si sa di chi"
   },
   "page": {
     "closed": "Per ora non si apre con https: manca il dispositivo che apre le pagine, oppure i nomi non sono più in un dominio pubblico.",
