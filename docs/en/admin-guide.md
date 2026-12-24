@@ -311,6 +311,7 @@ by itself, as below, or whoever runs the device puts the files there.
 
 In the container the pages are things of the home network. That computer itself stays closed, because the console and more
 runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`.
+In `NERONET_LAN_OWN` goes that computer alone: the address of another machine there closes the services of that machine.
 
 The second record says that only this NeroNet may get certificates for these names. Some providers add records that let
 others do so too: Cloudflare does while it makes certificates for your domain. The console tells you and lets you go on.
@@ -378,7 +379,8 @@ card, or switch it off on the machine; open connections end at once.
 
 A node in a container sees only the container's addresses. Name those of the computer around it
 in `SOVEREIGN_LAN_OWN`, separated by commas, or its own programs can be opened too. Those that may be opened one by one go in
-`SOVEREIGN_LAN_OWN_PROGRAMS`, such as `192.168.1.10:2283`. Then
+`SOVEREIGN_LAN_OWN_PROGRAMS`, such as `192.168.1.10:2283`; one that is open today and not named there closes. Name only
+that one computer: the address of another machine of the home, such as a NAS, closes the services of that machine. Then
 write the network itself, at its real size: with a `/16` in place of a `/24` the node does not know
 the home's broadcast address and does not refuse it. The gateway of the server does not accept `auto`. The guide of the
 server does all that for you.

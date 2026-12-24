@@ -326,6 +326,7 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
 altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`.
+In `NERONET_LAN_OWN` va solo quel computer: l'indirizzo di un'altra macchina chiude i servizi di quella macchina.
 
 Il secondo record dice che solo questo NeroNet può prendere certificati per questi nomi. Alcuni fornitori aggiungono record
 che lo permettono anche ad altri: Cloudflare lo fa finché crea certificati per il tuo dominio. La console te lo dice e ti
@@ -397,7 +398,9 @@ aperti finiscono subito.
 
 Un nodo in un contenitore vede solo gli indirizzi del contenitore. Scrivi quelli del computer
 che lo ospita in `SOVEREIGN_LAN_OWN`, separati da virgole, altrimenti si possono aprire anche i suoi programmi. Quelli che
-vuoi poter aprire uno per uno vanno in `SOVEREIGN_LAN_OWN_PROGRAMS`, per esempio `192.168.1.10:2283`. Poi scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
+vuoi poter aprire uno per uno vanno in `SOVEREIGN_LAN_OWN_PROGRAMS`, per esempio `192.168.1.10:2283`; uno che oggi è
+aperto e che lì non c'è si chiude. Scrivi solo quel computer: l'indirizzo di un'altra macchina della casa, per esempio un
+NAS, chiude i servizi di quella macchina. Poi scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
 l'indirizzo di broadcast della casa e non lo rifiuta. Il gateway del server non accetta `auto`. La guida
 del server fa tutto questo per te.
 
