@@ -114,8 +114,21 @@ describe('pages over https', () => {
 
   it('are opened by the device an administrator chose, and by no other', async () => {
     assert.deepStrictEqual(code(await add()), [409, 'no_door']);
+    // Whose device it is stands beside it: whoever has the door can read what passes.
+    await pool.query("UPDATE nodes SET person_user_id = 'usr-door', person_source = 'assigned' WHERE id = $1", [
+      other.id
+    ]);
     const before = (await request(app).get('/api/services/door').set(admin)).body;
-    assert.deepStrictEqual([before.node_id, before.devices.map((d) => d.name)], [null, ['home', 'other']]);
+    assert.deepStrictEqual(
+      [before.node_id, before.devices.map((d) => [d.name, d.owner])],
+      [
+        null,
+        [
+          ['home', undefined],
+          ['other', 'usr-door']
+        ]
+      ]
+    );
 
     assert.deepStrictEqual(code(await choose(home.id, {})), [400, 'own_password_needed']);
     assert.deepStrictEqual(code(await choose(home.id, { current_password: 'no' })), [400, 'own_password_wrong']);

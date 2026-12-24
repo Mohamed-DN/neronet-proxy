@@ -119,7 +119,7 @@ export interface Door {
   ready: boolean;
   ending: string;
   ending_public: boolean;
-  devices: { id: string; name: string }[];
+  devices: { id: string; name: string; owner?: string }[];
 }
 
 export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {

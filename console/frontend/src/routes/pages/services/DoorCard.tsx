@@ -17,8 +17,6 @@ export function DoorCard() {
   // An older control plane has no door.
   if (!door?.ending) return null;
   const waits = !door.ending_public ? 'door.private' : door.devices.length === 0 && !door.node_id ? 'door.none' : null;
-  const [first, second] = door.devices;
-  const device = chosen || (first && !second ? first.id : '');
 
   return (
     <Card data-testid="door">
@@ -49,22 +47,22 @@ export function DoorCard() {
           className="max-w-md space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            choose.mutate({ node_id: device, current_password: password }, { onSuccess: () => setPassword('') });
+            choose.mutate({ node_id: chosen, current_password: password }, { onSuccess: () => setPassword('') });
           }}
         >
           <FormField label={t('door.device')} required>
             <Select
-              value={device || undefined}
+              value={chosen || undefined}
               onValueChange={(next) => next && setChosen(next)}
               placeholder={t('form.choose')}
-              options={door.devices.map((d) => ({ value: d.id, label: d.name }))}
+              options={door.devices.map((d) => ({ value: d.id, label: d.owner ? `${d.name} (${d.owner})` : d.name }))}
             />
           </FormField>
           <p className="rounded-control border border-warning/40 bg-warning-subtle p-3 text-body text-content">
             {t('door.warning')}
           </p>
           <OwnPasswordField optional value={password} onChange={setPassword} error={choose.error} />
-          <Button type="submit" variant="primary" loading={choose.isPending} disabled={!device}>
+          <Button type="submit" variant="primary" loading={choose.isPending} disabled={!chosen}>
             {t('door.choose')}
           </Button>
         </form>
