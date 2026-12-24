@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""The https door as a container (ADR 0064, docker-compose.gateway-door.yml), beside a real gateway and console.
+
+    scripts/dev/scenarios/door.py
+
+The stack is up, started with docker-compose.gateway.yml and docker-compose.gateway-door.yml among
+NERONET_EXTRA_COMPOSE_FILE, NERONET_LAN_NETWORKS=172.16.0.0/12 and NERONET_LAN_OWN set, and has a gateway and a door.
+A container stands in for a thing at home. The door says of its page that a certificate is missing, gets one made here into
+its volume, and then says that the program answers. The browser's side is scripts/dev/test-door.py.
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+API = os.environ.get('NERONET_API_URL') or f"http://127.0.0.1:{8081 + int(os.environ.get('NERONET_PORT_OFFSET', '0'))}"
+ENGINE = os.environ.get('NERONET_ENGINE', 'docker')
+FILES = ['docker-compose.yml', *os.environ['NERONET_EXTRA_COMPOSE_FILE'].split()]
+PROGRAM = f"{os.environ.get('COMPOSE_PROJECT_NAME', 'neronet')}-door-program"
+ENDING = 'casa.example.com'
+SECRETS = dict(line.split('=', 1) for line in (ROOT / '.env').read_text().splitlines() if '=' in line and line[0] != '#')
+
+
+def run(*args, **options):
+    return subprocess.run([str(a) for a in args], cwd=ROOT, check=True, text=True, capture_output=True, **options).stdout.strip()
+
+
+def compose(*args, **options):
+    return run(ENGINE, 'compose', *(part for f in FILES for part in ('-f', f)), *args, **options)
+
+
+token = None
+
+
+def api(method, path, body=None):
+    request = urllib.request.Request(f'{API}/api{path}', method=method, data=None if body is None else json.dumps(body).encode(),
+                                     headers={'Content-Type': 'application/json', **({'Authorization': f'Bearer {token}'} if token else {})})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            return json.load(answer)
+    except urllib.error.HTTPError as refused:
+        raise RuntimeError(f'{method} {path}: {refused.code} {refused.read()[:300]}') from None
+
+
+def until(what, seconds):
+    end = time.time() + seconds
+    while not (found := what()) and time.time() < end:
+        time.sleep(2)
+    return found
+
+
+def check(what, good, seen=''):
+    print(('ok    ' if good else 'FAIL  ') + what + ('' if good else f' ({seen})'), flush=True)
+    if not good:
+        print(compose('logs', '--tail', '40', 'door', 'gateway'))
+        sys.exit(1)
+
+
+password = {'current_password': SECRETS['SOVEREIGN_ADMIN_PASS']}
+token = api('POST', '/auth/login', {'username': 'admin', 'password': SECRETS['SOVEREIGN_ADMIN_PASS']})['token']
+api('PUT', '/organizations/org-default', {'search_domain': ENDING})
+node = until(lambda: next(iter(api('GET', '/services/door')['devices']), None), 120)
+check('the gateway offers the door of its neighbour', node, api('GET', '/services/door'))
+check('and gets it', api('PUT', '/services/door', {'node_id': node['id'], **password})['ready'])
+
+door = compose('ps', '-q', 'door')
+network = next(iter(json.loads(run(ENGINE, 'inspect', door))[0]['NetworkSettings']['Networks']))
+image = run(ENGINE, 'inspect', '-f', '{{.Config.Image}}', door)
+answer = r"while true; do printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok' | nc -l -p 8000; done"
+run(ENGINE, 'run', '-d', '--name', PROGRAM, '--network', network, '--entrypoint', 'sh', image, '-c', answer)
+try:
+    at = json.loads(run(ENGINE, 'inspect', PROGRAM))[0]['NetworkSettings']['Networks'][network]['IPAddress']
+    page = api('POST', '/services', {'node_id': node['id'], 'name': 'Photos', 'kind': 'web', 'lan_host': at, 'lan_port': 8000, 'page': True,
+                                     'access': []})['service']['id']
+
+    def state():
+        return next(s for s in api('GET', '/services')['services'] if s['id'] == page)['page']['state']
+
+    check('without a certificate the door says so', until(lambda: state() == 'no_certificate', 120), state())
+    # In the door's volume, as its user, which nobody else may enter.
+    made = run('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '30', '-subj', '/CN=door',
+               '-addext', f'subjectAltName=DNS:*.{ENDING}', '-keyout', '-')
+    key, _, chain = made.partition('-----BEGIN CERTIFICATE-----')
+    for name, text in (('privkey.pem', key), ('fullchain.pem', f'-----BEGIN CERTIFICATE-----{chain}')):
+        compose('exec', '-T', 'door', 'sh', '-c', f'umask 077; cat > /certificates/{name}', input=text + '\n')
+    compose('restart', 'door')
+    check('with one it brings visitors to the program', until(lambda: state() == 'answers', 150), state())
+    entered = subprocess.run([ENGINE, 'compose', *(part for f in FILES for part in ('-f', f)), 'exec', '-T', 'gateway', 'ls', '/certificates'],
+                             cwd=ROOT, capture_output=True, text=True)
+    check('and the gateway has none of the key', 'privkey' not in entered.stdout, entered.stdout)
+finally:
+    run(ENGINE, 'rm', '-f', PROGRAM)
+print('all passed')

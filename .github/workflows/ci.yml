@@ -291,6 +291,16 @@ jobs:
       - name: WireGuard inside HTTPS on 443, with UDP blocked
         run: sh scripts/dev/scenarios/overlay.sh wss443
 
+      # The gateway starts again with one file more.
+      - name: The https door as a container
+        env:
+          NERONET_EXTRA_COMPOSE_FILE: docker-compose.gateway.yml docker-compose.wss.yml docker-compose.gateway-door.yml
+          NERONET_LAN_NETWORKS: 172.16.0.0/12
+          NERONET_LAN_OWN: 172.31.255.254
+        run: |
+          sh scripts/dev/stack.sh nodes gateway door
+          python3 scripts/dev/scenarios/door.py
+
       - name: Service logs
         if: failure()
         run: sh scripts/dev/stack.sh logs
