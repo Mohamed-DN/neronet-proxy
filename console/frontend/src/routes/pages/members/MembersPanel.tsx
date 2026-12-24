@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -29,6 +29,8 @@ import {
   useToast
 } from '../../../ui';
 
+const SharedDisconnectDialog = lazy(() => import('./SharedDisconnectDialog'));
+
 const ROLES: readonly MemberRole[] = ['owner', 'admin', 'network_admin', 'auditor', 'member'];
 /** The machines other devices depend on: a removal hands them over (services/MemberRemoval.js). */
 const SHARED_ROLES = ['EXIT_BRIDGE', 'RELAY', 'HYBRID'];
@@ -58,6 +60,9 @@ export function MembersPanel() {
   const [gone, setGone] = useState<{ member: Member; removal: Removal } | null>(null);
 
   const [newRole, setNewRole] = useState<{ member: Member; role: MemberRole } | null>(null);
+  const [offShared, setOffShared] = useState<Member | null>(null);
+  /** Their button goes away with the connection. */
+  const offDone = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const goneBox = useRef<HTMLDivElement>(null);
 
@@ -158,26 +163,51 @@ export function MembersPanel() {
     {
       id: 'status',
       header: t('colStatus'),
-      cell: (m) => t(`accountStatus.${m.status}`, { defaultValue: m.status })
+      cell: (m) => (
+        <span className="flex flex-col">
+          {t(`accountStatus.${m.status}`, { defaultValue: m.status })}
+          {m.shared_sign_in && <span className="text-caption text-ink-muted">{t('members.shared')}</span>}
+        </span>
+      )
     },
     {
       id: 'actions',
       header: t('colActions'),
       // A platform administrator has every organisation, with or without a membership.
-      cell: (m) =>
-        m.user_id === user?.id || m.platform_role === 'super-admin' || (m.role === 'owner' && !isOwner) ? null : (
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={t('members.removeLabel', { name: m.username })}
-            onClick={() => {
-              setGone(null);
-              setLeaving(m);
-            }}
-          >
-            {t('members.remove')}
-          </Button>
-        )
+      cell: (m) => {
+        const removable =
+          m.user_id !== user?.id && m.platform_role !== 'super-admin' && (m.role !== 'owner' || isOwner);
+        // One's own connection is in Settings, where it says what happens to this session.
+        const connected = me === 'super-admin' && m.shared_sign_in && m.user_id !== user?.id;
+        if (!removable && !connected) return null;
+        return (
+          <div className="flex flex-wrap gap-2">
+            {removable && (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={t('members.removeLabel', { name: m.username })}
+                onClick={() => {
+                  setGone(null);
+                  setLeaving(m);
+                }}
+              >
+                {t('members.remove')}
+              </Button>
+            )}
+            {connected && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={t('members.sharedOffLabel', { name: m.username })}
+                onClick={() => setOffShared(m)}
+              >
+                {t('members.sharedOff')}
+              </Button>
+            )}
+          </div>
+        );
+      }
     }
   ];
 
@@ -306,6 +336,20 @@ export function MembersPanel() {
         busy={change.isPending}
         onConfirm={() => newRole && void saveRole(newRole)}
       />
+
+      {offShared && (
+        <Suspense fallback={null}>
+          <SharedDisconnectDialog
+            member={offShared}
+            orgId={orgId ?? ''}
+            onClose={(disconnected) => {
+              offDone.current = disconnected;
+              setOffShared(null);
+            }}
+            returnFocus={() => (offDone.current ? heading.current : null)}
+          />
+        </Suspense>
+      )}
     </Card>
   );
 }

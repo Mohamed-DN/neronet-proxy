@@ -159,5 +159,17 @@
       "go": "Rimuovi",
       "done": "Collegamento rimosso."
     }
+  },
+  "person": {
+    "title": "Scollegare {{name}} da NeroID?",
+    "body": "Serve quando {{name}} non riesce più a entrare da lì. Poi entra con la password che ha in NeroNet.",
+    "noPassword": "{{name}} non ha una password di NeroNet: dagliene una qui, o resterebbe fuori.",
+    "role": "Se NeroID aveva dato un ruolo più alto, torna quello di prima.",
+    "sessions": "Finiscono le sessioni aperte con NeroID. I dispositivi di {{name}} restano nella rete.",
+    "theirs": "Password per {{name}}",
+    "theirsHint": "Almeno 8 caratteri. Comunicala tu, e di persona se puoi.",
+    "weak": "Scegli una password di almeno 8 caratteri, e non lunghissima.",
+    "failed": "L'account è ancora collegato a NeroID.",
+    "done": "Fatto: {{name}} ora entra con la password di NeroNet."
   }
 }
