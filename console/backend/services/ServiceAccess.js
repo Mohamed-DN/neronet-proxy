@@ -567,6 +567,7 @@ async function list(organizationId, { seesHidden }) {
   const homes = await homesOf(services.rows, seesHidden);
   const outdated = await ServiceNames.waitingFor(organizationId);
   const notHome = await ServiceNames.waitingFor(organizationId, ServiceNames.HOME_CAPABILITY);
+  const signed = await require('./SignedDeviceList').homesOnList(organizationId);
   return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...row }) => {
     const { page, other_origins, page_keys, page_state, page_seen_key, mesh_address, door_node_id, ...rest } = row;
     const { device_capabilities, device_networks, ...service } = rest;
@@ -586,6 +587,7 @@ async function list(organizationId, { seesHidden }) {
         outdated
       }),
       ...(service.home_address && { home_address_waits: notHome }),
+      ...(signed && service.lan_host && !signed.has(service) && { sign_again: { waits: signed.waits } }),
       ...(lan_network && { lan_network, mapped_network, lan_names, carriers: homes.get(service.id) || [] }),
       access: grants.rows
         .filter((g) => g.service_id === service.id)

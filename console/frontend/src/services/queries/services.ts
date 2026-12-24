@@ -99,6 +99,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
   /** Phones may open it at its home address from outside too (ADR 0067), and the gateways that cannot do that yet. */
   home_address?: boolean;
   home_address_waits?: string[];
+  /** The owner's signed list does not have it as it is now; `waits` are the devices to update before signing again. */
+  sign_again?: { waits: string[] };
   /** What the device last said of it; null until it has said something. */
   lan_state?: 'answers' | 'no_answer' | 'port_in_use' | 'not_offered' | null;
   /** Set for a web page that the door opens over https (ADR 0064). */

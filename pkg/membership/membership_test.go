@@ -378,7 +378,7 @@ func TestPagesAreSignedAsAWhole(t *testing.T) {
 // A service answers at a home address only where the list has that for its device: by itself, or by the network around it.
 func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 	l := sample()
-	l.Devices[1].Homes = []string{"192.168.1.178:445", "10.1.0.9:80"}
+	l.Devices[1].Homes = []Home{{"192.168.1.178:445", 4451}, {"10.1.0.9:80", 4451}}
 	if err := l.Check(); err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 		{sample(), "100.64.0.2", "192.168.1.178:445", false},
 		{none, "100.64.0.2", "192.168.1.178:445", false},
 	} {
-		s := control.ServiceName{Name: "files.home.example.org", Address: c.device, Port: 445, At: "100.127.0.9", AtPort: 445, Home: c.home}
+		s := control.ServiceName{Name: "files.home.example.org", Address: c.device, Port: 4451, At: "100.127.0.9", AtPort: 445, Home: c.home}
 		plain := control.ServiceName{Name: "notes.home.example.org", Address: "100.64.0.2", Port: 80}
 		doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{s, plain}}}
 		out, refused := c.list.Filter(doc)
@@ -419,12 +419,49 @@ func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 			t.Error("the document that arrived was changed")
 		}
 	}
+	other := control.ServiceName{Name: "files.home.example.org", Address: "100.64.0.2", Port: 4452, Home: "192.168.1.178:445"}
+	out, refused := l.Filter(&control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{other}}})
+	if out.DNS.Services[0].Home != "" || len(refused) != 1 {
+		t.Errorf("behind another port of the device: %+v, %q", out.DNS.Services, refused)
+	}
 	for _, wrong := range []string{"", "192.168.1.178", "192.168.1.178:0", "192.0.2.1:445", "100.64.0.1:445", "[fd00::1]:445",
 		"[::ffff:192.168.1.178]:445", "192.168.1.178:0445", "192.168.1.178:445"} {
 		l := sample()
-		l.Devices[0].Homes, l.Devices[1].Homes = []string{"192.168.1.178:445"}, []string{wrong}
+		l.Devices[0].Homes, l.Devices[1].Homes = []Home{{"192.168.1.178:445", 4451}}, []Home{{wrong, 4451}}
 		if l.Check() == nil {
 			t.Errorf("a list with the home address %q was accepted", wrong)
+		}
+	}
+	l = sample()
+	l.Devices[0].Homes = []Home{{At: "192.168.1.178:445"}}
+	if l.Check() == nil {
+		t.Error("a home address without a port of the device was accepted")
+	}
+}
+
+// A port that the owner signed for one thing at home opens no other. Ports that are not on the list are as before.
+func TestASignedPortLeadsToItsThing(t *testing.T) {
+	l := sample()
+	l.Devices[0].Homes = []Home{{"192.168.1.178:445", 4451}}
+	signed, other := control.LANShare{Port: 4451, Host: "192.168.1.178", HostPort: 445}, control.LANShare{Port: 6310, Host: "192.168.1.50", HostPort: 631}
+	var none *List
+	for _, c := range []struct {
+		list  *List
+		key   string
+		share control.LANShare
+		kept  bool
+	}{
+		{l, "a", signed, true},
+		{l, "A", control.LANShare{Port: 4451, Host: "192.168.1.179", HostPort: 445}, false},
+		{l, "a", control.LANShare{Port: 4451, Host: "192.168.1.178", HostPort: 446}, false},
+		{l, "b", control.LANShare{Port: 4451, Host: "192.168.1.179", HostPort: 445}, true},
+		{sample(), "a", signed, true},
+		{none, "a", signed, true},
+	} {
+		in := []control.LANShare{other, c.share}
+		out, refused := c.list.Shares(hexKey(c.key), in)
+		if (len(out) == 2) != c.kept || (len(refused) == 0) != c.kept || out[0] != other || in[1] != c.share {
+			t.Errorf("%+v: %+v, %q", c.share, out, refused)
 		}
 	}
 }

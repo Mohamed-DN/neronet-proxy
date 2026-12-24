@@ -98,7 +98,9 @@
       "not_offered": "{{device}} non apre questo indirizzo. La sua rete di casa è disattivata, oppure l'indirizzo è il suo o è fuori da quella rete."
     },
     "nameWaits": "I telefoni e i PC con l'app WireGuard non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo.",
-    "sameAddressWaits": "Fuori casa non funziona ancora: prima aggiorna NeroNet su {{devices}}."
+    "sameAddressWaits": "Fuori casa non funziona ancora: prima aggiorna NeroNet su {{devices}}.",
+    "signAgain": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: va firmata di nuovo.",
+    "signAfterUpdate": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: aggiorna NeroNet su {{devices}}, poi va firmata di nuovo."
   },
   "same": {
     "lead": "{{address}} è l'indirizzo che questo servizio ha in casa. Un tuo nome che porta lì funziona a casa e fuori, da telefono e da PC, senza cambiare nulla sui dispositivi.",

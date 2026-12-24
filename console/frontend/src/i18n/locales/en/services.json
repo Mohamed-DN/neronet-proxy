@@ -98,7 +98,9 @@
       "not_offered": "{{device}} does not open this address. Its home network is switched off, or the address is its own or outside that network."
     },
     "nameWaits": "Phones and PCs with the WireGuard app do not know this name yet: update NeroNet on {{devices}}. Until then the address works.",
-    "sameAddressWaits": "It does not work away from home yet: update NeroNet on {{devices}} first."
+    "sameAddressWaits": "It does not work away from home yet: update NeroNet on {{devices}} first.",
+    "signAgain": "The list of devices signed by whoever runs the network does not have this home address: it has to be signed again.",
+    "signAfterUpdate": "The list of devices signed by whoever runs the network does not have this home address: update NeroNet on {{devices}}, then it has to be signed again."
   },
   "same": {
     "lead": "{{address}} is the address this service has at home. A name of your own that leads there works at home and away, from a phone and from a PC, with nothing to change on the devices.",

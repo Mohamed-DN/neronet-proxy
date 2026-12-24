@@ -610,7 +610,11 @@ describe('services', () => {
           const out = await SignedDeviceList.exportFor(ORG);
           return [out.devices.filter((d) => d.homes).map((d) => [d.node_id, d.homes]), out.home_addresses_wait_for];
         };
-        const both = [['node-nas', ['192.168.1.178:445', '192.168.1.178:446']]];
+        const ports = new Map(
+          (await request(app).get('/api/services').set(as.admin)).body.services.map((s) => [s.id, s.port])
+        );
+        const files = { at: '192.168.1.178:445', port: ports.get(id) };
+        const both = [['node-nas', [files, { at: '192.168.1.178:446', port: ports.get(second) }]]];
         assert.deepStrictEqual(await signed(), [both, []]);
         const announce = (capability) =>
           pool.query(
@@ -624,7 +628,28 @@ describe('services', () => {
         assert.deepStrictEqual(await signed(), [both, []]);
         // An address that no node would take for one of a home stays off, or they would refuse the whole list.
         await pool.query("UPDATE services SET lan_host = '192.0.2.9' WHERE id = $1", [second]);
-        assert.deepStrictEqual((await signed())[0], [['node-nas', ['192.168.1.178:445']]]);
+        assert.deepStrictEqual((await signed())[0], [['node-nas', [files]]]);
+
+        // The page says when the list that is here does not have it.
+        const again = async () => {
+          const { services: all } = (await request(app).get('/api/services').set(as.admin)).body;
+          return [id, second].map((one) => all.find((s) => s.id === one).sign_again);
+        };
+        assert.deepStrictEqual(await again(), [undefined, undefined], 'nobody uses a list');
+        const upload = (homes, serial) => {
+          const list = { organization: ORG, serial, devices: [{ node_id: 'node-nas', homes }] };
+          const payload = Buffer.from(JSON.stringify(list)).toString('base64');
+          return SignedDeviceList.put(
+            ORG,
+            JSON.stringify({ context: 'neronet/membership/v1', payload, signatures: [{}] }),
+            { id: null, username: 'x' }
+          );
+        };
+        await upload([files], 1);
+        assert.deepStrictEqual(await again(), [undefined, { waits: [] }]);
+        await upload([{ ...files, at: '192.168.1.7:445' }], 2);
+        assert.deepStrictEqual(await again(), [{ waits: [] }, { waits: [] }]);
+        await SignedDeviceList.remove(ORG, { id: null, username: 'x' });
 
         const plain = await make({ name: 'Here', port: 80 });
         assert.strictEqual((await change({ home_address: true }, 'admin', plain)).status, 400);

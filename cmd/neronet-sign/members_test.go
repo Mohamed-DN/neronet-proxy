@@ -81,8 +81,8 @@ func TestSignMembersShowsWhatChangesAndAsks(t *testing.T) {
 		t.Errorf("another program behind a page is shown as %q, %v", shown, err)
 	}
 	fourth := filepath.Join(dir, at.Format("150405")+".json")
-	shown, list, err = sign("yes\n", fourth, device("a", "4", `,"homes":["192.168.1.178:445"]`))
-	if err != nil || !strings.Contains(shown, `answers for ["192.168.1.178:445"] at home`) || !strings.Contains(shown, "differs  pages, homes") ||
+	shown, list, err = sign("yes\n", fourth, device("a", "4", `,"homes":[{"at":"192.168.1.178:445","port":4451}]`))
+	if err != nil || !strings.Contains(shown, `answers for "192.168.1.178:445" at home with port 4451`) || !strings.Contains(shown, "differs  pages, homes") ||
 		len(list.Devices[0].Homes) != 1 {
 		t.Errorf("a home address is shown as %q, %v", shown, err)
 	}

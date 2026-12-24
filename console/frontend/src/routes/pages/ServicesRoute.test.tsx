@@ -308,6 +308,15 @@ describe('ServicesRoute', () => {
   });
 
   it.each([
+    [[], /signed by whoever runs the network does not have this home address: it has to be signed again/],
+    [['gate'], /does not have this home address: update NeroNet on gate, then it has to be signed again/]
+  ])('says when the signed list does not have the home address, with %j to update', async (waits, text) => {
+    services = [{ ...PHOTOS, lan_host: '192.168.1.178', lan_port: 445, home_address: true, sign_again: { waits } }];
+    renderPage();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
     [409, 'port_has_service', /already has a service/],
     [403, 'administrators_only', /^Nothing was changed\. Your role does not allow it\. Ask an administrator/]
   ])('keeps the dialog open and says why when the answer is %s %s', async (status, code, why) => {

@@ -99,7 +99,8 @@ async function devicesOf(orgId) {
   const homeAddresses = new Map();
   if ((await homeAddressesWaitFor(orgId)).length === 0) {
     const { rows: at } = await getPgPool().query(
-      `SELECT node_id, array_agg(lan_host || ':' || lan_port ORDER BY lan_host, lan_port) AS homes FROM services
+      `SELECT node_id, json_agg(json_build_object('at', lan_host || ':' || lan_port, 'port', port)
+                                ORDER BY lan_host, lan_port) AS homes FROM services
         WHERE organization_id = $1 AND home_address
           AND lan_host::inet <<= ANY('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'::inet[]) GROUP BY node_id`,
       [orgId]
@@ -144,6 +145,25 @@ async function inUse(orgId) {
     [orgId, CAPABILITY]
   );
   return rows[0].used;
+}
+
+/**
+ * Whether the list here has the home address of a service as the service is now, for a page to say that it has to be signed
+ * again. Null without a list. `waits` are the devices to update before that.
+ */
+async function homesOnList(orgId) {
+  const list = await stored(orgId);
+  if (!list) return null;
+  const homes = new Map(read(list.bundle).devices.map((d) => [d?.node_id, Array.isArray(d?.homes) ? d.homes : []]));
+  return {
+    waits: await homeAddressesWaitFor(orgId),
+    /** One that is turned off again matters only where its port is signed for something else. */
+    has(service) {
+      const at = `${service.lan_host}:${service.lan_port}`;
+      const behind = (homes.get(service.node_id) || []).filter((h) => h?.port === service.port);
+      return behind.length === 0 ? !service.home_address : behind.some((h) => h.at === at);
+    }
+  };
 }
 
 /** Everything the owner needs to sign the next list. */
@@ -241,4 +261,4 @@ async function forNode(orgId, capabilities) {
   return (await stored(orgId))?.bundle ?? null;
 }
 
-module.exports = { CAPABILITY, PAGES_CAPABILITY, DeviceListError, inUse, exportFor, put, remove, forNode };
+module.exports = { CAPABILITY, PAGES_CAPABILITY, DeviceListError, inUse, homesOnList, exportFor, put, remove, forNode };
