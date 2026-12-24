@@ -1,0 +1,8 @@
+# Gives the node a door (README, "Web pages over https"). Copy it to
+# /etc/systemd/system/neronet-gateway-node.service.d/door.conf; without it the node does not know the door.
+[Service]
+SupplementaryGroups=neronet-door
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/run/neronet-gateway-door
+Environment=SOVEREIGN_DOOR_SOCKET=/run/neronet-gateway-door/door.sock
+Environment=SOVEREIGN_DOOR_SERVICES=/run/neronet-gateway-door/pages.json

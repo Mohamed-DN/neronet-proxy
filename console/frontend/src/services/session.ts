@@ -122,13 +122,16 @@ async function adoptCandidate(
   return body.user;
 }
 
-async function signInBrowser(username: string, password: string): Promise<ConsoleUser> {
+/** The first step of a sign-in: a password, or what the browser brought back from NeroID. */
+type FirstStep = { path: '/auth/login' | '/auth/oidc/callback'; body: Record<string, string> };
+
+async function signInBrowser({ path, body: proof }: FirstStep): Promise<ConsoleUser> {
   beginSessionIntent();
   const snapshot = captureSession();
   const operation = await beginWithCurrentExpectation('login');
-  const body = await apiRequest<LoginResponse>('/auth/login', {
+  const body = await apiRequest<LoginResponse>(path, {
     method: 'POST',
-    body: { username, password, operation_id: operation.operation_id }
+    body: { ...proof, operation_id: operation.operation_id }
   });
   if (body?.mfa_required && body.mfa_token) {
     pendingMfaOperations.set(body.mfa_token, operation);
@@ -137,14 +140,13 @@ async function signInBrowser(username: string, password: string): Promise<Consol
   return adoptCandidate(operation, body, snapshot);
 }
 
-/** Throws MfaChallenge when the account needs a TOTP code to finish signing in. */
-export async function signIn(username: string, password: string): Promise<ConsoleUser> {
-  if (BROWSER_PROTOCOL) return signInBrowser(username, password);
+async function signInWith(step: FirstStep): Promise<ConsoleUser> {
+  if (BROWSER_PROTOCOL) return signInBrowser(step);
   beginSessionIntent();
   const snapshot = captureSession();
-  const body = await apiRequest<LoginResponse>('/auth/login', {
+  const body = await apiRequest<LoginResponse>(step.path, {
     method: 'POST',
-    body: { username, password }
+    body: step.body
   });
   if (!isCurrentAuthority(snapshot)) throw new DOMException('The console session changed during sign-in', 'AbortError');
 
@@ -153,6 +155,14 @@ export async function signIn(username: string, password: string): Promise<Consol
   }
   return adoptSession(body);
 }
+
+/** Throws MfaChallenge when the account needs a TOTP code to finish signing in. */
+export const signIn = (username: string, password: string): Promise<ConsoleUser> =>
+  signInWith({ path: '/auth/login', body: { username, password } });
+
+/** The same with what the browser brought back from the shared sign-in. */
+export const signInFromShared = (code: string, state: string): Promise<ConsoleUser> =>
+  signInWith({ path: '/auth/oidc/callback', body: { code, state } });
 
 /** Start enrolling an authenticator, during a sign-in that requires one. */
 export async function startMfaEnrolment(mfaToken: string): Promise<MfaEnrolment> {

@@ -127,6 +127,14 @@ function renderAdd(theme: 'light' | 'dark' = 'light', state?: unknown) {
   );
 }
 
+/** The test browser's Blob has no text(). */
+const readBlob = (blob: Blob) =>
+  new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.readAsText(blob);
+  });
+
 /** The page's own failure message, found by its words: FormField also renders an empty role="alert" beside the name. */
 async function alertWith(text: RegExp): Promise<HTMLElement> {
   const message = await screen.findByText(text);
@@ -383,13 +391,48 @@ describe('AddDeviceRoute, a phone after the first connection', () => {
     stubApi();
     const phone = renderAdd();
     await createFor(null);
-    expect(await screen.findByText(/In WireGuard, tap the connection and then "Edit"/)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Where should it stay off/)).toBeInTheDocument();
+    expect(screen.queryByText('If you like, let it connect by itself')).toBeNull();
     phone.unmount();
+
+    // From a computer the phone scans a code, which cannot say when to be on.
+    setUserAgent(UA.windows);
+    const computer = renderAdd();
+    await createFor(/iPhone or iPad/);
+    expect(await screen.findByText(/In WireGuard, tap the connection and then "Edit"/)).toBeInTheDocument();
+    expect(screen.getByText(/Open this page on the iPhone/)).toBeInTheDocument();
+    computer.unmount();
 
     renderAdd();
     await createFor(/Mac/);
     await screen.findByRole('heading', { level: 2, name: 'Connect Mac' });
     expect(screen.queryByText('If you like, let it connect by itself')).toBeNull();
+  });
+
+  it('gives an iPhone one profile with the Wi-Fi where it stays off, which no request learns', async () => {
+    setUserAgent(UA.iphone);
+    const fetchMock = stubApi();
+    const files: Array<{ name: string; blob: Blob }> = [];
+    let blob: Blob;
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => ((blob = b), 'blob:x')), revokeObjectURL: vi.fn() })
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      files.push({ name: this.download, blob });
+    });
+    renderAdd();
+    const user = await createFor(null);
+    await user.type(await screen.findByLabelText(/Where should it stay off/), 'Casa Rossi{Enter}Casa Rossi 5G');
+    await user.click(screen.getByRole('button', { name: 'Download the profile' }));
+
+    expect(files.map((f) => [f.name, f.blob.type])).toEqual([
+      ['anna-s-iphone.mobileconfig', 'application/x-apple-aspen-config']
+    ]);
+    const text = await readBlob(files[0]!.blob);
+    expect(text).toContain('<string>Casa Rossi</string>\n<string>Casa Rossi 5G</string>');
+    expect(text).toContain('Endpoint = gw.example.net:51820');
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('Casa Rossi');
   });
 });
 

@@ -218,6 +218,7 @@ describe('ServicesRoute', () => {
       requestable: false,
       lan_host: '192.168.1.50',
       lan_port: 631,
+      home_address: false,
       access: []
     });
   });
@@ -279,6 +280,40 @@ describe('ServicesRoute', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'PUT', body: { lan_host: '192.168.1.51', lan_port: 631 } });
     expect(sent[0]?.body).not.toHaveProperty('port');
+  });
+
+  it('lets a thing of the home network keep its name away from home, and says how to open it', async () => {
+    const files = { ...PHOTOS, name: 'Files', kind: 'files_smb' as const, lan_host: '192.168.1.178', lan_port: 445 };
+    services = [files];
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Files' }));
+    const same = screen.getByRole('checkbox', { name: 'Use the same name away from home too' });
+    expect(same).not.toBeChecked();
+    await userEvent.click(same);
+    expect(
+      screen.getByText(/a name of your own that leads to 192\.168\.1\.178, it opens by that name/)
+    ).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true }));
+    expect(await screen.findByText(/192\.168\.1\.178 is the address this service has at home/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
+    expect(screen.getByText('192.168.1.178/32')).toBeVisible();
+    expect(
+      screen.getByText(/Write smb:\/\/your-name in the Files app .* \\\\your-name in File Explorer/)
+    ).toBeVisible();
+    await expectNoAxeViolations(container);
+    expect(screen.getByText(/does not work away from home yet: update NeroNet on gate first/)).toBeInTheDocument();
+  });
+
+  it.each([
+    [[], /signed by whoever runs the network does not have this home address: it has to be signed again/],
+    [['gate'], /does not have this home address: update NeroNet on gate, then it has to be signed again/]
+  ])('says when the signed list does not have the home address, with %j to update', async (waits, text) => {
+    services = [{ ...PHOTOS, lan_host: '192.168.1.178', lan_port: 445, home_address: true, sign_again: { waits } }];
+    renderPage();
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
   it.each([
@@ -549,11 +584,12 @@ describe('ServicesRoute', () => {
         renderPage();
         expect(await within(await part()).findByText(/Cloudflare adds some/)).toBeInTheDocument();
         expect(screen.getByText('issue pki.goog')).toBeInTheDocument();
+        await userEvent.type(screen.getByLabelText(/password/i), 'secret');
         await userEvent.click(screen.getByRole('button', { name: 'Go on with these records too' }));
         await waitFor(() =>
           expect(sent[0]).toMatchObject({
             path: '/services/door/certificate/check',
-            body: { accept_others: ['issue pki.goog'] }
+            body: { accept_others: ['issue pki.goog'], current_password: 'secret' }
           })
         );
       });
@@ -614,6 +650,44 @@ describe('ServicesRoute', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Stop getting certificates' }));
         expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();
         expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
+      });
+
+      it('looks in the public lists only when asked to, and shows what somebody else got', async () => {
+        door = OPEN;
+        const good = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true };
+        certificate = { ...good, lists: { on: false, seen_at: null, strange: [] } };
+        const { unmount } = renderPage();
+        const lists = within(await screen.findByTestId('certificate-lists'));
+        expect(lists.getByText(/asks Cert Spotter, an outside service/)).toBeInTheDocument();
+        await userEvent.click(lists.getByRole('button', { name: 'Look every day' }));
+        expect(sent).toEqual([]);
+        await userEvent.type(lists.getByLabelText(/password/i), 'secret');
+        await userEvent.click(lists.getByRole('button', { name: 'Look every day' }));
+        await waitFor(() =>
+          expect(sent[0]).toMatchObject({
+            path: '/services/door/certificate/lists',
+            body: { watch: true, current_password: 'secret' }
+          })
+        );
+        unmount();
+
+        const key = 'a'.repeat(64);
+        certificate = {
+          ...good,
+          lists: {
+            on: true,
+            seen_at: '2026-12-24T12:00:00Z',
+            strange: [{ key, names: ['photos.casa.example.com'], issuer: 'Other CA', until: '2027-02-01T12:00:00Z' }]
+          }
+        };
+        const { container } = renderPage();
+        const found = within(await screen.findByTestId('certificate-lists'));
+        expect(found.getByText(/NeroNet did not ask for/)).toHaveAttribute('role', 'alert');
+        expect(found.getByText('photos.casa.example.com')).toBeInTheDocument();
+        await expectNoAxeViolations(container);
+        await userEvent.type(found.getByLabelText(/password/i), 'secret');
+        await userEvent.click(found.getByRole('button', { name: 'I know these' }));
+        await waitFor(() => expect(sent.at(-1)).toMatchObject({ body: { known: [key], current_password: 'secret' } }));
       });
 
       it('is left out while no device has the door, and with a server that knows nothing of it', async () => {

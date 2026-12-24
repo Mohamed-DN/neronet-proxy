@@ -52,6 +52,7 @@ const KNOWN_REFUSALS = [
   'outside_home_network',
   'port_has_service',
   'port_has_decoy',
+  'home_address_taken',
   'too_many_services',
   'too_many_grants',
   'own_device',

@@ -48,6 +48,18 @@ const ALERTS = {
     storage: ['Something is wrong with the storage', 'Open NeroNet to see what to do.'],
     'silent-storage': ['The storage server does not answer', 'Its computer is on. Check that NeroFS is running.'],
     certificate: ['The certificate of your pages is not renewed', 'Open NeroNet to see why, before the browser warns.'],
+    page: [
+      'A web page of yours is closed',
+      'Its program shows another key. Look at it in NeroNet before you accept it.'
+    ],
+    'certificate-found': [
+      'Somebody got a certificate for your names',
+      'NeroNet did not ask for it. Open NeroNet to see which one it is.'
+    ],
+    'lists-silent': [
+      'The lists of certificates cannot be read',
+      'For days NeroNet has not seen whether others got one.'
+    ],
     administrator: [
       'An administrator is new or has a new password',
       'If you did not expect it, look into it in NeroNet now.'
@@ -70,6 +82,18 @@ const ALERTS = {
       'Il certificato delle tue pagine non si rinnova',
       'Apri NeroNet per vedere perché, prima che il browser avvisi.'
     ],
+    page: [
+      'Una tua pagina web si è chiusa',
+      'Il suo programma mostra una chiave diversa. Guardala in NeroNet prima di accettarla.'
+    ],
+    'certificate-found': [
+      'Qualcuno ha preso un certificato per i tuoi nomi',
+      'Non lo ha chiesto NeroNet. Apri NeroNet per vedere quale.'
+    ],
+    'lists-silent': [
+      'Gli elenchi dei certificati non si leggono',
+      'Da giorni NeroNet non può vedere se altri ne hanno preso uno.'
+    ],
     administrator: [
       'Un amministratore è nuovo o ha una password nuova',
       'Se non te lo aspettavi, controlla subito in NeroNet.'
@@ -90,6 +114,9 @@ const PAGES = {
   storage: '/',
   'silent-storage': '/',
   certificate: '/services',
+  page: '/services',
+  'certificate-found': '/services',
+  'lists-silent': '/services',
   administrator: '/users',
   password: '/'
 };

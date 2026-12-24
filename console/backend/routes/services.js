@@ -9,6 +9,7 @@ const ServiceAccess = require('../services/ServiceAccess');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
 const DoorCertificates = require('../services/DoorCertificates');
+const CertificateLists = require('../services/CertificateLists');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { requireOwnPassword } = require('../middleware/ownPassword');
@@ -92,6 +93,8 @@ const CHECKS = {
   // Judged with the network (WholeNetwork.parseNames).
   lan_names: (value) => value,
   requestable: (value) => yesOrNo(value, 'requestable'),
+  // Phones may open it at the address it has at home (ADR 0067).
+  home_address: (value) => yesOrNo(value, 'home_address'),
   // Opened over https by the door of the device (ADR 0064).
   page: (value) => yesOrNo(value, 'page'),
   other_origins: (value) => yesOrNo(value, 'other_origins')
@@ -144,7 +147,8 @@ const serviceState = ({
   dns_label,
   page,
   other_origins,
-  page_keys
+  page_keys,
+  home_address
 }) => ({
   id,
   node_id,
@@ -156,7 +160,7 @@ const serviceState = ({
   requestable,
   ...(dns_label ? { dns_label } : {}),
   ...(page ? { page, other_origins, page_keys } : {}),
-  ...(lan_host ? { lan_host, lan_port } : {}),
+  ...(lan_host ? { lan_host, lan_port, home_address } : {}),
   ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
 
@@ -221,8 +225,13 @@ router.post(
       ...(body.kind === ServiceAccess.NETWORK
         ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
         : body.lan_host === undefined
-          ? checked(body, ['port'])
-          : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])])),
+          ? checked({ home_address: false, ...body }, ['port', 'home_address'])
+          : checked({ home_address: false, ...body }, [
+              'lan_host',
+              'lan_port',
+              'home_address',
+              ...(body.port === undefined ? [] : ['port'])
+            ])),
       // Made from the name when it is left out.
       ...(body.page
         ? { page: CHECKS.page(body.page), other_origins: CHECKS.other_origins(body.other_origins ?? false) }
@@ -345,6 +354,8 @@ router.post(
 router.post(
   `${CERTIFICATE}/check`,
   requireAdministrator,
+  // To accept records of others makes the protection weaker. A new look at the records needs no password.
+  (req, res, next) => ((bodyOf(req).accept_others ?? null) === null ? next() : doorPassword(req, res, next)),
   route(async (req, res) => {
     const { accept_others: accept = null } = bodyOf(req);
     const readable = (r) => typeof r === 'string' && r.length <= 300;
@@ -358,6 +369,42 @@ router.post(
         'DOOR_CERTIFICATE_OTHERS',
         'Records that let others order certificates for the names of the network were accepted',
         { records: accepted }
+      );
+    }
+    res.json(await DoorCertificates.overview(orgOf(req)));
+  })
+);
+
+// The public lists of certificates (ADR 0070): whether they are looked at, and which of what was found somebody knows.
+router.post(
+  `${CERTIFICATE}/lists`,
+  requireAdministrator,
+  doorPassword,
+  route(async (req, res) => {
+    const { watch, known = [] } = bodyOf(req);
+    if (watch !== undefined && typeof watch !== 'boolean') throw bad('watch must be true or false');
+    if (!Array.isArray(known) || known.length > 50 || !known.every((key) => /^[0-9a-f]{64}$/.test(key))) {
+      throw bad('known must be the keys of certificates that were found');
+    }
+    if (watch !== undefined && (await CertificateLists.watch(orgOf(req), watch))) {
+      await auditCertificate(
+        req,
+        'DOOR_CERTIFICATE_LISTS',
+        watch
+          ? 'The public lists of certificates are looked at for the names of the network'
+          : 'The public lists of certificates are not looked at any more',
+        { watch }
+      );
+    }
+    const accepted = known.length > 0 ? await CertificateLists.know(orgOf(req), known) : [];
+    if (accepted.length > 0) {
+      await auditCertificate(
+        req,
+        'DOOR_CERTIFICATE_KNOWN',
+        'Certificates found in the public lists were said to be known',
+        {
+          certificates: accepted
+        }
       );
     }
     res.json(await DoorCertificates.overview(orgOf(req)));

@@ -12,6 +12,9 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
   not that   the node's own computer and everybody who is not on the list stay out
   names      the phone finds a thing by its name, and a service by its own (ADR 0062), at an address of its own (ADR
              0065): from when it may open it, until the service is removed
+  one address  two services of the NAS of the first home answer the phone by a public name with the address at home, and
+             the profile from before (ADR 0067). With that address in the profile, by the address too: away, in a foreign
+             network with the same addresses, and at home with the tunnel and without
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
   large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
@@ -85,6 +88,17 @@ u.bind(('0.0.0.0', 5000))
 while True:
     data, peer = u.recvfrom(65535)
     u.sendto(name + b' ' + data, peer)
+'''
+
+# The public DNS, where somebody gave the NAS a name of their own.
+PUBLIC_DNS = '''
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind((sys.argv[1], 53))
+while True:
+    q, peer = s.recvfrom(1500)
+    s.sendto(q[:2] + b'\\x81\\x80' + q[4:6] + b'\\0\\1\\0\\0\\0\\0' + q[12:] + b'\\xc0\\x0c\\0\\1\\0\\1\\0\\0\\0\\x3c\\0\\4'
+             + socket.inet_aton(sys.argv[2]), peer)
 '''
 
 # One question from inside a namespace: the answer, or nothing.
@@ -211,7 +225,7 @@ class Lab(joint.Lab):
             self.start(f'page{home}', inside(f'router{home}', sys.executable, '-c', THING, f'router{home}', WEB))
             # A program on the computer of the node itself, on every address it has.
             self.start(f'own{home}', inside(f'node{home}', sys.executable, '-c', THING, f'node{home}', OWN))
-            self.node[home] = self.join(f'node{home}', **self.consent(), SOVEREIGN_PUBLIC_ENDPOINT=(
+            self.node[home] = self.join(f'node{home}', **self.consent(), SOVEREIGN_EXIT_DNS=f'{joint.CONTROL}:53', SOVEREIGN_PUBLIC_ENDPOINT=(
                 f'10.77.0.11:{GATEWAY_PORT}' if home == 1 else self.seen_at(home)))
         offered = [(n['lan_networks'], n['lan_whole']) for n in self.node.values()]
         check('each node finds the network it is in', offered == [([NETWORK], True)] * len(HOMES), offered)
@@ -249,7 +263,11 @@ AllowedIPs = {', '.join(a for a in made['allowed_ips'] if ':' not in a)}
 Endpoint = {made['gateway']['endpoint']}
 PersistentKeepalive = 25
 ''')
-        self.start('phone', inside('phone', self.options.neronet, 'up', profile))
+        self.profile = profile
+        self.tunnel_up()
+
+    def tunnel_up(self):
+        self.start('phone', inside('phone', self.options.neronet, 'up', self.profile))
 
     def ask(self, place, address, port=WEB, kind='tcp'):
         return subprocess.run(inside(place, sys.executable, '-c', ASK, address, port, kind, 0),
@@ -321,6 +339,8 @@ def main(lab):
     got = look_up_quiet(lab, 'phone', name)
     check(f'the phone finds {name}', got == there(services[3]['mapped_network'], 50), got)
 
+    one_address(lab)
+
     laptop = lab.join('laptop', dataplane='tun')
     third = there(services[3]['mapped_network'], 50)
     if until(lambda: lab.ask('laptop', gateway, 1) is not None and joint_overlay(lab, 'laptop'), 30) is None:
@@ -364,6 +384,79 @@ def main(lab):
           f'after {round(waited)} s' if waited is not None else '')
     first = there(services[1]['mapped_network'], 50)
     check('and the other homes never noticed', lab.ask('phone', first) == 'nas1 hello')
+
+
+def one_address(lab):
+    """The NAS of the first home at its own address, wherever the phone is."""
+    lab.start('dns', [sys.executable, '-c', PUBLIC_DNS, joint.CONTROL, NAS])
+    thing = {'name': 'NAS', 'kind': 'web', 'lan_host': NAS, 'lan_port': WEB}
+    made = lab.api('POST', '/services', {**thing, 'node_id': lab.node[1]['id'], 'access': [
+        {'subject': 'device', 'id': lab.phone, 'minutes': None}]})['service']
+    gateway, name = lab.node[1]['overlay_ipv4'], 'nas.example.org'
+    until(lambda: lab.ask('phone', gateway, made['port']) == 'nas1 hello', 60)
+    check('a public name is what the DNS says until somebody turns the service on', look_up_quiet(lab, 'phone', name) == NAS)
+    lab.api('PUT', f"/services/{made['id']}", {'home_address': True})
+    at = lambda: look_up_quiet(lab, 'phone', name) or ''
+    until(lambda: at().startswith('100.127.'), 60)
+    check('then it leads to the service, with the profile from before', lab.ask('phone', at()) == 'nas1 hello', at())
+    lab.start('second', inside('nas1', sys.executable, '-c', CALLER, WEB + 1))
+    second = lab.api('POST', '/services', {**thing, 'name': 'Second', 'lan_port': WEB + 1, 'home_address': True,
+                                           'node_id': lab.node[1]['id'], 'access': []})['service']
+    time.sleep(5)
+    check('another service there is closed to who may not open it', lab.ask('phone', at(), WEB + 1) == '')
+    access = lab.api('POST', f"/services/{second['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
+    waited = until(lambda: lab.ask('phone', at(), WEB + 1), 60)
+    check('and open by the same name once they may', waited is not None and lab.ask('phone', at()) == 'nas1 hello')
+    lab.api('DELETE', f"/services/{second['id']}/access/{access['access']['id']}")
+    check('and closed again', until(lambda: lab.ask('phone', at(), WEB + 1) == '', 30) is not None)
+    lab.api('PUT', f"/services/{made['id']}", {'home_address': False})
+
+    # What a person who wants the address itself does once in the app.
+    lab.stop('phone')
+    lab.profile.write_text(lab.profile.read_text().replace('AllowedIPs = ', f'AllowedIPs = {NAS}/32, {ROUTER}/32, '))
+    lab.tunnel_up()
+    until(lambda: lab.ask('phone', gateway, made['port']) == 'nas1 hello', 60)
+    closed = until(lambda: lab.ask('phone', NAS) == '' and at() == NAS, 60)
+    check('turned off again, neither the address nor the name leads there', closed is not None, f'after {closed or 0:.0f} s')
+    lab.api('PUT', f"/services/{made['id']}", {'home_address': True})
+    waited = until(lambda: lab.ask('phone', NAS) == 'nas1 hello', 60)
+    check('then the NAS answers the phone at the address it has at home', waited is not None)
+    check('and at the one of the device, as before', lab.ask('phone', gateway, made['port']) == 'nas1 hello')
+    check('nothing else there answers', not lab.ask('phone', NAS, UDP, 'udp') and not lab.ask('phone', ROUTER))
+
+    lab.place('stranger')
+    for place, address in (('phone', '192.168.1.77'), ('stranger', NAS)):
+        lab.links += 1
+        link = f'njv{lab.links}'
+        sh('ip', 'link', 'add', link, 'type', 'veth', 'peer', 'name', 'wifi', 'netns', joint.netns(place))
+        if place == 'phone':
+            sh('ip', 'link', 'add', 'njwifi', 'type', 'bridge')
+            sh('ip', 'link', 'set', 'njwifi', 'up')
+        sh('ip', 'link', 'set', link, 'master', 'njwifi', 'up')
+        lab.address_of(place, 'wifi', f'{address}/24')
+    lab.start('stranger', inside('stranger', sys.executable, '-c', THING, 'stranger', WEB))
+    until(lambda: lab.ask('stranger', NAS) == 'stranger hello', 10)
+    got = lab.ask('phone', NAS)
+    check('in a foreign network with the same addresses it is still the NAS at home', got == 'nas1 hello', got)
+    sh('ip', 'link', 'del', 'njwifi')
+    sh(*inside('phone', 'ip', 'link', 'del', 'wifi'))
+
+    lab.links += 1
+    sh('ip', 'link', 'add', f'p{lab.links}', 'netns', joint.netns('router1'), 'type', 'veth', 'peer', 'name', 'wifi',
+       'netns', joint.netns('phone'))
+    sh(*inside('router1', 'ip', 'link', 'set', f'p{lab.links}', 'master', 'lan', 'up'))
+    lab.address_of('phone', 'wifi', '192.168.1.77/24')
+    got = lab.ask('phone', NAS)
+    check('at home with the tunnel left on it answers too', got == 'nas1 hello', got)
+    lab.stop('phone')
+    got = until(lambda: lab.ask('phone', NAS) == 'nas1 hello', 10)
+    check('and at home without the tunnel, straight', got is not None and not lab.ask('phone', gateway, made['port']))
+    sh(*inside('phone', 'ip', 'link', 'del', 'wifi'))
+    lab.tunnel_up()
+    waited = until(lambda: lab.ask('phone', NAS) == 'nas1 hello', 60)
+    check('and away again, with nothing touched but the tunnel', waited is not None)
+    lab.api('DELETE', f"/services/{made['id']}")
+    check('the address closes with the service', until(lambda: lab.ask('phone', NAS) == '', 30) is not None)
 
 
 def service_names(lab, node):

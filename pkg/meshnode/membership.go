@@ -106,6 +106,8 @@ func (g *membershipGuard) admit(doc *control.NetmapResponse) *control.NetmapResp
 	filtered, refused := g.list.Filter(doc)
 	pages, unsigned := g.list.Pages(g.self, doc.Self.DoorPages)
 	filtered.Self.DoorPages, refused = pages, append(refused, unsigned...)
+	shares, others := g.list.Shares(g.self, doc.Self.LANShares)
+	filtered.Self.LANShares, refused = shares, append(refused, others...)
 	if v := doc.Self.Vless; v != nil && v.Dest != g.vlessDest {
 		// Xray connects whoever is not a device to this address. Chosen by the control plane, it could be a machine on
 		// the gateway's own network. The VLESS id is also a secret the control plane knows, so serving such devices at
@@ -202,6 +204,7 @@ func withMembership(c control.CapabilityDesc, p MembershipParams) control.Capabi
 	if p.KeysPath == "" {
 		return c
 	}
-	c.Capabilities = append(append([]string(nil), c.Capabilities...), control.MembershipCapability, control.SignedPagesCapability)
+	c.Capabilities = append(append([]string(nil), c.Capabilities...), control.MembershipCapability, control.SignedPagesCapability,
+		control.SignedHomesCapability)
 	return c
 }

@@ -39,11 +39,14 @@ func TestAPageIsOpenedByTheDoorForWhoMay(t *testing.T) {
 		May: func(from netip.Addr, s ServiceAddress) bool {
 			return may.Load() && from == netip.MustParseAddr(deviceAddr) && s.Node.Port() == 2342
 		},
-		Bring: func(_ context.Context, from netip.Addr, page string) (net.Conn, error) {
+		Bring: func(_ context.Context, from netip.Addr, page string, plain bool) (net.Conn, error) {
 			ours, theirs := net.Pipe()
 			mu.Lock()
 			doors++
 			mu.Unlock()
+			if plain {
+				page += " without https"
+			}
 			go func() {
 				defer func() { _ = theirs.Close() }()
 				in := bufio.NewReader(theirs)
@@ -93,6 +96,17 @@ func TestAPageIsOpenedByTheDoorForWhoMay(t *testing.T) {
 	if got, err := said(tr.d.dev, serviceAt+":2342", 2*time.Second); err == nil {
 		t.Errorf("another port of the page answers %q", got)
 	}
+
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	plain, err := tr.d.dev.DialContext(ctx, "tcp", serviceAt+":80")
+	stop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ask(plain, bufio.NewReader(plain)); got != deviceAddr+" for photos without https: hello\n" {
+		t.Errorf("at the port of http: %q, %v", got, err)
+	}
+	_ = plain.Close()
 
 	// Asked again with nothing changed, it stays.
 	tr.n.dev.JudgePages()

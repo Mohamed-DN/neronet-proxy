@@ -189,6 +189,7 @@ export default function AddDeviceRoute() {
         sameDevice: detected === platform,
         exitName: device.exit?.name,
         method,
+        endpoint: device.gateway.endpoint,
         config,
         strict
       });

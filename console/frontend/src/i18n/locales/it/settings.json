@@ -152,7 +152,7 @@
     "title": "Nomi nella rete",
     "body": "Ogni dispositivo e ogni servizio ha un nome da aprire al posto di un indirizzo. Tu scegli come finiscono questi nomi.",
     "field": "Finale",
-    "hint": "Per esempio {{example}}. Usa un finale privato come casa.internal, oppure una parte di un dominio tuo. Lascialo vuoto per quello abituale.",
+    "hint": "Per esempio {{example}}. Usa un finale privato come casa.internal, oppure una parte di un dominio tuo. Non scegliere un dominio con nomi che usi già altrove, per esempio per aprire i servizi di casa: qui dentro smetterebbero di funzionare. Lascialo vuoto per quello abituale.",
     "change": "I nomi vecchi funzionano ancora per 30 giorni. Chi ne ha salvato uno può scrivere intanto quello nuovo.",
     "invalid_ending": "Scrivi un dominio come casa.internal. I finali in .local non funzionano: telefoni e computer li tengono per sé.",
     "whole_domain": "Tutto {{ending}} nasconderebbe il suo sito e la sua posta ai dispositivi della rete. Usa una sua parte, per esempio casa.{{ending}}.",

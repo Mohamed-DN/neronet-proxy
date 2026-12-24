@@ -9,6 +9,7 @@ const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
 const NetmapService = require('../services/NetmapService');
 const ServiceAccess = require('../services/ServiceAccess');
+const SignedDeviceList = require('../services/SignedDeviceList');
 
 const ORG = 'org-svc';
 const OTHER = 'org-svc-other';
@@ -571,6 +572,113 @@ describe('services', () => {
         assert.strictEqual((await simulate(ANNA_PHONE, 4451)).verdict, 'DROP');
         assert.strictEqual((await simulate(ANNA_PHONE, 445, '100.127.200.200')).verdict, 'DROP');
         assert.ok(id);
+      });
+
+      it('tells the gateways the address at home, for what an administrator chose and nothing else', async () => {
+        const homes = async (name) =>
+          ((await NetmapService.buildNetmap(`node-${name}`)).dns.services || []).map((s) => [s.home, s.port]);
+        await pool.query("UPDATE nodes SET lan_networks = '{192.168.1.0/24}' WHERE id = 'node-nas'");
+        const thing = { kind: 'files_smb', port: undefined, lan_host: '192.168.1.178', lan_port: 445 };
+        const id = await make({ ...thing, name: 'Files', access: [person('anna')] });
+        await knows('nas', 'anna-phone', 'bruno-pc');
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]], 'off until somebody turns it on');
+        const change = (body, who, service = id) =>
+          request(app)
+            .put(`/api/services/${service}`)
+            .set(as[who || 'admin'])
+            .send(body);
+        assert.strictEqual((await change({ home_address: true }, 'anna')).status, 403);
+        const on = await change({ home_address: true });
+        assert.strictEqual(on.body.service.home_address, true, JSON.stringify(on.body));
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]], 'the node does not know what it means');
+        await pool.query(
+          `UPDATE nodes SET node_capabilities = array_append(node_capabilities, 'service-home-address-v1')
+            WHERE organization_id = $1`,
+          [ORG]
+        );
+        assert.deepStrictEqual(await homes('anna-phone'), [['192.168.1.178:445', 445]]);
+        assert.deepStrictEqual(await homes('bruno-pc'), [], 'who may not open it');
+
+        // A second home can have the same address: a phone has one way there.
+        const second = await make({ ...thing, name: 'Other files' });
+        const refused = await change({ home_address: true }, 'admin', second);
+        assert.deepStrictEqual([refused.status, refused.body.code], [409, 'home_address_taken']);
+        assert.strictEqual((await change({ lan_port: 446, home_address: true }, 'admin', second)).status, 200);
+
+        // The owner signs both for their device, once every node that checks the list knows what they are (ADR 0047).
+        const signed = async () => {
+          const out = await SignedDeviceList.exportFor(ORG);
+          return [out.devices.filter((d) => d.homes).map((d) => [d.node_id, d.homes]), out.home_addresses_wait_for];
+        };
+        const ports = new Map(
+          (await request(app).get('/api/services').set(as.admin)).body.services.map((s) => [s.id, s.port])
+        );
+        const files = { at: '192.168.1.178:445', port: ports.get(id) };
+        const both = [['node-nas', [files, { at: '192.168.1.178:446', port: ports.get(second) }]]];
+        assert.deepStrictEqual(await signed(), [both, []]);
+        const announce = (capability) =>
+          pool.query(
+            "UPDATE nodes SET node_capabilities = array_append(node_capabilities, $1) WHERE id = 'node-bruno-pc'",
+            [capability]
+          );
+        await announce('signed-membership-v1');
+        const { rows: pc } = await pool.query("SELECT name FROM nodes WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual(await signed(), [[], [pc[0].name]]);
+        await announce('signed-home-addresses-v1');
+        assert.deepStrictEqual(await signed(), [[], [pc[0].name]], 'that one reads no ports');
+        await announce('signed-home-addresses-v2');
+        assert.deepStrictEqual(await signed(), [both, []]);
+        // An address that no node would take for one of a home stays off, or they would refuse the whole list.
+        await pool.query("UPDATE services SET lan_host = '192.0.2.9' WHERE id = $1", [second]);
+        assert.deepStrictEqual((await signed())[0], [['node-nas', [files]]]);
+
+        // The page says when the list that is here does not have it.
+        const again = async () => {
+          const { services: all } = (await request(app).get('/api/services').set(as.admin)).body;
+          return [id, second].map((one) => all.find((s) => s.id === one).sign_again);
+        };
+        assert.deepStrictEqual(await again(), [undefined, undefined], 'nobody uses a list');
+        const upload = (homes, serial, routes = undefined, more = []) => {
+          const list = { organization: ORG, serial, devices: [{ node_id: 'node-nas', homes, routes }, ...more] };
+          const payload = Buffer.from(JSON.stringify(list)).toString('base64');
+          return SignedDeviceList.put(
+            ORG,
+            JSON.stringify({ context: 'neronet/membership/v1', payload, signatures: [{}] }),
+            { id: null, username: 'x' }
+          );
+        };
+        await upload([files], 1);
+        assert.deepStrictEqual(await again(), [undefined, { waits: [] }]);
+        await upload([{ ...files, at: '192.168.1.7:445' }], 2);
+        assert.deepStrictEqual(await again(), [{ waits: [] }, { waits: [] }]);
+        // The network around it may be signed for the device, but not where the address is signed for another one.
+        await upload([], 3, ['fd00::/8', '192.168.1.0/24']);
+        assert.deepStrictEqual((await again())[0], undefined);
+        await upload([], 4, ['192.168.1.0/24'], [{ node_id: 'node-other', homes: [files] }]);
+        assert.deepStrictEqual((await again())[0], { waits: [] });
+        // The devices to update are named, but not to who may not know of them.
+        await pool.query(
+          "UPDATE nodes SET node_capabilities = array_remove(node_capabilities, 'signed-home-addresses-v2') WHERE id = 'node-bruno-pc'"
+        );
+        assert.deepStrictEqual((await again())[0], { waits: [pc[0].name] });
+        await pool.query(
+          `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-svc-unseen', $1, 'Vault', 'vault', TRUE)`,
+          [ORG]
+        );
+        await pool.query("UPDATE nodes SET compartment_id = 'cmp-svc-unseen' WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual((await again())[0], { waits: [] });
+        await SignedDeviceList.remove(ORG, { id: null, username: 'x' });
+
+        const plain = await make({ name: 'Here', port: 80 });
+        assert.strictEqual((await change({ home_address: true }, 'admin', plain)).status, 400);
+        assert.strictEqual((await change({ home_address: 'yes' })).status, 400);
+        assert.strictEqual((await post('', photos({ port: 81, home_address: true }))).status, 400);
+        // Renaming it changes nothing, and it can be turned off.
+        assert.strictEqual((await change({ name: 'My files' })).body.service.home_address, true);
+        const { services } = (await request(app).get('/api/services').set(as.admin)).body;
+        assert.deepStrictEqual(services.find((s) => s.id === id).home_address_waits, []);
+        await change({ home_address: false });
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]]);
       });
 
       it('sends every person to the port that their own devices know', async () => {

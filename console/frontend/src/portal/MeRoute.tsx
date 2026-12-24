@@ -20,6 +20,9 @@ import DownloadApps from './DownloadApps';
 import { HomeScreenHint } from './HomeScreenHint';
 import SignedInApps from './SignedInApps';
 
+// Its own piece: most people never connect one.
+const SharedAccountCard = lazy(() => import('../components/SharedAccountCard'));
+
 // Drawn after the devices, so it does not weigh on the first load of a phone.
 const MyServices = lazy(() => import('./MyServices'));
 
@@ -170,6 +173,10 @@ export default function MeRoute() {
       </Suspense>
 
       <SignedInApps />
+
+      <Suspense fallback={null}>
+        <SharedAccountCard className="mt-10" />
+      </Suspense>
 
       <HomeScreenHint />
 

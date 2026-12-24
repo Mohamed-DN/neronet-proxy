@@ -27,6 +27,8 @@ other.
   devices, other keys, addresses and routes of others, exits that are not exits.
 - The web pages of a device's door are on the list too, with the program behind each ([ADR 0064](0064-https-door.md)). The
   console leaves them off while a device that checks the list would not know them.
+- So are the home addresses at which its services answer from outside, each with the port of the device that leads there
+  ([ADR 0067](0067-home-address-from-outside.md)), under the same condition.
 - A route may not cover the devices' own ranges, nor be wider than /8 (IPv4) or /16 (IPv6).
 - A gateway that checks the list serves VLESS devices only with `SOVEREIGN_VLESS_DEST` set to the organisation's fallback
   server. Xray passes strangers on to that server, so the control plane must not be the one to choose it.

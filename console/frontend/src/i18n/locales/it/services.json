@@ -62,7 +62,9 @@
     "page": "Aprila con https, senza avvisi del browser",
     "pageHere": "Il programma riceve le visite da questo stesso computer. Se lascia entrare senza password chi è sul computer, lascerà entrare tutti quelli che scegli.",
     "pageHome": "Il tratto dentro casa, dal dispositivo alla pagina, non è cifrato.",
-    "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave."
+    "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave.",
+    "sameAddress": "Usa lo stesso nome anche fuori casa",
+    "sameAddressHint": "Se hai un tuo nome che porta a {{address}}, si apre con quel nome a casa e fuori, da telefono e da PC. Sui dispositivi con l'app WireGuard non devi cambiare nulla."
   },
   "access": {
     "give": "Fai entrare qualcuno",
@@ -95,7 +97,20 @@
       "port_in_use": "{{device}} usa già questa porta per altro. Premi Modifica e poi Salva, e ne riceve un'altra.",
       "not_offered": "{{device}} non apre questo indirizzo. La sua rete di casa è disattivata, oppure l'indirizzo è il suo o è fuori da quella rete."
     },
-    "nameWaits": "I telefoni non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo."
+    "nameWaits": "I telefoni e i PC con l'app WireGuard non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo.",
+    "sameAddressWaits": "Fuori casa non funziona ancora: prima aggiorna NeroNet su {{devices}}.",
+    "signAgain": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: va firmata di nuovo.",
+    "signAfterUpdate": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: aggiorna NeroNet su {{devices}}, poi va firmata di nuovo."
+  },
+  "same": {
+    "lead": "{{address}} è l'indirizzo che questo servizio ha in casa. Un tuo nome che porta lì funziona a casa e fuori, da telefono e da PC, senza cambiare nulla sui dispositivi.",
+    "how": "Come si apre da iPhone e da PC",
+    "away": "Fuori casa serve l'app WireGuard accesa, con il collegamento a questa rete. A casa puoi spegnerla.",
+    "files": "Scrivi {{apple}} nell'app File dell'iPhone o su Mac, e {{windows}} in Esplora file su un PC Windows.",
+    "open": "Apri il tuo nome come faresti in casa, con la stessa porta: {{port}}.",
+    "example": "tuo-nome",
+    "numbers": "Se da un PC Windows o da un browser il nome non si apre fuori casa, nell'app WireGuard premi «Modifica» (\"Edit\"), scrivi questo alla fine della riga \"AllowedIPs\", dopo una virgola, e salva. Così funziona anche l'indirizzo con i numeri.",
+    "node": "Un computer con il programma NeroNet al posto di WireGuard usa il nome NeroNet scritto qui sopra."
   },
   "trouble": {
     "noDevice": "Non sappiamo quale dispositivo sia suo, quindi per ora non si apre nulla. Fai entrare direttamente il suo dispositivo.",
@@ -158,6 +173,7 @@
     "invalid_port": "La porta è un numero intero da 1 a 65535.",
     "port_has_service": "Questa porta del dispositivo ha già un servizio. Modifica quello.",
     "port_has_decoy": "Questa porta del dispositivo è una trappola. Prima rimuovi la trappola.",
+    "home_address_taken": "Un altro servizio usa già questo indirizzo e questa porta anche fuori casa. Da fuori un dispositivo può raggiungerne uno solo.",
     "too_many_services": "Ci sono troppi servizi. Rimuovine uno prima.",
     "too_many_grants": "Questo servizio ha troppe voci. Togline qualcuna, oppure fai entrare tutti.",
     "own_device": "Il servizio gira su quel dispositivo, quindi non gli serve un accesso.",
@@ -303,6 +319,8 @@
       "dns_silent": "I server dei nomi del tuo dominio non rispondono.",
       "door_waits": "{{device}} non ha ancora chiesto un certificato per i nomi di adesso. Se il programma è acceso, lo fa entro qualche minuto.",
       "authority_silent": "L'autorità non risponde.",
+      "authority_slow": "L'autorità ci mette più del solito.",
+      "authority_answer": "L'autorità ha risposto in un modo che NeroNet non capisce.",
       "authority_later": "L'autorità chiede di aspettare prima del prossimo tentativo.",
       "authority_caa": "L'autorità non accetta i record del tuo dominio.",
       "authority_terms": "L'autorità ha condizioni nuove. Ferma tutto e ricomincia per leggerle.",
@@ -326,6 +344,19 @@
     "other": "L'ultimo certificato è per una chiave che {{device}} non ha, quindi lì le pagine restano chiuse, a meno che ne abbia ancora uno vecchio. Avrà il suo dopo {{date}}: le autorità ne danno solo pochi alla settimana.",
     "kept": "Un token che può scrivere solo la prova non si è potuto chiudere. Cancellalo su deSEC, o cancella lì tutto l'account.",
     "late": "{{device}} è in ritardo di giorni. Guarda se è acceso e se il programma che apre le pagine è in funzione.",
-    "later": "NeroNet riprova da solo dopo il {{date}}."
+    "later": "NeroNet riprova da solo dopo il {{date}}.",
+    "lists": {
+      "title": "Certificati presi da altri",
+      "off": "NeroNet può guardare una volta al giorno negli elenchi pubblici se qualcun altro ha preso un certificato per i tuoi nomi, e avvisarti. Lo chiede a Cert Spotter, un servizio esterno, che così vede la parte finale dei tuoi nomi e l'indirizzo di questo server.",
+      "start": "Controlla ogni giorno",
+      "stop": "Non controllare più",
+      "soon": "Il primo controllo parte quando c'è il certificato delle tue pagine.",
+      "none": "Nessuno, fino al {{date}}.",
+      "found": "Per i tuoi nomi c'è un certificato che NeroNet non ha chiesto:",
+      "one": "da {{issuer}}, fino al {{date}}",
+      "what": "Se lo hai preso tu con un altro programma, va bene. Altrimenti qualcuno può scrivere nel tuo dominio: cambia la password dove lo gestisci e chiedi all'autorità di annullare il certificato.",
+      "more": "Possono essercene altri: li vedi dopo aver detto che conosci questi.",
+      "failing": "L'ultimo controllo non è riuscito. NeroNet riprova da solo."
+    }
   }
 }

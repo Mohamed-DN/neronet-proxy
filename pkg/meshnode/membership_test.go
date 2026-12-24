@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -237,5 +238,16 @@ func TestThePagesOfTheDoorAreThoseTheOwnerSigned(t *testing.T) {
 		if doc.Self.DoorPages[0].Unsigned {
 			t.Error("the document that arrived was changed")
 		}
+	}
+}
+
+// The console leaves off the list what a node that checks it has not said it knows, so each has to be announced.
+func TestANodeThatChecksTheListSaysWhatItKnowsOnIt(t *testing.T) {
+	all := []string{control.MembershipCapability, control.SignedPagesCapability, control.SignedHomesCapability}
+	if got := withMembership(control.CapabilityDesc{}, MembershipParams{KeysPath: "keys"}).Capabilities; !slices.Equal(got, all) {
+		t.Errorf("announced: %q", got)
+	}
+	if got := withMembership(control.CapabilityDesc{}, MembershipParams{}).Capabilities; len(got) != 0 {
+		t.Errorf("a node without a list announces %q", got)
 	}
 }

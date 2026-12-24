@@ -49,6 +49,7 @@ var Steps = map[string][]string{
 	"update":  {"copy", "files", "download", "start", "backup"},
 	"copy":    {"copy"},
 	"network": {"start"},
+	"door":    {"start"},
 }
 
 // Status is what the guide shows.
@@ -174,6 +175,7 @@ func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
 	if err != nil {
 		return err
 	}
+	s.Door = false // it needs the home network, which is off
 	if err := a.check(); err != nil {
 		return err
 	}

@@ -1,0 +1,2 @@
+# Where the node and its door meet. What either makes in it belongs to their group.
+d /run/neronet-gateway-door 2770 neronet-door neronet-door -

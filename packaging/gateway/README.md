@@ -147,6 +147,41 @@ so the relay has to listen on UDP 443 itself (nothing else may use it, for examp
 
 `/healthz` on the relay answers 200 only with a valid admission snapshot and 503 otherwise.
 
+## Web pages over https (optional, off by default)
+
+The package carries `neronet-door` as its own unit under its own user `neronet-door`
+([ADR 0064](https://github.com/Mohamed-DN/neronet-proxy/blob/main/docs/adr/0064-https-door.md)). It opens web pages of
+programs on this server, and of things in its home network, over https under their names, for the people chosen in the
+console. Use it on a server at your home: whoever administers it can read what passes.
+
+| | |
+|---|---|
+| Opens | No port. The node brings it the connections of the devices that may open a page, over a socket that only the two share. |
+| Limits | 256 MiB / 100 % CPU, low CPU weight, idle IO class. |
+| Remove | `systemctl disable --now neronet-gateway-door`, delete `/etc/systemd/system/neronet-gateway-node.service.d/door.conf`, `systemctl daemon-reload`, restart the node. |
+
+1. Name the programs of this server that may have a page, in `/etc/neronet-gateway/node.env`:
+   `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`. For things in the home network set `SOVEREIGN_LAN_NETWORKS` instead.
+2. Give the node its door and start both:
+
+   ```sh
+   sudo install -D -m 0644 /usr/share/neronet-gateway/node-door.conf \
+     /etc/systemd/system/neronet-gateway-node.service.d/door.conf
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now neronet-gateway-door
+   sudo systemctl restart neronet-gateway-node
+   ```
+
+3. In the console, **Access > Services**, "Pages over https": choose this server. NeroNet can get the certificate there too.
+   With a certificate of your own, put `fullchain.pem` and `privkey.pem` in `/var/lib/neronet-gateway-door`
+   (`neronet-door`, mode 0600) and restart the door.
+
+The unit keeps the door from link-local addresses, where rented machines offer their metadata. In an unprivileged container
+(LXC, for example) systemd may not load the filter for that and only warns: block `169.254.0.0/16` with a firewall rule
+there. The door calls only the addresses the node offers in any case.
+
+Going back to a package without the door: remove it first as in the table, or the node will not start.
+
 ## The mesh exit (optional, off by default)
 
 With `SOVEREIGN_ENABLE_EXIT_BRIDGE=true` in `node.env` this server registers as a mesh exit

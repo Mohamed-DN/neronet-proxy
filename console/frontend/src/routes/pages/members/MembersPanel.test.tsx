@@ -69,12 +69,12 @@ describe('MembersPanel', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const show = (id = 'usr-sara', orgRole = 'owner') =>
+  const show = (id = 'usr-sara', orgRole = 'owner', role = 'user') =>
     renderUI(
       <AuthContext.Provider
         value={
           {
-            user: { id, username: id, role: 'user', org_role: orgRole, organization_id: 'org-1' },
+            user: { id, username: id, role, org_role: orgRole, organization_id: 'org-1' },
             loading: false
           } as unknown as AuthValue
         }
@@ -186,5 +186,51 @@ describe('MembersPanel', () => {
     expect(await remove('marco')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(1);
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('lets a platform administrator take somebody off NeroID, and gives a password to who has none', async () => {
+    const user = userEvent.setup();
+    people = [
+      person('sara', 'owner', { shared_sign_in: true, has_password: true }),
+      person('marco', 'member', { shared_sign_in: true, has_password: false }),
+      person('luca', 'member', { shared_sign_in: false, has_password: true })
+    ];
+    show('usr-root', 'admin', 'super-admin');
+    expect(await screen.findAllByText('Signs in with NeroID')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Disconnect luca from NeroID' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect sara from NeroID' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Disconnect sara from NeroID?' });
+    expect(within(dialog).queryByLabelText(/Password for sara/)).toBeNull();
+    expect(within(dialog).getByText(/the earlier one usually returns/)).toBeInTheDocument();
+    await expectNoAxeViolations(dialog);
+    await user.type(within(dialog).getByLabelText(/Your NeroNet password/), 'mine');
+    people = people.slice(1);
+    await user.click(within(dialog).getByRole('button', { name: 'Disconnect NeroID' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent).toEqual([['POST /api/shared-sign-in/people/usr-sara/disconnect', { current_password: 'mine' }]]);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'People in the network' })).toHaveFocus());
+
+    sent = [];
+    await user.click(await screen.findByRole('button', { name: 'Disconnect marco from NeroID' }));
+    dialog = await screen.findByRole('dialog', { name: 'Disconnect marco from NeroID?' });
+    expect(within(dialog).getByText(/They keep the role they have now/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/the earlier one usually returns/)).toBeNull();
+    await user.type(within(dialog).getByLabelText(/Your NeroNet password/), 'mine');
+    expect(within(dialog).getByRole('button', { name: 'Disconnect NeroID' })).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/Password for marco/), 'long enough');
+    await user.click(within(dialog).getByRole('button', { name: 'Disconnect NeroID' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent).toEqual([
+      ['PUT /api/users/usr-marco', { password: 'long enough', current_password: 'mine' }],
+      ['POST /api/shared-sign-in/people/usr-marco/disconnect', { current_password: 'mine' }]
+    ]);
+  });
+
+  it('shows who comes in with NeroID, but no way to disconnect them, to who is not a platform administrator', async () => {
+    people = [person('marco', 'member', { shared_sign_in: true, has_password: true })];
+    show();
+    expect(await screen.findByText('Signs in with NeroID')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /from NeroID/ })).toBeNull();
   });
 });

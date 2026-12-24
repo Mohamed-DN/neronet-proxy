@@ -62,7 +62,9 @@
     "page": "Open it over https, with no browser warning",
     "pageHere": "The program gets its visits from this same computer. If it lets in without a password whoever is at the computer, it will let in everybody you choose.",
     "pageHome": "The stretch inside the home, from the device to the page, is not encrypted.",
-    "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key."
+    "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key.",
+    "sameAddress": "Use the same name away from home too",
+    "sameAddressHint": "If you have a name of your own that leads to {{address}}, it opens by that name at home and away, from a phone and from a PC. Nothing changes on the devices with the WireGuard app."
   },
   "access": {
     "give": "Let someone in",
@@ -95,7 +97,20 @@
       "port_in_use": "{{device}} already uses this port for something else. Press Change and then Save, and it gets another one.",
       "not_offered": "{{device}} does not open this address. Its home network is switched off, or the address is its own or outside that network."
     },
-    "nameWaits": "Phones do not know this name yet: update NeroNet on {{devices}}. Until then the address works."
+    "nameWaits": "Phones and PCs with the WireGuard app do not know this name yet: update NeroNet on {{devices}}. Until then the address works.",
+    "sameAddressWaits": "It does not work away from home yet: update NeroNet on {{devices}} first.",
+    "signAgain": "The list of devices signed by whoever runs the network does not have this home address: it has to be signed again.",
+    "signAfterUpdate": "The list of devices signed by whoever runs the network does not have this home address: update NeroNet on {{devices}}, then it has to be signed again."
+  },
+  "same": {
+    "lead": "{{address}} is the address this service has at home. A name of your own that leads there works at home and away, from a phone and from a PC, with nothing to change on the devices.",
+    "how": "How to open it from an iPhone and from a PC",
+    "away": "Away from home the WireGuard app has to be on, with the tunnel to this network. At home you can switch it off.",
+    "files": "Write {{apple}} in the Files app of the iPhone or on a Mac, and {{windows}} in File Explorer on a Windows PC.",
+    "open": "Open your name as you would at home, with the same port: {{port}}.",
+    "example": "your-name",
+    "numbers": "If the name does not open away from home on a Windows PC or in a browser, press \"Edit\" in the WireGuard app, write this at the end of the \"AllowedIPs\" line, after a comma, and save. The address with the numbers then works too.",
+    "node": "A computer with the NeroNet program in place of WireGuard uses the NeroNet name above."
   },
   "trouble": {
     "noDevice": "No device is known to be theirs, so this opens nothing yet. Let their device in instead.",
@@ -158,6 +173,7 @@
     "invalid_port": "The port is a whole number from 1 to 65535.",
     "port_has_service": "This port of the device already has a service. Change that one instead.",
     "port_has_decoy": "This port of the device is a decoy. Remove the decoy first.",
+    "home_address_taken": "Another service already uses this address and port away from home. From outside a device can reach only one.",
     "too_many_services": "There are too many services. Remove one first.",
     "too_many_grants": "This service has too many entries. Remove some, or let everyone in.",
     "own_device": "The service runs on that device, so it needs no access.",
@@ -303,6 +319,8 @@
       "dns_silent": "The name servers of your domain do not answer.",
       "door_waits": "{{device}} has not asked for the present names yet. If the program is running, it does so within a few minutes.",
       "authority_silent": "The authority does not answer.",
+      "authority_slow": "The authority takes longer than usual.",
+      "authority_answer": "The authority answered in a way that NeroNet does not understand.",
       "authority_later": "The authority asks to wait before the next try.",
       "authority_caa": "The authority does not accept the records of your domain.",
       "authority_terms": "The authority has new terms. Stop, and begin again to read them.",
@@ -326,6 +344,19 @@
     "other": "The last certificate is for a key that {{device}} does not have, so pages stay closed there unless it still has an older one. It gets its own after {{date}}: authorities give only a few a week.",
     "kept": "A token that can write only the proof could not be ended. Delete it at deSEC, or the whole account there.",
     "late": "{{device}} is days late with this. See whether it is on and the program that opens the pages is running.",
-    "later": "NeroNet tries again by itself after {{date}}."
+    "later": "NeroNet tries again by itself after {{date}}.",
+    "lists": {
+      "title": "Certificates others got",
+      "off": "NeroNet can look in the public lists once a day whether somebody else got a certificate for your names, and alert you. It asks Cert Spotter, an outside service, which then sees the ending of your names and the address of this server.",
+      "start": "Look every day",
+      "stop": "Stop looking",
+      "soon": "The first look comes once your pages have their certificate.",
+      "none": "None, as of {{date}}.",
+      "found": "There is a certificate for your names that NeroNet did not ask for:",
+      "one": "from {{issuer}}, until {{date}}",
+      "what": "If you got it with another program, all is well. If not, somebody can write in your domain: change the password where you manage it, and ask the authority to revoke the certificate.",
+      "more": "There may be more: they show once you say that you know these.",
+      "failing": "The last look did not work. NeroNet tries again by itself."
+    }
   }
 }

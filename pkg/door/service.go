@@ -112,6 +112,8 @@ type Visit struct {
 	// Device is the id of the device, From its address in the mesh.
 	Device string     `json:"device"`
 	From   netip.Addr `json:"from"`
+	// Plain is a visitor at port 80, who is sent to https and gets nothing else.
+	Plain bool `json:"plain,omitempty"`
 	// States asks how the pages are doing, for nobody in particular. The door answers with a list of State.
 	States bool `json:"states,omitempty"`
 	// Request asks for what the door wants its next certificate with. The door answers with a Request, or null.

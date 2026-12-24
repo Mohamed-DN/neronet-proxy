@@ -220,6 +220,10 @@ func (d *Door) receive(in *entrance) {
 				_ = c.Close()
 				return
 			}
+			if v.visit.Plain {
+				go d.sendOn(v) // it ends by itself, and nobody waits for it
+				return
+			}
 			select {
 			case in.ready <- v:
 			case <-in.done:

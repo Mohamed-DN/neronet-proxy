@@ -11,7 +11,7 @@ import (
 
 func TestTheAddressOfAServiceGoesToTheDeviceThatHasIt(t *testing.T) {
 	doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{
-		{Name: "files.casa.neronet", Address: "100.64.0.2", Protocol: "TCP", Port: 4451, At: "100.127.0.7", AtPort: 445},
+		{Name: "files.casa.neronet", Address: "100.64.0.2", Protocol: "TCP", Port: 4451, At: "100.127.0.7", AtPort: 445, Home: "192.168.1.178:445"},
 		{Name: "talk.casa.neronet", Address: "100.64.0.2", Protocol: "UDP", Port: 5000, At: "100.127.0.8", AtPort: 5000},
 		{Name: "old.casa.neronet", Address: "100.64.0.2", Protocol: "TCP", Port: 80},
 		{Name: "device.casa.neronet", Address: "100.64.0.2", Protocol: "TCP", Port: 80, At: "100.64.0.1", AtPort: 80},
@@ -20,6 +20,9 @@ func TestTheAddressOfAServiceGoesToTheDeviceThatHasIt(t *testing.T) {
 	services := serviceAddresses(doc)
 	if len(services) != 3 || services[0].Proto != dataplane.ProtoTCP || services[1].Proto != dataplane.ProtoUDP {
 		t.Fatalf("read %+v", services)
+	}
+	if services[0].Home != netip.MustParseAddrPort("192.168.1.178:445") || services[1].Home.IsValid() {
+		t.Errorf("at home %v and %v", services[0].Home, services[1].Home)
 	}
 	host := func(a string) netip.Prefix { return netip.MustParsePrefix(a + "/32") }
 	peers := []dataplane.Peer{

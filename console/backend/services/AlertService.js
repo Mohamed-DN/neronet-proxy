@@ -114,6 +114,25 @@ const OPEN = `
      AND ${LONG_CHOSEN} AND c.created_at < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
      AND NOT COALESCE(c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days', FALSE)
   UNION ALL
+  -- A page closed because its program shows another key than the one that was accepted: made anew, or somebody else's.
+  SELECT 'page:' || md5(concat_ws('/', s.id, s.page_seen_key)), 'page', s.organization_id, 'pages-of:' || md5(n.id), NULL, FALSE
+    FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
+   WHERE s.page AND s.page_state = 'other_key' AND s.page_keys <> '{}' AND s.page_seen_key IS NOT NULL
+     AND o.door_node_id = s.node_id AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
+  UNION ALL
+  -- The lists were not read for days: without this, silence would mean that nobody got a certificate.
+  SELECT 'lists-silent:' || md5(c.organization_id) || ':' || EXTRACT(EPOCH FROM c.lists_failing_since)::bigint, 'lists-silent',
+         c.organization_id, NULL, NULL, FALSE
+    FROM door_certificates c
+   WHERE c.watch_lists AND c.lists_failing_since < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
+  UNION ALL
+  -- A certificate for the names of the network that this server did not order (ADR 0070).
+  SELECT 'certificate-found:' || md5(concat_ws('/', c.organization_id, one->>'key')), 'certificate-found', c.organization_id,
+         'certificates-of:' || md5(c.organization_id), NULL, FALSE
+    FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
+         CROSS JOIN jsonb_array_elements(c.strange_certificates) one
+   WHERE c.watch_lists AND (one->>'until')::timestamptz > NOW()
+  UNION ALL
   SELECT 'administrator:' || m.id || ':' || (EXTRACT(EPOCH FROM GREATEST(m.authority_since, u.authority_since)) * 1000000)::bigint,
          'administrator', m.organization_id, 'administrators-of:' || md5(m.organization_id), u.id, FALSE
     FROM memberships m JOIN users u ON u.id = m.user_id

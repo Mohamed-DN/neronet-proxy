@@ -108,12 +108,119 @@ paths:
         "200":
           description: Logged out successfully
 
-  /auth/oidc/login:
+  /auth/oidc/authorize:
     get:
-      summary: Initiate OIDC SSO Flow with PKCE
+      summary: Start a sign-in at an organisation's identity provider
       responses:
-        "302":
-          description: Redirect to Identity Provider
+        "200":
+          description: The address to send the browser to; what it has to bring back is in a cookie
+
+  /auth/oidc/callback:
+    post:
+      summary: Finish a sign-in with the code and state the browser brought back
+      responses:
+        "200":
+          description: A session, or the second step the server asks for
+        "401":
+          description: Refused; code says why (no_access, address_taken, new_key, attempt_unknown, attempt_expired, ...)
+
+  # ----------------------------------------------------------------------------
+  # The shared sign-in of the Nero products (ADR 0069)
+  # ----------------------------------------------------------------------------
+  /shared-sign-in:
+    get:
+      summary: Whether the shared sign-in is on, and its host. Public
+      responses:
+        "200":
+          description: enabled, host
+
+  /shared-sign-in/start:
+    post:
+      summary: Start a sign-in there, finished at /auth/oidc/callback. fresh asks the person again who they are. Public
+      responses:
+        "200":
+          description: authUrl
+
+  /shared-sign-in/account:
+    get:
+      summary: What the own account has to do with it
+      responses:
+        "200":
+          description: available, host, connected, connected_at, has_password, may_use_password, this_session_is_shared
+
+  /shared-sign-in/account/connect:
+    post:
+      summary: Start connecting the own account, from a session of a password here (current_password)
+      responses:
+        "200":
+          description: authUrl
+
+  /shared-sign-in/account/connect/finish:
+    post:
+      summary: Finish connecting with the code and state the browser brought back
+      responses:
+        "200":
+          description: As GET /shared-sign-in/account
+
+  /shared-sign-in/account/disconnect:
+    post:
+      summary: Disconnect the own account (current_password)
+      responses:
+        "200":
+          description: signed_out, whether this session ended with it
+
+  /shared-sign-in/connection:
+    get:
+      summary: How it is set up, without the client secret. Platform administrators
+      responses:
+        "200":
+          description: configured, enabled, issuer_url, client_id, redirect_uri, groups, keys, trouble, people, ...
+    put:
+      summary: Set it up and turn it on, with the thumbprints of the keys that were shown (current_password)
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: keys_changed, already_set_up or other_provider
+    patch:
+      summary: Turn it on or off, or allow connected people their password here (current_password)
+      responses:
+        "200":
+          description: As GET
+    delete:
+      summary: Forget it (current_password). leave_people confirms that some are left without a way in
+      responses:
+        "200":
+          description: Removed
+        "409":
+          description: people_without_password
+
+  /shared-sign-in/connection/look:
+    post:
+      summary: The signing keys and groups at an issuer, to compare before anything is stored
+      responses:
+        "200":
+          description: issuer_url, keys (kid, thumbprint), groups
+
+  /shared-sign-in/connection/keys:
+    post:
+      summary: Accept the keys it publishes now, by their thumbprints (current_password)
+      responses:
+        "200":
+          description: As GET /shared-sign-in/connection
+
+  /shared-sign-in/people/{userId}/disconnect:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      summary: Disconnect somebody who cannot sign in there any more (current_password). Platform administrators
+      responses:
+        "200":
+          description: Disconnected
 
   # ----------------------------------------------------------------------------
   # Nodes Management (WP-103, WP-205, WP-405)

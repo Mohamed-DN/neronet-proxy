@@ -529,7 +529,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceNamesCapability)
 	}
 	if mode != dataplane.ModeOff {
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability)
 		if p.DoorSocket != "" {
 			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
 		}

@@ -140,7 +140,10 @@
     "stay": "Blocked or refused devices stay as they are: {{names}}.",
     "isBackAlone": "{{name}} is back in the network.",
     "notMember": "This person is no longer in the network. The list now shows who is.",
-    "ownerOnly": "Only an owner can remove an owner."
+    "ownerOnly": "Only an owner can remove an owner.",
+    "shared": "Signs in with NeroID",
+    "sharedOff": "Disconnect NeroID",
+    "sharedOffLabel": "Disconnect {{name}} from NeroID"
   },
   "createUser": {
     "failed": "The account was not created.",

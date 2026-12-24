@@ -26,6 +26,8 @@ type ServiceAddress struct {
 	At, Node netip.AddrPort
 	// Page is the id of the service when its door answers at At and not its program (page.go).
 	Page string
+	// Home is where the thing answers in the home network, when phones may use that address away from home too (ADR 0067).
+	Home netip.AddrPort
 }
 
 // ServiceTable is what a node knows of the addresses of services. It is immutable once installed; the flows are handed on.
@@ -37,11 +39,16 @@ type ServiceTable struct {
 	// here are those whose program runs on this node, by its port.
 	here map[servicePort]ServiceAddress
 	// near are the addresses of all that this node answers for, its pages too.
-	near  map[netip.Addr]bool
-	flows *serviceFlows
+	near map[netip.Addr]bool
+	// home are those that answer at their home address too, by that and by where they really answer. hosts are the same by
+	// the machine at home (service_home.go).
+	home, homeOf map[netip.AddrPort]ServiceAddress
+	hosts        map[netip.Addr][]ServiceAddress
+	called       map[netip.AddrPort][]netip.AddrPort
+	flows        *serviceFlows
 }
 
-var errService = errors.New("dataplane: a service answers at one port of its address, to whole packets")
+var errService = errors.New("dataplane: a service answers at its port alone, to whole packets")
 
 type servicePort struct {
 	proto uint8
@@ -51,7 +58,9 @@ type servicePort struct {
 // NewServiceTable leaves out what is no service: an address outside the pool could cover a device. local are the
 // addresses of this node.
 func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTable {
-	t := &ServiceTable{at: map[netip.Addr]ServiceAddress{}, here: map[servicePort]ServiceAddress{}, near: map[netip.Addr]bool{}}
+	t := &ServiceTable{at: map[netip.Addr]ServiceAddress{}, here: map[servicePort]ServiceAddress{}, near: map[netip.Addr]bool{},
+		home: map[netip.AddrPort]ServiceAddress{}, homeOf: map[netip.AddrPort]ServiceAddress{}, hosts: map[netip.Addr][]ServiceAddress{},
+		called: map[netip.AddrPort][]netip.AddrPort{}}
 	for _, s := range services {
 		_, twice := t.at[s.At.Addr()]
 		if twice || !ServicePool.Contains(s.At.Addr()) || !s.Node.Addr().Is4() || s.At.Port() == 0 || s.Node.Port() == 0 ||
@@ -59,6 +68,7 @@ func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTab
 			continue
 		}
 		t.at[s.At.Addr()] = s
+		t.addHome(s)
 		for _, a := range local {
 			if a == s.Node.Addr() {
 				t.near[s.At.Addr()] = true
@@ -68,6 +78,7 @@ func NewServiceTable(services []ServiceAddress, local ...netip.Addr) *ServiceTab
 			}
 		}
 	}
+	t.noteCalled()
 	return t
 }
 
@@ -109,10 +120,19 @@ func (t *ServiceTable) meant(p Packet) (Packet, bool) {
 	return p, true
 }
 
+// plainPort is where a browser asks first when nobody wrote https. At the address of a page the door is there too, and
+// sends it on.
+const plainPort = 80
+
+// answersAt is whether something is at a port of the service's address.
+func (s ServiceAddress) answersAt(port uint16) bool {
+	return port == s.At.Port() || s.Page != "" && port == plainPort
+}
+
 // fits is whether p is whole, and of the service's protocol and port. The later parts of a packet name no port, and the
 // first one cannot be changed without them.
 func (s ServiceAddress) fits(p Packet, port uint16) bool {
-	return p.Protocol == s.Proto && port == s.At.Port() && !p.Fragment && !p.First
+	return p.Protocol == s.Proto && s.answersAt(port) && !p.Fragment && !p.First
 }
 
 // isHere is whether an address is that of a service on this node.
@@ -136,10 +156,12 @@ const (
 type serviceFlows struct {
 	mu       sync.Mutex
 	tcp, udp *flowtable.Table[serviceFlow]
+	home     *flowtable.Table[homeFlow]
 }
 
 func newServiceFlows() *serviceFlows {
-	return &serviceFlows{tcp: flowtable.New[serviceFlow](flowtable.DefaultMax), udp: flowtable.New[serviceFlow](flowtable.DefaultMax)}
+	return &serviceFlows{tcp: flowtable.New[serviceFlow](flowtable.DefaultMax), udp: flowtable.New[serviceFlow](flowtable.DefaultMax),
+		home: flowtable.New[homeFlow](flowtable.DefaultMax)}
 }
 
 func (f *serviceFlows) of(proto uint8) (*flowtable.Table[serviceFlow], time.Duration) {

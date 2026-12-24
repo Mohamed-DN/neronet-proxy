@@ -289,6 +289,7 @@ func (f *filteredTUN) keepOutbound(bufs [][]byte, sizes []int, offset, n int) in
 		f.clampSegments(raw)
 		if t := f.serviceTable(); t != nil {
 			t.answer(raw)
+			t.answerHome(raw)
 		}
 		if f.divertToVirt(raw) {
 			continue
@@ -388,11 +389,15 @@ func (f *filteredTUN) relaying() bool {
 
 // relay forwards one decrypted packet that belongs to a profile device flow and is
 // not addressed to this node.
-func (f *filteredTUN) relay(raw []byte, pkt Packet, t *ForwardTable) {
+func (f *filteredTUN) relay(raw []byte, pkt Packet, t *ForwardTable, services *ServiceTable, called netip.AddrPort) {
 	if err := t.Decide(pkt); err != nil {
 		f.forwardDropped.Add(1)
 		return
 	}
+	if t.serves(pkt.Src) {
+		services.usedHome(pkt, called)
+	}
+	services.answerHome(raw)
 	if f.enqueueRelay(raw) {
 		f.forwarded.Add(1)
 	} else {
@@ -672,10 +677,15 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				continue
 			}
 		}
-		asService := false
+		asService, called := false, netip.AddrPort{}
 		services := f.serviceTable()
 		if services != nil {
 			pkt, ok := ParsePacket(raw)
+			// Only devices behind this node: any other has the names of the mesh (ADR 0067).
+			if ok && f.forward.Load().serves(pkt.Src) && services.fromHome(raw, pkt) {
+				called = netip.AddrPortFrom(pkt.Dst, pkt.DstPort)
+				pkt, ok = ParsePacket(raw)
+			}
 			if ok && f.pageWrite(raw, pkt, services) {
 				startFiltering(i)
 				continue
@@ -699,7 +709,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		if t := f.forward.Load(); t != nil {
 			if pkt, ok := ParsePacket(raw); ok && t.involves(pkt) && !f.isLocal(pkt.Dst) {
 				if pkt, ok = services.meant(pkt); ok {
-					f.relay(raw, pkt, t)
+					f.relay(raw, pkt, t, services, called)
 				} else {
 					f.forwardDropped.Add(1)
 				}
@@ -718,6 +728,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		if services != nil {
 			if pkt, ok := ParsePacket(raw); ok {
 				services.arrived(pkt, asService)
+				services.usedHome(pkt, called)
 			}
 		}
 		if filtering {

@@ -878,6 +878,9 @@
         },
         "page": {
           "type": "string"
+        },
+        "home": {
+          "type": "string"
         }
       },
       "additionalProperties": false,
