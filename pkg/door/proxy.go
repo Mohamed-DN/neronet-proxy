@@ -108,6 +108,8 @@ func newPage(s Service, d *Door) *page {
 func (p *page) answered(r *http.Response) error {
 	// It would send the browser past the door.
 	r.Header.Del("Alt-Svc")
+	// A browser clears the cookies of the whole domain with it, those of the neighbours too.
+	r.Header.Del("Clear-Site-Data")
 	if cookies := r.Header["Set-Cookie"]; len(cookies) > 0 {
 		for i, c := range cookies {
 			cookies[i] = withoutDomain(c)

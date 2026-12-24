@@ -33,7 +33,8 @@ type Target struct {
 	Scheme  string         `json:"scheme"` // http or https
 	Address netip.AddrPort `json:"address"`
 	// Keys are the public keys the program may show over https (KeyOf), usually one. Nothing else is accepted, whoever
-	// signed the certificate, so one that a program made for itself is as good as any.
+	// signed the certificate, so one that a program made for itself is as good as any. With none the page stays closed,
+	// and the door says which key the program shows (State).
 	Keys []string `json:"keys,omitempty"`
 }
 
@@ -71,6 +72,8 @@ func (s *Service) Check(closed []netip.AddrPort) error {
 		return fmt.Errorf("service %s: no address to pass its requests to", s.Name)
 	case slices.ContainsFunc(never, func(p netip.Prefix) bool { return p.Contains(at.Addr()) }):
 		return fmt.Errorf("service %s: %s is not an address for a page", s.Name, at.Addr())
+	case at.Addr() == netip.IPv6Loopback():
+		return fmt.Errorf("service %s: a program on this machine is reached at 127.0.0.1, where it can tell the door from the machine", s.Name)
 	case slices.Contains(neverPorts, at.Port()):
 		return fmt.Errorf("service %s: port %d gives files by who asks, and would take everybody for the door", s.Name, at.Port())
 	case slices.ContainsFunc(closed, func(c netip.AddrPort) bool {
@@ -88,8 +91,8 @@ func (s *Service) Check(closed []netip.AddrPort) error {
 			return fmt.Errorf("service %s: http has no key to compare", s.Name)
 		}
 	case "https":
-		if len(s.Target.Keys) == 0 || len(s.Target.Keys) > 2 {
-			return fmt.Errorf("service %s: https needs the key its program shows, and at most the next one", s.Name)
+		if len(s.Target.Keys) > 2 {
+			return fmt.Errorf("service %s: https takes the key its program shows, and at most the next one", s.Name)
 		}
 		if slices.ContainsFunc(s.Target.Keys, func(k string) bool { return !keyShape.MatchString(k) }) {
 			return fmt.Errorf("service %s: a key is 64 hexadecimal digits", s.Name)
@@ -106,6 +109,8 @@ type Visit struct {
 	// Device is the id of the device, From its address in the mesh.
 	Device string     `json:"device"`
 	From   netip.Addr `json:"from"`
+	// States asks how the pages are doing, for nobody in particular. The door answers with a list of State.
+	States bool `json:"states,omitempty"`
 }
 
 func (v *Visit) check() error {

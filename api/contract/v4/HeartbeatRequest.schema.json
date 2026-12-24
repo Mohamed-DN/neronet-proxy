@@ -32,6 +32,30 @@
         "since_unix"
       ]
     },
+    "DoorPageState": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z_]+$"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{64})?$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "state"
+      ]
+    },
     "EndpointDesc": {
       "oneOf": [
         {
@@ -400,6 +424,13 @@
       },
       "type": "array",
       "maxItems": 64
+    },
+    "door_pages": {
+      "items": {
+        "$ref": "#/$defs/DoorPageState"
+      },
+      "type": "array",
+      "maxItems": 256
     },
     "storage": {
       "items": {

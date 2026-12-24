@@ -49,35 +49,45 @@ type Door struct {
 	logf        func(string, ...any)
 	loopback    net.IP
 
-	pages atomic.Pointer[map[string]*page] // by id
-	mu    sync.Mutex
-	open  map[string]int // connections of each device
-	all   int
+	pages   atomic.Pointer[map[string]*page] // by id
+	refused atomic.Pointer[[]string]         // ids of what may not be served
+	states  atomic.Pointer[[]State]
+	changed chan struct{} // the pages did
+
+	mu   sync.Mutex
+	open map[string]int // connections of each device
+	here map[*visitor]struct{}
 }
 
 // New makes a door that has no page yet.
 func New(c Config) *Door {
 	d := &Door{certificate: c.Certificate, nodeUID: c.NodeUID, closed: c.Closed, keyChanged: c.KeyChanged, logf: c.Logf,
-		loopback: net.IPv4(127, 0, 0, 2), open: make(map[string]int)}
+		loopback: net.IPv4(127, 0, 0, 2), open: make(map[string]int), here: make(map[*visitor]struct{}),
+		changed: make(chan struct{}, 1)}
 	if d.logf == nil {
 		d.logf = log.Printf
 	}
 	d.pages.Store(&map[string]*page{})
+	d.refused.Store(&[]string{})
+	d.states.Store(&[]State{})
 	return d
 }
 
 // SetServices replaces what the door serves. One that may not be served is left out and named in the error; the others
-// work. A service that did not change keeps its connections.
+// work. A service that did not change keeps its connections; those to one that changed or went are closed, with whatever
+// they were doing.
 func (d *Door) SetServices(services []Service) error {
 	before, next, names := *d.pages.Load(), make(map[string]*page, len(services)), make(map[string]string)
 	var refused []error
+	ids := []string{}
 	for _, s := range services {
 		if err := s.Check(d.closed); err != nil {
-			refused = append(refused, err)
+			refused, ids = append(refused, err), append(ids, s.ID)
 			continue
 		}
 		if other, taken := names[s.Name]; taken || next[s.ID] != nil {
 			refused = append(refused, fmt.Errorf("service %s: %s has that name or id already", s.ID, other))
+			ids = append(ids, s.ID)
 			continue
 		}
 		names[s.Name] = s.ID
@@ -87,7 +97,23 @@ func (d *Door) SetServices(services []Service) error {
 			next[s.ID] = newPage(s, d)
 		}
 	}
+	d.mu.Lock()
 	d.pages.Store(&next)
+	var out []*visitor
+	for v := range d.here {
+		if next[v.visit.Service] != v.page {
+			out = append(out, v)
+		}
+	}
+	d.mu.Unlock()
+	for _, v := range out {
+		_ = v.Close()
+	}
+	d.refused.Store(&ids)
+	select {
+	case d.changed <- struct{}{}:
+	default:
+	}
 	for id, was := range before {
 		if next[id] != was {
 			was.proxy.Transport.(*http.Transport).CloseIdleConnections()
@@ -182,6 +208,10 @@ func (d *Door) receive(in *entrance) {
 		}
 		waiting.Go(func() {
 			v, err := d.admit(c)
+			if errors.Is(err, errAsked) {
+				d.tell(c)
+				return
+			}
 			if err != nil {
 				d.logf("a connection was not taken: %v", err)
 				_ = c.Close()
@@ -195,6 +225,9 @@ func (d *Door) receive(in *entrance) {
 		})
 	}
 }
+
+// errAsked is a node that wants to know how the pages are doing.
+var errAsked = errors.New("the node asks for the states")
 
 // admit reads who comes for what.
 func (d *Door) admit(c net.Conn) (*visitor, error) {
@@ -214,25 +247,28 @@ func (d *Door) admit(c net.Conn) (*visitor, error) {
 	if err := json.Unmarshal(line, &v.visit); err != nil {
 		return nil, errors.New("the header is none")
 	}
+	if v.visit.States {
+		return nil, errAsked
+	}
 	if err := v.visit.check(); err != nil {
 		return nil, err
 	}
 	_ = c.SetReadDeadline(time.Time{})
-	if v.page = (*d.pages.Load())[v.visit.Service]; v.page == nil {
-		return nil, fmt.Errorf("there is no service %q here", v.visit.Service)
-	}
 	device := v.visit.Device
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.open[device] >= perDevice || d.all >= inAll {
-		return nil, fmt.Errorf("device %q has %d connections open, of %d in all", device, d.open[device], d.all)
+	if v.page = (*d.pages.Load())[v.visit.Service]; v.page == nil {
+		return nil, fmt.Errorf("there is no service %q here", v.visit.Service)
+	}
+	if d.open[device] >= perDevice || len(d.here) >= inAll {
+		return nil, fmt.Errorf("device %q has %d connections open, of %d in all", device, d.open[device], len(d.here))
 	}
 	d.open[device]++
-	d.all++
+	d.here[v] = struct{}{}
 	v.left = func() {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		d.all--
+		delete(d.here, v)
 		if d.open[device]--; d.open[device] == 0 {
 			delete(d.open, device)
 		}

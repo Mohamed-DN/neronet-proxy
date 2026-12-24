@@ -1309,5 +1309,8 @@ func (m *netmapManager) lanAdmits(device netip.Addr, port uint16) bool {
 func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 	if m := h.get(); m != nil {
 		request.LANShares = m.lan.states()
+		if m.door != nil {
+			request.DoorPages = m.door.states()
+		}
 	}
 }

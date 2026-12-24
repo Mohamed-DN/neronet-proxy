@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
@@ -32,8 +35,13 @@ type doorway struct {
 	policy       *acl.NetstackFilter
 	whois        *whoisState
 
+	mu      sync.Mutex
 	written []byte
+	pages   []string // ids of the list
 }
+
+// maxDoorPages is as many as a node reports on.
+const maxDoorPages = 256
 
 func newDoorway(socket, list string, policy *acl.NetstackFilter, whois *whoisState) (*doorway, error) {
 	if socket == "" && list == "" {
@@ -82,8 +90,9 @@ func (w *whoisState) device(at netip.Addr) string {
 
 // write gives the door its pages. A list that did not change is not written again.
 func (w *doorway) write(pages []control.DoorPage) error {
-	list := make([]door.Service, 0, len(pages))
-	for _, p := range pages {
+	list, ids := make([]door.Service, 0, len(pages)), make([]string, 0, len(pages))
+	for _, p := range pages[:min(len(pages), maxDoorPages)] {
+		ids = append(ids, p.ID)
 		at, err := netip.ParseAddrPort(p.Address)
 		if err != nil {
 			log.Printf("[SOVEREIGN-NODE] Door: %s has no usable address: %v", p.Name, err)
@@ -96,6 +105,9 @@ func (w *doorway) write(pages []control.DoorPage) error {
 	if err != nil {
 		return err
 	}
+	w.mu.Lock()
+	w.pages = ids
+	w.mu.Unlock()
 	if bytes.Equal(raw, w.written) {
 		return nil
 	}
@@ -114,6 +126,41 @@ func (w *doorway) write(pages []control.DoorPage) error {
 	}
 	w.written = raw
 	return nil
+}
+
+// states asks the door how its pages are doing. Only those of the list count, whatever it says.
+func (w *doorway) states() []control.DoorPageState {
+	w.mu.Lock()
+	ids := w.pages
+	w.mu.Unlock()
+	if len(ids) == 0 {
+		return nil
+	}
+	said, err := w.ask()
+	out := make([]control.DoorPageState, 0, len(ids))
+	for _, id := range ids {
+		if err != nil {
+			out = append(out, control.DoorPageState{ID: id, State: "door_closed"})
+		} else if i := slices.IndexFunc(said, func(s door.State) bool { return s.ID == id }); i >= 0 {
+			out = append(out, control.DoorPageState{ID: id, State: said[i].State, Key: said[i].Key})
+		}
+	}
+	return out
+}
+
+func (w *doorway) ask() ([]door.State, error) {
+	c, err := net.DialTimeout("unix", w.socket, time.Second)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(time.Second))
+	if _, err := c.Write([]byte(`{"states":true}` + "\n")); err != nil {
+		return nil, err
+	}
+	var said []door.State
+	err = json.NewDecoder(io.LimitReader(c, 1<<20)).Decode(&said)
+	return said, err
 }
 
 // installPages tells the door what it serves. Callers hold applyMu.

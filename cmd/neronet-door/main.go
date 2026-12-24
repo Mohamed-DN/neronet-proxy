@@ -80,6 +80,7 @@ func run(ctx context.Context, o *options) error {
 		return err
 	}
 	go o.files.Follow(ctx, d, 5*time.Second)
+	go d.Watch(ctx)
 	log.Printf("open on %s", o.socket)
 	return d.Serve(ctx, from)
 }

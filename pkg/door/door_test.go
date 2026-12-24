@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -221,7 +222,7 @@ func TestOnlyTheServiceTheNodeLetTheDeviceInFor(t *testing.T) {
 	}
 }
 
-func TestAServiceThatIsGoneIsClosedAtTheNextRequest(t *testing.T) {
+func TestAServiceThatIsGoneIsClosed(t *testing.T) {
 	l := open(t, nil)
 	s := program(t, "s1", photos, func(http.ResponseWriter, *http.Request) {})
 	l.serveAll(s)
@@ -230,7 +231,8 @@ func TestAServiceThatIsGoneIsClosedAtTheNextRequest(t *testing.T) {
 		t.Fatalf("before: %d", a.StatusCode)
 	}
 	l.serveAll()
-	if a, _ := ask(t, c, "GET", "https://"+photos+"/", nil); a.StatusCode != http.StatusMisdirectedRequest {
+	if a, err := c.Get("https://" + photos + "/"); err == nil {
+		_ = a.Body.Close()
 		t.Errorf("after: %d", a.StatusCode)
 	}
 }
@@ -272,6 +274,7 @@ func TestWhatAProgramSaysFitsItsName(t *testing.T) {
 	var self string
 	s := program(t, "s1", photos, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Alt-Svc", `h3=":443"`)
+		w.Header().Set("Clear-Site-Data", `"cookies"`)
 		w.Header().Add("Set-Cookie", "a=1; Domain=home.example.org; Path=/; HttpOnly")
 		w.Header().Add("Set-Cookie", "b=domain; path=/;DOMAIN = .example.org")
 		w.Header().Set("Location", map[string]string{"/1": "http://" + self + "/in?x=1", "/2": "http://" + photos + "/in",
@@ -286,8 +289,8 @@ func TestWhatAProgramSaysFitsItsName(t *testing.T) {
 		if got := a.Header.Get("Location"); got != want {
 			t.Errorf("%s leads to %q, want %q", path, got, want)
 		}
-		if a.Header.Get("Alt-Svc") != "" {
-			t.Error("Alt-Svc came through")
+		if a.Header.Get("Alt-Svc")+a.Header.Get("Clear-Site-Data") != "" {
+			t.Error("Alt-Svc or Clear-Site-Data came through")
 		}
 		if c := a.Header["Set-Cookie"]; len(c) != 2 || c[0] != "a=1; Path=/; HttpOnly" || c[1] != "b=domain; path=/" {
 			t.Errorf("cookies %q", c)
@@ -321,6 +324,48 @@ func TestAWebSocketGoesThrough(t *testing.T) {
 	}
 }
 
+func TestWhatIsOpenEndsWhenItsPageChanges(t *testing.T) {
+	l := open(t, nil)
+	endless := func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "begin\n")
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}
+	first, second := program(t, "s1", photos, endless), program(t, "s2", notes, endless)
+	l.serveAll(first, second)
+	start := func(s Service) *bufio.Reader {
+		a, err := l.browser(s.ID, true).Get("https://" + s.Name + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = a.Body.Close() })
+		read := bufio.NewReader(a.Body)
+		if line, err := read.ReadString('\n'); line != "begin\n" {
+			t.Fatalf("%q %v", line, err)
+		}
+		return read
+	}
+	changed, same := start(first), start(second)
+	first.OtherOrigins = true
+	l.serveAll(first, second)
+	ended := make(chan string, 2)
+	go func() { _, _ = changed.ReadByte(); ended <- "changed" }()
+	go func() { _, _ = same.ReadByte(); ended <- "same" }()
+	select {
+	case which := <-ended:
+		if which != "changed" {
+			t.Error("the download from the page that stayed was ended")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the download from the page that changed goes on")
+	}
+	select {
+	case <-ended:
+		t.Error("the download from the page that stayed was ended")
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
 func TestAnHTTPSProgramIsKnownByItsKey(t *testing.T) {
 	changed := make(chan string, 1)
 	l := open(t, func(c *Config) { c.KeyChanged = func(s string) { changed <- s } })
@@ -341,6 +386,54 @@ func TestAnHTTPSProgramIsKnownByItsKey(t *testing.T) {
 	l.serveAll(s)
 	if a, _ := ask(t, l.browser("s1", true), "GET", "https://"+photos+"/", nil); a.StatusCode != 200 || !reached {
 		t.Errorf("its own key: %d", a.StatusCode)
+	}
+}
+
+func TestTheDoorSaysHowItsPagesAreDoing(t *testing.T) {
+	l := open(t, func(c *Config) { c.Closed = []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:5000")} })
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(secure.Close)
+	good := program(t, "good", photos, func(http.ResponseWriter, *http.Request) {})
+	off := program(t, "off", notes, nil)
+	off.Target.Address = netip.MustParseAddrPort("127.0.0.1:1")
+	elsewhere := good
+	elsewhere.ID, elsewhere.Name = "elsewhere", "photos.other.example.org"
+	own := good
+	own.ID, own.Name, own.Target.Address = "own", "own.home.example.org", netip.MustParseAddrPort("127.0.0.1:5000")
+	new := Service{ID: "new", Name: "new.home.example.org",
+		Target: Target{Scheme: "https", Address: netip.MustParseAddrPort(secure.Listener.Addr().String())}}
+	known := new
+	known.ID, known.Name, known.Target.Keys = "known", "known.home.example.org", []string{KeyOf(secure.Certificate())}
+	_ = l.SetServices([]Service{good, off, elsewhere, own, new, known})
+	ctx, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+	go l.Watch(ctx)
+
+	want := map[string]State{
+		"good": {ID: "good", State: Answers}, "off": {ID: "off", State: NoAnswer}, "known": {ID: "known", State: Answers},
+		"elsewhere": {ID: "elsewhere", State: NoCertificate}, "own": {ID: "own", State: Refused},
+		"new": {ID: "new", State: OtherKey, Key: KeyOf(secure.Certificate())},
+	}
+	var got map[string]State
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		c := l.bring(`{"states":true}` + "\n")
+		var said []State
+		if err := json.NewDecoder(c).Decode(&said); err != nil {
+			t.Fatal(err)
+		}
+		got = map[string]State{}
+		for _, s := range said {
+			got[s.ID] = s
+		}
+		if maps.Equal(got, want) {
+			break
+		}
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v\nwant %v", got, want)
+	}
+	if a, _ := ask(t, l.browser("new", true), "GET", "https://new.home.example.org/", nil); a.StatusCode != http.StatusBadGateway {
+		t.Errorf("a page whose key nobody accepted: %d", a.StatusCode)
 	}
 }
 
@@ -426,12 +519,14 @@ func TestCheck(t *testing.T) {
 		{photos, "https", "203.0.113.7:443", []string{key}, true},
 		{photos, "http", "[fd12:3456::1]:80", nil, true},
 		{photos, "http", "203.0.113.7:80", nil, false},
-		{photos, "https", "192.168.1.50:8443", nil, false},
+		{photos, "https", "192.168.1.50:8443", nil, true}, // closed until somebody accepts its key
+		{photos, "https", "192.168.1.50:8443", []string{key, key, key}, false},
 		{photos, "https", "192.168.1.50:8443", []string{"zz"}, false},
 		{photos, "http", "192.168.1.50:80", []string{key}, false},
 		{photos, "http", "127.0.0.1:5000", nil, false},
 		{photos, "http", "127.0.0.9:5000", nil, false},
 		{photos, "http", "[::1]:5000", nil, false},
+		{photos, "http", "[::1]:8080", nil, false},
 		{photos, "http", "[::ffff:127.0.0.1]:5000", nil, false},
 		{photos, "https", "192.168.1.160:9999", []string{key}, false},
 		{photos, "http", "100.64.0.3:80", nil, false},

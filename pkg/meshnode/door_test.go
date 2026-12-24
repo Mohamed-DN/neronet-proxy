@@ -112,3 +112,44 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 		}
 	})
 }
+
+func TestTheNodeSaysHowItsPagesAreDoing(t *testing.T) {
+	dir := t.TempDir()
+	w, err := newDoorway(filepath.Join(dir, "door.sock"), filepath.Join(dir, "pages.json"), acl.NewNetstackFilter(), newWhoisState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.states(); got != nil {
+		t.Errorf("without a page: %v", got)
+	}
+	page := func(id string) control.DoorPage {
+		return control.DoorPage{ID: id, Name: id + ".home.example.org", Scheme: "http", Address: "127.0.0.1:1"}
+	}
+	if err := w.write([]control.DoorPage{page("a"), page("b")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.states(); len(got) != 2 || got[0] != (control.DoorPageState{ID: "a", State: "door_closed"}) {
+		t.Errorf("without a door: %v", got)
+	}
+	l, err := net.Listen("unix", w.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(c).ReadString('\n')
+			if line == "{\"states\":true}\n" {
+				_ = json.NewEncoder(c).Encode([]door.State{{ID: "b", State: door.OtherKey, Key: "k"}, {ID: "stranger", State: door.Answers}})
+			}
+			_ = c.Close()
+		}
+	}()
+	if got := w.states(); len(got) != 1 || got[0] != (control.DoorPageState{ID: "b", State: "other_key", Key: "k"}) {
+		t.Errorf("with a door: %v", got)
+	}
+}

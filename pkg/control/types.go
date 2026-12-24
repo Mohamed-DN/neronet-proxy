@@ -214,6 +214,9 @@ type HeartbeatRequest struct {
 	// LANShares says how the things this node opens are doing. Absent when it opens none.
 	LANShares []LANShareState `json:"lan_shares,omitempty" jsonschema:"maxItems=64"`
 
+	// DoorPages says how the web pages of the door on this computer are doing (ADR 0064). Absent when it opens none.
+	DoorPages []DoorPageState `json:"door_pages,omitempty" jsonschema:"maxItems=256"`
+
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
 	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
 	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
@@ -631,6 +634,15 @@ type DoorPage struct {
 	Keys []string `json:"keys,omitempty" jsonschema:"maxItems=2"`
 	// OtherOrigins lets pages of other names send changes to this one.
 	OtherOrigins bool `json:"other_origins,omitempty"`
+}
+
+// DoorPageState is what the door of a node says of one of its pages: "answers", "no_answer", "other_key", "refused",
+// "no_certificate", or "door_closed" when the door itself is not there. Key is the one a program shows that nobody
+// accepted yet.
+type DoorPageState struct {
+	ID    string `json:"id" jsonschema:"maxLength=64"`
+	State string `json:"state" jsonschema:"maxLength=32,pattern=^[a-z_]+$"`
+	Key   string `json:"key,omitempty" jsonschema:"maxLength=64,pattern=^([0-9a-f]{64})?$"`
 }
 
 // NetmapSelf is how this node is addressed inside the overlay.
