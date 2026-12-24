@@ -27,8 +27,18 @@ function badRequest(message) {
   return err;
 }
 
-/** Run fn while holding the guard's lock. Released on every path, also on a throw. */
-async function withPolicyLock(fn) {
+/**
+ * Run fn while holding the guard's lock. Released on every path, also on a throw. Changes of this process wait here for
+ * their turn, and not in the database: there each would hold a connection, and the one whose turn it is needs a second.
+ */
+let last = Promise.resolve();
+function withPolicyLock(fn) {
+  const mine = last.then(() => locked(fn));
+  last = mine.catch(() => {});
+  return mine;
+}
+
+async function locked(fn) {
   const client = await getPgPool().connect();
   try {
     await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);

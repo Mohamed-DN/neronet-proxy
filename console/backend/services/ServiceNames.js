@@ -131,7 +131,7 @@ async function allKnow(organizationId, own) {
     ? await getPgPool().query(
         `SELECT a.node_capabilities FROM nodes d JOIN nodes a
              ON a.id = CASE WHEN d.device_kind = 'profile' THEN ${servingGatewaySql('d')} ELSE d.id END
-          WHERE COALESCE(d.organization_id, '${DEFAULT_ORG}') = $1 AND d.id = ANY($2)`,
+          WHERE COALESCE(d.organization_id, '${DEFAULT_ORG}') = $1 AND d.id = ANY($2) AND NOT d.is_quarantined`,
         [organizationId, own]
       )
     : { rows: (await gateways(organizationId)).filter((g) => !g.is_quarantined) };

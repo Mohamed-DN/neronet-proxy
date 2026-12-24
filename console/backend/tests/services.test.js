@@ -190,6 +190,12 @@ describe('services', () => {
     assert.ok(id);
   });
 
+  it('takes many changes at once, one after the other', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => post('', photos({ name: `Page ${i}`, port: 3000 + i })));
+    const statuses = (await Promise.all(many)).map((res) => res.status);
+    assert.deepStrictEqual([...new Set(statuses)], [201]);
+  });
+
   it('says when a sub-network keeps a device out', async () => {
     await make({ access: [person('anna')] });
     await pool.query(
@@ -599,6 +605,10 @@ describe('services', () => {
         // One device knows and one does not: the name of the device means the same to both.
         await pool.query("UPDATE nodes SET person_user_id = 'usr-svc-anna' WHERE id = 'node-bruno-pc'");
         assert.deepStrictEqual(await seen(), [DEVICE, 4451]);
+        // One that is blocked gets no names, so what it knows does not count.
+        await pool.query("UPDATE nodes SET is_quarantined = TRUE WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual(await seen(), [NAME, 445]);
+        await pool.query("UPDATE nodes SET is_quarantined = FALSE WHERE id = 'node-bruno-pc'");
         await knows('bruno-pc');
         assert.deepStrictEqual(await seen(), [NAME, 445]);
 
