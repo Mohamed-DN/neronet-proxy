@@ -1,0 +1,163 @@
+{
+  "or": "oppure",
+  "button": "Entra con NeroID",
+  "leaving": "Apro NeroID",
+  "returning": "Ti sto facendo entrare. Un momento.",
+  "failed": "L'accesso con NeroID non è riuscito.",
+  "problem": {
+    "no_access": "NeroID ti conosce, ma non hai ancora un ruolo in NeroNet. Chiedilo a chi gestisce NeroID, poi riprova.",
+    "address_taken": "Qui c'è già un account con il tuo indirizzo email. Entra come sempre, con la password, e collega NeroID dalla pagina I miei dispositivi.",
+    "deleted": "Il tuo account in NeroNet è stato eliminato. Se pensi che sia un errore, chiedi a un amministratore.",
+    "suspended": "Il tuo account in NeroNet è sospeso. Chiedi a un amministratore di riattivarlo.",
+    "removed": "Il collegamento tra il tuo account e NeroID è stato tolto. Entra con la password, o chiedi a un amministratore.",
+    "new_key": "NeroID ha una chiave nuova che NeroNet non conosce, quindi per sicurezza da lì non entra nessuno. Avvisa chi gestisce il server: deve controllarla.",
+    "client_refused": "NeroID non riconosce più questo NeroNet. Avvisa chi gestisce il server: deve inserire il segreto nuovo.",
+    "attempt_unknown": "Questo browser non sa più quale accesso stavi facendo. Succede se cambi browser o scheda a metà. Ricomincia da qui.",
+    "attempt_expired": "Sono passati più di 10 minuti. Ricomincia da qui.",
+    "try_again": "NeroID non ha confermato l'accesso. Riprova. Se continua, avvisa chi gestisce il server.",
+    "not_enabled": "L'accesso con NeroID è spento. Entra con la password, o chiedi a un amministratore.",
+    "refused_there": "NeroID ha interrotto l'accesso. Riprova. Se continua, avvisa chi gestisce NeroID.",
+    "use_shared_sign_in": "La password è giusta, ma il tuo account entra solo con NeroID. Usa il pulsante qui sotto.",
+    "provider_session_over": "Il tuo accesso con NeroID è finito. Entra di nuovo.",
+    "provider_unreachable": "NeroNet non riesce a raggiungere NeroID da 15 minuti, quindi ti ha fatto uscire. Riprova tra poco.",
+    "local_sign_in_needed": "Per questo devi essere entrato con la password di NeroNet. Esci, entra con la password e riprova.",
+    "already_connected": "Questo account è già collegato. Ricarica la pagina.",
+    "other_organization": "NeroID è collegato a un'altra organizzazione di questo server, non alla tua.",
+    "connected_elsewhere": "Quella persona di NeroID è già collegata a un altro account di NeroNet. Scollegala da lì, oppure entra in NeroID come un'altra persona.",
+    "not_fresh": "NeroID non ti ha chiesto di nuovo chi sei, quindi non ho collegato niente. Esci da NeroID e riprova.",
+    "not_connected": "Questo account non è più collegato. Ricarica la pagina.",
+    "no_other_way": "Senza NeroID questo account non avrebbe modo di entrare. Chiedi prima una password a un amministratore.",
+    "bad_address": "A questo indirizzo non risponde NeroID. Controlla che sia intero e che cominci con https.",
+    "bad_return_address": "Hai aperto la console da un indirizzo che il server non conosce come suo. Aprila dal suo indirizzo pubblico e riprova.",
+    "keys_changed": "Le chiavi di NeroID sono cambiate mentre le confrontavi. Leggile e confrontale di nuovo.",
+    "no_usable_key": "NeroID ha risposto, ma senza una chiave che NeroNet possa usare. Controlla l'indirizzo.",
+    "already_set_up": "C'è già un altro collegamento. Rimuovilo prima di farne uno nuovo.",
+    "other_provider": "L'organizzazione ha già un suo servizio di accesso. Toglilo prima: chi entra da lì resterebbe fuori.",
+    "people_without_password": "Nel frattempo qualcuno è rimasto senza un'altra strada per entrare. Chiudi e riapri questa finestra per vedere quante persone."
+  },
+  "account": {
+    "title": "Il tuo account e NeroID",
+    "connected": "Collegato",
+    "off": "Puoi entrare in NeroNet con la tua chiave di NeroID ({{host}}), senza password.",
+    "onOnly": "Dal {{date}} entri con NeroID. La password di NeroNet non apre più questo account.",
+    "onBoth": "Collegato dal {{date}}. Puoi entrare con NeroID o con la password di NeroNet.",
+    "done": "Fatto: il tuo account è collegato.",
+    "connect": "Collega NeroID",
+    "goOn": "Continua su NeroID",
+    "disconnect": "Scollega NeroID",
+    "asksWho": "NeroID ti chiede di nuovo chi sei, poi torni qui.",
+    "onlyNeroId": "Da quel momento entri solo con NeroID, salvo che chi gestisce il server permetta anche la password.",
+    "keepsPassword": "La tua password continua a funzionare, così entri anche se NeroID è spento. Attenzione: un blocco in NeroID non la chiude.",
+    "roleFromThere": "Il tuo ruolo in NeroNet lo decide NeroID.",
+    "disconnectRole": "Torni a entrare con la password di NeroNet. Se NeroID ti aveva dato un ruolo più alto, torna quello di prima.",
+    "disconnectSessions": "Dove sei entrato con NeroID vieni fatto uscire, anche qui se sei entrato così.",
+    "noPassword": "Questo account entra solo con NeroID: non ha una password di NeroNet. Per scollegarlo, chiedi prima una password a un amministratore.",
+    "local": "Per collegare l'account devi essere entrato con la password di NeroNet. Esci, entra con la password e torna qui.",
+    "password": "La tua password di NeroNet",
+    "failed": {
+      "connect": "L'account non è stato collegato.",
+      "disconnect": "L'account è ancora collegato."
+    },
+    "made": "Questo account è nato con NeroID."
+  },
+  "connection": {
+    "title": "Accesso con NeroID",
+    "on": "Acceso",
+    "off": "Spento",
+    "body": "Le persone di {{org}} entrano in NeroNet con la chiave che usano per gli altri prodotti Nero. Chi può entrare e con quale ruolo si decide in NeroID.",
+    "limits": "Un blocco in NeroID chiude la console a quella persona entro 15 minuti. I suoi dispositivi restano nella rete: per fermarli, togli la persona anche in NeroNet. I proprietari entrano sempre anche con la loro password.",
+    "loadError": "Non riesco a leggere il collegamento con NeroID.",
+    "local": "Sei entrato con NeroID. Per cambiare questo collegamento esci e rientra con la password di NeroNet.",
+    "issuer": "Indirizzo",
+    "keys": "Impronta della chiave",
+    "people": "Persone collegate",
+    "passwords": "Password di NeroNet",
+    "peopleCount_one": "{{count}} persona.",
+    "peopleCount_other": "{{count}} persone.",
+    "withoutPassword_one": "{{count}} non ha una password di NeroNet.",
+    "withoutPassword_other": "{{count}} non hanno una password di NeroNet.",
+    "passwordsYes": "Le persone collegate possono usarla ancora.",
+    "passwordsNo": "Le persone collegate non la usano più. Proprietari e amministratori del server sì.",
+    "trouble": {
+      "new_key": "Dal {{date}} NeroID firma con una chiave che non conosco, quindi da lì non entra nessuno. Può essere un aggiornamento di NeroID, o qualcuno che si finge NeroID. Controlla la chiave.",
+      "client_refused": "Dal {{date}} NeroID rifiuta questo NeroNet: il segreto non è più quello giusto. Inserisci quello nuovo."
+    },
+    "setup": "Collega NeroID",
+    "checkKeys": "Controlla la chiave",
+    "turnOff": "Spegni",
+    "turnOn": "Accendi",
+    "allow": "Permetti anche la password",
+    "forbid": "Solo NeroID, senza password",
+    "secret": "Cambia il segreto",
+    "remove": "Rimuovi il collegamento"
+  },
+  "step": {
+    "issuer": "Indirizzo di NeroID per NeroNet",
+    "issuerHint": "Sul server di NeroID, neroid-product show neronet lo stampa accanto a issuer.",
+    "look": "Leggi la chiave",
+    "looking": "Leggo la chiave da NeroID.",
+    "lookFailed": "Non sono riuscito a leggere la chiave di NeroID.",
+    "compare_one": "Confronta questa impronta",
+    "compare_other": "Confronta queste {{count}} impronte",
+    "compareHow": "Sul server di NeroID, da amministratore, lancia il comando qui sotto. Se anche un solo carattere è diverso, fermati: qualcun altro sta rispondendo al posto di NeroID.",
+    "same": "L'ho confrontata: è uguale",
+    "clientId": "Nome di questo NeroNet in NeroID",
+    "clientSecret": "Segreto",
+    "clientSecretHint": "Sta in /etc/neroid/neronet.secret sul server di NeroID. Dopo averlo copiato, cancella quel file. Qui non si vede più.",
+    "mayUsePassword": "Chi è collegato può usare anche la password di NeroNet",
+    "mayUsePasswordHint": "Se lo lasci vuoto, un blocco in NeroID basta a chiudere la console a una persona.",
+    "stranded_one": "So che {{count}} persona senza password non potrà più entrare",
+    "stranded_other": "So che {{count}} persone senza password non potranno più entrare",
+    "strandedOff_one": "{{count}} persona non ha una password di NeroNet e intanto non può entrare.",
+    "strandedOff_other": "{{count}} persone non hanno una password di NeroNet e intanto non possono entrare.",
+    "failed": "Il collegamento non è cambiato.",
+    "setup": {
+      "title": "Collega NeroID",
+      "body": "Vale per le persone di {{org}}. Finché non lo accendi qui, non cambia niente per nessuno.",
+      "go": "Accendi l'accesso con NeroID",
+      "done": "Ora si può entrare con NeroID."
+    },
+    "keys": {
+      "title": "Controlla la chiave di NeroID",
+      "body": "Accettala solo se è uguale a quella che stampa il server di NeroID.",
+      "go": "Accetta questa chiave",
+      "done": "Chiave accettata."
+    },
+    "secret": {
+      "title": "Cambia il segreto",
+      "body": "Serve quando in NeroID ne è stato creato uno nuovo. Se il collegamento era spento, si riaccende.",
+      "go": "Salva il segreto",
+      "done": "Segreto salvato."
+    },
+    "on": {
+      "title": "Accendere l'accesso con NeroID?",
+      "body": "Le persone collegate possono di nuovo entrare da lì.",
+      "go": "Accendi",
+      "done": "Accesso con NeroID acceso."
+    },
+    "off": {
+      "title": "Spegnere l'accesso con NeroID?",
+      "body": "Chi è entrato con NeroID viene fatto uscire entro 15 minuti. Gli account restano, e puoi riaccenderlo quando vuoi.",
+      "go": "Spegni",
+      "done": "Accesso con NeroID spento."
+    },
+    "allow": {
+      "title": "Permettere anche la password?",
+      "body": "Le persone collegate potranno entrare anche con la password di NeroNet. Un blocco in NeroID allora non basta più: vanno fermate anche qui.",
+      "go": "Permetti",
+      "done": "Ora vale anche la password."
+    },
+    "forbid": {
+      "title": "Solo NeroID per le persone collegate?",
+      "body": "La loro password di NeroNet non le fa più entrare. Proprietari e amministratori del server la tengono.",
+      "go": "Solo NeroID",
+      "done": "Ora le persone collegate entrano solo con NeroID."
+    },
+    "remove": {
+      "title": "Rimuovere il collegamento con NeroID?",
+      "body": "Nessuno entra più da NeroID e tutti gli account vengono scollegati. Gli account restano. Per rimetterlo servono di nuovo la chiave e il segreto.",
+      "go": "Rimuovi",
+      "done": "Collegamento rimosso."
+    }
+  }
+}

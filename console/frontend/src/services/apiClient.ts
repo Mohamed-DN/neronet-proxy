@@ -34,6 +34,8 @@ import {
   type Selection
 } from './browserContext';
 
+import { setArrival } from './sharedSignIn';
+
 export const API_BASE = '/api';
 
 // Another tab adopted or abandoned a selection. The same session family rotated:
@@ -131,6 +133,20 @@ function requireCredential(snapshot: SessionSnapshot): void {
   if (!isCurrentCredential(snapshot)) throw superseded();
 }
 
+/** A session that began with the shared sign-in can end there: the sign-in page says so, instead of only appearing. */
+const ENDINGS = [
+  'provider_session_over',
+  'no_access',
+  'provider_unreachable',
+  'new_key',
+  'removed',
+  'use_shared_sign_in'
+];
+
+function noteEnding(code: string | null | undefined): void {
+  if (code && ENDINGS.includes(code)) setArrival({ problem: code });
+}
+
 /**
  * Browser-v2 refresh. In this protocol the value held by authToken.ts is the
  * non-secret selector of the server-selected issuance, never a token. Rotation
@@ -139,8 +155,9 @@ function requireCredential(snapshot: SessionSnapshot): void {
  */
 async function performBrowserRefresh(snapshot: SessionSnapshot): Promise<RefreshOutcome> {
   const obsolete = (): RefreshOutcome => ({ kind: 'superseded', scope: snapshot });
-  const refuse = (): RefreshOutcome => {
+  const refuse = (why?: string | null): RefreshOutcome => {
     clearSession();
+    noteEnding(why);
     return { kind: 'refused', scope: captureSession() };
   };
   const accept = async (selected: Selection): Promise<RefreshOutcome> => {
@@ -152,11 +169,11 @@ async function performBrowserRefresh(snapshot: SessionSnapshot): Promise<Refresh
   // After a refusal, follow the server only to a successor of this document's own
   // family (another tab rotated it). An unchanged selection is the one that was
   // just refused, and another family is another principal: neither is adopted.
-  const recover = async (expected: string): Promise<RefreshOutcome> => {
+  const recover = async (expected: string, why?: string | null): Promise<RefreshOutcome> => {
     const selected = await resyncBrowserContext();
     if (!isCurrentCredential(snapshot)) return obsolete();
     const family = adoptedSelection();
-    if (!selected || selected.issuance_id === expected || (family && selected.sid !== family.sid)) return refuse();
+    if (!selected || selected.issuance_id === expected || (family && selected.sid !== family.sid)) return refuse(why);
     return accept(selected);
   };
   try {
@@ -186,7 +203,10 @@ async function performBrowserRefresh(snapshot: SessionSnapshot): Promise<Refresh
     if (!isCurrentCredential(snapshot)) return obsolete();
     if (!res.ok) {
       reportServerAnswered(res.status);
-      if (res.status === 401 || res.status === 403 || res.status === 409) return await recover(expected);
+      if (res.status === 401 || res.status === 403 || res.status === 409) {
+        const why = (await res.json().catch(() => null)) as { code?: string } | null;
+        return await recover(expected, why?.code);
+      }
       return {
         kind: 'unavailable',
         scope: snapshot,
@@ -303,8 +323,12 @@ export async function resumeSession(): Promise<string | null> {
   return result.kind === 'refreshed' && isCurrentCredential(result.scope) ? result.token : null;
 }
 
+// Asked by the sign-in page itself. Were a 401 to one of these to renew the session, the refusal would
+// draw the page anew, which asks again: without end.
+const ASKED_SIGNED_OUT = ['/shared-sign-in', '/shared-sign-in/start'];
+
 function isAuthEndpoint(path: string): boolean {
-  return path.startsWith('/auth/');
+  return path.startsWith('/auth/') || ASKED_SIGNED_OUT.includes(path);
 }
 
 async function readBody(res: Response): Promise<unknown> {
@@ -410,6 +434,9 @@ export const apiGet = <T>(path: string, options?: RequestOptions) => apiRequest<
 
 export const apiPost = <T>(path: string, body?: unknown, options?: RequestOptions) =>
   apiRequest<T>(path, { ...options, method: 'POST', body });
+
+export const apiPatch = <T>(path: string, body?: unknown, options?: RequestOptions) =>
+  apiRequest<T>(path, { ...options, method: 'PATCH', body });
 
 export const apiPut = <T>(path: string, body?: unknown, options?: RequestOptions) =>
   apiRequest<T>(path, { ...options, method: 'PUT', body });

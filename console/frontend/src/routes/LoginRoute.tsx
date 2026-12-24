@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useSearchParams } from 'react-router';
 
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
 import { MfaChallenge, startMfaEnrolment, type MfaEnrolment } from '../services/session';
+import { readArrival, setArrival } from '../services/sharedSignIn';
 import { Button, Checkbox, LanguageSwitcher, Logo, ThemeToggle } from '../ui';
 import { LoginBrandMap } from './LoginBrandMap';
 import { NEXT_PARAM, safeNextPath } from './paths';
+
+// The words of the shared sign-in are not needed to draw the page, so the form does not wait for them.
+const SharedSignInButton = lazy(() => import('./SharedSignInButton'));
+const SharedProblem = lazy(() => import('./SharedProblem'));
 
 const INPUT_CLASS =
   'w-full min-h-12 rounded-control border border-border-strong bg-plate px-3.5 py-2.5 text-lead text-content placeholder:text-subtle focus-visible:outline-focus';
@@ -62,7 +67,9 @@ export default function LoginRoute() {
   const [submitting, setSubmitting] = useState(false);
   // Set once the password is accepted and the account needs a TOTP code. With
   // `enrolment`, the account has no authenticator yet and enrols one here.
-  const [mfa, setMfa] = useState<MfaStep | null>(null);
+  const [mfa, setMfa] = useState<MfaStep | null>(() => readArrival().mfa ?? null);
+  // Why the shared sign-in did not go, or is needed instead of the password.
+  const [problem, setProblem] = useState<unknown>(() => readArrival().problem);
   const [code, setCode] = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
   // Enrolment: the recovery codes are shown once, so leaving needs to be deliberate.
@@ -94,6 +101,8 @@ export default function LoginRoute() {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
+    setProblem(undefined);
+    setArrival();
     try {
       await login(username, password);
       // The redirect happens through isAuthenticated on the next render, so a
@@ -108,6 +117,8 @@ export default function LoginRoute() {
         } catch (enrolErr) {
           setError(plainError(enrolErr, t('login.failed'), t));
         }
+      } else if (err instanceof ApiError && err.code === 'use_shared_sign_in') {
+        setProblem(err.code);
       } else {
         setError(plainError(err, t('login.failed'), t));
       }
@@ -149,6 +160,7 @@ export default function LoginRoute() {
     setCodesSaved(false);
     setCodesCopied(null);
     setConfirmDiscard(false);
+    setArrival();
     setMfa(null);
     setCode('');
     setUseRecovery(false);
@@ -174,6 +186,12 @@ export default function LoginRoute() {
         </div>
         <div className="my-auto w-full max-w-md space-y-7 self-center py-8">
           <h2 className="text-display font-extrabold text-ink">{t('login.subtitle')}</h2>
+
+          {!mfa && problem !== undefined && (
+            <Suspense fallback={null}>
+              <SharedProblem problem={problem} />
+            </Suspense>
+          )}
 
           {mfa ? (
             <form onSubmit={handleMfaSubmit} className="space-y-4">
@@ -325,6 +343,9 @@ export default function LoginRoute() {
               >
                 {t('login.submit')}
               </Button>
+              <Suspense fallback={null}>
+                <SharedSignInButton next={`${next}${location.hash}`} problem={problem} onProblem={setProblem} />
+              </Suspense>
             </form>
           )}
         </div>

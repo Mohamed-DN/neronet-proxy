@@ -145,6 +145,7 @@ function authAs(orgRole: string): AuthValue {
     isAuthenticated: true,
     switchRole: () => {},
     login: async () => user,
+    loginFromShared: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}
