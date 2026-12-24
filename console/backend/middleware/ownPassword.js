@@ -42,8 +42,12 @@ function requireOwnPassword({
       const hash = rows[0]?.password_hash;
       if (freshSignIn && hash === 'SSO_MANAGED_ACCOUNT') {
         const recent = await getPgPool().query(
-          `SELECT 1 FROM console_sessions
-            WHERE id = $1 AND user_id = $2 AND created_at > NOW() - $3 * INTERVAL '1 minute'`,
+          `SELECT 1 FROM console_sessions s
+             LEFT JOIN provider_sign_ins p ON p.id = s.provider_sign_in_id
+             LEFT JOIN organization_oidc_configs c ON c.id = p.config_id
+            WHERE s.id = $1 AND s.user_id = $2 AND s.created_at > NOW() - $3 * INTERVAL '1 minute'
+              -- The shared sign-in lets in whoever is signed in there without asking again, and says when it last asked.
+              AND (c.strict IS NOT TRUE OR p.authenticated_at > NOW() - $3 * INTERVAL '1 minute')`,
           [req.sessionAuthority?.sessionId, req.user.id, FRESH_SIGN_IN_MINUTES]
         );
         if (recent.rowCount > 0) return next();

@@ -48,6 +48,7 @@ const servicesRoutes = require('./routes/services');
 const decoysRoutes = require('./routes/decoys');
 const privacyRoutes = require('./routes/privacy');
 const alertRoutes = require('./routes/alerts');
+const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
 const ModuleLoader = require('./services/ModuleLoader');
@@ -101,6 +102,7 @@ function createApp() {
   app.use('/api', healthRoutes);
   app.use('/api/auth/browser', browserSessionRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/shared-sign-in', sharedSignInRoutes);
   app.use('/api/users', usersRoutes);
   app.use('/api/nodes', nodesRoutes);
   app.use('/api/nodes', riskRoutes);

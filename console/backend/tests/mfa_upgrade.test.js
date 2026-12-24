@@ -133,8 +133,10 @@ describe('MFA authority migration preserves an enrolled 039 installation', () =>
 
     // Apply the exact release SQL, as the real migrator does. The helper's
     // _migrations metadata is deliberately untouched because no runner is used.
-    const sql = fs.readFileSync(path.join(__dirname, '../db/migrations/040_mfa_challenge_authority.sql'), 'utf8');
-    await db.pool.query(sql);
+    // 111 is the one that adds a column to the table 040 makes.
+    for (const file of ['040_mfa_challenge_authority.sql', '111_shared_sign_in.sql']) {
+      await db.pool.query(fs.readFileSync(path.join(__dirname, '../db/migrations', file), 'utf8'));
+    }
     const app = createApp();
 
     for (const fixture of fixtures) {
