@@ -16,7 +16,7 @@ const CAPABILITY = 'signed-membership-v1';
 // And when it knows the pages on the list as well (ADR 0064).
 const PAGES_CAPABILITY = 'signed-pages-v1';
 // And the home addresses of services (ADR 0067).
-const HOME_ADDRESSES_CAPABILITY = 'signed-home-addresses-v1';
+const HOME_ADDRESSES_CAPABILITY = 'signed-home-addresses-v2';
 const CONTEXT = 'neronet/membership/v1';
 
 class DeviceListError extends Error {

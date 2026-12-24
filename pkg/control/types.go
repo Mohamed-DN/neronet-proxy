@@ -952,5 +952,6 @@ const MembershipCapability = "signed-membership-v1"
 // refuse a list that has any, and every device with it.
 const SignedPagesCapability = "signed-pages-v1"
 
-// SignedHomesCapability is announced by one that also knows the home addresses on that list (ADR 0067).
-const SignedHomesCapability = "signed-home-addresses-v1"
+// SignedHomesCapability is announced by one that also knows the home addresses on that list (ADR 0067). In v1 they had no
+// port of the device; the two do not read each other's lists.
+const SignedHomesCapability = "signed-home-addresses-v2"

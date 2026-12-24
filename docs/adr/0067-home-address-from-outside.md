@@ -38,9 +38,10 @@ they want is one entry that works at home with the VPN off and away with it on.
    gateway that checks the list lets a service answer at a home address, and names lead there, only where the list has that
    address for the device of the service and the port of the device that leads there, or the network around it as one that
    this device carries. Otherwise the service keeps its other addresses. The device in turn opens nothing else behind a port
-   that is signed for one thing. The page of the services says when the list there does not have an address. So a list needs a new signature after a service is turned on, or gets another address
-   or device. A device from before this would refuse such a list whole: until every one that checks the list reports
-   `signed-home-addresses-v1`, the export leaves the addresses out and names the devices to update.
+   that is signed for one thing. So a list needs a new signature after a service is turned on, or gets another address or
+   device, and the page of the services says when the list there does not have it as it is. A device from before this would
+   refuse such a list whole: until every one that checks the list reports `signed-home-addresses-v2`, the export leaves the
+   addresses out and names the devices to update.
 
 The control plane sends the address (`home` in the document) only to nodes that report `service-home-address-v1`. The
 console names the gateways that do not. The device beside the thing needs nothing new.

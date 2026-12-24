@@ -625,6 +625,8 @@ describe('services', () => {
         const { rows: pc } = await pool.query("SELECT name FROM nodes WHERE id = 'node-bruno-pc'");
         assert.deepStrictEqual(await signed(), [[], [pc[0].name]]);
         await announce('signed-home-addresses-v1');
+        assert.deepStrictEqual(await signed(), [[], [pc[0].name]], 'that one reads no ports');
+        await announce('signed-home-addresses-v2');
         assert.deepStrictEqual(await signed(), [both, []]);
         // An address that no node would take for one of a home stays off, or they would refuse the whole list.
         await pool.query("UPDATE services SET lan_host = '192.0.2.9' WHERE id = $1", [second]);
