@@ -274,6 +274,33 @@ describe('the shared sign-in', () => {
       assert.deepEqual([await prompt({}), await prompt({ fresh: true })], [null, 'login']);
     });
 
+    it('counts as fresh only if the provider says when it last asked', async () => {
+      const sub = person([ADMIN]);
+      const hour = 3600;
+      const now = Math.floor(Date.now() / 1000);
+      const made = (await signIn(sub)).body.user.id;
+      await query(`UPDATE users SET role = 'super-admin' WHERE id = $1`, [made]);
+      const removal = async (options) => {
+        const name = `leaving-${crypto.randomUUID().slice(0, 8)}`;
+        await account(name, { role: 'super-admin' });
+        const session = await signIn(sub, options);
+        const res = await call('delete', `/api/users/${name}`, session.body.token);
+        await query(`UPDATE users SET role = 'user' WHERE id = $1`, [name]);
+        return [res.status, res.body.code];
+      };
+      assert.deepEqual(await removal({ authTime: now - 2 * hour }), [400, 'sign_in_again']);
+      assert.deepEqual(await removal({ tamper: { omit: ['auth_time'] } }), [400, 'sign_in_again'], 'not said');
+      assert.deepEqual(await removal({ tamper: { claims: { auth_time: String(now) } } }), [400, 'sign_in_again']);
+      assert.equal((await removal({ authTime: now }))[0], 200);
+      const { rows } = await query(
+        `SELECT COUNT(*) FILTER (WHERE authenticated_at IS NULL)::int AS unsaid,
+                COUNT(*) FILTER (WHERE authenticated_at > NOW())::int AS ahead FROM provider_sign_ins WHERE user_id = $1`,
+        [made]
+      );
+      assert.deepEqual(rows[0], { unsaid: 2, ahead: 0 });
+      await query(`UPDATE users SET role = 'user' WHERE id = $1`, [made]);
+    });
+
     it('is told to the provider when somebody signs out, and keeps no token', async () => {
       const session = await signIn(person([MEMBER]));
       const before = idp.revoked.length;
@@ -631,6 +658,65 @@ describe('the shared sign-in', () => {
       assert.equal((await AccountRemoval.deletionRefusal('boss')).code, 'last_administrator');
       assert.equal(await AccountRemoval.deletionRefusal(made), null);
     });
+  });
+
+  it('gives the roles back when the connection is removed', async () => {
+    if (!(await call('get', BASE)).body.enabled) await setting({ enabled: true });
+    const role = async (id) =>
+      (await query(`SELECT role FROM memberships WHERE user_id = $1 AND organization_id = 'org-default'`, [id])).rows[0]
+        .role;
+    const connected = [
+      ['raised', 'member', ADMIN, 'member'],
+      ['lowered', 'admin', MEMBER, 'member'],
+      ['holder', 'owner', MEMBER, 'owner']
+    ];
+    for (const [name, orgRole, group] of connected) {
+      await account(name, { orgRole });
+      const done = await connect((await localSignIn(name)).body.token, person([group]));
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+    }
+    assert.equal(await role('raised'), 'admin');
+    const made = (await signIn(person([ADMIN]))).body.user.id;
+    await query('UPDATE users SET password_hash = $2 WHERE id = $1', [made, OWN_PASSWORD_HASH]);
+
+    // Somebody whose connecting is not finished when the removal begins.
+    await account('late', { orgRole: 'admin' });
+    const connecting = await db.pool.connect();
+    await connecting.query('BEGIN');
+    const { rows } = await connecting.query('SELECT id FROM organization_oidc_configs WHERE strict FOR KEY SHARE');
+    await connecting.query(
+      `UPDATE users SET oidc_idp_id = $1, oidc_sub = 'late', oidc_linked_at = NOW(), oidc_role_before = 'member'
+        WHERE id = 'late'`,
+      [rows[0].id]
+    );
+    const removal = call('delete', `${BASE}/connection`, boss.body.token, {
+      current_password: OWN_PASSWORD,
+      leave_people: true
+    }).then((answer) => answer);
+    for (let i = 0; i < 100; i += 1) {
+      const waiting = await query(
+        `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+            AND query LIKE 'DELETE FROM organization_oidc_configs%'`
+      );
+      if (waiting.rowCount > 0) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    await connecting.query('COMMIT');
+    connecting.release();
+    const res = await removal;
+    assert.equal(await role('late'), 'member', 'connected in between');
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    for (const [name, , , after] of connected) assert.equal(await role(name), after, name);
+    assert.equal(await role(made), 'admin', 'there is no role from before');
+    assert.equal((await local('raised')).status, 200);
+    const left = await query('SELECT COUNT(*)::int AS n FROM users WHERE oidc_linked_at IS NOT NULL');
+    assert.equal(left.rows[0].n, 0);
+    await settleAuditWrites();
+    const told = await query(
+      `SELECT 1 FROM audit_events WHERE event_type = 'ORG_MEMBER_ROLE_CHANGE' AND target_id = 'raised'
+          AND message LIKE '%from admin to member%'`
+    );
+    assert.equal(told.rowCount, 1);
   });
 
   it('writes down who came and went, without a token', async () => {

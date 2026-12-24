@@ -40,9 +40,15 @@ two devices of the same person spend each other's.
    well: a block there would otherwise not close this way. An owner and an administrator of the platform always keep their
    password, so that NeroNet opens when the sign-in is away.
 8. **Disconnecting gives back the role from before**, if that was the lower one, and ends the sessions that came through it.
+   Removing the whole connection does the same for everybody at once. An account that the shared sign-in made has no role
+   from before: given a password and disconnected, it keeps the role it has at that moment. The administrator who does that
+   can change it in the same list.
 9. **For an erasure, which takes two people**, a new connection starts the day of waiting for that person, and a change of
    the provider or its keys for everybody who can come in through it. Somebody without a password here does not count as
    another administrator when the last one is to be removed.
+10. **Fresh means that the provider says so.** Where somebody without a password here has to have signed in just now, the
+    `auth_time` of the shared sign-in decides. Without that claim it is unknown when they were last asked, and unknown is
+    not fresh: they are told to sign in again.
 
 ## Consequences
 
