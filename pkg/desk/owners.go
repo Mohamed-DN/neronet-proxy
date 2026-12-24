@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,17 +24,22 @@ type owners struct {
 // read gives the public keys by account id. No file means that nobody is remembered.
 func (o *owners) read() (map[string][]string, error) {
 	keys := make(map[string][]string)
-	info, err := os.Lstat(o.path)
+	file, err := os.OpenFile(o.path, os.O_RDONLY|asItIs, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return keys, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	defer file.Close()
+	info, err := file.Stat() // of what was opened, whatever the path leads to by now
+	if err != nil {
+		return nil, err
+	}
 	if !info.Mode().IsRegular() || !mine(info) {
 		return nil, fmt.Errorf("%s is not a file that belongs to this account alone: delete it, and each device is asked about again", o.path)
 	}
-	raw, err := os.ReadFile(o.path)
+	raw, err := io.ReadAll(file)
 	if err != nil {
 		return nil, err
 	}
