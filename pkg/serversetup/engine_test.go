@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -155,6 +156,34 @@ func TestEngineHomeServer(t *testing.T) {
 	}
 }
 
+// takePort holds port 443 with a container until the named one could not start. The channel says whether that happened.
+func takePort(t *testing.T, i *Installer, name string) <-chan bool {
+	t.Helper()
+	engine := i.Engine.(commandLine)
+	const holder = "neronet-server-test-port"
+	out, err := engine.run(ctx, "", Pipes{}, "run", "--detach", "--rm", "--name", holder, "--publish", "443:443",
+		"--entrypoint", "sleep", i.Images.Backup, "600")
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	remove := sync.OnceFunc(func() { _, _ = engine.run(ctx, "", Pipes{}, "rm", "--force", holder) })
+	t.Cleanup(remove)
+	failed := make(chan bool, 1)
+	go func() {
+		defer remove()
+		for i.Status().Phase != "failed" {
+			said, err := engine.run(ctx, "", Pipes{}, "inspect", "--format", "{{.State.Error}}", name)
+			if err == nil && portTaken(said) == "443" {
+				failed <- true
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		failed <- false
+	}()
+	return failed
+}
+
 // TestEnginePublicServer installs a server with a public name. Pebble, a test authority, stands in for Let's Encrypt
 // and really visits port 80 before it gives the certificate.
 func TestEnginePublicServer(t *testing.T) {
@@ -223,6 +252,8 @@ func TestEnginePublicServer(t *testing.T) {
 	}()
 	// The authority cannot be reached before three attempts have failed, as when a name or a router is ready late. The
 	// times between them are those of a real server.
+	// Port 443 is taken until the console has failed to start once: Docker then takes the container's network away.
+	free := takePort(t, i, "neronet-server-test-c-frontend-1")
 	came := make(chan string, 1)
 	go func() {
 		for i.Status().Phase != "failed" {
@@ -244,6 +275,9 @@ func TestEnginePublicServer(t *testing.T) {
 	settle(t, "the installation", i, public, i.Install(ctx, public, me))
 	if problem := <-came; problem != "" {
 		t.Error(problem)
+	}
+	if !<-free {
+		t.Error("the port was never in the way: this test did not try what it is for")
 	}
 	here := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		var d net.Dialer

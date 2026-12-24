@@ -123,7 +123,7 @@ func (i *Installer) SetHomeNetwork(ctx context.Context, open, whole bool, progra
 		if err := writeEnv(i.Dir, rec.Settings, values); err != nil {
 			return err
 		}
-		_, err := i.compose(ctx, rec.Settings, "up", "--detach", "--no-build", "--no-deps", "gateway")
+		_, err := i.up(ctx, rec.Settings, []string{"up", "--detach", "--no-build", "--no-deps"}, "gateway")
 		return err
 	})
 }

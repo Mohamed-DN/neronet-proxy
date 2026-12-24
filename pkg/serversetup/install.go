@@ -308,7 +308,7 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		defer func() { stop(); <-watching }()
 	}
 	args := append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)
-	out, err := i.compose(up, s, args...)
+	out, err := i.up(up, s, args)
 	// A port that was free a moment ago: something that has just ended can hold it for a few seconds more.
 	for range 2 {
 		if err == nil || portTaken(out) == "" {
@@ -319,7 +319,7 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 			return err
 		case <-time.After(5 * i.wait):
 		}
-		out, err = i.compose(up, s, args...)
+		out, err = i.up(up, s, args)
 	}
 	if port := portTaken(out); err != nil && port != "" {
 		return errors.Join(&Problem{Code: "port_taken", Detail: port}, err)
@@ -331,6 +331,16 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		}
 	}
 	return err
+}
+
+// up starts containers, of all services or of those named, after it has removed the ones that do not run. A container that
+// could not start because its port was taken loses its network in Docker, and some versions of Compose (5.1.3) start it
+// without one the next time: it runs, and nothing reaches it. Volumes and running containers stay.
+func (i *Installer) up(ctx context.Context, s Settings, args []string, services ...string) (string, error) {
+	if out, err := i.compose(ctx, s, append([]string{"rm", "--force"}, services...)...); err != nil {
+		return out, err
+	}
+	return i.compose(ctx, s, append(args, services...)...)
 }
 
 // How Docker, older Dockers and Podman say that another program has a port.

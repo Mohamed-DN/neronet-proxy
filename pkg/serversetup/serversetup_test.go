@@ -191,6 +191,16 @@ func TestAPortInUse(t *testing.T) {
 		if s.Phase != c.phase {
 			t.Errorf("in use %d times: %+v, problem %+v", c.taken, s, s.Problem)
 		}
+		// What did not start goes before every attempt, the first one too: somebody may have freed the port and come back.
+		var order []string
+		for _, call := range i.Engine.(*fakeEngine).calls {
+			if call == "rm --force" || strings.HasPrefix(call, "up --detach --no-build --wait --wait-timeout") {
+				order = append(order, call[:2])
+			}
+		}
+		if want := []string{"rm", "up", "rm", "up", "rm", "up"}; !slices.Equal(order, want) {
+			t.Errorf("in use %d times: %q", c.taken, order)
+		}
 		if c.phase == "failed" && (s.Problem == nil || s.Problem.Code != "port_taken" || s.Problem.Detail != "443" || s.Log == "") {
 			t.Errorf("the port is not named: %+v, log %q", s.Problem, s.Log)
 		}
