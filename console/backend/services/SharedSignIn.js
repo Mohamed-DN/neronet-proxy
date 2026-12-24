@@ -243,8 +243,28 @@ async function change({ enabled, linked_use_password: linkedUsePassword }, actor
 }
 
 /**
+ * Takes away what the shared sign-in gave an account that was here before it: whoever connected keeps the lower of the
+ * role from then and the role of now. An account it made has no role from before, and stays what it is.
+ */
+async function takeBack(client, user, organizationId) {
+  const { rows } = await client.query(
+    'SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2 FOR UPDATE',
+    [user.id, organizationId]
+  );
+  const lower = Math.max(ROLE_HIERARCHY.indexOf(rows[0]?.role), ROLE_HIERARCHY.indexOf(user.oidc_role_before));
+  const { change } =
+    rows.length > 0 && lower >= 0 ? await Oidc.applyRole(client, user, organizationId, ROLE_HIERARCHY[lower]) : {};
+  await client.query(
+    `UPDATE users SET oidc_sub = NULL, oidc_idp_id = NULL, oidc_linked_at = NULL, oidc_role_before = NULL,
+            updated_at = NOW() WHERE id = $1`,
+    [user.id]
+  );
+  return change;
+}
+
+/**
  * Forgets it. Accounts it made stay, and need a password from an administrator to come in again: with such people it is
- * refused until the administrator says they know.
+ * refused until the administrator says they know. Everybody else is disconnected.
  */
 async function remove(actor, { ipAddress, leavePeople = false } = {}) {
   const row = await existingConnection();
@@ -252,14 +272,22 @@ async function remove(actor, { ipAddress, leavePeople = false } = {}) {
   if (stranded > 0 && !leavePeople) {
     refuse(409, `${stranded} people could not come in any more: give them a password first`, 'people_without_password');
   }
-  await Oidc.inTransaction(async (client) => {
-    await client.query(
-      `UPDATE users SET oidc_sub = NULL, oidc_idp_id = NULL, oidc_linked_at = NULL, oidc_role_before = NULL
-        WHERE oidc_idp_id = $1 AND password_hash <> 'SSO_MANAGED_ACCOUNT'`,
-      [row.id]
-    );
+  const changes = await Oidc.inTransaction(async (client) => {
+    const done = [];
+    const disconnectAll = async () => {
+      const { rows } = await client.query(
+        `SELECT * FROM users WHERE oidc_idp_id = $1 AND password_hash <> 'SSO_MANAGED_ACCOUNT' ORDER BY id FOR UPDATE`,
+        [row.id]
+      );
+      for (const user of rows) done.push(await takeBack(client, user, row.organization_id));
+    };
+    await disconnectAll();
+    // This waits for whoever is connecting at this moment, so they are found the second time.
     await client.query('DELETE FROM organization_oidc_configs WHERE id = $1', [row.id]);
+    await disconnectAll();
+    return done;
   });
+  changes.forEach(Oidc.noteRoleChange);
   record(actor, 'SHARED_SIGN_IN_REMOVED', `${actor.username} removed the shared sign-in`, { ipAddress, row });
 }
 
@@ -354,6 +382,11 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
         if (!current || current.status !== 'active')
           throw new OidcError('Account is suspended or revoked', 'suspended');
         mayConnect(current, row);
+        // Held until this is done, so that a removal of the connection does not miss this person.
+        const there = await client.query('SELECT 1 FROM organization_oidc_configs WHERE id = $1 FOR KEY SHARE', [
+          row.id
+        ]);
+        if (there.rowCount === 0) refuse(404, 'The shared sign-in is not set up', 'not_enabled');
         const taken = await client.query('SELECT 1 FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2', [
           row.id,
           claims.sub
@@ -404,7 +437,7 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
 
 /**
  * Takes the connection of an account away, by the person or by an administrator for somebody who can no longer sign in
- * there. Sessions that came through it end. A role the groups gave does not outlast them.
+ * there. Sessions that came through it end, and takeBack says which role is left.
  */
 async function disconnect(userId, actor, { ipAddress } = {}) {
   const done = await Oidc.inTransaction(async (client) => {
@@ -423,22 +456,7 @@ async function disconnect(userId, actor, { ipAddress } = {}) {
     for (const session of sessions.rows) {
       await require('./ConsoleSessionService').revokeFamily(client, userId, session.id, 'identity_provider');
     }
-    const membership = (
-      await client.query('SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2 FOR UPDATE', [
-        userId,
-        row.organization_id
-      ])
-    ).rows[0];
-    const lower = Math.max(ROLE_HIERARCHY.indexOf(membership?.role), ROLE_HIERARCHY.indexOf(user.oidc_role_before));
-    let roleChange;
-    if (membership && !user.owns && user.role !== 'super-admin' && lower >= 0) {
-      ({ change: roleChange } = await Oidc.applyRole(client, user, row.organization_id, ROLE_HIERARCHY[lower]));
-    }
-    await client.query(
-      `UPDATE users SET oidc_sub = NULL, oidc_idp_id = NULL, oidc_linked_at = NULL, oidc_role_before = NULL,
-              updated_at = NOW() WHERE id = $1`,
-      [userId]
-    );
+    const roleChange = await takeBack(client, user, row.organization_id);
     return { user, row, roleChange, sessions: sessions.rows.map((s) => s.id) };
   });
   Oidc.noteRoleChange(done.roleChange);
