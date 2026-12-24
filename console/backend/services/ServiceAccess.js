@@ -475,6 +475,16 @@ async function remove(organizationId, serviceId, { seesHidden }) {
   });
 }
 
+/** The ids of the services that the caller may know of. */
+async function visibleOf(organizationId, seesHidden) {
+  const { rows } = await getPgPool().query(
+    `SELECT s.id FROM services s JOIN nodes n ON n.id = s.node_id
+      WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})`,
+    [organizationId, seesHidden]
+  );
+  return new Set(rows.map((s) => s.id));
+}
+
 /** Let somebody in, or give who is already in another end. */
 async function writeGrant(client, service, { subject, id, minutes }, { actorId, seesHidden }) {
   if (subject === 'device') {
@@ -505,10 +515,14 @@ async function writeGrant(client, service, { subject, id, minutes }, { actorId, 
   return rows[0];
 }
 
-async function grant(organizationId, serviceId, wanted, actor) {
+/** With forSpace the access is marked as given because of a file space, and ends with it (FileSpaces.settleAccess). */
+async function grant(organizationId, serviceId, wanted, actor, { forSpace = false } = {}) {
   return change(organizationId, async (client) => {
     const service = await requireService(client, organizationId, serviceId, actor.seesHidden);
     const granted = await writeGrant(client, service, wanted, actor);
+    // Given by hand, it is no longer the space's.
+    if (!forSpace) await client.query('DELETE FROM space_grants WHERE grant_id = $1', [granted.id]);
+    else await client.query('INSERT INTO space_grants VALUES ($1) ON CONFLICT DO NOTHING', [granted.id]);
     // Whoever has just been let in is not waiting any more.
     if (wanted.subject === 'user') await settle(client, service.id, wanted.id, 'approved', actor.actorId);
     return { service, grant: granted };
@@ -929,6 +943,8 @@ module.exports = {
   create,
   update,
   setPageKeys,
+  requireService,
+  visibleOf,
   remove,
   grant,
   withdraw,

@@ -154,7 +154,7 @@ function subscribeTopologyEvents(handler) {
   }
 }
 
-// Answers of file servers on their way to whoever waits for them (ADR 0070). Only passed on, never stored: Valkey keeps
+// Answers of file servers on their way to whoever waits for them (ADR 0071). Only passed on, never stored: Valkey keeps
 // its keys on the disk, and a password may be among them.
 const ANSWER_CHANNEL = `${TOPOLOGY_CHANNEL}:answers`;
 
@@ -168,7 +168,10 @@ async function publishAnswer(answer) {
     .catch((err) => logger.warn(`Failed to pass an answer on through Valkey: ${err.message}`));
 }
 
-/** Calls handler for each answer until the function it returns is called. Ready when this resolves. */
+/**
+ * Calls handler for each answer until the function it returns is called. Ready when this resolves; while Valkey is still
+ * away, answers to this process arrive all the same, and those to others as soon as it is there.
+ */
 async function listenForAnswers(handler) {
   initValkey();
   const local = (message) => handler(JSON.parse(message));
@@ -176,13 +179,25 @@ async function listenForAnswers(handler) {
     if (channel === ANSWER_CHANNEL) local(message);
   };
   const subscriber = valkeySubscriber;
-  inMemoryBus.on(ANSWER_CHANNEL, local);
-  subscriber?.on('message', remote);
-  if (subscriber && isConnected) await subscriber.subscribe(ANSWER_CHANNEL);
-  return () => {
+  const later = () =>
+    subscriber
+      .subscribe(ANSWER_CHANNEL)
+      .catch((err) => logger.warn(`Failed to listen for answers through Valkey: ${err.message}`));
+  const stop = () => {
     inMemoryBus.off(ANSWER_CHANNEL, local);
     subscriber?.off('message', remote);
+    subscriber?.off('connect', later);
   };
+  inMemoryBus.on(ANSWER_CHANNEL, local);
+  subscriber?.on('message', remote);
+  try {
+    if (subscriber && isConnected) await subscriber.subscribe(ANSWER_CHANNEL);
+    else subscriber?.once('connect', later);
+  } catch (err) {
+    stop();
+    throw err;
+  }
+  return stop;
 }
 
 async function blacklistToken(token, ttlSeconds = 900) {

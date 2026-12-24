@@ -322,32 +322,138 @@ describe('file spaces', () => {
     }
   });
 
-  it('an open space lets its person into the service, and the last one takes that away', async () => {
-    await pool.query(
-      `INSERT INTO nodes (id, name, public_key, overlay_ipv4, overlay_ipv6, organization_id, user_id) VALUES ('node-spc', 'nas', 'key-spc', '100.64.41.1', 'fd00:41::1', $1, $2)
-       ON CONFLICT DO NOTHING`,
-      [ORG, id('admin')]
-    );
-    const { body } = await request(app)
-      .post('/api/services')
-      .set(as.admin)
-      .send({ node_id: 'node-spc', name: 'Files', kind: 'files_smb', port: 445 })
-      .expect(201);
-    await call('stranger', 'patch', `/providers/${provider}`, { service_id: body.service.id }).expect(404);
-    await call('admin', 'patch', `/providers/${provider}`, { service_id: body.service.id }).expect(204);
-    await allow('anna', { free_spaces: 2, free_gib: 50 });
-    const grants = async () => (await pool.query('SELECT user_id FROM service_grants')).rows.map((r) => r.user_id);
-    const spaces = [await made('anna', 'one', 1900000001), await made('anna', 'two', 1900000002)];
-    assert.deepStrictEqual(await grants(), [id('anna')]);
-    for (const [own, left] of [
-      [spaces[0], [id('anna')]],
-      [spaces[1], []]
-    ]) {
-      await call('bruno', 'post', `/${own}/close`).expect(404);
-      await call('anna', 'post', `/${own}/close`).expect(204);
+  describe('access to the service', () => {
+    let service;
+    const grants = async () =>
+      (await pool.query('SELECT service_id, user_id FROM service_grants ORDER BY user_id')).rows.map((r) => [
+        r.service_id,
+        r.user_id
+      ]);
+    const addService = async (name, port) => {
+      const { body } = await request(app)
+        .post('/api/services')
+        .set(as.admin)
+        .send({ node_id: 'node-spc', name, kind: 'files_smb', port })
+        .expect(201);
+      return body.service.id;
+    };
+    const point = (to) =>
+      call('admin', 'patch', `/providers/${provider}`, { service_id: to, current_password: OWN }).expect(204);
+    const closed = async (who, own) => {
+      await call(who, 'post', `/${own}/close`).expect(204);
       const [close] = await orders();
       await answer(close, { done: true }).expect(204);
-      assert.deepStrictEqual(await grants(), left);
-    }
+    };
+
+    beforeEach(async () => {
+      await pool.query(
+        `INSERT INTO nodes (id, name, public_key, overlay_ipv4, overlay_ipv6, organization_id, user_id) VALUES ('node-spc', 'nas', 'key-spc', '100.64.41.1', 'fd00:41::1', $1, $2)
+         ON CONFLICT DO NOTHING`,
+        [ORG, id('admin')]
+      );
+      service = await addService('Files', 445);
+      await point(service);
+      await allow('anna', { free_spaces: 2, free_gib: 50 });
+    });
+
+    it('comes with the first space and goes with the last', async () => {
+      const spaces = [await made('anna', 'one', 1900000001), await made('anna', 'two', 1900000002)];
+      assert.deepStrictEqual(await grants(), [[service, id('anna')]]);
+      await call('bruno', 'post', `/${spaces[0]}/close`).expect(404);
+      await closed('anna', spaces[0]);
+      assert.deepStrictEqual(await grants(), [[service, id('anna')]]);
+      await closed('anna', spaces[1]);
+      assert.deepStrictEqual(await grants(), []);
+    });
+
+    it('goes with the file server, and moves with its service', async () => {
+      await made('anna', 'one', 1900000001);
+      const other = await addService('Other', 446);
+      await point(other);
+      assert.deepStrictEqual(await grants(), [[other, id('anna')]]);
+      await point(null);
+      assert.deepStrictEqual(await grants(), []);
+      await point(service);
+      assert.deepStrictEqual(await grants(), [[service, id('anna')]]);
+      await call('admin', 'delete', `/providers/${provider}`).expect(204);
+      assert.deepStrictEqual(await grants(), []);
+    });
+
+    it('what an administrator gives or takes by hand is left alone', async () => {
+      const own = await made('anna', 'one', 1900000001);
+      const { rows } = await pool.query('SELECT id FROM service_grants');
+      await request(app).delete(`/api/services/${service}/access/${rows[0].id}`).set(as.admin).expect(200);
+      await made('anna', 'two', 1900000002);
+      await FileSpaces.lookAfter();
+      assert.deepStrictEqual(await grants(), [], 'taken away');
+      await request(app)
+        .post(`/api/services/${service}/access`)
+        .set(as.admin)
+        .send({ subject: 'user', id: id('anna'), minutes: null })
+        .expect(201);
+      await closed('anna', own);
+      await call('admin', 'delete', `/providers/${provider}`).expect(204);
+      assert.deepStrictEqual(await grants(), [[service, id('anna')]], 'given');
+    });
+
+    it('a service on a hidden device is not there for whoever may not know of it', async () => {
+      await made('anna', 'one', 1900000001);
+      const hidden = await addService('Hidden', 447);
+      await pool.query(
+        `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-spc', $1, 'hidden', 'spc-hidden', TRUE)`,
+        [ORG]
+      );
+      await pool.query("UPDATE nodes SET compartment_id = 'cmp-spc' WHERE id = 'node-spc'");
+      try {
+        const wanted = { name: 'Two', host: 'two', max_gib: 5, service_id: hidden, current_password: OWN };
+        await call('admin', 'post', '/providers', wanted).expect(404);
+        await call('admin', 'patch', `/providers/${provider}`, {
+          service_id: hidden,
+          current_password: OWN
+        }).expect(404);
+        assert.deepStrictEqual(await grants(), [[service, id('anna')]]);
+        const [listed] = (await call('admin', 'get', '/').expect(200)).body.providers;
+        assert.deepStrictEqual([listed.service_id, listed.service_hidden], [null, true]);
+      } finally {
+        await pool.query("UPDATE nodes SET compartment_id = NULL WHERE id = 'node-spc'");
+        await pool.query("DELETE FROM compartments WHERE id = 'cmp-spc'");
+      }
+    });
+
+    it('a suspended account loses its spaces and the access', async () => {
+      await made('anna', 'one', 1900000001);
+      await pool.query("UPDATE users SET status = 'suspended' WHERE id = $1", [id('anna')]);
+      try {
+        await FileSpaces.lookAfter();
+        assert.strictEqual((await space('one')).status, 'closing');
+        assert.strictEqual((await orders())[0].kind, 'close');
+        assert.deepStrictEqual(await grants(), []);
+      } finally {
+        await pool.query("UPDATE users SET status = 'active' WHERE id = $1", [id('anna')]);
+        as.anna = {
+          Authorization: `Bearer ${await issueConsoleTestToken({ sub: id('anna'), id: id('anna'), username: 'spc-anna', role: 'user', organization_id: ORG })}`
+        };
+      }
+    });
+  });
+
+  it('where people are sent is not changed with a session alone', async () => {
+    const change = (body) => call('admin', 'patch', `/providers/${provider}`, body);
+    await change({ host: 'evil.example' }).expect(400);
+    await change({ host: 'evil.example', current_password: 'wrong' }).expect(400);
+    await change({ service_id: null }).expect(400);
+    await change({ name: 'Home' }).expect(204);
+    const host = async () => (await pool.query('SELECT host FROM space_providers')).rows[0].host;
+    assert.strictEqual(await host(), 'fs.example.org');
+    await change({ host: 'nas.example.org', current_password: OWN }).expect(204);
+    assert.strictEqual(await host(), 'nas.example.org');
+  });
+
+  it('a password is not used up when nobody waits any more', async () => {
+    const own = await made('admin', 'mohamed', 1900000001);
+    const signal = AbortSignal.abort();
+    await assert.rejects(FileSpaces.firstPassword(ORG, own, id('admin'), { signal }), { code: 'password_no_answer' });
+    assert.deepStrictEqual(await orders(), []);
+    assert.strictEqual((await space('mohamed')).password_at, null);
   });
 });

@@ -84,17 +84,8 @@ async function order(client, spaceId, kind, { sizeGib = null, actorId = null } =
 
 const newToken = () => `nfs_${crypto.randomBytes(32).toString('base64url')}`;
 
-async function requireOwnService(client, organizationId, serviceId) {
-  if (!serviceId) return;
-  const { rowCount } = await client.query('SELECT 1 FROM services WHERE id = $1 AND organization_id = $2', [
-    serviceId,
-    organizationId
-  ]);
-  if (!rowCount) throw refuse(404, 'no_such_service', 'no such service');
-}
-
 /** The token is in the answer and nowhere else. */
-async function addProvider(organizationId, fields, actorId) {
+async function addProvider(organizationId, fields, { actorId, seesHidden }) {
   const token = newToken();
   const provider = await transaction(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('space-providers'), hashtext($1))", [organizationId]);
@@ -104,7 +95,7 @@ async function addProvider(organizationId, fields, actorId) {
     if (count.rows[0].n >= MAX_PROVIDERS) {
       throw refuse(409, 'too_many_providers', `at most ${MAX_PROVIDERS} file servers`);
     }
-    await requireOwnService(client, organizationId, fields.service_id);
+    if (fields.service_id) await ServiceAccess.requireService(client, organizationId, fields.service_id, seesHidden);
     const { rows } = await client.query(
       `INSERT INTO space_providers (id, organization_id, name, host, max_gib, everyone_may_ask, service_id, token_hash, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
@@ -125,11 +116,11 @@ async function addProvider(organizationId, fields, actorId) {
   return { provider, token };
 }
 
-async function changeProvider(organizationId, providerId, fields) {
-  return transaction(async (client) => {
+async function changeProvider(organizationId, providerId, fields, { seesHidden }) {
+  const changed = await transaction(async (client) => {
     const before = await lockProvider(client, organizationId, providerId);
     const next = { ...before, ...fields };
-    if (fields.service_id) await requireOwnService(client, organizationId, fields.service_id);
+    if (fields.service_id) await ServiceAccess.requireService(client, organizationId, fields.service_id, seesHidden);
     const { rows } = await client.query(
       `UPDATE space_providers SET name = $2, host = $3, max_gib = $4, everyone_may_ask = $5, service_id = $6
         WHERE id = $1 RETURNING *`,
@@ -137,6 +128,8 @@ async function changeProvider(organizationId, providerId, fields) {
     );
     return { before, after: rows[0] };
   });
+  if (fields.service_id !== undefined) await settleAccess().catch(warnOfAccess);
+  return changed;
 }
 
 /** The old token ends with it. */
@@ -153,13 +146,15 @@ async function replaceToken(organizationId, providerId) {
   return { provider, token };
 }
 
-/** NeroNet forgets it. Its spaces stay as they are on the file server. */
+/** NeroNet forgets it. Its spaces stay as they are on the file server; the access they gave ends. */
 async function removeProvider(organizationId, providerId) {
-  return transaction(async (client) => {
+  const removed = await transaction(async (client) => {
     const provider = await lockProvider(client, organizationId, providerId);
     await client.query('DELETE FROM space_providers WHERE id = $1', [providerId]);
     return provider;
   });
+  await settleAccess().catch(warnOfAccess);
+  return removed;
 }
 
 /** What somebody may do at a file server; null takes it away. */
@@ -330,6 +325,9 @@ async function firstPassword(organizationId, spaceId, userId, { signal } = {}) {
   const stop = await listenForAnswers(receive);
   let timer;
   try {
+    signal?.addEventListener('abort', () => answered(null), { once: true });
+    // Nobody waits any more: the only password is not used up for nobody.
+    if (signal?.aborted) throw refuse(499, 'password_no_answer', 'nobody waits for the password');
     const { space, wanted } = await transaction(async (client) => {
       const found = await lockSpace(client, organizationId, spaceId);
       if (found.user_id !== userId) throw refuse(404, 'no_such_space', 'no such space');
@@ -341,7 +339,7 @@ async function firstPassword(organizationId, spaceId, userId, { signal } = {}) {
     orderId = wanted.id;
     early.forEach(receive);
     timer = setTimeout(() => answered(null), SECONDS.first_password * 1000);
-    signal?.addEventListener('abort', () => answered(null), { once: true });
+    if (signal?.aborted) answered(null);
     const reply = await answer;
     if (reply?.password) return { space, password: reply.password };
     if (!reply) await endOrder(wanted.id);
@@ -402,7 +400,7 @@ async function mine(organizationId, userId, isAdministrator) {
 }
 
 /** Everything, for the people who run the network. */
-async function list(organizationId) {
+async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const { rows: providers } = await pool.query(
     `SELECT id, kind, name, host, max_gib, everyone_may_ask, service_id, token_made_at, last_seen_at
@@ -423,9 +421,12 @@ async function list(organizationId) {
       WHERE s.provider_id = ANY($1) AND s.status <> 'withdrawn' ORDER BY s.status <> 'waiting', s.created_at, s.id`,
     [ids]
   );
+  const services = await ServiceAccess.visibleOf(organizationId, seesHidden);
   const at = (rows, id) => rows.filter((r) => r.provider_id === id);
   return providers.map((p) => ({
     ...p,
+    // One on a hidden device is not named to whoever does not see it, only that there is one.
+    ...(p.service_id && !services.has(p.service_id) && { service_id: null, service_hidden: true }),
     rights: at(rights, p.id).map(({ provider_id, ...r }) => r),
     spaces: at(spaces, p.id).map((s) => ({
       ...spaceState(s),
@@ -538,54 +539,70 @@ async function report(provider, spaces) {
 
 const warnOfAccess = (err) => logger.warn(`[SPACES] access to the service of a file server: ${err.message}`);
 
+/** Whether a space gives its person the access to the service of a grant or space, both named in the query. */
+const NEEDS = `SELECT 1 FROM spaces o JOIN space_providers q ON q.id = o.provider_id WHERE o.status = 'open'`;
+
 /** Lets the devices of whoever has an open space reach the file server, and takes that away with their last one. */
 async function settleAccess() {
+  const lock = await getPgPool().connect();
+  try {
+    await lock.query('BEGIN');
+    // One at a time. Whoever comes in between leaves it to the next look, seconds later.
+    const { rows } = await lock.query("SELECT pg_try_advisory_xact_lock(hashtext('space-access')) AS mine");
+    if (rows[0].mine) await settleAccessAlone();
+  } finally {
+    await lock.query('ROLLBACK').catch(() => {});
+    lock.release();
+  }
+}
+
+async function settleAccessAlone() {
   const pool = getPgPool();
   const actor = { actorId: null, seesHidden: true };
+  const { rows: over } = await pool.query(
+    `SELECT g.id, g.service_id, v.organization_id
+       FROM space_grants m JOIN service_grants g ON g.id = m.grant_id JOIN services v ON v.id = g.service_id
+      WHERE NOT EXISTS (${NEEDS} AND o.user_id = g.user_id AND q.service_id = g.service_id)`
+  );
+  for (const g of over) {
+    await ServiceAccess.withdraw(g.organization_id, g.service_id, g.id, actor).catch(warnOfAccess);
+  }
+  await pool.query(
+    `UPDATE spaces s SET access_service_id = NULL FROM space_providers p
+      WHERE p.id = s.provider_id AND s.access_service_id IS NOT NULL
+        AND (s.status <> 'open' OR p.service_id IS DISTINCT FROM s.access_service_id)`
+  );
+  await noteAccess();
   const { rows: missing } = await pool.query(
-    `SELECT DISTINCT ON (p.service_id, s.user_id) s.id, s.user_id, p.service_id, p.organization_id
+    `SELECT DISTINCT p.service_id, s.user_id, p.organization_id
        FROM spaces s JOIN space_providers p ON p.id = s.provider_id
       WHERE s.status = 'open' AND p.service_id IS NOT NULL AND s.user_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM service_grants g WHERE g.service_id = p.service_id
                          AND (g.subject = 'everyone' OR g.user_id = s.user_id))
-        AND NOT EXISTS (SELECT 1 FROM spaces o JOIN space_providers q ON q.id = o.provider_id
-                         WHERE o.user_id = s.user_id AND q.service_id = p.service_id AND o.gave_access)
-      ORDER BY p.service_id, s.user_id, s.created_at`
+        AND NOT EXISTS (${NEEDS} AND o.user_id = s.user_id AND o.access_service_id = p.service_id)`
   );
   for (const m of missing) {
-    if (!(await isMember(m.organization_id, m.user_id))) continue;
     try {
-      await ServiceAccess.grant(
-        m.organization_id,
-        m.service_id,
-        { subject: 'user', id: m.user_id, minutes: null },
-        actor
-      );
-      await pool.query('UPDATE spaces SET gave_access = TRUE WHERE id = $1', [m.id]);
+      if (!(await isMember(m.organization_id, m.user_id))) continue;
+      const wanted = { subject: 'user', id: m.user_id, minutes: null };
+      await ServiceAccess.grant(m.organization_id, m.service_id, wanted, actor, { forSpace: true });
     } catch (err) {
       warnOfAccess(err);
     }
   }
-  const { rows: over } = await pool.query(
-    `SELECT s.id, p.organization_id, p.service_id, g.id AS grant_id,
-            (SELECT o.id FROM spaces o JOIN space_providers q ON q.id = o.provider_id
-              WHERE o.user_id = s.user_id AND q.service_id = p.service_id AND o.status = 'open' LIMIT 1) AS other
-       FROM spaces s JOIN space_providers p ON p.id = s.provider_id
-       LEFT JOIN service_grants g ON g.service_id = p.service_id AND g.user_id = s.user_id
-      WHERE s.gave_access AND s.status = 'closed'`
-  );
-  for (const o of over) {
-    try {
-      if (o.other) await pool.query('UPDATE spaces SET gave_access = TRUE WHERE id = $1', [o.other]);
-      else if (o.grant_id) await ServiceAccess.withdraw(o.organization_id, o.service_id, o.grant_id, actor);
-      await pool.query('UPDATE spaces SET gave_access = FALSE WHERE id = $1', [o.id]);
-    } catch (err) {
-      warnOfAccess(err);
-    }
-  }
+  if (missing.length > 0) await noteAccess();
 }
 
-/** Ends what waited too long, closes the spaces of people who left, and orders a closing again that did not happen. */
+/** Writes down for which open spaces the access was given, so that it is given once. */
+const noteAccess = () =>
+  getPgPool().query(
+    `UPDATE spaces s SET access_service_id = p.service_id FROM space_providers p
+      WHERE p.id = s.provider_id AND s.status = 'open' AND s.access_service_id IS DISTINCT FROM p.service_id
+        AND EXISTS (SELECT 1 FROM space_grants m JOIN service_grants g ON g.id = m.grant_id
+                     WHERE g.service_id = p.service_id AND g.user_id = s.user_id)`
+  );
+
+/** Ends what waited too long, closes the spaces of people who left or were suspended, and orders a closing again that did not happen. */
 async function lookAfter() {
   if (!isPostgres()) return;
   const left = await transaction(async (client) => {
@@ -600,7 +617,7 @@ async function lookAfter() {
     await client.query('UPDATE spaces SET password_at = NULL WHERE id = ANY($1)', [of('first_password')]);
 
     const gone = `(s.user_id IS NULL OR NOT EXISTS (
-        SELECT 1 FROM users u WHERE u.id = s.user_id AND (u.role = 'super-admin'
+        SELECT 1 FROM users u WHERE u.id = s.user_id AND u.status = 'active' AND (u.role = 'super-admin'
           OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = p.organization_id)
           OR (p.organization_id = '${DEFAULT_ORG}' AND u.organization_id IS NULL
               AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)))))`;
@@ -625,7 +642,7 @@ async function lookAfter() {
       severity: 'warn',
       targetId: space.id,
       targetType: 'space',
-      message: `The space ${space.name} is closed, because its person is not in the organisation any more`
+      message: `The space ${space.name} is closed, because its person has no active account in the organisation`
     });
   }
   await settleAccess();
