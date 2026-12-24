@@ -178,6 +178,20 @@ the person may have copied: with one of these a **new** device can still ask to 
 Somebody whose account was deleted cannot sign in again through the organisation's identity provider. An owner lifts
 this for everybody deleted so far with `DELETE /api/organizations/{id}/removed-sign-ins`.
 
+### One sign-in for all Nero products
+
+NeroNet can let people in through NeroID, the shared sign-in ([ADR 0069](../adr/0069-shared-sign-in.md)). It is off until a
+platform administrator sets it up, and NeroNet works the same without it. The console has no page for this yet; the calls
+are under `/api/shared-sign-in` in `api/openapi.yaml`.
+
+- **Who gets in.** People with one of the two NeroNet roles there: administrator of the organisation, or member. A change of
+  role or a block reaches the console within 15 minutes.
+- **A block there does not remove devices.** To cut off a person's devices, suspend or remove them here too.
+- **Your own way in stays.** Owners and platform administrators can always use their password here, also when the shared
+  sign-in is down. Other connected people cannot, unless you allow it.
+- **A new key.** When the shared sign-in gets a new signing key, nobody new comes in until you have compared and accepted it.
+- **Turning it off** ends the sessions that came through it. People without a password here need one from you.
+
 ### When the last administrator is locked
 
 The only active platform administrator cannot be deleted or suspended. If their duress password is used, the account is
