@@ -140,7 +140,10 @@ type netmapManager struct {
 	// setServices is dev.SetServices, for the same reason.
 	setServices func(*dataplane.ServiceTable)
 	// door is the https door of this computer (door.go), nil without one. judgePages closes what may no longer be open.
-	door       *doorway
+	door *doorway
+	// filter holds what the names outside the mesh meet here (namefilter.go), nil on a node that cannot filter. Set once,
+	// as lan.
+	filter     *nameFilter
 	judgePages func()
 	lanSaid    string
 
@@ -571,6 +574,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.installLAN(netmap, peers, revoked)
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
+	m.filter.set(netmap.Self.NameFilter)
 	m.lan.keep(netmap.Self.LANShares)
 
 	// The filter is what decides whether a packet passes; the peer set only decides
@@ -1309,6 +1313,7 @@ func (m *netmapManager) lanAdmits(device netip.Addr, port uint16) bool {
 func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 	if m := h.get(); m != nil {
 		request.LANShares = m.lan.states()
+		request.NameFilter = m.filter.report()
 		if m.door != nil {
 			request.DoorPages = m.door.states()
 			request.DoorRequest = m.door.request()

@@ -527,6 +527,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	if mode != dataplane.ModeOff && p.MeshDNS {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceNamesCapability)
+		if p.ExternalTUN == nil {
+			declared.Capabilities = append(declared.Capabilities, NameFilterCapability)
+		}
 	}
 	if mode != dataplane.ModeOff {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability)
