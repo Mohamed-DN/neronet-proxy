@@ -485,8 +485,11 @@ async function visibleOf(organizationId, seesHidden) {
   return new Set(rows.map((s) => s.id));
 }
 
-/** Let somebody in, or give who is already in another end. */
-async function writeGrant(client, service, { subject, id, minutes }, { actorId, seesHidden }) {
+/**
+ * Let somebody in, or give who is already in another end. With forSpace it is because of a file space: marked, so that it
+ * ends with the space (FileSpaces.settleAccess), and only if nobody let the person in meanwhile; then the answer is undefined.
+ */
+async function writeGrant(client, service, { subject, id, minutes, forSpace = false }, { actorId, seesHidden }) {
   if (subject === 'device') {
     await requireDevice(client, service.organization_id, id, seesHidden);
     if (id === service.node_id) throw refuse(400, 'own_device', 'the device of the service needs no access to it');
@@ -498,7 +501,7 @@ async function writeGrant(client, service, { subject, id, minutes }, { actorId, 
     `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by)
      VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7)
      ON CONFLICT (service_id, subject, user_id, node_id)
-     DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by
+     ${forSpace ? 'DO NOTHING' : 'DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by'}
      RETURNING *`,
     [
       newId('sgr'),
@@ -510,26 +513,29 @@ async function writeGrant(client, service, { subject, id, minutes }, { actorId, 
       actorId
     ]
   );
+  if (forSpace && rows[0]) await client.query('INSERT INTO space_grants VALUES ($1)', [rows[0].id]);
+  if (!forSpace && subject === 'user') {
+    // Given by hand, it is no longer the space's, and no longer kept from the person either.
+    await client.query('DELETE FROM space_grants WHERE grant_id = $1', [rows[0].id]);
+    await client.query('DELETE FROM space_grants_refused WHERE service_id = $1 AND user_id = $2', [service.id, id]);
+  }
   const count = await client.query('SELECT COUNT(*)::int AS n FROM service_grants WHERE service_id = $1', [service.id]);
   if (count.rows[0].n > MAX_GRANTS) throw refuse(409, 'too_many_grants', `at most ${MAX_GRANTS} for one service`);
   return rows[0];
 }
 
-/** With forSpace the access is marked as given because of a file space, and ends with it (FileSpaces.settleAccess). */
-async function grant(organizationId, serviceId, wanted, actor, { forSpace = false } = {}) {
+async function grant(organizationId, serviceId, wanted, actor) {
   return change(organizationId, async (client) => {
     const service = await requireService(client, organizationId, serviceId, actor.seesHidden);
     const granted = await writeGrant(client, service, wanted, actor);
-    // Given by hand, it is no longer the space's.
-    if (!forSpace) await client.query('DELETE FROM space_grants WHERE grant_id = $1', [granted.id]);
-    else await client.query('INSERT INTO space_grants VALUES ($1) ON CONFLICT DO NOTHING', [granted.id]);
     // Whoever has just been let in is not waiting any more.
     if (wanted.subject === 'user') await settle(client, service.id, wanted.id, 'approved', actor.actorId);
     return { service, grant: granted };
   });
 }
 
-async function withdraw(organizationId, serviceId, grantId, { seesHidden }) {
+/** Taken away by hand from somebody, no file space gives it back. */
+async function withdraw(organizationId, serviceId, grantId, { seesHidden }, { byHand = true } = {}) {
   return change(organizationId, async (client) => {
     const service = await requireService(client, organizationId, serviceId, seesHidden);
     const { rows } = await client.query('DELETE FROM service_grants WHERE id = $1 AND service_id = $2 RETURNING *', [
@@ -537,6 +543,13 @@ async function withdraw(organizationId, serviceId, grantId, { seesHidden }) {
       serviceId
     ]);
     if (rows.length === 0) throw refuse(404, 'no_such_access', 'no such access');
+    if (byHand && rows[0].user_id) {
+      await client.query(
+        `INSERT INTO space_grants_refused (service_id, user_id)
+         SELECT DISTINCT service_id, $2::varchar FROM space_providers WHERE service_id = $1 ON CONFLICT DO NOTHING`,
+        [serviceId, rows[0].user_id]
+      );
+    }
     return { service, grant: rows[0] };
   });
 }

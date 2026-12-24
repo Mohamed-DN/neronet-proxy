@@ -9,6 +9,7 @@ const { settleAuditWrites } = require('../utils/audit');
 const { closeValkey } = require('../db/valkey');
 const { createApp } = require('../server');
 const FileSpaces = require('../services/FileSpaces');
+const ServiceAccess = require('../services/ServiceAccess');
 
 const ORG = 'org-spc';
 const OTHER = 'org-spc-other';
@@ -384,6 +385,7 @@ describe('file spaces', () => {
       const { rows } = await pool.query('SELECT id FROM service_grants');
       await request(app).delete(`/api/services/${service}/access/${rows[0].id}`).set(as.admin).expect(200);
       await made('anna', 'two', 1900000002);
+      await closed('anna', own);
       await FileSpaces.lookAfter();
       assert.deepStrictEqual(await grants(), [], 'taken away');
       await request(app)
@@ -391,9 +393,18 @@ describe('file spaces', () => {
         .set(as.admin)
         .send({ subject: 'user', id: id('anna'), minutes: null })
         .expect(201);
-      await closed('anna', own);
       await call('admin', 'delete', `/providers/${provider}`).expect(204);
       assert.deepStrictEqual(await grants(), [[service, id('anna')]], 'given');
+    });
+
+    it('does not touch an access that was given at the same moment', async () => {
+      const wanted = { subject: 'user', id: id('anna'), minutes: 60 };
+      const actor = { actorId: null, seesHidden: true };
+      await ServiceAccess.grant(ORG, service, wanted, actor);
+      await ServiceAccess.grant(ORG, service, { ...wanted, minutes: null, forSpace: true }, actor);
+      const { rows } = await pool.query('SELECT expires_at FROM service_grants');
+      assert.ok(rows.length === 1 && rows[0].expires_at);
+      assert.strictEqual((await pool.query('SELECT 1 FROM space_grants')).rowCount, 0);
     });
 
     it('a service on a hidden device is not there for whoever may not know of it', async () => {

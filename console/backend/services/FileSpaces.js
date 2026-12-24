@@ -539,9 +539,6 @@ async function report(provider, spaces) {
 
 const warnOfAccess = (err) => logger.warn(`[SPACES] access to the service of a file server: ${err.message}`);
 
-/** Whether a space gives its person the access to the service of a grant or space, both named in the query. */
-const NEEDS = `SELECT 1 FROM spaces o JOIN space_providers q ON q.id = o.provider_id WHERE o.status = 'open'`;
-
 /** Lets the devices of whoever has an open space reach the file server, and takes that away with their last one. */
 async function settleAccess() {
   const lock = await getPgPool().connect();
@@ -562,45 +559,30 @@ async function settleAccessAlone() {
   const { rows: over } = await pool.query(
     `SELECT g.id, g.service_id, v.organization_id
        FROM space_grants m JOIN service_grants g ON g.id = m.grant_id JOIN services v ON v.id = g.service_id
-      WHERE NOT EXISTS (${NEEDS} AND o.user_id = g.user_id AND q.service_id = g.service_id)`
+      WHERE NOT EXISTS (SELECT 1 FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+                         WHERE s.status = 'open' AND s.user_id = g.user_id AND p.service_id = g.service_id)`
   );
   for (const g of over) {
-    await ServiceAccess.withdraw(g.organization_id, g.service_id, g.id, actor).catch(warnOfAccess);
+    await ServiceAccess.withdraw(g.organization_id, g.service_id, g.id, actor, { byHand: false }).catch(warnOfAccess);
   }
-  await pool.query(
-    `UPDATE spaces s SET access_service_id = NULL FROM space_providers p
-      WHERE p.id = s.provider_id AND s.access_service_id IS NOT NULL
-        AND (s.status <> 'open' OR p.service_id IS DISTINCT FROM s.access_service_id)`
-  );
-  await noteAccess();
   const { rows: missing } = await pool.query(
     `SELECT DISTINCT p.service_id, s.user_id, p.organization_id
        FROM spaces s JOIN space_providers p ON p.id = s.provider_id
       WHERE s.status = 'open' AND p.service_id IS NOT NULL AND s.user_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM service_grants g WHERE g.service_id = p.service_id
                          AND (g.subject = 'everyone' OR g.user_id = s.user_id))
-        AND NOT EXISTS (${NEEDS} AND o.user_id = s.user_id AND o.access_service_id = p.service_id)`
+        AND NOT EXISTS (SELECT 1 FROM space_grants_refused r WHERE r.service_id = p.service_id AND r.user_id = s.user_id)`
   );
   for (const m of missing) {
     try {
       if (!(await isMember(m.organization_id, m.user_id))) continue;
-      const wanted = { subject: 'user', id: m.user_id, minutes: null };
-      await ServiceAccess.grant(m.organization_id, m.service_id, wanted, actor, { forSpace: true });
+      const wanted = { subject: 'user', id: m.user_id, minutes: null, forSpace: true };
+      await ServiceAccess.grant(m.organization_id, m.service_id, wanted, actor);
     } catch (err) {
       warnOfAccess(err);
     }
   }
-  if (missing.length > 0) await noteAccess();
 }
-
-/** Writes down for which open spaces the access was given, so that it is given once. */
-const noteAccess = () =>
-  getPgPool().query(
-    `UPDATE spaces s SET access_service_id = p.service_id FROM space_providers p
-      WHERE p.id = s.provider_id AND s.status = 'open' AND s.access_service_id IS DISTINCT FROM p.service_id
-        AND EXISTS (SELECT 1 FROM space_grants m JOIN service_grants g ON g.id = m.grant_id
-                     WHERE g.service_id = p.service_id AND g.user_id = s.user_id)`
-  );
 
 /** Ends what waited too long, closes the spaces of people who left or were suspended, and orders a closing again that did not happen. */
 async function lookAfter() {
