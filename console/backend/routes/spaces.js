@@ -17,6 +17,10 @@ const MAX_REPORTED = 1024;
 const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
 const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
 const orgOf = (req) => req.user.organization_id || 'org-default';
+const actorOf = (req) => ({
+  actorId: req.user.id,
+  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root'
+});
 
 const route = (handler) => async (req, res, next) => {
   try {
@@ -216,7 +220,7 @@ router.post(
 router.get(
   '/',
   requireOrgRole('owner', 'admin', 'network_admin', 'auditor'),
-  route(async (req, res) => res.json({ providers: await FileSpaces.list(orgOf(req)) }))
+  route(async (req, res) => res.json({ providers: await FileSpaces.list(orgOf(req), actorOf(req)) }))
 );
 
 router.post(
@@ -252,11 +256,17 @@ router.put(
   })
 );
 
-const confirmed = requireOwnPassword({
+const confirm = {
   field: 'current_password',
   eventType: 'SPACE_SERVER_REJECTED',
-  what: 'File server not connected',
+  what: 'File server not connected or changed',
   freshSignIn: true
+};
+const confirmed = requireOwnPassword(confirm);
+// Where people are sent with the password of their files, and what they are let into.
+const confirmedPlace = requireOwnPassword({
+  ...confirm,
+  when: (req) => bodyOf(req).host !== undefined || bodyOf(req).service_id !== undefined
 });
 
 const fieldsOf = (body, fields) => Object.fromEntries(fields.map((f) => [f, PROVIDER[f](body[f])]));
@@ -267,7 +277,7 @@ router.post(
   confirmed,
   route(async (req, res) => {
     const fields = fieldsOf({ everyone_may_ask: false, service_id: null, ...bodyOf(req) }, Object.keys(PROVIDER));
-    const { provider, token } = await FileSpaces.addProvider(orgOf(req), fields, req.user.id);
+    const { provider, token } = await FileSpaces.addProvider(orgOf(req), fields, actorOf(req));
     await audit(req, 'SPACE_SERVER_ADDED', provider.id, `The file server ${provider.name} may fetch orders`, fields);
     res.status(201).json({ id: provider.id, token });
   })
@@ -276,12 +286,13 @@ router.post(
 router.patch(
   '/providers/:id',
   requireAdministrator,
+  confirmedPlace,
   route(async (req, res) => {
     const body = bodyOf(req);
     const wanted = Object.keys(PROVIDER).filter((f) => body[f] !== undefined);
     if (wanted.length === 0) throw bad('nothing to change');
     const fields = fieldsOf(body, wanted);
-    const { before, after } = await FileSpaces.changeProvider(orgOf(req), req.params.id, fields);
+    const { before, after } = await FileSpaces.changeProvider(orgOf(req), req.params.id, fields, actorOf(req));
     await audit(req, 'SPACE_SERVER_CHANGED', after.id, `The file server ${after.name} was changed`, {
       before: Object.fromEntries(wanted.map((f) => [f, before[f]])),
       after: fields

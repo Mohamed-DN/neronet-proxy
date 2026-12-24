@@ -27,9 +27,13 @@ There can be several file servers, and other things that are given out in the sa
    and is not stored or logged. An administrator cannot ask for it in place of the person. Later passwords, and opening a closed
    space, need the owner at the file server.
 6. **Access comes with the space.** If the administrator named a service for the file server, whoever has an open space gets
-   that service, and loses it with their last one. A grant that somebody made by hand stays.
-7. **Whoever leaves the organisation loses the access:** the space is closed, the files stay on the file server.
-8. **Everything is in the audit log:** each request, answer, order, password shown and change of a right.
+   that service, and loses it with their last one, or when the file server or its service is changed here. What an administrator
+   gives or takes by hand is left as it is.
+7. **Whoever leaves the organisation, or whose account is suspended, loses the access:** the space is closed, the files stay on
+   the file server. If the person comes back, its owner opens the space there again.
+8. **Where people are sent is confirmed.** Adding a file server, a new token, and a change of its address or service ask the
+   administrator for their own password again.
+9. **Everything is in the audit log:** each request, answer, order, password shown and change of a right.
 
 ## Consequences
 

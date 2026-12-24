@@ -47,8 +47,8 @@ CREATE TABLE IF NOT EXISTS spaces (
     -- Why it failed, as a code.
     failure VARCHAR(32),
     used_bytes NUMERIC(20) CHECK (used_bytes >= 0),
-    -- Whether the access to the service was given because of this space, and goes with it.
-    gave_access BOOLEAN NOT NULL DEFAULT FALSE,
+    -- The service that its person was let into because of it. Whoever takes that access away by hand is not overruled.
+    access_service_id VARCHAR(64),
     -- When the first password was asked for. There is no second one this way.
     password_at TIMESTAMPTZ,
     decided_by VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
@@ -61,6 +61,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_spaces_name ON spaces (provider_id, name)
     WHERE status NOT IN ('denied', 'withdrawn', 'failed');
 CREATE UNIQUE INDEX IF NOT EXISTS idx_spaces_number ON spaces (provider_id, number) WHERE number IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_spaces_user ON spaces (user_id);
+
+-- The accesses that exist because of a space. Each is taken away when no open space needs it any more, also after the
+-- space or its provider is gone from here.
+CREATE TABLE IF NOT EXISTS space_grants (
+    grant_id VARCHAR(64) PRIMARY KEY REFERENCES service_grants(id) ON DELETE CASCADE
+);
 
 CREATE TABLE IF NOT EXISTS space_orders (
     id VARCHAR(64) PRIMARY KEY,
