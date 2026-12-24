@@ -99,6 +99,8 @@ const ORDERED: DoorCertificate = {
   in_use: false,
   door_asked: true,
   problem: null,
+  others: [],
+  accepted: null,
   detail: null
 };
 
@@ -543,13 +545,28 @@ describe('ServicesRoute', () => {
 
       it('says what is wrong, and lets records of the provider be accepted', async () => {
         door = OPEN;
-        certificate = { ...ORDERED, problem: 'other_caa' };
+        certificate = { ...ORDERED, problem: 'other_caa', others: ['issue pki.goog'] };
         renderPage();
         expect(await within(await part()).findByText(/Cloudflare adds some/)).toBeInTheDocument();
-        await userEvent.click(screen.getByRole('button', { name: 'Go on with those records too' }));
+        expect(screen.getByText('issue pki.goog')).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Go on with these records too' }));
         await waitFor(() =>
-          expect(sent[0]).toMatchObject({ path: '/services/door/certificate/check', body: { accept_others: true } })
+          expect(sent[0]).toMatchObject({
+            path: '/services/door/certificate/check',
+            body: { accept_others: ['issue pki.goog'] }
+          })
         );
+      });
+
+      it('shows a record that came later, and only that', async () => {
+        door = OPEN;
+        const others = ['issue pki.goog', 'issue third.example'];
+        certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true, others, accepted: ['issue pki.goog'] };
+        renderPage();
+        expect(await within(await part()).findByText('issue third.example')).toBeInTheDocument();
+        expect(screen.queryByText('issue pki.goog')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'I know these' }));
+        await waitFor(() => expect(sent[0]).toMatchObject({ body: { accept_others: others } }));
       });
 
       it('repeats the words of the authority and that it goes on by itself', async () => {
@@ -557,7 +574,7 @@ describe('ServicesRoute', () => {
         certificate = { ...ORDERED, problem: 'authority_refused', detail: 'too many today' };
         renderPage();
         expect(await within(await part()).findByText(/too many today.*goes on trying/)).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /those records too/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /these records too/ })).toBeNull();
       });
 
       it('says until when it is good, and which records are left when it is stopped', async () => {

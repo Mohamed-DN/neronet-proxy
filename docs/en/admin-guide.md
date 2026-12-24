@@ -301,7 +301,7 @@ by itself, as below, or whoever runs the device puts the files there.
    Give `neronet-door` a directory that only its user can open, with `-certificates`.
 2. In **Access > Services**, under "Pages over https", choose the device and confirm with your password. Whoever
    administers it can read what passes: choose one in your home, not a rented server.
-3. Below, press **Get it by itself** for the certificate. You need a free account at [deSEC](https://desec.io), where NeroNet
+3. Below, press **Get it by itself** for the certificate. You need a free account at [deSEC](https://desec.io), one for this alone, where NeroNet
    writes the proof that the names are yours, and a token of it with "Can create domains" and "Can manage tokens". NeroNet
    uses the token once and ends it; what it keeps can write only the proof. It then shows two records to add to your domain,
    once. Within a few minutes the certificate is there, and it is renewed when a third of its time is left. NeroNet never
@@ -314,6 +314,8 @@ runs there: name a program of it that may have a page, such as `192.168.1.10:228
 
 The second record says that only this NeroNet may get certificates for these names. Some providers add records that let
 others do so too: Cloudflare does while it makes certificates for your domain. The console tells you and lets you go on.
+It holds for everything under the ending: a program that gets certificates for a name there by itself is refused at its next
+renewal. A device that had the door before keeps the certificate it has until that ends.
 When you change the ending of the names, add the two records for the new one and delete the old ones. The names of your
 services never appear in the public lists of certificates, the ending does.
 

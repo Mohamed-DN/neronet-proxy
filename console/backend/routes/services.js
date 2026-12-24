@@ -346,13 +346,18 @@ router.post(
   `${CERTIFICATE}/check`,
   requireAdministrator,
   route(async (req, res) => {
-    const others = bodyOf(req).accept_others === true;
-    await DoorCertificates.check(orgOf(req), { others });
-    if (others) {
+    const { accept_others: accept = null } = bodyOf(req);
+    const readable = (r) => typeof r === 'string' && r.length <= 300;
+    if (accept !== null && !(Array.isArray(accept) && accept.length <= 50 && accept.every(readable))) {
+      throw bad('accept_others must be the records that are accepted');
+    }
+    const { accepted } = await DoorCertificates.check(orgOf(req), { accept });
+    if (accepted) {
       await auditCertificate(
         req,
         'DOOR_CERTIFICATE_OTHERS',
-        'Others may order certificates for the names of the network'
+        'Records that let others order certificates for the names of the network were accepted',
+        { records: accepted }
       );
     }
     res.json(await DoorCertificates.overview(orgOf(req)));

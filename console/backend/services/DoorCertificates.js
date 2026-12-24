@@ -16,6 +16,7 @@ const { CAPABILITY } = require('./DoorPages');
 const { Acme } = require('./Acme');
 const DeSec = require('./DeSec');
 const DoorRequest = require('./DoorRequest');
+const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 
 const DIRECTORY = 'https://acme-v02.api.letsencrypt.org/directory';
@@ -40,6 +41,11 @@ const READ = `SELECT c.*, o.door_node_id, o.search_domain, o.slug AS org_slug, n
     FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
     LEFT JOIN nodes n ON n.id = o.door_node_id AND NOT n.is_quarantined AND n.admission_hold IS NULL
      AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = o.id`;
+
+async function readRow(organizationId) {
+  const { rows } = await getPgPool().query(`${READ} WHERE c.organization_id = $1`, [organizationId]);
+  return rows[0];
+}
 
 const endingOf = (row) => effectiveSearchDomain(row.search_domain, row.org_slug);
 const nameOf = (row) => `*.${endingOf(row)}`;
@@ -113,27 +119,56 @@ function readCaa(value) {
 }
 
 /**
- * What is wrong with the records of the person, or null. `other_caa`: ours is there, and others that let somebody else
- * order as well. Some providers add those by themselves (Cloudflare does), so an administrator can accept them.
+ * The records of the person: what is wrong with them, or null, and the CAA records beside ours that let somebody else order
+ * as well (`other_caa`). Some providers add those by themselves (Cloudflare does), so an administrator can accept them. One
+ * that comes later does not stop a renewal, which would protect nothing, but it is shown and written down.
  */
-async function missingRecord(row) {
-  if (!isPublicEnding(endingOf(row))) return 'private_ending';
+async function lookAtRecords(row) {
+  if (!isPublicEnding(endingOf(row))) return { problem: 'private_ending', others: [] };
   const [cname, caa] = recordsOf(row);
   const targets = await look(cname.name, 'resolveCname');
-  if (!targets.some((t) => bare(t) === cname.value)) return 'no_cname';
-  const found = await look(caa.name, 'resolveCaa');
-  const rules = found.flatMap((r) => [r.issue, r.issuewild]).filter((v) => v !== undefined);
-  if (rules.length === 0) return 'no_caa';
-  const read = rules.map(readCaa).filter((rule) => rule.who !== ''); // that one is nobody
-  const ours = read.filter((r) => r.who === row.authority && r.conditions.accounturi === row.account_url);
-  if (ours.length === 0) return 'no_caa';
-  if (!ours.every((r) => r.conditions.validationmethods === 'dns-01')) return 'open_caa';
-  return read.length > ours.length && !row.others_accepted ? 'other_caa' : null;
+  if (!targets.some((t) => bare(t) === cname.value)) return { problem: 'no_cname', others: row.other_records };
+  const found = (await look(caa.name, 'resolveCaa')).flatMap((r) =>
+    ['issue', 'issuewild']
+      .filter((tag) => r[tag] !== undefined)
+      .map((tag) => ({ tag, value: r[tag], ...readCaa(r[tag]) }))
+  );
+  const isOurs = (r) => r.who === row.authority && r.conditions.accounturi === row.account_url;
+  const others = [...new Set(found.filter((r) => r.who !== '' && !isOurs(r)).map((r) => `${r.tag} ${r.value}`))]
+    .map((r) => r.slice(0, 300))
+    .sort();
+  // As `issuewild` alone it would leave the single names open to every authority (RFC 8659).
+  if (!found.some((r) => r.tag === 'issue' && isOurs(r))) return { problem: 'no_caa', others };
+  if (!found.filter(isOurs).every((r) => r.conditions.validationmethods === 'dns-01')) {
+    return { problem: 'open_caa', others };
+  }
+  return { problem: others.length > 0 && !row.accepted_records ? 'other_caa' : null, others };
+}
+
+/** Keeps which records let others order, and writes down one that an administrator has not accepted. */
+async function noteOthers(row, others) {
+  if (JSON.stringify(others) === JSON.stringify(row.other_records)) return;
+  await getPgPool().query('UPDATE door_certificates SET other_records = $2 WHERE organization_id = $1', [
+    row.organization_id,
+    others
+  ]);
+  const added = others.filter((r) => !row.other_records.includes(r) && !(row.accepted_records || []).includes(r));
+  if (added.length === 0) return;
+  await logAuditEvent({
+    eventType: 'DOOR_CERTIFICATE_OTHERS_SEEN',
+    organizationId: row.organization_id,
+    severity: 'warn',
+    targetId: row.organization_id,
+    targetType: 'organization',
+    message: 'Records in the DNS let others order certificates for the names of the network',
+    metadata: { records: added }
+  });
 }
 
 /** Whether the door needs another certificate than the newest there is. */
 function needsOne(row, now = Date.now()) {
-  if (!row.request_key) return false;
+  // What the device before this one asked with is not ordered: it may have been taken away because nobody trusts it.
+  if (!row.request_key || row.request_node !== row.door_node_id) return false;
   if (!row.chain || row.name !== nameOf(row)) return true;
   // A third of its time is left.
   const from = row.not_before.getTime();
@@ -176,7 +211,8 @@ async function untilSeen(domain, text) {
 }
 
 async function order(row) {
-  const problem = await missingRecord(row);
+  const { problem, others } = await lookAtRecords(row);
+  await noteOthers(row, others);
   if (problem) throw trouble(problem, 'a record of the person is not as it should be');
   const request = DoorRequest.write(nameOf(row), row.request_key, row.request_signature);
   // The ending changed since: the door signs again for the new one.
@@ -193,11 +229,18 @@ async function order(row) {
     request,
     async (proof) => {
       await DeSec.write(row.proof_domain, token, [proof]);
-      await untilSeen(row.proof_domain, proof);
-      return () =>
+      const undo = () =>
         DeSec.write(row.proof_domain, token, []).catch((err) =>
           logger.warn(`[DOOR] the proof of ${org} was not removed: ${err.message}`)
         );
+      await untilSeen(row.proof_domain, proof);
+      // That can take minutes, and the door may be another device by now.
+      const now = await readRow(org);
+      if (!now || !isServed(now) || !needsOne(now) || now.request_key !== row.request_key) {
+        await undo();
+        throw trouble('door_waits', 'the door changed meanwhile');
+      }
+      return undo;
     },
     pace.authority
   );
@@ -221,7 +264,7 @@ async function attempt(row) {
       `UPDATE door_certificates SET name = $2, chain = $3, chain_key = $4, fingerprint = $5, not_before = $6, not_after = $7,
               problem = NULL, detail = NULL, failing_since = NULL, attempts = 0,
               next_try_at = NOW() + INTERVAL '${REST_HOURS} hours'
-        WHERE organization_id = $1 AND account_url = $8`,
+        WHERE organization_id = $1 AND account_url = $8 AND request_key = $4`,
       [org, nameOf(row), made.chain, row.request_key, made.fingerprint, made.from, made.until, row.account_url]
     );
     if (rowCount === 0) return false;
@@ -248,7 +291,11 @@ async function attempt(row) {
 async function sweep() {
   const { rows } = await getPgPool().query(`${READ} WHERE c.next_try_at <= NOW() ORDER BY c.next_try_at LIMIT 20`);
   let made = 0;
-  for (const row of rows) if (isServed(row) && needsOne(row) && (await attempt(row))) made++;
+  for (const { organization_id: org } of rows) {
+    // As it is now: the one before may have taken minutes.
+    const row = await readRow(org);
+    if (row && isServed(row) && needsOne(row) && (await attempt(row))) made++;
+  }
   return made;
 }
 
@@ -260,7 +307,8 @@ async function record(nodeId, said) {
   const { rows } = await getPgPool().query(`${READ} WHERE o.door_node_id = $1 AND n.id = $1`, [nodeId]);
   const [row] = rows;
   if (!row || !isServed(row)) return false;
-  const same = row.request_key === said.public_key && row.request_signature === said.signature;
+  const same =
+    row.request_node === nodeId && row.request_key === said.public_key && row.request_signature === said.signature;
   if (same && (row.in_use || '') === (said.in_use || '')) return false;
   if (!DoorRequest.write(nameOf(row), said.public_key, said.signature)) {
     logger.warn(`[DOOR] ${nodeId} asked for a certificate with a request that is none`);
@@ -268,10 +316,10 @@ async function record(nodeId, said) {
   }
   await getPgPool().query(
     // The names have another ending: that is another certificate, and does not wait for the rest after the last.
-    `UPDATE door_certificates SET request_key = $2, request_signature = $3, in_use = NULLIF($4, ''),
+    `UPDATE door_certificates SET request_key = $2, request_signature = $3, in_use = NULLIF($4, ''), request_node = $6,
             next_try_at = CASE WHEN attempts = 0 AND name <> $5 THEN NOW() ELSE next_try_at END
       WHERE organization_id = $1`,
-    [row.organization_id, said.public_key, said.signature, said.in_use || '', nameOf(row)]
+    [row.organization_id, said.public_key, said.signature, said.in_use || '', nameOf(row), nodeId]
   );
   return true;
 }
@@ -297,9 +345,10 @@ async function overview(organizationId) {
     name: nameOf(row),
     records: recordsOf(row),
     until: current ? row.not_after : null,
-    in_use: current && row.in_use === row.fingerprint,
-    others_accepted: row.others_accepted,
-    door_asked: Boolean(row.request_key),
+    in_use: current && row.in_use === row.fingerprint && row.request_node === row.door_node_id,
+    others: row.other_records,
+    accepted: row.accepted_records,
+    door_asked: Boolean(row.request_key) && row.request_node === row.door_node_id,
     problem: row.problem,
     detail: row.detail,
     failing_since: row.failing_since,
@@ -367,19 +416,29 @@ async function start(organizationId, { token: strong, agreed }) {
   return { forgotten };
 }
 
-/** Looks at the records now, and lets the next sweep order at once. With `others`, records beside ours are accepted. */
-async function check(organizationId, { others = false } = {}) {
+/**
+ * Looks at the records now, and lets the next sweep order at once. `accept` are the records beside ours that an
+ * administrator saw and accepts; the answer has `accepted` only if there is none they did not see.
+ */
+async function check(organizationId, { accept = null } = {}) {
   const pool = getPgPool();
-  if (others) {
-    await pool.query('UPDATE door_certificates SET others_accepted = TRUE WHERE organization_id = $1', [
-      organizationId
-    ]);
-  }
-  const { rows } = await pool.query(`${READ} WHERE c.organization_id = $1`, [organizationId]);
-  if (rows.length === 0) throw refuse(404, 'not_on', 'nobody gets certificates here');
+  const row = await readRow(organizationId);
+  if (!row) throw refuse(404, 'not_on', 'nobody gets certificates here');
   let problem;
+  let accepted = null;
   try {
-    problem = await missingRecord(rows[0]);
+    let seen = await lookAtRecords(row);
+    if (accept && seen.others.length > 0 && seen.others.every((r) => accept.includes(r))) {
+      accepted = seen.others;
+      await pool.query('UPDATE door_certificates SET accepted_records = $2 WHERE organization_id = $1', [
+        organizationId,
+        accepted
+      ]);
+      seen = { ...seen, problem: seen.problem === 'other_caa' ? null : seen.problem };
+      row.accepted_records = accepted;
+    }
+    await noteOthers(row, seen.others);
+    problem = seen.problem;
   } catch (err) {
     if (err.code !== 'dns_silent') throw err;
     problem = err.code;
@@ -390,7 +449,7 @@ async function check(organizationId, { others = false } = {}) {
       WHERE organization_id = $1 AND (attempts = 0 OR $2::text IS NOT NULL)`,
     [organizationId, problem]
   );
-  return problem;
+  return { problem, accepted };
 }
 
 /** Turns it off, and says which records are left in the domain of the person. The door goes on with what it has. */
@@ -400,7 +459,11 @@ async function stop(organizationId) {
   if (rows.length === 0) throw refuse(404, 'not_on', 'nobody gets certificates here');
   await pool.query('DELETE FROM door_certificates WHERE organization_id = $1', [organizationId]);
   await require('./AclEngine').bumpNetmap();
-  return { records: recordsOf(rows[0]), proof_domain: rows[0].proof_domain };
+  // The token is good for one record only, but nobody needs it any more.
+  const ended = await CryptoShreddingService.openForOrg(organizationId, rows[0].proof_token)
+    .then((token) => DeSec.forget(token))
+    .catch(() => false);
+  return { records: recordsOf(rows[0]), proof_domain: rows[0].proof_domain, token_forgotten: ended };
 }
 
 let timer = null;

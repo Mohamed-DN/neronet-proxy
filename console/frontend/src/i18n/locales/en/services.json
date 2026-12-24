@@ -267,7 +267,7 @@
     "title": "The certificate for the padlock",
     "off": "NeroNet can get it from {{authority}} and renew it by itself. If you gave the program on {{device}} a certificate of your own, you need nothing here.",
     "begin": "Get it by itself",
-    "account": "NeroNet has to prove that the names are yours. It writes the proof at deSEC, a free service run by a non-profit, so it never needs the password or a key of your own domain.",
+    "account": "NeroNet has to prove that the names are yours. It writes the proof at deSEC, a free service run by a non-profit, so it never needs the password or a key of your own domain. Use an account for this alone: what NeroNet keeps can read the records of the account.",
     "open": "Create an account at deSEC",
     "how": "There, under Token Management, create a token with “Can create domains” and “Can manage tokens”, and paste it here. NeroNet uses it once, makes one that can write only the proof, and ends yours.",
     "token": "Token of deSEC",
@@ -290,7 +290,7 @@
     "ordering": "The certificate is being ordered. This takes a few minutes.",
     "asking": "{{device}} has not asked for a certificate yet. If the program is running, it does so within a few minutes.",
     "forget": "Your token of deSEC could not be ended. Delete it there yourself.",
-    "accept": "Go on with those records too",
+    "accept": "Go on with these records too",
     "stop": "Stop getting certificates",
     "left": "NeroNet gets no more certificates. The pages stay open until the one they have is over. You can now delete these records from your domain, and the account at deSEC.",
     "said": "In its words: {{detail}}",
@@ -317,6 +317,9 @@
       "terms": "Agree to the terms first.",
       "other": "It did not work."
     },
-    "again": "NeroNet goes on trying by itself."
+    "again": "NeroNet goes on trying by itself.",
+    "others": "Your domain has new records that let others get a certificate too:",
+    "known": "I know these",
+    "below": "The second record holds for everything under {{ending}}. If another program gets certificates for a name there by itself, it will be refused at its next renewal."
   }
 }

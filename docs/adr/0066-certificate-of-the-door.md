@@ -14,7 +14,8 @@ the mail and the web site included. People do not hand that to a program at home
 
 1. **The key is made by the door and stays there.** The door says its public half and signs a request for one name. The
    server writes the request itself from these two, so nothing else can be asked for by a device, and checks that what
-   comes back has that key and that name. The door makes a new key for each certificate.
+   comes back has that key and that name. Only what the device with the door asked with is ordered: a device that lost the
+   door may have lost it for a reason. The door makes a new key for each certificate.
 2. **The server orders.** It has the account at the authority (Let's Encrypt) and waits, tries again and says what is wrong.
    The door has no way out to the Internet of its own for this, and the node only carries a request and a chain.
 3. **Two records, made once by the person.** A CNAME sends the authority from `_acme-challenge.<ending>` to a text record at
@@ -30,7 +31,8 @@ the mail and the web site included. People do not hand that to a program at home
    outside is asked. A failure of three days is an alert. A certificate of one's own in the door's directory goes first.
 7. **Records that let others order too can be accepted.** Some DNS providers add CAA records by themselves; Cloudflare does
    while it makes certificates for the domain, and they cannot be removed one by one. The console says what this means and an
-   administrator may go on; it is written in the audit log. Without our own record nothing is ordered.
+   shows them, and an administrator may accept these; it is written in the audit log. One that comes later is shown and written
+   down, and does not stop a renewal, which would protect nothing. Without our own record, as `issue`, nothing is ordered.
 
 ## Consequences
 
@@ -38,6 +40,10 @@ the mail and the web site included. People do not hand that to a program at home
   door's key is not theirs, and past certificates are not opened. The public lists of certificates show such an order.
 - A stolen token of deSEC, or a deSEC name that somebody registers later, gives no certificate, because the CAA record names
   another account. Where the provider adds records that let everybody order from the same authority, this does not hold.
+- The CAA record holds for everything below the ending: a program there that gets certificates with an account of its own is
+  refused at its next renewal. The console says so beside the record.
+- The token kept can write one record, but read all of the account at deSEC: it should be an account for this alone.
+- A device that had the door before keeps the certificate it has until that ends.
 - `*.<ending>` is public in the lists of certificates; the names of services are not.
 - Two parties more: the authority, and deSEC. If deSEC is away, the certificate there is lasts at least weeks longer.
 - After another ending is chosen the records have to be made again. The old ones are left in the domain of the person.

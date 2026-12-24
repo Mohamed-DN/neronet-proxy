@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS door_certificates (
     -- Where the proof is written: a domain at deSEC, and a token that can write one text record of it (sealed too).
     proof_domain VARCHAR(253) NOT NULL,
     proof_token TEXT NOT NULL,
-    -- What the door asked with last (DoorRequest), and the certificate it uses.
+    -- What the door asked with last (DoorRequest), which device that was, and the certificate it uses.
+    request_node VARCHAR(64),
     request_key TEXT,
     request_signature TEXT,
     in_use VARCHAR(64),
@@ -22,8 +23,10 @@ CREATE TABLE IF NOT EXISTS door_certificates (
     fingerprint VARCHAR(64),
     not_before TIMESTAMPTZ,
     not_after TIMESTAMPTZ,
-    -- An administrator accepted that others may order for the names too, because the provider adds such records.
-    others_accepted BOOLEAN NOT NULL DEFAULT FALSE,
+    -- CAA records beside ours, which let others order for the names too: those there are, and those an administrator
+    -- accepted, because the provider adds them. Null while nobody accepted any.
+    other_records TEXT[] NOT NULL DEFAULT '{}',
+    accepted_records TEXT[],
     -- How the last try went.
     problem VARCHAR(32),
     detail TEXT,

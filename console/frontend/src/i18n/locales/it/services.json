@@ -267,7 +267,7 @@
     "title": "Il certificato per il lucchetto",
     "off": "NeroNet può prenderlo da {{authority}} e rinnovarlo da solo. Se hai dato al programma su {{device}} un certificato tuo, qui non serve niente.",
     "begin": "Prendilo da solo",
-    "account": "NeroNet deve dimostrare che i nomi sono tuoi. Scrive la prova su deSEC, un servizio gratuito senza scopo di lucro, così non gli serve mai la password o una chiave del tuo dominio.",
+    "account": "NeroNet deve dimostrare che i nomi sono tuoi. Scrive la prova su deSEC, un servizio gratuito senza scopo di lucro, così non gli serve mai la password o una chiave del tuo dominio. Usa un account solo per questo: quello che NeroNet conserva può leggere i record dell'account.",
     "open": "Crea un account su deSEC",
     "how": "Lì, in Token Management, crea un token con «Can create domains» e «Can manage tokens», e incollalo qui. NeroNet lo usa una volta, ne crea uno che può scrivere solo la prova e annulla il tuo.",
     "token": "Token di deSEC",
@@ -290,7 +290,7 @@
     "ordering": "Il certificato è stato chiesto. Ci vuole qualche minuto.",
     "asking": "{{device}} non ha ancora chiesto un certificato. Se il programma è acceso, lo fa entro qualche minuto.",
     "forget": "Non è stato possibile annullare il tuo token di deSEC. Eliminalo tu da lì.",
-    "accept": "Continua anche con quei record",
+    "accept": "Continua anche con questi record",
     "stop": "Non prendere più certificati",
     "left": "NeroNet non prende più certificati. Le pagine restano aperte finché vale quello che hanno. Ora puoi togliere questi record dal tuo dominio, e l'account su deSEC.",
     "said": "Con parole sue: {{detail}}",
@@ -317,6 +317,9 @@
       "terms": "Prima accetta le condizioni.",
       "other": "Non ha funzionato."
     },
-    "again": "NeroNet continua a provare da solo."
+    "again": "NeroNet continua a provare da solo.",
+    "others": "Nel tuo dominio ci sono record nuovi che permettono anche ad altri di prendere un certificato:",
+    "known": "Li conosco",
+    "below": "Il secondo record vale per tutto quello che sta sotto {{ending}}. Se un altro programma prende da solo certificati per un nome lì sotto, al prossimo rinnovo verrà rifiutato."
   }
 }

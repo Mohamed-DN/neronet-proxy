@@ -137,6 +137,9 @@ export type DoorCertificate =
       in_use: boolean;
       door_asked: boolean;
       problem: string | null;
+      /** CAA records beside ours, which let others order too, and those an administrator accepted. */
+      others: string[];
+      accepted: string[] | null;
       /** The words of the authority, for a refusal of it. */
       detail: string | null;
       /** False right after it was turned on: the token of the person could not be ended, so they have to. */
@@ -287,7 +290,7 @@ export const useStartCertificate = () =>
   );
 
 export const useCheckCertificate = () =>
-  useServiceMutation((body: { accept_others?: boolean }) =>
+  useServiceMutation((body: { accept_others?: string[] }) =>
     apiRequest(`${CERTIFICATE}/check`, { method: 'POST', body })
   );
 

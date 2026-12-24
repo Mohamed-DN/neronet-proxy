@@ -385,6 +385,8 @@ describe('the certificate of the door', () => {
       [[good, { critical: 0, issuewild: 'authority.example' }], 'other_caa'],
       [[{ critical: 0, issue: `authority.example; accounturi=${ACCOUNT}` }], 'open_caa'],
       [[{ critical: 0, issue: `authority.example; validationmethods=dns-01; accounturi=${ACCOUNT}1` }], 'no_caa'],
+      // Alone it says nothing of the single names.
+      [[{ critical: 0, issuewild: good.issue }], 'no_caa'],
       [Object.assign(new Error('x'), { code: 'ESERVFAIL' }), 'dns_silent']
     ]) {
       records.caa = caa;
@@ -408,15 +410,69 @@ describe('the certificate of the door', () => {
     ];
     records.caa = [...ours, ...theirs];
     const check = async (body) => (await admin('post', `${CERTIFICATE}/check`).send(body)).body;
+    const told = async () => {
+      await settleAuditWrites();
+      const { rows } = await pool.query(
+        `SELECT event_type, metadata_json->'records' AS records FROM audit_events
+          WHERE event_type LIKE 'DOOR_CERTIFICATE_OTHERS%' ORDER BY id DESC LIMIT 1`
+      );
+      return [rows[0].event_type, rows[0].records];
+    };
+    const list = ['issue authority.example', 'issuewild another.example'];
     let said = await check({});
-    assert.deepStrictEqual([said.problem, said.others_accepted], ['other_caa', false]);
-    said = await check({ accept_others: true });
-    assert.deepStrictEqual([said.problem, said.others_accepted], [null, true]);
+    assert.deepStrictEqual([said.problem, said.others, said.accepted], ['other_caa', list, null]);
+    assert.deepStrictEqual(await told(), ['DOOR_CERTIFICATE_OTHERS_SEEN', list]);
+    // Only what the administrator saw is accepted.
+    said = await check({ accept_others: list.slice(1) });
+    assert.deepStrictEqual([said.problem, said.accepted], ['other_caa', null]);
+    assert.strictEqual((await admin('post', `${CERTIFICATE}/check`).send({ accept_others: true })).status, 400);
+    said = await check({ accept_others: list });
+    assert.deepStrictEqual([said.problem, said.accepted], [null, list]);
+    assert.deepStrictEqual(await told(), ['DOOR_CERTIFICATE_OTHERS', list]);
     records.caa = theirs;
     assert.strictEqual((await check({})).problem, 'no_caa');
-    records.caa = [...theirs, ...ours];
+    // One more does not stop what is due, and is written down.
+    records.caa = [...theirs, ...ours, { critical: 0, issue: 'third.example' }];
     await change('next_try_at = NOW()');
     assert.strictEqual(await DoorCertificates.sweep(), 1);
+    assert.deepStrictEqual(await told(), ['DOOR_CERTIFICATE_OTHERS_SEEN', ['issue third.example']]);
+    assert.deepStrictEqual((await admin('get', CERTIFICATE)).body.others, [...list, 'issue third.example'].sort());
+  });
+
+  it('orders nothing for a device that no longer has the door', async () => {
+    await turnOn();
+    await inPlace();
+    await asks(home, doorKey());
+    const moveTo = (node) => pool.query('UPDATE organizations SET door_node_id = $2 WHERE id = $1', [ORG, node.id]);
+    try {
+      await moveTo(other);
+      await change('next_try_at = NOW()');
+      assert.strictEqual(await DoorCertificates.sweep(), 0);
+      assert.strictEqual((await admin('get', CERTIFICATE)).body.door_asked, false);
+      assert.strictEqual(ordered.length, 0);
+
+      const key = doorKey();
+      await asks(other, key);
+      sign = () => certificateOf(key);
+      // Moved back while the proof is on its way: the order is not finished.
+      const { order } = Acme.prototype;
+      let signed = 0;
+      sign = () => ((signed += 1), certificateOf(key));
+      Acme.prototype.order = async function moved(name, csr, prove) {
+        await moveTo(home);
+        return order.call(this, name, csr, prove);
+      };
+      await change('next_try_at = NOW()');
+      assert.strictEqual(await DoorCertificates.sweep(), 0);
+      assert.deepStrictEqual([signed, (await row()).chain], [0, null]);
+
+      Acme.prototype.order = order;
+      await moveTo(other);
+      await change('next_try_at = NOW()');
+      assert.strictEqual(await DoorCertificates.sweep(), 1);
+    } finally {
+      await moveTo(home);
+    }
   });
 
   it('orders once, gives the chain to the door alone, and rests', async () => {
@@ -530,6 +586,7 @@ describe('the certificate of the door', () => {
     const { records: made } = (await admin('get', CERTIFICATE)).body;
     const res = await admin('delete', CERTIFICATE);
     assert.deepStrictEqual([res.status, res.body.records], [200, made]);
+    assert.strictEqual(desec.calls.at(-1).what, 'POST /auth/logout/', 'the token for the record is still good');
     assert.strictEqual(await row(), undefined);
     assert.strictEqual((await mapOf(home)).door_certificate, undefined);
     assert.strictEqual((await admin('delete', CERTIFICATE)).body.code, 'not_on');

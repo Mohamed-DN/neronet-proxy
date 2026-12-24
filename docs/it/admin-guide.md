@@ -315,7 +315,7 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    Con `-certificates` dai a `neronet-door` una cartella che solo il suo utente può aprire.
 2. In **Accesso > Servizi**, alla voce «Pagine con https», scegli il dispositivo e conferma con la tua password. Chi lo
    amministra può leggere quello che passa: scegline uno a casa tua, non un server in affitto.
-3. Lì sotto premi **Prendilo da solo** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), dove
+3. Lì sotto premi **Prendilo da solo** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), solo per questo, dove
    NeroNet scrive la prova che i nomi sono tuoi, e un suo token con «Can create domains» e «Can manage tokens». NeroNet usa
    il token una volta e lo annulla; quello che conserva può scrivere solo la prova. Poi ti mostra due record da aggiungere al
    tuo dominio, una volta sola. Dopo qualche minuto il certificato c'è, e si rinnova quando gli resta un terzo del tempo.
@@ -329,7 +329,9 @@ altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una 
 
 Il secondo record dice che solo questo NeroNet può prendere certificati per questi nomi. Alcuni fornitori aggiungono record
 che lo permettono anche ad altri: Cloudflare lo fa finché crea certificati per il tuo dominio. La console te lo dice e ti
-lascia continuare. Se cambi la parte finale dei nomi, aggiungi i due record per quella nuova e togli i vecchi. I nomi dei
+lascia continuare. Vale per tutto quello che sta sotto la parte finale: un programma che prende da solo certificati
+per un nome lì sotto viene rifiutato al prossimo rinnovo. Un dispositivo che prima apriva le pagine tiene il certificato che
+ha finché non scade. Se cambi la parte finale dei nomi, aggiungi i due record per quella nuova e togli i vecchi. I nomi dei
 tuoi servizi non finiscono mai negli elenchi pubblici dei certificati, la parte finale sì.
 
 Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La scheda la mostra una volta e la pagina si apre

@@ -165,7 +165,8 @@ function Beginning({ start, onCancel }: { start: ReturnType<typeof useStartCerti
 function State({ certificate, device }: { certificate: Running; device: string }) {
   const { t, i18n } = useTranslation('services');
   const check = useCheckCertificate();
-  const { problem, until } = certificate;
+  const { problem, until, others, accepted } = certificate;
+  const unseen = others.filter((r) => !accepted?.includes(r));
   const known = knownProblem(problem) ?? 'other';
   return (
     <>
@@ -192,10 +193,28 @@ function State({ certificate, device }: { certificate: Running; device: string }
           </p>
         )
       )}
+      {(problem === 'other_caa' || (accepted && unseen.length > 0)) && (
+        <div className="space-y-2 text-body text-content">
+          {accepted && <p>{t('certificate.others')}</p>}
+          <ul className="space-y-1">
+            {unseen.map((r) => (
+              <li key={r}>
+                <CodeText>{r}</CodeText>
+              </li>
+            ))}
+          </ul>
+          <Button loading={check.isPending} onClick={() => check.mutate({ accept_others: others })}>
+            {t(accepted ? 'certificate.known' : 'certificate.accept')}
+          </Button>
+        </div>
+      )}
       {(problem || !until) && (
         <>
           <p className="text-body text-content">{t('certificate.records')}</p>
           <Records records={certificate.records} />
+          <p className="text-body text-content">
+            {t('certificate.below', { ending: certificate.name.replace(/^\*\./, '') })}
+          </p>
           <p className="text-caption text-ink-muted">
             {t('certificate.public', { ending: certificate.name.replace(/^\*\./, '') })}
           </p>
@@ -203,11 +222,6 @@ function State({ certificate, device }: { certificate: Running; device: string }
             <Button variant="primary" loading={check.isPending} onClick={() => check.mutate({})}>
               {t('certificate.check')}
             </Button>
-            {problem === 'other_caa' && (
-              <Button loading={check.isPending} onClick={() => check.mutate({ accept_others: true })}>
-                {t('certificate.accept')}
-              </Button>
-            )}
           </div>
           <Trouble error={check.error} />
         </>
