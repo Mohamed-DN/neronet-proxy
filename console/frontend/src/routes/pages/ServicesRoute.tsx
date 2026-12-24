@@ -14,6 +14,7 @@ import {
 } from '../../services/queries/services';
 import { mayDecideAccess } from '../../services/roles';
 import { Button, ConfirmDialog, EmptyState, ErrorState, PageHeader, Skeleton, useToast } from '../../ui';
+import { DoorCard } from './services/DoorCard';
 import { GiveAccessDialog } from './services/GiveAccessDialog';
 import { HomeNetworks } from './services/HomeNetworks';
 import { NetworkDialog } from './services/NetworkDialog';
@@ -61,7 +62,10 @@ export default function ServicesRoute() {
   );
   const list = services.data ?? [];
   const homes = mayDecide && services.isSuccess && (
-    <HomeNetworks nodes={nodes} services={list} onOpen={(offer) => ask({ what: 'network', offer })} />
+    <>
+      <HomeNetworks nodes={nodes} services={list} onOpen={(offer) => ask({ what: 'network', offer })} />
+      <DoorCard />
+    </>
   );
   // A whole network has a form of its own.
   const home = open?.what === 'edit' && isHome(open.service) ? open.service : null;

@@ -58,7 +58,11 @@
     "noHomeNetwork": "Questo dispositivo non apre la sua rete di casa, quindi funziona solo quello che gira sul dispositivo stesso. Sul tuo server NeroNet attiva «Stampanti e telecamere di casa» nella guida del server.",
     "opens": "Il dispositivo apre solo questa cosa della rete di casa, e solo per le persone che scegli.",
     "label": "Il suo nome nella rete",
-    "labelHint": "Si apre con {{host}}, al posto di un indirizzo. Se rimuovi il servizio, sparisce anche il nome."
+    "labelHint": "Si apre con {{host}}, al posto di un indirizzo. Se rimuovi il servizio, sparisce anche il nome.",
+    "page": "Aprila con https, senza avvisi del browser",
+    "pageHere": "Il programma riceve le visite da questo stesso computer. Se lascia entrare senza password chi è sul computer, lascerà entrare tutti quelli che scegli.",
+    "pageHome": "Il tratto dentro casa, dal dispositivo alla pagina, non è cifrato.",
+    "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave."
   },
   "access": {
     "give": "Fai entrare qualcuno",
@@ -178,7 +182,12 @@
     "invalid_dns_name": "Il nome nella rete deve avere una lettera dalla a alla z o un numero.",
     "reserved_dns_name": "I computer usano questo nome per altro. Scegline un altro.",
     "dns_name_in_use": "Un dispositivo o un altro servizio ha già questo nome nella rete. Scegline un altro.",
-    "dns_name_resting": "Era il nome di un altro servizio fino a poco fa. Torna libero dopo 30 giorni, così nessuno finisce nel posto sbagliato. Scegline un altro."
+    "dns_name_resting": "Era il nome di un altro servizio fino a poco fa. Torna libero dopo 30 giorni, così nessuno finisce nel posto sbagliato. Scegline un altro.",
+    "not_a_page": "Solo una pagina web si apre con https.",
+    "no_door": "Prima scegli quale dispositivo apre le pagine con https.",
+    "door_elsewhere": "Le pagine con https le apre un altro dispositivo. Aggiungi il servizio lì.",
+    "private_ending": "Serve un nome dentro un dominio pubblico. Scegli la parte finale dei nomi in Impostazioni.",
+    "not_a_door": "Su questo dispositivo non c'è ancora il programma che apre le pagine con https."
   },
   "home": {
     "title": "Case e uffici, tutto intero",
@@ -218,5 +227,35 @@
       "notOffered": "{{device}} non permette più di aprire la sua rete. Riattivalo lì."
     },
     "leave": "{{device}} non apre più {{name}}"
+  },
+  "door": {
+    "title": "Pagine con https",
+    "body": "Le pagine web dei tuoi servizi si aprono con il loro nome e con il lucchetto, senza avvisi del browser.",
+    "open": "Le apre {{device}}.",
+    "away": "Le apriva {{device}}, ma lì il programma non c'è più. Per ora restano chiuse.",
+    "private": "I tuoi nomi finiscono in {{ending}}, che esiste solo nella tua rete, e un browser si fida solo di un dominio pubblico.",
+    "settings": "Cambia la parte finale dei nomi",
+    "none": "Nessun dispositivo ha ancora il programma che le apre.",
+    "device": "Quale dispositivo le apre?",
+    "warning": "Chi amministra quel computer può leggere quello che passa e agire al posto di chi è entrato. Scegline uno che sta a casa tua, non un server in affitto.",
+    "choose": "Apri le pagine con https",
+    "close": "Non aprire più pagine con https"
+  },
+  "page": {
+    "closed": "Per ora non si apre con https: manca il dispositivo che apre le pagine, oppure i nomi non sono più in un dominio pubblico.",
+    "door_closed": "Su {{device}} il programma che apre le pagine è fermo.",
+    "no_answer": "Il programma della pagina non risponde. È acceso, e la porta è giusta?",
+    "no_certificate": "Manca un certificato valido per questo nome.",
+    "refused": "{{device}} non permette di aprire questo indirizzo.",
+    "first_key": "Manca un passo: guarda la chiave del programma e accettala.",
+    "other_key": "Il programma mostra una chiave diversa. La pagina resta chiusa finché non la controlli.",
+    "look": "Guarda la chiave",
+    "keyTitle": "La chiave di {{name}}",
+    "keyFirst": "Da ora NeroNet apre questa pagina solo se il programma mostra questa chiave.",
+    "keyChanged": "Succede quando il programma viene reinstallato o rinnova la chiave. Se non è successo niente del genere, qualcuno potrebbe essersi messo al suo posto: non accettarla.",
+    "keyBefore": "Quella accettata",
+    "keyNow": "Quella che mostra adesso",
+    "keyHow": "Per sicurezza, confrontala con l'impronta SHA-256 della chiave pubblica che trovi sul computer del programma.",
+    "accept": "Accetta questa chiave"
   }
 }

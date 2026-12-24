@@ -98,12 +98,33 @@ export interface NetworkService extends Partial<HomeNetwork> {
   lan_port?: number | null;
   /** What the device last said of it; null until it has said something. */
   lan_state?: 'answers' | 'no_answer' | 'port_in_use' | 'not_offered' | null;
+  /** Set for a web page that the door opens over https (ADR 0064). */
+  page?: {
+    /** Whether the device with the door serves it now. */
+    open: boolean;
+    /** What the door last said of it; null until it has said something. */
+    state: 'answers' | 'no_answer' | 'other_key' | 'refused' | 'no_certificate' | 'door_closed' | null;
+    /** The keys accepted for a program that speaks https itself, and the one it shows with `other_key`. */
+    keys: string[];
+    seen_key: string | null;
+  };
   access: ServiceAccess[];
   requests: ServiceRequest[];
 }
 
+/** The device that opens the pages of the network over https, and those that could. */
+export interface Door {
+  node_id: string | null;
+  name: string | null;
+  ready: boolean;
+  ending: string;
+  ending_public: boolean;
+  devices: { id: string; name: string }[];
+}
+
 export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {
   node_id: string;
+  page?: boolean;
   /** Left out, the server makes one from the name. */
   dns_label?: string;
 } & (
@@ -162,6 +183,14 @@ export function useServices(enabled = true): UseQueryResult<NetworkService[], Er
   });
 }
 
+export function useDoor(): UseQueryResult<Door, Error> {
+  return useQuery({
+    queryKey: queryKeys.servicesDoor,
+    queryFn: ({ signal }) => apiRequest<Door>('/services/door', { signal }),
+    staleTime: 10_000
+  });
+}
+
 export function useMyServices(): UseQueryResult<MyService[], Error> {
   return useQuery({
     queryKey: queryKeys.servicesMine,
@@ -203,6 +232,17 @@ export const useUpdateService = () =>
   );
 
 export const useDeleteService = () => useServiceMutation((id: string) => apiRequest(pathOf(id), { method: 'DELETE' }));
+
+/** Without a device the door is closed, which asks for no password. */
+export const useChooseDoor = () =>
+  useServiceMutation((body: { node_id: string | null; current_password?: string }) =>
+    apiRequest('/services/door', { method: 'PUT', body })
+  );
+
+export const useAcceptPageKey = () =>
+  useServiceMutation(({ id, ...body }: { id: string; keys: string[]; current_password: string }) =>
+    apiRequest(`${pathOf(id)}/page-keys`, { method: 'PUT', body })
+  );
 
 /** Adds a device to the ones that can carry a home network, or takes it out. */
 export const useChangeCarrier = () =>

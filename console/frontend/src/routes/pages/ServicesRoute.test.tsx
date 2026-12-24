@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
-import type { NetworkService, ServiceAccess } from '../../services/queries/services';
+import type { Door, NetworkService, ServiceAccess } from '../../services/queries/services';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import ServicesRoute from './ServicesRoute';
 
@@ -79,6 +79,7 @@ const CASA: NetworkService = {
 
 let nodes: unknown[];
 let services: NetworkService[];
+let door: Door | null;
 let refuse: { status: number; body: unknown } | null;
 let sent: Array<{ method: string; path: string; body: unknown }>;
 
@@ -87,6 +88,7 @@ const json = (body: unknown, status = 200) =>
 
 beforeEach(() => {
   services = [];
+  door = null;
   nodes = NODES;
   refuse = null;
   sent = [];
@@ -100,6 +102,7 @@ beforeEach(() => {
         return refuse ? json(refuse.body, refuse.status) : json({});
       }
       if (path === '/services') return json({ services });
+      if (path === '/services/door' && door) return json(door);
       if (path.startsWith('/nodes')) return json({ nodes, total: nodes.length });
       // As the server does: the accounts are a platform administrator's, the members their organisation's.
       if (path.startsWith('/users')) return json({ error: 'Forbidden' }, 403);
@@ -416,6 +419,116 @@ describe('ServicesRoute', () => {
         path: '/services/svc-casa',
         body: { name: 'Casa', description: '', requestable: true, lan_names: [] }
       });
+    });
+  });
+
+  describe('pages over https', () => {
+    const DOOR: Door = {
+      node_id: null,
+      name: null,
+      ready: false,
+      ending: 'casa.example.com',
+      ending_public: true,
+      devices: [{ id: 'n-nas', name: 'nas' }]
+    };
+    const OPEN: Door = { ...DOOR, node_id: 'n-nas', name: 'nas', ready: true };
+    const KEY = 'ab'.repeat(32);
+    const card = () => screen.findByTestId('door');
+
+    it('says what is missing before a device can open them', async () => {
+      door = { ...DOOR, ending: 'casa.neronet', ending_public: false };
+      const { unmount } = renderPage();
+      expect(within(await card()).getByText(/exists only in your network/)).toBeInTheDocument();
+      expect(within(await card()).getByRole('link', { name: /how names end/ })).toHaveAttribute('href', '/settings');
+      expect(within(await card()).queryByRole('button')).toBeNull();
+      unmount();
+      door = { ...DOOR, devices: [] };
+      renderPage();
+      expect(await within(await card()).findByText(/No device has the program/)).toBeInTheDocument();
+    });
+
+    it('asks for the password to choose the device, and says who can read what passes', async () => {
+      door = DOOR;
+      const { container } = renderPage();
+      expect(within(await card()).getByText(/can read what passes/)).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+      refuse = { status: 400, body: { error: 'no', code: 'own_password_wrong' } };
+      await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+      await userEvent.click(screen.getByRole('button', { name: 'Open pages over https' }));
+      expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+      expect(sent[0]).toEqual({
+        method: 'PUT',
+        path: '/services/door',
+        body: { node_id: 'n-nas', current_password: 'secret' }
+      });
+      expect(screen.queryByText(/Nothing was changed/)).toBeNull();
+    });
+
+    it('closes them without a password', async () => {
+      door = OPEN;
+      renderPage();
+      await userEvent.click(within(await card()).getByRole('button', { name: 'Stop opening pages over https' }));
+      await waitFor(() => expect(sent[0]?.body).toEqual({ node_id: null }));
+    });
+
+    it('opens a new web page of that device over https, unless it is turned off', async () => {
+      door = OPEN;
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+      await choose(/What is it/, 'Web page');
+      await choose(/On which device/, 'homebox');
+      expect(screen.queryByRole('checkbox', { name: /over https/ })).toBeNull();
+      await choose(/On which device/, 'nas');
+      expect(screen.getByRole('checkbox', { name: /over https/ })).toBeChecked();
+      expect(screen.getByText(/lets in without a password/)).toBeInTheDocument();
+      await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      await waitFor(() => expect(sent[0]?.body).toMatchObject({ kind: 'web', page: true }));
+    });
+
+    it('leaves a service as it is until somebody asks for https', async () => {
+      door = OPEN;
+      services = [PHOTOS];
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Change Photos' }));
+      expect(await screen.findByRole('checkbox', { name: /over https/ })).not.toBeChecked();
+    });
+
+    it('shows the key of a program before it is accepted, and the old one when it changed', async () => {
+      door = OPEN;
+      const page = { open: true, state: 'other_key' as const, keys: [], seen_key: KEY };
+      services = [{ ...PHOTOS, kind: 'web_secure', host: 'photos.casa.example.com', page }];
+      const { container, unmount } = renderPage();
+      expect(await screen.findByText('https://photos.casa.example.com')).toBeInTheDocument();
+      expect(screen.getByText(/One step is left/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /Look at the key/ }));
+      expect(screen.getByText(KEY)).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+      await userEvent.type(within(screen.getByRole('dialog')).getByLabelText(/password/i), 'secret');
+      await userEvent.click(screen.getByRole('button', { name: 'Accept this key' }));
+      await waitFor(() =>
+        expect(sent[0]).toEqual({
+          method: 'PUT',
+          path: '/services/svc-1/page-keys',
+          body: { keys: [KEY], current_password: 'secret' }
+        })
+      );
+      unmount();
+      services = [{ ...PHOTOS, kind: 'web_secure', page: { ...page, keys: ['cd'.repeat(32)] } }];
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /Look at the key/ }));
+      expect(screen.getByText('cd'.repeat(32))).toBeInTheDocument();
+      expect(screen.getByText(/do not accept it/)).toBeInTheDocument();
+    });
+
+    it('says why a page does not open', async () => {
+      services = [{ ...PHOTOS, page: { open: true, state: 'door_closed', keys: [], seen_key: null } }];
+      const { unmount } = renderPage();
+      expect(await screen.findByText(/not running on nas/)).toBeInTheDocument();
+      unmount();
+      services = [{ ...PHOTOS, page: { open: false, state: 'answers', keys: [], seen_key: null } }];
+      renderPage();
+      expect(await screen.findByText(/does not open over https for now/)).toBeInTheDocument();
     });
   });
 });

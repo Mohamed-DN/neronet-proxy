@@ -58,7 +58,11 @@
     "noHomeNetwork": "This device does not open its home network, so only what runs on the device itself works. On your NeroNet server, switch on “Printers and cameras at home” in the guide of the server.",
     "opens": "The device opens only this one thing of the home network, and only for the people you choose.",
     "label": "Its name in the network",
-    "labelHint": "People open it with {{host}}, in place of an address. If you remove the service, the name goes too."
+    "labelHint": "People open it with {{host}}, in place of an address. If you remove the service, the name goes too.",
+    "page": "Open it over https, with no browser warning",
+    "pageHere": "The program gets its visits from this same computer. If it lets in without a password whoever is at the computer, it will let in everybody you choose.",
+    "pageHome": "The stretch inside the home, from the device to the page, is not encrypted.",
+    "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key."
   },
   "access": {
     "give": "Let someone in",
@@ -178,7 +182,12 @@
     "invalid_dns_name": "The name in the network needs a letter from a to z or a number.",
     "reserved_dns_name": "Computers use this name for something else. Choose another.",
     "dns_name_in_use": "A device or another service already has this name in the network. Choose another.",
-    "dns_name_resting": "This was the name of another service until a short time ago. It is free again 30 days after that one went, so nobody ends up in the wrong place. Choose another."
+    "dns_name_resting": "This was the name of another service until a short time ago. It is free again 30 days after that one went, so nobody ends up in the wrong place. Choose another.",
+    "not_a_page": "Only a web page opens over https.",
+    "no_door": "First choose which device opens pages over https.",
+    "door_elsewhere": "Another device opens the pages over https. Add the service there.",
+    "private_ending": "It takes a name inside a public domain. Choose how names end in Settings.",
+    "not_a_door": "This device does not have the program that opens pages over https yet."
   },
   "home": {
     "title": "Homes and offices, whole",
@@ -218,5 +227,35 @@
       "notOffered": "{{device}} no longer agrees to open its network. Switch it on there again."
     },
     "leave": "{{device}} no longer opens {{name}}"
+  },
+  "door": {
+    "title": "Pages over https",
+    "body": "The web pages of your services open by their name and with the padlock, with no browser warning.",
+    "open": "{{device}} opens them.",
+    "away": "{{device}} used to open them, but the program is no longer there. They stay closed for now.",
+    "private": "Your names end in {{ending}}, which exists only in your network, and a browser trusts only a public domain.",
+    "settings": "Change how names end",
+    "none": "No device has the program that opens them yet.",
+    "device": "Which device opens them?",
+    "warning": "Whoever administers that computer can read what passes and act as the person who signed in. Choose one that is in your home, not a rented server.",
+    "choose": "Open pages over https",
+    "close": "Stop opening pages over https"
+  },
+  "page": {
+    "closed": "It does not open over https for now: the device that opens pages is missing, or names are no longer in a public domain.",
+    "door_closed": "The program that opens pages is not running on {{device}}.",
+    "no_answer": "The program of the page does not answer. Is it on, and is the port right?",
+    "no_certificate": "There is no valid certificate for this name.",
+    "refused": "{{device}} does not allow this address to be opened.",
+    "first_key": "One step is left: look at the key of the program and accept it.",
+    "other_key": "The program shows another key. The page stays closed until you check it.",
+    "look": "Look at the key",
+    "keyTitle": "The key of {{name}}",
+    "keyFirst": "From now on NeroNet opens this page only if the program shows this key.",
+    "keyChanged": "This happens when the program is installed again or renews its key. If nothing like that happened, somebody may have taken its place: do not accept it.",
+    "keyBefore": "The one accepted",
+    "keyNow": "The one it shows now",
+    "keyHow": "To be sure, compare it with the SHA-256 fingerprint of the public key on the computer of the program.",
+    "accept": "Accept this key"
   }
 }

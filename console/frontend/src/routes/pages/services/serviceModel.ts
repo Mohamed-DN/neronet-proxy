@@ -69,7 +69,12 @@ const KNOWN_REFUSALS = [
   'no_range_left',
   'too_many_devices',
   'last_device',
-  'other_place'
+  'other_place',
+  'not_a_page',
+  'no_door',
+  'door_elsewhere',
+  'private_ending',
+  'not_a_door'
 ] as const;
 
 /** Why a change was refused: the sentence for its code, or what can be said of any refusal. */

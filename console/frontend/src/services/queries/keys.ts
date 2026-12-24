@@ -21,6 +21,7 @@ export const queryKeys = {
   services: ['services'] as const,
   servicesAll: ['services', 'all'] as const,
   servicesMine: ['services', 'mine'] as const,
+  servicesDoor: ['services', 'door'] as const,
   decoys: ['decoys'] as const,
   privacy: ['privacy'] as const,
   alerts: ['alerts'] as const,

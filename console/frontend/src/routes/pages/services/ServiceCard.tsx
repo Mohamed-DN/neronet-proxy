@@ -7,6 +7,7 @@ import type { NetworkService, ServiceAccess } from '../../../services/queries/se
 import { Badge, Button, Card, CardHeader, CodeText, IconButton } from '../../../ui';
 import { HomeDetails } from './HomeDetails';
 import { isHome } from './homeModel';
+import { PageState } from './PageState';
 
 export const accessName = (t: TFunction<'services'>, access: ServiceAccess): string =>
   access.subject === 'everyone' ? t('access.everyone') : ((access.username ?? access.device_name) as string);
@@ -66,7 +67,9 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
                 ? t('card.behind', { device: service.device_name, address: `${service.lan_host}:${service.lan_port}` })
                 : t('card.on', { device: service.device_name })}
             </span>
-            {service.host && <CodeText copyable>{service.host}</CodeText>}
+            {service.host && (
+              <CodeText copyable>{service.page?.open ? `https://${service.host}` : service.host}</CodeText>
+            )}
             <CodeText>{`${service.address ?? '?'}:${service.port}${service.protocol === 'UDP' ? '/udp' : ''}`}</CodeText>
           </>
         )}
@@ -85,6 +88,7 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
           {t('card.nameWaits', { devices: service.outdated?.join(', ') })}
         </p>
       )}
+      <PageState service={service} mayDecide={mayDecide} />
       {service.device_blocked && (
         <p className="mt-2 flex items-center gap-2 text-body text-danger">
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
