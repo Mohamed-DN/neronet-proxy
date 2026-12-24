@@ -28,6 +28,7 @@ export const queryKeys = {
   spacesMine: ['spaces', 'mine'] as const,
   decoys: ['decoys'] as const,
   privacy: ['privacy'] as const,
+  nameFilter: ['name-filter'] as const,
   alerts: ['alerts'] as const,
   storage: ['storage'] as const,
   compartments: ['compartments'] as const,

@@ -158,5 +158,46 @@
     "whole_domain": "The whole of {{ending}} would hide its site and mail from the devices of the network. Use a part of it, such as casa.{{ending}}.",
     "ending_covers_server": "Devices need an address under {{ending}} to reach NeroNet itself. Use another part, such as casa.{{ending}}.",
     "public_ending": "Only who runs this NeroNet can choose a public domain such as {{ending}}: it could be somebody else's. Use a private ending such as casa.internal, or ask them."
+  },
+  "filter": {
+    "title": "Ads, trackers and dangerous sites",
+    "body": "A gateway can refuse to open the addresses that serve ads, follow people or cheat them. It covers phones and computers that use the WireGuard app while they are connected, and whoever reaches the internet through a device of the network. NeroNet never writes down what is asked for.",
+    "noDevice": "This needs a gateway first, or a device that others reach the internet through.",
+    "loadFailed": "Could not read the filter",
+    "modes": {
+      "none": "Block nothing",
+      "lists": "Block with NeroNet's lists",
+      "own": "Use the filter I have at home"
+    },
+    "states": {
+      "on": "On: {{names}} addresses blocked",
+      "own_on": "On: your filter answers",
+      "loading": "The device is getting the lists",
+      "own_loading": "Waiting for the first answer of your filter",
+      "old": "On with the lists from before: the new ones did not arrive",
+      "failed": "Not on yet: the lists did not arrive, the device tries again by itself",
+      "silent": "Your filter does not answer: everything passes for now, so that the internet goes on working",
+      "refused": "The device does not take this address: it needs one of the home network"
+    },
+    "offline": "The device is not connected",
+    "tooOld": "Update NeroNet on this device first.",
+    "address": "Address of the filter",
+    "addressHint": "For example that of AdGuard Home or Pi-hole. It must be in the same home network as this device. NeroNet's lists are then not used: your filter alone decides.",
+    "wrongAddress": "Write an address of the home network, such as 192.168.1.5.",
+    "use": "Use this filter",
+    "what": "What to block",
+    "lists": {
+      "ads": "Ads and trackers",
+      "ads_strict": "Stricter: blocks more, but some pages may not work well",
+      "danger": "Dangerous sites: fraud, malware, fake sign-in pages"
+    },
+    "listsFailing": "The last time a list did not arrive. The server tries again by itself and goes on with the one it has.",
+    "source": "The lists are made by HaGeZi. This server fetches them once a day: whoever publishes them sees neither your devices nor what they open.",
+    "sourceLink": "See the lists and their licence",
+    "exceptions": "Never block",
+    "exceptionsHint": "One site on each line, such as shop.example.com. It covers everything below it too.",
+    "wrongName": "One line is not the name of a site. Write for example shop.example.com.",
+    "saveExceptions": "Save the exceptions",
+    "limits": "A browser with a secure DNS that somebody chose by hand, and iCloud Private Relay, ask elsewhere: the filter does not reach them."
   }
 }
