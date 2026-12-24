@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/sovereign/proxy/v4/pkg/homenet"
 )
 
 // Account is the first person of the server. It is handed to the server and not kept.
@@ -524,16 +526,4 @@ func localAddresses() map[netip.Addr]bool {
 }
 
 // HomeAddress is this machine's address on its own network, as a first suggestion; empty when there is none.
-func HomeAddress() string {
-	// No packet leaves: connecting a UDP socket only makes the system choose the way out.
-	c, err := net.Dial("udp4", "192.0.2.1:9")
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = c.Close() }()
-	ip := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr()
-	if ip.IsLoopback() {
-		return ""
-	}
-	return ip.String()
-}
+func HomeAddress() string { return homenet.Address() }

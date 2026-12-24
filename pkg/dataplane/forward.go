@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"sync"
 	"sync/atomic"
@@ -187,15 +188,26 @@ func (d *Device) SetForwarding(t *ForwardTable) {
 // packet and without recording any state, and mesh names use it to decide what a
 // device may learn exists (ADR 0034).
 func (t *ForwardTable) CanOpen(src, dst netip.Addr) bool {
+	return t.canOpen(src, dst, (*acl.NetstackFilter).CanOpenTo, (*acl.NetstackFilter).CanBeOpenedBy)
+}
+
+// CanOpenPort is CanOpen for one port.
+func (t *ForwardTable) CanOpenPort(src, dst netip.Addr, proto acl.Protocol, port uint16) bool {
+	return t.canOpen(src, dst,
+		func(f *acl.NetstackFilter, ip net.IP) bool { return f.CanOpenPortTo(ip, proto, port) },
+		func(f *acl.NetstackFilter, ip net.IP) bool { return f.PortCanBeOpenedBy(ip, proto, port) })
+}
+
+func (t *ForwardTable) canOpen(src, dst netip.Addr, out, in func(*acl.NetstackFilter, net.IP) bool) bool {
 	if t == nil {
 		return false
 	}
 	src, dst = src.Unmap(), dst.Unmap()
 	srcFilter, ok := t.devices[src]
-	if !ok || !srcFilter.CanOpenTo(toNetIP(dst)) {
+	if !ok || !out(srcFilter, toNetIP(dst)) {
 		return false
 	}
-	if dstFilter, toDevice := t.devices[dst]; toDevice && !dstFilter.CanBeOpenedBy(toNetIP(src)) {
+	if dstFilter, toDevice := t.devices[dst]; toDevice && !in(dstFilter, toNetIP(src)) {
 		return false
 	}
 	return true

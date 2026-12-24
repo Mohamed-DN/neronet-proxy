@@ -20,6 +20,7 @@ import (
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/crypto"
+	"github.com/sovereign/proxy/v4/pkg/dns"
 )
 
 // A device on AmneziaWG is a device like any other: what an exit, mesh names or a rule does
@@ -164,7 +165,7 @@ func TestAWGDeviceGetsMeshNames(t *testing.T) {
 	table.AddDevice(netip.MustParseAddr(awgClientAddr), filter)
 	g.dev.SetForwarding(table)
 	if err := g.dev.SetMeshDNS(&MeshDNS{
-		Answer: func(q []byte, _ func(netip.Addr) bool) ([]byte, bool) { return append([]byte("re:"), q...), false },
+		Answer: func(q []byte, _ dns.Visible) ([]byte, bool) { return append([]byte("re:"), q...), false },
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -254,4 +255,11 @@ func TestAWGDeviceUnknownToTheForwardingTableDoesNotCross(t *testing.T) {
 	if !crosses() {
 		t.Fatal("the device did not cross once the table named it")
 	}
+}
+
+// A home network answers a device on AmneziaWG as it answers one on WireGuard.
+func TestAWGDeviceReachesAHomeOnlyIfItMay(t *testing.T) {
+	g := newTestNode(t, gwAddr+"/10", nil)
+	tnet, peer := newAWGStackClient(t, g, testAWG3Params())
+	checkHomes(t, g, []Peer{peer}, awgClientAddr, tnet.DialContext)
 }

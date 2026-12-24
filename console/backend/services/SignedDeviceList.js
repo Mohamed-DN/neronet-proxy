@@ -30,6 +30,21 @@ const vlessHash = (uuid) =>
     .update(`neronet-vless\0${String(uuid).trim().toLowerCase()}`)
     .digest('hex');
 
+/**
+ * The devices that check the list and do not know home networks yet, when there are any to sign for. They would refuse a
+ * list that names one, and all the others on it with it, so the homes stay off it until these are updated.
+ */
+async function homesWaitFor(orgId) {
+  const { rows } = await getPgPool().query(
+    `SELECT COALESCE(name, id) AS name FROM nodes
+      WHERE COALESCE(organization_id, 'org-default') = $1 AND $2 = ANY(node_capabilities) AND NOT $3 = ANY(node_capabilities)
+        AND EXISTS (SELECT 1 FROM services WHERE organization_id = $1 AND lan_network IS NOT NULL)
+      ORDER BY 1`,
+    [orgId, CAPABILITY, require('./WholeNetwork').CAPABILITY]
+  );
+  return rows.map((r) => r.name);
+}
+
 /** The organisation's devices as the owner's tool reads them (membership.Device), without empty fields. */
 async function devicesOf(orgId) {
   // NetmapService requires this module.
@@ -51,6 +66,15 @@ async function devicesOf(orgId) {
       if (!list.includes(cidr)) list.push(cidr);
     }
   }
+  // A home network travels to whichever of its devices carries it (ADR 0061), and the owner signs for all of them.
+  const homes = await getPgPool().query(
+    `SELECT c.node_id, s.mapped_network FROM service_carriers c JOIN services s ON s.id = c.service_id
+      WHERE s.organization_id = $1`,
+    [orgId]
+  );
+  const signs = (await homesWaitFor(orgId)).length === 0;
+  for (const { node_id: id, mapped_network: range } of signs ? homes.rows : [])
+    routes.set(id, [...(routes.get(id) || []), range]);
   return rows.flatMap((n) => {
     const key = normalisePublicKeyHex(n.public_key);
     if (!key) return [];
@@ -97,7 +121,8 @@ async function exportFor(orgId) {
     serial: list ? Number(list.serial) : null,
     uploaded_at: list ? list.uploaded_at.toISOString() : null,
     bundle: list ? list.bundle : '',
-    devices: await devicesOf(orgId)
+    devices: await devicesOf(orgId),
+    homes_wait_for: await homesWaitFor(orgId)
   };
 }
 

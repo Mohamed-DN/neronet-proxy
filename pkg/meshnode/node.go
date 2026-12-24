@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,6 +98,8 @@ type Params struct {
 	MeshDNS   bool
 	// LANNetworks are the private networks whose things this node may open (lanshare.go); none by default.
 	LANNetworks []netip.Prefix
+	// LANWhole also lets it carry them whole (lannetwork.go).
+	LANWhole LANWhole
 	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
 	PostQuantum PostQuantumMode
 	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
@@ -509,6 +512,16 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	mode, _ := dataplane.ParseMode(p.DataplaneMode)
 	if mode != dataplane.ModeOff && p.ExternalTUN == nil {
 		declared = withLAN(declared, p.LANNetworks)
+	}
+	if mode != dataplane.ModeOff {
+		carried := p.LANNetworks
+		if p.ExternalTUN != nil {
+			carried = nil
+		}
+		declared = withLANNetworks(declared, carried, p.LANWhole)
+	}
+	if mode != dataplane.ModeOff && p.MeshDNS {
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceNamesCapability)
 	}
 	storage := p.listenForStorage(ctx)
 	declared = withStorage(declared, storage != nil)
@@ -1222,6 +1235,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		AWGParams:       p.AWGParams,
 		MeshDNS:         p.MeshDNS,
 		LANNetworks:     p.LANNetworks,
+		LANWhole:        p.LANWhole,
 		PostQuantum:     p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,

@@ -331,7 +331,7 @@ jobs:
     env:
       VALKEY_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_joint
-      NEROFS_COMMIT: ef3e47fea66fe8c224cda4947f5538f0728bacad
+      NEROFS_COMMIT: 792eefe99c6524c3af813f45ec9772d3c27647c1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -364,7 +364,7 @@ jobs:
         working-directory: nerofs
         run: |
           cargo build --release --locked -p nerofs-server
-          install -D target/release/nerofs-server ../nerofs-bin/nerofs-server
+          install -D -t ../nerofs-bin target/release/nerofs-server target/release/nerofs
 
       - name: Build the node
         run: go build -o sovereign-node ./cmd/sovereign-node
@@ -395,6 +395,14 @@ jobs:
           sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
             python3 scripts/dev/test-nerofs-bridge.py --node sovereign-node --nerofs nerofs-bin/nerofs-server \
             --source nerofs --python "$RUNNER_TEMP/smb/bin/python"
+
+      - name: Hear from NeroFS what is wrong with the storage
+        env:
+          DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_storage
+          VALKEY_URL: redis://127.0.0.1:6379/2
+        run: |
+          psql postgresql://neronet:neronet_dev_password@127.0.0.1:5432/postgres -qc 'CREATE DATABASE neronet_storage'
+          python3 scripts/dev/test-nerofs-alerts.py --node sovereign-node --nerofs-bin nerofs-bin
 
   # A real screen through a real mesh, seen and used from a real browser (ADR 0057).
   desk-joint:
@@ -470,6 +478,64 @@ jobs:
           name: desk-pictures
           path: desk-pictures
           if-no-files-found: ignore
+
+  # Five homes with the same addresses, whole and at once, from a phone with a store app (ADR 0061).
+  whole-networks:
+    name: whole-networks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      valkey:
+        image: valkey/valkey:9.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: neronet
+          POSTGRES_PASSWORD: neronet_dev_password
+          POSTGRES_DB: neronet_whole
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      VALKEY_URL: redis://127.0.0.1:6379
+      DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_whole
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: console/backend/package-lock.json
+
+      - name: Build the node and the client of the phone
+        run: |
+          go build -o . ./cmd/sovereign-node
+          go build -o neronet ./cmd/neronet-linux
+
+      - name: Control plane dependencies
+        working-directory: console/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Reach five equal homes at once
+        run: |
+          sudo --preserve-env=DATABASE_URL,VALKEY_URL env "PATH=$PATH" \
+            python3 scripts/dev/test-whole-networks.py --node sovereign-node --neronet ./neronet
 
   backup-drill:
     name: backup-drill

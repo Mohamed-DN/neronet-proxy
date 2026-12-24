@@ -515,6 +515,12 @@ ROUTER_KEEP_CMD="echo on >%s/at-boot"
 	stopLoad := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Add(1)
+	visit := func() {
+		got, err := roundTrip(oldClient, 3*time.Second)
+		mu.Lock()
+		samples = append(samples, sample{time.Now(), err == nil && got == "old:reality"})
+		mu.Unlock()
+	}
 	go func() {
 		defer wg.Done()
 		for {
@@ -523,10 +529,7 @@ ROUTER_KEEP_CMD="echo on >%s/at-boot"
 				return
 			default:
 			}
-			got, err := roundTrip(oldClient, 3*time.Second)
-			mu.Lock()
-			samples = append(samples, sample{time.Now(), err == nil && got == "old:reality"})
-			mu.Unlock()
+			visit()
 			time.Sleep(20 * time.Millisecond)
 		}
 	}()
@@ -541,6 +544,9 @@ ROUTER_KEEP_CMD="echo on >%s/at-boot"
 	time.Sleep(1500 * time.Millisecond)
 	close(stopLoad)
 	wg.Wait()
+	// A visit caught by the swap hangs until it gives up, which can be after the load was told to stop. One that begins
+	// now says whether the service answers, and how long the silence was.
+	visit()
 
 	// The existing service's gap: the longest stretch between two successful round trips
 	// that contains a failure, taken from the client's side.

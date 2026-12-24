@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, Link2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LOGIN_PATH, NEXT_PARAM, ROUTES } from '../routes/paths';
 import { ApiError } from '../services/apiClient';
+import { because } from '../services/because';
 import { acceptInvitation } from '../services/queries/invitations';
 import { MfaChallenge } from '../services/session';
 import { Button } from '../ui/Button';
@@ -113,7 +114,7 @@ export default function InviteAcceptRoute() {
       else if (reason === 'invitation_invalid') setAlert(t('accept.errors.invalid'));
       else if (err instanceof ApiError && err.status === 429) setAlert(t('accept.errors.tooMany'));
       else if (err instanceof ApiError && err.isUnreachable) setAlert(t('accept.errors.unreachable'));
-      else setAlert(t('accept.errors.generic'));
+      else setAlert(because(t('accept.errors.generic'), err));
       return;
     }
 

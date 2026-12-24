@@ -13,7 +13,7 @@
       "create": "Mostra i comandi",
       "howTo": "Apri un terminale sul server e incolla questi due comandi, uno dopo l'altro.",
       "expiry": "Il secondo comando contiene una chiave per un solo server. Vale una volta, entro 24 ore. Non condividerla.",
-      "failed": "La chiave non è stata creata. Riprova.",
+      "failed": "La chiave non è stata creata.",
       "name": "Nome del server",
       "nameHint": "Per esempio NAS ufficio. È il nome che vedrai ovunque.",
       "step1": "1. Prepara NeroNet (solo la prima volta)",
@@ -27,7 +27,9 @@
       "troubleCertificate": "Se la console usa un certificato fatto da te, il server deve conoscerne l'autorità. Nel secondo comando, prima di neronet-node, aggiungi: {{option}}",
       "preApproved": "Fallo entrare subito, senza chiedere l'approvazione",
       "held": "{{name}} è arrivato e aspetta la tua approvazione.",
-      "troubleKnown": "Un server che era già nella rete tiene il vecchio nome: cercalo nell'elenco dei dispositivi."
+      "troubleKnown": "Un server che era già nella rete tiene il vecchio nome: cercalo nell'elenco dei dispositivi.",
+      "wholeNetwork": "Può aprire anche tutta la rete in cui si trova, non solo sé stesso",
+      "wholeNetworkHint": "NAS, router, stampanti e il resto. Per ora non si apre niente: quando è entrato, scegli per chi alla voce Servizi."
     }
   }
 }

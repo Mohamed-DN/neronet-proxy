@@ -56,7 +56,15 @@ var (
 	maxSerial = uint64(1) << 53 // the console keeps it as a JSON number
 	// overlay are the ranges devices get their own addresses from. A route into them would be a way round Addresses.
 	overlay = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+	// homes is the part of it that stands for home networks (ADR 0061). A route may lie in it where no device has an
+	// address.
+	homes = netip.MustParsePrefix("100.112.0.0/12")
 )
+
+// widestHome is the shortest prefix of one home network.
+const widestHome = 16
+
+func isHome(p netip.Prefix) bool { return p.Bits() >= widestHome && homes.Contains(p.Addr()) }
 
 // widest is the shortest prefix a route may have: no private network is larger, and two halves are the internet.
 func widest(p netip.Prefix) int {
@@ -94,6 +102,8 @@ func (l *List) Check() error {
 		seen[kind+value] = device
 		return nil
 	}
+	var carried []netip.Prefix
+	carrier := map[netip.Prefix]string{}
 	for _, d := range l.Devices {
 		if d.NodeID == "" || !hex64.MatchString(d.PublicKeyHex) || (d.VLESSSHA256 != "" && !hex64.MatchString(d.VLESSSHA256)) {
 			return fmt.Errorf("device %q has no id or no usable key", d.NodeID)
@@ -121,8 +131,24 @@ func (l *List) Check() error {
 			if r.Bits() < widest(r) {
 				return fmt.Errorf("device %q: %s is too much of the internet for a route, mark the device as an exit", d.NodeID, r)
 			}
-			if slices.ContainsFunc(overlay, r.Overlaps) {
+			if isHome(r) {
+				// Two devices of one home have the same range. Ranges that only overlap would send part of one home to another.
+				for _, other := range carried {
+					if other != r && other.Overlaps(r) {
+						return fmt.Errorf("devices %q and %q: their home networks %s and %s overlap", carrier[other], d.NodeID, other, r)
+					}
+				}
+				carried, carrier[r] = append(carried, r), d.NodeID
+			} else if slices.ContainsFunc(overlay, r.Overlaps) {
 				return fmt.Errorf("device %q: the route %s covers addresses of the devices themselves", d.NodeID, r)
+			}
+		}
+	}
+	for _, d := range l.Devices {
+		own, _ := parsePrefixes(d.Addresses)
+		for _, a := range own {
+			if slices.ContainsFunc(carried, a.Overlaps) {
+				return fmt.Errorf("device %q: its address %s is in the range of a home network", d.NodeID, a)
 			}
 		}
 	}
@@ -260,6 +286,31 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 		if len(c.AllowedIPs) > 0 {
 			out.ExitClients = append(out.ExitClients, c)
 		}
+	}
+
+	// A home network this node carries (ADR 0061) is for devices of the list, at their own addresses.
+	out.Self.LANNetworks = nil
+	for _, n := range doc.Self.LANNetworks {
+		clients := n.Clients
+		n.Clients = nil
+		for _, c := range clients {
+			d := devices[c.NodeID]
+			if d == nil {
+				say("%q, a user of this home network, is not on the list", c.NodeID)
+				continue
+			}
+			own, _ := parsePrefixes(d.Addresses)
+			c.Addresses = slices.DeleteFunc(slices.Clone(c.Addresses), func(raw string) bool {
+				a, err := netip.ParseAddr(raw)
+				if err == nil && slices.Contains(own, netip.PrefixFrom(a, a.BitLen())) {
+					return false
+				}
+				say("%q may not use a home network from %q", c.NodeID, raw)
+				return true
+			})
+			n.Clients = append(n.Clients, c)
+		}
+		out.Self.LANNetworks = append(out.Self.LANNetworks, n)
 	}
 
 	// Services on this node ask whose an address is. The person is the control plane's word; the device is not.

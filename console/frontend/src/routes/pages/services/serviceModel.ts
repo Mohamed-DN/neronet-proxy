@@ -1,5 +1,8 @@
+import type { TFunction } from 'i18next';
+
 import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import type { ServiceKind } from '../../../services/queries/services';
 
 /** The port each kind of service usually answers on. `other` has none. */
@@ -12,6 +15,7 @@ export const USUAL_PORT: Record<ServiceKind, number | null> = {
   ssh: 22,
   printer: 631,
   camera: 554,
+  network: null,
   other: null
 };
 
@@ -26,7 +30,21 @@ export const LENGTH_KEYS = Object.keys(LENGTHS) as Length[];
 /** The offered length that is exactly this long, to say "one day" rather than a number of minutes. */
 export const lengthOf = (minutes: number): Length | null => LENGTH_KEYS.find((k) => LENGTHS[k] === minutes) ?? null;
 
+/** A name as the first part of an address: "Nero FS" is nero-fs. The server does the same (utils/meshNames.js). */
+export const labelOf = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 63);
+
 const KNOWN_REFUSALS = [
+  'invalid_dns_name',
+  'reserved_dns_name',
+  'dns_name_in_use',
+  'dns_name_resting',
   'invalid_name',
   'invalid_port',
   'invalid_address',
@@ -43,11 +61,20 @@ const KNOWN_REFUSALS = [
   'no_such_access',
   'no_such_request',
   'already_asked',
-  'too_many_requests'
+  'too_many_requests',
+  'network_not_offered',
+  'network_has_service',
+  'network_name_taken',
+  'invalid_names',
+  'no_range_left',
+  'too_many_devices',
+  'last_device',
+  'other_place'
 ] as const;
 
-/** The key of the sentence for a refused change; `failed` when the server gave no reason we have words for. */
-export function refusalOf(error: unknown): (typeof KNOWN_REFUSALS)[number] | 'failed' {
+/** Why a change was refused: the sentence for its code, or what can be said of any refusal. */
+export function refusalText(t: TFunction<'services'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
-  return KNOWN_REFUSALS.find((known) => known === code) ?? 'failed';
+  const known = KNOWN_REFUSALS.find((one) => one === code);
+  return known ? t(`errors.${known}`) : because(t('errors.failed'), error);
 }

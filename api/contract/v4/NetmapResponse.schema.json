@@ -176,6 +176,12 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/ServiceName"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
@@ -263,6 +269,98 @@
         "port_start",
         "port_end",
         "action"
+      ]
+    },
+    "LANAccess": {
+      "properties": {
+        "mapped": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/InternetRule"
+          },
+          "type": "array"
+        },
+        "names": {
+          "items": {
+            "$ref": "#/$defs/LANName"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mapped"
+      ]
+    },
+    "LANClient": {
+      "properties": {
+        "node_id": {
+          "type": "string"
+        },
+        "addresses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/InternetRule"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "node_id",
+        "addresses"
+      ]
+    },
+    "LANName": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 15
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address"
+      ]
+    },
+    "LANNetwork": {
+      "properties": {
+        "network": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "mapped": {
+          "type": "string",
+          "maxLength": 18
+        },
+        "clients": {
+          "items": {
+            "$ref": "#/$defs/LANClient"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "network",
+        "mapped",
+        "clients"
       ]
     },
     "LANShare": {
@@ -445,6 +543,12 @@
         },
         "exit": {
           "$ref": "#/$defs/NetmapExit"
+        },
+        "lan_access": {
+          "items": {
+            "$ref": "#/$defs/LANAccess"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
@@ -503,6 +607,18 @@
           },
           "type": "array",
           "maxItems": 64
+        },
+        "lan_networks": {
+          "items": {
+            "$ref": "#/$defs/LANNetwork"
+          },
+          "type": "array"
+        },
+        "lan_access": {
+          "items": {
+            "$ref": "#/$defs/LANAccess"
+          },
+          "type": "array"
         },
         "dns_name": {
           "type": "string"
@@ -679,6 +795,30 @@
       "required": [
         "id",
         "name"
+      ]
+    },
+    "ServiceName": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address",
+        "protocol",
+        "port"
       ]
     },
     "SharedScreen": {

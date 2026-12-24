@@ -21,8 +21,7 @@
       "body": "Add this phone or computer to reach your team's resources."
     },
     "error": {
-      "title": "Your devices could not be loaded",
-      "body": "Check your connection and try again."
+      "title": "Your devices could not be loaded"
     },
     "blocked_one": "{{count}} of your devices is blocked. Ask an administrator why.",
     "blocked_other": "{{count}} of your devices are blocked. Ask an administrator why.",
@@ -47,7 +46,7 @@
       "body": "{{name}} loses access to the network straight away. To use it again you will have to add it as a new device. This cannot be undone.",
       "confirm": "Remove device",
       "done": "{{name}} removed.",
-      "failed": "{{name}} was not removed. Try again in a moment.",
+      "failed": "{{name}} was not removed.",
       "gatewayInUse": "Your other devices connect through {{name}}, so it cannot be removed from here. Ask an administrator.",
       "deviceBlocked": "This device was blocked by an administrator: ask them to unblock or remove it."
     },
@@ -61,7 +60,7 @@
       "yes": "Only you use it: what is opened to you by name works here too.",
       "no": "Others use it too: what is opened to you by name does not open here.",
       "namedByAdmin": "An administrator said who uses it. Ask them to change it.",
-      "failed": "The change was not saved. Try again."
+      "failed": "The change was not saved."
     }
   },
   "downloads": {
@@ -173,7 +172,7 @@
       "noGateway": "Your organisation is not ready to add devices yet. Ask an administrator to finish the setup.",
       "keyInUse": "This access was already in use. Try creating it again.",
       "blockedOwner": "You have a blocked device: an administrator must unblock it before you add another.",
-      "generic": "We could not create the access. Try again.",
+      "generic": "We could not create the access.",
       "noCrypto": "This browser cannot protect the access. Open the page in a recent version of Chrome, Firefox, Safari or Edge.",
       "exitNotPermitted": "Only an administrator can send all traffic through the network: ask them, or create the access without this option.",
       "exitGone": "This option is no longer available. Try without it, or pick another place to go through.",

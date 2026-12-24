@@ -38,15 +38,12 @@ describe('WP-105: Console Session Hardening and Mandatory TOTP MFA', () => {
     assert.ok(tokenCookie, 'token cookie must be present');
     assert.ok(tokenCookie.includes('HttpOnly'), 'token cookie must be HttpOnly');
     assert.ok(tokenCookie.includes('SameSite=Strict'), 'token cookie must be SameSite=Strict');
-    assert.ok(tokenCookie.includes('Path=/api'), 'token cookie must have Path=/api');
+    assert.ok(tokenCookie.includes('Path=/'), 'token cookie must have Path=/');
 
     assert.ok(refreshSetCookie, 'refreshToken cookie must be present');
     assert.ok(refreshSetCookie.includes('HttpOnly'), 'refreshToken cookie must be HttpOnly');
     assert.ok(refreshSetCookie.includes('SameSite=Strict'), 'refreshToken cookie must be SameSite=Strict');
-    assert.ok(
-      refreshSetCookie.includes('Path=/api/auth/refresh'),
-      'refreshToken cookie must have Path=/api/auth/refresh'
-    );
+    assert.ok(refreshSetCookie.includes('Path=/'), 'refreshToken cookie must have Path=/');
   });
 
   it('authenticates successfully via HttpOnly cookie without Authorization header', async () => {

@@ -280,6 +280,21 @@ fino a quando.
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
 aprirlo.
 
+**Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
+un indirizzo: `smb://nerofs.casa.neronet` nell'app File di un iPhone, per esempio. Nasce dal nome
+che dai al servizio, e puoi scriverne un altro.
+
+- Funziona su ogni dispositivo della rete, anche su un telefono con l'app WireGuard, con il
+  profilo che ha già. Il gateway dei telefoni deve avere questa versione: finché non è aggiornato
+  la scheda lo dice, e **I miei dispositivi** continua a mostrare il nome del dispositivo.
+- Conosce il nome solo chi può usare il servizio. Per tutti gli altri non esiste.
+- Sparisce quando rimuovi il servizio. Per 30 giorni nient'altro può prenderlo, così chi lo ha
+  ancora salvato non finisce nel posto sbagliato; lo stesso programma può riaverlo subito.
+- Il finale lo scegli nelle **Impostazioni**: uno privato come `casa.internal` oppure, se gestisci
+  tu questo NeroNet, una parte di un tuo dominio come `casa.example.com`. Dopo un cambio i nomi
+  vecchi funzionano per 30 giorni. Una pagina web
+  aperta con il nome mostra ancora l'avviso del browser se il suo certificato è per un altro nome.
+
 #### Stampanti e telecamere di casa
 
 Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volta.
@@ -295,6 +310,45 @@ Si apre solo quella cosa, solo per le persone che scegli. Prima cambia la passwo
 telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il telefono non
 trova la stampante da solo attraverso NeroNet: aggiungila una volta con l'indirizzo che vedi
 in **I miei dispositivi**.
+
+#### Tutta la rete di casa
+
+Per ogni dispositivo scegli: solo lui, oppure anche tutto quello che c'è nella sua rete. Cinque
+case con gli stessi indirizzi possono essere aperte insieme.
+
+1. Fai dire di sì al dispositivo. Per il tuo server NeroNet premi **Attiva** sotto «Tutta la
+   rete di casa» nella sua guida. Per un altro server Linux spunta la casella quando lo aggiungi
+   in **Dispositivi**. Se c'è già, riavvialo con `SOVEREIGN_LAN_NETWORKS=auto` e
+   `SOVEREIGN_LAN_WHOLE=true`. Prima aggiorna il server.
+2. In **Accesso > Servizi**, sotto «Case e uffici, tutto intero», premi **Apri tutta la rete**,
+   dai un nome al posto e scegli chi può usarlo e fino a quando.
+3. La scheda mostra gli indirizzi: `192.168.1.50` in casa da fuori è, per esempio,
+   `100.112.1.50`. Un telefono con l'app WireGuard non ha bisogno di un codice nuovo. Una cosa
+   può anche avere un nome.
+
+Le persone che scegli raggiungono tutto quello che c'è, anche quello senza password. Il
+dispositivo che apre la rete invece resta chiuso. Un secondo dispositivo nello stesso posto può
+fare da riserva: apri anche la sua rete e rispondi «Nello stesso posto». Scegli solo dispositivi
+che restano sempre lì: in un'altra casa gli stessi indirizzi sono di qualcun altro. La riserva
+subentra solo se esce su Internet dallo stesso indirizzo del primo; se non può, la scheda lo dice.
+Se il router ha cambiato indirizzo mentre il primo era spento, nessuno subentra finché non torna. A
+un indirizzo scritto a mano (`SOVEREIGN_PUBLIC_ENDPOINT`) NeroNet crede: non dare lo stesso a
+dispositivi in due posti.
+
+Per chiudere una casa con una regola indica il suo intervallo, per esempio `100.112.1.0/24`. Una
+regola sul dispositivo che la apre chiude anche la casa solo se chiude tutto su quel dispositivo;
+quella su una sua porta riguarda soltanto lui.
+
+Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver aperto una casa. Il ping non funziona, e
+gli elenchi che si riempiono da soli, come AirPrint, restano vuoti. Per chiudere togli una
+persona dall'elenco, rimuovi la scheda o disattiva la funzione sulla macchina: i collegamenti
+aperti finiscono subito.
+
+Un nodo in un contenitore vede solo gli indirizzi del contenitore. Scrivi quelli del computer
+che lo ospita in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separati da virgole, altrimenti sono aperti anche
+i suoi programmi, e scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
+l'indirizzo di broadcast della casa e non lo rifiuta. Il gateway del server non accetta `auto`. La guida
+del server fa tutto questo per te.
 
 ### Trappole
 
@@ -348,9 +402,10 @@ Se su un dispositivo c'è NeroFS e i due sono collegati, la **Panoramica** mostr
 bene, che cosa non va e che cosa fare, oppure che NeroFS non risponde. I problemi veri arrivano
 anche come avvisi, le note no. Un avviso non dice mai il nome di un file.
 
-Il collegamento è spento finché chi gestisce quel computer non lo accende
-([What is wrong with the storage](../STORAGE_ALERTS.md), in inglese). Serve anche una versione
-di NeroFS che lo sappia usare, e per ora non c'è ancora.
+Il collegamento è spento finché chi gestisce quel computer non lo accende, da tutte e due le
+parti: il nodo con `-storage-socket`, NeroFS con `nerofs alerts neronet on`
+([What is wrong with the storage](../STORAGE_ALERTS.md), in inglese). NeroFS lo sa fare dal 23
+dicembre 2026.
 
 ### Quando un dispositivo non è collegato
 

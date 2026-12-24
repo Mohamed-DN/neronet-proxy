@@ -26,6 +26,7 @@ const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibi
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
 const { INVALID_NAME, parseDeviceName, lockNames, isNameTaken, firstFreeName } = require('../utils/deviceName');
+const { slugLabel, effectiveSearchDomain } = require('../utils/meshNames');
 const DevicePersonService = require('../services/DevicePersonService');
 const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
@@ -188,6 +189,7 @@ async function formatNode(row, telemetry, viewer) {
     device_kind: row.device_kind || 'mesh',
     // The home networks whose things it may open for others (ADR 0058).
     lan_networks: row.lan_networks || [],
+    lan_whole: Boolean(row.lan_whole),
     profile_gateway_endpoint: row.profile_gateway_endpoint || null,
     is_profile_gateway: Boolean(row.profile_gateway_endpoint),
     is_default_profile_gateway: Boolean(row.profile_gateway_endpoint && row.is_default_profile_gateway),
@@ -1402,18 +1404,22 @@ router.post('/:id/action', async (req, res, next) => {
         return res.status(400).json({ error: 'dns_name string is required' });
       }
 
-      try {
-        await pool.query(`UPDATE nodes SET dns_name = $1, updated_at = NOW() WHERE id = $2`, [
-          dnsName.toLowerCase().trim(),
-          node.id
-        ]);
-      } catch (err) {
-        // Names are unique per organisation (migration 053): say so instead of a 500.
-        if (err && err.code === '23505') {
-          return res.status(409).json({ error: 'dns_name is already in use', code: 'dns_name_in_use' });
-        }
-        throw err;
-      }
+      // The ending is the organisation's: only the first part is anybody's to choose.
+      const wanted = slugLabel(dnsName.split('.')[0]);
+      if (!wanted)
+        return res.status(400).json({ error: 'the name needs a letter or a digit', code: 'invalid_dns_name' });
+      const { rows: orgs } = await pool.query('SELECT search_domain, slug FROM organizations WHERE id = $1', [
+        node.organization_id || 'org-default'
+      ]);
+      const stored = `${wanted}.${effectiveSearchDomain(orgs[0]?.search_domain, orgs[0]?.slug)}`;
+      const free = await updateUnlessNamed(
+        pool,
+        node,
+        wanted,
+        'UPDATE nodes SET dns_name = $1, updated_at = NOW() WHERE id = $2',
+        [stored, node.id]
+      );
+      if (!free) return res.status(409).json({ error: 'dns_name is already in use', code: 'dns_name_in_use' });
 
       await bumpNetmap();
 
@@ -1425,9 +1431,9 @@ router.post('/:id/action', async (req, res, next) => {
         actorUsername: req.user.username,
         targetId: node.id,
         targetType: 'node',
-        message: `Node ${node.id} DNS name set to ${dnsName}`,
+        message: `Node ${node.id} DNS name set to ${stored}`,
         ipAddress: req.ip,
-        metadata: { dns_name: dnsName }
+        metadata: { dns_name: stored }
       });
 
       const updatedRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [node.id]);
@@ -1437,7 +1443,7 @@ router.post('/:id/action', async (req, res, next) => {
 
       return res.status(200).json({
         success: true,
-        dns_name: dnsName,
+        dns_name: stored,
         node: formatted
       });
     }

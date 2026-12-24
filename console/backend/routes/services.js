@@ -6,16 +6,15 @@ const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
-const { authenticateToken, requireRole } = require('../middleware/auth');
-const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+const ServiceNames = require('../services/ServiceNames');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
-// The same people as for the access rules: a service decides who gets in, before them.
-const requireAdmin = requireRole('super-admin', 'admin');
 const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor');
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
@@ -76,12 +75,19 @@ const CHECKS = {
     }
     return value;
   },
+  dns_label: (value) => ServiceNames.parseLabel(value),
   lan_host(value) {
     if (typeof value !== 'string' || !net.isIPv4(value))
       throw bad('lan_host must be an IPv4 address', 'invalid_address');
     return value;
   },
   lan_port: (value) => CHECKS.port(value),
+  lan_network(value) {
+    if (typeof value !== 'string' || value.length > 18) throw bad('lan_network must be a network', 'invalid_network');
+    return value;
+  },
+  // Judged with the network (WholeNetwork.parseNames).
+  lan_names: (value) => value,
   requestable(value) {
     if (typeof value !== 'boolean') throw bad('requestable must be true or false');
     return value;
@@ -113,7 +119,7 @@ const audit = (req, eventType, service, message, metadata) =>
   });
 
 const grantState = ({ id, subject, user_id, node_id, expires_at }) => ({ id, subject, user_id, node_id, expires_at });
-const serviceState = ({ id, node_id, name, description, kind, protocol, port, requestable, lan_host, lan_port }) => ({
+const serviceState = ({
   id,
   node_id,
   name,
@@ -122,7 +128,24 @@ const serviceState = ({ id, node_id, name, description, kind, protocol, port, re
   protocol,
   port,
   requestable,
-  ...(lan_host ? { lan_host, lan_port } : {})
+  lan_host,
+  lan_port,
+  lan_network,
+  mapped_network,
+  lan_names,
+  dns_label
+}) => ({
+  id,
+  node_id,
+  name,
+  description,
+  kind,
+  protocol,
+  port,
+  requestable,
+  ...(dns_label ? { dns_label } : {}),
+  ...(lan_host ? { lan_host, lan_port } : {}),
+  ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
 
 // --- Everybody ---------------------------------------------------------------
@@ -164,7 +187,7 @@ router.get(
 
 router.post(
   '/',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const body = { description: '', kind: 'other', protocol: 'TCP', requestable: false, access: [], ...bodyOf(req) };
     if (typeof body.node_id !== 'string' || !body.node_id) throw bad('node_id is required');
@@ -174,10 +197,14 @@ router.post(
     const fields = {
       node_id: body.node_id,
       ...checked(body, ['name', 'description', 'kind', 'protocol', 'requestable']),
-      // A thing of the home network says where it is, and gets a port of the device that leads there.
-      ...(body.lan_host === undefined
-        ? checked(body, ['port'])
-        : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])]))
+      // A whole home network has no port. A thing of the home network says where it is, and gets a port of the device that leads there.
+      ...(body.kind === ServiceAccess.NETWORK
+        ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
+        : body.lan_host === undefined
+          ? checked(body, ['port'])
+          : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])])),
+      // Made from the name when it is left out.
+      ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
     const access = body.access.map(grantOf);
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));
@@ -191,7 +218,7 @@ router.post(
 
 router.put(
   '/:id',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const body = bodyOf(req);
     const fields = checked(
@@ -209,7 +236,7 @@ router.put(
 
 router.delete(
   '/:id',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const service = await ServiceAccess.remove(orgOf(req), req.params.id, actorOf(req));
     await audit(req, 'SERVICE_DELETED', service, `Service ${service.name} deleted`, { before: serviceState(service) });
@@ -219,7 +246,7 @@ router.delete(
 
 router.post(
   '/:id/access',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const wanted = grantOf(bodyOf(req));
     const { service, grant } = await ServiceAccess.grant(orgOf(req), req.params.id, wanted, actorOf(req));
@@ -232,7 +259,7 @@ router.post(
 
 router.delete(
   '/:id/access/:accessId',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const { service, grant } = await ServiceAccess.withdraw(
       orgOf(req),
@@ -247,9 +274,31 @@ router.delete(
   })
 );
 
+// The devices of one home that can carry its network: one does, and another takes over when it is gone.
+for (const add of [true, false]) {
+  router[add ? 'post' : 'delete'](
+    add ? '/:id/devices' : '/:id/devices/:nodeId',
+    requireAdministrator,
+    route(async (req, res) => {
+      const nodeId = add ? bodyOf(req).node_id : req.params.nodeId;
+      if (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64) throw bad('node_id is required');
+      const { seesHidden } = actorOf(req);
+      const service = await ServiceAccess.changeCarrier(orgOf(req), req.params.id, nodeId, { add, seesHidden });
+      await audit(
+        req,
+        'SERVICE_UPDATED',
+        service,
+        `A device of the home network ${service.name} ${add ? 'added' : 'removed'}`,
+        { [add ? 'added' : 'removed']: nodeId }
+      );
+      res.status(add ? 201 : 200).json({ node_id: nodeId });
+    })
+  );
+}
+
 router.post(
   '/requests/:requestId/:answer(approve|deny)',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const approve = req.params.answer === 'approve';
     const { minutes: stated } = bodyOf(req);

@@ -29,9 +29,9 @@
   "sectionTransport": "How data travels",
   "transportBody": "Data travels inside an encrypted WireGuard tunnel. Each device pair's key changes every two minutes. This is classic encryption, not quantum-resistant. Traffic disguising (DAITA) is not active. A device that uses a stock app is decrypted at its gateway and encrypted again towards the destination.",
   "noOrganization": "Your session is not linked to an organisation, so these settings cannot be shown or saved. Sign out and sign in again, or ask an administrator.",
-  "modulesError": "Could not load the features. Try again.",
-  "loadError": "Could not load the settings. Try again.",
-  "failed": "The settings were not saved. Try again.",
+  "modulesError": "Could not load the features",
+  "loadError": "Could not load the settings",
+  "failed": "The settings were not saved.",
   "gateway": {
     "title": "Gateways for phones and computers",
     "body": "Devices added with the WireGuard app connect through one of these devices. New devices use the default. To move a device, open it in Devices.",
@@ -69,8 +69,8 @@
     "servesDevices_one": "{{name}} still serves 1 device. Move it to another gateway from Devices, then remove it.",
     "servesDevices_other": "{{name}} still serves {{count}} devices. Move them to another gateway from Devices, then remove it.",
     "isDefault": "New devices join through {{name}}. Make another gateway the default first, then remove it.",
-    "failed": "The change was not saved. Try again.",
-    "loadFailed": "The gateways could not be loaded.",
+    "failed": "The change was not saved.",
+    "loadFailed": "The gateways could not be loaded",
     "onlyAdmin": "Only a platform administrator or an administrator can manage gateways."
   },
   "accessMethods": {
@@ -91,8 +91,8 @@
     "regenerateCancel": "Cancel",
     "regenerated_one": "Parameters regenerated. 1 device must download its profile again.",
     "regenerated_other": "Parameters regenerated. {{count}} devices must download their profile again.",
-    "failed": "The ways to connect were not saved. Try again.",
-    "loadError": "Could not load the ways to connect. Try again.",
+    "failed": "The ways to connect were not saved.",
+    "loadError": "Could not load the ways to connect",
     "blockedTitle_one": "1 device would have no way to connect",
     "blockedTitle_other": "{{count}} devices would have no way to connect",
     "blockedBody": "They are set to use only the way you switched off. Change their connection order first, then switch it off.",
@@ -123,8 +123,8 @@
     "offFor": "Turn off alerts on {{name}}",
     "refused": "Alerts are not on: the browser did not allow them. Try again and choose Allow.",
     "notMember": "This account is not a member of this organisation, so it would never be told anything. An administrator can add it as a member.",
-    "turnOnFailed": "Alerts could not be turned on. Try again in a while.",
-    "failed": "Not turned off. Try again.",
+    "turnOnFailed": "Alerts could not be turned on.",
+    "failed": "Alerts were not turned off.",
     "install": "On an iPhone or iPad, first put this page on the Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this setting.",
     "blocked": "This browser blocks notifications from this page. Allow them in the browser's settings for this site, then reload.",
     "unsupported": "This browser cannot show alerts from this page. The page must be open over HTTPS with a certificate the browser trusts.",
@@ -147,5 +147,16 @@
     "rotation": "Replace the key of each device every",
     "rotationHint": "Devices do it by themselves, each at its own time of day. Phones with a store app and gateways that serve them keep their key."
   },
-  "sections": "Settings sections"
+  "sections": "Settings sections",
+  "ending": {
+    "title": "Names in the network",
+    "body": "Every device and service has a name to open in place of an address. You choose how these names end.",
+    "field": "Ending",
+    "hint": "For example {{example}}. Use a private ending such as casa.internal, or a part of a domain of yours. Leave it empty for the usual one.",
+    "change": "The old names go on working for 30 days. Whoever saved one can write the new one in the meantime.",
+    "invalid_ending": "Write a domain such as casa.internal. Endings in .local do not work: phones and computers keep them for themselves.",
+    "whole_domain": "The whole of {{ending}} would hide its site and mail from the devices of the network. Use a part of it, such as casa.{{ending}}.",
+    "ending_covers_server": "Devices need an address under {{ending}} to reach NeroNet itself. Use another part, such as casa.{{ending}}.",
+    "public_ending": "Only who runs this NeroNet can choose a public domain such as {{ending}}: it could be somebody else's. Use a private ending such as casa.internal, or ask them."
+  }
 }

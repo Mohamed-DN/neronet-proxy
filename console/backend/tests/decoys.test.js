@@ -319,8 +319,8 @@ describe('decoys', () => {
     assert.strictEqual(await code({ node_id: nas.id, kind: 'other', port: 32768 }), 'port_in_passing');
     assert.strictEqual(await code({ node_id: nas.id, kind: 'toString' }), 'invalid_request');
     assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }, 'stranger'), 'no_such_device');
-    assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }, 'auditor'), 403);
-    assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }, 'anna'), 403);
+    assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }, 'auditor'), 'administrators_only');
+    assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }, 'anna'), 'administrators_only');
     assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }), 201);
     assert.strictEqual(await code({ node_id: nas.id, kind: 'ssh' }), 'port_has_decoy');
     const service = (port) =>

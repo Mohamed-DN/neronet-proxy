@@ -182,11 +182,11 @@
     "passwordRequired": "Enter the super-admin password."
   },
   "errors": {
-    "request": "The request was not sent. Check the fields and try again.",
-    "approve": "Approval failed. Try again. If it keeps happening, tell the security lead.",
-    "impose": "The legal hold was not applied. Try again.",
-    "release": "The legal hold was not removed. Try again.",
-    "reject": "The request was not rejected. Try again.",
+    "request": "The request was not sent.",
+    "approve": "Approval failed.",
+    "impose": "The legal hold was not applied.",
+    "release": "The legal hold was not removed.",
+    "reject": "The request was not rejected.",
     "passphrase": "Owner password is incorrect. Try again.",
     "purge": "The server refused the erasure. Check the password and try again.",
     "phraseMismatch": "The phrase does not match. Type exactly {{phrase}}.",

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/homenet"
 	"github.com/sovereign/proxy/v4/pkg/release"
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
@@ -771,54 +772,66 @@ func TestAPasswordTheServerWouldRefuseIsRefusedAtOnce(t *testing.T) {
 
 func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	dir := t.TempDir()
-	if got := code(open(t, dir, &fakeEngine{}).OpenHomeNetwork(context.Background(), false)); got != "no_server" {
+	if got := code(open(t, dir, &fakeEngine{}).SetHomeNetwork(context.Background(), false, false)); got != "no_server" {
 		t.Errorf("without a server: %q", got)
 	}
 	ready(t, dir)
 	e := &fakeEngine{}
 	i := open(t, dir, e)
 	before, _ := readEnv(dir)
-	if before[lanSetting] != "" {
-		t.Fatalf("open from the start: %q", before[lanSetting])
+	if s := i.HomeNetwork(); s.Open != "" || s.Whole {
+		t.Fatalf("open from the start: %+v", s)
 	}
-	turn := func(on bool) (string, map[string]string) {
+	turn := func(on, whole bool) (HomeState, map[string]string) {
 		t.Helper()
-		if err := i.OpenHomeNetwork(context.Background(), on); err != nil {
+		if err := i.SetHomeNetwork(context.Background(), on, whole); err != nil {
 			t.Fatal(err)
 		}
 		if s := finish(t, i); s.Phase != "ready" {
 			t.Fatalf("status %+v", s)
 		}
-		_, isOpen := i.HomeNetwork()
 		env, _ := readEnv(dir)
-		return isOpen, env
+		return i.HomeNetwork(), env
 	}
-	if found, _ := i.HomeNetwork(); found == "" {
-		if got := code(i.OpenHomeNetwork(context.Background(), true)); got != "no_home_network" {
+	if s := i.HomeNetwork(); s.Network == "" {
+		if got := code(i.SetHomeNetwork(context.Background(), true, false)); got != "no_home_network" {
 			t.Errorf("on a machine in no home network: %q", got)
 		}
-	} else if now, env := turn(true); now != found || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
-		t.Errorf("opened %q for %q, commands %q", now, found, e.calls)
+	} else {
+		now, env := turn(true, false)
+		if now.Open != s.Network || now.Whole || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
+			t.Errorf("opened %+v for %q, commands %q", now, s.Network, e.calls)
+		}
+		if s.WholeFits {
+			now, env = turn(true, true)
+			if now.Open != s.Network || !now.Whole || now.Moved || !strings.Contains(","+env[lanExcept]+",", ","+HomeAddress()+",") {
+				t.Errorf("whole: %+v, kept out %q", now, env[lanExcept])
+			}
+		}
 	}
-	if now, _ := turn(false); now != "" {
-		t.Errorf("still open: %q", now)
+	// This computer got another address: the page says so instead of leaving it open.
+	rec := i.Status().Record
+	if err := writeEnv(dir, rec.Settings, map[string]string{lanSetting: "0.0.0.0/0", lanWhole: "true", lanExcept: ""}); err != nil {
+		t.Fatal(err)
+	}
+	if s := i.HomeNetwork(); !s.Whole || s.Moved != (len(ownAddresses("0.0.0.0/0", homenet.Interfaces())) > 0) {
+		t.Errorf("after a move: %+v", s)
+	}
+	if now, env := turn(false, false); now.Open != "" || now.Whole || env[lanWhole] != "" || env[lanExcept] != "" {
+		t.Errorf("still open: %+v", now)
 	}
 	older, err := Open(dir, "v1.3.0", Images{}, e)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := code(older.OpenHomeNetwork(context.Background(), true)); got != "update_first" {
+	if got := code(older.SetHomeNetwork(context.Background(), true, true)); got != "update_first" {
 		t.Errorf("before the update: %q", got)
 	}
 }
 
-func TestTheNetworkOfAnAddress(t *testing.T) {
-	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("10.1.2.3/8"), netip.MustParsePrefix("172.20.0.5/8"), netip.MustParsePrefix("203.0.113.9/24")}
-	for address, want := range map[string]string{
-		"192.168.1.20": "192.168.1.0/24", "10.1.2.3": "10.0.0.0/8", "172.20.0.5": "172.16.0.0/12", "203.0.113.9": "", "192.168.9.9": "", "": "",
-	} {
-		if got := networkOf(address, mine); got != want {
-			t.Errorf("%q: %q, want %q", address, got, want)
-		}
+func TestThisComputersAddressesStayClosed(t *testing.T) {
+	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("172.17.0.1/16"), netip.MustParsePrefix("203.0.113.9/24"), netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("fd00::1/64")}
+	if got := strings.Join(ownAddresses("192.168.1.0/24", mine), ","); got != "192.168.1.20" {
+		t.Errorf("kept out: %s", got)
 	}
 }

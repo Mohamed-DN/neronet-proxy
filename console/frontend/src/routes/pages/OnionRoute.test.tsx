@@ -89,7 +89,7 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     renderPage();
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('The devices could not be loaded. Try again.');
+    expect(alert).toHaveTextContent('The devices could not be loaded');
     expect(screen.queryByText('No devices registered')).toBeNull();
   });
 

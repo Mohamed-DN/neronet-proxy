@@ -603,7 +603,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await pressWhenReady(user, () => screen.getByRole('button', { name: /allow traffic with no rule/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not change the rule for traffic with no rule. Nothing was changed. Try again.'
+      'The rule for traffic with no rule was not changed. The server has a fault. Try again shortly.'
     );
     expect(alertSpy).not.toHaveBeenCalled();
   });

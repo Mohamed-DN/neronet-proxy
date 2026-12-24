@@ -175,7 +175,7 @@ describe('RiskRoute (device risk score, in TypeScript)', () => {
     stubApi(healthy({ '/risk/summary': () => json({ error: 'boom' }, 500) }));
     renderPage();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The risk data could not be loaded. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The risk data could not be loaded');
   });
 
   it.each(['light', 'dark'] as const)('has no axe violations in %s theme', async (theme) => {

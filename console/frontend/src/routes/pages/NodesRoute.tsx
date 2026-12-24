@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Search, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
 
+import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 
 import { formatRelativeTime } from '../../i18n/format';
@@ -35,6 +36,7 @@ import { canDeclareLocation, canNamePerson } from '../../services/roles';
 import type { MeshNode } from '../../services/types';
 import { Button } from '../../ui/Button';
 import { Card, CardHeader } from '../../ui/Card';
+import { cn } from '../../ui/cn';
 import { CodeText } from '../../ui/CodeText';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Dialog } from '../../ui/Dialog';
@@ -147,7 +149,7 @@ export default function NodesRoute() {
   const [quarantineDialogOpen, setQuarantineDialogOpen] = useState(false);
   const [quarantineReason, setQuarantineReason] = useState('');
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
-  const [actionFailed, setActionFailed] = useState(false);
+  const [actionFailed, setActionFailed] = useState<string | null>(null);
 
   const nodesQuery = useNodes();
   const selectedNodeQuery = useNode(id);
@@ -162,7 +164,7 @@ export default function NodesRoute() {
   const mayNamePerson = canNamePerson(auth?.user ?? null);
   const now = useNow();
   const [pickedCountry, setPickedCountry] = useState('');
-  const [locationMessage, setLocationMessage] = useState<'saved' | 'failed' | null>(null);
+  const [locationMessage, setLocationMessage] = useState<{ saved: boolean; text: string } | null>(null);
   const countries = useMemo(() => countryOptions(i18n.language), [i18n.language]);
 
   const nodes = nodesQuery.data ?? [];
@@ -205,13 +207,13 @@ export default function NodesRoute() {
 
   const handleOpenDetail = (nodeId: string) => {
     setLocationMessage(null);
-    setActionFailed(false);
+    setActionFailed(null);
     navigate(nodePath(nodeId));
   };
 
   const handleCloseDetail = () => {
     setLocationMessage(null);
-    setActionFailed(false);
+    setActionFailed(null);
     setQuarantineDialogOpen(false);
     setRevokeConfirmOpen(false);
     navigate(ROUTES.nodes);
@@ -223,9 +225,9 @@ export default function NodesRoute() {
     try {
       await declareLocation.mutateAsync({ id, countryCode });
       setPickedCountry('');
-      setLocationMessage('saved');
-    } catch {
-      setLocationMessage('failed');
+      setLocationMessage({ saved: true, text: t('detail.location.saved') });
+    } catch (error) {
+      setLocationMessage({ saved: false, text: because(t('detail.location.failed'), error) });
     }
   };
 
@@ -236,9 +238,9 @@ export default function NodesRoute() {
       await quarantineMutation.mutateAsync({ id, reason });
       setQuarantineDialogOpen(false);
       setQuarantineReason('');
-      setActionFailed(false);
-    } catch {
-      setActionFailed(true);
+      setActionFailed(null);
+    } catch (error) {
+      setActionFailed(because(t('actionFailed'), error));
     }
   };
 
@@ -248,18 +250,18 @@ export default function NodesRoute() {
       await revokeMutation.mutateAsync({ id, reason: t('detail.revokeDefaultReason') });
       setRevokeConfirmOpen(false);
       handleCloseDetail();
-    } catch {
-      setActionFailed(true);
+    } catch (error) {
+      setActionFailed(because(t('actionFailed'), error));
     }
   };
 
   const handleLift = async () => {
     if (!selectedNode) return;
-    setActionFailed(false);
+    setActionFailed(null);
     try {
       await liftQuarantineMutation.mutateAsync({ id: selectedNode.id });
-    } catch {
-      setActionFailed(true);
+    } catch (error) {
+      setActionFailed(because(t('actionFailed'), error));
     }
   };
 
@@ -496,12 +498,7 @@ export default function NodesRoute() {
           <Skeleton lines={6} />
         </Card>
       ) : nodesQuery.isError ? (
-        <ErrorState
-          title={t('loadFailed.title')}
-          body={t('loadFailed.body')}
-          error={nodesQuery.error}
-          onRetry={() => void nodesQuery.refetch()}
-        />
+        <ErrorState title={t('loadFailed.title')} error={nodesQuery.error} onRetry={() => void nodesQuery.refetch()} />
       ) : nodes.length === 0 ? (
         <Card>
           <EmptyState
@@ -558,7 +555,7 @@ export default function NodesRoute() {
         <Skeleton lines={6} />
       ) : selectedNodeQuery.isError ? (
         <ErrorState
-          body={t('detail.loadFailed')}
+          title={t('detail.loadFailed')}
           error={selectedNodeQuery.error}
           onRetry={() => void selectedNodeQuery.refetch()}
         />
@@ -733,14 +730,12 @@ export default function NodesRoute() {
                   )}
                 </div>
               )}
-              {locationMessage === 'saved' && (
-                <p role="status" className="font-medium text-success">
-                  {t('detail.location.saved')}
-                </p>
-              )}
-              {locationMessage === 'failed' && (
-                <p role="alert" className="font-medium text-danger">
-                  {t('detail.location.failed')}
+              {locationMessage && (
+                <p
+                  role={locationMessage.saved ? 'status' : 'alert'}
+                  className={cn('font-medium', locationMessage.saved ? 'text-success' : 'text-danger')}
+                >
+                  {locationMessage.text}
                 </p>
               )}
             </div>
@@ -843,7 +838,7 @@ export default function NodesRoute() {
             )}
             {actionFailed && (
               <p role="alert" className="mt-3 text-body font-medium text-danger">
-                {t('actionFailed')}
+                {actionFailed}
               </p>
             )}
           </Card>

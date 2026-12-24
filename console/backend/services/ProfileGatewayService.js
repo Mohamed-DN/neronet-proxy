@@ -13,6 +13,7 @@
  */
 
 const { getPgPool } = require('../db/index');
+const { administers } = require('../middleware/rbac');
 
 const DEFAULT_ORG = 'org-default';
 /** The IAM action ADR 0030's can(actor, 'gateway.use', gateway) checks once IAM lands. */
@@ -95,17 +96,13 @@ async function devicesServed(organizationId, client = getPgPool()) {
   return new Map(res.rows.filter((r) => r.gateway_id).map((r) => [r.gateway_id, r.devices]));
 }
 
-function isAdmin(user) {
-  return Boolean(user) && (user.role === 'admin' || user.role === 'super-admin');
-}
-
 /**
  * The IAM hook: may this user put a device on a gateway other than the default? Only an
  * administrator for now. ADR 0030's can(actor, GATEWAY_USE, gateway) replaces this
  * function; every caller goes through here so there is one place to change.
  */
 async function mayUseGateway(user /* , organizationId, gatewayId */) {
-  return isAdmin(user);
+  return administers(user);
 }
 
 const ENDPOINT = /^[A-Za-z0-9.[\]:-]{1,255}:([0-9]{1,5})$/;

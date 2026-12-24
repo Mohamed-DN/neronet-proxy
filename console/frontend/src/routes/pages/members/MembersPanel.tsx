@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { useAuth } from '../../../context/AuthContext';
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import {
   useChangeMember,
   useMembers,
@@ -70,11 +71,10 @@ export function MembersPanel() {
     if (err instanceof ApiError && err.code === 'no_active_owner') return t('members.noActiveOwner');
     if (err instanceof ApiError && err.code === 'belongs_elsewhere') return t('members.elsewhere');
     if (err instanceof ApiError && err.code === 'owner_only') return t('members.ownerOnly');
-    if (err instanceof ApiError && err.status === 403) return t('members.forbidden');
     if (err instanceof ApiError && err.status === 404) return t('members.notMember');
     // The only refusal with this status: the last owner cannot leave or step down.
     if (err instanceof ApiError && err.status === 400) return t('members.lastOwner');
-    return t('members.failed');
+    return because(t('members.failed'), err);
   };
 
   async function run<T>(work: Promise<T>, done?: string): Promise<T | null> {
@@ -258,7 +258,7 @@ export function MembersPanel() {
           rows={members.data ?? []}
           rowKey={(m) => m.user_id}
           loading={orgs.isPending || (Boolean(orgId) && members.isPending)}
-          error={orgs.isError || members.isError ? t('members.loadFailed') : null}
+          error={orgs.isError || members.isError ? because(t('members.loadFailed'), members.error ?? orgs.error) : null}
           onRetry={() => void (orgs.isError ? orgs : members).refetch()}
         />
       )}

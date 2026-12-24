@@ -268,6 +268,21 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 
 People find what they may use under **My devices**, with a button that opens it.
 
+**Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
+place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It
+is made from the name you give the service, and you can write another.
+
+- It works on every device of the network, also on a phone with the WireGuard app, with the
+  profile it has. The gateway of the phones needs this version; until it is updated the card
+  says so, and **My devices** goes on showing the name of the device.
+- Only who may use the service learns the name. For anybody else it does not exist.
+- It goes when you remove the service. Nothing else can take it for 30 days, so that nobody who
+  still has it saved ends up in the wrong place; the same program can have it back at once.
+- You choose the ending in **Settings**: a private one such as `casa.internal`, or, if you run this
+  NeroNet, a part of a domain of yours such as `casa.example.com`. Old names work for 30 days
+  after a change. A web page opened by name still
+  shows the browser's warning when its certificate is for another name.
+
 #### Printers and cameras at home
 
 They cannot run NeroNet, but a device beside them can open them, one at a time.
@@ -282,6 +297,43 @@ They cannot run NeroNet, but a device beside them can open them, one at a time.
 Only that one thing is opened, only for the people you choose. Change the password a camera
 came with first: whoever you let in reaches its sign-in page. A phone does not find the
 printer by itself through NeroNet; add it once by the address that **My devices** shows.
+
+#### The whole network at home
+
+For each device you choose: only the device, or everything in the network it is in as well.
+Five homes with the same addresses can be open at once.
+
+1. Let the device agree. For your NeroNet server, press **Switch on** under "The whole network
+   at home" in its guide. For another Linux server, tick the box when you add it under
+   **Devices**. For one that is there already, start it again with `SOVEREIGN_LAN_NETWORKS=auto`
+   and `SOVEREIGN_LAN_WHOLE=true`. Update the server first.
+2. In **Access > Services**, under "Homes and offices, whole", press **Open the whole network**,
+   give the place a name and choose who may use it and until when.
+3. The card shows the addresses: `192.168.1.50` at home is, for example, `100.112.1.50` from
+   outside. A phone with the WireGuard app needs no new code. A thing can also have a name.
+
+The people you choose reach everything there, also what has no password. The device that opens
+the network stays closed itself. A second device in the same place can stand by: open its
+network too, and answer "In the same place". Choose only devices that never leave the place: in
+another house the same addresses belong to somebody else. A stand-by takes over only while it
+reaches the Internet from the same address as the first one; the card says when it would not. If
+the router got a new address while the first one was off, nobody takes over until it is back. An
+address you set by hand (`SOVEREIGN_PUBLIC_ENDPOINT`) is believed: do not give the same one to
+devices in two places.
+
+To close a home with a rule, name its range, `100.112.1.0/24` for example. A rule for the device
+that opens it closes the home as well only when it closes everything on that device; one port of
+the device is about the device alone.
+
+If you use the signed list of devices, sign it again after you open a home. Ping does not work, and lists that fill by
+themselves, such as AirPrint, stay empty. To close it, take a person off the list, remove the
+card, or switch it off on the machine; open connections end at once.
+
+A node in a container sees only the container's addresses. Name those of the computer around it
+in `SOVEREIGN_LAN_WHOLE_EXCEPT`, separated by commas, or its own programs are open too, and
+write the network itself, at its real size: with a `/16` in place of a `/24` the node does not know
+the home's broadcast address and does not refuse it. The gateway of the server does not accept `auto`. The guide of the
+server does all that for you.
 
 ### Decoys
 
@@ -333,9 +385,10 @@ If NeroFS runs on a device and the two are linked, the **Overview** shows how it
 what is wrong and what to do, or that NeroFS does not answer. Real problems also come as alerts,
 notes do not. An alert never says the name of a file.
 
-The link is off until whoever runs that computer turns it on
-([What is wrong with the storage](../STORAGE_ALERTS.md)). It also takes a version of NeroFS that
-can use it, and there is none yet.
+The link is off until whoever runs that computer turns it on, on both sides: the node with
+`-storage-socket`, NeroFS with `nerofs alerts neronet on`
+([What is wrong with the storage](../STORAGE_ALERTS.md)). It takes a NeroFS
+of 23 December 2026 or later.
 
 ### When a device is not connected
 

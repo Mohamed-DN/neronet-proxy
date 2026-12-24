@@ -9,8 +9,8 @@
  */
 const express = require('express');
 const router = express.Router();
-const { authenticateToken, requireRole } = require('../middleware/auth');
-const { resolveUserOrg } = require('../middleware/rbac');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
 const DropService = require('../services/DropService');
 
@@ -66,7 +66,7 @@ router.get('/config', async (req, res, next) => {
   }
 });
 
-router.put('/policy', requireRole('super-admin', 'admin'), async (req, res, next) => {
+router.put('/policy', requireAdministrator, async (req, res, next) => {
   try {
     const { enabled } = req.body || {};
     if (typeof enabled !== 'boolean') return refuse(res, 400, 'enabled_must_be_boolean');

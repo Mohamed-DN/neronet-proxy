@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import {
   useOrganizationConnectionOrder,
   usePreviewConnectionOrder,
@@ -40,9 +41,12 @@ export function ConnectionOrderCard({ user }: { user: RoleUser }) {
       await save.mutateAsync({ members_may_choose: on });
       notify(t('saved'), { tone: 'success' });
     } catch (error) {
-      notify(error instanceof ApiError && error.status === 403 ? t('settings:forbidden') : t('failed'), {
-        tone: 'danger'
-      });
+      notify(
+        error instanceof ApiError && error.status === 403 ? t('settings:forbidden') : because(t('failed'), error),
+        {
+          tone: 'danger'
+        }
+      );
     }
   }
 
@@ -52,7 +56,7 @@ export function ConnectionOrderCard({ user }: { user: RoleUser }) {
       {query.isLoading ? (
         <Skeleton lines={4} />
       ) : query.isError || !data || !Array.isArray(data.allowed) ? (
-        <ErrorState title={t('loadError')} detail={query.error?.message} onRetry={() => query.refetch()} />
+        <ErrorState title={t('loadError')} error={query.error} onRetry={() => query.refetch()} />
       ) : (
         <div className="space-y-5">
           <p className="text-body">

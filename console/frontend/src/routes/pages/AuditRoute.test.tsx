@@ -563,7 +563,9 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.click(await screen.findByTestId('checkpoints-button'));
     await user.click(await screen.findByTestId('create-checkpoint-submit'));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The snapshot was not created. Try again shortly.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The snapshot was not created. The server has a fault. Try again shortly.'
+    );
     expect(alertSpy).not.toHaveBeenCalled();
   });
 

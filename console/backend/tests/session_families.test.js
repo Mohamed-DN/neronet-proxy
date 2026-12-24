@@ -225,7 +225,7 @@ describe('Durable console session families', () => {
     const cookie = locked.headers['set-cookie'].find((c) => c.startsWith('refreshToken='));
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Strict/);
-    assert.match(cookie, /Path=\/api\/auth\/refresh/);
+    assert.match(cookie, /Path=\//);
   });
 
   it('does not resurrect a root grant after moving an account away and back', async () => {

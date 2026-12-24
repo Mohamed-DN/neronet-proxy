@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../../i18n/format';
 import { ApiError } from '../../services/apiClient';
+import { because } from '../../services/because';
 import {
   useMakeDefaultGateway,
   useProfileGateways,
@@ -51,15 +52,15 @@ function removeRefusal(error: unknown, name: string, t: TFunction<readonly ['set
   if (error instanceof ApiError && error.code === 'profile_gateway_is_default') {
     return t('gateway.isDefault', { name });
   }
-  return t('gateway.failed');
+  return because(t('gateway.failed'), error);
 }
 
 /**
  * The devices that serve the phones and computers joining with the WireGuard app. An
  * organisation may have several; new devices join the default one, and an administrator
- * moves a device to another from its page in Devices. Only a platform administrator or an
- * administrator changes this list (routes/devices.js checks users.role); everyone else
- * reads it. Every value shown is the server's.
+ * moves a device to another from its page in Devices. Only an administrator
+ * changes this list, and the server decides who is one (middleware/rbac.js); everyone
+ * else reads it. Every value shown is the server's.
  */
 export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGateway>[0] }) {
   const { t, i18n } = useTranslation(['settings', 'ui']);
@@ -100,8 +101,8 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
       await setGateway.mutateAsync({ node_id: nodeId, endpoint: endpoint.trim() });
       setEndpoint('');
       notify(t('gateway.added', { name: node?.name || nodeId }), { tone: 'success' });
-    } catch {
-      setFormError(t('gateway.failed'));
+    } catch (error) {
+      setFormError(because(t('gateway.failed'), error));
     }
   };
 
@@ -110,8 +111,8 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
     try {
       await makeDefault.mutateAsync(gateway.node_id);
       notify(t('gateway.defaultSaved', { name: gateway.name }), { tone: 'success' });
-    } catch {
-      setRowError(t('gateway.failed'));
+    } catch (error) {
+      setRowError(because(t('gateway.failed'), error));
     }
   };
 
@@ -206,7 +207,7 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
       {gateways.isLoading ? (
         <Skeleton lines={3} />
       ) : gateways.isError ? (
-        <ErrorState body={t('gateway.loadFailed')} error={gateways.error} onRetry={() => void gateways.refetch()} />
+        <ErrorState title={t('gateway.loadFailed')} error={gateways.error} onRetry={() => void gateways.refetch()} />
       ) : list.length === 0 ? (
         <p className="text-caption text-subtle">{t('gateway.none')}</p>
       ) : (

@@ -83,6 +83,7 @@ describe('AddDeviceDialog', () => {
 
     const run = await screen.findByTestId('agent-run-command');
     expect(run).toHaveTextContent('SOVEREIGN_ENROLMENT_KEY=abc-123');
+    expect(run).not.toHaveTextContent('SOVEREIGN_LAN');
     expect(run).toHaveTextContent(`SOVEREIGN_CONTROL_PLANE_URL=${window.location.origin}`);
     expect(sent).toEqual([expect.objectContaining({ device_name: 'Office NAS', is_reusable: false })]);
     expect(screen.getByRole('status')).toHaveTextContent('Waiting for Office NAS');
@@ -96,6 +97,18 @@ describe('AddDeviceDialog', () => {
       timeout: 5000
     });
     expect(screen.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/nodes/new');
+  });
+
+  it('lets the server open its whole network only when that was chosen', async () => {
+    const user = userEvent.setup();
+    renderUI(dialog('network_admin'));
+    await user.click(screen.getByRole('radio', { name: t('agent.title') }));
+    await user.type(screen.getByLabelText(/Name of the server/), 'Office NAS');
+    await user.click(screen.getByRole('checkbox', { name: t('agent.wholeNetwork') }));
+    await user.click(screen.getByRole('button', { name: t('agent.create') }));
+    expect(await screen.findByTestId('agent-run-command')).toHaveTextContent(
+      '-e SOVEREIGN_LAN_NETWORKS=auto -e SOVEREIGN_LAN_WHOLE=true'
+    );
   });
 
   it('recognises a server whose taken name ended in a number, and not its neighbour', async () => {

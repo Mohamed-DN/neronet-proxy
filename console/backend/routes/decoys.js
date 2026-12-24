@@ -2,14 +2,13 @@
 const express = require('express');
 const router = express.Router();
 const DecoyService = require('../services/DecoyService');
-const { authenticateToken, requireRole } = require('../middleware/auth');
-const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
-const requireAdmin = requireRole('super-admin', 'admin');
 const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor');
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
@@ -53,7 +52,7 @@ router.get(
 
 router.post(
   '/',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const { node_id: nodeId, kind, port: stated } = bodyOf(req);
     if (typeof nodeId !== 'string' || !nodeId) throw bad('node_id is required');
@@ -79,7 +78,7 @@ router.post(
 
 router.delete(
   '/:id',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const decoy = await DecoyService.remove(orgOf(req), req.params.id, actorOf(req));
     await audit(req, 'DECOY_REMOVED', decoy.node_id, `Decoy removed from ${decoy.device_name}, port ${decoy.port}`, {
@@ -93,7 +92,7 @@ router.delete(
 
 router.post(
   '/touches/:id/review',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const { expected = false } = bodyOf(req);
     if (typeof expected !== 'boolean') throw bad('expected must be true or false');
@@ -114,7 +113,7 @@ router.post(
 
 router.delete(
   '/expected/:nodeId',
-  requireAdmin,
+  requireAdministrator,
   route(async (req, res) => {
     const device = await DecoyService.watchAgain(orgOf(req), req.params.nodeId, actorOf(req));
     await audit(req, 'DECOY_WATCHED_AGAIN', device.id, `Attempts of ${device.name} on decoys are kept again`, {});

@@ -31,5 +31,22 @@ const corsOptions = {
   credentials: true
 };
 
+/**
+ * Turns away a change asked for by a page that is not one of ours. SameSite does not: a page at another name of the same
+ * domain, such as a service of the network with a name of its own, is the same site to a browser, which sends it our
+ * cookies along with a plain form. A program that is not a browser sends neither header.
+ */
+function refuseForeignChanges(req, res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const { origin } = req.headers;
+  const from = req.headers['sec-fetch-site'];
+  const ours = from
+    ? ['same-origin', 'none'].includes(from)
+    : !origin || origin === `${req.protocol}://${req.headers.host}`;
+  if (ours || (origin && originAllowed(origin))) return next();
+  return res.status(403).json({ error: 'This page may not change anything here', code: 'foreign_origin' });
+}
+
 module.exports = cors(corsOptions);
+module.exports.refuseForeignChanges = refuseForeignChanges;
 module.exports.originAllowed = originAllowed;

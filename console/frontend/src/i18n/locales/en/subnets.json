@@ -57,7 +57,7 @@
     "disconnected": "Link removed.",
     "deleted": "Sub-network deleted."
   },
-  "failed": "This was not completed. Try again shortly.",
+  "failed": "Nothing was changed",
   "empty": "No devices registered yet. Register the first device to create a sub-network.",
   "addFirst": "Add device"
 }

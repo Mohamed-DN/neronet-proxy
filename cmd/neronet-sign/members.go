@@ -24,6 +24,8 @@ type deviceExport struct {
 	OrganizationID string           `json:"organization_id"`
 	Bundle         string           `json:"bundle"`
 	Devices        []exportedDevice `json:"devices"`
+	// HomesWaitFor are the devices that would refuse a list with a home network on it (ADR 0061).
+	HomesWaitFor []string `json:"homes_wait_for"`
 }
 
 type exportedDevice struct {
@@ -76,6 +78,9 @@ func signMembers(out io.Writer, key *sigbundle.PrivateKey, signer sigbundle.Sign
 		} else if !slices.Contains(o.except, d.NodeID) {
 			next.Devices = append(next.Devices, d.Device)
 		}
+	}
+	if len(export.HomesWaitFor) > 0 {
+		_, _ = fmt.Fprintf(out, "NOTE: no home network is on this list, so none opens: update %q first, then sign again.\n", export.HomesWaitFor)
 	}
 	if err := next.Check(); err != nil {
 		return fmt.Errorf("%w (-except ID leaves a device out)", err)

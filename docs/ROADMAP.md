@@ -26,6 +26,8 @@ weeks, L is more.
 | Alerts outside the console ([ADR 0056](adr/0056-alerts-outside-the-console.md)) | A phone or computer rings when a gateway is down, a decoy was touched or somebody waits, with the console closed | S | What the message reveals to the channel | - |
 | Working while the server is off ([ADR 0020](adr/0020-data-plane.md)) | A restarted node reconnects with the last map it held, and hears from the server again by itself. The apps come later | M | A withdrawn access must not come back | - |
 | Things of the home network ([ADR 0058](adr/0058-things-of-the-home-network.md)) | The printer and the cameras at home from anywhere, one at a time, for the people chosen | M | What a camera itself lets a visitor do | Services |
+| A whole home network ([ADR 0061](adr/0061-whole-home-networks.md)) | Everything in a home, or in five homes with the same addresses at once, also from a phone with the WireGuard app | L | It opens what has no password too: off until the machine at home agrees | Services |
+| Names for services ([ADR 0062](adr/0062-names-for-services.md)) | `nerofs.casa.neronet` in place of an address, made with the service and gone with it, also on a phone with the WireGuard app | M | A name that leads to the wrong machine | Services |
 | Alerts of the storage server ([ADR 0059](adr/0059-alerts-of-the-storage-server.md)) | A failing disk or a late backup of NeroFS rings on the same phone, with words on what to do | S | False alarms | The NeroFS side |
 
 ### Next
@@ -33,7 +35,7 @@ weeks, L is more.
 | Feature | What a person gets | Effort | Risk | Needs |
 |---|---|---|---|---|
 | iPhone and other devices with existing apps | WireGuard and similar store apps by QR code, with renewal, limits and removal on the site, and what such a device does not get said plainly | S | Third-party apps | - |
-| HTTPS and short names for services | No browser warnings | L | Certificate names are public in the transparency logs unless the CA is private | Services |
+| HTTPS for services | No browser warnings | L | Certificate names are public in the transparency logs unless the CA is private | Services |
 | Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
 | Device groups ([ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One rule for "home computers" | M | Access rules | - |
 | Blocking trackers and dangerous sites | For every device, on the owner's server, without recording what was asked | M | A wrong block breaks a site | Name resolution |

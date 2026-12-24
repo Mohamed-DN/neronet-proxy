@@ -37,6 +37,10 @@ type Packet struct {
 	// Fragment is true for a non-first IP fragment, where the transport header is
 	// absent and the ports are therefore unknown.
 	Fragment bool
+	// Part is the number an IPv4 packet that was cut has in common with its other parts. First says that this is the
+	// one with the ports.
+	Part  uint16
+	First bool
 	// TCPFlags are the flags of a TCP packet, zero if its header is not all there.
 	TCPFlags acl.TCPFlags
 }
@@ -132,6 +136,10 @@ type filteredTUN struct {
 	egressed      atomic.Uint64
 	egressDropped atomic.Uint64
 
+	// Home networks (lan.go). lan is nil on a node that has nothing to do with any, lanDial until it carries one.
+	lan     atomic.Pointer[LANTable]
+	lanDial atomic.Pointer[egressStack]
+
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
 
@@ -192,6 +200,9 @@ func (f *filteredTUN) Close() error {
 		close(f.done)
 		if es := f.egressStack.Load(); es != nil {
 			es.close()
+		}
+		if s := f.lanDial.Load(); s != nil {
+			s.close()
 		}
 		f.endWakes()
 		f.closeErr = f.Device.Close()
@@ -361,7 +372,7 @@ func (f *filteredTUN) pump(batch, bufLen, offset int) {
 // devices' packets (forwarding) or exit clients' packets and their replies (egress).
 // The answers of its decoys leave through the same queue.
 func (f *filteredTUN) relaying() bool {
-	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil
+	return f.forward.Load() != nil || f.egress.Load() != nil || f.decoys.Load() != nil || f.lan.Load() != nil
 }
 
 // relay forwards one decrypted packet that belongs to a profile device flow and is
@@ -644,6 +655,12 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				continue
 			}
 		}
+		if t := f.lanTable(); t != nil {
+			if pkt, ok := ParsePacket(raw); ok && f.lanWrite(raw, pkt, t) {
+				startFiltering(i)
+				continue
+			}
+		}
 		if t := f.egress.Load(); t != nil {
 			if pkt, ok := ParsePacket(raw); ok && f.egressWrite(raw, pkt, t) {
 				startFiltering(i)
@@ -703,10 +720,12 @@ func (f *filteredTUN) allow(raw []byte, outbound bool) bool {
 		return false
 	}
 
-	var err error
-	if outbound {
+	taken, err := f.lanOwn(pkt, outbound)
+	switch {
+	case taken:
+	case outbound:
 		err = f.filter.Outbound(pkt)
-	} else {
+	default:
 		err = f.filter.Inbound(pkt)
 	}
 	if err == nil {
@@ -774,6 +793,10 @@ func parseIPv4(b []byte) (Packet, bool) {
 		Src:      src,
 		Dst:      dst,
 		Fragment: fragOffset != 0,
+		First:    fragOffset == 0 && b[6]&0x20 != 0,
+	}
+	if pkt.Fragment || pkt.First {
+		pkt.Part = binary.BigEndian.Uint16(b[4:6])
 	}
 	if pkt.Protocol == ProtoTCP && (fragOffset == 1 || !pkt.Fragment && b[6]&0x20 != 0 && totalLen-ihl < 14) {
 		// A fragment cut so that its flags are elsewhere (RFC 3128). No system makes one, only somebody who hides them.

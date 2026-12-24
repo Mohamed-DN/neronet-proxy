@@ -31,7 +31,7 @@
     "title": "Bloccare {{name}}?",
     "body": "Il dispositivo non potrà comunicare con la rete finché il blocco non viene rimosso. Non viene cancellato nulla.",
     "done": "Dispositivo bloccato.",
-    "failed": "Il dispositivo non è stato bloccato. Riprova."
+    "failed": "Il dispositivo non è stato bloccato."
   },
   "blockReason": "Bloccato dalla pagina del punteggio di rischio",
   "filters": {
@@ -66,7 +66,7 @@
     "feed": "Nessuna segnalazione per ora."
   },
   "error": {
-    "load": "Impossibile caricare i dati di rischio. Riprova.",
-    "feed": "Impossibile caricare le segnalazioni recenti. Riprova."
+    "load": "Impossibile caricare i dati di rischio",
+    "feed": "Impossibile caricare le segnalazioni recenti"
   }
 }

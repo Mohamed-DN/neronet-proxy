@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from './cn';
 import { Button } from './Button';
 import { ApiError } from '../services/apiClient';
+import { because, worthRetrying } from '../services/because';
 
 /*
  * The four surfaces a page shows when it has no data to show. Their copy and
@@ -107,10 +108,10 @@ export function EmptyState({ title, body, action, className }: EmptyStateProps) 
 export interface ErrorStateProps {
   title?: string;
   body?: React.ReactNode;
-  /** The failure itself. Shown verbatim: an operator needs the real message. */
+  /** More about it, verbatim. Not needed beside `error`. */
   detail?: string | null;
   onRetry?: () => void;
-  /** The caught error. A 403 gets the forbidden copy and no retry. */
+  /** The caught error: the state says why and what to do next, and offers no retry that cannot help. */
   error?: unknown;
   className?: string;
 }
@@ -119,6 +120,8 @@ export function ErrorState({ title, body, detail, onRetry, error, className }: E
   const { t } = useTranslation('ui');
   // The server is the authority: a refused request is not a failure to retry.
   const forbidden = error instanceof ApiError && error.status === 403;
+  // Whoever runs the server needs its own words when the fault is there.
+  const said = detail ?? (error instanceof ApiError && error.status >= 500 ? error.message : null);
   return (
     <StateSurface
       icon={AlertCircle}
@@ -127,11 +130,15 @@ export function ErrorState({ title, body, detail, onRetry, error, className }: E
       title={title ?? (forbidden ? t('error.forbiddenTitle') : t('error.title'))}
       body={
         <>
-          <p>{body ?? (forbidden ? t('error.forbiddenBody') : t('error.body'))}</p>
-          {detail && <p className="mt-2 break-words font-mono text-micro text-muted">{detail}</p>}
+          {body && <p>{body}</p>}
+          {error !== undefined && <p>{because('', error)}</p>}
+          {said && <p className="mt-2 break-words font-mono text-micro text-muted">{said}</p>}
         </>
       }
-      action={!forbidden && onRetry && <Button onClick={onRetry}>{t('error.retry')}</Button>}
+      action={
+        onRetry &&
+        (error === undefined || worthRetrying(error)) && <Button onClick={onRetry}>{t('error.retry')}</Button>
+      }
       className={className}
     />
   );

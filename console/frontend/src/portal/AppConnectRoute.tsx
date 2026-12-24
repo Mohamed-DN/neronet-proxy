@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -5,6 +6,7 @@ import { AlertCircle, CheckCircle2, MonitorSmartphone } from 'lucide-react';
 
 import { APP_CONNECT_PATH } from '../routes/paths';
 import { ApiError } from '../services/apiClient';
+import { because } from '../services/because';
 import { approveAppCode, denyAppCode, lookupAppCode, type AppSignInRequest } from '../services/queries/appSessions';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
@@ -38,8 +40,13 @@ type Step =
   | { kind: 'review'; code: string; request: AppSignInRequest }
   | { kind: 'done'; outcome: 'approved' | 'denied' };
 
-function errorKey(err: unknown): string {
-  if (!(err instanceof ApiError)) return 'generic';
+function errorText(t: TFunction<'apps'>, err: unknown): string {
+  const key = errorKey(err);
+  return key ? t(`errors.${key}`) : because(t('errors.generic'), err);
+}
+
+function errorKey(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
   if (err.isUnreachable) return 'unreachable';
   if (err.status === 429) return 'tooMany';
   switch (err.code) {
@@ -63,7 +70,7 @@ function errorKey(err: unknown): string {
     case 'installation_in_use':
       return 'installation';
     default:
-      return 'generic';
+      return null;
   }
 }
 
@@ -95,7 +102,7 @@ export default function AppConnectRoute() {
   async function look(value: string) {
     setError(null);
     if (!CODE_PATTERN.test(value.trim())) {
-      setError('format');
+      setError(t('errors.format'));
       return;
     }
     setBusy(true);
@@ -103,7 +110,7 @@ export default function AppConnectRoute() {
       const request = await lookupAppCode(value.trim());
       setStep({ kind: 'review', code: value.trim(), request });
     } catch (err) {
-      setError(errorKey(err));
+      setError(errorText(t, err));
     } finally {
       setBusy(false);
     }
@@ -134,10 +141,10 @@ export default function AppConnectRoute() {
     setError(null);
     const r = step.request;
     if (approve) {
-      if (!typed.trim()) return setError('codeRequired');
-      if (!sameCode(typed, r.user_code ?? step.code)) return setError('codeMismatch');
-      if (r.mfa_required && useRecovery && !recovery.trim()) return setError('recoveryRequired');
-      if (r.mfa_required && !useRecovery && !totp.trim()) return setError('mfaRequired');
+      if (!typed.trim()) return setError(t('errors.codeRequired'));
+      if (!sameCode(typed, r.user_code ?? step.code)) return setError(t('errors.codeMismatch'));
+      if (r.mfa_required && useRecovery && !recovery.trim()) return setError(t('errors.recoveryRequired'));
+      if (r.mfa_required && !useRecovery && !totp.trim()) return setError(t('errors.mfaRequired'));
     }
     setBusy(true);
     try {
@@ -155,7 +162,7 @@ export default function AppConnectRoute() {
       setRecovery('');
       setStep({ kind: 'done', outcome: approve ? 'approved' : 'denied' });
     } catch (err) {
-      setError(errorKey(err));
+      setError(errorText(t, err));
     } finally {
       setBusy(false);
     }
@@ -174,7 +181,7 @@ export default function AppConnectRoute() {
       className="flex items-start gap-2 rounded-control bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
     >
       <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
-      <p>{t(`errors.${error}`)}</p>
+      <p>{error}</p>
     </div>
   );
 

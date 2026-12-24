@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import { useRenameNode } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
 import { Button, Card, CardHeader, CodeText, FormField, Input } from '../../../ui';
@@ -9,11 +11,11 @@ import { Button, Card, CardHeader, CodeText, FormField, Input } from '../../../u
 const MAX = 64;
 
 /** The server's answer in words, by its code: a name in use is the one a person can fix. */
-function failureKey(error: unknown): string {
+function failure(t: TFunction<'nodes'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
-  if (code === 'name_in_use') return 'name.inUse';
-  if (code === 'invalid_name') return 'name.invalid';
-  return 'name.failed';
+  if (code === 'name_in_use') return t('name.inUse');
+  if (code === 'invalid_name') return t('name.invalid');
+  return because(t('name.failed'), error);
 }
 
 export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRename: boolean }) {
@@ -38,7 +40,7 @@ export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRen
             <FormField
               className="flex-1"
               label={t('name.label')}
-              error={rename.isError ? t(failureKey(rename.error)) : null}
+              error={rename.isError ? failure(t, rename.error) : null}
             >
               <Input
                 value={name}

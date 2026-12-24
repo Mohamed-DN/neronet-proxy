@@ -48,8 +48,13 @@ services:
       - SOVEREIGN_OVERLAY_ECHO_PORT=${NERONET_OVERLAY_ECHO_PORT:-9999}
       - SOVEREIGN_CONTROL_PLANE_CA=/run/secrets/control_plane_ca
       # Home networks whose printers, cameras and the like this node may open as services (ADR 0058), for example
-      # 192.168.1.0/24. Empty: none.
+      # 192.168.1.0/24. Empty: none. Not "auto": from in here that would be the network of these containers.
       - SOVEREIGN_LAN_NETWORKS=${NERONET_LAN_NETWORKS:-}
+      - SOVEREIGN_LAN_AUTO=false
+      # Whether an administrator may open one of those networks whole (ADR 0061): true, or empty for no. The addresses of
+      # this computer belong in the second line, separated by commas: the container cannot know them to keep them closed.
+      - SOVEREIGN_LAN_WHOLE=${NERONET_LAN_WHOLE:-}
+      - SOVEREIGN_LAN_WHOLE_EXCEPT=${NERONET_LAN_WHOLE_EXCEPT:-}
       # Hybrid post-quantum handshakes (ADR 0050). With "required" this gateway serves stock
       # WireGuard devices only when SOVEREIGN_POST_QUANTUM_PROFILES is true.
       - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}

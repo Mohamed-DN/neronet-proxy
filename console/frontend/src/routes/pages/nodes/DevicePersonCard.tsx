@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useDevicePerson, useSetDevicePerson } from '../../../services/queries/nodes';
 import { ApiError } from '../../../services/apiClient';
+import { because } from '../../../services/because';
 import type { DevicePerson } from '../../../services/types';
 import { Button, Card, CardHeader, ErrorState, FormField, Select } from '../../../ui';
 
@@ -36,7 +37,7 @@ export function DevicePersonCard({ id }: { id: string }) {
     return (
       <Card>
         <CardHeader as="h2" title={t('person.title')} />
-        <ErrorState className="mt-3" onRetry={() => void refetch()} />
+        <ErrorState className="mt-3" error={error} onRetry={() => void refetch()} />
       </Card>
     );
   }
@@ -70,7 +71,7 @@ export function DevicePersonCard({ id }: { id: string }) {
             className="flex-1"
             label={t('person.label')}
             hint={t('person.hint')}
-            error={save.isError ? t('person.failed') : null}
+            error={save.isError ? because(t('person.failed'), save.error) : null}
           >
             <Select
               value={chosen}

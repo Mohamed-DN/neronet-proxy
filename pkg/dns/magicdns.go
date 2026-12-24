@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -24,7 +25,24 @@ const DefaultTTL = 60
 type RecordEntry struct {
 	IPv4 []net.IP
 	IPv6 []net.IP
+
+	// door is where a service answers (ADR 0062). Its name is for those who may open that port, which is less than
+	// knowing the device it runs on.
+	door *Door
 }
+
+// Door is one port of an address.
+type Door struct {
+	Protocol string // TCP or UDP
+	Port     uint16
+}
+
+// Visible says whether the asker may learn that an address exists or, with a door, that something answers there.
+type Visible func(target netip.Addr, door *Door) bool
+
+// reservedLabels are names computers ask for by themselves with the network's ending behind them. Whoever had wpad would
+// be the proxy of every PC, so nothing in the mesh ever answers to one, whatever the document says.
+var reservedLabels = []string{"wpad", "isatap", "localhost", "local"}
 
 // Stats holds operational telemetry for the MagicDNS server.
 type Stats struct {
@@ -195,21 +213,21 @@ func (s *Server) Answer(reqBytes []byte) (reply []byte, forward bool) {
 // name exists. This server's own addresses are always visible. A visible name still
 // lists only its visible addresses. The filter runs on every query and nothing is
 // cached, so a policy change shows on the next one.
-func (s *Server) AnswerFor(reqBytes []byte, visible func(target netip.Addr) bool) (reply []byte, forward bool) {
+func (s *Server) AnswerFor(reqBytes []byte, visible Visible) (reply []byte, forward bool) {
 	return s.answerFor(reqBytes, visible, false)
 }
 
 // AnswerForExit is AnswerFor for a device that has an exit. The one difference: a
 // single-label name that is not a mesh name at all (`printer`) is forwarded, so the caller
-// can ask the exit's resolver, which may know the LAN behind the exit. A name the mesh
-// has, including one this asker's policy hides, is answered here exactly as AnswerFor
-// does, and a dotted name under a mesh domain stays NXDOMAIN: none of those is ever
-// forwarded.
-func (s *Server) AnswerForExit(reqBytes []byte, visible func(target netip.Addr) bool) (reply []byte, forward bool) {
+// can ask the exit's resolver, which may know the LAN behind the exit. So is one that this
+// asker's policy hides: the exit learns what the asker typed, and the asker nothing. A name
+// the asker may see is answered here exactly as AnswerFor does, and a dotted name under a
+// mesh domain stays NXDOMAIN: neither is ever forwarded.
+func (s *Server) AnswerForExit(reqBytes []byte, visible Visible) (reply []byte, forward bool) {
 	return s.answerFor(reqBytes, visible, true)
 }
 
-func (s *Server) answerFor(reqBytes []byte, visible func(target netip.Addr) bool, forwardBare bool) (reply []byte, forward bool) {
+func (s *Server) answerFor(reqBytes []byte, visible Visible, forwardBare bool) (reply []byte, forward bool) {
 	var msg dnsmessage.Message
 	if err := msg.Unpack(reqBytes); err != nil {
 		return nil, false
@@ -274,7 +292,6 @@ func (s *Server) answerFor(reqBytes []byte, visible func(target netip.Addr) bool
 	} else if isMeshDomain {
 		// In-mesh forward query
 		entry, found := s.lookupName(qName)
-		exists := found
 		if found {
 			entry = s.visibleEntry(entry, visible)
 			found = entry != nil
@@ -315,9 +332,13 @@ func (s *Server) answerFor(reqBytes []byte, visible func(target netip.Addr) bool
 					}
 				}
 			}
-		} else if forwardBare && !exists && !strings.Contains(qName, ".") {
+		} else if s.isEnding(qName) {
+			// Not NXDOMAIN: a cache may take that for everything below it as well (RFC 8020).
+			s.leaksPrevented.Add(1)
+		} else if forwardBare && !strings.Contains(qName, ".") {
 			// A device with an exit asked for a bare name the mesh does not have: the exit's
-			// resolver may know it (a printer on the LAN behind the exit). The NXDOMAIN is
+			// resolver may know it (a printer on the LAN behind the exit). One that the policy
+			// hides goes the same way, or the asker could tell the two apart. The NXDOMAIN is
 			// only the fallback if the query cannot be relayed.
 			forward = true
 			resp.Header.RCode = dnsmessage.RCodeNameError
@@ -386,6 +407,13 @@ func (s *Server) isMeshQuery(name string) bool {
 	return false
 }
 
+// isEnding is whether a name is one of the endings of the mesh itself, such as casa.internal.
+func (s *Server) isEnding(name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return strings.Contains(name, ".") && slices.Contains(s.searchDomains, name)
+}
+
 // isMeshIPReverse checks if a PTR query is within the mesh CGNAT (100.64.0.0/10) or ULA (fd00::/8).
 func (s *Server) isMeshIPReverse(qName string) bool {
 	// 100.64.0.0/10 maps to .64.100.in-addr.arpa through .127.100.in-addr.arpa
@@ -442,20 +470,27 @@ func (s *Server) ptrTarget(ptrQuery string) netip.Addr {
 
 // addrVisible applies the asker's filter to one address. No filter, or one of this
 // server's own addresses, is always visible.
-func (s *Server) addrVisible(a netip.Addr, visible func(netip.Addr) bool) bool {
+func (s *Server) addrVisible(a netip.Addr, visible Visible) bool {
 	if visible == nil {
 		return true
 	}
 	s.mu.RLock()
 	self := s.selfAddrs[a]
 	s.mu.RUnlock()
-	return self || visible(a)
+	return self || visible(a, nil)
 }
 
 // visibleEntry returns the entry cut down to the addresses the asker may see, or nil
 // when none is left.
-func (s *Server) visibleEntry(e *RecordEntry, visible func(netip.Addr) bool) *RecordEntry {
+func (s *Server) visibleEntry(e *RecordEntry, visible Visible) *RecordEntry {
 	if visible == nil {
+		return e
+	}
+	if e.door != nil {
+		at, ok := netip.AddrFromSlice(e.IPv4[0])
+		if !ok || !visible(at.Unmap(), e.door) {
+			return nil
+		}
 		return e
 	}
 	out := &RecordEntry{}
@@ -593,6 +628,62 @@ func (s *Server) UpdateNetmap(self control.NetmapSelf, peers []control.NetmapPee
 				claimed[name] = c.owner
 			}
 			s.setRecordLocked(name, c.v4, c.v6)
+		}
+	}
+	if dnsConfig != nil {
+		s.addServicesLocked(dnsConfig.Services)
+	}
+	s.addLANNamesLocked(self.LANAccess)
+	for _, peer := range ordered {
+		s.addLANNamesLocked(peer.LANAccess)
+	}
+}
+
+// addServicesLocked adds the services. An administrator names them, so theirs comes before a device that calls itself the
+// same: it would be handed the passwords people send to the service. The reverse lookup of the address stays the device's.
+func (s *Server) addServicesLocked(services []control.ServiceName) {
+	for _, svc := range services {
+		at, err := netip.ParseAddr(svc.Address)
+		if err != nil || !overlayV4.Contains(at) || svc.Port == 0 {
+			continue
+		}
+		name := strings.ToLower(strings.Trim(svc.Name, "."))
+		label, ending, _ := strings.Cut(name, ".")
+		if label == "" || !slices.Contains(s.searchDomains, ending) {
+			continue
+		}
+		entry := &RecordEntry{IPv4: []net.IP{at.AsSlice()}, door: &Door{Protocol: svc.Protocol, Port: svc.Port}}
+		s.records[label] = entry
+		for _, d := range s.searchDomains {
+			s.records[label+"."+d] = entry
+		}
+	}
+	for _, label := range reservedLabels {
+		delete(s.records, label)
+		for _, d := range s.searchDomains {
+			delete(s.records, label+"."+d)
+		}
+	}
+}
+
+// addLANNamesLocked adds the things of home networks that have a name (ADR 0061), under the full one only: two homes may
+// both have a printer, and a home called "com" must not answer for google.com. A device keeps its own name.
+func (s *Server) addLANNamesLocked(list []control.LANAccess) {
+	for _, access := range list {
+		mapped, err := netip.ParsePrefix(access.Mapped)
+		if err != nil {
+			continue
+		}
+		for _, n := range access.Names {
+			at, err := netip.ParseAddr(n.Address)
+			if err != nil || !mapped.Contains(at) || !overlayV4.Contains(at) {
+				continue
+			}
+			name := strings.ToLower(strings.Trim(n.Name, "."))
+			ours := slices.ContainsFunc(s.searchDomains, func(d string) bool { return d != "" && strings.HasSuffix(name, "."+d) })
+			if _, taken := s.records[name]; ours && !taken {
+				s.setRecordLocked(name, at.AsSlice(), nil)
+			}
 		}
 	}
 }

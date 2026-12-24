@@ -59,10 +59,9 @@
     "reset": "Cancella i filtri"
   },
   "loadFailed": {
-    "title": "Impossibile caricare i dispositivi",
-    "body": "L'elenco non si è caricato. Riprova."
+    "title": "Impossibile caricare i dispositivi"
   },
-  "actionFailed": "L'operazione non è stata completata. Riprova tra poco.",
+  "actionFailed": "L'operazione non è stata completata.",
   "detail": {
     "pick": "Scegli un dispositivo per vederne qui i dettagli.",
     "list": "Dispositivi",
@@ -103,7 +102,7 @@
     "revokeConfirm": "Revoca la chiave",
     "revokeDefaultReason": "Chiave revocata da un amministratore",
     "close": "Chiudi",
-    "loadFailed": "Impossibile caricare il dispositivo. Riprova.",
+    "loadFailed": "Impossibile caricare il dispositivo",
     "title": "Dettagli del dispositivo",
     "location": {
       "title": "Posizione",
@@ -112,7 +111,7 @@
       "save": "Salva il paese",
       "clear": "Segna come sconosciuta",
       "saved": "Posizione salvata.",
-      "failed": "La posizione non è stata salvata. Controlla il paese e riprova.",
+      "failed": "La posizione non è stata salvata.",
       "notice": "Nulla misura dove si trova un dispositivo. Il paese compare solo se lo ha indicato un amministratore o chi gestisce il dispositivo."
     },
     "response": {
@@ -156,7 +155,7 @@
     "publicKey": "Chiave pubblica",
     "endpoint": "Endpoint",
     "unchanged": "{{device}} passa già da {{gateway}}. Nessuna modifica.",
-    "failed": "Il dispositivo non è stato spostato. Riprova.",
+    "failed": "Il dispositivo non è stato spostato.",
     "noOther": "Non ci sono altri gateway. Aggiungine uno in Impostazioni.",
     "onlyAdmin": "Solo un amministratore può spostare un dispositivo su un altro gateway.",
     "loadFailed": "Non è stato possibile caricare i gateway."
@@ -174,7 +173,7 @@
     "dns": "Nome da usare dagli altri dispositivi",
     "inUse": "Un altro dispositivo ha già questo nome. Scegline uno diverso.",
     "invalid": "Scrivi un nome da 1 a 64 caratteri, con almeno una lettera o una cifra.",
-    "failed": "Il nome non è stato salvato. Riprova."
+    "failed": "Il nome non è stato salvato."
   },
   "connection": {
     "title": "Collegamento",
@@ -283,6 +282,6 @@
     "nobody": "Nessuno",
     "save": "Salva la persona",
     "saved": "Salvato. Gli altri dispositivi lo sanno entro pochi secondi.",
-    "failed": "La persona non è stata salvata. Controlla che sia ancora nell'organizzazione, poi riprova."
+    "failed": "La persona non è stata salvata."
   }
 }

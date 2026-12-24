@@ -9,8 +9,8 @@
 const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
-const { authenticateToken, requireRole } = require('../middleware/auth');
-const { resolveUserOrg } = require('../middleware/rbac');
+const { authenticateToken } = require('../middleware/auth');
+const { resolveUserOrg, requireAdministrator, administers } = require('../middleware/rbac');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { NOT_A_JUDGEMENT, isAdministrator } = require('../utils/quarantine');
@@ -19,7 +19,7 @@ const { parseDeviceName, firstFreeName } = require('../utils/deviceName');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
 const ExitService = require('../services/ExitService');
-const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain } = require('../utils/meshNames');
+const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain, covers } = require('../utils/meshNames');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
 const DeviceNameService = require('../services/DeviceNameService');
@@ -30,7 +30,6 @@ const ConnectionOrderService = require('../services/ConnectionOrderService');
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
-const requireAdmin = requireRole('super-admin', 'admin');
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const OVERLAY = ['100.64.0.0/10'];
 
@@ -117,11 +116,13 @@ router.get('/gateways', async (req, res, next) => {
   }
 });
 
+const hostOf = (endpoint) => endpoint.slice(0, endpoint.lastIndexOf(':')).toLowerCase();
+
 // Make a node of the caller's organisation a gateway for profile devices, or change its
 // endpoint. Other gateways stay. It becomes the default when `default` is true or when the
 // organisation has no default yet; the default is handed away only by making another
 // gateway the default.
-router.put('/gateway', requireAdmin, async (req, res, next) => {
+router.put('/gateway', requireAdministrator, async (req, res, next) => {
   try {
     const { node_id, endpoint } = req.body || {};
     const wantDefault = req.body ? req.body.default : undefined;
@@ -130,6 +131,16 @@ router.put('/gateway', requireAdmin, async (req, res, next) => {
       return res.status(400).json({ error: 'default must be a boolean' });
     }
     const org = orgOf(req);
+    const { rows: names } = await getPgPool().query(
+      `SELECT search_domain, slug, CASE WHEN old_search_domain_until > NOW() THEN old_search_domain END AS old
+         FROM organizations WHERE id = $1`,
+      [org]
+    );
+    // Devices look for the gateway outside, so its name cannot be one that the mesh answers, also under the ending before.
+    const endings = names.flatMap((o) => [effectiveSearchDomain(o.search_domain, o.slug), o.old]).filter(Boolean);
+    if (endings.some((ending) => covers(ending, hostOf(endpoint)))) {
+      return res.status(400).json({ error: 'this name is one of the network itself', code: 'ending_covers_server' });
+    }
     const node = (
       await getPgPool().query(
         `SELECT id, name, public_key FROM nodes WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2
@@ -162,7 +173,7 @@ router.put('/gateway', requireAdmin, async (req, res, next) => {
 });
 
 // The gateway new devices join unless an administrator chooses another.
-router.put('/gateways/:id/default', requireAdmin, async (req, res, next) => {
+router.put('/gateways/:id/default', requireAdministrator, async (req, res, next) => {
   try {
     const org = orgOf(req);
     const gateway = await ProfileGatewayService.gatewayById(org, req.params.id);
@@ -188,7 +199,7 @@ router.put('/gateways/:id/default', requireAdmin, async (req, res, next) => {
 
 // Stop a node serving profile devices. Refused while it still serves any (each would lose
 // its tunnel), and for the default while another gateway exists (new devices need one).
-router.delete('/gateways/:id', requireAdmin, async (req, res, next) => {
+router.delete('/gateways/:id', requireAdministrator, async (req, res, next) => {
   try {
     const org = orgOf(req);
     const all = await ProfileGatewayService.gateways(org);
@@ -292,7 +303,7 @@ router.get('/exits', async (req, res, next) => {
   try {
     const org = orgOf(req);
     const [exits, selfService] = await Promise.all([ExitService.exitCandidates(org), ExitService.selfService(org)]);
-    const canChoose = ExitService.isAdmin(req.user) || selfService;
+    const canChoose = administers(req.user) || selfService;
     return res.json({ can_choose: canChoose, self_service: selfService, exits });
   } catch (err) {
     next(err);
@@ -300,7 +311,7 @@ router.get('/exits', async (req, res, next) => {
 });
 
 // Whether a device's owner may choose its exit, or only an administrator.
-router.put('/exit-policy', requireAdmin, async (req, res, next) => {
+router.put('/exit-policy', requireAdministrator, async (req, res, next) => {
   try {
     const { self_service } = req.body || {};
     if (typeof self_service !== 'boolean') return res.status(400).json({ error: 'self_service must be a boolean' });
@@ -356,7 +367,7 @@ router.put('/:id/exit', async (req, res, next) => {
       return res.status(403).json({ error: 'exit_not_permitted', code: 'exit_not_permitted' });
     }
     // Reaching the exit's private networks is an administrator's decision only.
-    if (allow_lan === true && !ExitService.isAdmin(req.user)) {
+    if (allow_lan === true && !administers(req.user)) {
       return res.status(403).json({ error: 'exit_lan_admin_only', code: 'exit_lan_admin_only' });
     }
     let exit = null;

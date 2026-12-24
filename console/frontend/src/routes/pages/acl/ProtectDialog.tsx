@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { because } from '../../../services/because';
 import { policyTestFailuresOf, useCreateAclRules } from '../../../services/queries';
 import type { AclPolicyTestFailure, AclRule, MeshNode } from '../../../services/types';
 import { Button, Checkbox, Dialog, FormField, Select } from '../../../ui';
@@ -32,7 +33,7 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
   const [allowedIds, setAllowedIds] = useState<readonly string[]>([]);
   const [serviceIds, setServiceIds] = useState<readonly ServiceId[]>(['all']);
   const [failures, setFailures] = useState<AclPolicyTestFailure[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   const target = devices.find((n) => n.id === targetId);
   const others = devices.filter((n) => n.id !== targetId);
@@ -62,14 +63,14 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
   const save = async () => {
     if (!plan || !change) return;
     setFailures(null);
-    setFailed(false);
+    setFailed(null);
     try {
       await createRules.mutateAsync(plan);
       onClose();
     } catch (err) {
       const refused = policyTestFailuresOf(err);
       if (refused) setFailures(refused);
-      else setFailed(true);
+      else setFailed(because(t('errors.protect'), err));
     }
   };
 
@@ -165,7 +166,7 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
         {failures && <PolicyTestFailures failures={failures} title={t('policyTests.refusedTitle')} />}
         {failed && (
           <p role="alert" className="text-body text-danger">
-            {t('errors.protect')}
+            {failed}
           </p>
         )}
       </div>

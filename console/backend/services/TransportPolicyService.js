@@ -14,6 +14,8 @@
 const crypto = require('node:crypto');
 const { getPgPool } = require('../db');
 const HomeNetwork = require('./HomeNetwork');
+const WholeNetwork = require('./WholeNetwork');
+const ServiceNames = require('./ServiceNames');
 const StorageAlerts = require('./StorageAlerts');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
@@ -42,6 +44,8 @@ const KNOWN_CAPABILITIES = [
   'signed-membership-v1',
   'decoy-v1',
   HomeNetwork.CAPABILITY,
+  WholeNetwork.CAPABILITY,
+  ServiceNames.CAPABILITY,
   StorageAlerts.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
@@ -164,12 +168,20 @@ async function recordNodeCapability(nodeId, capability = {}, client = null) {
       : null;
   const res = await pool(client).query(
     `UPDATE nodes SET transports_built = $2, node_capabilities = $3, awg_port = $4, vless_port = $5, lan_networks = $6,
-                      updated_at = NOW()
+                      lan_whole = $7, updated_at = NOW()
       WHERE id = $1 AND (transports_built IS DISTINCT FROM $2 OR node_capabilities IS DISTINCT FROM $3
                          OR awg_port IS DISTINCT FROM $4 OR vless_port IS DISTINCT FROM $5
-                         OR lan_networks IS DISTINCT FROM $6)
+                         OR lan_networks IS DISTINCT FROM $6 OR lan_whole IS DISTINCT FROM $7)
       RETURNING id`,
-    [nodeId, transports, capabilities, awgPort, vlessPort, HomeNetwork.networksOf(capability)]
+    [
+      nodeId,
+      transports,
+      capabilities,
+      awgPort,
+      vlessPort,
+      HomeNetwork.networksOf(capability),
+      capability.lan_whole === true
+    ]
   );
   if (res.rowCount === 0) return false;
   await AclEngine.bumpNetmap(client);

@@ -25,8 +25,10 @@
  * leaves a revoked peer reachable.
  */
 
+const net = require('net');
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const { normalisePublicKeyHex } = require('../utils/crypto');
+const ServiceNames = require('./ServiceNames');
 const { effectiveSearchDomain, slugLabel } = require('../utils/meshNames');
 const TransportPolicyService = require('./TransportPolicyService');
 const AclEngine = require('./AclEngine');
@@ -34,6 +36,7 @@ const RouteEngine = require('./RouteEngine');
 const RevocationEngine = require('./RevocationEngine');
 const SignedDeviceList = require('./SignedDeviceList');
 const ExitService = require('./ExitService');
+const WholeNetwork = require('./WholeNetwork');
 const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const AccessMethodService = require('./AccessMethodService');
@@ -167,12 +170,11 @@ function classifyAddress(text) {
     return { ok: true, family: 4, address: octets.join('.') };
   }
 
-  // IPv6: accepted in its canonical lower-case form only. This is not a full parser
-  // and it does not try to be: an address it cannot recognise is rejected rather than
-  // stored, because an endpoint the control plane cannot reason about is one it would
+  // IPv6: accepted in hexadecimal only, and stored in lower case. An address that cannot
+  // be recognised is rejected rather than stored, because an endpoint the control plane cannot reason about is one it would
   // hand to every peer in the fleet.
   const lower = raw.toLowerCase();
-  if (!/^[0-9a-f:]+$/.test(lower) || !lower.includes(':')) {
+  if (!/^[0-9a-f:]+$/.test(lower) || !net.isIPv6(lower)) {
     return { ok: false, reason: 'malformed' };
   }
   if (lower === '::1') return { ok: false, reason: 'loopback' };
@@ -511,7 +513,9 @@ function sortAllowedIPs(list) {
 }
 
 function computeDNSName(name, explicitDnsName, domain) {
-  if (explicitDnsName) return explicitDnsName;
+  // Older rows hold a whole name: its ending is the organisation's, which may have another by now.
+  const label = String(explicitDnsName || '').split('.')[0];
+  if (label) return domain ? `${label}.${domain}` : label;
   if (!name) return undefined;
   const slug = slugLabel(name);
   if (!slug) return undefined;
@@ -535,7 +539,7 @@ function meshNameOf({ name, dns_name: stored, device_kind: kind, search_domain: 
  */
 async function compileNetmap(nodeId) {
   const selfRows = await query(
-    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
+    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, CASE WHEN o.old_search_domain_until > NOW() THEN o.old_search_domain END AS old_search_domain, o.slug as org_slug
        FROM nodes n
        LEFT JOIN organizations o ON n.organization_id = o.id
       WHERE n.id = $1`,
@@ -714,6 +718,25 @@ async function compileNetmap(nodeId) {
   const appClientIps = new Map(appExitClients.map((c) => [c.node_id, c.allowed_ips]));
   const exitClients = [...gatewayExitClients, ...appExitClients];
 
+  // ADR 0061: whole home networks. Whoever may use one holds the device that carries it as a peer with the range of
+  // the network, and that device holds them, or the gateway in front of them.
+  const homePlan =
+    isPostgres() && !self.is_quarantined ? await WholeNetwork.planOf(self.organization_id || 'org-default') : [];
+  const carried = WholeNetwork.carriedBy(homePlan, self.id);
+  const lanClientIps = new Map(
+    carried.flatMap((n) => n.clients).map((c) => [c.node_id, c.addresses.map((a) => `${a}/32`)])
+  );
+  // Map(node id -> the ranges this node sends there).
+  const lanRanges = new Map();
+  const reachHomesOf = (deviceId) => {
+    for (const n of homePlan) {
+      if (n.clients.has(deviceId) && n.carrier !== self.id) {
+        lanRanges.set(n.carrier, (lanRanges.get(n.carrier) || new Set()).add(n.mapped));
+      }
+    }
+  };
+  if (self.device_kind !== 'profile') reachHomesOf(self.id);
+
   const devicePolicies = new Map();
   const deviceReach = new Set();
   const orderContext =
@@ -723,6 +746,7 @@ async function compileNetmap(nodeId) {
       if (!servedDevice(row) || gatewayOf(row) !== self.id) continue;
       const devicePolicy = await AclEngine.compilePolicyFor(row.id);
       devicePolicies.set(row.id, devicePolicy);
+      reachHomesOf(row.id);
       for (const vip of permittedPeerVIPs(devicePolicy)) deviceReach.add(vip);
     }
   }
@@ -734,6 +758,7 @@ async function compileNetmap(nodeId) {
     if (!device) continue;
     const vip = String(row.overlay_ipv4);
     if (permitted.has(vip) || deviceReach.has(vip)) routeTo(gatewayOf(row), device.ips);
+    else if (lanClientIps.has(row.id)) routeTo(gatewayOf(row), lanClientIps.get(row.id));
   }
   // A device that leaves through this exit is reached through its gateway too.
   for (const client of gatewayExitClients) {
@@ -782,6 +807,8 @@ async function compileNetmap(nodeId) {
       if (devicePolicies.get(row.id)) deviceEntry.acl = devicePolicies.get(row.id);
       const exitAssignment = exitPlan && exitPlan.devices.get(row.id);
       if (exitAssignment) deviceEntry.exit = ExitService.exitEntry(exitAssignment);
+      const homes = WholeNetwork.accessOf(homePlan, row.id);
+      if (homes.length > 0) deviceEntry.lan_access = homes;
       if (row.name) deviceEntry.name = row.name;
       // ADR 0034: the gateway answers mesh names for its devices from this entry.
       // The stored name is unique in the organisation (migration 053); it is kept as the label
@@ -801,7 +828,11 @@ async function compileNetmap(nodeId) {
     const isMeshExit = selfIsGateway && exitPlan !== null && exitPlan.meshExitByGateway.get(self.id) === row.id;
     const isAppExit = appExitId !== null && appExitId === row.id;
     const isAppClient = appClientIps.has(row.id);
-    if (!ownTraffic && !routesDevices && !isMeshExit && !isAppExit && !isAppClient) continue;
+    const isLanClient = lanClientIps.has(row.id);
+    const carriesHomes = lanRanges.has(row.id);
+    if (!ownTraffic && !routesDevices && !isMeshExit && !isAppExit && !isAppClient && !isLanClient && !carriesHomes) {
+      continue;
+    }
 
     const keyHex = normalisePublicKeyHex(row.public_key);
     // A node whose stored key cannot be decoded cannot be a WireGuard peer. Sending
@@ -830,6 +861,8 @@ async function compileNetmap(nodeId) {
     }
     // An app device that leaves through this exit is a peer of it at its own addresses.
     if (isAppClient && !ownTraffic) allowed.push(...appClientIps.get(row.id));
+    if (isLanClient && !ownTraffic && !isAppClient) allowed.push(...lanClientIps.get(row.id));
+    if (carriesHomes) allowed.push(...lanRanges.get(row.id));
 
     for (const route of routeList) {
       if (!ownTraffic) break;
@@ -925,12 +958,19 @@ async function compileNetmap(nodeId) {
   if (sharedScreen) selfObj.shared_screen = sharedScreen;
   const lanShares = await require('./HomeNetwork').sharesOf(self);
   if (lanShares.length > 0) selfObj.lan_shares = lanShares;
+  if (carried.length > 0) selfObj.lan_networks = carried;
+  const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id);
+  if (ownHomes.length > 0) selfObj.lan_access = ownHomes;
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;
 
   const signedList = isPostgres()
     ? await SignedDeviceList.forNode(self.organization_id || 'org-default', parseJsonColumn(self.node_capabilities, []))
     : null;
+
+  const asking = new Set([self.overlay_ipv4]);
+  for (const row of sorted) if (devicePolicies.has(row.id)) asking.add(row.overlay_ipv4);
+  const serviceNames = await ServiceNames.namesFor(self, asking, new Set(peers.map((p) => p.node_id)));
 
   const selfDNS = computeDNSName(self.name, self.dns_name, searchDomain);
   if (selfDNS) {
@@ -950,8 +990,9 @@ async function compileNetmap(nodeId) {
     revoked_keys: revokedKeys.slice().sort(),
     dns: {
       magic_dns: true,
-      search_domains: [searchDomain, 'mesh', 'neronet'],
-      nameservers: ['100.64.0.1']
+      search_domains: [...new Set([searchDomain, self.old_search_domain, 'mesh', 'neronet'].filter(Boolean))],
+      nameservers: ['100.64.0.1'],
+      ...(serviceNames.length > 0 ? { services: serviceNames } : {})
     },
     ...(exitClients.length > 0 ? { exit_clients: exitClients } : {}),
     ...(appExitId ? { use_exit: appExitId } : {}),

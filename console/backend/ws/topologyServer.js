@@ -56,9 +56,11 @@ function initTopologyWebSocket(httpServer) {
   wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
   httpServer.on('upgrade', async (req, socket, head) => {
-    const parsedUrl = new URL(req.url, 'http://localhost');
-    if (parsedUrl.pathname !== '/ws/topology') {
-      return; // allow other upgrade handlers if any
+    socket.on('error', () => socket.destroy());
+    // This server has one stream. Any other address gets an answer, as over plain HTTP.
+    if (req.url.split('?')[0] !== '/ws/topology') {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n', () => socket.destroy());
+      return;
     }
 
     let authResult;

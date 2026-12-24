@@ -59,10 +59,9 @@
     "reset": "Clear filters"
   },
   "loadFailed": {
-    "title": "Devices could not be loaded",
-    "body": "The list did not load. Try again."
+    "title": "Devices could not be loaded"
   },
-  "actionFailed": "This was not completed. Try again shortly.",
+  "actionFailed": "This was not completed.",
   "detail": {
     "pick": "Choose a device to see its details here.",
     "list": "Devices",
@@ -103,7 +102,7 @@
     "revokeConfirm": "Revoke key",
     "revokeDefaultReason": "Key revoked by an administrator",
     "close": "Close",
-    "loadFailed": "The device could not be loaded. Try again.",
+    "loadFailed": "The device could not be loaded",
     "title": "Device details",
     "location": {
       "title": "Location",
@@ -112,7 +111,7 @@
       "save": "Save country",
       "clear": "Mark as unknown",
       "saved": "Location saved.",
-      "failed": "The location was not saved. Check the country and try again.",
+      "failed": "The location was not saved.",
       "notice": "Nothing measures where a device is. The country appears only when an administrator or the device operator stated it."
     },
     "response": {
@@ -156,7 +155,7 @@
     "publicKey": "Public key",
     "endpoint": "Endpoint",
     "unchanged": "{{device}} already goes through {{gateway}}. Nothing changed.",
-    "failed": "The device was not moved. Try again.",
+    "failed": "The device was not moved.",
     "noOther": "There is no other gateway. Add one in Settings.",
     "onlyAdmin": "Only an administrator can move a device to another gateway.",
     "loadFailed": "The gateways could not be loaded."
@@ -174,7 +173,7 @@
     "dns": "Name to use from the other devices",
     "inUse": "Another device already has this name. Choose a different one.",
     "invalid": "Write a name of 1 to 64 characters, with a letter or a digit.",
-    "failed": "The name was not saved. Try again."
+    "failed": "The name was not saved."
   },
   "connection": {
     "title": "Connection",
@@ -283,6 +282,6 @@
     "nobody": "Nobody",
     "save": "Save the person",
     "saved": "Saved. The other devices learn it within seconds.",
-    "failed": "The person was not saved. Check that they are still in the organisation, then try again."
+    "failed": "The person was not saved."
   }
 }

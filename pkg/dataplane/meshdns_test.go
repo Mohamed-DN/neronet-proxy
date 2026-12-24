@@ -435,7 +435,9 @@ func TestMeshDNSExitDeviceForwardsAnUnknownSingleLabelNameToTheExit(t *testing.T
 	}
 }
 
-func TestMeshDNSExitDeviceNeverSendsAHiddenMeshNameToTheExit(t *testing.T) {
+// Asked at the exit or not is something the asker can tell, so a hidden bare name goes the way of an unknown one (ADR 0062).
+// With the network's ending behind it, no name is ever asked outside.
+func TestMeshDNSExitDeviceCannotTellAHiddenNameFromAnUnknownOne(t *testing.T) {
 	g, d := meshDNSPair(t) // no allowAllNames: the device's policy hides every name
 	exitUp := newStubResolver(t, [4]byte{198, 51, 100, 5})
 	if err := g.dev.SetMeshDNS(meshNames(t, netip.AddrPort{})); err != nil {
@@ -444,15 +446,21 @@ func TestMeshDNSExitDeviceNeverSendsAHiddenMeshNameToTheExit(t *testing.T) {
 	if err := g.dev.SetEgress(egressFor(deviceAddr, &EgressClient{ID: "dev", Via: EgressLocal}), exitUp.addr); err != nil {
 		t.Fatal(err)
 	}
-	m, err := ask(t, d.dev, "udp", "laptop.", 15*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m.RCode != dnsmessage.RCodeNameError || len(m.Answers) != 0 {
-		t.Fatalf("a hidden mesh name got rcode %v with %d answer(s), want NXDOMAIN", m.RCode, len(m.Answers))
-	}
-	if exitUp.queries.Load() != 0 {
-		t.Fatalf("a mesh name reached the exit's resolver %d time(s), want 0", exitUp.queries.Load())
+	for i, names := range [][2]string{{"laptop.", "ghost."}, {"laptop.example.com.", "ghost.example.com."}} {
+		hidden, err := ask(t, d.dev, "udp", names[0], 15*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unknown, err := ask(t, d.dev, "udp", names[1], 15*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameShape(hidden, unknown) {
+			t.Errorf("%s: %+v; %s: %+v", names[0], hidden, names[1], unknown)
+		}
+		if dotted := i == 1; dotted && (hidden.RCode != dnsmessage.RCodeNameError || exitUp.queries.Load() != 2) {
+			t.Errorf("a name under the ending: rcode %v, the exit was asked %d times, want the 2 bare names", hidden.RCode, exitUp.queries.Load())
+		}
 	}
 }
 

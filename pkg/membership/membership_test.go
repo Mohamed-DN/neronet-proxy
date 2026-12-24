@@ -84,6 +84,27 @@ func TestFilter(t *testing.T) {
 	}
 }
 
+func TestFilterHomeNetworks(t *testing.T) {
+	doc := &control.NetmapResponse{Self: control.NetmapSelf{LANNetworks: []control.LANNetwork{{
+		Network: "192.168.1.0/24", Mapped: "100.112.1.0/24",
+		Clients: []control.LANClient{
+			{NodeID: "phone", Addresses: []string{"100.64.0.4", "100.64.0.1"}},
+			{NodeID: "intruder", Addresses: []string{"100.64.0.9"}},
+		},
+	}}}}
+	before, _ := json.Marshal(doc)
+	got, refused := sample().Filter(doc)
+	if want := []control.LANClient{{NodeID: "phone", Addresses: []string{"100.64.0.4"}}}; !reflect.DeepEqual(got.Self.LANNetworks[0].Clients, want) || len(refused) != 2 {
+		t.Errorf("clients %+v, refusals %v", got.Self.LANNetworks[0].Clients, refused)
+	}
+	if after, _ := json.Marshal(doc); string(after) != string(before) {
+		t.Error("the document that arrived was changed")
+	}
+	if none, _ := (*List)(nil).Filter(doc); len(none.Self.LANNetworks[0].Clients) != 0 {
+		t.Error("without a list somebody may use the home network")
+	}
+}
+
 func TestFilterExits(t *testing.T) {
 	leaves := func(via, id string) control.NetmapPeer {
 		return profile(peer("phone", "d", "100.64.0.4/32"), func(p *control.NetmapPeer) { p.Exit = &control.NetmapExit{Via: via, NodeID: id} })
@@ -220,6 +241,8 @@ func TestRoutesThatWouldTakeInEverythingAreRefused(t *testing.T) {
 		"10.0.0.0/8": true, "192.168.1.0/24": true, "fd00:1234::/32": true, "2001:db8::/32": true,
 		"0.0.0.0/1": false, "128.0.0.0/1": false, "8000::/1": false, "100.64.0.0/10": false, "100.64.0.7/32": false,
 		"100.0.0.0/8": false, "fd7a:115c:a1e0::/64": false,
+		// The range of a home network (ADR 0061).
+		"100.112.1.0/24": true, "100.127.0.0/16": true, "100.112.0.0/12": false, "100.112.0.0/15": false, "100.111.1.0/24": false,
 	} {
 		l := sample()
 		l.Devices[0].Routes = []string{route}
@@ -235,5 +258,33 @@ func TestRefusalsCannotForgeALogLine(t *testing.T) {
 	_, refused := sample().Filter(doc)
 	if all := strings.Join(refused, ""); len(refused) != 2 || strings.Contains(all, "\n") {
 		t.Fatalf("%q", refused)
+	}
+}
+
+func TestAHomeNetworkIsSignedForEachDeviceThatCarriesIt(t *testing.T) {
+	l := sample()
+	for i := range 2 {
+		l.Devices[i].Routes = []string{"100.112.1.0/24"}
+	}
+	if err := l.Check(); err != nil {
+		t.Fatal(err)
+	}
+	got, refused := l.Filter(&control.NetmapResponse{Peers: []control.NetmapPeer{
+		peer("server", "a", "100.64.0.1/32", "100.112.1.0/24"), peer("gateway", "c", "100.64.0.3/32", "100.112.1.0/24"),
+	}})
+	if len(got.Peers[0].AllowedIPs) != 2 || len(got.Peers[1].AllowedIPs) != 1 || len(refused) != 1 {
+		t.Errorf("%+v, refused %v", got.Peers, refused)
+	}
+	// Another home is fine; one that takes in a part of the first would receive its traffic.
+	for route, fine := range map[string]bool{"100.112.2.0/24": true, "100.112.0.0/16": false, "100.112.1.128/25": false} {
+		l.Devices[2].Routes = []string{route}
+		if err := l.Check(); (err == nil) != fine {
+			t.Errorf("a home of %s beside one of 100.112.1.0/24: %v", route, err)
+		}
+	}
+	l.Devices[2].Routes = nil
+	l.Devices[4].Addresses = []string{"100.112.1.9/32"}
+	if l.Check() == nil {
+		t.Error("a home network that covers a device was accepted")
 	}
 }

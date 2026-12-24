@@ -129,6 +129,6 @@
     "body": "Your account and every device registered to it are deleted now. This cannot be undone.",
     "confirm": "Delete account now",
     "done": "Account deleted.",
-    "failed": "Nothing was deleted. Try again."
+    "failed": "Nothing was deleted."
   }
 }

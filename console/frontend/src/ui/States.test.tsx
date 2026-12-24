@@ -81,7 +81,7 @@ describe('FilteredEmptyState and forbidden ErrorState', () => {
     renderUI(<ErrorState error={new ApiError('forbidden', 403)} onRetry={() => {}} />);
 
     expect(screen.getByText('Your role cannot open this')).toBeInTheDocument();
-    expect(screen.getByText('Ask an administrator if you need access.')).toBeInTheDocument();
+    expect(screen.getByText(/^Your role does not allow it\. Ask an administrator/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 });

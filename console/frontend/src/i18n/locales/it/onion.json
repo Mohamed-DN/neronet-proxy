@@ -34,8 +34,8 @@
     "body": "Registra un dispositivo per impostarne le tappe."
   },
   "error": {
-    "load": "Impossibile caricare i dispositivi. Riprova.",
-    "save": "Impostazione non salvata. Riprova.",
+    "load": "Impossibile caricare i dispositivi",
+    "save": "Impostazione non salvata.",
     "moduleOff": "I percorsi a tre tappe sono spenti per questa organizzazione. Un amministratore può accenderli nelle Impostazioni."
   }
 }

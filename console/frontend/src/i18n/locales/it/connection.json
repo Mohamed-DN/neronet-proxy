@@ -1,7 +1,7 @@
 {
   "saved": "Ordine di connessione salvato. I gateway lo ricevono al prossimo controllo.",
-  "failed": "L'ordine di connessione non è stato salvato. Riprova.",
-  "loadError": "Impossibile caricare l'ordine di connessione. Riprova.",
+  "failed": "L'ordine di connessione non è stato salvato.",
+  "loadError": "Impossibile caricare l'ordine di connessione",
   "save": "Salva",
   "revert": "Annulla le modifiche",
   "origin": {

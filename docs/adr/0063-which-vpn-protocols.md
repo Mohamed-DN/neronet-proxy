@@ -45,7 +45,8 @@ its authors answered with version 3 (July) and 3.1 (August).
 
 A packet from an AmneziaWG device was handled by its own copy of the entry code, without the internet exit and without
 mesh names, so such a device could reach the mesh but neither browse through an exit nor use names. There is one entry
-now: WireGuard, AmneziaWG and VLESS devices pass through the same names, exit, forwarding, access rules and decoys.
+now: WireGuard, AmneziaWG and VLESS devices pass through the same names, exit, forwarding, access rules, decoys and home
+networks ([ADR 0061](0061-whole-home-networks.md)).
 
 ### VLESS + REALITY and post-quantum
 

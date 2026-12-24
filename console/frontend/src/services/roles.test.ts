@@ -115,11 +115,11 @@ describe('agent keys and gateway', () => {
     expect(canAddAgentDevice('user')).toBe(false);
   });
 
-  it('the gateway card follows users.role, not the organisation role', () => {
+  it('the gateways are chosen by who administers the organisation', () => {
     expect(canChooseGateway({ role: 'super-admin' })).toBe(true);
     expect(canChooseGateway({ role: 'admin' })).toBe(true);
-    expect(canChooseGateway({ role: 'user', org_role: 'owner' })).toBe(false);
-    expect(canChooseGateway({ role: 'owner' })).toBe(false);
+    expect(canChooseGateway({ role: 'user', org_role: 'owner' })).toBe(true);
+    expect(canChooseGateway({ role: 'user', org_role: 'network_admin' })).toBe(false);
     expect(canChooseGateway(null)).toBe(false);
   });
 });
