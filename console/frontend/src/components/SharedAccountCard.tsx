@@ -94,7 +94,7 @@ export default function SharedAccountCard({ className }: { className?: string })
 
   return (
     <Card className={className}>
-      <div ref={heading} tabIndex={-1} className="focus-visible:outline-focus">
+      <div ref={heading} tabIndex={-1} className="focus-visible:shadow-none focus-visible:outline-none">
         <CardHeader
           as="h2"
           title={t('account.title')}
