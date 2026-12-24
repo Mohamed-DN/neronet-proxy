@@ -18,6 +18,7 @@ import { cn } from '../ui/cn';
 import { Logo } from '../ui/Logo';
 import { StationStatus } from '../ui/StationSymbol';
 import { useToast } from '../ui/Toast';
+import { AppleSteps } from './AppleSteps';
 import { deviceStatus } from './deviceStatus';
 import { fetchPublishedApps } from './downloads';
 import {
@@ -47,6 +48,8 @@ export interface AddResultData {
   exitName?: string;
   /** How the device connects (ADR 0036). Absent: plain WireGuard. */
   method?: AccessMethod;
+  /** host:port of the gateway. */
+  endpoint: string;
   /** The profile text. It holds the device's secret and lives in memory only. */
   config: string;
   /** The profile for networks that block VPNs, when the installation offers it. Memory only. */
@@ -83,6 +86,9 @@ export function AddResult({ result }: { result: AddResultData }) {
   const isVless = method === 'vless-reality';
   // The way for networks that block VPNs is a first-class choice: its steps are the main steps.
   const isWss = method === 'wireguard-wss' && result.strict !== null;
+  // A profile that Settings installs, with the tunnel and when it is on. A phone has to be holding it.
+  const apple =
+    method === 'wireguard' && (platform === 'macos' || (platform === 'ios' && sameDevice)) ? platform : null;
   const fileName = isWss
     ? strictConfigFileName(result.name)
     : isAwg
@@ -292,6 +298,8 @@ export function AddResult({ result }: { result: AddResultData }) {
               </details>
             </li>
           </>
+        ) : apple ? (
+          <AppleSteps result={result} platform={apple} />
         ) : (
           <>
             <li>
@@ -302,10 +310,11 @@ export function AddResult({ result }: { result: AddResultData }) {
             <li>{t(`${howKey}.${platform}.activate`)}</li>
           </>
         )}
-        {isMobilePlatform(platform) && !isVless && (
+        {isMobilePlatform(platform) && !isVless && !apple && (
           <li>
             <p className="font-medium">{t('add.always.title')}</p>
             <p className="mt-1 text-muted">{t(`add.always.${platform}`, { app: isAwg ? 'AmneziaWG' : 'WireGuard' })}</p>
+            {platform === 'ios' && method === 'wireguard' && <p className="mt-1 text-muted">{t('add.apple.here')}</p>}
           </li>
         )}
       </ol>
@@ -314,7 +323,8 @@ export function AddResult({ result }: { result: AddResultData }) {
         <p className="mt-4 text-caption text-muted">{t('add.vless.note')}</p>
       ) : (
         !isLinux &&
-        !isWss && <p className="mt-4 text-caption text-muted">{t(isAwg ? 'add.awg.note' : 'add.how.note')}</p>
+        !isWss &&
+        !apple && <p className="mt-4 text-caption text-muted">{t(isAwg ? 'add.awg.note' : 'add.how.note')}</p>
       )}
 
       {result.exitName && (
@@ -365,8 +375,13 @@ export function AddResult({ result }: { result: AddResultData }) {
         <summary className={SUMMARY}>{t('add.trouble.title')}</summary>
         <div className="mt-2 space-y-4">
           <p className="max-w-prose text-body text-muted">{t('add.trouble.body')}</p>
+          {apple && (
+            <p className="max-w-prose text-body text-muted">
+              {t('add.apple.byHand')} {t(`add.how.${apple}.import`)} {t(`add.how.${apple}.activate`)}
+            </p>
+          )}
           <div className="flex flex-col gap-3 sm:flex-row">
-            {showQr && !isVless && (
+            {(showQr || apple) && !isVless && (
               <Button
                 variant="secondary"
                 size="lg"

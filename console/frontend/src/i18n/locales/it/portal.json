@@ -296,6 +296,18 @@
       "title": "Se vuoi, fallo collegare da solo",
       "ios": "In {{app}} tocca il collegamento e poi \"Edit\". In fondo, sotto \"On-Demand Activation\", accendi \"Cellular\" e \"Wi-Fi\": così non devi ricordarti di attivarlo.",
       "android": "Nelle impostazioni di Android cerca \"VPN\", tocca l'ingranaggio accanto a {{app}} e accendi \"VPN sempre attiva\": così non devi ricordarti di attivarlo."
+    },
+    "apple": {
+      "wifi": "Dove deve restare spento? Scrivi il nome del Wi-Fi di casa",
+      "wifiHint": "Uno per riga, con maiuscole e minuscole come li vedi nell'elenco dei Wi-Fi. Fuori da lì il collegamento si accende da solo. Se lasci vuoto, è sempre acceso. I nomi restano nel file: non arrivano al server.",
+      "install": {
+        "ios": "Apri Impostazioni e tocca \"Profilo scaricato\" in alto, poi \"Installa\". Se la voce non c'è, apri prima il file dall'app File, cartella Download. Fallo entro 8 minuti e a casa: altrove iPhone può chiederti di disattivare per un momento la protezione del dispositivo rubato.",
+        "macos": "Apri il file con un doppio clic. Poi in Impostazioni di Sistema cerca \"Profili\" (\"Gestione dispositivi\" sui Mac recenti), aprilo e scegli \"Installa\"."
+      },
+      "unsigned": "Il dispositivo scrive che il profilo non è firmato. È normale: nasce qui nel browser, così il tuo accesso personale non passa dal server. Installalo solo se l'hai appena scaricato da questa pagina.",
+      "finish": "Apri una volta l'app WireGuard: il collegamento è già nell'elenco. Se ne hai uno vecchio per questa rete, eliminalo. Poi cancella il file scaricato: è il tuo accesso personale.",
+      "here": "Vuoi che si spenga da solo a casa, senza toccare queste impostazioni? Apri questa pagina dall'iPhone e crea lì il collegamento.",
+      "byHand": "Se il profilo non si installa, scarica quello normale e importalo a mano."
     }
   },
   "homeScreen": {

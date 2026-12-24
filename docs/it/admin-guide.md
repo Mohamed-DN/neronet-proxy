@@ -375,9 +375,11 @@ A casa, con la VPN spenta, il nome porta dritto lì. Fuori, con la VPN accesa, N
 dispositivi con l'app WireGuard non cambi nulla, nemmeno quando aggiungi un servizio. Più servizi sulla stessa macchina
 possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'elenco di ciascuno.
 
-- La VPN può spegnersi da sola in casa: nell'app attiva la connessione su richiesta per la rete cellulare e per il Wi-Fi,
-  tranne quello di casa. Il dispositivo lo riconosce però solo dal nome. Su un Wi-Fi estraneo con lo stesso nome, o con la
-  VPN spenta fuori casa, può offrire l'accesso a chi ha quell'indirizzo lì: usa password lunghe, che non usi altrove.
+- Su iPhone, iPad e Mac la VPN si spegne da sola in casa e si accende fuori: apri il portale dal dispositivo, aggiungilo,
+  scrivi il nome del Wi-Fi di casa e installa il profilo. Se il collegamento c'è già, attiva nell'app la connessione su
+  richiesta per la rete cellulare e per il Wi-Fi, tranne quello di casa. Il dispositivo lo riconosce però solo dal nome.
+  Su un Wi-Fi estraneo con lo stesso nome, o con la VPN spenta fuori casa, può offrire l'accesso a chi ha quell'indirizzo
+  lì: usa password lunghe, che non usi altrove.
 - Windows a volte chiede il nome al Wi-Fi in cui si trova, e un browser può avere un suo DNS. Se fuori casa il nome non si
   apre, nell'app WireGuard aggiungi una volta l'indirizzo di casa agli IP consentiti (`AllowedIPs`), per esempio
   `192.168.1.178/32`. Così funziona anche l'indirizzo con i numeri.

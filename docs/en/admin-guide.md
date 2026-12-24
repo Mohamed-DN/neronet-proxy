@@ -359,10 +359,11 @@ At home, with the VPN off, the name leads straight there. Away, with the VPN on,
 service. Nothing changes on the devices with the WireGuard app, also when you add a service. Several services on one machine
 can have one name, each with its own port. Only the people on the list of each get in.
 
-- The VPN can switch itself off at home: in the app, switch on-demand activation on for mobile data and for Wi-Fi, except
-  the one at home. The device knows that one only by its name, though. On a stranger's Wi-Fi with the same name, or with the
-  VPN off away from home, it may offer its sign-in to whoever has that address there: use long passwords that you use
-  nowhere else.
+- On iPhone, iPad and Mac the VPN goes off by itself at home and comes on elsewhere: open the portal on the device, add it,
+  write the name of the Wi-Fi at home and install the profile. If the connection is there already, switch on-demand
+  activation on in the app for mobile data and for Wi-Fi, except the one at home. The device knows that one only by its
+  name, though. On a stranger's Wi-Fi with the same name, or with the VPN off away from home, it may offer its sign-in to
+  whoever has that address there: use long passwords that you use nowhere else.
 - Windows sometimes asks the Wi-Fi it is in for the name, and a browser can have a DNS of its own. If the name does not open
   away from home, add the home address to the allowed IPs (`AllowedIPs`) in the WireGuard app once, for example
   `192.168.1.178/32`. The address with the numbers then works too.

@@ -82,13 +82,14 @@ export const VLESS_APP: Record<Platform, string> = {
 export const LINUX_INTERFACE = 'neronet';
 
 /** Saves text as a file through the browser's download, without sending it anywhere. */
-export function saveTextFile(text: string, fileName: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+export function saveTextFile(text: string, fileName: string, type = 'text/plain'): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
   document.body.append(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  // Safari on an iPhone asks first, and reads the file only after the answer.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
