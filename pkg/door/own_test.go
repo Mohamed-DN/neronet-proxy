@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -31,13 +32,18 @@ func signer(t *testing.T) func(key []byte, until time.Time, names ...string) str
 	serial := int64(1)
 	return func(public []byte, until time.Time, names ...string) string {
 		t.Helper()
+		from := time.Now().Add(-time.Hour)
+		if len(names) > 0 && strings.HasPrefix(names[0], "@") {
+			ago, _ := time.ParseDuration(names[0][1:])
+			from, names = time.Now().Add(-ago), names[1:]
+		}
 		subject, err := x509.ParsePKIXPublicKey(public)
 		if err != nil {
 			t.Fatal(err)
 		}
 		serial++
 		der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(serial), DNSNames: names,
-			NotBefore: time.Now().Add(-time.Hour), NotAfter: until}, ca, subject, key)
+			NotBefore: from, NotAfter: until}, ca, subject, key)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,6 +100,8 @@ func TestADoorGetsACertificateForAKeyOfItsOwn(t *testing.T) {
 		"for another name":             sign(first.PublicKey, month, "*.example.org"),
 		"for one name more":            sign(first.PublicKey, month, wildcard, "home.example.org"),
 		"that is over":                 sign(first.PublicKey, time.Now().Add(-time.Minute), wildcard),
+		"that begins tomorrow":         sign(first.PublicKey, month, "@-24h", wildcard),
+		"that is too long":             sign(first.PublicKey, month, wildcard) + strings.Repeat(" ", 1<<16),
 		"that is none":                 "nothing",
 	} {
 		offer(Offer{Name: wildcard, Chain: chain})
@@ -123,11 +131,11 @@ func TestADoorGetsACertificateForAKeyOfItsOwn(t *testing.T) {
 	if kept, err := open().Get(); err != nil || !bytes.Equal(kept.Leaf.Raw, now.Leaf.Raw) {
 		t.Errorf("a door that starts again lost its certificate: %v", err)
 	}
-	offer(Offer{Name: wildcard, Chain: sign(first.PublicKey, month.Add(-time.Hour), wildcard)})
+	offer(Offer{Name: wildcard, Chain: sign(first.PublicKey, month.Add(time.Hour), "@2h", wildcard)})
 	if fresh, err := f.loadCertificate(); fresh || err == nil {
 		t.Error("an older certificate took the place of a newer one")
 	}
-	offer(Offer{Name: wildcard, Chain: sign(second.PublicKey, month.Add(time.Hour), wildcard)})
+	offer(Offer{Name: wildcard, Chain: sign(second.PublicKey, month.Add(-time.Hour), "@30m", wildcard)})
 	if fresh, err := f.loadCertificate(); !fresh || err != nil {
 		t.Errorf("a renewal was not taken: %v", err)
 	}
@@ -153,6 +161,41 @@ func TestADoorGetsACertificateForAKeyOfItsOwn(t *testing.T) {
 		if is, _ := e.Info(); is.Mode().Perm() != 0o600 {
 			t.Errorf("%s has mode %v", e.Name(), is.Mode())
 		}
+	}
+}
+
+// A key that could not be kept would be another one after a start, and the certificate for it lost.
+func TestADoorAsksForNothingWithAKeyItCouldNotKeep(t *testing.T) {
+	dir, offers := filepath.Join(t.TempDir(), "own"), filepath.Join(t.TempDir(), OffersFile)
+	if err := os.WriteFile(offers, []byte(`{"name":"`+wildcard+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &Files{own: &ownCertificate{dir: dir, offers: offers}, Logf: t.Logf}
+	for range 3 {
+		if _, err := f.loadCertificate(); err == nil || f.Request() != nil {
+			t.Fatalf("%v, %+v", err, f.Request())
+		}
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.loadCertificate(); err != nil || f.Request() == nil {
+		t.Fatalf("with its directory back: %v", err)
+	}
+}
+
+func TestADoorOpensWithADamagedCertificate(t *testing.T) {
+	dir, list := t.TempDir(), filepath.Join(t.TempDir(), "pages.json")
+	if err := errors.Join(os.WriteFile(list, []byte("[]"), 0o600), os.WriteFile(filepath.Join(dir, inUse), []byte("half"), 0o600),
+		os.WriteFile(filepath.Join(dir, OffersFile), []byte(`{"name":"`+wildcard+`"}`), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	f := &Files{Own: dir, Offers: filepath.Join(dir, OffersFile), Services: list, Logf: t.Logf}
+	if err := f.Load(New(Config{Certificate: f.Get, Logf: t.Logf})); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.Request(); r == nil || r.InUse != "" {
+		t.Errorf("it does not ask for another: %+v", r)
 	}
 }
 

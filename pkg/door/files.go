@@ -37,7 +37,8 @@ func (f *Files) Load(d *Door) error {
 		f.own = &ownCertificate{dir: f.Own, offers: f.Offers}
 		kept, err := f.own.load()
 		if err != nil {
-			return err
+			// The next one takes its place.
+			f.Logf("the certificate that was kept cannot be used: %v", err)
 		}
 		if kept != nil {
 			f.own.now = kept

@@ -50,6 +50,9 @@ const (
 	next  = "next.pem"
 )
 
+// chainLimit is what the control plane may send, too.
+const chainLimit = 1 << 16
+
 // ownCertificate is a certificate whose key the door made itself and shows to nobody.
 type ownCertificate struct {
 	dir, offers string
@@ -122,6 +125,9 @@ func (o *ownCertificate) step() (*tls.Certificate, *Request, error) {
 
 // take puts an offered certificate to use, unless it is the one in use. Its key is the next one, or the present one.
 func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
+	if len(offer.Chain) > chainLimit {
+		return nil, errors.New("the certificate offered is too long")
+	}
 	chain := []byte(offer.Chain)
 	if o.now != nil {
 		if first, _ := pem.Decode(chain); first != nil && bytes.Equal(first.Bytes, o.now.Leaf.Raw) {
@@ -147,7 +153,10 @@ func (o *ownCertificate) take(offer Offer) (*tls.Certificate, error) {
 		return nil, fmt.Errorf("the certificate offered is for %v and not for %s", pair.Leaf.DNSNames, offer.Name)
 	case time.Now().After(pair.Leaf.NotAfter):
 		return nil, errors.New("the certificate offered is over")
-	case o.now != nil && slices.Equal(o.now.Leaf.DNSNames, pair.Leaf.DNSNames) && !pair.Leaf.NotAfter.After(o.now.Leaf.NotAfter):
+	case time.Until(pair.Leaf.NotBefore) > time.Hour:
+		return nil, errors.New("the certificate offered begins later")
+	// By when they were made: one with a far end would keep all after it out.
+	case o.now != nil && slices.Equal(o.now.Leaf.DNSNames, pair.Leaf.DNSNames) && !pair.Leaf.NotBefore.After(o.now.Leaf.NotBefore):
 		return nil, errors.New("the certificate offered is older than the one in use")
 	}
 	if err := o.keep(inUse, append(key, chain...)); err != nil {
@@ -188,7 +197,11 @@ func (o *ownCertificate) nextKey() (*ecdsa.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return key, o.keep(next, raw)
+	// A key that is not kept is another one after the next start: no certificate is asked for with it.
+	if err := o.keep(next, raw); err != nil {
+		return nil, err
+	}
+	return key, nil
 }
 
 // keep writes a file that nobody else reads, in one step.
