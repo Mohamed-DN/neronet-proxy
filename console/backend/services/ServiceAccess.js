@@ -279,6 +279,7 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
     await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
     const fields = await placed(client, organizationId, asked);
     await requireNoDecoy(client, fields);
+    if (fields.page) await require('./DoorPages').requireDoor(client, organizationId, fields);
     const label =
       fields.kind === NETWORK
         ? null
@@ -291,8 +292,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
     const { rows } = await client
       .query(
         `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
-                               lan_host, lan_port, lan_network, mapped_network, lan_names, dns_label)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
+                               lan_host, lan_port, lan_network, mapped_network, lan_names, dns_label, page, other_origins)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING *`,
         [
           newId('svc'),
           organizationId,
@@ -309,13 +310,49 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
           fields.lan_network,
           fields.mapped_network,
           JSON.stringify(fields.lan_names || []),
-          label
+          label,
+          Boolean(fields.page),
+          Boolean(fields.page && fields.other_origins)
         ]
       )
       .catch(portTaken);
     if (fields.kind === NETWORK) await require('./WholeNetwork').addCarrierRow(client, rows[0].id, fields.node_id);
     for (const grant of grants) await writeGrant(client, rows[0], grant, { actorId, seesHidden });
     return rows[0];
+  });
+}
+
+/** Whether a service is a page of the door after a change. One that becomes another kind of thing is none any more. */
+async function settlePage(client, organizationId, before, next, fields) {
+  const DoorPages = require('./DoorPages');
+  if (fields.kind && fields.kind !== before.kind && fields.page === undefined) next.page &&= /^web/.test(next.kind);
+  // One that is a page already stays it: its door may be away for a while.
+  const moved = ['kind', 'protocol', 'port', 'lan_port'].some((k) => next[k] !== before[k]);
+  if (next.page && (!before.page || moved)) await DoorPages.requireDoor(client, organizationId, next);
+  // The key belongs to the program an administrator looked at.
+  const same = next.page && before.page && !moved && next.lan_host === before.lan_host;
+  return {
+    page: Boolean(next.page),
+    other_origins: Boolean(next.page && next.other_origins),
+    page_keys: same ? before.page_keys : [],
+    page_state: same ? before.page_state : null,
+    page_seen_key: same ? before.page_seen_key : null
+  };
+}
+
+/** The keys a program that speaks https may show from now on. */
+async function setPageKeys(organizationId, serviceId, keys, { seesHidden }) {
+  return change(organizationId, async (client) => {
+    const before = await requireService(client, organizationId, serviceId, seesHidden);
+    if (!before.page || before.kind !== 'web_secure') {
+      throw refuse(409, 'not_a_page', 'only a page whose program speaks https has a key');
+    }
+    const { rows } = await client.query(
+      `UPDATE services SET page_keys = $2, page_state = NULL, page_seen_key = NULL, updated_at = NOW()
+        WHERE id = $1 RETURNING *`,
+      [serviceId, keys]
+    );
+    return { before, after: rows[0] };
   });
 }
 
@@ -352,12 +389,14 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
         exceptId: serviceId
       });
     }
+    const page = await settlePage(client, organizationId, before, next, fields);
     const { rows } = await client
       .query(
         `UPDATE services SET name = $2, description = $3, kind = $4, protocol = $5, port = $6, requestable = $7,
                 lan_state = CASE WHEN lan_host IS NOT DISTINCT FROM $8 AND lan_port IS NOT DISTINCT FROM $9 AND port = $6
                                  THEN lan_state END,
-                lan_host = $8, lan_port = $9, dns_label = $10, updated_at = NOW() WHERE id = $1 RETURNING *`,
+                lan_host = $8, lan_port = $9, dns_label = $10, page = $11, other_origins = $12, page_keys = $13,
+                page_state = $14, page_seen_key = $15, updated_at = NOW() WHERE id = $1 RETURNING *`,
         [
           serviceId,
           next.name,
@@ -368,7 +407,12 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
           next.requestable,
           next.lan_host,
           next.lan_port,
-          next.dns_label
+          next.dns_label,
+          page.page,
+          page.other_origins,
+          page.page_keys,
+          page.page_state,
+          page.page_seen_key
         ]
       )
       .catch(portTaken);
@@ -485,7 +529,8 @@ async function list(organizationId, { seesHidden }) {
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
             s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
-            o.search_domain, o.slug AS org_slug,
+            s.page, s.other_origins, s.page_keys, s.page_state, s.page_seen_key, s.mesh_address, o.door_node_id,
+            n.node_capabilities AS device_capabilities, o.search_domain, o.slug AS org_slug,
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
             n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
@@ -510,20 +555,36 @@ async function list(organizationId, { seesHidden }) {
   const reach = await reachOf(organizationId, services.rows);
   const homes = await homesOf(services.rows, seesHidden);
   const outdated = await ServiceNames.waitingFor(organizationId);
-  return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...service }) => ({
-    ...service,
-    ...(service.dns_label && { host: ServiceNames.fullName(service.dns_label, { search_domain, org_slug }), outdated }),
-    ...(lan_network && { lan_network, mapped_network, lan_names, carriers: homes.get(service.id) || [] }),
-    access: grants.rows
-      .filter((g) => g.service_id === service.id)
-      .map(({ service_id, ...g }) => ({ ...g, ...reach(service, g) })),
-    requests: requests.rows
-      .filter((r) => r.service_id === service.id)
-      .map(({ service_id, ...r }) => ({
-        ...r,
-        devices: reach(service, { subject: 'user', user_id: r.user_id }).devices
-      }))
-  }));
+  return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...row }) => {
+    const { page, other_origins, page_keys, page_state, page_seen_key, mesh_address, door_node_id, ...rest } = row;
+    const { device_capabilities, ...service } = rest;
+    return {
+      ...service,
+      ...(page && {
+        page: {
+          open: require('./DoorPages').isOpen(row, { search_domain, org_slug }),
+          state: page_state,
+          keys: page_keys,
+          seen_key: page_seen_key,
+          other_origins
+        }
+      }),
+      ...(service.dns_label && {
+        host: ServiceNames.fullName(service.dns_label, { search_domain, org_slug }),
+        outdated
+      }),
+      ...(lan_network && { lan_network, mapped_network, lan_names, carriers: homes.get(service.id) || [] }),
+      access: grants.rows
+        .filter((g) => g.service_id === service.id)
+        .map(({ service_id, ...g }) => ({ ...g, ...reach(service, g) })),
+      requests: requests.rows
+        .filter((r) => r.service_id === service.id)
+        .map(({ service_id, ...r }) => ({
+          ...r,
+          devices: reach(service, { subject: 'user', user_id: r.user_id }).devices
+        }))
+    };
+  });
 }
 
 /** The devices of each home that can carry its network, and whether each of them could right now. */
@@ -632,7 +693,7 @@ async function listFor(organizationId, userId) {
   const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
   const { rows } = await pool.query(
     `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host, s.lan_port, s.mesh_address,
-            n.node_capabilities AS device_capabilities,
+            s.page, o.door_node_id, n.node_capabilities AS device_capabilities,
             s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
@@ -654,7 +715,7 @@ async function listFor(organizationId, userId) {
   );
   const reach = await reachOf(organizationId, rows);
   const named = (await ServiceNames.waitingFor(organizationId)).length === 0;
-  const portOf = await ServiceNames.portsOf(organizationId);
+  const openedAs = await ServiceNames.openedAs(organizationId);
   // Whether one of the person's devices gets through. With no known device of theirs, an access for everybody is all
   // there is to go by.
   const available = (s) => {
@@ -672,7 +733,7 @@ async function listFor(organizationId, userId) {
         return {
           ...known,
           protocol: s.protocol,
-          port: named ? portOf(s) : s.port,
+          ...(named ? openedAs(s) : { port: s.port }),
           device_name: s.device_name,
           // What answers is something beside the device, not a program on it.
           at_home: Boolean(s.lan_host),
@@ -842,6 +903,7 @@ module.exports = {
   dropFor,
   create,
   update,
+  setPageKeys,
   remove,
   grant,
   withdraw,

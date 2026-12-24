@@ -16,6 +16,7 @@ const { getPgPool } = require('../db');
 const HomeNetwork = require('./HomeNetwork');
 const WholeNetwork = require('./WholeNetwork');
 const ServiceNames = require('./ServiceNames');
+const DoorPages = require('./DoorPages');
 const StorageAlerts = require('./StorageAlerts');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
@@ -45,6 +46,7 @@ const KNOWN_CAPABILITIES = [
   WholeNetwork.CAPABILITY,
   ServiceNames.CAPABILITY,
   ServiceNames.ADDRESS_CAPABILITY,
+  DoorPages.CAPABILITY,
   StorageAlerts.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates

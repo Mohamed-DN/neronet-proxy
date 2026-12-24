@@ -958,6 +958,8 @@ async function compileNetmap(nodeId) {
   if (sharedScreen) selfObj.shared_screen = sharedScreen;
   const lanShares = await require('./HomeNetwork').sharesOf(self);
   if (lanShares.length > 0) selfObj.lan_shares = lanShares;
+  const doorPages = await require('./DoorPages').pagesFor(self);
+  if (doorPages.length > 0) selfObj.door_pages = doorPages;
   if (carried.length > 0) selfObj.lan_networks = carried;
   const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id);
   if (ownHomes.length > 0) selfObj.lan_access = ownHomes;

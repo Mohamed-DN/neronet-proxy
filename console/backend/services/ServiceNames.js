@@ -4,6 +4,7 @@
  */
 const { getPgPool, isPostgres } = require('../db/index');
 const { lockNames, labelsInUse } = require('../utils/deviceName');
+const DoorPages = require('./DoorPages');
 const { slugLabel, isReservedLabel, labelWithSuffix, effectiveSearchDomain } = require('../utils/meshNames');
 
 /** The node answers the names of services, each to those who may open its port. */
@@ -11,6 +12,7 @@ const CAPABILITY = 'service-names-v1';
 /** The node knows services with an address of their own (ADR 0065). */
 const ADDRESS_CAPABILITY = 'service-address-v1';
 const DEFAULT_ORG = 'org-default';
+const HTTPS = 443;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 
@@ -66,8 +68,9 @@ async function namesFor(self, addresses, known) {
   const { rows } = await getPgPool().query(
     `SELECT s.id, s.dns_label, s.protocol, s.port, s.node_id, n.overlay_ipv4 AS address,
             HOST(s.mesh_address) AS at, COALESCE(s.lan_port, s.port) AS at_port,
-            $2 = ANY(n.node_capabilities) AS device_knows
-       FROM services s JOIN nodes n ON n.id = s.node_id
+            $2 = ANY(n.node_capabilities) AS device_knows, s.page, s.mesh_address, n.node_capabilities AS device_capabilities,
+            o.door_node_id, o.search_domain, o.slug AS org_slug
+       FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE s.organization_id = $1 AND s.dns_label IS NOT NULL AND n.overlay_ipv4 IS NOT NULL AND NOT n.is_quarantined
       ORDER BY s.dns_label`,
     [organizationId, ADDRESS_CAPABILITY]
@@ -88,7 +91,11 @@ async function namesFor(self, addresses, known) {
       address: s.address,
       protocol: s.protocol,
       port: s.port,
-      ...(knows && s.device_knows && s.at ? { at: s.at, at_port: s.at_port } : {})
+      ...(knows && s.device_knows && s.at
+        ? DoorPages.isOpen(s, s)
+          ? { at: s.at, at_port: HTTPS, page: s.id }
+          : { at: s.at, at_port: s.at_port }
+        : {})
     }));
 }
 
@@ -110,28 +117,38 @@ async function waitingFor(organizationId, capability = CAPABILITY) {
 }
 
 /**
- * The port people use with the name of each service: that of the thing at home where the service has an address of its
- * own, or the one its device opens for it. `device_capabilities` are those of the device.
+ * How people open each service by its name: the port, and the kind. The port is that of the thing at home where the
+ * service has an address of its own, or the one its device opens for it, and a page of the door is an https page whatever
+ * its program speaks. `device_capabilities` are those of the device.
  */
-async function portsOf(organizationId) {
+async function openedAs(organizationId) {
   const gateways = (await waitingFor(organizationId, ADDRESS_CAPABILITY)).length === 0;
-  return (service) =>
-    gateways && service.mesh_address && (service.device_capabilities || []).includes(ADDRESS_CAPABILITY)
-      ? (service.lan_port ?? service.port)
-      : service.port;
+  return (service) => {
+    const { kind, port } = service;
+    if (!gateways || !service.mesh_address || !(service.device_capabilities || []).includes(ADDRESS_CAPABILITY)) {
+      return { kind, port };
+    }
+    return DoorPages.isOpen(service, service)
+      ? { kind: 'web_secure', port: HTTPS }
+      : { kind, port: service.lan_port ?? port };
+  };
 }
 
 /** The device and the port behind the address of a service, or null for any other address. */
 async function deviceBehind(address, organizationId, seesHidden, client) {
   if (!isPostgres() || !/^100[.]127([.][0-9]{1,3}){2}$/.test(String(address))) return null;
   const { rows } = await (client || getPgPool()).query(
-    `SELECT s.name, s.protocol, s.port, COALESCE(s.lan_port, s.port) AS at_port, n.overlay_ipv4 AS address
-       FROM services s JOIN nodes n ON n.id = s.node_id
+    `SELECT s.name, s.protocol, s.port, COALESCE(s.lan_port, s.port) AS at_port, n.overlay_ipv4 AS address,
+            s.node_id, s.page, s.mesh_address, n.node_capabilities AS device_capabilities, o.door_node_id, o.search_domain,
+            o.slug AS org_slug
+       FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE HOST(s.mesh_address) = $1 AND s.organization_id = $2 AND n.overlay_ipv4 IS NOT NULL
         AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden AND h.id = n.compartment_id))`,
     [address, organizationId || DEFAULT_ORG, seesHidden]
   );
-  return rows[0] || null;
+  if (!rows[0]) return null;
+  const { name, protocol, port, at_port: atPort, address: device } = rows[0];
+  return { name, protocol, port, at_port: DoorPages.isOpen(rows[0], rows[0]) ? HTTPS : atPort, address: device };
 }
 
 module.exports = {
@@ -142,6 +159,6 @@ module.exports = {
   fullName,
   namesFor,
   waitingFor,
-  portsOf,
+  openedAs,
   deviceBehind
 };

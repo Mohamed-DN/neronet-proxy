@@ -1,6 +1,6 @@
 # ADR 0064: A door that opens the network's web pages over https
 
-- Status: Accepted; the program and the node's side are built, the console does not use them yet
+- Status: Accepted; the program, the node's side and the console's API are built, the screens and the certificates are not
 - Date: 2026-12-24
 
 ## Context
@@ -32,6 +32,14 @@ brings an administration of its own, and it would have to be kept up to date bes
    is taken out of every cookie.
 7. **The log says who used which page**, with the status and the size. Never a path, a query or a cookie.
 
+8. **One device has the door**, chosen by an administrator who confirms it with the password. A page is a service of that
+   device, or of a thing in its home network, and only under a public ending: no authority vouches for a private one.
+9. **The first key is seen, then accepted.** The door asks every program once a minute whether it is there and says which
+   key it shows. An https page stays closed until an administrator accepts that key with the password, and closes again
+   when the program shows another one.
+10. **What changed is closed.** A page that gets another target, or goes, ends its open connections, downloads too.
+11. **`Clear-Site-Data` does not pass.** A browser clears the cookies of the whole domain with it.
+
 ## Consequences
 
 - Who administers the machine with the door can read what passes and act as the person signed in. It belongs at home,
@@ -40,6 +48,7 @@ brings an administration of its own, and it would have to be kept up to date bes
   belong under a domain of their own.
 - A program that takes everybody on its own machine for the owner takes the door's visitors for the owner too, if it does
   not tell 127.0.0.2 from 127.0.0.1.
+- A service of a device without the door is no page, since the door does not go back into the mesh.
 - HTTP/3 is not offered, and `Alt-Svc` is removed: it would lead past the door.
 - A page sees the address of the device, not the person. Signing in stays with the page.
 

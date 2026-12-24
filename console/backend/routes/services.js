@@ -7,8 +7,10 @@ const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
 const ServiceNames = require('../services/ServiceNames');
+const DoorPages = require('../services/DoorPages');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
+const { requireOwnPassword } = require('../middleware/ownPassword');
 const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
 
@@ -88,11 +90,16 @@ const CHECKS = {
   },
   // Judged with the network (WholeNetwork.parseNames).
   lan_names: (value) => value,
-  requestable(value) {
-    if (typeof value !== 'boolean') throw bad('requestable must be true or false');
-    return value;
-  }
+  requestable: (value) => yesOrNo(value, 'requestable'),
+  // Opened over https by the door of the device (ADR 0064).
+  page: (value) => yesOrNo(value, 'page'),
+  other_origins: (value) => yesOrNo(value, 'other_origins')
 };
+
+function yesOrNo(value, field) {
+  if (typeof value !== 'boolean') throw bad(`${field} must be true or false`);
+  return value;
+}
 
 const checked = (body, fields) => Object.fromEntries(fields.map((field) => [field, CHECKS[field](body[field])]));
 
@@ -133,7 +140,10 @@ const serviceState = ({
   lan_network,
   mapped_network,
   lan_names,
-  dns_label
+  dns_label,
+  page,
+  other_origins,
+  page_keys
 }) => ({
   id,
   node_id,
@@ -144,6 +154,7 @@ const serviceState = ({
   port,
   requestable,
   ...(dns_label ? { dns_label } : {}),
+  ...(page ? { page, other_origins, page_keys } : {}),
   ...(lan_host ? { lan_host, lan_port } : {}),
   ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
@@ -189,7 +200,15 @@ router.post(
   '/',
   requireAdministrator,
   route(async (req, res) => {
-    const body = { description: '', kind: 'other', protocol: 'TCP', requestable: false, access: [], ...bodyOf(req) };
+    const body = {
+      description: '',
+      kind: 'other',
+      protocol: 'TCP',
+      requestable: false,
+      page: false,
+      access: [],
+      ...bodyOf(req)
+    };
     if (typeof body.node_id !== 'string' || !body.node_id) throw bad('node_id is required');
     if (!Array.isArray(body.access) || body.access.length > ServiceAccess.MAX_GRANTS) {
       throw bad(`access must be a list of at most ${ServiceAccess.MAX_GRANTS}`);
@@ -204,6 +223,9 @@ router.post(
           ? checked(body, ['port'])
           : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])])),
       // Made from the name when it is left out.
+      ...(body.page
+        ? { page: CHECKS.page(body.page), other_origins: CHECKS.other_origins(body.other_origins ?? false) }
+        : {}),
       ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
     const access = body.access.map(grantOf);
@@ -213,6 +235,66 @@ router.post(
       access
     });
     res.status(201).json({ service: serviceState(service) });
+  })
+);
+
+// The device whose door opens the pages over https (ADR 0064).
+router.get(
+  '/door',
+  requireReader,
+  route(async (req, res) => {
+    res.json(await DoorPages.doorOf(orgOf(req), actorOf(req)));
+  })
+);
+
+const doorPassword = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'HTTPS_DOOR_REJECTED',
+  what: 'Pages over https not changed',
+  freshSignIn: true
+});
+
+router.put(
+  '/door',
+  requireAdministrator,
+  // Closing it is never made harder.
+  (req, res, next) => (bodyOf(req).node_id === null ? next() : doorPassword(req, res, next)),
+  route(async (req, res) => {
+    const { node_id: nodeId } = bodyOf(req);
+    if (nodeId !== null && (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64))
+      throw bad('node_id is required');
+    const before = await DoorPages.chooseDoor(orgOf(req), nodeId, actorOf(req));
+    await logAuditEvent({
+      eventType: 'HTTPS_DOOR_CHOSEN',
+      organizationId: orgOf(req),
+      severity: 'warn',
+      actorUserId: req.user.id,
+      actorUsername: req.user.username,
+      targetId: nodeId || before,
+      targetType: 'node',
+      message: nodeId
+        ? 'A device opens the pages of the network over https'
+        : 'No device opens pages over https any more',
+      ipAddress: req.ip,
+      metadata: { before, after: nodeId }
+    });
+    res.json(await DoorPages.doorOf(orgOf(req), actorOf(req)));
+  })
+);
+
+// Whoever has the key is taken for the program from then on.
+router.put(
+  '/:id/page-keys',
+  requireAdministrator,
+  doorPassword,
+  route(async (req, res) => {
+    const keys = DoorPages.parseKeys(bodyOf(req).keys);
+    const { before, after } = await ServiceAccess.setPageKeys(orgOf(req), req.params.id, keys, actorOf(req));
+    await audit(req, 'SERVICE_PAGE_KEY_ACCEPTED', after, `Key of the page ${after.name} accepted`, {
+      before: before.page_keys,
+      after: keys
+    });
+    res.json({ service: serviceState(after) });
   })
 );
 

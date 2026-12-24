@@ -32,6 +32,9 @@ function effectiveSearchDomain(searchDomain, orgSlug) {
 /** Endings that no public site has. .local is not one of them: devices ask each other for it and never this resolver. */
 const PRIVATE_ENDING = /(^|\.)(internal|home\.arpa|neronet|mesh)$/;
 
+/** Whether an ending is part of a public domain, whose names a public authority can vouch for. */
+const isPublicEnding = (ending) => !PRIVATE_ENDING.test(ending);
+
 /**
  * What an administrator wrote as the ending of the names, checked. The resolver answers for everything under it, so the
  * whole of darknero.com would hide the site and the mail of that name from every phone: of a public domain it takes a
@@ -111,6 +114,7 @@ module.exports = {
   MESH_DNS,
   meshDnsEnabled,
   effectiveSearchDomain,
+  isPublicEnding,
   parseEnding,
   covers,
   slugLabel,
