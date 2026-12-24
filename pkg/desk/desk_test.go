@@ -361,7 +361,7 @@ func TestVisitWithAYes(t *testing.T) {
 	}
 	l.until("the held key is let go", func() bool { return l.screen.has(be(4, 0, 0, 0, uint32('a'))) })
 	<-l.screen.gone
-	l.server.out.flush()
+	l.until("the end is in the record", func() bool { return strings.Contains(l.recorded(), `"event":"ended"`) })
 	for _, want := range []string{`"event":"asked"`, `"event":"opened","person":"usr-7","device":"dev-anna","address":"127.0.0.2","control":true`, `"event":"ended","reason":"ended-here"`} {
 		if !strings.Contains(l.recorded(), want) {
 			t.Errorf("%s is not in the record:\n%s", want, l.recorded())
