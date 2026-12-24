@@ -3,6 +3,7 @@ package meshnode
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,7 +42,8 @@ type doorway struct {
 	programs []netip.AddrPort
 
 	mu      sync.Mutex
-	written []byte
+	written map[string][]byte // by file
+	name    string            // the certificate is for
 	pages   []string          // ids of the document
 	left    map[string]string // those of them that the door never hears of, and the state they have
 }
@@ -128,11 +130,16 @@ func (w *doorway) write(pages []control.DoorPage) error {
 	w.mu.Lock()
 	w.pages, w.left = ids, left
 	w.mu.Unlock()
-	if bytes.Equal(raw, w.written) {
+	return w.put(w.list, raw)
+}
+
+// put writes a file for the door in one step, so that it never reads half of it. The group reads it, as it shares the
+// directory. What did not change is not written again.
+func (w *doorway) put(path string, raw []byte) error {
+	if was, ok := w.written[path]; ok && bytes.Equal(raw, was) {
 		return nil
 	}
-	// In one step, so that the door never reads half of it. Its group reads it, as it shares the directory.
-	made, err := os.CreateTemp(filepath.Dir(w.list), ".pages")
+	made, err := os.CreateTemp(filepath.Dir(path), ".pages")
 	if err != nil {
 		return err
 	}
@@ -141,11 +148,50 @@ func (w *doorway) write(pages []control.DoorPage) error {
 	if err = errors.Join(err, made.Chmod(0o640), made.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(made.Name(), w.list); err != nil {
+	if err := os.Rename(made.Name(), path); err != nil {
 		return err
 	}
-	w.written = raw
+	if w.written == nil {
+		w.written = map[string][]byte{}
+	}
+	w.written[path] = raw
 	return nil
+}
+
+// offer passes on the certificate the control plane got for the door, or that it gets none. It is public, and the door uses
+// it only with a key of its own.
+func (w *doorway) offer(c *control.DoorCertificate) error {
+	var o door.Offer
+	if c != nil {
+		o = door.Offer{Name: c.Name, Chain: c.Chain}
+	}
+	w.mu.Lock()
+	w.name = o.Name
+	w.mu.Unlock()
+	raw, err := json.Marshal(o)
+	if err != nil {
+		return err
+	}
+	return w.put(filepath.Join(filepath.Dir(w.list), door.OffersFile), raw)
+}
+
+// request asks the door what it wants its next certificate with.
+func (w *doorway) request() *control.DoorRequest {
+	w.mu.Lock()
+	name := w.name
+	w.mu.Unlock()
+	if name == "" {
+		return nil
+	}
+	var said *door.Request
+	// No more than a request can have, for the control plane refuses a heartbeat with anything else in it.
+	if err := w.ask(door.Visit{Request: true}, &said); err != nil || said == nil || said.Name != name ||
+		len(said.PublicKey) == 0 || len(said.PublicKey) > 128 || len(said.Signature) == 0 || len(said.Signature) > 128 ||
+		said.InUse != "" && !door.IsKey(said.InUse) {
+		return nil
+	}
+	return &control.DoorRequest{PublicKey: base64.StdEncoding.EncodeToString(said.PublicKey),
+		Signature: base64.StdEncoding.EncodeToString(said.Signature), InUse: said.InUse}
 }
 
 // states asks the door how its pages are doing. Only those of the list count, whatever it says.
@@ -156,7 +202,8 @@ func (w *doorway) states() []control.DoorPageState {
 	if len(ids) == 0 {
 		return nil
 	}
-	said, err := w.ask()
+	var said []door.State
+	err := w.ask(door.Visit{States: true}, &said)
 	out := make([]control.DoorPageState, 0, len(ids))
 	for _, id := range ids {
 		if state := left[id]; state != "" {
@@ -188,19 +235,22 @@ func plausible(s door.State) (control.DoorPageState, bool) {
 	return out, true
 }
 
-func (w *doorway) ask() ([]door.State, error) {
+// ask puts a question to the door itself.
+func (w *doorway) ask(what door.Visit, answer any) error {
+	line, err := json.Marshal(what)
+	if err != nil {
+		return err
+	}
 	c, err := net.DialTimeout("unix", w.socket, time.Second)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(time.Now().Add(time.Second))
-	if _, err := c.Write([]byte(`{"states":true}` + "\n")); err != nil {
-		return nil, err
+	if _, err := c.Write(append(line, '\n')); err != nil {
+		return err
 	}
-	var said []door.State
-	err = json.NewDecoder(io.LimitReader(c, 1<<20)).Decode(&said)
-	return said, err
+	return json.NewDecoder(io.LimitReader(c, 1<<20)).Decode(answer)
 }
 
 // installPages tells the door what it serves. Callers hold applyMu.
@@ -209,8 +259,12 @@ func (m *netmapManager) installPages(doc *control.NetmapResponse) {
 		return
 	}
 	var pages []control.DoorPage
+	var certificate *control.DoorCertificate
 	if doc != nil {
-		pages = doc.Self.DoorPages
+		pages, certificate = doc.Self.DoorPages, doc.Self.DoorCertificate
+	}
+	if err := m.door.offer(certificate); err != nil {
+		log.Printf("[SOVEREIGN-NODE] Door: its certificate could not be passed on: %v", err)
 	}
 	if err := m.door.write(pages); err != nil {
 		log.Printf("[SOVEREIGN-NODE] Door: its list of pages could not be written: %v", err)

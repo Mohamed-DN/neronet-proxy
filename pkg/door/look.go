@@ -133,9 +133,17 @@ func (d *Door) keyOf(ctx context.Context, p *page) string {
 	return key
 }
 
-// tell answers a node that asked for the states.
-func (d *Door) tell(c net.Conn) {
+// tell answers a node that asked for the states, or for the request for a certificate.
+func (d *Door) tell(c net.Conn, asked Visit) {
 	defer func() { _ = c.Close() }()
 	_ = c.SetWriteDeadline(time.Now().Add(headerPatience))
+	if asked.Request {
+		var r *Request
+		if d.request != nil {
+			r = d.request()
+		}
+		_ = json.NewEncoder(c).Encode(r)
+		return
+	}
 	_ = json.NewEncoder(c).Encode(*d.states.Load())
 }

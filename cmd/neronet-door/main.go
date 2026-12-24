@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -48,6 +49,7 @@ func parse(args []string) (*options, error) {
 	flags.StringVar(&o.socket, "socket", "/run/neronet-door/door.sock", "Where the node brings connections. The directory must keep everybody else out")
 	flags.StringVar(&o.files.Certificate, "certificate", "", "File with the certificate and its chain, for all the names (PEM)")
 	flags.StringVar(&o.files.Key, "key", "", "File with the certificate's private key (PEM)")
+	flags.StringVar(&o.files.Own, "certificates", "", "Directory of the door alone, in place of the two above. With fullchain.pem and privkey.pem in it the door uses those; without, it makes its own key there and gets the certificate through NeroNet")
 	flags.StringVar(&o.files.Services, "services", "", "File with the list of pages (JSON)")
 	flags.IntVar(&o.config.NodeUID, "node-uid", -1, "The user id the node runs as; nobody else may bring a connection")
 	flags.Func("closed", "A program of NeroNet that no page may lead to, as address:port, or address:0 for all of that address; may be repeated", func(v string) error {
@@ -58,11 +60,21 @@ func parse(args []string) (*options, error) {
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
+	if o.files.Own != "" && (o.files.Certificate != "" || o.files.Key != "") {
+		return nil, errors.New("-certificates takes the place of -certificate and -key")
+	}
+	if own := o.files.Own; own != "" {
+		// Files somebody put there come first, whatever else is in it.
+		if _, err := os.Stat(filepath.Join(own, "fullchain.pem")); err == nil {
+			o.files.Own, o.files.Certificate, o.files.Key = "", filepath.Join(own, "fullchain.pem"), filepath.Join(own, "privkey.pem")
+		}
+		o.files.Offers = filepath.Join(filepath.Dir(o.files.Services), door.OffersFile)
+	}
 	switch {
 	case flags.NArg() > 0:
 		return nil, fmt.Errorf("%q is not an option", flags.Arg(0))
-	case o.files.Certificate == "" || o.files.Key == "" || o.files.Services == "" || o.socket == "":
-		return nil, errors.New("the door needs -certificate, -key and -services")
+	case o.files.Own == "" && (o.files.Certificate == "" || o.files.Key == "") || o.files.Services == "" || o.socket == "":
+		return nil, errors.New("the door needs -services, and -certificates or both -certificate and -key")
 	case o.config.NodeUID < 0:
 		return nil, errors.New("the door needs -node-uid: the user id the node runs as")
 	}
@@ -70,7 +82,7 @@ func parse(args []string) (*options, error) {
 }
 
 func run(ctx context.Context, o *options) error {
-	o.config.Certificate = o.files.Get
+	o.config.Certificate, o.config.Request = o.files.Get, o.files.Request
 	d := door.New(o.config)
 	if err := o.files.Load(d); err != nil {
 		return err

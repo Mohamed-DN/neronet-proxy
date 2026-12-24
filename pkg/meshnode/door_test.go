@@ -200,7 +200,7 @@ func TestTheNodeSaysHowItsPagesAreDoing(t *testing.T) {
 				return
 			}
 			line, _ := bufio.NewReader(c).ReadString('\n')
-			if line == "{\"states\":true}\n" {
+			if strings.Contains(line, `"states":true`) {
 				_ = json.NewEncoder(c).Encode(said.Load())
 			}
 			_ = c.Close()
@@ -222,5 +222,65 @@ func TestTheNodeSaysHowItsPagesAreDoing(t *testing.T) {
 		if got := w.states(); !slices.Equal(got, c.want) {
 			t.Errorf("a door that says %.80v is passed on as %.80v", c.said, got)
 		}
+	}
+}
+
+func TestTheNodeCarriesTheRequestAndTheCertificateOfItsDoor(t *testing.T) {
+	dir := t.TempDir()
+	w, err := newDoorway(filepath.Join(dir, "door.sock"), filepath.Join(dir, "pages.json"), acl.NewNetstackFilter(), newWhoisState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var says atomic.Pointer[door.Request]
+	l, err := net.Listen("unix", w.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			var asked door.Visit
+			if json.NewDecoder(c).Decode(&asked) == nil && asked.Request && !asked.States {
+				_ = json.NewEncoder(c).Encode(says.Load())
+			}
+			_ = c.Close()
+		}
+	}()
+	const name = "*.home.example.org"
+	good := door.Request{Name: name, PublicKey: []byte("key"), Signature: []byte("signature"), InUse: strings.Repeat("0a", 32)}
+	says.Store(&good)
+	if err := w.offer(nil); err != nil || w.request() != nil {
+		t.Errorf("the door is asked although nobody gets it a certificate: %v", err)
+	}
+	if err := w.offer(&control.DoorCertificate{Name: name, Chain: "chain"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, door.OffersFile))
+	var told door.Offer
+	if json.Unmarshal(raw, &told) != nil || told != (door.Offer{Name: name, Chain: "chain"}) {
+		t.Errorf("the door is told %s", raw)
+	}
+	if got := w.request(); got == nil || *got != (control.DoorRequest{PublicKey: "a2V5", Signature: "c2lnbmF0dXJl", InUse: good.InUse}) {
+		t.Errorf("passed on: %+v", got)
+	}
+	for what, change := range map[string]func(*door.Request){
+		"for another name": func(r *door.Request) { r.Name = "*.example.org" }, "without a key": func(r *door.Request) { r.PublicKey = nil },
+		"without a signature": func(r *door.Request) { r.Signature = nil }, "with a long key": func(r *door.Request) { r.PublicKey = make([]byte, 129) },
+		"with a long signature": func(r *door.Request) { r.Signature = make([]byte, 129) }, "with no fingerprint": func(r *door.Request) { r.InUse = "x" },
+	} {
+		bad := good
+		change(&bad)
+		says.Store(&bad)
+		if got := w.request(); got != nil {
+			t.Errorf("a request %s was passed on: %+v", what, got)
+		}
+	}
+	says.Store(nil)
+	if got := w.request(); got != nil {
+		t.Errorf("a door that asks for nothing asks for %+v", got)
 	}
 }

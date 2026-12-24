@@ -114,6 +114,8 @@ type Visit struct {
 	From   netip.Addr `json:"from"`
 	// States asks how the pages are doing, for nobody in particular. The door answers with a list of State.
 	States bool `json:"states,omitempty"`
+	// Request asks for what the door wants its next certificate with. The door answers with a Request, or null.
+	Request bool `json:"request,omitempty"`
 }
 
 func (v *Visit) check() error {

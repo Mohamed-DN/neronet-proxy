@@ -30,6 +30,8 @@ const (
 type Config struct {
 	// Certificate answers with the certificate in use now.
 	Certificate func() (*tls.Certificate, error)
+	// Request answers with what the door asks its next certificate with, or nil. Nil itself is a door that asks for none.
+	Request func() *Request
 	// NodeUID is the user the node runs as. Nobody else may bring a connection. Negative turns the check off, for a
 	// system whose sockets do not say who is at the other end.
 	NodeUID int
@@ -43,6 +45,7 @@ type Config struct {
 // Door serves the pages.
 type Door struct {
 	certificate func() (*tls.Certificate, error)
+	request     func() *Request
 	nodeUID     int
 	closed      []netip.AddrPort
 	keyChanged  func(string)
@@ -61,7 +64,7 @@ type Door struct {
 
 // New makes a door that has no page yet.
 func New(c Config) *Door {
-	d := &Door{certificate: c.Certificate, nodeUID: c.NodeUID, closed: c.Closed, keyChanged: c.KeyChanged, logf: c.Logf,
+	d := &Door{certificate: c.Certificate, request: c.Request, nodeUID: c.NodeUID, closed: c.Closed, keyChanged: c.KeyChanged, logf: c.Logf,
 		loopback: net.IPv4(127, 0, 0, 2), open: make(map[string]int), here: make(map[*visitor]struct{}),
 		changed: make(chan struct{}, 1)}
 	if d.logf == nil {
@@ -209,7 +212,7 @@ func (d *Door) receive(in *entrance) {
 		waiting.Go(func() {
 			v, err := d.admit(c)
 			if errors.Is(err, errAsked) {
-				d.tell(c)
+				d.tell(c, v.visit)
 				return
 			}
 			if err != nil {
@@ -226,8 +229,8 @@ func (d *Door) receive(in *entrance) {
 	}
 }
 
-// errAsked is a node that wants to know how the pages are doing.
-var errAsked = errors.New("the node asks for the states")
+// errAsked is a node that asks the door itself something.
+var errAsked = errors.New("the node asks the door")
 
 // admit reads who comes for what.
 func (d *Door) admit(c net.Conn) (*visitor, error) {
@@ -247,8 +250,8 @@ func (d *Door) admit(c net.Conn) (*visitor, error) {
 	if err := json.Unmarshal(line, &v.visit); err != nil {
 		return nil, errors.New("the header is none")
 	}
-	if v.visit.States {
-		return nil, errAsked
+	if v.visit.States || v.visit.Request {
+		return v, errAsked
 	}
 	if err := v.visit.check(); err != nil {
 		return nil, err

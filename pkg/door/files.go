@@ -19,17 +19,37 @@ const listLimit = 4 << 20
 // Files keeps a door in step with the files it is run from: the certificate, its key, and the list of services.
 type Files struct {
 	Certificate, Key, Services string
-	Logf                       func(format string, args ...any)
+	// Own is a directory in which the door keeps a certificate for a key it made itself, in place of the first two. Offers
+	// is the file in which the node says for which name, and brings what was signed (Offer).
+	Own, Offers string
+	Logf        func(format string, args ...any)
 
 	current atomic.Pointer[tls.Certificate]
+	request atomic.Pointer[Request]
+	own     *ownCertificate
 	seen    [3][]byte
 }
 
 // Load reads the files, and must work once before the door opens. Services that may not be served are said in the log and
 // stop nothing else.
 func (f *Files) Load(d *Door) error {
+	if f.Own != "" {
+		f.own = &ownCertificate{dir: f.Own, offers: f.Offers}
+		kept, err := f.own.load()
+		if err != nil {
+			return err
+		}
+		if kept != nil {
+			f.own.now = kept
+			f.current.Store(kept)
+		}
+	}
+	// Without a certificate of its own a door still opens: it gets one while it runs.
 	if _, err := f.loadCertificate(); err != nil {
-		return err
+		if f.own == nil {
+			return err
+		}
+		f.Logf("no new certificate: %v", err)
 	}
 	_, err := f.loadServices(d)
 	return err
@@ -42,6 +62,9 @@ func (f *Files) Get() (*tls.Certificate, error) {
 	}
 	return nil, errors.New("no certificate was read yet")
 }
+
+// Request is for Config.Request. It answers with nil while nobody gets certificates for the door.
+func (f *Files) Request() *Request { return f.request.Load() }
 
 // Follow looks at the files again and again until ctx ends. What it cannot read or use changes nothing: the door goes on
 // with what it had.
@@ -75,6 +98,14 @@ func (f *Files) Follow(ctx context.Context, d *Door, every time.Duration) {
 }
 
 func (f *Files) loadCertificate() (bool, error) {
+	if f.own != nil {
+		fresh, request, err := f.own.step()
+		if fresh != nil {
+			f.current.Store(fresh)
+		}
+		f.request.Store(request)
+		return fresh != nil, err
+	}
 	certificate, err := read(f.Certificate)
 	if err != nil {
 		return false, err

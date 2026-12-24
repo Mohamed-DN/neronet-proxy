@@ -99,6 +99,7 @@ type Client struct {
 	// storageRefused is why it last refused the alerts of a storage server, so that the log says it once.
 	storageRefused atomic.Pointer[string]
 	pagesRefused   atomic.Pointer[string]
+	requestRefused atomic.Pointer[string]
 
 	telemetryMu      sync.Mutex
 	telemetrySession string
@@ -391,6 +392,7 @@ func (c *Client) SendHeartbeatWithPosture(
 		refused *atomic.Pointer[string]
 		drop    func()
 	}{
+		{"the request of the door", reqBody.DoorRequest != nil, &c.requestRefused, func() { reqBody.DoorRequest = nil }},
 		{"the pages of the door", len(reqBody.DoorPages) > 0, &c.pagesRefused, func() { reqBody.DoorPages = nil }},
 		{"the alerts of the storage server", len(reqBody.Storage) > 0, &c.storageRefused, func() { reqBody.Storage = nil }},
 	} {

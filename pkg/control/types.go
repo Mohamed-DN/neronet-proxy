@@ -217,6 +217,9 @@ type HeartbeatRequest struct {
 	// DoorPages says how the web pages of the door on this computer are doing (ADR 0064). Absent when it opens none.
 	DoorPages []DoorPageState `json:"door_pages,omitempty" jsonschema:"maxItems=256"`
 
+	// DoorRequest is what the door on this computer asks its certificate with (ADR 0066). Absent when it asks for none.
+	DoorRequest *DoorRequest `json:"door_request,omitempty"`
+
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
 	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
 	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
@@ -656,6 +659,21 @@ type DoorPageState struct {
 	Key   string `json:"key,omitempty" jsonschema:"maxLength=64,pattern=^([0-9a-f]{64})?$"`
 }
 
+// DoorRequest is the public half of the key a door made, and its signature over the certification request that the control
+// plane writes for it: both in base64 (ADR 0066). The key never leaves the door.
+type DoorRequest struct {
+	PublicKey string `json:"public_key" jsonschema:"maxLength=200,pattern=^[A-Za-z0-9+/]+=*$"`
+	Signature string `json:"signature" jsonschema:"maxLength=200,pattern=^[A-Za-z0-9+/]+=*$"`
+	// InUse is the SHA-256 of the certificate the door uses now.
+	InUse string `json:"in_use,omitempty" jsonschema:"maxLength=64,pattern=^([0-9a-f]{64})?$"`
+}
+
+// DoorCertificate is the name the door should have a certificate for, and the newest one there is.
+type DoorCertificate struct {
+	Name  string `json:"name"`
+	Chain string `json:"chain,omitempty" jsonschema:"maxLength=65536"`
+}
+
 // NetmapSelf is how this node is addressed inside the overlay.
 type NetmapSelf struct {
 	OverlayIPv4 string `json:"overlay_ipv4"`
@@ -705,6 +723,8 @@ type NetmapSelf struct {
 	// DoorPages are the web pages the door on this node opens over https (ADR 0064). Sent only to a node that reported
 	// https-door-v1.
 	DoorPages []DoorPage `json:"door_pages,omitempty"`
+	// DoorCertificate is set while the control plane gets the certificate of the door (ADR 0066).
+	DoorCertificate *DoorCertificate `json:"door_certificate,omitempty"`
 
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`

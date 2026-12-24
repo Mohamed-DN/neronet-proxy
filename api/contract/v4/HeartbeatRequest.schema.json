@@ -56,6 +56,31 @@
         "state"
       ]
     },
+    "DoorRequest": {
+      "properties": {
+        "public_key": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9+/]+=*$"
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9+/]+=*$"
+        },
+        "in_use": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{64})?$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "public_key",
+        "signature"
+      ]
+    },
     "EndpointDesc": {
       "oneOf": [
         {
@@ -431,6 +456,9 @@
       },
       "type": "array",
       "maxItems": 256
+    },
+    "door_request": {
+      "$ref": "#/$defs/DoorRequest"
     },
     "storage": {
       "items": {

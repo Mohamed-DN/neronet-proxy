@@ -1311,6 +1311,7 @@ func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 		request.LANShares = m.lan.states()
 		if m.door != nil {
 			request.DoorPages = m.door.states()
+			request.DoorRequest = m.door.request()
 		}
 	}
 }

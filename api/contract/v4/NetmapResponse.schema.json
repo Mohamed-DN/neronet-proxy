@@ -190,6 +190,22 @@
         "magic_dns"
       ]
     },
+    "DoorCertificate": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "chain": {
+          "type": "string",
+          "maxLength": 65536
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
     "DoorPage": {
       "properties": {
         "id": {
@@ -659,6 +675,9 @@
             "$ref": "#/$defs/DoorPage"
           },
           "type": "array"
+        },
+        "door_certificate": {
+          "$ref": "#/$defs/DoorCertificate"
         },
         "dns_name": {
           "type": "string"

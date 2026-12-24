@@ -1,0 +1,198 @@
+package door
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const wildcard = "*.home.example.org"
+
+// signer makes what an authority would, for the public key of a request.
+func signer(t *testing.T) func(key []byte, until time.Time, names ...string) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test"}, IsCA: true, BasicConstraintsValid: true}
+	serial := int64(1)
+	return func(public []byte, until time.Time, names ...string) string {
+		t.Helper()
+		subject, err := x509.ParsePKIXPublicKey(public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		serial++
+		der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(serial), DNSNames: names,
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: until}, ca, subject, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	}
+}
+
+func TestADoorGetsACertificateForAKeyOfItsOwn(t *testing.T) {
+	dir, offers := t.TempDir(), filepath.Join(t.TempDir(), OffersFile)
+	sign, month := signer(t), time.Now().Add(30*24*time.Hour)
+	offer := func(o Offer) {
+		t.Helper()
+		raw, _ := json.Marshal(o)
+		if err := os.WriteFile(offers, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := filepath.Join(t.TempDir(), "pages.json")
+	if err := os.WriteFile(list, []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	open := func() *Files {
+		t.Helper()
+		f := &Files{Own: dir, Offers: offers, Services: list, Logf: t.Logf}
+		if err := f.Load(New(Config{Certificate: f.Get, Logf: t.Logf})); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+
+	f := open()
+	if _, err := f.Get(); err == nil || f.Request() != nil {
+		t.Fatal("a door nobody gets a certificate for has one, or asks for it")
+	}
+	offer(Offer{Name: wildcard})
+	if _, err := f.loadCertificate(); err != nil {
+		t.Fatal(err)
+	}
+	first := f.Request()
+	if first == nil || first.Name != wildcard || first.InUse != "" {
+		t.Fatalf("%+v", first)
+	}
+	if _, _ = f.loadCertificate(); !bytes.Equal(f.Request().Signature, first.Signature) {
+		t.Error("the same request is signed again each time")
+	}
+	if again := open(); !bytes.Equal(again.Request().PublicKey, first.PublicKey) {
+		t.Error("a door that starts again forgot its key")
+	}
+
+	stranger, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	other, _ := x509.MarshalPKIXPublicKey(&stranger.PublicKey)
+	for what, chain := range map[string]string{
+		"for the key of somebody else": sign(other, month, wildcard),
+		"for another name":             sign(first.PublicKey, month, "*.example.org"),
+		"for one name more":            sign(first.PublicKey, month, wildcard, "home.example.org"),
+		"that is over":                 sign(first.PublicKey, time.Now().Add(-time.Minute), wildcard),
+		"that is none":                 "nothing",
+	} {
+		offer(Offer{Name: wildcard, Chain: chain})
+		if fresh, err := f.loadCertificate(); fresh || err == nil {
+			t.Errorf("a certificate %s was taken", what)
+		}
+		if f.Request() == nil {
+			t.Errorf("after a certificate %s the door asks for none", what)
+		}
+	}
+
+	offer(Offer{Name: wildcard, Chain: sign(first.PublicKey, month, wildcard)})
+	if fresh, err := f.loadCertificate(); !fresh || err != nil {
+		t.Fatal(fresh, err)
+	}
+	now, err := f.Get()
+	if err != nil || now.Leaf.VerifyHostname("photos.home.example.org") != nil {
+		t.Fatal(err)
+	}
+	second := f.Request()
+	if bytes.Equal(second.PublicKey, first.PublicKey) || !IsKey(second.InUse) {
+		t.Errorf("the next certificate would be for the same key, or the door does not say what it uses: %+v", second)
+	}
+	if fresh, err := f.loadCertificate(); fresh || err != nil {
+		t.Errorf("the certificate in use was taken once more: %v", err)
+	}
+	if kept, err := open().Get(); err != nil || !bytes.Equal(kept.Leaf.Raw, now.Leaf.Raw) {
+		t.Errorf("a door that starts again lost its certificate: %v", err)
+	}
+	offer(Offer{Name: wildcard, Chain: sign(first.PublicKey, month.Add(-time.Hour), wildcard)})
+	if fresh, err := f.loadCertificate(); fresh || err == nil {
+		t.Error("an older certificate took the place of a newer one")
+	}
+	offer(Offer{Name: wildcard, Chain: sign(second.PublicKey, month.Add(time.Hour), wildcard)})
+	if fresh, err := f.loadCertificate(); !fresh || err != nil {
+		t.Errorf("a renewal was not taken: %v", err)
+	}
+	offer(Offer{})
+	if _, err := f.loadCertificate(); err != nil || f.Request() != nil {
+		t.Errorf("a door for which nobody gets certificates any more goes on asking: %v", err)
+	}
+	if _, err := f.Get(); err != nil {
+		t.Error("and lost the one it has")
+	}
+	for _, wrong := range []string{"home.example.org", "*.", "*.*.org", "*", "*.home.example.org,x"} {
+		offer(Offer{Name: wrong})
+		if _, err := f.loadCertificate(); err == nil || f.Request() != nil {
+			t.Errorf("the door asks for a certificate for %q", wrong)
+		}
+	}
+
+	files, _ := os.ReadDir(dir)
+	if len(files) != 2 {
+		t.Errorf("left in the directory: %v", files)
+	}
+	for _, e := range files {
+		if is, _ := e.Info(); is.Mode().Perm() != 0o600 {
+			t.Errorf("%s has mode %v", e.Name(), is.Mode())
+		}
+	}
+}
+
+// The control plane writes the certification request by itself, from the key and the name alone. Both have to come to the
+// same bytes, or the signature is worth nothing: door_certificates.test.js reads the same file.
+func TestTheRequestIsTheOneTheControlPlaneWrites(t *testing.T) {
+	raw, err := os.ReadFile("testdata/request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want struct {
+		Name      string `json:"name"`
+		PublicKey string `json:"public_key"`
+		Signature string `json:"signature"`
+		Signed    string `json:"signed"`
+	}
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{want.Name}}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := x509.ParseCertificateRequest(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, _ := base64.StdEncoding.DecodeString(want.PublicKey)
+	signed, _ := base64.StdEncoding.DecodeString(want.Signed)
+	if !bytes.Equal(bytes.Replace(made.RawTBSCertificateRequest, made.RawSubjectPublicKeyInfo, public, 1), signed) {
+		r, err := newRequest(key, want.Name)
+		t.Errorf("the request is another one. Now: %s, %s, %s, %v", b64(r.PublicKey), b64(r.Signature), b64(made.RawTBSCertificateRequest), err)
+	}
+	if strings.Count(string(made.RawTBSCertificateRequest), want.Name) != 1 {
+		t.Error("the name is not in it once")
+	}
+}
+
+func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
