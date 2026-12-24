@@ -141,6 +141,8 @@ type lanShares struct {
 	admits func(device netip.Addr, port uint16) bool
 	// own is every address of this machine. The network is offered, not the machine's own programs.
 	own func() []netip.Addr
+	// around are those of the computer around a container, and what of it may be opened.
+	around LANOwn
 
 	mu     sync.Mutex
 	closed bool
@@ -163,12 +165,18 @@ func newLANShares(networks []netip.Prefix, self netip.Addr, listen func(string, 
 
 func (l *lanShares) offered(s control.LANShare) bool {
 	a, err := netip.ParseAddr(s.Host)
-	return err == nil && s.Port != 0 && s.HostPort != 0 && l.offers(a)
+	return err == nil && s.Port != 0 && s.HostPort != 0 && l.offers(netip.AddrPortFrom(a, s.HostPort))
 }
 
-// offers says whether an address is one thing of a network that this machine opens, and not the machine itself.
-func (l *lanShares) offers(a netip.Addr) bool {
-	return l != nil && !slices.Contains(l.own(), a) &&
+// offers says whether an address is one thing of a network that this machine opens. The machine itself is none, but for
+// the programs that whoever runs it has named.
+func (l *lanShares) offers(at netip.AddrPort) bool {
+	if l == nil {
+		return false
+	}
+	a := at.Addr()
+	mine := slices.Contains(l.own(), a) || slices.Contains(l.around.Addresses, a)
+	return (!mine || slices.Contains(l.around.Programs, at)) &&
 		slices.ContainsFunc(l.networks, func(n netip.Prefix) bool { return n.Contains(a) && !namesMany(n, a) })
 }
 

@@ -103,6 +103,8 @@ type Params struct {
 	LANNetworks []netip.Prefix
 	// LANWhole also lets it carry them whole (lannetwork.go).
 	LANWhole LANWhole
+	// LANOwn names the computer around a node in a container (lannetwork.go).
+	LANOwn LANOwn
 	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
 	PostQuantum PostQuantumMode
 	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
@@ -1247,6 +1249,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		MeshDNS:         p.MeshDNS,
 		LANNetworks:     p.LANNetworks,
 		LANWhole:        p.LANWhole,
+		LANOwn:          p.LANOwn,
 		PostQuantum:     p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,

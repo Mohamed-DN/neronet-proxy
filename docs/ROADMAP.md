@@ -36,7 +36,7 @@ weeks, L is more.
 | Feature | What a person gets | Effort | Risk | Needs |
 |---|---|---|---|---|
 | iPhone and other devices with existing apps | WireGuard and similar store apps by QR code, with renewal, limits and removal on the site, and what such a device does not get said plainly | S | Third-party apps | - |
-| HTTPS for services | No browser warnings | L | Certificate names are public in the transparency logs unless the CA is private | Services |
+| HTTPS for services ([ADR 0064](adr/0064-https-door.md)) | The pages of a home with the padlock and no browser warning. The door is there; getting and renewing the certificate by itself is not yet | L | The ending of the names is public in the transparency logs, the names are not | Services |
 | Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
 | Device groups ([ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One rule for "home computers" | M | Access rules | - |
 | Blocking trackers and dangerous sites | For every device, on the owner's server, without recording what was asked | M | A wrong block breaks a site | Name resolution |

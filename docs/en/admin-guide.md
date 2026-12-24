@@ -284,7 +284,34 @@ is made from the name you give the service, and you can write another.
 - You choose the ending in **Settings**: a private one such as `casa.internal`, or, if you run this
   NeroNet, a part of a domain of yours such as `casa.example.com`. Old names work for 30 days
   after a change. A web page opened by name still
-  shows the browser's warning when its certificate is for another name.
+  shows the browser's warning when its certificate is for another name, unless it opens over https as below.
+
+#### Web pages over https
+
+One device can open the web pages of its services, and of the things in its home network, with the padlock and without
+a browser warning ([ADR 0064](../adr/0064-https-door.md)). It is off until you choose the device.
+
+It takes an ending in a public domain and a certificate for `*.` that ending. NeroNet does not get this certificate by
+itself yet: whoever runs the device puts the files there.
+
+1. On a server with containers, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
+   of the gateway; its first lines say what to set. Nothing is opened towards the Internet. On another Linux server run
+   `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET` and
+   `SOVEREIGN_DOOR_SERVICES`.
+2. In **Access > Services**, under "Pages over https", choose the device and confirm with your password. Whoever
+   administers it can read what passes: choose one in your home, not a rented server.
+3. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at
+   `https://photos.casa.example.com`; no longer at the port of its program.
+
+In the container the pages are things of the home network. That computer itself stays closed, because the console and more
+runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`.
+
+When the program speaks https itself, NeroNet knows it by its key. The card shows the key once, and the page opens after
+you accept it. If the key changes, the page closes until you have looked. The card also says when the program does not answer.
+
+A program that asks nobody for a password on its own computer may let in everybody you chose, because its visits come
+from there. Pages cannot change each other, but a script in one can still set a cookie for the whole domain: keep a page
+you do not trust under another domain.
 
 #### Printers and cameras at home
 

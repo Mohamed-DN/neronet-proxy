@@ -109,6 +109,8 @@ type dataplaneOptions struct {
 	LANNetworks []netip.Prefix
 	// LANWhole is whether it may carry them whole.
 	LANWhole LANWhole
+	// LANOwn is the computer around the container the node is in.
+	LANOwn LANOwn
 
 	// PostQuantum is which kind of handshake this node accepts from other nodes (postquantum.go).
 	PostQuantum PostQuantumMode
@@ -326,8 +328,11 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	if opts.ExternalTUN == nil {
 		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen, manager.lanAdmits)
+		if manager.lan != nil {
+			manager.lan.around = opts.LANOwn
+		}
 		undo = append(undo, manager.lan.close)
-		manager.carrier = newLANCarrier(opts.LANNetworks, opts.LANWhole)
+		manager.carrier = newLANCarrier(opts.LANNetworks, opts.LANWhole, opts.LANOwn)
 	}
 
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)

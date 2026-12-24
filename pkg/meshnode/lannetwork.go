@@ -64,6 +64,44 @@ func parseLANWhole(allowed, except string) (LANWhole, error) {
 	return w, nil
 }
 
+// LANOwn is the computer around a node in a container, which sees only the addresses of the container. What runs there is
+// not a thing of the home, just as this machine's own programs are not, unless whoever runs the node names it.
+type LANOwn struct {
+	Addresses []netip.Addr
+	// Programs are those of this computer that may be opened one by one all the same.
+	Programs []netip.AddrPort
+}
+
+// LANOwnFromEnv reads SOVEREIGN_LAN_OWN and SOVEREIGN_LAN_OWN_PROGRAMS.
+func LANOwnFromEnv() (LANOwn, error) {
+	return parseLANOwn(os.Getenv("SOVEREIGN_LAN_OWN"), os.Getenv("SOVEREIGN_LAN_OWN_PROGRAMS"))
+}
+
+func parseLANOwn(addresses, programs string) (LANOwn, error) {
+	var own LANOwn
+	for _, text := range strings.Split(addresses, ",") {
+		if text = strings.TrimSpace(text); text == "" {
+			continue
+		}
+		a, err := netip.ParseAddr(text)
+		if err != nil || !a.Is4() {
+			return own, fmt.Errorf("SOVEREIGN_LAN_OWN: %q is not an IPv4 address", text)
+		}
+		own.Addresses = append(own.Addresses, a)
+	}
+	for _, text := range strings.Split(programs, ",") {
+		if text = strings.TrimSpace(text); text == "" {
+			continue
+		}
+		at, err := netip.ParseAddrPort(text)
+		if err != nil || !at.Addr().Is4() || at.Port() == 0 {
+			return own, fmt.Errorf("SOVEREIGN_LAN_OWN_PROGRAMS: %q is not an address with a port, such as 192.168.1.10:2283", text)
+		}
+		own.Programs = append(own.Programs, at)
+	}
+	return own, nil
+}
+
 func withLANNetworks(c control.CapabilityDesc, networks []netip.Prefix, whole LANWhole) control.CapabilityDesc {
 	c.Capabilities = append(slices.Clone(c.Capabilities), LANNetworkCapability)
 	c.LANWhole = whole.Allowed && len(networks) > 0
@@ -78,11 +116,15 @@ type lanCarrier struct {
 	local func() []netip.Prefix
 }
 
-func newLANCarrier(networks []netip.Prefix, whole LANWhole) *lanCarrier {
+func newLANCarrier(networks []netip.Prefix, whole LANWhole, own LANOwn) *lanCarrier {
 	if !whole.Allowed || len(networks) == 0 {
 		return nil
 	}
-	return &lanCarrier{networks: networks, except: whole.Except, local: homenet.Interfaces}
+	except := slices.Clone(whole.Except)
+	for _, a := range own.Addresses {
+		except = append(except, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return &lanCarrier{networks: networks, except: except, local: homenet.Interfaces}
 }
 
 // refused says that an address is not to be reached: one of this machine, one that was named, or no single address.

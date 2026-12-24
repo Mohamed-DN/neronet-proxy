@@ -35,7 +35,7 @@ type doorway struct {
 	policy       *acl.NetstackFilter
 	whois        *whoisState
 	// offers says whether an address is a thing of the home network that this machine agreed to open. Nil is none.
-	offers func(netip.Addr) bool
+	offers func(netip.AddrPort) bool
 
 	mu      sync.Mutex
 	written []byte
@@ -109,8 +109,8 @@ func (w *doorway) write(pages []control.DoorPage) error {
 			refused = append(refused, p.ID)
 			continue
 		}
-		if at.Addr() != ownPrograms && (w.offers == nil || !w.offers(at.Addr())) {
-			log.Printf("[SOVEREIGN-NODE] Door: %s leads to %s, which this node does not offer, not opened", p.Name, at.Addr())
+		if at.Addr() != ownPrograms && (w.offers == nil || !w.offers(at)) {
+			log.Printf("[SOVEREIGN-NODE] Door: %s leads to %s, which this node does not offer, not opened", p.Name, at)
 			refused = append(refused, p.ID)
 			continue
 		}
@@ -225,7 +225,7 @@ func (m *netmapManager) UseDoor(socket, list string) error {
 	if err := m.dev.SetDoorway(&dataplane.Doorway{May: way.may, Bring: way.bring}); err != nil {
 		return fmt.Errorf("door: %w", err)
 	}
-	way.offers = func(a netip.Addr) bool { return m.lan.offers(a) }
+	way.offers = func(at netip.AddrPort) bool { return m.lan.offers(at) }
 	m.door, m.judgePages = way, m.dev.JudgePages
 	return nil
 }

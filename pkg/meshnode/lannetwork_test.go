@@ -1,6 +1,7 @@
 package meshnode
 
 import (
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ func TestCarryingANetworkWholeNeedsItsOwnWord(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := withLANNetworks(control.CapabilityDesc{}, networks, w)
-		if d.LANWhole != c.want || (newLANCarrier(networks, w) != nil) != c.want {
+		if d.LANWhole != c.want || (newLANCarrier(networks, w, LANOwn{}) != nil) != c.want {
 			t.Errorf("%q: said %v", c.allowed, d.LANWhole)
 		}
 		if !slices.Contains(d.Capabilities, LANNetworkCapability) {
@@ -52,7 +53,7 @@ func lanDocument(networks ...control.LANNetwork) *control.NetmapResponse {
 }
 
 func TestACarrierKeepsToWhatItsMachineOffers(t *testing.T) {
-	c := newLANCarrier(prefixes("192.168.0.0/23"), LANWhole{Allowed: true, Except: prefixes("192.168.1.10/32")})
+	c := newLANCarrier(prefixes("192.168.0.0/23"), LANWhole{Allowed: true, Except: prefixes("192.168.1.10/32")}, LANOwn{})
 	c.local = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("192.168.1.7/24")} }
 	client := control.LANClient{NodeID: "phone", Addresses: []string{"100.64.0.9", "192.168.1.9"}}
 	nobody := func(control.NetmapPeer) bool { return false }
@@ -97,7 +98,7 @@ func TestNobodyReachesEverybodyAtHome(t *testing.T) {
 		{"192.168.1.0/24", "192.168.1.254/31", "172.17.0.2/16"},
 		{"192.168.1.0/24", "192.168.1.255/32", "172.17.0.2/16"},
 	} {
-		carrier := newLANCarrier(prefixes(c.offered), LANWhole{Allowed: true})
+		carrier := newLANCarrier(prefixes(c.offered), LANWhole{Allowed: true}, LANOwn{})
 		carrier.local = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix(c.local)} }
 		opened := netip.MustParsePrefix(c.opened)
 		refused := carrier.refused([]dataplane.LANHome{{Real: opened}})
@@ -112,7 +113,7 @@ func TestNobodyReachesEverybodyAtHome(t *testing.T) {
 
 func TestARevokedDeviceLosesTheHomeAtOnce(t *testing.T) {
 	m := managerFor(t, newOverlayNode(t, "100.64.0.81/10"))
-	m.carrier = newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true})
+	m.carrier = newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true}, LANOwn{})
 	var got *dataplane.LANTable
 	m.setLAN = func(table *dataplane.LANTable) error { got = table; return nil }
 	doc := lanDocument(control.LANNetwork{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24", Clients: []control.LANClient{
@@ -162,7 +163,7 @@ func TestTheDocumentSaysWhoUsesWhichHome(t *testing.T) {
 func TestADeviceThatIsLetInAgainHasTheHomeAgain(t *testing.T) {
 	a, b := newOverlayNode(t, "100.64.0.82/10"), newOverlayNode(t, "100.64.0.83/10")
 	m := managerFor(t, a)
-	m.carrier = newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true})
+	m.carrier = newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true}, LANOwn{})
 	var got *dataplane.LANTable
 	m.setLAN = func(table *dataplane.LANTable) error { got = table; return nil }
 	apply := func(version uint64, revoked ...string) int {
@@ -188,5 +189,31 @@ func TestADeviceThatIsLetInAgainHasTheHomeAgain(t *testing.T) {
 	}
 	if n := apply(8, b.keyHex()); n != 0 {
 		t.Errorf("%d device(s) with the document that revokes the key", n)
+	}
+}
+
+// A node in a container does not see the computer it runs on, which has the console and more.
+func TestTheComputerAroundAContainerStaysClosed(t *testing.T) {
+	own, err := parseLANOwn("192.168.1.10, 10.0.0.2", " 192.168.1.10:2283")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lan := newLANShares(prefixes("192.168.1.0/24"), netip.Addr{}, net.Listen, everybody)
+	lan.own, lan.around = func() []netip.Addr { return nil }, own
+	for at, want := range map[string]bool{
+		"192.168.1.50:80": true, "192.168.1.10:443": false, "192.168.1.10:2283": true, "10.0.0.2:80": false,
+	} {
+		if got := lan.offers(netip.MustParseAddrPort(at)); got != want {
+			t.Errorf("%s: %v", at, got)
+		}
+	}
+	refused := newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true}, own).refused(nil)
+	if !refused(netip.MustParseAddr("192.168.1.10")) || refused(netip.MustParseAddr("192.168.1.50")) {
+		t.Error("the whole network opens the computer around the node, or not the rest")
+	}
+	for _, bad := range [][2]string{{"192.168.1.0/24", ""}, {"::1", ""}, {"", "192.168.1.10"}, {"", "192.168.1.10:0"}, {"", "nas:80"}} {
+		if _, err := parseLANOwn(bad[0], bad[1]); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
 	}
 }

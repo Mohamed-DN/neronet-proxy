@@ -55,6 +55,10 @@ services:
       # this computer belong in the second line, separated by commas: the container cannot know them to keep them closed.
       - SOVEREIGN_LAN_WHOLE=${NERONET_LAN_WHOLE:-}
       - SOVEREIGN_LAN_WHOLE_EXCEPT=${NERONET_LAN_WHOLE_EXCEPT:-}
+      # The addresses of this computer in the home network, which stay closed also one by one, and the programs on it that
+      # may be opened all the same, for example 192.168.1.10:2283.
+      - SOVEREIGN_LAN_OWN=${NERONET_LAN_OWN:-}
+      - SOVEREIGN_LAN_OWN_PROGRAMS=${NERONET_LAN_OWN_PROGRAMS:-}
       # Hybrid post-quantum handshakes (ADR 0050). With "required" this gateway serves stock
       # WireGuard devices only when SOVEREIGN_POST_QUANTUM_PROFILES is true.
       - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}

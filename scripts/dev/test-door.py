@@ -42,6 +42,8 @@ whole.HOMES = [1]
 ENDING = 'casa.example.com'
 PHOTOS, NOTES = f'photos.{ENDING}', f'notes.{ENDING}'
 PHOTOS_PORT, NOTES_PORT = 2342, 8443
+# The computer around the node, if this one were in a container.
+COMPUTER = '192.168.1.9'
 DOOR_USER = pwd.getpwnam('nobody')
 
 # A page that remembers how often it was changed, says who called, and answers on a WebSocket.
@@ -143,7 +145,8 @@ def main(lab):
     lab.certificates()
     shared = lab.door_dir()
     lab.node = {1: lab.join('node1', **lab.consent(), SOVEREIGN_PUBLIC_ENDPOINT=f'10.77.0.11:{whole.GATEWAY_PORT}',
-                            SOVEREIGN_DOOR_SOCKET=str(shared / 'door.sock'), SOVEREIGN_DOOR_SERVICES=str(shared / 'pages.json'))}
+                            SOVEREIGN_DOOR_SOCKET=str(shared / 'door.sock'), SOVEREIGN_DOOR_SERVICES=str(shared / 'pages.json'),
+                            SOVEREIGN_LAN_OWN=COMPUTER)}
     lab.program('node1', 'photos', PHOTOS_PORT)
     lab.program('nas1', 'notes', NOTES_PORT, lab.work / 'notes.key', lab.work / 'notes.pem')
     lab.phone_up()
@@ -195,6 +198,12 @@ def main(lab):
     lab.api('PUT', f'/services/{notes}/page-keys', {'keys': [made], **password})
     waited = until(lambda: got.update(browser.open('notes', f'https://{NOTES}/')) or got['status'] == 200, 60)
     check('until an administrator accepts it', waited is not None and got['text'] == 'hello from notes', got)
+
+    closed = lab.api('POST', '/services', {
+        'node_id': node, 'name': 'Console', 'kind': 'web', 'lan_host': COMPUTER, 'lan_port': 80, 'page': True,
+        'access': [phone]})['service']['id']
+    check('the computer around the node has no page', until(lambda: lab.page(closed).get('state') == 'refused', 90) is not None,
+          lab.page(closed))
 
     got = browser.run('notes', f"return (await fetch('https://{PHOTOS}/change', {{ method: 'POST', mode: 'no-cors', "
                                "credentials: 'include' })).type")

@@ -297,7 +297,36 @@ che dai al servizio, e puoi scriverne un altro.
 - Il finale lo scegli nelle **Impostazioni**: uno privato come `casa.internal` oppure, se gestisci
   tu questo NeroNet, una parte di un tuo dominio come `casa.example.com`. Dopo un cambio i nomi
   vecchi funzionano per 30 giorni. Una pagina web
-  aperta con il nome mostra ancora l'avviso del browser se il suo certificato è per un altro nome.
+  aperta con il nome mostra ancora l'avviso del browser se il suo certificato è per un altro nome, a meno che si apra con
+  https come spiegato sotto.
+
+#### Pagine web con https
+
+Un dispositivo può aprire le pagine web dei suoi servizi, e delle cose nella sua rete di casa, con il lucchetto e senza
+avvisi del browser ([ADR 0064](../adr/0064-https-door.md)). È spento finché non scegli il dispositivo.
+
+Servono una parte finale dei nomi dentro un dominio pubblico e un certificato per `*.` quella parte. NeroNet non lo
+ottiene ancora da solo: mette i file sul dispositivo chi lo gestisce.
+
+1. Su un server con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
+   del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Su un altro server Linux avvia
+   `neronet-door` accanto al nodo con un utente tutto suo, e il nodo con `SOVEREIGN_DOOR_SOCKET` e
+   `SOVEREIGN_DOOR_SERVICES`.
+2. In **Accesso > Servizi**, alla voce «Pagine con https», scegli il dispositivo e conferma con la tua password. Chi lo
+   amministra può leggere quello che passa: scegline uno a casa tua, non un server in affitto.
+3. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
+   `https://foto.casa.example.com`, e non più alla porta del suo programma.
+
+Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
+altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`.
+
+Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La scheda la mostra una volta e la pagina si apre
+dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata. La scheda dice anche quando
+il programma non risponde.
+
+Un programma che sul suo computer non chiede la password a nessuno può lasciar entrare tutti quelli che hai scelto,
+perché le visite arrivano da lì. Le pagine non possono cambiarsi a vicenda, ma uno script in una può comunque mettere un
+cookie per tutto il dominio: tieni sotto un altro dominio una pagina di cui non ti fidi.
 
 #### Stampanti e telecamere di casa
 

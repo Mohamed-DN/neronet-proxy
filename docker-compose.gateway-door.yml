@@ -1,0 +1,60 @@
+# The https door on the profile gateway (ADR 0064): the web pages of the home network under their names, with the padlock
+# and without a browser warning. It needs docker-compose.gateway.yml. Off unless you include this file.
+#
+#   NERONET_EXTRA_COMPOSE_FILE="docker-compose.gateway.yml docker-compose.gateway-door.yml"
+#   NERONET_LAN_NETWORKS=192.168.1.0/24            # the home network whose pages may be opened
+#   NERONET_LAN_OWN=192.168.1.10                   # this computer: no page leads to its programs, such as the console,
+#   NERONET_LAN_OWN_PROGRAMS=192.168.1.10:2283     # but for the ones named here
+#   NERONET_DOOR_CERTIFICATES=/srv/neronet-door    # fullchain.pem and privkey.pem for *.<the ending of the names>
+#
+# User 10002 has to be able to read both files, and nobody else needs to. The door takes a renewed pair within seconds.
+# Then choose the device in the console: Access > Services, "Pages over https".
+#
+# Nothing is published on this host. The node brings the door the connections of the devices that may open a page, over a
+# socket in a volume that only the two share. The door has no key of the mesh and none of the node's volumes.
+services:
+  gateway:
+    environment:
+      - SOVEREIGN_LAN_OWN=${NERONET_LAN_OWN:?set NERONET_LAN_OWN to the addresses of this computer in the home network}
+      - SOVEREIGN_DOOR_SOCKET=/var/lib/neronet-door/door.sock
+      - SOVEREIGN_DOOR_SERVICES=/var/lib/neronet-door/pages.json
+    volumes:
+      - door-gateway:/var/lib/neronet-door
+
+  door:
+    image: ${NERONET_NODE_IMAGE:-neronet-node:dev}
+    restart: unless-stopped
+    # Bounded, as in docker-compose.yml.
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    # A user of its own, in the node's group for the volume they share.
+    user: "10002:10001"
+    # A network of its own: it reaches the home, and none of the console's containers. Not the gateway's, which a restart
+    # of the gateway would take away from under it.
+    networks:
+      - neronet-door
+    entrypoint: ["/bin/neronet-door"]
+    command:
+      - -socket=/var/lib/neronet-door/door.sock
+      - -services=/var/lib/neronet-door/pages.json
+      - -certificate=/certificates/fullchain.pem
+      - -key=/certificates/privkey.pem
+      - -node-uid=10001
+      # Nothing of the user's is at this address in here. A program on this host is a page of its home network address.
+      - -closed=127.0.0.1:0
+    volumes:
+      - door-gateway:/var/lib/neronet-door
+      - ${NERONET_DOOR_CERTIFICATES:?set NERONET_DOOR_CERTIFICATES to the directory with fullchain.pem and privkey.pem}:/certificates:ro
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    depends_on:
+      - gateway
+
+networks:
+  neronet-door:
+
+volumes:
+  door-gateway:

@@ -133,7 +133,7 @@ func TestAPageLeadsToWhatThisMachineOffers(t *testing.T) {
 	var none *lanShares
 	for _, c := range []struct {
 		name   string
-		offers func(netip.Addr) bool
+		offers func(netip.AddrPort) bool
 		want   []string
 	}{
 		{"a home network", home.offers, []string{"nas", "own"}},
