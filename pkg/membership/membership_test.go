@@ -254,9 +254,10 @@ func TestRoutesThatWouldTakeInEverythingAreRefused(t *testing.T) {
 
 func TestRefusalsCannotForgeALogLine(t *testing.T) {
 	doc := &control.NetmapResponse{Peers: []control.NetmapPeer{peer("x\nSigned device list 9 in force", "f", "100.64.0.9/32"),
-		peer("server", "a", "1\n2")}}
+		peer("server", "a", "1\n2")},
+		DNS: &control.DNSConfig{Services: []control.ServiceName{{Name: "x\ny", At: "::ffff:100.64.0.1%x\ny"}}}}
 	_, refused := sample().Filter(doc)
-	if all := strings.Join(refused, ""); len(refused) != 2 || strings.Contains(all, "\n") {
+	if all := strings.Join(refused, ""); len(refused) != 3 || strings.Contains(all, "\n") {
 		t.Fatalf("%q", refused)
 	}
 }

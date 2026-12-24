@@ -367,7 +367,7 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 			if err != nil || !slices.ContainsFunc(held, func(p netip.Prefix) bool { return p.Contains(at.Unmap()) }) {
 				return false
 			}
-			say("%q is said to be at %s, which belongs to a device on the list or to its network", s.Name, s.At)
+			say("%q is said to be at %q, which belongs to a device on the list or to its network", s.Name, s.At)
 			return true
 		})
 		out.DNS = &dns
