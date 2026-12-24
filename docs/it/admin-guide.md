@@ -308,7 +308,8 @@ avvisi del browser ([ADR 0064](../adr/0064-https-door.md)). È spento finché no
 Servono una parte finale dei nomi dentro un dominio pubblico e un certificato per `*.` quella parte. NeroNet può prenderlo
 e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo chi lo gestisce.
 
-1. Su un server con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
+1. Su un server installato con `neronet-server`, apri la sua guida, attiva la rete di casa e poi «Pagine web di casa con il
+   lucchetto». Su un server che avvii tu con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
    del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Su un altro server Linux avvia
    `neronet-door` accanto al nodo con un utente tutto suo, e il nodo con `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` e, per i programmi di quel server stesso, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
@@ -327,7 +328,8 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    `https://foto.casa.example.com`, e non più alla porta del suo programma.
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
-altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`.
+altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`
+(nella guida di `neronet-server`: «Programmi di questo computer», solo la porta).
 In `NERONET_LAN_OWN` va solo quel computer: l'indirizzo di un'altra macchina chiude i servizi di quella macchina.
 
 Il secondo record dice che solo questo NeroNet può prendere certificati per questi nomi. Alcuni fornitori aggiungono record

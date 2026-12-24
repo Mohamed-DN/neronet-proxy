@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -110,6 +111,22 @@ func TestEngineHomeServer(t *testing.T) {
 	newer := realAt(t, "v1.0.1", oldDir, "neronet-server-test-a", images)
 	settle(t, "the update", newer, home, newer.Update(ctx))
 	signIn(t, home.URL(), ca(oldDir), nil)
+
+	settle(t, "the home network", newer, home, newer.SetHomeNetwork(ctx, true, false, nil))
+	settle(t, "the door", newer, home, newer.SetDoor(ctx, true))
+	with := newer.Status().Record.Settings
+	// It stops at once when it cannot read what it was given.
+	for range 5 {
+		time.Sleep(time.Second)
+		out, err := newer.compose(ctx, with, "ps", "--services", "--status", "running")
+		if err != nil || !slices.Contains(strings.Fields(out), "door") || !slices.Contains(strings.Fields(out), "gateway") {
+			t.Fatalf("running with the door: %q, %v", out, err)
+		}
+	}
+	settle(t, "no door", newer, home, newer.SetDoor(ctx, false))
+	if out, err := newer.compose(ctx, with, "ps", "--all", "--services"); err != nil || slices.Contains(strings.Fields(out), "door") {
+		t.Fatalf("after the door was taken away: %q, %v", out, err)
+	}
 
 	settle(t, "the backup", newer, home, newer.Copy(ctx))
 	saved, err := os.Create(filepath.Join(t.TempDir(), "copy.tar"))

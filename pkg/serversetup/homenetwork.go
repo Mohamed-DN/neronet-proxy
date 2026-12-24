@@ -121,13 +121,81 @@ func (i *Installer) SetHomeNetwork(ctx context.Context, open, whole bool, progra
 	}
 	return i.run(ctx, "network", func(ctx context.Context) error {
 		i.step("start")
-		if err := writeEnv(i.Dir, rec.Settings, values); err != nil {
-			return err
-		}
 		// It is here already: nothing is downloaded.
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
-		_, err := i.up(ctx, rec.Settings, []string{"up", "--detach", "--no-build", "--no-deps"}, "gateway")
-		return err
+		s := rec.Settings
+		if s.Door && !open && !whole {
+			var err error
+			if s, err = i.closeDoor(ctx, s); err != nil {
+				return err
+			}
+		}
+		if err := writeEnv(i.Dir, s, values); err != nil {
+			return err
+		}
+		return i.gateway(ctx, s)
 	})
+}
+
+// SetDoor starts the program that opens web pages of the home over https beside the gateway, or takes it away (ADR 0064).
+// It opens none by itself: an administrator chooses in the site. It reaches the home network, so that has to be on.
+func (i *Installer) SetDoor(ctx context.Context, on bool) error {
+	rec := i.Status().Record
+	if rec == nil || !rec.Ready {
+		return &Problem{Code: "no_server"}
+	}
+	if semver.Compare(i.Version, rec.Version) > 0 {
+		return &Problem{Code: "update_first"}
+	}
+	if on && i.HomeNetwork().Open == "" {
+		return &Problem{Code: "no_home_network"}
+	}
+	return i.run(ctx, "door", func(ctx context.Context) error {
+		i.step("start")
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		s := rec.Settings
+		var err error
+		if !on {
+			s, err = i.closeDoor(ctx, s)
+		} else {
+			s.Door = true
+			err = i.rewrite(s)
+		}
+		if err != nil {
+			return err
+		}
+		return i.gateway(ctx, s)
+	})
+}
+
+// closeDoor takes the door away. Its volume with the key of the certificate stays, for when it is wanted again.
+func (i *Installer) closeDoor(ctx context.Context, s Settings) (Settings, error) {
+	if !s.Door {
+		return s, nil
+	}
+	if _, err := i.compose(ctx, s, "rm", "--stop", "--force", "door"); err != nil {
+		return s, err
+	}
+	s.Door = false
+	return s, i.rewrite(s)
+}
+
+// rewrite changes the files and the settings of a server that is complete.
+func (i *Installer) rewrite(s Settings) error {
+	if err := writeCompose(i.Dir, s, i.Images); err != nil {
+		return err
+	}
+	return i.remember(Record{Settings: s, Version: i.Version, Ready: true})
+}
+
+// gateway starts the gateway with its settings as they are now, and the door with it where there is one.
+func (i *Installer) gateway(ctx context.Context, s Settings) error {
+	services := []string{"gateway"}
+	if s.Door {
+		services = append(services, "door")
+	}
+	_, err := i.up(ctx, s, []string{"up", "--detach", "--no-build", "--no-deps"}, services...)
+	return err
 }

@@ -294,7 +294,8 @@ a browser warning ([ADR 0064](../adr/0064-https-door.md)). It is off until you c
 It takes an ending in a public domain and a certificate for `*.` that ending. NeroNet can get this certificate and renew it
 by itself, as below, or whoever runs the device puts the files there.
 
-1. On a server with containers, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
+1. On a server installed with `neronet-server`, open its guide, switch on the home network and then "Web pages at home
+   with the padlock". On a server with containers that you start yourself, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
    of the gateway; its first lines say what to set. Nothing is opened towards the Internet. On another Linux server run
    `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` and, for the programs of that server itself, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
@@ -313,7 +314,8 @@ by itself, as below, or whoever runs the device puts the files there.
    `https://photos.casa.example.com`; no longer at the port of its program.
 
 In the container the pages are things of the home network. That computer itself stays closed, because the console and more
-runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`.
+runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`
+("Programs of this computer" in the guide of `neronet-server`, the port alone).
 In `NERONET_LAN_OWN` goes that computer alone: the address of another machine there closes the services of that machine.
 
 The second record says that only this NeroNet may get certificates for these names. Some providers add records that let

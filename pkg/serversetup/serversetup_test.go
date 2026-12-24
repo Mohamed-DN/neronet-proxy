@@ -328,17 +328,17 @@ func TestACertificateThatIsLateIsWaitedFor(t *testing.T) {
 
 func TestChoices(t *testing.T) {
 	for in, want := range map[Settings]string{
-		{Anywhere, " https://Home.Example.org/login "}: "home.example.org",
-		{Anywhere, "home.example.org."}:                "home.example.org",
-		{Home, "192.168.1.20"}:                         "192.168.1.20",
-		{Anywhere, "localhost"}:                        "",
-		{Anywhere, "192.168.1.20"}:                     "",
-		{Anywhere, "a.example.org\nX=1"}:               "",
-		{Anywhere, `a".example.org`}:                   "",
-		{Anywhere, "home.example.org:8443"}:            "",
-		{Home, "home.example.org"}:                     "",
-		{Home, "0.0.0.0"}:                              "",
-		{"else", "home.example.org"}:                   "",
+		{Reach: Anywhere, Address: " https://Home.Example.org/login "}: "home.example.org",
+		{Reach: Anywhere, Address: "home.example.org."}:                "home.example.org",
+		{Reach: Home, Address: "192.168.1.20"}:                         "192.168.1.20",
+		{Reach: Anywhere, Address: "localhost"}:                        "",
+		{Reach: Anywhere, Address: "192.168.1.20"}:                     "",
+		{Reach: Anywhere, Address: "a.example.org\nX=1"}:               "",
+		{Reach: Anywhere, Address: `a".example.org`}:                   "",
+		{Reach: Anywhere, Address: "home.example.org:8443"}:            "",
+		{Reach: Home, Address: "home.example.org"}:                     "",
+		{Reach: Home, Address: "0.0.0.0"}:                              "",
+		{Reach: "else", Address: "home.example.org"}:                   "",
 	} {
 		got, err := in.Clean()
 		if (err == nil) != (want != "") || (err == nil && got.Address != want) {
@@ -845,6 +845,73 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	}
 	if got := code(older.SetHomeNetwork(context.Background(), true, true, nil)); got != "update_first" {
 		t.Errorf("before the update: %q", got)
+	}
+}
+
+func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
+	dir := t.TempDir()
+	if got := code(open(t, dir, &fakeEngine{}).SetDoor(context.Background(), true)); got != "no_server" {
+		t.Errorf("without a server: %q", got)
+	}
+	// An installation cannot begin with it.
+	i := open(t, dir, &fakeEngine{})
+	with := public
+	with.Door = true
+	if err := i.Install(context.Background(), with, me); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" || s.Record.Door {
+		t.Fatalf("status %+v", s)
+	}
+	e := &fakeEngine{}
+	i = open(t, dir, e)
+	if got := code(i.SetDoor(context.Background(), true)); got != "no_home_network" {
+		t.Errorf("while the home network is off: %q", got)
+	}
+	home := map[string]string{lanSetting: "192.168.1.0/24", lanOwn: "192.168.1.10"}
+	if err := writeEnv(dir, i.Status().Record.Settings, home); err != nil {
+		t.Fatal(err)
+	}
+	doorFile := "docker-compose.gateway-door.yml"
+	turn := func(do func() error, on bool) {
+		t.Helper()
+		e.calls = nil
+		if err := do(); err != nil {
+			t.Fatal(err)
+		}
+		s := finish(t, i)
+		rec, err := loadRecord(dir)
+		if err != nil || s.Phase != "ready" || s.Record.Door != on || !rec.Ready || rec.Door != on || slices.Contains(composeFiles(rec.Settings), doorFile) != on {
+			t.Fatalf("status %+v, on disk %+v, %v", s, rec, err)
+		}
+		text, _ := os.ReadFile(filepath.Join(dir, overlay))
+		if strings.Contains(string(text), "\n  door:\n    image: \"n\"\n") != on {
+			t.Errorf("the image of the door: %s", text)
+		}
+	}
+	turn(func() error { return i.SetDoor(context.Background(), true) }, true)
+	if e.at("up --detach --no-build --no-deps gateway door") < 0 {
+		t.Errorf("commands %q", e.calls)
+	}
+	// An update keeps it, and so does another run of the program.
+	i, err := Open(dir, "v1.2.4", Images{Backend: "b", Frontend: "f", Node: "n", Backup: "k", ACME: "a"}, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i.wait = time.Millisecond
+	if got := code(i.SetDoor(context.Background(), false)); got != "update_first" {
+		t.Errorf("before the update: %q", got)
+	}
+	turn(func() error { return i.Update(context.Background()) }, true)
+	turn(func() error { return i.SetDoor(context.Background(), false) }, false)
+	if off := e.at("rm --stop --force door"); off < 0 || off > e.at("up --detach --no-build --no-deps gateway") || e.at("--volumes") >= 0 {
+		t.Errorf("commands %q", e.calls)
+	}
+	turn(func() error { return i.SetDoor(context.Background(), true) }, true)
+	// It has nothing to open without the home network.
+	turn(func() error { return i.SetHomeNetwork(context.Background(), false, false, nil) }, false)
+	if e.at("rm --stop --force door") < 0 {
+		t.Errorf("commands %q", e.calls)
 	}
 }
 

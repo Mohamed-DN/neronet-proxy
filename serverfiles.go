@@ -6,5 +6,5 @@ import "embed"
 
 // ServerFiles are the Compose files a server runs from, the same ones the tests start (cmd/neronet-server).
 //
-//go:embed docker-compose.yml docker-compose.acme.yml docker-compose.gateway.yml
+//go:embed docker-compose.yml docker-compose.acme.yml docker-compose.gateway.yml docker-compose.gateway-door.yml
 var ServerFiles embed.FS
