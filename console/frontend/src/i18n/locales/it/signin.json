@@ -155,7 +155,7 @@
     },
     "remove": {
       "title": "Rimuovere il collegamento con NeroID?",
-      "body": "Nessuno entra più da NeroID e tutti gli account vengono scollegati. Gli account restano. Per rimetterlo servono di nuovo la chiave e il segreto.",
+      "body": "Nessuno entra più da NeroID e tutti gli account vengono scollegati. Gli account restano, e chi aveva ricevuto da NeroID un ruolo più alto torna a quello di prima. Per rimetterlo servono di nuovo la chiave e il segreto.",
       "go": "Rimuovi",
       "done": "Collegamento rimosso."
     }
@@ -164,7 +164,8 @@
     "title": "Scollegare {{name}} da NeroID?",
     "body": "Serve quando {{name}} non riesce più a entrare da lì. Poi entra con la password che ha in NeroNet.",
     "noPassword": "{{name}} non ha una password di NeroNet: dagliene una qui, o resterebbe fuori.",
-    "role": "Se NeroID aveva dato un ruolo più alto, torna quello di prima.",
+    "role": "Se NeroID aveva dato un ruolo più alto, di solito torna quello di prima. Dopo, controlla il ruolo in questo elenco.",
+    "roleStays": "Il ruolo che ha adesso resta. Puoi cambiarlo in questo stesso elenco.",
     "sessions": "Finiscono le sessioni aperte con NeroID. I dispositivi di {{name}} restano nella rete.",
     "theirs": "Password per {{name}}",
     "theirsHint": "Almeno 8 caratteri. Comunicala tu, e di persona se puoi.",

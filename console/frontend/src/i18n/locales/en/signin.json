@@ -155,7 +155,7 @@
     },
     "remove": {
       "title": "Remove the connection with NeroID?",
-      "body": "Nobody comes in from NeroID any more and every account is disconnected. The accounts stay. Putting it back takes the key and the secret again.",
+      "body": "Nobody comes in from NeroID any more and every account is disconnected. The accounts stay, and whoever got a higher role from NeroID goes back to the earlier one. Putting it back takes the key and the secret again.",
       "go": "Remove",
       "done": "Connection removed."
     }
@@ -164,7 +164,8 @@
     "title": "Disconnect {{name}} from NeroID?",
     "body": "For when {{name}} can no longer sign in there. They then sign in with the password they have in NeroNet.",
     "noPassword": "{{name}} has no NeroNet password: give them one here, or they would be locked out.",
-    "role": "If NeroID had given them a higher role, the earlier one returns.",
+    "role": "If NeroID had given them a higher role, the earlier one usually returns. Check their role in this list afterwards.",
+    "roleStays": "They keep the role they have now. You can change it in this same list.",
     "sessions": "They are signed out wherever they came in with NeroID. Their devices stay in the network.",
     "theirs": "Password for {{name}}",
     "theirsHint": "At least 8 characters. Tell them yourself, in person if you can.",
