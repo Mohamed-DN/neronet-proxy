@@ -4,7 +4,8 @@
   "cancel": "Annulla",
   "save": "Salva",
   "retry": "Riprova",
-  "close": "Chiudilo",
+  "close": "Chiudi",
+  "closeSpace": "Chiudi lo spazio",
   "closeNamed": "Chiudi lo spazio {{name}}",
   "closeTitle": "Chiudere lo spazio {{name}}?",
   "closeBody": "Nessuno potrà più aprirlo. I file restano sul server. Solo chi cura quel server può riaprire lo spazio.",
@@ -23,9 +24,10 @@
     "add": "Aggiungi un server di file",
     "editTitle": "Modifica {{name}}",
     "backup": "NeroNet non copia questi file. Prima che altre persone ci mettano i loro, prepara una copia di sicurezza del server di file e prova a ripristinarla.",
-    "name": "Come lo chiamano le persone",
-    "host": "Il nome da scrivere",
-    "hostHint": "Per esempio fs.example.org. Le persone aprono il loro spazio con smb:// questo nome / il nome dello spazio.",
+    "name": "Nome",
+    "nameHint": "Come lo vedono le persone, per esempio Casa.",
+    "host": "Indirizzo",
+    "hostHint": "Per esempio fs.example.org. Le persone aprono il loro spazio con smb://fs.example.org/nome-dello-spazio.",
     "max": "Grandezza massima di uno spazio, in GB",
     "maxHint": "Il server di file ha limiti suoi, che valgono sempre.",
     "service": "Servizio che ci arriva",
@@ -69,16 +71,17 @@
   "size": {
     "title": "Grandezza dello spazio {{name}}",
     "body": "Non può essere meno di quello che c'è già dentro.",
-    "change": "Grandezza"
+    "change": "Cambia grandezza",
+    "changeNamed": "Cambia grandezza dello spazio {{name}}"
   },
   "requests": {
     "title_one": "{{count}} persona chiede uno spazio",
     "title_other": "{{count}} persone chiedono uno spazio",
     "line": "{{who}} vorrebbe lo spazio {{name}} da {{size}} su {{server}}",
-    "deny": "No",
-    "approve": "Sì, crealo",
-    "denyNamed": "No a {{who}} per {{name}}",
-    "approveNamed": "Sì a {{who}} per {{name}}"
+    "deny": "Rifiuta",
+    "approve": "Approva",
+    "denyNamed": "Rifiuta lo spazio {{name}} di {{who}}",
+    "approveNamed": "Approva lo spazio {{name}} di {{who}}"
   },
   "mine": {
     "title": "I tuoi spazi per i file",
@@ -97,7 +100,7 @@
     "sizeHint": "Fino a {{size}}.",
     "reason": "A cosa serve? (facoltativo)",
     "takeBack": "Ritira",
-    "open": "Aprilo",
+    "open": "Apri",
     "status": {
       "waiting": "Aspetta un amministratore.",
       "making": "È in preparazione.",
@@ -108,7 +111,6 @@
   },
   "open": {
     "title": "Apri {{name}}",
-    "close": "Chiudi",
     "saved": "L'ho salvata",
     "device": "Quale dispositivo?",
     "address": "Indirizzo",

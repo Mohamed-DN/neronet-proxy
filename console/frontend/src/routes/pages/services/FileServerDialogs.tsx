@@ -81,6 +81,7 @@ function Connect({ token, onClose }: { token: string; onClose: () => void }) {
     <Dialog
       open
       // Only the button: a click beside the dialog would lose the token.
+      closable={false}
       onOpenChange={() => {}}
       title={t('token.title')}
       description={t('token.body')}
@@ -133,14 +134,15 @@ export function FileServerDialog({
   const place =
     !server || host !== server.host || serviceId !== server.service_id || (everyone && !server.everyone_may_ask);
   const save = () => {
-    const fields = {
-      name: name.trim(),
-      max_gib: gib!,
-      everyone_may_ask: everyone,
-      ...(place && { current_password: password })
-    };
+    const fields = { name: name.trim(), max_gib: gib! };
     if (!server) {
-      add.mutate({ ...fields, host, service_id: serviceId, current_password: password });
+      add.mutate({
+        ...fields,
+        host,
+        everyone_may_ask: everyone,
+        service_id: serviceId,
+        current_password: password
+      });
       return;
     }
     change.mutate(
@@ -148,7 +150,10 @@ export function FileServerDialog({
         id: server.id,
         ...fields,
         ...(host !== server.host && { host }),
-        ...(serviceId !== server.service_id && { service_id: serviceId })
+        ...(serviceId !== server.service_id && { service_id: serviceId }),
+        // Sent as it was, it would ask for a password that the dialog does not show.
+        ...(everyone !== server.everyone_may_ask && { everyone_may_ask: everyone }),
+        ...(place && { current_password: password })
       },
       { onSuccess: onClose }
     );
@@ -167,7 +172,7 @@ export function FileServerDialog({
           {t('server.backup')}
         </p>
       )}
-      <FormField label={t('server.name')} required>
+      <FormField label={t('server.name')} hint={t('server.nameHint')} required>
         <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />
       </FormField>
       <FormField label={t('server.host')} hint={t('server.hostHint')} required>

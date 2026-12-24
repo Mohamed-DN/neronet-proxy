@@ -161,7 +161,7 @@ function Server({
                 <div className="flex gap-2">
                   <Button
                     size="sm"
-                    aria-label={t('size.title', { name: space.name })}
+                    aria-label={t('size.changeNamed', { name: space.name })}
                     onClick={() => onOpen({ what: 'size', server, space })}
                   >
                     {t('size.change')}
@@ -283,7 +283,7 @@ export default function FileServers({
               : t('server.removeTitle', { name: ending.server.name })
           }
           description={t(ending.what === 'close' ? 'closeBody' : 'server.removeBody')}
-          confirmLabel={t(ending.what === 'close' ? 'close' : 'server.remove')}
+          confirmLabel={t(ending.what === 'close' ? 'closeSpace' : 'server.remove')}
           tone="danger"
           busy={work.isPending}
           onConfirm={() =>

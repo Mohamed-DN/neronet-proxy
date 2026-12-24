@@ -29,12 +29,16 @@ const PASSWORD = 'abcd-efgh-jkmn-pqrs-tuvw';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+/** How many answers, with their passwords and tokens, are still in memory. */
+let held: () => number;
+
 function renderWith(providers: SpaceOffer[], spaces: MySpace[], answer = () => json({ status: 'waiting' }, 201)) {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
     init?.method && init.method !== 'GET' ? answer() : json({ providers, spaces })
   );
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  held = () => client.getMutationCache().getAll().length;
   const view = renderUI(
     <QueryClientProvider client={client}>
       <MySpaces />
@@ -94,7 +98,11 @@ describe('MySpaces', () => {
       body: { current_password: 'mine' }
     });
     await expectNoAxeViolations(document.body);
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Close' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByText(PASSWORD)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'I have saved it' }));
+    await waitFor(() => expect(held()).toBe(0));
     await userEvent.click(screen.getByRole('button', { name: 'Open anna' }));
     expect(screen.queryByText(PASSWORD)).toBeNull();
   });

@@ -86,6 +86,8 @@ function useSpaceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,
+    // Passwords and tokens are among the answers: gone with the dialog that shows them.
+    gcTime: 0,
     // An open space can come with the access to a service.
     onSettled: () =>
       Promise.all([

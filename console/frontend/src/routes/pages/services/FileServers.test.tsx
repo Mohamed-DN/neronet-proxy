@@ -36,12 +36,16 @@ const SERVER: FileServer = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+/** How many answers, with their passwords and tokens, are still in memory. */
+let held: () => number;
+
 function renderWith(providers: FileServer[], mayDecide = true, answer: unknown = { token: TOKEN }) {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
     init?.method && init.method !== 'GET' ? json(answer) : json({ providers })
   );
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  held = () => client.getMutationCache().getAll().length;
   const { container } = renderUI(
     <QueryClientProvider client={client}>
       <SpaceRequests mayDecide={mayDecide} />
@@ -67,8 +71,8 @@ describe('FileServers', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add a file server' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/does not copy these files/)).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByRole('textbox', { name: /What people call it/ }), 'Home');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: /The name to type/ }), 'FS.example.org');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Home');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Address/ }), 'FS.example.org');
     await userEvent.type(within(dialog).getByLabelText(/password/i), 'mine');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add a file server' }));
     expect(await screen.findByText(TOKEN)).toBeInTheDocument();
@@ -87,18 +91,20 @@ describe('FileServers', () => {
         }
       ]
     ]);
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Close' })).toBeNull();
     await userEvent.keyboard('{Escape}');
     expect(screen.getByText(TOKEN)).toBeInTheDocument();
     await expectNoAxeViolations(document.body);
     await userEvent.click(screen.getByRole('button', { name: 'I have done it' }));
     expect(screen.queryByText(TOKEN)).toBeNull();
+    await waitFor(() => expect(held()).toBe(0));
   });
 
   it('answers a request', async () => {
     const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, status: 'waiting', reason: 'photos' }] }]);
     expect(await screen.findByText('anna would like the space anna with 20 GB on Home')).toBeInTheDocument();
     expect(screen.getByText('«photos»')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Yes to anna for anna' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve the space anna for anna' }));
     await waitFor(() => expect(sent()).toEqual([['POST', '/spc-1/decision', { approve: true }]]));
   });
 
@@ -107,18 +113,26 @@ describe('FileServers', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByLabelText(/password/i)).toBeNull();
-    await userEvent.type(within(dialog).getByRole('textbox', { name: /The name to type/ }), '2');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Address/ }), '2');
     await userEvent.type(within(dialog).getByLabelText(/password/i), 'mine');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(sent()).toEqual([
-        [
-          'PATCH',
-          '/providers/spp-1',
-          { name: 'Home', max_gib: 100, everyone_may_ask: false, host: 'fs.example.org2', current_password: 'mine' }
-        ]
+        ['PATCH', '/providers/spp-1', { name: 'Home', max_gib: 100, host: 'fs.example.org2', current_password: 'mine' }]
       ])
     );
+  });
+
+  it('changes a file server where everybody may ask, without a password', async () => {
+    const sent = renderWith([{ ...SERVER, everyone_may_ask: true }]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));
+    const dialog = screen.getByRole('dialog');
+    const name = within(dialog).getByRole('textbox', { name: /^Name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Cellar');
+    expect(within(dialog).queryByLabelText(/password/i)).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent()).toEqual([['PATCH', '/providers/spp-1', { name: 'Cellar', max_gib: 100 }]]));
   });
 
   it('gives and takes rights', async () => {

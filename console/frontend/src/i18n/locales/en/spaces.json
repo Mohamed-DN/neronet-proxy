@@ -4,7 +4,8 @@
   "cancel": "Cancel",
   "save": "Save",
   "retry": "Try again",
-  "close": "Close it",
+  "close": "Close",
+  "closeSpace": "Close the space",
   "closeNamed": "Close the space {{name}}",
   "closeTitle": "Close the space {{name}}?",
   "closeBody": "Nobody can open it any more. The files stay on the file server. Only whoever looks after that server can open the space again.",
@@ -23,9 +24,10 @@
     "add": "Add a file server",
     "editTitle": "Change {{name}}",
     "backup": "NeroNet does not copy these files. Before other people put theirs in, set up a backup of the file server and try to restore from it.",
-    "name": "What people call it",
-    "host": "The name to type",
-    "hostHint": "For example fs.example.org. People open their space at smb:// this name / the name of the space.",
+    "name": "Name",
+    "nameHint": "What people see, for example Home.",
+    "host": "Address",
+    "hostHint": "For example fs.example.org. People open their space at smb://fs.example.org/name-of-the-space.",
     "max": "Largest size for one space, in GB",
     "maxHint": "The file server has limits of its own, which always hold.",
     "service": "Service that leads to it",
@@ -69,16 +71,17 @@
   "size": {
     "title": "Size of the space {{name}}",
     "body": "It cannot be smaller than what is already in it.",
-    "change": "Size"
+    "change": "Change size",
+    "changeNamed": "Change size of the space {{name}}"
   },
   "requests": {
     "title_one": "{{count}} person asks for a space",
     "title_other": "{{count}} people ask for a space",
     "line": "{{who}} would like the space {{name}} with {{size}} on {{server}}",
-    "deny": "No",
-    "approve": "Yes, make it",
-    "denyNamed": "No to {{who}} for {{name}}",
-    "approveNamed": "Yes to {{who}} for {{name}}"
+    "deny": "Deny",
+    "approve": "Approve",
+    "denyNamed": "Deny the space {{name}} for {{who}}",
+    "approveNamed": "Approve the space {{name}} for {{who}}"
   },
   "mine": {
     "title": "Your spaces for files",
@@ -97,7 +100,7 @@
     "sizeHint": "Up to {{size}}.",
     "reason": "What is it for? (optional)",
     "takeBack": "Take it back",
-    "open": "Open it",
+    "open": "Open",
     "status": {
       "waiting": "Waiting for an administrator.",
       "making": "It is being made.",
@@ -108,7 +111,6 @@
   },
   "open": {
     "title": "Open {{name}}",
-    "close": "Close",
     "saved": "I have saved it",
     "device": "Which device?",
     "address": "Address",

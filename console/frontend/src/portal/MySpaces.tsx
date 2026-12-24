@@ -147,11 +147,13 @@ function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void })
   return (
     <Dialog
       open
-      onOpenChange={(open) => !open && !show.isPending && onClose()}
+      // The password is shown once: a tap beside the dialog must not lose it.
+      closable={!password && !show.isPending}
+      onOpenChange={(open) => !open && onClose()}
       title={t('open.title', { name: space.name })}
       footer={
         <Button variant={password ? 'primary' : 'ghost'} onClick={onClose} disabled={show.isPending}>
-          {t(password ? 'open.saved' : 'open.close')}
+          {t(password ? 'open.saved' : 'close')}
         </Button>
       }
     >
@@ -292,7 +294,7 @@ export default function MySpaces() {
           onOpenChange={(next) => !next && !close.isPending && shut()}
           title={t('closeTitle', { name: chosen.name })}
           description={t('closeBody')}
-          confirmLabel={t('close')}
+          confirmLabel={t('closeSpace')}
           tone="danger"
           busy={close.isPending}
           onConfirm={() => close.mutate(chosen.id, { onSuccess: shut })}
