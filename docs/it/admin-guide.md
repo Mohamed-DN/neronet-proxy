@@ -340,6 +340,11 @@ per un nome lì sotto viene rifiutato al prossimo rinnovo. Un dispositivo che pr
 ha finché non scade. Se cambi la parte finale dei nomi, aggiungi i due record per quella nuova e togli i vecchi. I nomi dei
 tuoi servizi non finiscono mai negli elenchi pubblici dei certificati, la parte finale sì.
 
+Con **Controlla ogni giorno**, sotto il certificato, NeroNet cerca in quegli elenchi un certificato per i tuoi nomi che non ha
+chiesto lui, e ti avvisa ([ADR 0070](../adr/0070-look-in-the-certificate-lists.md)). È spento finché non lo vuoi, perché lo chiede a Cert
+Spotter, un servizio esterno, che così vede la parte finale dei tuoi nomi e l'indirizzo del tuo server. Se quel certificato lo hai
+preso tu, premi **Li conosco**. Altrimenti qualcuno può scrivere nel tuo dominio: per prima cosa cambia lì la password.
+
 Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La scheda la mostra una volta e la pagina si apre
 dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata, e se hai attivato gli
 avvisi lo sai subito. La scheda dice anche quando

@@ -326,6 +326,11 @@ renewal. A device that had the door before keeps the certificate it has until th
 When you change the ending of the names, add the two records for the new one and delete the old ones. The names of your
 services never appear in the public lists of certificates, the ending does.
 
+**Look every day**, under the certificate, has NeroNet look in those lists for a certificate for your names that it did not
+ask for, and alert you ([ADR 0070](../adr/0070-look-in-the-certificate-lists.md)). It is off until you want it, because it asks Cert
+Spotter, an outside service, which then sees the ending of your names and the address of your server. If you got that certificate
+yourself, press **I know these**. If not, somebody can write in your domain: change the password there first.
+
 When the program speaks https itself, NeroNet knows it by its key. The card shows the key once, and the page opens after
 you accept it. If the key changes, the page closes until you have looked, and
 you get an alert if you switched alerts on. The card also says when the program does not answer.

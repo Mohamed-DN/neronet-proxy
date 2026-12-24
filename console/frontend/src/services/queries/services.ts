@@ -146,6 +146,12 @@ export type DoorCertificate =
       /** The door is days behind with it, although nothing failed. */
       late?: boolean;
       door_asked: boolean;
+      /** The public lists of certificates (ADR 0070), and what was found there that this server did not order. */
+      lists?: {
+        on: boolean;
+        seen_at: string | null;
+        strange: { key: string; names: string[]; issuer: string; until: string }[];
+      };
       problem: string | null;
       /** CAA records beside ours, which let others order too, and those an administrator accepted. */
       others: string[];
@@ -302,6 +308,11 @@ export const useStartCertificate = () =>
 export const useCheckCertificate = () =>
   useServiceMutation((body: { accept_others?: string[]; current_password?: string }) =>
     apiRequest(`${CERTIFICATE}/check`, { method: 'POST', body })
+  );
+
+export const useCertificateLists = () =>
+  useServiceMutation((body: { watch?: boolean; known?: string[]; current_password: string }) =>
+    apiRequest(`${CERTIFICATE}/lists`, { method: 'POST', body })
   );
 
 export const useStopCertificate = () =>

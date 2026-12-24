@@ -52,6 +52,10 @@ const ALERTS = {
       'A web page of yours is closed',
       'Its program shows another key. Look at it in NeroNet before you accept it.'
     ],
+    'certificate-found': [
+      'Somebody got a certificate for your names',
+      'NeroNet did not ask for it. Open NeroNet to see which one it is.'
+    ],
     administrator: [
       'An administrator is new or has a new password',
       'If you did not expect it, look into it in NeroNet now.'
@@ -78,6 +82,10 @@ const ALERTS = {
       'Una tua pagina web si è chiusa',
       'Il suo programma mostra una chiave diversa. Guardala in NeroNet prima di accettarla.'
     ],
+    'certificate-found': [
+      'Qualcuno ha preso un certificato per i tuoi nomi',
+      'Non lo ha chiesto NeroNet. Apri NeroNet per vedere quale.'
+    ],
     administrator: [
       'Un amministratore è nuovo o ha una password nuova',
       'Se non te lo aspettavi, controlla subito in NeroNet.'
@@ -99,6 +107,7 @@ const PAGES = {
   'silent-storage': '/',
   certificate: '/services',
   page: '/services',
+  'certificate-found': '/services',
   administrator: '/users',
   password: '/'
 };

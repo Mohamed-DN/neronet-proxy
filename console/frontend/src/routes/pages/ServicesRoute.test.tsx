@@ -652,6 +652,44 @@ describe('ServicesRoute', () => {
         expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
       });
 
+      it('looks in the public lists only when asked to, and shows what somebody else got', async () => {
+        door = OPEN;
+        const good = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true };
+        certificate = { ...good, lists: { on: false, seen_at: null, strange: [] } };
+        const { unmount } = renderPage();
+        const lists = within(await screen.findByTestId('certificate-lists'));
+        expect(lists.getByText(/asks Cert Spotter, an outside service/)).toBeInTheDocument();
+        await userEvent.click(lists.getByRole('button', { name: 'Look every day' }));
+        expect(sent).toEqual([]);
+        await userEvent.type(lists.getByLabelText(/password/i), 'secret');
+        await userEvent.click(lists.getByRole('button', { name: 'Look every day' }));
+        await waitFor(() =>
+          expect(sent[0]).toMatchObject({
+            path: '/services/door/certificate/lists',
+            body: { watch: true, current_password: 'secret' }
+          })
+        );
+        unmount();
+
+        const key = 'a'.repeat(64);
+        certificate = {
+          ...good,
+          lists: {
+            on: true,
+            seen_at: '2026-12-24T12:00:00Z',
+            strange: [{ key, names: ['photos.casa.example.com'], issuer: 'Other CA', until: '2027-02-01T12:00:00Z' }]
+          }
+        };
+        const { container } = renderPage();
+        const found = within(await screen.findByTestId('certificate-lists'));
+        expect(found.getByText(/NeroNet did not ask for/)).toHaveAttribute('role', 'alert');
+        expect(found.getByText('photos.casa.example.com')).toBeInTheDocument();
+        await expectNoAxeViolations(container);
+        await userEvent.type(found.getByLabelText(/password/i), 'secret');
+        await userEvent.click(found.getByRole('button', { name: 'I know these' }));
+        await waitFor(() => expect(sent.at(-1)).toMatchObject({ body: { known: [key], current_password: 'secret' } }));
+      });
+
       it('is left out while no device has the door, and with a server that knows nothing of it', async () => {
         door = OPEN;
         renderPage();

@@ -120,6 +120,13 @@ const OPEN = `
    WHERE s.page AND s.page_state = 'other_key' AND s.page_keys <> '{}' AND s.page_seen_key IS NOT NULL
      AND o.door_node_id = s.node_id AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
   UNION ALL
+  -- A certificate for the names of the network that this server did not order (ADR 0070).
+  SELECT 'certificate-found:' || md5(concat_ws('/', c.organization_id, one->>'key')), 'certificate-found', c.organization_id,
+         'certificates-of:' || md5(c.organization_id), NULL, FALSE
+    FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
+         CROSS JOIN jsonb_array_elements(c.strange_certificates) one
+   WHERE c.watch_lists AND (one->>'until')::timestamptz > NOW()
+  UNION ALL
   SELECT 'administrator:' || m.id || ':' || (EXTRACT(EPOCH FROM GREATEST(m.authority_since, u.authority_since)) * 1000000)::bigint,
          'administrator', m.organization_id, 'administrators-of:' || md5(m.organization_id), u.id, FALSE
     FROM memberships m JOIN users u ON u.id = m.user_id

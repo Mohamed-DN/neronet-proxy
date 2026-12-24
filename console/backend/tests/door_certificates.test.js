@@ -873,6 +873,156 @@ describe('the certificate of the door', () => {
     assert.strictEqual((await admin('get', CERTIFICATE)).body.late, false);
   });
 
+  describe('and the public lists of certificates', () => {
+    const LISTS = `${CERTIFICATE}/lists`;
+    const DAY = 24 * 3600_000;
+    let entries;
+    let asked;
+    const entry = (id, key, names, more = {}) => ({
+      id,
+      pubkey_sha256: key,
+      dns_names: names,
+      issuer: { friendly_name: 'Another Authority' },
+      not_before: new Date(Date.now() - DAY).toISOString(),
+      not_after: new Date(Date.now() + 60 * DAY).toISOString(),
+      server_auth: true,
+      ...more
+    });
+    const [ONE, TWO] = ['1'.repeat(64), '2'.repeat(64)];
+    const set = (body) => admin('post', LISTS, { current_password: PASSWORD, ...body });
+    const strange = async () => (await admin('get', CERTIFICATE)).body.lists.strange;
+    const rings = async () =>
+      (await pool.query(AlertService.OPEN, [false, []])).rows.filter((r) => r.kind === 'certificate-found').length;
+    const lookNow = async () => {
+      await change('lists_next_at = NOW()');
+      await DoorCertificates.sweepLists();
+    };
+
+    beforeEach(async () => {
+      await turnOn();
+      entries = [];
+      asked = [];
+      const elsewhere = global.fetch;
+      global.fetch = async (url, how) => {
+        const { origin, searchParams } = new URL(url);
+        if (origin !== 'https://api.certspotter.com') return elsewhere(url, how);
+        asked.push(searchParams.get('domain'));
+        if (entries instanceof Error) throw entries;
+        // Two at a time, after the one that was read last.
+        const from = entries.findIndex((e) => e.id === searchParams.get('after')) + 1;
+        return new Response(JSON.stringify(entries.slice(from, from + 2)));
+      };
+    });
+
+    const withOwn = async () => {
+      await inPlace();
+      const key = doorKey();
+      await asks(home, key);
+      sign = () => certificateOf(key);
+      assert.strictEqual(await DoorCertificates.sweep(), 1);
+      return crypto.createHash('sha256').update(Buffer.from(key.public_key, 'base64')).digest('hex');
+    };
+
+    it('asks nobody before an administrator wants it, nor before the ending is public', async () => {
+      await DoorCertificates.sweepLists();
+      assert.strictEqual((await admin('post', LISTS, { watch: true })).status, 400, 'without the password');
+      assert.strictEqual((await set({ watch: 'yes' })).status, 400);
+      assert.strictEqual((await set({ watch: true })).body.lists.on, true);
+      await DoorCertificates.sweepLists();
+      assert.deepStrictEqual(asked, []);
+      await withOwn();
+      await DoorCertificates.sweepLists();
+      assert.deepStrictEqual(asked, ['casa.example.com']);
+      await DoorCertificates.sweepLists();
+      assert.strictEqual(asked.length, 1, 'once a day');
+      await set({ watch: false });
+      await lookNow();
+      assert.strictEqual(asked.length, 1);
+    });
+
+    it('finds one that nobody here ordered, and rings until somebody knows it', async () => {
+      const own = await withOwn();
+      await set({ watch: true });
+      entries = [
+        entry('a', own, [NAME]),
+        entry('b', '3'.repeat(64), [
+          'casa.example.com',
+          'www.example.com',
+          'a.b.casa.example.com',
+          'xcasa.example.com'
+        ]),
+        entry('c', '4'.repeat(64), [NAME], { not_after: new Date(Date.now() - DAY).toISOString() }),
+        entry('d', '5'.repeat(64), [NAME], { revoked: true }),
+        entry('e', ONE, ['Photos.casa.example.com', 'www.example.com']),
+        entry('f', ONE, ['photos.casa.example.com'], { not_after: new Date(Date.now() + 90 * DAY).toISOString() }),
+        entry('g', TWO, [NAME])
+      ];
+      await lookNow();
+      const found = await strange();
+      assert.deepStrictEqual(
+        found.map((one) => [one.key, one.names, one.issuer]),
+        [
+          [ONE, ['photos.casa.example.com'], 'Another Authority'],
+          [TWO, [NAME], 'Another Authority']
+        ]
+      );
+      assert.ok(new Date(found[0].until) > new Date(Date.now() + 80 * DAY));
+      assert.strictEqual(await rings(), 2);
+
+      assert.strictEqual((await set({ known: ['nonsense'] })).status, 400);
+      assert.deepStrictEqual(
+        (await set({ known: [ONE, '9'.repeat(64)] })).body.lists.strange.map((one) => one.key),
+        [TWO]
+      );
+      assert.ok(!(await row()).known_keys.includes('9'.repeat(64)), 'a key that was never found is known');
+      entries.push(entry('h', ONE, [NAME]));
+      await lookNow();
+      assert.deepStrictEqual(
+        (await strange()).map((one) => one.key),
+        [TWO]
+      );
+      assert.strictEqual(await rings(), 1);
+      await settleAuditWrites();
+      const { rows } = await pool.query("SELECT 1 FROM audit_events WHERE event_type = 'DOOR_CERTIFICATE_KNOWN'");
+      assert.strictEqual(rows.length, 1);
+    });
+
+    it('keeps what it found when the lists are away, and says when it looked last', async () => {
+      await withOwn();
+      await set({ watch: true });
+      entries = [entry('a', ONE, [NAME])];
+      await lookNow();
+      const { lists } = (await admin('get', CERTIFICATE)).body;
+      assert.ok(Date.now() - new Date(lists.seen_at) < 60_000);
+      entries = new Error('away');
+      await lookNow();
+      assert.deepStrictEqual((await admin('get', CERTIFICATE)).body.lists, lists);
+      const hours = Math.round(((await row()).lists_next_at - Date.now()) / 3600_000);
+      assert.strictEqual(hours, 6);
+      // Of the names there were before nothing is said.
+      await pool.query("UPDATE organizations SET search_domain = 'villa.example.com' WHERE id = $1", [ORG]);
+      assert.deepStrictEqual(await strange(), []);
+    });
+
+    it('goes on where it stopped when there are many', async () => {
+      await withOwn();
+      await set({ watch: true });
+      entries = Array.from({ length: 45 }, (_, i) => entry(`n${i}`, i.toString(16).padStart(64, '0'), [NAME]));
+      await lookNow();
+      assert.strictEqual((await strange()).length, 20);
+      assert.strictEqual((await admin('get', CERTIFICATE)).body.lists.seen_at, null, 'not read to the end yet');
+      // Those that were not kept come back once the first are known.
+      for (let left = 45; left > 0; ) {
+        const found = await strange();
+        assert.ok(found.length > 0, `${left} were lost`);
+        left -= found.length;
+        await set({ known: found.map((one) => one.key) });
+        for (let i = 0; i < 3; i++) await lookNow();
+      }
+      assert.deepStrictEqual(await strange(), []);
+    });
+  });
+
   it('reads no endless answer of deSEC', async () => {
     global.fetch = async () => new Response(`[${' '.repeat(1024 * 1024)}]`);
     assert.strictEqual((await turnOn()).body.code, 'desec_silent');

@@ -9,6 +9,7 @@ const ServiceAccess = require('../services/ServiceAccess');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
 const DoorCertificates = require('../services/DoorCertificates');
+const CertificateLists = require('../services/CertificateLists');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { requireOwnPassword } = require('../middleware/ownPassword');
@@ -368,6 +369,42 @@ router.post(
         'DOOR_CERTIFICATE_OTHERS',
         'Records that let others order certificates for the names of the network were accepted',
         { records: accepted }
+      );
+    }
+    res.json(await DoorCertificates.overview(orgOf(req)));
+  })
+);
+
+// The public lists of certificates (ADR 0070): whether they are looked at, and which of what was found somebody knows.
+router.post(
+  `${CERTIFICATE}/lists`,
+  requireAdministrator,
+  doorPassword,
+  route(async (req, res) => {
+    const { watch, known = [] } = bodyOf(req);
+    if (watch !== undefined && typeof watch !== 'boolean') throw bad('watch must be true or false');
+    if (!Array.isArray(known) || known.length > 50 || !known.every((key) => /^[0-9a-f]{64}$/.test(key))) {
+      throw bad('known must be the keys of certificates that were found');
+    }
+    if (watch !== undefined && (await CertificateLists.watch(orgOf(req), watch))) {
+      await auditCertificate(
+        req,
+        'DOOR_CERTIFICATE_LISTS',
+        watch
+          ? 'The public lists of certificates are looked at for the names of the network'
+          : 'The public lists of certificates are not looked at any more',
+        { watch }
+      );
+    }
+    const accepted = known.length > 0 ? await CertificateLists.know(orgOf(req), known) : [];
+    if (accepted.length > 0) {
+      await auditCertificate(
+        req,
+        'DOOR_CERTIFICATE_KNOWN',
+        'Certificates found in the public lists were said to be known',
+        {
+          certificates: accepted
+        }
       );
     }
     res.json(await DoorCertificates.overview(orgOf(req)));

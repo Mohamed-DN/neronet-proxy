@@ -344,6 +344,17 @@
     "other": "The last certificate is for a key that {{device}} does not have, so pages stay closed there unless it still has an older one. It gets its own after {{date}}: authorities give only a few a week.",
     "kept": "A token that can write only the proof could not be ended. Delete it at deSEC, or the whole account there.",
     "late": "{{device}} is days late with this. See whether it is on and the program that opens the pages is running.",
-    "later": "NeroNet tries again by itself after {{date}}."
+    "later": "NeroNet tries again by itself after {{date}}.",
+    "lists": {
+      "title": "Certificates others got",
+      "off": "NeroNet can look in the public lists once a day whether somebody else got a certificate for your names, and alert you. It asks Cert Spotter, an outside service, which then sees the ending of your names and the address of this server.",
+      "start": "Look every day",
+      "stop": "Stop looking",
+      "soon": "The first look comes once your pages have their certificate.",
+      "none": "None, as of {{date}}.",
+      "found": "There is a certificate for your names that NeroNet did not ask for:",
+      "one": "from {{issuer}}, until {{date}}",
+      "what": "If you got it with another program, all is well. If not, somebody can write in your domain: change the password where you manage it, and ask the authority to revoke the certificate."
+    }
   }
 }
