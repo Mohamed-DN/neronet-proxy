@@ -107,7 +107,9 @@ try:
     mounts = json.loads(run(ENGINE, 'inspect', compose('ps', '-q', 'gateway')))[0]['Mounts']
     check('and the gateway has no way to the key', mounts and not any('certificates' in str(m) for m in mounts), mounts)
 finally:
-    run(ENGINE, 'rm', '-f', PROGRAM)
-    compose('exec', '-T', 'postgres', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
-            input="DELETE FROM door_certificates WHERE authority = 'authority.invalid'")
+    try:
+        run(ENGINE, 'rm', '-f', PROGRAM)
+    finally:
+        compose('exec', '-T', 'postgres', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+                input="DELETE FROM door_certificates WHERE authority = 'authority.invalid'")
 print('all passed')

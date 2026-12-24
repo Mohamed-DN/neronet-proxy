@@ -3,7 +3,7 @@ import { createTailwindMerge } from 'tailwind-merge';
 
 /*
  * Which classes set the same property. The library's own list has every utility of Tailwind and was twice as large as
- * the library itself, in the first load of every page; this one has those the console uses. cn.test.ts compares the two
+ * the library itself, in the first load of every page; this one has those the console uses. cnGroups.test.ts compares the two
  * for each pair of classes in src, so a new class that is missing here fails there.
  */
 const any = () => true;

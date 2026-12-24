@@ -64,10 +64,10 @@ Nginx cerca un certificato nuovo ogni 30 secondi (`NERONET_TLS_WATCH_INTERVAL`) 
 ricarica i worker. Se la CA non risponde, il certificato esistente rimane in uso
 e il servizio riprova con attese crescenti. Monitora log e scadenza dei certificati.
 
-Se il registro del servizio dice `wget: bad address 'frontend'`, la console gira senza la sua rete: alcune versioni di
-Docker e Compose la avviano così dopo che la sua porta è stata occupata una volta. Libera la porta, poi
-`docker compose ... rm --stop --force frontend` e di nuovo `up`; in quel contenitore non ci sono dati. L'installazione
-guidata lo fa da sola.
+Se il registro del servizio dice `wget: bad address 'frontend'`, la console non è in funzione, oppure gira senza la sua
+rete; `docker compose ... ps` dice quale dei due. Alcune versioni di Docker e Compose la avviano senza rete dopo che la
+sua porta è stata occupata una volta: libera la porta, poi `docker compose ... rm --stop --force frontend` e di nuovo
+`up`. In quel contenitore non ci sono dati. L'installazione guidata evita che succeda.
 
 L'immagine compila lego v5.5.2 fissato, con una piccola correzione del recupero:
 se la prima indisponibilità della CA ha salvato l'account prima della registrazione,

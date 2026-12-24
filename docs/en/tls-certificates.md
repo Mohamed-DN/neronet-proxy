@@ -63,10 +63,10 @@ checks for a new certificate every 30 seconds (`NERONET_TLS_WATCH_INTERVAL`) and
 reloads its workers. A failed CA request preserves the last certificate and retries
 with backoff; watch service logs and certificate expiry in your monitoring.
 
-If the log of the service says `wget: bad address 'frontend'`, the console runs without its network: some versions of
-Docker and Compose start it so after its port was taken once. Free the port, then
-`docker compose ... rm --stop --force frontend` and `up` again; no data is in that container. The guided installation does
-this by itself.
+If the log of the service says `wget: bad address 'frontend'`, the console is not running, or it runs without its
+network; `docker compose ... ps` tells which. Some versions of Docker and Compose start it without one after its port was
+taken once: free the port, then `docker compose ... rm --stop --force frontend` and `up` again. No data is in that
+container. The guided installation keeps this from happening.
 
 The image builds pinned lego v5.5.2 with a small recovery patch: if a first CA
 outage saved an account locally before registration, the next attempt registers

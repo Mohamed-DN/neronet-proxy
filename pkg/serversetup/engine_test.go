@@ -161,17 +161,26 @@ func takePort(t *testing.T, i *Installer, name string) <-chan bool {
 	t.Helper()
 	engine := i.Engine.(commandLine)
 	const holder = "neronet-server-test-port"
-	out, err := engine.run(ctx, "", Pipes{}, "run", "--detach", "--rm", "--name", holder, "--publish", "443:443",
-		"--entrypoint", "sleep", i.Images.Backup, "600")
-	if err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	remove := sync.OnceFunc(func() { _, _ = engine.run(ctx, "", Pipes{}, "rm", "--force", holder) })
+	gone := func() { _, _ = engine.run(ctx, "", Pipes{}, "rm", "--force", holder) }
+	remove := sync.OnceFunc(gone)
 	t.Cleanup(remove)
+	// The server of the test before this one is removed, and the port can still be taken for some seconds.
+	for attempt := 1; ; attempt++ {
+		out, err := engine.run(ctx, "", Pipes{}, "run", "--detach", "--rm", "--name", holder, "--publish", "443:443",
+			"--entrypoint", "sleep", i.Images.Backup, "600")
+		if err == nil {
+			break
+		}
+		if portTaken(out) != "443" || attempt == 60 {
+			t.Fatalf("%v: %s", err, out)
+		}
+		gone()
+		time.Sleep(time.Second)
+	}
 	failed := make(chan bool, 1)
 	go func() {
 		defer remove()
-		for i.Status().Phase != "failed" {
+		for phase := ""; phase != "failed" && phase != "ready"; phase = i.Status().Phase {
 			said, err := engine.run(ctx, "", Pipes{}, "inspect", "--format", "{{.State.Error}}", name)
 			if err == nil && portTaken(said) == "443" {
 				failed <- true
@@ -250,10 +259,10 @@ func TestEnginePublicServer(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 		}
 	}()
-	// The authority cannot be reached before three attempts have failed, as when a name or a router is ready late. The
-	// times between them are those of a real server.
 	// Port 443 is taken until the console has failed to start once: Docker then takes the container's network away.
 	free := takePort(t, i, "neronet-server-test-c-frontend-1")
+	// The authority cannot be reached before three attempts have failed, as when a name or a router is ready late. The
+	// times between them are those of a real server.
 	came := make(chan string, 1)
 	go func() {
 		for i.Status().Phase != "failed" {
