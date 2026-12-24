@@ -218,6 +218,7 @@ describe('ServicesRoute', () => {
       requestable: false,
       lan_host: '192.168.1.50',
       lan_port: 631,
+      home_address: false,
       access: []
     });
   });
@@ -279,6 +280,23 @@ describe('ServicesRoute', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'PUT', body: { lan_host: '192.168.1.51', lan_port: 631 } });
     expect(sent[0]?.body).not.toHaveProperty('port');
+  });
+
+  it('lets a thing of the home network keep its address away from home, and says what the phone needs', async () => {
+    const files = { ...PHOTOS, name: 'Files', kind: 'files_smb' as const, lan_host: '192.168.1.178', lan_port: 445 };
+    services = [files];
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Files' }));
+    const same = screen.getByRole('checkbox', { name: 'Use the same address away from home too' });
+    expect(same).not.toBeChecked();
+    await userEvent.click(same);
+    expect(screen.getByText(/add 192\.168\.1\.178\/32 to/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true }));
+    expect(await screen.findByText(/Phones: 192\.168\.1\.178 works from outside too/)).toBeInTheDocument();
+    expect(screen.getByText(/does not work away from home yet: update NeroNet on gate first/)).toBeInTheDocument();
   });
 
   it.each([

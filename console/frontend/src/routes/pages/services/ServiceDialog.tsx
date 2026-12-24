@@ -47,6 +47,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [written, setPort] = useState(service ? String(service.lan_port ?? service.port) : null);
   const [behind, setBehind] = useState(Boolean(service?.lan_host));
   const [address, setAddress] = useState(service?.lan_host ?? '');
+  const [sameAddress, setSameAddress] = useState(service?.home_address ?? false);
   const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol === 'UDP' ? 'UDP' : 'TCP');
   const [requestable, setRequestable] = useState(service?.requestable ?? false);
   const [access, setAccess] = useState(NO_ACCESS);
@@ -94,7 +95,9 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       requestable,
       ...(offered || service?.page ? { page } : {}),
       ...(writtenLabel ? { dns_label: writtenLabel } : {}),
-      ...(lan ? { lan_host: address.trim(), lan_port: Number(port) } : { port: Number(port) })
+      ...(lan
+        ? { lan_host: address.trim(), lan_port: Number(port), home_address: sameAddress }
+        : { port: Number(port) })
     };
     try {
       if (service) await update.mutateAsync({ id: service.id, ...fields });
@@ -182,6 +185,20 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
               autoComplete="off"
             />
           </FormField>
+        )}
+        {lan && (
+          <div className="space-y-1">
+            <Checkbox
+              label={t('form.sameAddress')}
+              checked={sameAddress}
+              onChange={(e) => setSameAddress(e.target.checked)}
+            />
+            {sameAddress && (
+              <p className="text-body text-ink-muted">
+                {t('form.sameAddressHint', { address: address.trim() || '…' })}
+              </p>
+            )}
+          </div>
         )}
         <FormField label={t('form.name')} required>
           <Input

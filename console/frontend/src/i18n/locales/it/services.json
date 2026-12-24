@@ -62,7 +62,9 @@
     "page": "Aprila con https, senza avvisi del browser",
     "pageHere": "Il programma riceve le visite da questo stesso computer. Se lascia entrare senza password chi è sul computer, lascerà entrare tutti quelli che scegli.",
     "pageHome": "Il tratto dentro casa, dal dispositivo alla pagina, non è cifrato.",
-    "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave."
+    "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave.",
+    "sameAddress": "Usa lo stesso indirizzo anche fuori casa",
+    "sameAddressHint": "Per i telefoni con l'app WireGuard. Una volta sola, nell'app apri il profilo, premi Modifica e in «IP consentiti» aggiungi {{address}}/32. Così vale lo stesso indirizzo, o un tuo nome che porta lì, a casa e fuori."
   },
   "access": {
     "give": "Fai entrare qualcuno",
@@ -95,7 +97,9 @@
       "port_in_use": "{{device}} usa già questa porta per altro. Premi Modifica e poi Salva, e ne riceve un'altra.",
       "not_offered": "{{device}} non apre questo indirizzo. La sua rete di casa è disattivata, oppure l'indirizzo è il suo o è fuori da quella rete."
     },
-    "nameWaits": "I telefoni non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo."
+    "nameWaits": "I telefoni non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo.",
+    "sameAddress": "Telefoni: {{address}} funziona anche da fuori, come ogni tuo nome che porta lì. Nel profilo di WireGuard serve {{address}}/32 tra gli IP consentiti.",
+    "sameAddressWaits": "Fuori casa questo indirizzo non funziona ancora: prima aggiorna NeroNet su {{devices}}."
   },
   "trouble": {
     "noDevice": "Non sappiamo quale dispositivo sia suo, quindi per ora non si apre nulla. Fai entrare direttamente il suo dispositivo.",
@@ -158,6 +162,7 @@
     "invalid_port": "La porta è un numero intero da 1 a 65535.",
     "port_has_service": "Questa porta del dispositivo ha già un servizio. Modifica quello.",
     "port_has_decoy": "Questa porta del dispositivo è una trappola. Prima rimuovi la trappola.",
+    "home_address_taken": "Un altro servizio usa già questo indirizzo e questa porta anche fuori casa. Un telefono può raggiungerne uno solo.",
     "too_many_services": "Ci sono troppi servizi. Rimuovine uno prima.",
     "too_many_grants": "Questo servizio ha troppe voci. Togline qualcuna, oppure fai entrare tutti.",
     "own_device": "Il servizio gira su quel dispositivo, quindi non gli serve un accesso.",

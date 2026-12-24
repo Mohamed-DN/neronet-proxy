@@ -261,6 +261,9 @@ async function requireNoDecoy(client, { node_id: nodeId, protocol, port }) {
 }
 
 const portTaken = (err) => {
+  if (err.code === '23505' && err.constraint === 'idx_services_home_address') {
+    throw refuse(409, 'home_address_taken', 'another service already answers at this home address');
+  }
   if (err.code !== '23505' || !/port/.test(err.constraint || '')) throw err;
   throw refuse(409, 'port_has_service', 'this port of the device already has a service');
 };
@@ -268,7 +271,11 @@ const portTaken = (err) => {
 /** The fields of a service with the port of the device settled, for one that is a thing of the home network. */
 async function placed(client, organizationId, fields) {
   if (fields.kind === NETWORK) return require('./WholeNetwork').placed(client, organizationId, fields);
-  if (!fields.lan_host) return { ...fields, lan_host: null, lan_port: null };
+  if (!fields.lan_host) {
+    if (fields.home_address)
+      throw refuse(400, 'invalid_request', 'only a thing of the home network has an address there');
+    return { ...fields, lan_host: null, lan_port: null };
+  }
   if (fields.protocol !== 'TCP')
     throw refuse(400, 'invalid_request', 'a thing of the home network is reached over TCP');
   return { ...fields, port: await require('./HomeNetwork').place(client, fields) };
@@ -292,8 +299,10 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
     const { rows } = await client
       .query(
         `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
-                               lan_host, lan_port, lan_network, mapped_network, lan_names, dns_label, page, other_origins)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING *`,
+                               lan_host, lan_port, lan_network, mapped_network, lan_names, dns_label, page, other_origins,
+                               home_address)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+         RETURNING *`,
         [
           newId('svc'),
           organizationId,
@@ -312,7 +321,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
           JSON.stringify(fields.lan_names || []),
           label,
           Boolean(fields.page),
-          Boolean(fields.page && fields.other_origins)
+          Boolean(fields.page && fields.other_origins),
+          Boolean(fields.home_address)
         ]
       )
       .catch(portTaken);
@@ -396,7 +406,7 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
                 lan_state = CASE WHEN lan_host IS NOT DISTINCT FROM $8 AND lan_port IS NOT DISTINCT FROM $9 AND port = $6
                                  THEN lan_state END,
                 lan_host = $8, lan_port = $9, dns_label = $10, page = $11, other_origins = $12, page_keys = $13,
-                page_state = $14, page_seen_key = $15, updated_at = NOW() WHERE id = $1 RETURNING *`,
+                page_state = $14, page_seen_key = $15, home_address = $16, updated_at = NOW() WHERE id = $1 RETURNING *`,
         [
           serviceId,
           next.name,
@@ -412,7 +422,8 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
           page.other_origins,
           page.page_keys,
           page.page_state,
-          page.page_seen_key
+          page.page_seen_key,
+          next.home_address
         ]
       )
       .catch(portTaken);
@@ -427,7 +438,7 @@ const dropRequests = (client, serviceId) =>
 /** A home keeps its network and its range for good; what it is called, and what is called what in it, can change. */
 async function changeNetwork(client, before, fields) {
   const WholeNetwork = require('./WholeNetwork');
-  const fixed = ['kind', 'protocol', 'port', 'lan_host', 'lan_port', 'lan_network', 'dns_label'];
+  const fixed = ['kind', 'protocol', 'port', 'lan_host', 'lan_port', 'lan_network', 'dns_label', 'home_address'];
   if (fixed.some((k) => fields[k] !== undefined && fields[k] !== before[k])) {
     throw refuse(400, 'invalid_request', 'a whole network stays what it is: remove it and add another');
   }
@@ -528,7 +539,7 @@ async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
-            s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
+            s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label, s.home_address,
             s.page, s.other_origins, s.page_keys, s.page_state, s.page_seen_key, s.mesh_address, o.door_node_id,
             n.node_capabilities AS device_capabilities, n.lan_networks AS device_networks, o.search_domain, o.slug AS org_slug,
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
@@ -555,6 +566,7 @@ async function list(organizationId, { seesHidden }) {
   const reach = await reachOf(organizationId, services.rows);
   const homes = await homesOf(services.rows, seesHidden);
   const outdated = await ServiceNames.waitingFor(organizationId);
+  const notHome = await ServiceNames.waitingFor(organizationId, ServiceNames.HOME_CAPABILITY);
   return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...row }) => {
     const { page, other_origins, page_keys, page_state, page_seen_key, mesh_address, door_node_id, ...rest } = row;
     const { device_capabilities, device_networks, ...service } = rest;
@@ -573,6 +585,7 @@ async function list(organizationId, { seesHidden }) {
         host: ServiceNames.fullName(service.dns_label, { search_domain, org_slug }),
         outdated
       }),
+      ...(service.home_address && { home_address_waits: notHome }),
       ...(lan_network && { lan_network, mapped_network, lan_names, carriers: homes.get(service.id) || [] }),
       access: grants.rows
         .filter((g) => g.service_id === service.id)

@@ -573,6 +573,49 @@ describe('services', () => {
         assert.ok(id);
       });
 
+      it('tells the gateways the address at home, for what an administrator chose and nothing else', async () => {
+        const homes = async (name) =>
+          ((await NetmapService.buildNetmap(`node-${name}`)).dns.services || []).map((s) => [s.home, s.port]);
+        await pool.query("UPDATE nodes SET lan_networks = '{192.168.1.0/24}' WHERE id = 'node-nas'");
+        const thing = { kind: 'files_smb', port: undefined, lan_host: '192.168.1.178', lan_port: 445 };
+        const id = await make({ ...thing, name: 'Files', access: [person('anna')] });
+        await knows('nas', 'anna-phone', 'bruno-pc');
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]], 'off until somebody turns it on');
+        const change = (body, who, service = id) =>
+          request(app)
+            .put(`/api/services/${service}`)
+            .set(as[who || 'admin'])
+            .send(body);
+        assert.strictEqual((await change({ home_address: true }, 'anna')).status, 403);
+        const on = await change({ home_address: true });
+        assert.strictEqual(on.body.service.home_address, true, JSON.stringify(on.body));
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]], 'the node does not know what it means');
+        await pool.query(
+          `UPDATE nodes SET node_capabilities = array_append(node_capabilities, 'service-home-address-v1')
+            WHERE organization_id = $1`,
+          [ORG]
+        );
+        assert.deepStrictEqual(await homes('anna-phone'), [['192.168.1.178:445', 445]]);
+        assert.deepStrictEqual(await homes('bruno-pc'), [], 'who may not open it');
+
+        // A second home can have the same address: a phone has one way there.
+        const second = await make({ ...thing, name: 'Other files' });
+        const refused = await change({ home_address: true }, 'admin', second);
+        assert.deepStrictEqual([refused.status, refused.body.code], [409, 'home_address_taken']);
+        assert.strictEqual((await change({ lan_port: 446, home_address: true }, 'admin', second)).status, 200);
+
+        const plain = await make({ name: 'Here', port: 80 });
+        assert.strictEqual((await change({ home_address: true }, 'admin', plain)).status, 400);
+        assert.strictEqual((await change({ home_address: 'yes' })).status, 400);
+        assert.strictEqual((await post('', photos({ port: 81, home_address: true }))).status, 400);
+        // Renaming it changes nothing, and it can be turned off.
+        assert.strictEqual((await change({ name: 'My files' })).body.service.home_address, true);
+        const { services } = (await request(app).get('/api/services').set(as.admin)).body;
+        assert.deepStrictEqual(services.find((s) => s.id === id).home_address_waits, []);
+        await change({ home_address: false });
+        assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]]);
+      });
+
       it('sends every person to the port that their own devices know', async () => {
         const id = await make({ name: 'Old files', port: 4451, access: [person('anna')] });
         await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [id]);

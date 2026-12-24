@@ -633,6 +633,8 @@ type ServiceName struct {
 	AtPort uint16 `json:"at_port,omitempty"`
 	// Page is the id of a web page that the device opens over https (ADR 0064): its door answers at At, not the program.
 	Page string `json:"page,omitempty"`
+	// Home is the address and port of a thing in its home network, when phones may use those away from home too (ADR 0067).
+	Home string `json:"home,omitempty"`
 }
 
 // DoorPage is a web page the door of a node opens (ADR 0064), and where its program is.

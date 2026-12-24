@@ -11,6 +11,8 @@ const { slugLabel, isReservedLabel, labelWithSuffix, effectiveSearchDomain } = r
 const CAPABILITY = 'service-names-v1';
 /** The node knows services with an address of their own (ADR 0065). */
 const ADDRESS_CAPABILITY = 'service-address-v1';
+/** A phone behind the node can open a thing of the home network at the address it has there (ADR 0067). */
+const HOME_CAPABILITY = 'service-home-address-v1';
 const DEFAULT_ORG = 'org-default';
 const HTTPS = 443;
 
@@ -73,7 +75,7 @@ async function namesFor(self, addresses, known) {
     `SELECT s.id, s.dns_label, s.protocol, s.port, s.node_id, n.overlay_ipv4 AS address,
             HOST(s.mesh_address) AS at, COALESCE(s.lan_port, s.port) AS at_port,
             $2 = ANY(n.node_capabilities) AS device_knows, s.page, s.mesh_address, n.node_capabilities AS device_capabilities,
-            s.lan_host, n.lan_networks AS device_networks, o.door_node_id, o.search_domain, o.slug AS org_slug
+            s.lan_host, s.home_address, n.lan_networks AS device_networks, o.door_node_id, o.search_domain, o.slug AS org_slug
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE s.organization_id = $1 AND s.dns_label IS NOT NULL AND n.overlay_ipv4 IS NOT NULL AND NOT n.is_quarantined
       ORDER BY s.dns_label`,
@@ -88,6 +90,7 @@ async function namesFor(self, addresses, known) {
   }
   // Both ends have to know what the address stands for: whoever sends there, and the device with the program.
   const knows = (self.node_capabilities || []).includes(ADDRESS_CAPABILITY);
+  const knowsHome = (self.node_capabilities || []).includes(HOME_CAPABILITY);
   return rows
     .filter((s) => addresses.has(s.address) || (open.has(s.id) && known.has(s.node_id)))
     .map((s) => {
@@ -100,7 +103,8 @@ async function namesFor(self, addresses, known) {
       address: s.address,
       protocol: s.protocol,
       port: s.port,
-      ...(knows && s.hasAddress ? { at: s.at, at_port: s.atPort, ...(s.isPage ? { page: s.id } : {}) } : {})
+      ...(knows && s.hasAddress ? { at: s.at, at_port: s.atPort, ...(s.isPage ? { page: s.id } : {}) } : {}),
+      ...(knowsHome && s.hasAddress && s.home_address ? { home: `${s.lan_host}:${s.at_port}` } : {})
     }));
 }
 
@@ -183,6 +187,7 @@ async function deviceBehind(address, organizationId, seesHidden, client) {
 module.exports = {
   CAPABILITY,
   ADDRESS_CAPABILITY,
+  HOME_CAPABILITY,
   parseLabel,
   choose,
   fullName,

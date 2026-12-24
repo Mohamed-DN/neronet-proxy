@@ -50,6 +50,7 @@ const KNOWN_CAPABILITIES = [
   WholeNetwork.CAPABILITY,
   ServiceNames.CAPABILITY,
   ServiceNames.ADDRESS_CAPABILITY,
+  ServiceNames.HOME_CAPABILITY,
   DoorPages.CAPABILITY,
   StorageAlerts.CAPABILITY
 ];

@@ -94,6 +94,15 @@ func (t *ForwardTable) involves(p Packet) bool {
 	return ok
 }
 
+// serves is whether an address is that of a device behind this node.
+func (t *ForwardTable) serves(a netip.Addr) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := t.devices[a.Unmap()]
+	return ok
+}
+
 // Decide applies the policy of every profile device at an end of p.
 func (t *ForwardTable) Decide(p Packet) error {
 	srcFilter, fromDevice := t.devices[p.Src.Unmap()]

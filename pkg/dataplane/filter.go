@@ -289,6 +289,7 @@ func (f *filteredTUN) keepOutbound(bufs [][]byte, sizes []int, offset, n int) in
 		f.clampSegments(raw)
 		if t := f.serviceTable(); t != nil {
 			t.answer(raw)
+			t.answerHome(raw)
 		}
 		if f.divertToVirt(raw) {
 			continue
@@ -388,11 +389,15 @@ func (f *filteredTUN) relaying() bool {
 
 // relay forwards one decrypted packet that belongs to a profile device flow and is
 // not addressed to this node.
-func (f *filteredTUN) relay(raw []byte, pkt Packet, t *ForwardTable) {
+func (f *filteredTUN) relay(raw []byte, pkt Packet, t *ForwardTable, services *ServiceTable, atHome bool) {
 	if err := t.Decide(pkt); err != nil {
 		f.forwardDropped.Add(1)
 		return
 	}
+	if t.serves(pkt.Src) {
+		services.usedHome(pkt, atHome)
+	}
+	services.answerHome(raw)
 	if f.enqueueRelay(raw) {
 		f.forwarded.Add(1)
 	} else {
@@ -672,7 +677,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				continue
 			}
 		}
-		asService := false
+		asService, atHome := false, false
 		services := f.serviceTable()
 		if services != nil {
 			pkt, ok := ParsePacket(raw)
@@ -689,6 +694,10 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				// From here on it is a packet to this node like any other.
 				asService = true
 			}
+			// Phones only: they send here whatever their profile names, and any other device has the names (ADR 0067).
+			if ok && !asService && f.forward.Load().serves(pkt.Src) {
+				atHome = services.fromHome(raw, pkt)
+			}
 		}
 		if t := f.egress.Load(); t != nil {
 			if pkt, ok := ParsePacket(raw); ok && f.egressWrite(raw, pkt, t) {
@@ -699,7 +708,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		if t := f.forward.Load(); t != nil {
 			if pkt, ok := ParsePacket(raw); ok && t.involves(pkt) && !f.isLocal(pkt.Dst) {
 				if pkt, ok = services.meant(pkt); ok {
-					f.relay(raw, pkt, t)
+					f.relay(raw, pkt, t, services, atHome)
 				} else {
 					f.forwardDropped.Add(1)
 				}
@@ -718,6 +727,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		if services != nil {
 			if pkt, ok := ParsePacket(raw); ok {
 				services.arrived(pkt, asService)
+				services.usedHome(pkt, atHome)
 			}
 		}
 		if filtering {

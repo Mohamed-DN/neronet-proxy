@@ -96,6 +96,9 @@ export interface NetworkService extends Partial<HomeNetwork> {
   /** Set for a thing of the home network, such as a printer: the port of the device leads there (ADR 0058). */
   lan_host?: string | null;
   lan_port?: number | null;
+  /** Phones may open it at its home address from outside too (ADR 0067), and the gateways that cannot do that yet. */
+  home_address?: boolean;
+  home_address_waits?: string[];
   /** What the device last said of it; null until it has said something. */
   lan_state?: 'answers' | 'no_answer' | 'port_in_use' | 'not_offered' | null;
   /** Set for a web page that the door opens over https (ADR 0064). */
@@ -159,7 +162,7 @@ export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind'
 } & (
     | { port: number }
     // The server chooses the port of the device.
-    | { lan_host: string; lan_port: number }
+    | { lan_host: string; lan_port: number; home_address: boolean }
   );
 
 /** What can be said of a whole network when it is opened, and changed later. */

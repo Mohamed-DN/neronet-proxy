@@ -88,6 +88,15 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
           {t('card.nameWaits', { devices: service.outdated?.join(', ') })}
         </p>
       )}
+      {service.home_address && (
+        <p className="mt-2 text-body text-ink-muted">{t('card.sameAddress', { address: service.lan_host })}</p>
+      )}
+      {service.home_address && Boolean(service.home_address_waits?.length) && (
+        <p className="mt-2 flex items-center gap-2 text-body text-warning">
+          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          {t('card.sameAddressWaits', { devices: service.home_address_waits?.join(', ') })}
+        </p>
+      )}
       <PageState service={service} mayDecide={mayDecide} />
       {service.device_blocked && (
         <p className="mt-2 flex items-center gap-2 text-body text-danger">

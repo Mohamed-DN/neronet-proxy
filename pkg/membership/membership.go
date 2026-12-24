@@ -370,6 +370,23 @@ func (l *List) Filter(doc *control.NetmapResponse) (*control.NetmapResponse, []s
 			say("%q is said to be at %q, which belongs to a device on the list or to its network", s.Name, s.At)
 			return true
 		})
+		// Nor does a home address that lies in a network one device carries lead to another one (ADR 0067).
+		for i, s := range dns.Services {
+			home, err := netip.ParseAddrPort(s.Home)
+			at, atErr := netip.ParseAddr(s.Address)
+			if err != nil || atErr != nil {
+				continue
+			}
+			for _, d := range devices {
+				own, _ := parsePrefixes(d.Addresses)
+				routes, _ := parsePrefixes(d.Routes)
+				if slices.ContainsFunc(routes, func(p netip.Prefix) bool { return p.Bits() > 0 && p.Contains(home.Addr()) }) &&
+					!slices.ContainsFunc(own, func(p netip.Prefix) bool { return p.Contains(at) }) {
+					say("%q is said to be at %q, which belongs to the network of another device", s.Name, s.Home)
+					dns.Services[i].Home = ""
+				}
+			}
+		}
 		out.DNS = &dns
 	}
 

@@ -365,6 +365,17 @@ telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il t
 trova la stampante da solo attraverso NeroNet: aggiungila una volta con l'indirizzo che vedi
 in **I miei dispositivi**.
 
+**Lo stesso indirizzo a casa e fuori.** Per un server di file sul telefono basta una voce sola:
+
+1. Modifica il servizio e spunta «Usa lo stesso indirizzo anche fuori casa». È spento finché non lo fai.
+2. Sul telefono, nell'app WireGuard, apri il profilo, premi **Modifica** e aggiungi agli IP consentiti
+   l'indirizzo che ha a casa, per esempio `192.168.1.178/32`. Si fa una volta sola.
+3. Nello stesso profilo attiva la connessione su richiesta per la rete cellulare e per il Wi-Fi, tranne quello
+   di casa: così la VPN si accende e si spegne da sola.
+
+Vale solo per quell'indirizzo, quella porta e chi è nell'elenco del servizio. Se hai un tuo nome nel DNS che porta a
+quell'indirizzo, funziona anche quello. Di due case con lo stesso indirizzo può usarlo una sola.
+
 #### Tutta la rete di casa
 
 Per ogni dispositivo scegli: solo lui, oppure anche tutto quello che c'è nella sua rete. Cinque

@@ -375,6 +375,25 @@ func TestPagesAreSignedAsAWhole(t *testing.T) {
 	}
 }
 
+// A home address in a network that a device of the list carries leads to that device, or the service keeps only its others.
+func TestAHomeAddressStaysWithTheDeviceOfItsNetwork(t *testing.T) {
+	l := sample()
+	for _, c := range []struct {
+		device, home string
+		kept         bool
+	}{{"100.64.0.1", "10.1.0.5:445", true}, {"100.64.0.2", "10.1.0.5:445", false}, {"100.64.0.2", "192.168.1.178:445", true}} {
+		s := control.ServiceName{Name: "files.home.example.org", Address: c.device, Port: 445, At: "100.127.0.9", AtPort: 445, Home: c.home}
+		doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{s}}}
+		out, refused := l.Filter(doc)
+		if len(out.DNS.Services) != 1 || (out.DNS.Services[0].Home == c.home) != c.kept || (len(refused) == 0) != c.kept {
+			t.Errorf("%+v: %+v, %q", c, out.DNS.Services, refused)
+		}
+		if doc.DNS.Services[0].Home != c.home {
+			t.Error("the document that arrived was changed")
+		}
+	}
+}
+
 // Whatever else is on the list, no service is at an address of its devices or of the networks they carry.
 func TestNoServiceIsAtAnAddressOfTheList(t *testing.T) {
 	service := func(at string) control.ServiceName {

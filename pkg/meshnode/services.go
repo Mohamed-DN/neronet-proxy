@@ -12,6 +12,10 @@ import (
 // it can open them, serve them, and pass on what the devices behind it send them.
 const ServiceAddressCapability = "service-address-v1"
 
+// ServiceHomeAddressCapability tells it that a phone behind this node can also open a thing of the home network at the
+// address it has there (ADR 0067).
+const ServiceHomeAddressCapability = "service-home-address-v1"
+
 // serviceAddresses reads those of a document. The data plane leaves out what is none.
 func serviceAddresses(doc *control.NetmapResponse) []dataplane.ServiceAddress {
 	if doc == nil || doc.DNS == nil {
@@ -28,7 +32,8 @@ func serviceAddresses(doc *control.NetmapResponse) []dataplane.ServiceAddress {
 		if s.Protocol == "UDP" {
 			proto = dataplane.ProtoUDP
 		}
-		out = append(out, dataplane.ServiceAddress{Proto: uint8(proto),
+		home, _ := netip.ParseAddrPort(s.Home) // empty for most
+		out = append(out, dataplane.ServiceAddress{Home: home, Proto: uint8(proto),
 			At: netip.AddrPortFrom(at, s.AtPort), Node: netip.AddrPortFrom(node, s.Port), Page: s.Page})
 	}
 	return out

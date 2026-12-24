@@ -92,6 +92,8 @@ const CHECKS = {
   // Judged with the network (WholeNetwork.parseNames).
   lan_names: (value) => value,
   requestable: (value) => yesOrNo(value, 'requestable'),
+  // Phones may open it at the address it has at home (ADR 0067).
+  home_address: (value) => yesOrNo(value, 'home_address'),
   // Opened over https by the door of the device (ADR 0064).
   page: (value) => yesOrNo(value, 'page'),
   other_origins: (value) => yesOrNo(value, 'other_origins')
@@ -144,7 +146,8 @@ const serviceState = ({
   dns_label,
   page,
   other_origins,
-  page_keys
+  page_keys,
+  home_address
 }) => ({
   id,
   node_id,
@@ -156,7 +159,7 @@ const serviceState = ({
   requestable,
   ...(dns_label ? { dns_label } : {}),
   ...(page ? { page, other_origins, page_keys } : {}),
-  ...(lan_host ? { lan_host, lan_port } : {}),
+  ...(lan_host ? { lan_host, lan_port, home_address } : {}),
   ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
 
@@ -221,8 +224,13 @@ router.post(
       ...(body.kind === ServiceAccess.NETWORK
         ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
         : body.lan_host === undefined
-          ? checked(body, ['port'])
-          : checked(body, ['lan_host', 'lan_port', ...(body.port === undefined ? [] : ['port'])])),
+          ? checked({ home_address: false, ...body }, ['port', 'home_address'])
+          : checked({ home_address: false, ...body }, [
+              'lan_host',
+              'lan_port',
+              'home_address',
+              ...(body.port === undefined ? [] : ['port'])
+            ])),
       // Made from the name when it is left out.
       ...(body.page
         ? { page: CHECKS.page(body.page), other_origins: CHECKS.other_origins(body.other_origins ?? false) }

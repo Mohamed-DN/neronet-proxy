@@ -349,6 +349,17 @@ Only that one thing is opened, only for the people you choose. Change the passwo
 came with first: whoever you let in reaches its sign-in page. A phone does not find the
 printer by itself through NeroNet; add it once by the address that **My devices** shows.
 
+**The same address at home and away.** For a file server, one entry on the phone is enough:
+
+1. Change the service and tick "Use the same address away from home too". It is off until you do.
+2. On the phone, open the profile in the WireGuard app, press **Edit** and add the address it has at home to the
+   allowed IPs, for example `192.168.1.178/32`. This is done once.
+3. In the same profile, switch on-demand activation on for mobile data and for Wi-Fi, except the one at home: the VPN then
+   comes and goes by itself.
+
+It is for that address, that port and the people on the service's list only. A name of yours in the DNS that leads to the
+address works as well. Of two homes with the same address, one can use it.
+
 #### The whole network at home
 
 For each device you choose: only the device, or everything in the network it is in as well.

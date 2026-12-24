@@ -62,7 +62,9 @@
     "page": "Open it over https, with no browser warning",
     "pageHere": "The program gets its visits from this same computer. If it lets in without a password whoever is at the computer, it will let in everybody you choose.",
     "pageHome": "The stretch inside the home, from the device to the page, is not encrypted.",
-    "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key."
+    "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key.",
+    "sameAddress": "Use the same address away from home too",
+    "sameAddressHint": "For phones with the WireGuard app. Once only, open the profile in the app, press Edit and add {{address}}/32 to \"Allowed IPs\". The same address, or a name of yours that leads there, then works at home and away."
   },
   "access": {
     "give": "Let someone in",
@@ -95,7 +97,9 @@
       "port_in_use": "{{device}} already uses this port for something else. Press Change and then Save, and it gets another one.",
       "not_offered": "{{device}} does not open this address. Its home network is switched off, or the address is its own or outside that network."
     },
-    "nameWaits": "Phones do not know this name yet: update NeroNet on {{devices}}. Until then the address works."
+    "nameWaits": "Phones do not know this name yet: update NeroNet on {{devices}}. Until then the address works.",
+    "sameAddress": "Phones: {{address}} works from outside too, and so does any name of yours that leads there. The WireGuard profile needs {{address}}/32 in its allowed IPs.",
+    "sameAddressWaits": "This address does not work away from home yet: update NeroNet on {{devices}} first."
   },
   "trouble": {
     "noDevice": "No device is known to be theirs, so this opens nothing yet. Let their device in instead.",
@@ -158,6 +162,7 @@
     "invalid_port": "The port is a whole number from 1 to 65535.",
     "port_has_service": "This port of the device already has a service. Change that one instead.",
     "port_has_decoy": "This port of the device is a decoy. Remove the decoy first.",
+    "home_address_taken": "Another service already uses this address and port away from home. A phone can reach only one.",
     "too_many_services": "There are too many services. Remove one first.",
     "too_many_grants": "This service has too many entries. Remove some, or let everyone in.",
     "own_device": "The service runs on that device, so it needs no access.",
