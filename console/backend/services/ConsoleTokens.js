@@ -20,6 +20,13 @@ function signToken(payload, expiresIn = config.JWT_EXPIRES_IN || '15m') {
   return jwt.sign(claims(payload), config.JWT_SECRET, { expiresIn });
 }
 
+/** The same, and never beyond this moment. */
+function signTokenUntil(payload, until) {
+  const usual = signToken(payload);
+  const exp = Math.floor(new Date(until).getTime() / 1000);
+  return jwt.decode(usual).exp <= exp ? usual : jwt.sign({ ...claims(payload), exp }, config.JWT_SECRET);
+}
+
 function signRefreshToken(payload, expiresIn = config.REFRESH_EXPIRES_IN || '7d') {
   return jwt.sign(claims(payload), config.REFRESH_SECRET, { expiresIn });
 }
@@ -38,6 +45,7 @@ function verify(token, secret) {
 
 module.exports = {
   signToken,
+  signTokenUntil,
   signRefreshToken,
   signRefreshTokenUntil,
   verifyToken: (token) => verify(token, config.JWT_SECRET),

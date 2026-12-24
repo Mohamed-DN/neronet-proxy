@@ -445,7 +445,9 @@ describe('app sign-in by device code', () => {
         ['post', /^\/api\/invitations\/accept$/],
         ['post', /^\/api\/app-auth\/(device\/(start|poll)|token\/refresh)$/],
         ['post', /^\/v4\/control\/(challenge|register)$/],
-        ['post', /^\/api\/auth\/oidc\/callback$/]
+        ['post', /^\/api\/auth\/oidc\/callback$/],
+        ['get', /^\/api\/shared-sign-in\/$/],
+        ['post', /^\/api\/shared-sign-in\/start$/]
       ];
       // Bodies the node routes accept, so that the credential check, not a 400 about the shape, is
       // what stops a request (the contract forbids unknown fields).
