@@ -21,6 +21,7 @@ Run as root on a disposable machine, with an empty database:
 Needs what test-whole-networks.py needs, openssl, certutil (libnss3-tools) and playwright for node with its Chromium.
 """
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -79,6 +80,8 @@ SOCKET = '''return await new Promise((done) => {
 class Browser:
     def __init__(self, lab, place):
         clean = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
+        # Its HOME is the one of the phone, where nobody installed a browser.
+        clean.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(Path.home() / '.cache/ms-playwright'))
         self.process = subprocess.Popen(inside(place, 'node', HERE / 'door-browser.mjs'), text=True,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**clean, 'HOME': str(lab.work)})
 
@@ -99,7 +102,9 @@ class Browser:
         return got['value'] if 'value' in got else got['error']
 
     def close(self):
-        self.process.stdin.close()
+        # One that died takes no last line, and the network has to be taken down all the same.
+        with contextlib.suppress(BrokenPipeError):
+            self.process.stdin.close()
         self.process.wait(15)
 
 
