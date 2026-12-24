@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
-import { formatDate } from '../../../i18n/format';
+import { formatDate, formatDateTime } from '../../../i18n/format';
 import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
 import {
@@ -174,7 +174,9 @@ function State({ certificate, device }: { certificate: Running; device: string }
         <p className="text-body text-content">
           {certificate.in_use
             ? t('certificate.good', { date: formatDate(i18n.language, until) })
-            : t('certificate.ready', { device })}
+            : certificate.other_key
+              ? t('certificate.other', { device, date: formatDateTime(i18n.language, certificate.next_try_at) })
+              : t('certificate.ready', { device })}
         </p>
       )}
       {problem ? (

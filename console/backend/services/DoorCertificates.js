@@ -177,6 +177,11 @@ function needsOne(row, now = Date.now()) {
   return row.request_key !== row.chain_key && row.in_use !== row.fingerprint;
 }
 
+/** Whether the newest certificate is for a key of the device that has the door now, as far as it said. */
+const holds = (row) =>
+  !row.request_key ||
+  (row.request_node === row.door_node_id && (row.request_key === row.chain_key || row.in_use === row.fingerprint));
+
 const isServed = (row) => Boolean(row.door_node_id) && (row.node_capabilities || []).includes(CAPABILITY);
 
 /** What the authority sent, if it is what was asked for: the key of the door, one name, and good now. */
@@ -250,11 +255,13 @@ async function attempt(row) {
   const pool = getPgPool();
   const org = row.organization_id;
   const pause = Math.min(5 * 2 ** Math.min(row.attempts, 12), LONGEST_PAUSE_MINUTES);
-  await pool.query(
+  const claimed = await pool.query(
     `UPDATE door_certificates SET attempts = attempts + 1, next_try_at = NOW() + $2::int * INTERVAL '1 minute'
-      WHERE organization_id = $1`,
+      WHERE organization_id = $1 AND next_try_at <= NOW()`,
     [org, pause]
   );
+  // Another server has begun with it.
+  if (claimed.rowCount === 0) return false;
   try {
     const made = await order(row);
     // Only if nobody turned it off, or on again, meanwhile.
@@ -287,9 +294,9 @@ async function attempt(row) {
 
 /** Orders what is due, one after the other. */
 async function sweep() {
-  const { rows } = await getPgPool().query(`${READ} WHERE c.next_try_at <= NOW() ORDER BY c.next_try_at LIMIT 20`);
+  const { rows } = await getPgPool().query(`${READ} WHERE c.next_try_at <= NOW() ORDER BY c.next_try_at`);
   let made = 0;
-  for (const { organization_id: org } of rows) {
+  for (const { organization_id: org } of rows.filter((row) => isServed(row) && needsOne(row))) {
     // As it is now: the one before may have taken minutes.
     const row = await readRow(org);
     if (row && isServed(row) && needsOne(row) && (await attempt(row))) made++;
@@ -313,9 +320,10 @@ async function record(nodeId, said) {
     return false;
   }
   await getPgPool().query(
-    // The names have another ending: that is another certificate, and does not wait for the rest after the last.
-    `UPDATE door_certificates SET request_key = $2, request_signature = $3, in_use = NULLIF($4, ''), request_node = $6,
-            next_try_at = CASE WHEN attempts = 0 AND name <> $5 THEN NOW() ELSE next_try_at END
+    // The names have another ending, or another device has the door: that is another certificate, and does not wait for the
+    // rest after the last.
+    `UPDATE door_certificates SET request_key = $2, request_signature = $3, in_use = NULLIF($4, ''), request_node = $6::text,
+            next_try_at = CASE WHEN attempts = 0 AND (name <> $5::text OR request_node <> $6::text) THEN NOW() ELSE next_try_at END
       WHERE organization_id = $1`,
     [row.organization_id, said.public_key, said.signature, said.in_use || '', nameOf(row), nodeId]
   );
@@ -344,6 +352,8 @@ async function overview(organizationId) {
     records: recordsOf(row),
     until: current ? row.not_after : null,
     in_use: current && row.in_use === row.fingerprint && row.request_node === row.door_node_id,
+    // The door has the key of another one: it lost its own, or got the door after this one was made.
+    other_key: current && !holds(row),
     others: row.other_records,
     accepted: row.accepted_records,
     door_asked: Boolean(row.request_key) && row.request_node === row.door_node_id,
@@ -441,11 +451,12 @@ async function check(organizationId, { accept = null } = {}) {
     if (err.code !== 'dns_silent') throw err;
     problem = err.code;
   }
-  // The pause after a refusal of the authority stays: who asks too often is not answered for a week.
+  // The pause after a refusal of the authority stays, and so does the rest after a certificate: who asks too often is not
+  // answered for a week.
   await pool.query(
-    `UPDATE door_certificates SET problem = $2::text, detail = NULL, next_try_at = CASE WHEN attempts > 0 THEN next_try_at ELSE NOW() END
+    `UPDATE door_certificates SET problem = $2::text, detail = NULL, next_try_at = CASE WHEN attempts > 0 OR name = $3::text THEN next_try_at ELSE NOW() END
       WHERE organization_id = $1 AND (attempts = 0 OR $2::text IS NOT NULL)`,
-    [organizationId, problem]
+    [organizationId, problem, nameOf(row)]
   );
   return { problem, accepted };
 }

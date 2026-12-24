@@ -569,6 +569,18 @@ describe('ServicesRoute', () => {
         await waitFor(() => expect(sent[0]).toMatchObject({ body: { accept_others: others } }));
       });
 
+      it('says when the certificate is for a key that the device does not have', async () => {
+        door = OPEN;
+        certificate = {
+          ...ORDERED,
+          until: '2027-03-01T12:00:00Z',
+          other_key: true,
+          next_try_at: '2026-12-26T12:00:00Z'
+        };
+        renderPage();
+        expect(await within(await part()).findByText(/a key that nas does not have.*2026/)).toBeInTheDocument();
+      });
+
       it('repeats the words of the authority and that it goes on by itself', async () => {
         door = OPEN;
         certificate = { ...ORDERED, problem: 'authority_refused', detail: 'too many today' };

@@ -28,7 +28,8 @@ the mail and the web site included. People do not hand that to a program at home
    ordered at most every 36 hours, a refusal doubles the pause from five minutes to twelve hours, and no button shortens
    it: an authority stops answering who asks too often. Renewal starts with a third of the time left.
 6. **Off until an administrator wants it**, with their password, after reading the authority's terms. Before that nothing
-   outside is asked. A failure of three days is an alert. A certificate of one's own in the door's directory goes first.
+   outside is asked. A failure of three days is an alert, and so is a door that does
+   not ask for the next certificate or does not use the one there is. A certificate of one's own in the door's directory goes first.
 7. **Records that let others order too can be accepted.** Some DNS providers add CAA records by themselves; Cloudflare does
    while it makes certificates for the domain, and they cannot be removed one by one. The console shows them and
    says what this means, and an administrator may accept these; it is written in the audit log. One that comes later is shown and written
@@ -52,5 +53,6 @@ the mail and the web site included. People do not hand that to a program at home
 
 `scripts/dev/test-door.py` has a door that makes its key, a server that orders from a test authority (Pebble) and a stand-in
 for deSEC with its rules, and a browser that trusts that authority and opens the pages: missing and foreign records, a renewal
-while the door runs, and that the key is only in the door's directory. The stand-in follows deSEC's documentation, not a
+while the door runs, and that the key is only in the door's directory. The container of the door runs
+beside a real gateway in `scripts/dev/scenarios/door.py`, with a certificate made there. The stand-in follows deSEC's documentation, not a
 trial with it.

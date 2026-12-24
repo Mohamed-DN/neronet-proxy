@@ -320,6 +320,7 @@
     "again": "NeroNet continua a provare da solo.",
     "others": "Nel tuo dominio ci sono record nuovi che permettono anche ad altri di prendere un certificato:",
     "known": "Li conosco",
-    "below": "Il secondo record vale per tutto quello che sta sotto {{ending}}. Se un altro programma prende da solo certificati per un nome lì sotto, al prossimo rinnovo verrà rifiutato."
+    "below": "Il secondo record vale per tutto quello che sta sotto {{ending}}. Se un altro programma prende da solo certificati per un nome lì sotto, al prossimo rinnovo verrà rifiutato.",
+    "other": "L'ultimo certificato è per una chiave che {{device}} non ha, quindi lì le pagine restano chiuse, a meno che ne abbia ancora uno vecchio. Avrà il suo dopo {{date}}: le autorità ne danno solo pochi alla settimana."
   }
 }

@@ -5,6 +5,9 @@
 const crypto = require('crypto');
 
 const TIMEOUT_MS = 20_000;
+/** It takes two writes a second for a domain, and fifteen a minute. */
+let gap = 1100;
+const rest = (times = 1) => new Promise((resolve) => setTimeout(resolve, gap * times));
 /** One name directly under it is free for an account. */
 const SHARED = 'dedyn.io';
 const OURS = /^neronet-[0-9a-f]{20}\.dedyn\.io$/;
@@ -20,7 +23,7 @@ class DeSecError extends Error {
 
 const api = () => (process.env.SOVEREIGN_DESEC_API || 'https://desec.io/api/v1').replace(/\/+$/, '');
 
-async function call(token, method, path, body) {
+async function call(token, method, path, body, again = true) {
   let res;
   let said;
   try {
@@ -34,6 +37,10 @@ async function call(token, method, path, body) {
     said = await res.text();
   } catch (err) {
     throw new DeSecError('desec_silent', `deSEC cannot be reached: ${err.cause?.code || err.message}`);
+  }
+  if (res.status === 429 && again) {
+    await rest(3);
+    return call(token, method, path, body, false);
   }
   if (res.status === 429 || res.status >= 500) throw new DeSecError('desec_silent', `deSEC answered ${res.status}`);
   let value = null;
@@ -97,7 +104,9 @@ async function prove(domain, token) {
   if (other.status !== 403 || tokens.status !== 403) {
     throw new DeSecError('desec_refused', 'the token of deSEC could do more than write one record');
   }
+  await rest();
   await write(domain, token, ['neronet']);
+  await rest();
   await write(domain, token, []);
 }
 
@@ -118,4 +127,15 @@ async function write(domain, token, texts) {
   if (!ok) throw new DeSecError('desec_refused', `deSEC did not take the record: ${status}`);
 }
 
-module.exports = { DeSecError, PROOF, looksLikeToken, prepare, forget, write };
+module.exports = {
+  DeSecError,
+  PROOF,
+  looksLikeToken,
+  prepare,
+  forget,
+  write,
+  /** For tests: how long to wait between two writes. */
+  setGap: (ms) => {
+    gap = ms;
+  }
+};

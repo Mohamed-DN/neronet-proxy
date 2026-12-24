@@ -90,9 +90,8 @@ try:
         compose('exec', '-T', 'door', 'sh', '-c', f'umask 077; cat > /certificates/{name}', input=text + '\n')
     compose('restart', 'door')
     check('with one it brings visitors to the program', until(lambda: state() == 'answers', 150), state())
-    entered = subprocess.run([ENGINE, 'compose', *(part for f in FILES for part in ('-f', f)), 'exec', '-T', 'gateway', 'ls', '/certificates'],
-                             cwd=ROOT, capture_output=True, text=True)
-    check('and the gateway has none of the key', 'privkey' not in entered.stdout, entered.stdout)
+    mounts = json.loads(run(ENGINE, 'inspect', compose('ps', '-q', 'gateway')))[0]['Mounts']
+    check('and the gateway has no way to the key', mounts and not any('certificates' in str(m) for m in mounts), mounts)
 finally:
     run(ENGINE, 'rm', '-f', PROGRAM)
 print('all passed')

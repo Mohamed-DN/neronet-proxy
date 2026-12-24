@@ -320,6 +320,7 @@
     "again": "NeroNet goes on trying by itself.",
     "others": "Your domain has new records that let others get a certificate too:",
     "known": "I know these",
-    "below": "The second record holds for everything under {{ending}}. If another program gets certificates for a name there by itself, it will be refused at its next renewal."
+    "below": "The second record holds for everything under {{ending}}. If another program gets certificates for a name there by itself, it will be refused at its next renewal.",
+    "other": "The last certificate is for a key that {{device}} does not have, so pages stay closed there unless it still has an older one. It gets its own after {{date}}: authorities give only a few a week."
   }
 }

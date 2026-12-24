@@ -93,6 +93,13 @@ const OPEN = `
          c.organization_id, NULL, NULL, FALSE
     FROM door_certificates c WHERE c.failing_since < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
   UNION ALL
+  -- Nothing failed, and still: nobody asked for the next one, or the door does not use the one there is.
+  SELECT 'certificate:' || md5(c.organization_id) || ':' || c.fingerprint, 'certificate', c.organization_id, NULL, NULL, FALSE
+    FROM door_certificates c JOIN organizations o ON o.id = c.organization_id
+   WHERE o.door_node_id IS NOT NULL AND c.failing_since IS NULL
+     AND (c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
+          OR (c.in_use IS DISTINCT FROM c.fingerprint AND c.not_before < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'))
+  UNION ALL
   SELECT 'administrator:' || m.id || ':' || (EXTRACT(EPOCH FROM GREATEST(m.authority_since, u.authority_since)) * 1000000)::bigint,
          'administrator', m.organization_id, 'administrators-of:' || md5(m.organization_id), u.id, FALSE
     FROM memberships m JOIN users u ON u.id = m.user_id

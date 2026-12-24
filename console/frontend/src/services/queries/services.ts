@@ -135,6 +135,9 @@ export type DoorCertificate =
       records: { type: string; name: string; value: string; flags?: number; tag?: string }[];
       until: string | null;
       in_use: boolean;
+      /** It is for a key that the device with the door does not have, which gets its own after `next_try_at`. */
+      other_key?: boolean;
+      next_try_at?: string;
       door_asked: boolean;
       problem: string | null;
       /** CAA records beside ours, which let others order too, and those an administrator accepted. */
