@@ -44,7 +44,7 @@ func (t *ServiceTable) meantHome(p Packet) (ServiceAddress, bool) {
 	}
 	host := p.Dst
 	if at, is := t.at[p.Dst]; is {
-		if at.At.Port() == p.DstPort || t.home[at.Home].At != at.At {
+		if at.answersAt(p.DstPort) || t.home[at.Home].At != at.At {
 			return ServiceAddress{}, false // its own port, by the way of every service, or none at home
 		}
 		host = at.Home.Addr()
