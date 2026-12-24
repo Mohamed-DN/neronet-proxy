@@ -48,7 +48,7 @@ type ServiceTable struct {
 	flows        *serviceFlows
 }
 
-var errService = errors.New("dataplane: a service answers at one port of its address, to whole packets")
+var errService = errors.New("dataplane: a service answers at its port alone, to whole packets")
 
 type servicePort struct {
 	proto uint8
@@ -120,10 +120,19 @@ func (t *ServiceTable) meant(p Packet) (Packet, bool) {
 	return p, true
 }
 
+// plainPort is where a browser asks first when nobody wrote https. At the address of a page the door is there too, and
+// sends it on.
+const plainPort = 80
+
+// answersAt is whether something is at a port of the service's address.
+func (s ServiceAddress) answersAt(port uint16) bool {
+	return port == s.At.Port() || s.Page != "" && port == plainPort
+}
+
 // fits is whether p is whole, and of the service's protocol and port. The later parts of a packet name no port, and the
 // first one cannot be changed without them.
 func (s ServiceAddress) fits(p Packet, port uint16) bool {
-	return p.Protocol == s.Proto && port == s.At.Port() && !p.Fragment && !p.First
+	return p.Protocol == s.Proto && s.answersAt(port) && !p.Fragment && !p.First
 }
 
 // isHere is whether an address is that of a service on this node.

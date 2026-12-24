@@ -312,7 +312,7 @@ by itself, as below, or whoever runs the device puts the files there.
    With files of your own in the directory of the door those are used: press **Stop getting certificates** then, or you get
    alerts for one that nobody uses.
 4. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at
-   `https://photos.casa.example.com`; no longer at the port of its program.
+   `https://photos.casa.example.com`; no longer at the port of its program. Who types the name without `https` is sent there.
 
 In the container the pages are things of the home network. That computer itself stays closed, because the console and more
 runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`

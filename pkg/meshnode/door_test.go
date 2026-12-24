@@ -93,7 +93,7 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = l.Close() }()
-		c, err := w.bring(context.Background(), phone, "svc-1")
+		c, err := w.bring(context.Background(), phone, "svc-1", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,14 +105,14 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 		defer func() { _ = there.Close() }()
 		line, _ := bufio.NewReader(there).ReadBytes('\n')
 		var v door.Visit
-		if json.Unmarshal(line, &v) != nil || v != (door.Visit{Service: "svc-1", Device: "node-phone", From: phone}) {
+		if json.Unmarshal(line, &v) != nil || v != (door.Visit{Service: "svc-1", Device: "node-phone", From: phone, Plain: true}) {
 			t.Errorf("the door is told %s", line)
 		}
 		whois.publish(nil, nil)
 		if w.may(phone, page(2342)) {
 			t.Error("a device that is gone may come in")
 		}
-		if _, err := w.bring(context.Background(), phone, "svc-1"); err == nil {
+		if _, err := w.bring(context.Background(), phone, "svc-1", false); err == nil {
 			t.Error("a device that is gone was brought")
 		}
 	})

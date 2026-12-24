@@ -326,7 +326,7 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Non prendere più certificati**, altrimenti
    ricevi avvisi per un certificato che nessuno usa.
 4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
-   `https://foto.casa.example.com`, e non più alla porta del suo programma.
+   `https://foto.casa.example.com`, e non più alla porta del suo programma. Chi scrive il nome senza `https` arriva lì lo stesso.
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
 altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`

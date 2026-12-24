@@ -619,8 +619,8 @@ async function simulatePacket({
   );
   if (meant) {
     const packet = { source_ip, destination_ip, protocol: proto, port: portNum };
-    if (proto !== meant.protocol || portNum !== meant.at_port) {
-      return { verdict: 'DROP', matched_rule: null, reason: 'A service answers at one port of its address', packet };
+    if (proto !== meant.protocol || !meant.at_ports.includes(portNum)) {
+      return { verdict: 'DROP', matched_rule: null, reason: 'A service answers at its port alone', packet };
     }
     const said = await simulatePacket({
       source_ip,

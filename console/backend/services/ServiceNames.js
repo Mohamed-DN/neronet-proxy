@@ -15,6 +15,7 @@ const ADDRESS_CAPABILITY = 'service-address-v1';
 const HOME_CAPABILITY = 'service-home-address-v1';
 const DEFAULT_ORG = 'org-default';
 const HTTPS = 443;
+const HTTP = 80;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 
@@ -181,7 +182,14 @@ async function deviceBehind(address, organizationId, seesHidden, client) {
   );
   if (!rows[0]) return null;
   const { name, protocol, port, at_port: atPort, address: device } = rows[0];
-  return { name, protocol, port, at_port: DoorPages.isOpen(rows[0], rows[0]) ? HTTPS : atPort, address: device };
+  // At the address of a page the door is at the port of http too, and sends the visitor on.
+  return {
+    name,
+    protocol,
+    port,
+    at_ports: DoorPages.isOpen(rows[0], rows[0]) ? [HTTPS, HTTP] : [atPort],
+    address: device
+  };
 }
 
 module.exports = {

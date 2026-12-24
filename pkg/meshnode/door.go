@@ -67,12 +67,12 @@ func (w *doorway) may(from netip.Addr, page dataplane.ServiceAddress) bool {
 	return w.whois.device(from) != "" && w.policy.PortCanBeOpenedBy(from.AsSlice(), acl.ProtocolTCP, page.Node.Port())
 }
 
-func (w *doorway) bring(ctx context.Context, from netip.Addr, page string) (net.Conn, error) {
+func (w *doorway) bring(ctx context.Context, from netip.Addr, page string, plain bool) (net.Conn, error) {
 	device := w.whois.device(from)
 	if device == "" {
 		return nil, errors.New("nobody has this address")
 	}
-	line, err := json.Marshal(door.Visit{Service: page, Device: device, From: from})
+	line, err := json.Marshal(door.Visit{Service: page, Device: device, From: from, Plain: plain})
 	if err != nil {
 		return nil, err
 	}

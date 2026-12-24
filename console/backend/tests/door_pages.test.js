@@ -187,7 +187,7 @@ describe('pages over https', () => {
           organizationId: ORG
         })
       ).verdict;
-    assert.deepStrictEqual([await verdict(443), await verdict(2342)], ['ACCEPT', 'DROP']);
+    assert.deepStrictEqual([await verdict(443), await verdict(80), await verdict(2342)], ['ACCEPT', 'ACCEPT', 'DROP']);
 
     await put(`/${id}`, { page: false });
     const [plain] = await names();
