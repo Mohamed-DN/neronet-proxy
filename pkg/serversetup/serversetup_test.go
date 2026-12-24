@@ -208,6 +208,7 @@ func TestAPortInUse(t *testing.T) {
 	for said, port := range map[string]string{
 		"failed to bind host port 0.0.0.0:443/tcp: address already in use":                     "443",
 		"Bind for 0.0.0.0:80 failed: port is already allocated":                                "80",
+		"Bind for :::443 failed: port is already allocated":                                    "443",
 		"rootlessport listen tcp 0.0.0.0:8443: bind: address already in use":                   "8443",
 		"failed to bind host port for 0.0.0.0:443:172.18.0.5:8443/tcp: address already in use": "443",
 		"failed to bind host port [::]:443/tcp: address already in use":                        "443",

@@ -344,7 +344,7 @@ func (i *Installer) up(ctx context.Context, s Settings, args []string, services 
 }
 
 // How Docker, older Dockers and Podman say that another program has a port.
-var portTakenRE = regexp.MustCompile(`(?:host port(?: for)?|Bind for|listen (?:tcp|udp)4?) (?:\[[^\]]*\]|[^\s:]*):(\d+).* (?:address already in use|port is already allocated)`)
+var portTakenRE = regexp.MustCompile(`(?:host port(?: for)?|Bind for|listen (?:tcp|udp)4?) (?:\[[^\]]*\]|::|[^\s:]*):(\d+).* (?:address already in use|port is already allocated)`)
 
 // portTaken is the port the engine could not open because another program has it, or nothing.
 func portTaken(output string) string {
