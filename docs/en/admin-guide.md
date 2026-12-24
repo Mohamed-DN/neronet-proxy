@@ -368,6 +368,10 @@ can have one name, each with its own port. Only the people on the list of each g
   `192.168.1.178/32`. The address with the numbers then works too.
 - A computer that uses the NeroNet program in place of WireGuard opens the service by its NeroNet name.
 - Of two homes with the same address and port, one can use it.
+- Put a password on every program that you open this way, web pages too.
+- In your DNS, give the name a short time to live, 60 seconds for example, so that a phone that has just left home does not
+  hold on to the address there.
+- If you use the signed list of devices, sign it again after you tick the box or change the address or the device.
 
 #### The whole network at home
 

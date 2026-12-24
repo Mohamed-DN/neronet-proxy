@@ -15,6 +15,8 @@ const { EXIT_ROLES } = require('./ExitService');
 const CAPABILITY = 'signed-membership-v1';
 // And when it knows the pages on the list as well (ADR 0064).
 const PAGES_CAPABILITY = 'signed-pages-v1';
+// And the home addresses of services (ADR 0067).
+const HOME_ADDRESSES_CAPABILITY = 'signed-home-addresses-v1';
 const CONTEXT = 'neronet/membership/v1';
 
 class DeviceListError extends Error {
@@ -34,8 +36,8 @@ const vlessHash = (uuid) =>
 
 /**
  * The devices that check the list and do not know what a capability stands for yet, when there is a service of that kind to
- * sign for. They would refuse a list that names one, and all the others on it with it, so home networks and web pages stay
- * off it until these are updated.
+ * sign for. They would refuse a list that names one, and all the others on it with it, so home networks, web pages and
+ * home addresses stay off it until these are updated.
  */
 async function waitFor(orgId, capability, kind) {
   const { rows } = await getPgPool().query(
@@ -49,6 +51,7 @@ async function waitFor(orgId, capability, kind) {
 }
 const homesWaitFor = (orgId) => waitFor(orgId, require('./WholeNetwork').CAPABILITY, 'lan_network IS NOT NULL');
 const pagesWaitFor = (orgId) => waitFor(orgId, PAGES_CAPABILITY, 'page');
+const homeAddressesWaitFor = (orgId) => waitFor(orgId, HOME_ADDRESSES_CAPABILITY, 'home_address');
 
 /** The organisation's devices as the owner's tool reads them (membership.Device), without empty fields. */
 async function devicesOf(orgId) {
@@ -92,6 +95,17 @@ async function devicesOf(orgId) {
         );
     }
   }
+  // Nodes know private addresses only, and refuse a list with another whole.
+  const homeAddresses = new Map();
+  if ((await homeAddressesWaitFor(orgId)).length === 0) {
+    const { rows: at } = await getPgPool().query(
+      `SELECT node_id, array_agg(lan_host || ':' || lan_port ORDER BY lan_host, lan_port) AS homes FROM services
+        WHERE organization_id = $1 AND home_address
+          AND lan_host::inet <<= ANY('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'::inet[]) GROUP BY node_id`,
+      [orgId]
+    );
+    for (const { node_id: id, homes: own } of at) homeAddresses.set(id, own);
+  }
   return rows.flatMap((n) => {
     const key = normalisePublicKeyHex(n.public_key);
     if (!key) return [];
@@ -111,6 +125,7 @@ async function devicesOf(orgId) {
         ...(!profile && n.profile_gateway_endpoint ? { gateway: true } : {}),
         ...(n.access_method === 'vless-reality' && n.vless_uuid ? { vless_sha256: vlessHash(n.vless_uuid) } : {}),
         ...(pages.has(n.id) ? { pages: pages.get(n.id) } : {}),
+        ...(homeAddresses.has(n.id) ? { homes: homeAddresses.get(n.id) } : {}),
         ...(n.is_quarantined ? { held: true } : {})
       }
     ];
@@ -141,7 +156,8 @@ async function exportFor(orgId) {
     bundle: list ? list.bundle : '',
     devices: await devicesOf(orgId),
     homes_wait_for: await homesWaitFor(orgId),
-    pages_wait_for: await pagesWaitFor(orgId)
+    pages_wait_for: await pagesWaitFor(orgId),
+    home_addresses_wait_for: await homeAddressesWaitFor(orgId)
   };
 }
 

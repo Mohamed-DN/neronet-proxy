@@ -383,6 +383,10 @@ possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'el
   `192.168.1.178/32`. Così funziona anche l'indirizzo con i numeri.
 - Un computer che usa il programma NeroNet al posto di WireGuard apre il servizio con il suo nome NeroNet.
 - Di due case con lo stesso indirizzo e la stessa porta può usarlo una sola.
+- Metti una password a ogni programma che apri così, anche alle pagine web.
+- Nel tuo DNS dai al nome una durata (TTL) breve, per esempio 60 secondi: così un telefono appena uscito di casa non resta
+  fermo sull'indirizzo di lì.
+- Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver messo la spunta o cambiato indirizzo o dispositivo.
 
 #### Tutta la rete di casa
 

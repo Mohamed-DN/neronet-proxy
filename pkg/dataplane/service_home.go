@@ -149,9 +149,9 @@ func (f *filteredTUN) homeNames(query, answer []byte, src netip.Addr, ask func([
 	switch kind {
 	case dnsTypeA:
 		answerAway(answer, find)
-	case dnsTypeAAAA:
-		// Its machine can have an address of the Internet too, which would lead past the mesh.
-		if !anyRecord(answer, dnsTypeAAAA) {
+	case dnsTypeAAAA, dnsTypeHTTPS:
+		// Either can name another address of the machine, which would lead past the mesh.
+		if !anyRecord(answer, kind) {
 			return answer
 		}
 		four := append([]byte(nil), query...)
@@ -164,8 +164,9 @@ func (f *filteredTUN) homeNames(query, answer []byte, src netip.Addr, ask func([
 }
 
 const (
-	dnsTypeA    = 1
-	dnsTypeAAAA = 28
+	dnsTypeA     = 1
+	dnsTypeAAAA  = 28
+	dnsTypeHTTPS = 65
 )
 
 // skipName is the offset behind the name at i, or -1.

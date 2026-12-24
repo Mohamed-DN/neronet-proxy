@@ -32,11 +32,14 @@ they want is one entry that works at home with the VPN off and away with it on.
    the access gets the answer as it was, and so does everybody for every other name.
 7. **One name is the whole machine.** The DNS knows no ports, so the address that is given stands for all services of that
    machine at home that are turned on, each at its own port and by its own list. The answer is good for 30 seconds, because
-   it is another one at home. Where the name has an address of IPv6 too, the device is told of none, or it would go past
-   the mesh.
-8. **The owner's signed list** ([ADR 0047](0047-signed-device-list.md)) **does not vouch for home addresses yet.** One in a
-   network that the list names for a device is taken only for a service of that device. Any other is the word of the
-   control plane, within what the rules let the phone open. Signing the address with its device is the next step.
+   it is another one at home. Where the name has an address of IPv6 or a record for browsers (HTTPS) too, the device is told of
+   none, or it could go past the mesh.
+8. **The owner's signed list** ([ADR 0047](0047-signed-device-list.md)) **names home addresses with their device.** A
+   gateway that checks the list lets a service answer at a home address, and names lead there, only where the list has the
+   address and port for the device of that service, or the network around it as one that this device carries. Otherwise the
+   service keeps its other addresses. So a list needs a new signature after a service is turned on, or gets another address
+   or device. A device from before this would refuse such a list whole: until every one that checks the list reports
+   `signed-home-addresses-v1`, the export leaves the addresses out and names the devices to update.
 
 The control plane sends the address (`home` in the document) only to nodes that report `service-home-address-v1`. The
 console names the gateways that do not. The device beside the thing needs nothing new.
@@ -54,7 +57,7 @@ console names the gateways that do not. The device beside the thing needs nothin
   browser can have a resolver of its own.
 - An app that switches the VPN off at home knows the home only by the name of its Wi-Fi.
 - A device whose exit is another node of the mesh asks that node's resolver, and gets the answer as it is.
-- For each question for an address of IPv6 with an answer, the gateway asks for the one of IPv4 as well, while a service has
+- For each question for an address of IPv6, or a record for browsers, with an answer, the gateway asks for the one of IPv4 as well, while a service has
   a home address.
 - `scripts/dev/test-whole-networks.py` tries it with a stock WireGuard client: away, in a foreign network with the same
   addresses, at home with and without the tunnel, and by a public name with a profile that knows nothing of it. How iOS itself chooses between the two routes, and

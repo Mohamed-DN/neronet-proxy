@@ -951,3 +951,6 @@ const MembershipCapability = "signed-membership-v1"
 // SignedPagesCapability is announced by one that also knows the pages on that list (ADR 0064). One that does not would
 // refuse a list that has any, and every device with it.
 const SignedPagesCapability = "signed-pages-v1"
+
+// SignedHomesCapability is announced by one that also knows the home addresses on that list (ADR 0067).
+const SignedHomesCapability = "signed-home-addresses-v1"

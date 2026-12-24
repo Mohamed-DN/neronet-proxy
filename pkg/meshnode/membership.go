@@ -202,6 +202,7 @@ func withMembership(c control.CapabilityDesc, p MembershipParams) control.Capabi
 	if p.KeysPath == "" {
 		return c
 	}
-	c.Capabilities = append(append([]string(nil), c.Capabilities...), control.MembershipCapability, control.SignedPagesCapability)
+	c.Capabilities = append(append([]string(nil), c.Capabilities...), control.MembershipCapability, control.SignedPagesCapability,
+		control.SignedHomesCapability)
 	return c
 }

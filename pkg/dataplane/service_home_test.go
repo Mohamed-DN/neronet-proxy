@@ -296,6 +296,8 @@ func dnsAnswer(t *testing.T, name string, kind dnsmessage.Type, bodies ...dnsmes
 			of = dnsmessage.TypeAAAA
 		case *dnsmessage.CNAMEResource:
 			of = dnsmessage.TypeCNAME
+		case *dnsmessage.UnknownResource:
+			of = kind
 		}
 		m.Answers = append(m.Answers, dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: n, Type: of, Class: dnsmessage.ClassINET, TTL: 3600}, Body: b})
 	}
@@ -351,13 +353,27 @@ func TestANameThatLeadsHomeLeadsToTheService(t *testing.T) {
 	}
 }
 
-// A machine at home can have an address of IPv6 under the same name, by which a phone would go past the mesh.
+// A machine at home can have an address of IPv6 under the same name, or say more of itself in a record for browsers (HTTPS):
+// by either a phone would go past the mesh.
 func TestANameThatLeadsHomeHasNoOtherWay(t *testing.T) {
 	f, _ := homeGateway(t, NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", meshAddr+":4451")}), netip.MustParseAddr(meshAddr), 4451)
 	phone := netip.MustParseAddr(deviceAddr)
 	six := &dnsmessage.AAAAResource{AAAA: netip.MustParseAddr("2001:db8::9").As16()}
-	for four, kept := range map[string]bool{homeAt: false, "192.0.2.7": true, "": true} {
-		query, answer := dnsAnswer(t, "files.example.org.", dnsmessage.TypeAAAA, six)
+	// Priority 1, the same name, and an ipv4hint.
+	browsers := &dnsmessage.UnknownResource{Type: dnsTypeHTTPS, Data: []byte{0, 1, 0, 0, 4, 0, 4, 192, 0, 2, 7}}
+	type question struct {
+		kind dnsmessage.Type
+		four string
+	}
+	for q, kept := range map[question]bool{
+		{dnsmessage.TypeAAAA, homeAt}: false, {dnsmessage.TypeAAAA, "192.0.2.7"}: true, {dnsmessage.TypeAAAA, ""}: true,
+		{dnsTypeHTTPS, homeAt}: false, {dnsTypeHTTPS, "192.0.2.7"}: true, {dnsTypeHTTPS, ""}: true,
+	} {
+		four, body := q.four, dnsmessage.ResourceBody(six)
+		if q.kind == dnsTypeHTTPS {
+			body = browsers
+		}
+		query, answer := dnsAnswer(t, "files.example.org.", q.kind, body)
 		was := bytes.Clone(answer)
 		got := f.homeNames(query, answer, phone, func(q []byte) ([]byte, error) {
 			var asked dnsmessage.Message
@@ -373,12 +389,14 @@ func TestANameThatLeadsHomeHasNoOtherWay(t *testing.T) {
 		var m dnsmessage.Message
 		if err := m.Unpack(got); err != nil || m.RCode != dnsmessage.RCodeSuccess || !m.Response || m.ID != 7 || len(m.Questions) != 1 ||
 			(len(m.Answers) == 1) != kept || kept != bytes.Equal(got, was) {
-			t.Errorf("beside %q: %+v, %v", four, m, err)
+			t.Errorf("%+v: %+v, %v", q, m, err)
 		}
 	}
 	// None to take away, none to ask about.
-	query, answer := dnsAnswer(t, "files.example.org.", dnsmessage.TypeAAAA)
-	f.homeNames(query, answer, phone, func([]byte) ([]byte, error) { t.Error("asked"); return nil, io.EOF })
+	for _, kind := range []dnsmessage.Type{dnsmessage.TypeAAAA, dnsTypeHTTPS} {
+		query, answer := dnsAnswer(t, "files.example.org.", kind)
+		f.homeNames(query, answer, phone, func([]byte) ([]byte, error) { t.Error("asked"); return nil, io.EOF })
+	}
 }
 
 func FuzzHomeNames(f *testing.F) {
@@ -388,6 +406,8 @@ func FuzzHomeNames(f *testing.F) {
 	six, answer6 := dnsAnswer(&testing.T{}, "files.example.org.", dnsmessage.TypeAAAA, &dnsmessage.AAAAResource{})
 	f.Add(six, answer6)
 	f.Add(query, answer[:40])
+	browsers, answer65 := dnsAnswer(&testing.T{}, "files.example.org.", dnsTypeHTTPS, &dnsmessage.UnknownResource{Type: dnsTypeHTTPS, Data: []byte{0, 1, 0}})
+	f.Add(browsers, answer65)
 	f.Fuzz(func(t *testing.T, query, answer []byte) {
 		n := len(answer)
 		got := g.homeNames(query, answer, netip.MustParseAddr(deviceAddr), func([]byte) ([]byte, error) { return bytes.Clone(answer), nil })

@@ -9,6 +9,7 @@ const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
 const NetmapService = require('../services/NetmapService');
 const ServiceAccess = require('../services/ServiceAccess');
+const SignedDeviceList = require('../services/SignedDeviceList');
 
 const ORG = 'org-svc';
 const OTHER = 'org-svc-other';
@@ -603,6 +604,27 @@ describe('services', () => {
         const refused = await change({ home_address: true }, 'admin', second);
         assert.deepStrictEqual([refused.status, refused.body.code], [409, 'home_address_taken']);
         assert.strictEqual((await change({ lan_port: 446, home_address: true }, 'admin', second)).status, 200);
+
+        // The owner signs both for their device, once every node that checks the list knows what they are (ADR 0047).
+        const signed = async () => {
+          const out = await SignedDeviceList.exportFor(ORG);
+          return [out.devices.filter((d) => d.homes).map((d) => [d.node_id, d.homes]), out.home_addresses_wait_for];
+        };
+        const both = [['node-nas', ['192.168.1.178:445', '192.168.1.178:446']]];
+        assert.deepStrictEqual(await signed(), [both, []]);
+        const announce = (capability) =>
+          pool.query(
+            "UPDATE nodes SET node_capabilities = array_append(node_capabilities, $1) WHERE id = 'node-bruno-pc'",
+            [capability]
+          );
+        await announce('signed-membership-v1');
+        const { rows: pc } = await pool.query("SELECT name FROM nodes WHERE id = 'node-bruno-pc'");
+        assert.deepStrictEqual(await signed(), [[], [pc[0].name]]);
+        await announce('signed-home-addresses-v1');
+        assert.deepStrictEqual(await signed(), [both, []]);
+        // An address that no node would take for one of a home stays off, or they would refuse the whole list.
+        await pool.query("UPDATE services SET lan_host = '192.0.2.9' WHERE id = $1", [second]);
+        assert.deepStrictEqual((await signed())[0], [['node-nas', ['192.168.1.178:445']]]);
 
         const plain = await make({ name: 'Here', port: 80 });
         assert.strictEqual((await change({ home_address: true }, 'admin', plain)).status, 400);

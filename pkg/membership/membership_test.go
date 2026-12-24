@@ -375,21 +375,56 @@ func TestPagesAreSignedAsAWhole(t *testing.T) {
 	}
 }
 
-// A home address in a network that a device of the list carries leads to that device, or the service keeps only its others.
-func TestAHomeAddressStaysWithTheDeviceOfItsNetwork(t *testing.T) {
+// A service answers at a home address only where the list has that for its device: by itself, or by the network around it.
+func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 	l := sample()
+	l.Devices[1].Homes = []string{"192.168.1.178:445", "10.1.0.9:80"}
+	if err := l.Check(); err != nil {
+		t.Fatal(err)
+	}
+	var none *List
 	for _, c := range []struct {
+		list         *List
 		device, home string
 		kept         bool
-	}{{"100.64.0.1", "10.1.0.5:445", true}, {"100.64.0.2", "10.1.0.5:445", false}, {"100.64.0.2", "192.168.1.178:445", true}} {
+	}{
+		{l, "100.64.0.2", "192.168.1.178:445", true},
+		{l, "100.64.0.1", "192.168.1.178:445", false},
+		{l, "100.64.0.2", "192.168.1.178:446", false},
+		{l, "100.64.0.2", "192.168.1.179:445", false},
+		{l, "", "192.168.1.178:445", false},
+		{l, "100.64.0.9", "192.168.1.178:445", false},
+		{l, "100.64.0.2", "[::ffff:192.168.1.178]:445", false},
+		{l, "100.64.0.2", "192.168.1.178", false},
+		// Server carries 10.1.0.0/16, and one address there was signed for another device.
+		{l, "100.64.0.1", "10.1.0.5:445", true},
+		{l, "100.64.0.2", "10.1.0.5:445", false},
+		{l, "100.64.0.2", "10.1.0.9:80", true},
+		{l, "100.64.0.1", "10.1.0.9:80", false},
+		{sample(), "100.64.0.2", "192.168.1.178:445", false},
+		{none, "100.64.0.2", "192.168.1.178:445", false},
+	} {
 		s := control.ServiceName{Name: "files.home.example.org", Address: c.device, Port: 445, At: "100.127.0.9", AtPort: 445, Home: c.home}
-		doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{s}}}
-		out, refused := l.Filter(doc)
-		if len(out.DNS.Services) != 1 || (out.DNS.Services[0].Home == c.home) != c.kept || (len(refused) == 0) != c.kept {
-			t.Errorf("%+v: %+v, %q", c, out.DNS.Services, refused)
+		plain := control.ServiceName{Name: "notes.home.example.org", Address: "100.64.0.2", Port: 80}
+		doc := &control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{s, plain}}}
+		out, refused := c.list.Filter(doc)
+		want := s
+		if !c.kept {
+			want.Home = ""
+		}
+		if !reflect.DeepEqual(out.DNS.Services, []control.ServiceName{want, plain}) || (len(refused) == 0) != c.kept {
+			t.Errorf("%s for %q: %+v, %q", c.home, c.device, out.DNS.Services, refused)
 		}
 		if doc.DNS.Services[0].Home != c.home {
 			t.Error("the document that arrived was changed")
+		}
+	}
+	for _, wrong := range []string{"", "192.168.1.178", "192.168.1.178:0", "192.0.2.1:445", "100.64.0.1:445", "[fd00::1]:445",
+		"[::ffff:192.168.1.178]:445", "192.168.1.178:0445", "192.168.1.178:445"} {
+		l := sample()
+		l.Devices[0].Homes, l.Devices[1].Homes = []string{"192.168.1.178:445"}, []string{wrong}
+		if l.Check() == nil {
+			t.Errorf("a list with the home address %q was accepted", wrong)
 		}
 	}
 }
