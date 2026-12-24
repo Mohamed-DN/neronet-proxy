@@ -305,20 +305,32 @@ che dai al servizio, e puoi scriverne un altro.
 Un dispositivo può aprire le pagine web dei suoi servizi, e delle cose nella sua rete di casa, con il lucchetto e senza
 avvisi del browser ([ADR 0064](../adr/0064-https-door.md)). È spento finché non scegli il dispositivo.
 
-Servono una parte finale dei nomi dentro un dominio pubblico e un certificato per `*.` quella parte. NeroNet non lo
-ottiene ancora da solo: mette i file sul dispositivo chi lo gestisce.
+Servono una parte finale dei nomi dentro un dominio pubblico e un certificato per `*.` quella parte. NeroNet può prenderlo
+e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo chi lo gestisce.
 
 1. Su un server con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
    del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Su un altro server Linux avvia
    `neronet-door` accanto al nodo con un utente tutto suo, e il nodo con `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` e, per i programmi di quel server stesso, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
+   Con `-certificates` dai a `neronet-door` una cartella che solo il suo utente può aprire.
 2. In **Accesso > Servizi**, alla voce «Pagine con https», scegli il dispositivo e conferma con la tua password. Chi lo
    amministra può leggere quello che passa: scegline uno a casa tua, non un server in affitto.
-3. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
+3. Lì sotto premi **Prendilo da solo** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), dove
+   NeroNet scrive la prova che i nomi sono tuoi, e un suo token con «Can create domains» e «Can manage tokens». NeroNet usa
+   il token una volta e lo annulla; quello che conserva può scrivere solo la prova. Poi ti mostra due record da aggiungere al
+   tuo dominio, una volta sola. Dopo qualche minuto il certificato c'è, e si rinnova quando gli resta un terzo del tempo.
+   NeroNet non ne vede mai la chiave e non ha mai bisogno di una chiave del tuo dominio. Se per tre giorni non riesce a
+   rinnovarlo ti avvisa.
+4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
    `https://foto.casa.example.com`, e non più alla porta del suo programma.
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
 altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`.
+
+Il secondo record dice che solo questo NeroNet può prendere certificati per questi nomi. Alcuni fornitori aggiungono record
+che lo permettono anche ad altri: Cloudflare lo fa finché crea certificati per il tuo dominio. La console te lo dice e ti
+lascia continuare. Se cambi la parte finale dei nomi, aggiungi i due record per quella nuova e togli i vecchi. I nomi dei
+tuoi servizi non finiscono mai negli elenchi pubblici dei certificati, la parte finale sì.
 
 Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La scheda la mostra una volta e la pagina si apre
 dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata. La scheda dice anche quando

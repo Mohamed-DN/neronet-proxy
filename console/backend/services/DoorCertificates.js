@@ -112,7 +112,10 @@ function readCaa(value) {
   return { who: who.toLowerCase(), conditions };
 }
 
-/** What is wrong with the records of the person, or null. */
+/**
+ * What is wrong with the records of the person, or null. `other_caa`: ours is there, and others that let somebody else
+ * order as well. Some providers add those by themselves (Cloudflare does), so an administrator can accept them.
+ */
 async function missingRecord(row) {
   if (!isPublicEnding(endingOf(row))) return 'private_ending';
   const [cname, caa] = recordsOf(row);
@@ -121,14 +124,11 @@ async function missingRecord(row) {
   const found = await look(caa.name, 'resolveCaa');
   const rules = found.flatMap((r) => [r.issue, r.issuewild]).filter((v) => v !== undefined);
   if (rules.length === 0) return 'no_caa';
-  let ours = false;
-  for (const rule of rules.map(readCaa)) {
-    if (rule.who === '') continue; // nobody
-    if (rule.who !== row.authority || rule.conditions.accounturi !== row.account_url) return 'other_caa';
-    if (rule.conditions.validationmethods !== 'dns-01') return 'open_caa';
-    ours = true;
-  }
-  return ours ? null : 'other_caa';
+  const read = rules.map(readCaa).filter((rule) => rule.who !== ''); // that one is nobody
+  const ours = read.filter((r) => r.who === row.authority && r.conditions.accounturi === row.account_url);
+  if (ours.length === 0) return 'no_caa';
+  if (!ours.every((r) => r.conditions.validationmethods === 'dns-01')) return 'open_caa';
+  return read.length > ours.length && !row.others_accepted ? 'other_caa' : null;
 }
 
 /** Whether the door needs another certificate than the newest there is. */
@@ -298,6 +298,7 @@ async function overview(organizationId) {
     records: recordsOf(row),
     until: current ? row.not_after : null,
     in_use: current && row.in_use === row.fingerprint,
+    others_accepted: row.others_accepted,
     door_asked: Boolean(row.request_key),
     problem: row.problem,
     detail: row.detail,
@@ -366,9 +367,14 @@ async function start(organizationId, { token: strong, agreed }) {
   return { forgotten };
 }
 
-/** Looks at the records now, and lets the next sweep order at once. */
-async function check(organizationId) {
+/** Looks at the records now, and lets the next sweep order at once. With `others`, records beside ours are accepted. */
+async function check(organizationId, { others = false } = {}) {
   const pool = getPgPool();
+  if (others) {
+    await pool.query('UPDATE door_certificates SET others_accepted = TRUE WHERE organization_id = $1', [
+      organizationId
+    ]);
+  }
   const { rows } = await pool.query(`${READ} WHERE c.organization_id = $1`, [organizationId]);
   if (rows.length === 0) throw refuse(404, 'not_on', 'nobody gets certificates here');
   let problem;

@@ -1,6 +1,6 @@
 # ADR 0064: A door that opens the network's web pages over https
 
-- Status: Accepted; built, except that NeroNet does not get the certificate by itself yet
+- Status: Accepted; built. The certificate is [ADR 0066](0066-certificate-of-the-door.md)
 - Date: 2026-12-24
 
 ## Context

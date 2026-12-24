@@ -379,11 +379,12 @@ describe('the certificate of the door', () => {
     for (const [caa, want] of [
       [undefined, 'no_caa'],
       [[{ critical: 0, iodef: 'mailto:a@example.com' }], 'no_caa'],
-      [[{ critical: 0, issue: ';' }], 'other_caa'],
+      [[{ critical: 0, issue: ';' }], 'no_caa'],
+      [[{ critical: 0, issue: 'letsencrypt.example' }], 'no_caa'],
       [[good, { critical: 0, issue: 'letsencrypt.example' }], 'other_caa'],
       [[good, { critical: 0, issuewild: 'authority.example' }], 'other_caa'],
       [[{ critical: 0, issue: `authority.example; accounturi=${ACCOUNT}` }], 'open_caa'],
-      [[{ critical: 0, issue: `authority.example; validationmethods=dns-01; accounturi=${ACCOUNT}1` }], 'other_caa'],
+      [[{ critical: 0, issue: `authority.example; validationmethods=dns-01; accounturi=${ACCOUNT}1` }], 'no_caa'],
       [Object.assign(new Error('x'), { code: 'ESERVFAIL' }), 'dns_silent']
     ]) {
       records.caa = caa;
@@ -392,6 +393,30 @@ describe('the certificate of the door', () => {
     assert.strictEqual(ordered.length, 0);
     // Waiting for a person is no failure of the renewal, a silent name server is one.
     assert.notStrictEqual((await row()).failing_since, null);
+  });
+
+  it('goes on beside records that the provider adds, once an administrator accepts them, and never without ours', async () => {
+    await turnOn();
+    const key = doorKey();
+    await asks(home, key);
+    sign = () => certificateOf(key);
+    await inPlace();
+    const ours = records.caa;
+    const theirs = [
+      { critical: 0, issue: 'authority.example' },
+      { critical: 0, issuewild: 'another.example' }
+    ];
+    records.caa = [...ours, ...theirs];
+    const check = async (body) => (await admin('post', `${CERTIFICATE}/check`).send(body)).body;
+    let said = await check({});
+    assert.deepStrictEqual([said.problem, said.others_accepted], ['other_caa', false]);
+    said = await check({ accept_others: true });
+    assert.deepStrictEqual([said.problem, said.others_accepted], [null, true]);
+    records.caa = theirs;
+    assert.strictEqual((await check({})).problem, 'no_caa');
+    records.caa = [...theirs, ...ours];
+    await change('next_try_at = NOW()');
+    assert.strictEqual(await DoorCertificates.sweep(), 1);
   });
 
   it('orders once, gives the chain to the door alone, and rests', async () => {

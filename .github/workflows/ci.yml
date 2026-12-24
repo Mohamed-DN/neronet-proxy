@@ -540,6 +540,9 @@ jobs:
       - name: The door and a browser
         run: |
           go build -o . ./cmd/neronet-door
+          # The authority of the test (ADR 0066), and its name server.
+          GOBIN="$PWD/pebble" go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 \
+            github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3
           sudo apt-get update -q
           sudo apt-get install -yq libnss3-tools
           npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
@@ -550,7 +553,7 @@ jobs:
         run: |
           PGPASSWORD=neronet_dev_password psql -h 127.0.0.1 -U neronet -d postgres -qc 'CREATE DATABASE neronet_door'
           sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_door" \
-            python3 scripts/dev/test-door.py --node sovereign-node --neronet ./neronet --door ./neronet-door
+            python3 scripts/dev/test-door.py --node sovereign-node --neronet ./neronet --door ./neronet-door --pebble ./pebble
 
   backup-drill:
     name: backup-drill

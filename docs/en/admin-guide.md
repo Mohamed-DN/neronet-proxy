@@ -291,20 +291,31 @@ is made from the name you give the service, and you can write another.
 One device can open the web pages of its services, and of the things in its home network, with the padlock and without
 a browser warning ([ADR 0064](../adr/0064-https-door.md)). It is off until you choose the device.
 
-It takes an ending in a public domain and a certificate for `*.` that ending. NeroNet does not get this certificate by
-itself yet: whoever runs the device puts the files there.
+It takes an ending in a public domain and a certificate for `*.` that ending. NeroNet can get this certificate and renew it
+by itself, as below, or whoever runs the device puts the files there.
 
 1. On a server with containers, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
    of the gateway; its first lines say what to set. Nothing is opened towards the Internet. On another Linux server run
    `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` and, for the programs of that server itself, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
+   Give `neronet-door` a directory that only its user can open, with `-certificates`.
 2. In **Access > Services**, under "Pages over https", choose the device and confirm with your password. Whoever
    administers it can read what passes: choose one in your home, not a rented server.
-3. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at
+3. Below, press **Get it by itself** for the certificate. You need a free account at [deSEC](https://desec.io), where NeroNet
+   writes the proof that the names are yours, and a token of it with "Can create domains" and "Can manage tokens". NeroNet
+   uses the token once and ends it; what it keeps can write only the proof. It then shows two records to add to your domain,
+   once. Within a few minutes the certificate is there, and it is renewed when a third of its time is left. NeroNet never
+   sees its key and never needs a key of your domain. If it cannot be renewed for three days you get an alert.
+4. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at
    `https://photos.casa.example.com`; no longer at the port of its program.
 
 In the container the pages are things of the home network. That computer itself stays closed, because the console and more
 runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`.
+
+The second record says that only this NeroNet may get certificates for these names. Some providers add records that let
+others do so too: Cloudflare does while it makes certificates for your domain. The console tells you and lets you go on.
+When you change the ending of the names, add the two records for the new one and delete the old ones. The names of your
+services never appear in the public lists of certificates, the ending does.
 
 When the program speaks https itself, NeroNet knows it by its key. The card shows the key once, and the page opens after
 you accept it. If the key changes, the page closes until you have looked. The card also says when the program does not answer.

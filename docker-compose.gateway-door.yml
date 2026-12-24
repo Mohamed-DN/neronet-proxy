@@ -5,10 +5,13 @@
 #   NERONET_LAN_NETWORKS=192.168.1.0/24            # the home network whose pages may be opened
 #   NERONET_LAN_OWN=192.168.1.10                   # this computer: no page leads to its programs, such as the console,
 #   NERONET_LAN_OWN_PROGRAMS=192.168.1.10:2283     # but for the ones named here
+#
+# Then choose the device in the console: Access > Services, "Pages over https". There NeroNet can also get the certificate
+# by itself (ADR 0066); the door makes the key and keeps it in a volume of its own. If you have a certificate already:
+#
 #   NERONET_DOOR_CERTIFICATES=/srv/neronet-door    # fullchain.pem and privkey.pem for *.<the ending of the names>
 #
 # User 10002 has to be able to read both files, and nobody else needs to. The door takes a renewed pair within seconds.
-# Then choose the device in the console: Access > Services, "Pages over https".
 #
 # Nothing is published on this host. The node brings the door the connections of the devices that may open a page, over a
 # socket in a volume that only the two share. The door has no key of the mesh and none of the node's volumes.
@@ -38,14 +41,13 @@ services:
     command:
       - -socket=/var/lib/neronet-door/door.sock
       - -services=/var/lib/neronet-door/pages.json
-      - -certificate=/certificates/fullchain.pem
-      - -key=/certificates/privkey.pem
+      - -certificates=/certificates
       - -node-uid=10001
       # Nothing of the user's is at this address in here. A program on this host is a page of its home network address.
       - -closed=127.0.0.1:0
     volumes:
       - door-gateway:/var/lib/neronet-door
-      - ${NERONET_DOOR_CERTIFICATES:?set NERONET_DOOR_CERTIFICATES to the directory with fullchain.pem and privkey.pem}:/certificates:ro
+      - ${NERONET_DOOR_CERTIFICATES:-door-certificates}:/certificates
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -57,4 +59,5 @@ networks:
   neronet-door:
 
 volumes:
+  door-certificates:
   door-gateway:

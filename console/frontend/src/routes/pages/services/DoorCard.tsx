@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 
 import { useChooseDoor, useDoor } from '../../../services/queries/services';
 import { Button, Card, CardHeader, FormField, OwnPasswordField, Select } from '../../../ui';
+import { CertificatePart } from './CertificatePart';
 import { Refusal, isAboutPassword } from './Refusal';
 
 /** Which device opens the pages of the network over https (ADR 0064), and what has to be there before one can. */
@@ -42,6 +43,7 @@ export function DoorCard() {
           {t('door.close')}
         </Button>
       )}
+      {door.name && door.ending_public && <CertificatePart device={door.name} />}
       {!waits && !door.node_id && (
         <form
           className="max-w-md space-y-4"

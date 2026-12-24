@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS door_certificates (
     fingerprint VARCHAR(64),
     not_before TIMESTAMPTZ,
     not_after TIMESTAMPTZ,
+    -- An administrator accepted that others may order for the names too, because the provider adds such records.
+    others_accepted BOOLEAN NOT NULL DEFAULT FALSE,
     -- How the last try went.
     problem VARCHAR(32),
     detail TEXT,

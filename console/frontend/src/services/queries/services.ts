@@ -122,6 +122,25 @@ export interface Door {
   devices: { id: string; name: string; owner?: string }[];
 }
 
+/** How the certificate of the door stands (ADR 0066). Off, nothing but the authority is known. */
+export type DoorCertificate =
+  | { on: false; authority: string }
+  | {
+      on: true;
+      authority: string;
+      name: string;
+      /** What the person has to make in their own domain, once. */
+      records: { type: string; name: string; value: string; flags?: number; tag?: string }[];
+      until: string | null;
+      in_use: boolean;
+      door_asked: boolean;
+      problem: string | null;
+      /** The words of the authority, for a refusal of it. */
+      detail: string | null;
+      /** False right after it was turned on: the token of the person could not be ended, so they have to. */
+      token_forgotten?: boolean;
+    };
+
 export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {
   node_id: string;
   page?: boolean;
@@ -191,6 +210,25 @@ export function useDoor(): UseQueryResult<Door, Error> {
   });
 }
 
+export function useDoorCertificate(): UseQueryResult<DoorCertificate, Error> {
+  return useQuery({
+    queryKey: queryKeys.servicesCertificate,
+    queryFn: ({ signal }) => apiRequest<DoorCertificate>(CERTIFICATE, { signal }),
+    staleTime: 10_000,
+    refetchInterval: REFRESH_MS
+  });
+}
+
+/** Asks the authority itself, so only when somebody is about to agree. */
+export function useCertificateTerms(): UseQueryResult<{ authority: string; terms: string | null }, Error> {
+  return useQuery({
+    queryKey: [...queryKeys.servicesCertificate, 'terms'],
+    queryFn: ({ signal }) => apiRequest(`${CERTIFICATE}/terms`, { signal }),
+    staleTime: Infinity,
+    retry: false
+  });
+}
+
 export function useMyServices(): UseQueryResult<MyService[], Error> {
   return useQuery({
     queryKey: queryKeys.servicesMine,
@@ -203,7 +241,7 @@ export function useMyServices(): UseQueryResult<MyService[], Error> {
 }
 
 /** Every change to a service changes who reaches what, so the previews of the rules are read again too. */
-function useServiceMutation<T>(request: (input: T) => Promise<unknown>) {
+function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,
@@ -215,6 +253,7 @@ function useServiceMutation<T>(request: (input: T) => Promise<unknown>) {
   });
 }
 
+const CERTIFICATE = '/services/door/certificate';
 const pathOf = (id: string) => `/services/${encodeURIComponent(id)}`;
 
 export const useCreateService = () =>
@@ -238,6 +277,19 @@ export const useChooseDoor = () =>
   useServiceMutation((body: { node_id: string | null; current_password?: string }) =>
     apiRequest('/services/door', { method: 'PUT', body })
   );
+
+export const useStartCertificate = () =>
+  useServiceMutation(
+    (body: { desec_token: string; agreed: boolean; current_password: string }): Promise<DoorCertificate> =>
+      apiRequest(CERTIFICATE, { method: 'POST', body })
+  );
+
+export const useCheckCertificate = () =>
+  useServiceMutation((body: { accept_others?: boolean }) =>
+    apiRequest(`${CERTIFICATE}/check`, { method: 'POST', body })
+  );
+
+export const useStopCertificate = () => useServiceMutation(() => apiRequest(CERTIFICATE, { method: 'DELETE' }));
 
 export const useAcceptPageKey = () =>
   useServiceMutation(({ id, ...body }: { id: string; keys: string[]; current_password: string }) =>

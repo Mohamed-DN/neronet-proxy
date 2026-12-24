@@ -346,7 +346,15 @@ router.post(
   `${CERTIFICATE}/check`,
   requireAdministrator,
   route(async (req, res) => {
-    await DoorCertificates.check(orgOf(req));
+    const others = bodyOf(req).accept_others === true;
+    await DoorCertificates.check(orgOf(req), { others });
+    if (others) {
+      await auditCertificate(
+        req,
+        'DOOR_CERTIFICATE_OTHERS',
+        'Others may order certificates for the names of the network'
+      );
+    }
     res.json(await DoorCertificates.overview(orgOf(req)));
   })
 );

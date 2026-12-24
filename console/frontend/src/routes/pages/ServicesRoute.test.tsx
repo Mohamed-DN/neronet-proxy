@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
-import type { Door, NetworkService, ServiceAccess } from '../../services/queries/services';
+import type { Door, DoorCertificate, NetworkService, ServiceAccess } from '../../services/queries/services';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import ServicesRoute from './ServicesRoute';
 
@@ -80,15 +80,32 @@ const CASA: NetworkService = {
 let nodes: unknown[];
 let services: NetworkService[];
 let door: Door | null;
+let certificate: DoorCertificate | null;
 let refuse: { status: number; body: unknown } | null;
 let sent: Array<{ method: string; path: string; body: unknown }>;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+const ORDERED: DoorCertificate = {
+  on: true,
+  authority: 'letsencrypt.org',
+  name: '*.casa.example.com',
+  records: [
+    { type: 'CNAME', name: '_acme-challenge.casa.example.com', value: '_acme-challenge.neronet-1.dedyn.io' },
+    { type: 'CAA', name: 'casa.example.com', flags: 0, tag: 'issue', value: 'letsencrypt.org; accounturi=x' }
+  ],
+  until: null,
+  in_use: false,
+  door_asked: true,
+  problem: null,
+  detail: null
+};
+
 beforeEach(() => {
   services = [];
   door = null;
+  certificate = null;
   nodes = NODES;
   refuse = null;
   sent = [];
@@ -99,10 +116,19 @@ beforeEach(() => {
       const method = init?.method ?? 'GET';
       if (method !== 'GET') {
         sent.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-        return refuse ? json(refuse.body, refuse.status) : json({});
+        if (refuse) return json(refuse.body, refuse.status);
+        if (path === '/services/door/certificate') {
+          certificate = method === 'DELETE' ? { on: false, authority: 'letsencrypt.org' } : ORDERED;
+          return json({ ...certificate, token_forgotten: false }, method === 'POST' ? 201 : 200);
+        }
+        return json({});
       }
       if (path === '/services') return json({ services });
       if (path === '/services/door' && door) return json(door);
+      if (path === '/services/door/certificate' && certificate) return json(certificate);
+      if (path === '/services/door/certificate/terms') {
+        return json({ authority: 'letsencrypt.org', terms: 'https://letsencrypt.org/terms.pdf' });
+      }
       if (path.startsWith('/nodes')) return json({ nodes, total: nodes.length });
       // As the server does: the accounts are a platform administrator's, the members their organisation's.
       if (path.startsWith('/users')) return json({ error: 'Forbidden' }, 403);
@@ -473,6 +499,77 @@ describe('ServicesRoute', () => {
       renderPage();
       await userEvent.click(within(await card()).getByRole('button', { name: 'Stop opening pages over https' }));
       await waitFor(() => expect(sent[0]?.body).toEqual({ node_id: null }));
+    });
+
+    describe('the certificate', () => {
+      const part = () => screen.findByTestId('certificate');
+
+      it('is asked for after the terms, the token and the password, and says which records to make', async () => {
+        door = OPEN;
+        certificate = { on: false, authority: 'letsencrypt.org' };
+        const { container } = renderPage();
+        expect(within(await part()).getByText(/get it from letsencrypt.org/)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Get it by itself' }));
+        expect(await screen.findByRole('link', { name: 'Read the terms' })).toHaveAttribute(
+          'href',
+          'https://letsencrypt.org/terms.pdf'
+        );
+        await expectNoAxeViolations(container);
+        await userEvent.type(screen.getByLabelText(/Token of deSEC/), ' a-token ');
+        expect(screen.getByRole('button', { name: 'Go on' })).toBeDisabled();
+        await userEvent.click(screen.getByRole('checkbox', { name: /I agree/ }));
+        await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+        refuse = { status: 502, body: { error: 'no', code: 'desec_rights' } };
+        await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
+        expect(await within(await part()).findByText(/needs both permissions/)).toBeInTheDocument();
+        refuse = null;
+        await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
+        expect(await screen.findByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
+        expect(screen.getByText('letsencrypt.org; accounturi=x')).toBeInTheDocument();
+        expect(screen.getByText(/could not be ended/)).toBeInTheDocument();
+        expect(sent[1]).toEqual({
+          method: 'POST',
+          path: '/services/door/certificate',
+          body: { desec_token: 'a-token', agreed: true, current_password: 'secret' }
+        });
+      });
+
+      it('says what is wrong, and lets records of the provider be accepted', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, problem: 'other_caa' };
+        renderPage();
+        expect(await within(await part()).findByText(/Cloudflare adds some/)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Go on with those records too' }));
+        await waitFor(() =>
+          expect(sent[0]).toMatchObject({ path: '/services/door/certificate/check', body: { accept_others: true } })
+        );
+      });
+
+      it('repeats the words of the authority and that it goes on by itself', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, problem: 'authority_refused', detail: 'too many today' };
+        renderPage();
+        expect(await within(await part()).findByText(/too many today.*goes on trying/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /those records too/ })).toBeNull();
+      });
+
+      it('says until when it is good, and which records are left when it is stopped', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true };
+        renderPage();
+        expect(await within(await part()).findByText(/until .*2027.*renewed by itself/)).toBeInTheDocument();
+        expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Stop getting certificates' }));
+        expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();
+        expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
+      });
+
+      it('is left out while no device has the door, and with a server that knows nothing of it', async () => {
+        door = OPEN;
+        renderPage();
+        await card();
+        expect(screen.queryByTestId('certificate')).toBeNull();
+      });
     });
 
     it('opens a new web page of that device over https when asked to', async () => {

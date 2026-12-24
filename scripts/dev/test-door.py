@@ -230,7 +230,8 @@ def main(lab):
     check('nothing is ordered before the records are there', looked() == 'no_cname')
     lab.desec.tell('set-cname', host=f"{cname['name']}.", target=f"{cname['value']}.")
     check('the second is missed too', looked() == 'no_caa')
-    lab.desec.tell('add-caa', host=f"{caa['name']}.", policies=[{'tag': 'issue', 'value': 'another.example'}])
+    lab.desec.tell('add-caa', host=f"{caa['name']}.", policies=[
+        {'tag': 'issue', 'value': caa['value']}, {'tag': 'issue', 'value': 'another.example'}])
     check('and one that lets another authority in is said', looked() == 'other_caa')
     lab.desec.tell('clear-caa', host=f"{caa['name']}.")
     lab.desec.tell('add-caa', host=f"{caa['name']}.", policies=[{'tag': 'issue', 'value': caa['value']}])
