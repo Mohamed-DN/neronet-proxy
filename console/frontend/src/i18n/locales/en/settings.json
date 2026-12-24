@@ -152,7 +152,7 @@
     "title": "Names in the network",
     "body": "Every device and service has a name to open in place of an address. You choose how these names end.",
     "field": "Ending",
-    "hint": "For example {{example}}. Use a private ending such as casa.internal, or a part of a domain of yours. Leave it empty for the usual one.",
+    "hint": "For example {{example}}. Use a private ending such as casa.internal, or a part of a domain of yours. Do not choose a domain with names that you use elsewhere already, to open services at home for example: in here they would stop working. Leave it empty for the usual one.",
     "change": "The old names go on working for 30 days. Whoever saved one can write the new one in the meantime.",
     "invalid_ending": "Write a domain such as casa.internal. Endings in .local do not work: phones and computers keep them for themselves.",
     "whole_domain": "The whole of {{ending}} would hide its site and mail from the devices of the network. Use a part of it, such as casa.{{ending}}.",
