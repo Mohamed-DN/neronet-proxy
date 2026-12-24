@@ -30,9 +30,10 @@ There can be several file servers, and other things that are given out in the sa
    that service, and loses it with their last one, or when the file server or its service is changed here. What an administrator
    gives by hand stays. What they take from a person by hand no space gives back, until somebody gives it by hand.
 7. **Whoever leaves the organisation, or whose account is suspended, loses the access:** the space is closed, the files stay on
-   the file server. If the person comes back, its owner opens the space there again.
-8. **Where people are sent is confirmed.** Adding a file server, a new token, and a change of its address or service ask the
-   administrator for their own password again.
+   the file server. If the person comes back, its owner has to open the space there again: NeroNet cannot. Otherwise the
+   password would go on working in the home network, where the file server is reached without NeroNet.
+8. **Where people are sent is confirmed.** The administrator's own password is asked again to add a file server, make a new token,
+   change its address or service, or let everybody ask.
 9. **Everything is in the audit log:** each request, answer, order, password shown and change of a right.
 
 ## Consequences

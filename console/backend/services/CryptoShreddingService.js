@@ -696,6 +696,8 @@ class CryptoShreddingService {
     await client.query('DELETE FROM compartments WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM organization_oidc_configs WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM door_certificates WHERE organization_id = $1', [orgId]);
+    // With the spaces, the reasons people wrote, and the tokens.
+    await client.query('DELETE FROM space_providers WHERE organization_id = $1', [orgId]);
     const users = await client.query(
       `UPDATE users SET status = 'revoked', totp_secret = NULL, totp_pending_secret = NULL,
                         oidc_refresh_token = NULL, updated_at = NOW()
@@ -765,6 +767,7 @@ class CryptoShreddingService {
     await client.query('DELETE FROM nodes');
     await client.query('DELETE FROM app_sessions');
     await client.query('DELETE FROM door_certificates');
+    await client.query('DELETE FROM space_providers');
     await client.query('DELETE FROM app_device_codes');
     await client.query('DELETE FROM app_key_bans');
     await client.query("DELETE FROM preauth_keys WHERE id <> 'pak_bootstrap_admin'");

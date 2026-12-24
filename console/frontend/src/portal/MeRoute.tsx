@@ -25,6 +25,7 @@ const SharedAccountCard = lazy(() => import('../components/SharedAccountCard'));
 
 // Drawn after the devices, so it does not weigh on the first load of a phone.
 const MyServices = lazy(() => import('./MyServices'));
+const MySpaces = lazy(() => import('./MySpaces'));
 
 const PRIMARY_LARGE =
   'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-transparent bg-accent px-4 text-body font-medium text-accent-contrast hover:bg-accent-strong focus-visible:outline-focus';
@@ -170,6 +171,7 @@ export default function MeRoute() {
 
       <Suspense fallback={null}>
         <MyServices />
+        <MySpaces />
       </Suspense>
 
       <SignedInApps />

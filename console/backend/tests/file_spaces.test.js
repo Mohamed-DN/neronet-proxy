@@ -103,7 +103,10 @@ describe('file spaces', () => {
     await allow('anna');
     assert.strictEqual((await ask('anna', 'anna').expect(201)).body.status, 'waiting');
     await ask('bruno', 'bruno').expect(404);
-    await call('admin', 'patch', `/providers/${provider}`, { everyone_may_ask: true }).expect(204);
+    await call('admin', 'patch', `/providers/${provider}`, {
+      everyone_may_ask: true,
+      current_password: OWN
+    }).expect(204);
     await ask('bruno', 'bruno').expect(201);
     await ask('stranger', 'stranger').expect(404);
     assert.deepStrictEqual(await orders(), []);
@@ -453,6 +456,8 @@ describe('file spaces', () => {
     await change({ host: 'evil.example' }).expect(400);
     await change({ host: 'evil.example', current_password: 'wrong' }).expect(400);
     await change({ service_id: null }).expect(400);
+    await change({ everyone_may_ask: true }).expect(400);
+    await change({ everyone_may_ask: false }).expect(204);
     await change({ name: 'Home' }).expect(204);
     const host = async () => (await pool.query('SELECT host FROM space_providers')).rows[0].host;
     assert.strictEqual(await host(), 'fs.example.org');
