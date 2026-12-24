@@ -20,7 +20,7 @@ const b64OfHex = (hex) => Buffer.from(hex, 'hex').toString('base64');
 describe('AmneziaWG parameter generation', () => {
   it('stays inside the documented ranges for every draw', () => {
     for (let i = 0; i < 300; i++) {
-      const p = AccessMethodService.generateAwgParams();
+      const p = AccessMethodService.generateAwgParams(i % 2 ? 3 : 2);
       assert.ok(AccessMethodService.validAwgParams(p), JSON.stringify(p));
       assert.ok(p.jc >= 4 && p.jc <= 12);
       assert.ok(p.jmin < p.jmax && p.jmax <= 1280);
@@ -39,7 +39,7 @@ describe('AmneziaWG parameter generation', () => {
 
   it('makes four disjoint header ranges that avoid the values WireGuard uses', () => {
     for (let i = 0; i < 200; i++) {
-      const p = AccessMethodService.generateAwgParams();
+      const p = AccessMethodService.generateAwgParams(2);
       const ranges = ['h1', 'h2', 'h3', 'h4'].map((k) => p[k].split('-').map(Number)).sort((a, b) => a[0] - b[0]);
       assert.ok(ranges[0][0] >= 5);
       for (let j = 1; j < 4; j++) assert.ok(ranges[j][0] > ranges[j - 1][1]);
@@ -48,8 +48,25 @@ describe('AmneziaWG parameter generation', () => {
     }
   });
 
+  it('gives AmneziaWG 3 a header protection key of its own, and refuses half a set', () => {
+    const p = AccessMethodService.generateAwgParams();
+    assert.equal(AccessMethodService.awgGeneration(p), 3);
+    assert.equal(Buffer.from(p.header_protection_key, 'base64').length, 32);
+    assert.deepEqual([p.h1, p.h2, p.h3, p.h4], ['1', '2', '3', '4']);
+    const { header_protection_key: key, ...rest } = p;
+    assert.ok(!AccessMethodService.validAwgParams(rest));
+    assert.ok(
+      !AccessMethodService.validAwgParams({ ...p, header_protection_key: Buffer.alloc(32).toString('base64') })
+    );
+    assert.ok(!AccessMethodService.validAwgParams({ ...p, header_protection_key: `${key}\nMTU = 1` }));
+    assert.ok(!AccessMethodService.validAwgParams({ ...p, s4: 11 }));
+    assert.ok(!AccessMethodService.validAwgParams({ ...p, h1: '5-9000' }));
+    assert.ok(!AccessMethodService.validAwgParams({ ...p, content_padding: '0' }));
+    assert.equal(AccessMethodService.awgGeneration(AccessMethodService.generateAwgParams(2)), 2);
+  });
+
   it('refuses a value that could not have been generated', () => {
-    const good = AccessMethodService.generateAwgParams();
+    const good = AccessMethodService.generateAwgParams(2);
     assert.ok(!AccessMethodService.validAwgParams({ ...good, jmin: good.jmax }));
     assert.ok(!AccessMethodService.validAwgParams({ ...good, s3: 8 }));
     assert.ok(!AccessMethodService.validAwgParams({ ...good, s4: 4 }));
@@ -365,6 +382,50 @@ describe('ADR 0036: access methods through the API', () => {
     const off = await NetmapService.buildNetmap(gw.id);
     assert.equal(off.self.awg, undefined);
     assert.ok(!JSON.stringify(off).includes('"jmin"'));
+  });
+
+  it('makes AmneziaWG 3 parameters when every gateway speaks it, and moves an older set only when asked', async () => {
+    const params = async () =>
+      (await pool.query('SELECT awg_params FROM organizations WHERE id = $1', [ORG])).rows[0].awg_params;
+    const speaks3 = (id) =>
+      pool.query("UPDATE nodes SET node_capabilities = ARRAY['awg-v1','awg-v3']::text[] WHERE id = $1", [id]);
+
+    // The gateway of these tests is an older one: the parameters it can use are made.
+    const on = await setMethods(admin, { wireguard_wss: false, amneziawg: true });
+    assert.equal(on.body.amneziawg_version, 2);
+    assert.equal((await settings(admin)).body.amneziawg_upgrade, false);
+    const old = await params();
+    assert.equal(old.header_protection_key, undefined);
+
+    // Updated: nothing changes by itself, the page offers it.
+    await speaks3(gw.id);
+    assert.deepEqual((await NetmapService.buildNetmap(gw.id)).self.awg.params, old);
+    assert.equal((await settings(admin)).body.amneziawg_upgrade, true);
+
+    // A second gateway that is still old holds the organisation back.
+    await pool.query(
+      `UPDATE nodes SET profile_gateway_endpoint = 'old.example.com:51820', node_capabilities = ARRAY['awg-v1']::text[],
+              awg_port = 51822 WHERE id = $1`,
+      [plainGw.id]
+    );
+    assert.equal((await settings(admin)).body.amneziawg_upgrade, false);
+    assert.equal((await regenerate(admin)).body.amneziawg_version, 2);
+    await speaks3(plainGw.id);
+
+    const res = await regenerate(admin);
+    assert.equal(res.body.amneziawg_version, 3);
+    assert.ok(!JSON.stringify(res.body).includes('header_protection'), 'the key is not in the answer');
+    const fresh = await params();
+    assert.equal(AccessMethodService.awgGeneration(fresh), 3);
+    assert.equal((await settings(admin)).body.amneziawg_upgrade, false);
+    assert.deepEqual((await NetmapService.buildNetmap(gw.id)).self.awg.params, fresh);
+    const device = await addDevice(member, { access_method: 'amneziawg' });
+    assert.deepEqual(device.body.amneziawg.params, fresh);
+
+    // A gateway that went back to an older version gets no half of the set, and is not offered.
+    await pool.query("UPDATE nodes SET node_capabilities = ARRAY['awg-v1']::text[] WHERE id = $1", [gw.id]);
+    assert.equal((await NetmapService.buildNetmap(gw.id)).self.awg, undefined);
+    assert.deepEqual(ids(await methods(member)), ['wireguard']);
   });
 
   it('keeps the parameters of one organisation out of another organisation gateway', async () => {

@@ -97,9 +97,7 @@ func TestVLESSDevicesBecomeVirtualDevicesAndXrayClients(t *testing.T) {
 	var cfg struct {
 		Outbounds []struct {
 			Protocol string
-			Settings struct {
-				Servers []struct{ Users []struct{ User, Pass string } }
-			}
+			Settings struct{ User, Pass string }
 		}
 	}
 	if err := json.Unmarshal(raw, &cfg); err != nil {
@@ -110,7 +108,7 @@ func TestVLESSDevicesBecomeVirtualDevicesAndXrayClients(t *testing.T) {
 		if o.Protocol != "socks" {
 			continue
 		}
-		u := o.Settings.Servers[0].Users[0]
+		u := o.Settings
 		if _, ok := r.reg.Authenticate(u.User, u.Pass); !ok || u.User != "dev-a" {
 			t.Fatalf("config credentials do not open the registry: %+v", u)
 		}

@@ -494,6 +494,13 @@ func TestOwnerIsAskedOnceForEachDevice(t *testing.T) {
 	if known, err := (&owners{path: file}).knows(Caller{Person: "usr-7", Key: "k1"}); known || err == nil {
 		t.Errorf("a file that others can write was believed: %v %v", known, err)
 	}
+	link := file + "-link"
+	if err := errors.Join(os.Chmod(file, 0o600), os.Symlink(file, link)); err != nil {
+		t.Fatal(err)
+	}
+	if known, err := (&owners{path: link}).knows(Caller{Person: "usr-7", Key: "k1"}); known || err == nil {
+		t.Errorf("a link was followed: %v %v", known, err)
+	}
 	// What could not be written is not remembered.
 	o := &owners{path: filepath.Join(file, "below-a-file")}
 	if err := o.remember(Caller{Person: "usr-7", Key: "k9"}); err == nil {
@@ -871,7 +878,13 @@ func TestMissingLinesAreInTheRecord(t *testing.T) {
 	paused := make(chan struct{})
 	record := collect(&lines)
 	o := newOutput(writer(func(p []byte) { <-paused; record(p) }), t.Logf)
-	for range 2000 {
+	// Wait until the writer holds the first line: were it to take it later, a place in the full
+	// queue would come free half-way and the missing lines would be told in two parts.
+	o.Record("opened", "", event{Person: "a"})
+	for len(o.queue) > 0 {
+		time.Sleep(time.Millisecond)
+	}
+	for range 1999 {
 		o.Record("opened", "", event{Person: "a"})
 	}
 	for range 8 { // the first is a line of its own, and then one line for seven
@@ -901,6 +914,36 @@ func collect(lines *[]event) writer {
 type writer func([]byte)
 
 func (w writer) Write(p []byte) (int, error) { w(p); return len(p), nil }
+
+// A connection that is closed with something unread is reset, and the reason can be lost on its way.
+func TestTheReasonReachesAViewerWhoIsBusy(t *testing.T) {
+	l := start(t, nil)
+	for range 30 {
+		ws, _, _, refused := l.visit()
+		if refused != "" {
+			t.Fatal(refused)
+		}
+		sent := make(chan struct{})
+		go func() {
+			defer close(sent)
+			for ws.WriteMessage(websocket.BinaryMessage, []byte{5, 0, 0, 1, 0, 1}) == nil {
+			}
+		}()
+		l.until("the pointer moves", func() bool { return l.screen.has([]byte{5, 0, 0, 1, 0, 1}) })
+		l.desk.end <- struct{}{}
+		if why := ending(ws); why != endedHere {
+			t.Fatalf("ended as %q", why)
+		}
+		<-sent // the goodbye was answered
+		// Go reads what came before a reset, a browser that is sending at that moment does not.
+		if _, err := ws.NetConn().Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+			t.Fatalf("the connection was not closed in peace: %v", err)
+		}
+		ws.Close()
+		l.free()
+		<-l.desk.asked
+	}
+}
 
 func TestStopTellsTheViewer(t *testing.T) {
 	l := start(t, nil)

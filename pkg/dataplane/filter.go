@@ -637,7 +637,6 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 
 	allowed := bufs
 	filtering := false
-	var toLocal [][]byte
 	// The first rejected packet is where the caller's slice stops being usable as
 	// is, so the copy is made then and not before.
 	startFiltering := func(i int) {
@@ -661,16 +660,6 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 			continue
 		}
 		f.clampSegments(raw)
-		if r := f.route.Load(); r != nil && r.awg == f {
-			// The AmneziaWG wrapper has no stack: what is addressed to the gateway goes to the
-			// first wrapper's Write, where the stack, mesh names and the gateway's own
-			// filter are.
-			if pkt, ok := ParsePacket(raw); ok && (f.isLocal(pkt.Dst) || f.serviceTable().isHere(pkt.Dst)) {
-				toLocal = append(toLocal, b)
-				startFiltering(i)
-				continue
-			}
-		}
 		if f.meshDNS.Load() != nil {
 			if pkt, ok := ParsePacket(raw); ok && f.meshDNSWrite(raw, pkt) {
 				startFiltering(i)
@@ -736,11 +725,6 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 		}
 	}
 
-	if len(toLocal) > 0 {
-		if r := f.route.Load(); r != nil {
-			_, _ = r.main.Write(toLocal, offset)
-		}
-	}
 	if len(allowed) == 0 {
 		return 0, nil
 	}

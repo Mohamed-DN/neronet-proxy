@@ -131,24 +131,39 @@ func newHome(t *testing.T, name string, node *testNode) *home {
 			_, _ = pc.WriteTo([]byte(fmt.Sprintf("%s heard %s\n", h.name, strings.TrimSpace(string(buf[:n])))), from)
 		}
 	}()
-	node.dev.filter.lanDial.Load().lan.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+	setDial(node, func(ctx context.Context, network, address string) (net.Conn, error) {
 		h.asked <- address
 		to := ln.Addr().String()
 		if network == "udp" {
 			to = pc.LocalAddr().String()
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, to)
-	}
+	})
 	return h
+}
+
+// setDial says where the things of a home are. The carrier reads it after it has taken the same lock: what a packet carries
+// from one to the other over a socket, the race detector does not see.
+func setDial(node *testNode, dial func(ctx context.Context, network, address string) (net.Conn, error)) {
+	flows := node.dev.filter.lanDial.Load().lan
+	flows.mu.Lock()
+	defer flows.mu.Unlock()
+	flows.dial = dial
 }
 
 // askHome sends a line until an answer comes, and returns it with the connection still open.
 func askHome(d *Device, network, address string, within time.Duration) (string, net.Conn, error) {
+	return askHomeOver(d.DialContext, network, address, within)
+}
+
+type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
+
+func askHomeOver(dial dialFunc, network, address string, within time.Duration) (string, net.Conn, error) {
 	err := errors.New("no time")
 	for end := time.Now().Add(within); time.Now().Before(end); {
 		var c net.Conn
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		c, err = d.DialContext(ctx, network, address)
+		c, err = dial(ctx, network, address)
 		cancel()
 		if err != nil {
 			continue
@@ -262,9 +277,10 @@ func TestALargePacketReachesTheThingAndItsAnswerComesBack(t *testing.T) {
 			_, _ = echo.WriteTo(buf[:n], from)
 		}
 	}()
-	carrier.dev.filter.lanDial.Load().lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+	setDial(carrier, func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, echo.LocalAddr().String())
-	}
+	})
+
 	c, err := user.dev.DialContext(context.Background(), "udp", "100.112.1.50:554")
 	if err != nil {
 		t.Fatal(err)

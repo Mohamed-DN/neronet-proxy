@@ -19,6 +19,8 @@ export interface AccessMethodsSettings {
   amneziawg: boolean;
   /** The parameters exist (generated when AmneziaWG was first switched on). */
   amneziawg_ready: boolean;
+  /** The parameters are of the older generation and every gateway speaks the newer one. */
+  amneziawg_upgrade?: boolean;
   /** VLESS + REALITY is allowed. Absent on an older server: off. */
   vless?: boolean;
   /** The REALITY keys exist (generated when VLESS was first switched on). */

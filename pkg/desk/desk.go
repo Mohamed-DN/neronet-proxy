@@ -347,18 +347,18 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	defer ws.Close()
 	event := event{Person: caller.Person, Device: caller.Device, Address: from.String()}
 
-	person, free, refusal := s.enter(caller)
-	if refusal != "" {
-		s.end(ws, "refused", refusal, event)
-		return
-	}
-	defer s.leave()
-
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
 	viewer := newViewer(ws, cancel)
 	// Whatever the visit is waiting for, nothing of the viewer's is read once it is over.
 	context.AfterFunc(ctx, viewer.close)
+
+	person, free, refusal := s.enter(caller)
+	if refusal != "" {
+		s.end(viewer, "refused", refusal, event)
+		return
+	}
+	defer s.leave()
 	go s.guard(ctx, cancel, from, caller)
 	go ping(ctx, ws)
 
@@ -377,12 +377,12 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		// Hanging up counts too: otherwise the question could be raised without end.
 		if ctx.Err() != nil {
 			s.pause(caller.Person)
-			s.end(ws, "refused", why(ctx), event)
+			s.end(viewer, "refused", why(ctx), event)
 			return
 		}
 		if err != nil || answer == No {
 			s.pause(caller.Person)
-			s.end(ws, "refused", refusedNo, event)
+			s.end(viewer, "refused", refusedNo, event)
 			return
 		}
 		s.mu.Lock()
@@ -400,7 +400,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	screen, err := s.dial(ctx)
 	if ctx.Err() == nil && err != nil {
 		s.out.Logf("%v", err)
-		s.end(ws, "refused", refusedNoScreen, event)
+		s.end(viewer, "refused", refusedNoScreen, event)
 		return
 	}
 	if err == nil {
@@ -411,7 +411,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	// The access may have ended, or the viewer may have kept silent, since the yes. A yes is for now, not for later.
 	if err != nil || ctx.Err() != nil {
 		cancel(errors.New(endedViewer)) // unless there is a reason already
-		s.end(ws, "refused", why(ctx), event)
+		s.end(viewer, "refused", why(ctx), event)
 		return
 	}
 	s.out.Record("opened", "", event)
@@ -444,12 +444,14 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		cancel(errors.New(endedScreen))
 	}()
 	<-ctx.Done()
-	hangUp(ws, why(ctx))
+	told := viewer.bye(why(ctx))
 	viewer.close()
 	_ = screen.SetDeadline(time.Now().Add(2 * time.Second))
 	<-typed
 	in.release(screen)
+	_ = screen.Close()
 	s.out.Record("ended", why(ctx), event)
+	viewer.leave(told)
 }
 
 // guard ends the session when the node takes the caller back, or no longer vouches for anybody.
@@ -516,14 +518,10 @@ func why(ctx context.Context) string {
 }
 
 // end closes the connection first and records it then.
-func (s *server) end(ws *websocket.Conn, what, why string, e event) {
-	hangUp(ws, why)
+func (s *server) end(v *viewer, what, why string, e event) {
+	told := v.bye(why)
 	s.out.Record(what, why, e)
-}
-
-func hangUp(ws *websocket.Conn, why string) {
-	_ = ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4000, why), time.Now().Add(time.Second))
-	_ = ws.Close()
+	v.leave(told)
 }
 
 // viewer is the browser's end as a stream of bytes. One goroutine reads from the start, so that a viewer who gives up
@@ -531,17 +529,19 @@ func hangUp(ws *websocket.Conn, why string) {
 type viewer struct {
 	ws     *websocket.Conn
 	in     *io.PipeReader
-	opened atomic.Bool // from here on binary messages are expected
+	opened atomic.Bool   // from here on binary messages are expected
+	gone   chan struct{} // closed when nothing more comes from the browser
 }
 
 func newViewer(ws *websocket.Conn, cancel context.CancelCauseFunc) *viewer {
 	out, in := io.Pipe()
-	v := &viewer{ws: ws, in: out}
+	v := &viewer{ws: ws, in: out, gone: make(chan struct{})}
 	ws.SetReadLimit(maxText + 1<<10)
 	alive := func(string) error { return ws.SetReadDeadline(time.Now().Add(silence)) }
 	_ = alive("")
 	ws.SetPongHandler(alive)
 	go func() {
+		defer close(v.gone)
 		for {
 			kind, r, err := ws.NextReader()
 			if err == nil && kind == websocket.BinaryMessage {
@@ -555,6 +555,9 @@ func newViewer(ws *websocket.Conn, cancel context.CancelCauseFunc) *viewer {
 			if err != nil {
 				cancel(errors.New(endedViewer))
 				_ = in.CloseWithError(io.EOF)
+				for err = nil; err == nil; { // see leave
+					_, _, err = ws.NextReader()
+				}
 				return
 			}
 		}
@@ -573,7 +576,25 @@ func (v *viewer) greet(control bool, cancel context.CancelCauseFunc) error {
 	return openViewer(v)
 }
 
+// close lets nothing more of the viewer's through.
 func (v *viewer) close() { _ = v.in.Close() }
+
+// bye tells the browser that it is over and why. It says whether that could be sent.
+func (v *viewer) bye(why string) bool {
+	return v.ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4000, why), time.Now().Add(time.Second)) == nil
+}
+
+// leave closes the connection once the browser has answered the goodbye, or has had a moment to. Closed with something
+// of the browser's still unread, the connection would be reset, and the browser could lose the reason.
+func (v *viewer) leave(told bool) {
+	if told {
+		select {
+		case <-v.gone:
+		case <-time.After(time.Second):
+		}
+	}
+	_ = v.ws.Close()
+}
 
 func (v *viewer) Read(p []byte) (int, error) { return v.in.Read(p) }
 

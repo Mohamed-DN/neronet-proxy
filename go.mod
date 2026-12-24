@@ -3,7 +3,7 @@ module github.com/sovereign/proxy/v4
 go 1.27.5
 
 require (
-	github.com/amnezia-vpn/amneziawg-go v0.2.19
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116
 	github.com/axiomhq/hyperloglog v0.2.6
 	github.com/coder/websocket v1.8.15
 	github.com/dblohm7/wingoes v0.0.0-20260526185140-fb298caac7ca
@@ -57,8 +57,8 @@ require (
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
 )
 
-// The AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).
-replace github.com/amnezia-vpn/amneziawg-go => ./third_party/amneziawg-go
+// The AmneziaWG engine, trimmed to what the gateway uses (third_party/amneziawg-go/PATCHES.md).
+replace github.com/amnezia-vpn/amneziawg-go/v3 => ./third_party/amneziawg-go
 
 // Tailscale's wireguard-go with upstream's roaming restored (third_party/tailscale-wireguard-go/PATCHES.md).
 replace github.com/tailscale/wireguard-go => ./third_party/tailscale-wireguard-go

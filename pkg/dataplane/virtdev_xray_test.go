@@ -82,6 +82,16 @@ func x25519(t *testing.T, bin string) (priv, pub string) {
 	return
 }
 
+// xrayClientBin is the program on the device's side: XRAY_CLIENT_BIN when set, since phones
+// update their apps on their own and meet our pinned terminator with a newer Xray.
+func xrayClientBin(t *testing.T) string {
+	t.Helper()
+	if p := os.Getenv("XRAY_CLIENT_BIN"); p != "" {
+		return p
+	}
+	return xrayBin(t)
+}
+
 type xrayProc struct {
 	cmd *exec.Cmd
 	log *os.File
@@ -121,10 +131,10 @@ func clientConfig(socksPort, serverPort int, uuid, pub, sni, shortID string) []b
 		}},
 		"outbounds": []any{map[string]any{
 			"protocol": "vless",
-			"settings": map[string]any{"vnext": []any{map[string]any{
+			"settings": map[string]any{
 				"address": "127.0.0.1", "port": serverPort,
-				"users": []any{map[string]any{"id": uuid, "encryption": "none", "flow": "xtls-rprx-vision"}},
-			}}},
+				"id": uuid, "encryption": "none", "flow": "xtls-rprx-vision",
+			},
 			"streamSettings": map[string]any{
 				"network": "tcp", "security": "reality",
 				"realitySettings": map[string]any{
@@ -217,7 +227,7 @@ func TestXrayRealityEntersTheMeshAsTheDevice(t *testing.T) {
 
 	clientPort := func(name, uuid string) int {
 		p := freePort(t)
-		startXray(t, bin, dir, name, clientConfig(p, serverPort, uuid, pub, "www.example.com", "0123456789abcdef"))
+		startXray(t, xrayClientBin(t), dir, name, clientConfig(p, serverPort, uuid, pub, "www.example.com", "0123456789abcdef"))
 		return p
 	}
 
@@ -320,4 +330,131 @@ func requireListening(t *testing.T, port int) {
 		t.Fatalf("the terminator is not listening on %d: %v", port, err)
 	}
 	c.Close()
+}
+
+// The key exchange of REALITY is the one its fallback site agrees to: Xray answers the client
+// with the site's own ServerHello parameters. With a site that knows X25519MLKEM768 the VPN
+// session is hybrid post-quantum, with an older site it is X25519 only. The check reads the
+// group off the wire, so an Xray release that changes this fails here (ADR 0063).
+func TestXrayRealityKeyExchangeFollowsTheFallbackSite(t *testing.T) {
+	bin := xrayBin(t)
+	for _, c := range []struct {
+		name   string
+		curves []tls.CurveID
+		want   tls.CurveID
+	}{
+		{"site with X25519MLKEM768", nil, tls.X25519MLKEM768},
+		{"site with X25519 only", []tls.CurveID{tls.X25519}, tls.X25519},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			site := httptest.NewUnstartedServer(http.NotFoundHandler())
+			site.TLS = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: c.curves}
+			site.StartTLS()
+			t.Cleanup(site.Close)
+
+			r := newVirtRig(t, devicePolicy(deviceAddr,
+				[]acl.CompiledFilterRule{rule(meshAddr, acl.ProtocolTCP, 9999, acl.ActionAccept)}, nil))
+			sourceRecorder(t, r.n.dev, 9999)
+			vd, _ := r.g.dev.VirtualDialer("dev-1")
+			reg := bridge.NewDeviceSOCKS()
+			reg.Replace(map[string]bridge.DeviceEntry{"dev-1": {Password: "per-device-secret-1", Dialer: vd}})
+			socks := bridge.NewSOCKS5Server("127.0.0.1:0", nil)
+			socks.SetDeviceAuth(reg.Authenticate)
+			if err := socks.Start(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = socks.Close() })
+
+			priv, pub := x25519(t, bin)
+			serverPort := freePort(t)
+			cfg, err := xrayconf.Render(xrayconf.Spec{
+				ListenPort: uint16(serverPort), Dest: site.Listener.Addr().String(),
+				ServerNames: []string{"www.example.com"}, PrivateKey: priv, ShortIDs: []string{"0123456789abcdef"},
+				SocksHost: "127.0.0.1", SocksPort: uint16(socks.Addr().(*net.TCPAddr).Port),
+				Clients: []xrayconf.Client{{DeviceID: "dev-1", UUID: uuidDev1, SocksPassword: "per-device-secret-1"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			startXray(t, bin, dir, "server", cfg)
+			requireListening(t, serverPort)
+			tapPort, group := tapServerHello(t, serverPort)
+			p := freePort(t)
+			startXray(t, xrayClientBin(t), dir, "client", clientConfig(p, tapPort, uuidDev1, pub, "www.example.com", "0123456789abcdef"))
+			conn, err := viaClient(p, meshAddr+":9999", 10*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if err := echoVia(conn); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-group; got != c.want {
+				t.Fatalf("the session agreed on %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// tapServerHello relays TCP to the server's port and reports the key exchange group of the
+// first ServerHello that passes.
+func tapServerHello(t *testing.T, serverPort int) (int, <-chan tls.CurveID) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	group := make(chan tls.CurveID, 1)
+	go func() {
+		for {
+			client, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer client.Close()
+				server, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", serverPort))
+				if err != nil {
+					return
+				}
+				defer server.Close()
+				go func() { _, _ = io.Copy(server, client) }()
+				header := make([]byte, 5)
+				if _, err := io.ReadFull(server, header); err != nil {
+					return
+				}
+				record := make([]byte, int(header[3])<<8|int(header[4]))
+				if _, err := io.ReadFull(server, record); err != nil {
+					return
+				}
+				select {
+				case group <- serverHelloGroup(record):
+				default:
+				}
+				_, _ = client.Write(append(header, record...))
+				_, _ = io.Copy(client, server)
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, group
+}
+
+// serverHelloGroup reads the group of the key_share extension (51); 0 if there is none.
+func serverHelloGroup(b []byte) tls.CurveID {
+	const fixed = 4 + 2 + 32 // handshake header, version, random
+	if len(b) <= fixed || b[0] != 2 {
+		return 0
+	}
+	i := fixed + 1 + int(b[fixed]) + 2 + 1 + 2 // session id, cipher suite, compression, extensions length
+	for i+4 <= len(b) {
+		kind, size := int(b[i])<<8|int(b[i+1]), int(b[i+2])<<8|int(b[i+3])
+		i += 4
+		if kind == 51 && i+2 <= len(b) {
+			return tls.CurveID(int(b[i])<<8 | int(b[i+1]))
+		}
+		i += size
+	}
+	return 0
 }

@@ -13,7 +13,7 @@ require (
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/akutz/memconn v0.1.0 // indirect
-	github.com/amnezia-vpn/amneziawg-go v0.2.19 // indirect
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116 // indirect
 	github.com/axiomhq/hyperloglog v0.2.6 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/dblohm7/wingoes v0.0.0-20260526185140-fb298caac7ca // indirect
@@ -55,8 +55,8 @@ require (
 
 replace github.com/sovereign/proxy/v4 => ../../..
 
-// Same as the shared module: the AmneziaWG engine, with one race fix (third_party/amneziawg-go/PATCHES.md).
-replace github.com/amnezia-vpn/amneziawg-go => ../../../third_party/amneziawg-go
+// Same as the shared module: the AmneziaWG engine, trimmed to what the gateway uses (third_party/amneziawg-go/PATCHES.md).
+replace github.com/amnezia-vpn/amneziawg-go/v3 => ../../../third_party/amneziawg-go
 
 // The mesh engine with NeroNet's patches. A replace in the root module does not reach this one.
 replace github.com/tailscale/wireguard-go => ../../../third_party/tailscale-wireguard-go

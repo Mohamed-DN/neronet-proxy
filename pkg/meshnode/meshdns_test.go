@@ -2,6 +2,7 @@ package meshnode
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,5 +173,27 @@ func TestAnExitServingOnlyExitClientsAnswersMeshNames(t *testing.T) {
 	}
 	if rec.last() == nil {
 		t.Fatal("an exit with clients installed no resolver for them")
+	}
+}
+
+// A VLESS device is no WireGuard peer, but the gateway serves it all the same (ADR 0063).
+func TestAVLESSDeviceHasTheNamesOfItsHomes(t *testing.T) {
+	m, rec := meshNameManager(t, true)
+	doc := namedDoc()
+	phone := &doc.Peers[1]
+	phone.AccessMethod = "vless-reality"
+	phone.LANAccess = []control.LANAccess{{Mapped: "100.112.1.0/24", Names: []control.LANName{{Name: "printer.home.example.com", Address: "100.112.1.9"}}}}
+	m.vless.served = map[string]bool{phone.NodeID: true}
+	m.installMeshDNS(doc, nil)
+	for name, want := range map[string]string{"phone.example.com.": "100.64.40.9", "printer.home.example.com.": "100.112.1.9"} {
+		msg, _ := resolve(t, rec.last(), name)
+		if len(msg.Answers) != 1 || netip.AddrFrom4(msg.Answers[0].Body.(*dnsmessage.AResource).A).String() != want {
+			t.Errorf("%s: %v, want %s", name, msg.Answers, want)
+		}
+	}
+	m.vless.served = nil
+	m.installMeshDNS(doc, []dataplane.Peer{{PublicKey: strings.Repeat("a", 64), Profile: true}})
+	if msg, _ := resolve(t, rec.last(), "printer.home.example.com."); msg.RCode != dnsmessage.RCodeNameError {
+		t.Error("the names stayed when the device was no longer served")
 	}
 }

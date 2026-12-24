@@ -171,11 +171,15 @@ func callers(t *testing.T, d *Device, address string) {
 }
 
 func said(from *Device, address string, total time.Duration) (string, error) {
+	return saidOver(from.DialContext, address, total)
+}
+
+func saidOver(dial dialFunc, address string, total time.Duration) (string, error) {
 	err := errors.New("not tried")
 	for end := time.Now().Add(total); time.Now().Before(end); {
 		var c net.Conn
 		ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
-		if c, err = from.DialContext(ctx, "tcp", address); err == nil {
+		if c, err = dial(ctx, "tcp", address); err == nil {
 			_ = c.SetDeadline(time.Now().Add(2 * time.Second))
 			var b []byte
 			b, err = io.ReadAll(c)

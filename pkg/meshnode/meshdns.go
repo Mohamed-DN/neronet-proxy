@@ -64,10 +64,11 @@ func (m *netmapManager) installMeshDNS(doc *control.NetmapResponse, kept []datap
 		}
 		return
 	}
-	// A revoked or dropped peer's name does not resolve.
+	// A revoked or dropped peer's name does not resolve. A VLESS device is served although it is no WireGuard peer.
+	served := m.servedDevices(kept)
 	peers := make([]control.NetmapPeer, 0, len(doc.Peers))
 	for _, p := range doc.Peers {
-		if keptKeys[normaliseKey(p.PublicKeyHex)] {
+		if keptKeys[normaliseKey(p.PublicKeyHex)] || served(p) {
 			peers = append(peers, p)
 		}
 	}

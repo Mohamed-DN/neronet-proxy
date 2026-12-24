@@ -329,7 +329,7 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
     [org]
   );
   // A key that was taken back, as that of a suspended app, has no tunnel; nor should the document of the carrier name it.
-  const { rows: keys } = await client.query('SELECT public_key_hex FROM revoked_keys');
+  const { rows: keys } = await client.query('SELECT public_key_hex FROM revoked_keys WHERE expires_at > NOW()');
   const revoked = new Set(keys.map((k) => k.public_key_hex.toLowerCase()));
   for (const n of nodes) n.revoked = revoked.has(normalisePublicKeyHex(n.public_key));
   const byId = new Map(nodes.map((n) => [n.id, n]));

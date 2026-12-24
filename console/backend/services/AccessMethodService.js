@@ -32,6 +32,8 @@ const LABELS = {
 };
 /** The capability a gateway reports when it runs the AmneziaWG listener (node_capabilities). */
 const AWG_CAPABILITY = 'awg-v1';
+/** The capability a gateway reports when that listener also speaks AmneziaWG 3 (ADR 0063). */
+const AWG3_CAPABILITY = 'awg-v3';
 /** The capability a gateway reports when its VLESS + REALITY terminator runs (node_capabilities). */
 const VLESS_CAPABILITY = 'vless-v1';
 const DEFAULT_ALLOWED = [WIREGUARD, WIREGUARD_WSS];
@@ -53,6 +55,14 @@ const DEFAULT_ALLOWED = [WIREGUARD, WIREGUARD_WSS];
  *   H1..H4 message-type headers (2.0: a range)      inside 5..2147483647 (recommended; some
  *                                                   clients read them as signed 32-bit), the four ranges
  *                                                   do not overlap; 1..4 are WireGuard's own
+ *
+ * AmneziaWG 3 (ADR 0063) adds two values to the same set, and a set that has them is of that
+ * generation:
+ *
+ *   header_protection_key   32 random bytes in base64. Encrypts the message type and the other
+ *                           readable header fields, so H1..H4 are WireGuard's own 1..4 (what the
+ *                           AmneziaWG documentation recommends) and S1..S4 must be >= 12.
+ *   content_padding         bytes added inside the encrypted part, "low-high"
  */
 const RANGES = {
   jc: [4, 12],
@@ -67,6 +77,10 @@ const H_MIN = 5;
 const H_MAX = 2147483647;
 const H_MIN_WIDTH = 1000;
 const KEYS = ['jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4', 'h1', 'h2', 'h3', 'h4'];
+const KEYS_3 = [...KEYS, 'header_protection_key', 'content_padding'];
+const PROTECTED_HEADERS = { h1: '1', h2: '2', h3: '3', h4: '4' };
+const CONTENT_PADDING = '32-128';
+const HEADER_KEY = /^[A-Za-z0-9+/]{43}=$/;
 const H_FORMAT = /^([0-9]{1,10})-([0-9]{1,10})$/;
 
 class AccessMethodError extends Error {
@@ -83,9 +97,10 @@ function between(lo, hi, rng) {
 
 /**
  * Fresh parameters. `rng(min, maxExclusive)` defaults to crypto.randomInt, so every
- * organisation gets its own; a test injects a fake one.
+ * organisation gets its own; a test injects a fake one. `generation` is 3, or 2 for an
+ * organisation that still has a gateway which does not speak 3.
  */
-function generateAwgParams(rng = crypto.randomInt) {
+function generateAwgParams(generation = 3, rng = crypto.randomInt) {
   const jc = between(RANGES.jc[0], RANGES.jc[1], rng);
   const jmin = between(RANGES.jmin[0], RANGES.jmin[1], rng);
   const jmax = Math.min(1280, jmin + between(RANGES.jmaxSpan[0], RANGES.jmaxSpan[1], rng));
@@ -94,6 +109,20 @@ function generateAwgParams(rng = crypto.randomInt) {
   while (s1 + 56 === s2) s2 = between(RANGES.s2[0], RANGES.s2[1], rng);
   const s3 = between(RANGES.s3[0], RANGES.s3[1], rng);
   const s4 = between(RANGES.s4[0], RANGES.s4[1], rng);
+  if (generation === 3) {
+    return {
+      jc,
+      jmin,
+      jmax,
+      s1,
+      s2,
+      s3,
+      s4,
+      ...PROTECTED_HEADERS,
+      header_protection_key: crypto.randomBytes(32).toString('base64'),
+      content_padding: CONTENT_PADDING
+    };
+  }
   // Four disjoint ranges: the usable space is cut in four equal bands and each header
   // takes a random range inside its own band, the bands in a random order.
   const band = Math.floor((H_MAX - H_MIN + 1) / 4);
@@ -115,12 +144,24 @@ function generateAwgParams(rng = crypto.randomInt) {
 function validAwgParams(params) {
   if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
   const keys = Object.keys(params);
-  if (keys.length !== KEYS.length || !KEYS.every((k) => keys.includes(k))) return false;
+  const protectedSet = keys.includes('header_protection_key');
+  const expected = protectedSet ? KEYS_3 : KEYS;
+  if (keys.length !== expected.length || !expected.every((k) => keys.includes(k))) return false;
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   if (!int(params.jc, 1, 128)) return false;
   if (!int(params.jmin, 0, 1279) || !int(params.jmax, 1, 1280) || params.jmin >= params.jmax) return false;
   if (!int(params.s1, 12, 1132) || !int(params.s2, 12, 1188) || params.s1 + 56 === params.s2) return false;
   if (!int(params.s3, 12, 64) || !int(params.s4, 12, 32)) return false;
+  if (protectedSet) {
+    const key = params.header_protection_key;
+    return (
+      typeof key === 'string' &&
+      HEADER_KEY.test(key) &&
+      Buffer.from(key, 'base64').some((b) => b !== 0) &&
+      params.content_padding === CONTENT_PADDING &&
+      Object.entries(PROTECTED_HEADERS).every(([k, v]) => params[k] === v)
+    );
+  }
   const ranges = [];
   for (const k of ['h1', 'h2', 'h3', 'h4']) {
     const m = typeof params[k] === 'string' ? H_FORMAT.exec(params[k]) : null;
@@ -133,6 +174,11 @@ function validAwgParams(params) {
   ranges.sort((a, b) => a[0] - b[0]);
   for (let i = 1; i < ranges.length; i++) if (ranges[i][0] <= ranges[i - 1][1]) return false;
   return true;
+}
+
+/** Which AmneziaWG a set of parameters is for: 3 with a header protection key, otherwise 2. */
+function awgGeneration(params) {
+  return params && params.header_protection_key ? 3 : 2;
 }
 
 /**
@@ -232,6 +278,7 @@ function settingsView(orgRow) {
     wireguard_wss: allowed.includes(WIREGUARD_WSS),
     amneziawg: allowed.includes(AMNEZIAWG),
     amneziawg_ready: paramsOf(orgRow) !== null,
+    amneziawg_version: paramsOf(orgRow) === null ? null : awgGeneration(paramsOf(orgRow)),
     vless: allowed.includes(VLESS),
     vless_ready: vlessParamsOf(orgRow) !== null
   };
@@ -247,7 +294,26 @@ async function organisationRow(organizationId, client = getPgPool()) {
 
 async function getSettings(organizationId) {
   const row = await organisationRow(organizationId);
-  return row ? settingsView(row) : null;
+  if (!row) return null;
+  const view = settingsView(row);
+  // Old parameters keep working, so nobody is cut off; new ones are the administrator's decision.
+  const upgrade = view.amneziawg && view.amneziawg_version === 2 && (await generationFor(organizationId)) === 3;
+  return { ...view, amneziawg_upgrade: upgrade };
+}
+
+/**
+ * The generation new parameters are made for: 3, unless one of the organisation's gateways runs an
+ * AmneziaWG listener that does not speak it. One set serves every gateway, so the oldest decides.
+ */
+async function generationFor(organizationId, client = getPgPool()) {
+  const old = await client.query(
+    `SELECT 1 FROM nodes
+      WHERE COALESCE(organization_id, 'org-default') = $1 AND profile_gateway_endpoint IS NOT NULL
+        AND device_kind <> 'profile' AND $2 = ANY(node_capabilities) AND NOT ($3 = ANY(node_capabilities))
+      LIMIT 1`,
+    [organizationId, AWG_CAPABILITY, AWG3_CAPABILITY]
+  );
+  return old.rows.length > 0 ? 2 : 3;
 }
 
 /**
@@ -284,7 +350,7 @@ async function setSettings(organizationId, input) {
     if (wantVless) allowed.push(VLESS);
     let params = paramsOf(found.rows[0]);
     const generated = wanted.amneziawg && params === null;
-    if (generated) params = generateAwgParams();
+    if (generated) params = generateAwgParams(await generationFor(organizationId, client));
     let vless = vlessParamsOf(found.rows[0]);
     const vlessGenerated = wantVless && vless === null;
     if (vlessGenerated) vless = generateVlessParams(configuredRealityDest());
@@ -349,7 +415,10 @@ async function regenerateParams(organizationId, method = AMNEZIAWG) {
       );
     }
     const column = method === VLESS ? 'vless_params' : 'awg_params';
-    const fresh = method === VLESS ? generateVlessParams(configuredRealityDest()) : generateAwgParams();
+    const fresh =
+      method === VLESS
+        ? generateVlessParams(configuredRealityDest())
+        : generateAwgParams(await generationFor(organizationId, client));
     const updated = await client.query(
       `UPDATE organizations SET ${column} = $2::jsonb WHERE id = $1
         RETURNING id, allowed_access_methods, awg_params, vless_params`,
@@ -380,6 +449,15 @@ function gatewayRunsAmneziaWg(gateway) {
     gateway.node_capabilities.includes(AWG_CAPABILITY) &&
     Number.isInteger(gateway.awg_port)
   );
+}
+
+/**
+ * True when the gateway runs an AmneziaWG listener that speaks the generation of `params`. A gateway
+ * that does not gets no parameters and is offered to nobody: with half of them no device could connect.
+ */
+function gatewayServesAwg(gateway, params) {
+  if (!gatewayRunsAmneziaWg(gateway) || !params) return false;
+  return awgGeneration(params) === 2 || gateway.node_capabilities.includes(AWG3_CAPABILITY);
 }
 
 /** host:port a profile names as Endpoint for AmneziaWG: the gateway's named host, its reported port. */
@@ -457,7 +535,7 @@ function usableMethods(row, gateway, wssAvailable) {
   return METHODS.filter((method) => {
     if (!allowed.includes(method)) return false;
     if (method === WIREGUARD_WSS) return Boolean(wssAvailable);
-    if (method === AMNEZIAWG) return gatewayRunsAmneziaWg(gateway) && paramsOf(row) !== null;
+    if (method === AMNEZIAWG) return gatewayServesAwg(gateway, paramsOf(row));
     if (method === VLESS) return gatewayRunsVless(gateway) && vlessParamsOf(row) !== null;
     return true;
   });
@@ -481,10 +559,12 @@ module.exports = {
   METHODS,
   LABELS,
   AWG_CAPABILITY,
+  AWG3_CAPABILITY,
   VLESS_CAPABILITY,
   AccessMethodError,
   generateAwgParams,
   validAwgParams,
+  awgGeneration,
   generateVlessParams,
   validVlessParams,
   paramsOf,
@@ -494,6 +574,7 @@ module.exports = {
   setSettings,
   regenerateParams,
   gatewayRunsAmneziaWg,
+  gatewayServesAwg,
   gatewayRunsVless,
   awgEndpointOf,
   vlessEndpointOf,

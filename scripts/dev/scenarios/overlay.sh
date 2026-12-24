@@ -82,6 +82,13 @@ if [ -n "${NERONET_EXTRA_COMPOSE_FILE:-}" ]; then
   done
 fi
 
+# Podman waits ten seconds before it kills a container it removes, unless told not to;
+# docker rm -f kills at once and does not know the option.
+case "$ENGINE" in
+  *podman*) RM_NOW="rm -f -t 0" ;;
+  *) RM_NOW="rm -f" ;;
+esac
+
 SCENARIO=${1:-matrix}
 ECHO_PORT=${NERONET_OVERLAY_ECHO_PORT:-9999}
 SOCKS=${NERONET_NODE_SOCKS:-127.0.0.1:1080}
@@ -960,7 +967,7 @@ case "$SCENARIO" in
     [ -n "$NET" ] && [ -n "$GW_IP" ] || die "cannot read the gateway's network address"
 
     profile_cleanup() {
-      for c in "$DEV1" "$DEV2"; do $ENGINE rm -f -t 0 "$c" > /dev/null 2>&1 || true; done
+      for c in "$DEV1" "$DEV2"; do $ENGINE $RM_NOW "$c" > /dev/null 2>&1 || true; done
       [ -n "$DROP_ID" ] && api DELETE "/api/acl/rules/$DROP_ID" > /dev/null 2>&1 || true
       for id in $DEV1_ID $DEV2_ID; do api DELETE "/api/nodes/$id" > /dev/null 2>&1 || true; done
       [ -n "$G2_ID" ] && api DELETE "/api/devices/gateways/$G2_ID" > /dev/null 2>&1 || true
@@ -1848,7 +1855,7 @@ PostUp = ip -6 route add ::/0 dev %i table 51820 && ip -6 rule add not fwmark 51
 
     wss_cleanup() {
       for c in "$DEV1-wst" "$PROBE-wst" "$DEV1" "$DEV2" "$PROBE" "$PROXY" "$CAP"; do
-        $ENGINE rm -f -t 0 "$c" > /dev/null 2>&1 || true
+        $ENGINE $RM_NOW "$c" > /dev/null 2>&1 || true
       done
       for id in $RULE_IDS; do api DELETE "/api/acl/rules/$id" > /dev/null 2>&1 || true; done
       for id in $DEV1_ID $DEV2_ID; do api DELETE "/api/nodes/$id" > /dev/null 2>&1 || true; done
@@ -1892,7 +1899,7 @@ PostUp = ip -6 route add ::/0 dev %i table 51820 && ip -6 rule add not fwmark 51
       $ENGINE exec "$CAP" sh -c "grep -c 'IP $WSS_IP\.[0-9]* > $GW_IP\.51820: UDP' /tmp/cap.txt || true" < /dev/null
     }
     restart_capture() {
-      $ENGINE rm -f -t 0 "$CAP" > /dev/null 2>&1 || true
+      $ENGINE $RM_NOW "$CAP" > /dev/null 2>&1 || true
       $ENGINE run -d --name "$CAP" --network "container:$GW_CID" --cap-add NET_RAW --cap-add NET_ADMIN \
         "$WG_IMAGE" 'tcpdump -i eth0 -n -l udp dst port 51820 > /tmp/cap.txt 2>/tmp/cap.err' > /dev/null ||
         die "starting the gateway capture failed"
@@ -1913,7 +1920,7 @@ PostUp = ip -6 route add ::/0 dev %i table 51820 && ip -6 rule add not fwmark 51
     # never reaches a process argument list.
     probe_client() {
       pc_env=$1; pc_url=$2; shift 2
-      $ENGINE rm -f -t 0 "$PROBE-wst" > /dev/null 2>&1 || true
+      $ENGINE $RM_NOW "$PROBE-wst" > /dev/null 2>&1 || true
       $ENGINE run -d --name "$PROBE-wst" --network "container:$PROBE" --entrypoint /home/app/wstunnel \
         -e NO_COLOR=true --env-file "$(host_file "$pc_env")" "$WST_IMAGE" client "$@" "$pc_url" > /dev/null ||
         die "starting the probe client failed"
@@ -2051,7 +2058,7 @@ EOF
     echo "  device -> $T1: $r1; device -> $T2: $r2 (64 KiB random, SHA-256 compared)"
     hs=$($ENGINE exec "$DEV1" wg show wg0 latest-handshakes | awk '{print $2}')
     # The other way: a mesh node opens the connection to the device's overlay address.
-    $ENGINE exec -d "$DEV1" sh -c "socat TCP-LISTEN:$ECHO_PORT,bind=$DEV1_VIP,fork,reuseaddr SYSTEM:'tail -c +2'" > /dev/null
+    $ENGINE exec -d "$DEV1" sh -c "socat TCP-LISTEN:$ECHO_PORT,bind=$DEV1_VIP,fork,reuseaddr SYSTEM:'dd bs=1 count=1 of=/dev/null 2>/dev/null; exec cat'" > /dev/null
     sleep 1
     # The node may still be setting up its session to the gateway for this new peer; the
     # first answer within 45 s counts, and the wait is reported.
@@ -2136,7 +2143,7 @@ EOF
     else
       result 2-rule-deleted fail "wss $t1, udp $t2"
     fi
-    $ENGINE rm -f -t 0 "$DEV2" > /dev/null
+    $ENGINE $RM_NOW "$DEV2" > /dev/null
     api DELETE "/api/nodes/$DEV2_ID" > /dev/null
     DEV2_ID=
 
@@ -2232,7 +2239,7 @@ EOF
     leaks=$($COMPOSE logs --no-color wstunnel 2>&1 | grep -c -F -f "$WORK/secret" || true)
     if [ "$leaks" = 0 ]; then result 4f-secret-not-logged pass "the prefix appears in none of the wstunnel server's log lines"
     else result 4f-secret-not-logged fail "the prefix appears in $leaks wstunnel log lines"; fi
-    $ENGINE rm -f -t 0 "$PROBE-wst" > /dev/null 2>&1 || true
+    $ENGINE $RM_NOW "$PROBE-wst" > /dev/null 2>&1 || true
 
     echo
     echo "== (3) deleting the device cuts it within one netmap fetch, tunnel or not"
@@ -2255,7 +2262,7 @@ EOF
            result 3-revoke fail "cut after ${t}s; later $late1 / $late2"
          fi ;;
     esac
-    $ENGINE rm -f -t 0 "$DEV1-wst" "$DEV1" > /dev/null
+    $ENGINE $RM_NOW "$DEV1-wst" "$DEV1" > /dev/null
 
     echo
     echo "== (1d) without a proxy: wstunnel terminates TLS itself (docker-compose.wss-tls.yml)"
@@ -2270,7 +2277,7 @@ EOF
     # direct_client <env file> <udp port>: a certificate-checking client straight to the
     # wstunnel port, which now holds the certificate for $DIRECT_NAME.
     direct_client() {
-      $ENGINE rm -f -t 0 "$PROBE-wst" > /dev/null 2>&1 || true
+      $ENGINE $RM_NOW "$PROBE-wst" > /dev/null 2>&1 || true
       $ENGINE run -d --name "$PROBE-wst" --network "container:$PROBE" --entrypoint /home/app/wstunnel \
         -e NO_COLOR=true --env-file "$(host_file "$1")" -e SSL_CERT_FILE=/ca/ca.crt -v "$(HOST_PATH "$WORK/proxy"):/ca:ro" \
         "$WST_IMAGE" client --tls-verify-certificate -L "udp://127.0.0.1:$2:$WSS_REMOTE?timeout_sec=0" \
@@ -2292,7 +2299,7 @@ EOF
     else
       result 1d-direct-tls fail "right prefix $before -> $mid, wrong prefix $mid -> $after"
     fi
-    $ENGINE rm -f -t 0 "$PROBE-wst" > /dev/null 2>&1 || true
+    $ENGINE $RM_NOW "$PROBE-wst" > /dev/null 2>&1 || true
     $COMPOSE up -d --no-deps --force-recreate wstunnel > /dev/null 2>&1 || die "recreating wstunnel failed"
     sleep 3
     WSS_DIRTY=0
@@ -2335,7 +2342,7 @@ EOF
     }
     mutate no-restrict-to '/^      - --restrict-to$/,/^      - \${NERONET_WSS_UPSTREAM/d' probe_4d 4d-restrict-to
     mutate no-path-check '/^      WSTUNNEL_RESTRICT_HTTP_UPGRADE_PATH_PREFIX:/d' probe_4c 4c-wrong-path-direct
-    $ENGINE rm -f -t 0 "$PROBE-wst" "$PROBE" > /dev/null 2>&1 || true
+    $ENGINE $RM_NOW "$PROBE-wst" "$PROBE" > /dev/null 2>&1 || true
 
     echo
     echo "== wss443 results"

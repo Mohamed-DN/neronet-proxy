@@ -77,6 +77,7 @@ func awgParamsFromNetmap(c control.AwgParams) dataplane.AWGParams {
 		Jc: c.Jc, Jmin: c.Jmin, Jmax: c.Jmax,
 		S1: c.S1, S2: c.S2, S3: c.S3, S4: c.S4,
 		H1: c.H1, H2: c.H2, H3: c.H3, H4: c.H4,
+		HeaderProtectionKey: c.HeaderProtectionKey, ContentPadding: c.ContentPadding,
 	}
 }
 
@@ -175,6 +176,10 @@ func awgListenPort(spec string) (uint16, error) {
 // AWGCapability is what a gateway tells the console when it can serve AmneziaWG.
 const AWGCapability = "awg-v1"
 
+// AWG3Capability says the gateway's engine also speaks AmneziaWG 3 (ADR 0063). The console
+// makes and sends parameters of that generation only to a gateway that reports it.
+const AWG3Capability = "awg-v3"
+
 // withAWG adds the capability and the port when the operator gave the node a port and the
 // binary can run the device. Without both the console never offers the method for this
 // gateway. The caller's slice is left alone.
@@ -182,7 +187,7 @@ func withAWG(c control.CapabilityDesc, port uint16, built bool) control.Capabili
 	if port == 0 || !built {
 		return c
 	}
-	c.Capabilities = append(slices.Clone(c.Capabilities), AWGCapability)
+	c.Capabilities = append(slices.Clone(c.Capabilities), AWGCapability, AWG3Capability)
 	c.AwgPort = port
 	return c
 }

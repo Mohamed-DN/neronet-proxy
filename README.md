@@ -79,8 +79,8 @@ Implemented behavior:
 Implemented and tested, but not used by any running node: onion cell sealing (`pkg/routing`) and the active-defence
 daemon (`cmd/sovereign-security-daemon`).
 
-Not implemented, though offered at some point: OpenVPN, ShadowTLS, Tor exits and onion circuits. They
-are listed with their plans in [roadmap section 13](docs/ROADMAP.md#13-advertised-not-implemented).
+Not implemented, though offered at some point: OpenVPN ([left out on purpose](docs/adr/0063-which-vpn-protocols.md)),
+ShadowTLS, Tor exits and onion circuits. They are listed with their plans in [roadmap section 13](docs/ROADMAP.md#13-advertised-not-implemented).
 [docs/HANDBOOK.md](docs/HANDBOOK.md) states the state of each part in more detail.
 
 ## Architecture
@@ -176,13 +176,13 @@ flowchart LR
 
   subgraph transports["Transports, limited by policy"]
     udp["Direct UDP"]
-    awg["Obfuscated UDP<br/>AmneziaWG-style"]
+    awg["Obfuscated UDP<br/>AmneziaWG"]
     quic["QUIC datagrams on 443"]
     reality["REALITY-style TLS on 443"]
   end
 
   subgraph edges["Edge and exit nodes"]
-    ovpn["OpenVPN gateway<br/>third-party clients only"]
+    gateway["Device gateway<br/>WireGuard, HTTPS 443, AmneziaWG, VLESS"]
     exit["Exit bridges"]
     tor["Tor egress<br/>opt-in"]
   end
@@ -202,7 +202,7 @@ flowchart LR
   wg --- awg
   wg --- quic
   wg --- reality
-  legacy --> ovpn --> wg
+  legacy --> gateway --> wg
   wg --> exit
   exit -.-> tor
   wg -.-> derp
@@ -379,8 +379,8 @@ Known gaps:
   redundant DERP still need their end-to-end acceptance gates. Container traffic
   tests do not establish readiness on these platforms.
 - Tunnels between nodes use X25519 and ML-KEM-768 together when both nodes can
-  ([ADR 0050](docs/adr/0050-hybrid-post-quantum-handshake.md)). Node identity, most signatures
-  and VLESS + REALITY are classical; stock WireGuard clients rely on a static pre-shared key.
+  ([ADR 0050](docs/adr/0050-hybrid-post-quantum-handshake.md)). Node identity and most
+  signatures are classical; VLESS + REALITY is hybrid only with a fallback site that is ([ADR 0063](docs/adr/0063-which-vpn-protocols.md)); stock WireGuard clients rely on a static pre-shared key.
 - Crypto-shredding covers organisation secrets only; other data is deleted, not
   encrypted. The key-encryption key is an environment secret, not a KMS or HSM.
 - Audit events carry no organisation, so the ledger is readable in bulk by the platform
@@ -417,8 +417,8 @@ profile. Future work remains planned; the order below does not remove earlier id
 Keep the longer-term tracks: subnet and exit-gateway resilience, federation,
 competitor parity, plugins, builds without the erasure and onion modules, KMS/HSM, post-quantum identity and signatures,
 reviewed onion circuits, large-fleet performance, cloud/workspace features and
-additional deployment targets. OpenVPN, VLESS/REALITY and ShadowTLS remain separate
-proposals, not currently usable VPN choices. Cryptographic and advanced network
+additional deployment targets. OpenVPN is left out on purpose and ShadowTLS remains a
+proposal ([ADR 0063](docs/adr/0063-which-vpn-protocols.md)). Cryptographic and advanced network
 features keep independent review and traffic gates.
 
 [The engineering roadmap](docs/ROADMAP.md), [decision records](docs/adr/) and

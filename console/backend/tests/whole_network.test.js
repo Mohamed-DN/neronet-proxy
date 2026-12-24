@@ -202,6 +202,8 @@ describe('whole home networks', () => {
     assert.strictEqual(await clients(), 1);
     await RevocationEngine.revokeNodeKeys(['laptop'], { reason: 'app_suspended:test', actorId: 'usr-hm-admin' });
     assert.strictEqual(await clients(), 0);
+    await pool.query("UPDATE revoked_keys SET expires_at = NOW() - INTERVAL '1 second'");
+    assert.strictEqual(await clients(), 1, 'one that has run out holds nobody back');
     await pool.query('DELETE FROM revoked_keys');
     assert.strictEqual(await clients(), 1);
   });
