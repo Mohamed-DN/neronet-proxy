@@ -16,7 +16,8 @@
     "making": "in preparazione",
     "closing": "in chiusura",
     "closed": "chiuso, i file ci sono ancora",
-    "failed": "non creato"
+    "failed": "non creato",
+    "resizing": "nuova grandezza in arrivo"
   },
   "server": {
     "add": "Aggiungi un server di file",

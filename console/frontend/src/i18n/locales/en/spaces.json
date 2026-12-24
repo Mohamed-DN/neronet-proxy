@@ -16,7 +16,8 @@
     "making": "being made",
     "closing": "being closed",
     "closed": "closed, the files are still there",
-    "failed": "not made"
+    "failed": "not made",
+    "resizing": "another size is on its way"
   },
   "server": {
     "add": "Add a file server",

@@ -25,6 +25,7 @@ import { WaitingRequests } from './services/WaitingRequests';
 import { isHome, type Offer } from './services/homeModel';
 
 const FileServers = lazy(() => import('./services/FileServers'));
+const SpaceRequests = lazy(() => import('./services/FileServers').then((m) => ({ default: m.SpaceRequests })));
 
 type Open =
   | { what: 'add' }
@@ -76,6 +77,10 @@ export default function ServicesRoute() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('title')} description={t('description')} primaryAction={list.length > 0 ? add : undefined} />
+
+      <Suspense fallback={null}>
+        <SpaceRequests mayDecide={mayDecide} />
+      </Suspense>
 
       {services.isPending ? (
         <Skeleton lines={6} />
