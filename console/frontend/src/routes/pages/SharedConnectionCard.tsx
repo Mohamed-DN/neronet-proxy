@@ -50,7 +50,7 @@ export function SharedConnectionCard({ orgId }: { orgId: string }) {
 
   return (
     <Card>
-      <div ref={heading} tabIndex={-1} className="focus-visible:outline-focus">
+      <div ref={heading} tabIndex={-1} className="focus-visible:shadow-none focus-visible:outline-none">
         <CardHeader
           as="h2"
           title={t('connection.title')}
