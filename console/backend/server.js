@@ -46,6 +46,7 @@ const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
 const decoysRoutes = require('./routes/decoys');
+const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
 const alertRoutes = require('./routes/alerts');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
@@ -125,6 +126,7 @@ function createApp() {
   app.use('/api/connection-order', connectionOrderRoutes);
   app.use('/api/drop', dropRoutes);
   app.use('/api/services', servicesRoutes);
+  app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);
   app.use('/api/alerts', alertRoutes);
@@ -169,6 +171,7 @@ async function initDatabase() {
     // Apps whose account no longer stands lose their nodes even when they ask for nothing (ADR 0040).
     require('./services/AppAuthService').startSweeper();
     require('./services/ServiceAccess').startSweeper();
+    require('./services/FileSpaces').startSweeper();
     require('./services/DecoyService').startSweeper();
     require('./services/PrivacyService').startSweeper();
     require('./services/AlertService').startSweeper();
