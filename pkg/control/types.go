@@ -342,6 +342,8 @@ type LANShare struct {
 	Port     uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
 	Host     string `json:"host" jsonschema:"maxLength=15"`
 	HostPort uint16 `json:"host_port" jsonschema:"minimum=1,maximum=65535"`
+	// Wake has the node wake the thing when somebody opens it and it does not answer (ADR 0073).
+	Wake bool `json:"wake,omitempty"`
 }
 
 // LANNetwork is a whole network of a node's home (ADR 0061). Network is it at home, Mapped the range of the mesh that
@@ -377,6 +379,8 @@ type LANName struct {
 type LANShareState struct {
 	Port  uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
 	State string `json:"state" jsonschema:"maxLength=32,pattern=^[a-z_]+$"`
+	// Wakes says that the node knows how to wake it. Sent only for a share with Wake.
+	Wakes bool `json:"wakes,omitempty"`
 }
 
 // DecoyReport is the body of POST /v4/control/decoys (ADR 0055): the decoys of this node as they are, and what

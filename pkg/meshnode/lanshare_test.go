@@ -172,6 +172,48 @@ func isTimeout(err error) bool {
 	return ok && e.Timeout()
 }
 
+// A connection that this side ended holds the port for a minute more. A thing that changes must not lose it for that.
+func TestAThingThatChangesKeepsItsPort(t *testing.T) {
+	a, b := newOverlayNode(t, "100.64.0.77/10"), newOverlayNode(t, "100.64.0.78/10")
+	printer := thing(t)
+	ma, mb := managerFor(t, a), managerFor(t, b)
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
+	lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, printer.Addr().String())
+	}
+	defer lan.close()
+	ma.lan = lan
+	apply := func(version uint64, share control.LANShare) {
+		t.Helper()
+		doc := netmapFor(version, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b"))
+		doc.Self.LANShares = []control.LANShare{share}
+		if err := ma.Apply(doc, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dial := func() net.Conn {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		c, err := b.dev.DialContext(ctx, "tcp", net.JoinHostPort(a.addr.String(), "6310"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	apply(1, control.LANShare{Port: 6310, Host: "192.168.1.50", HostPort: 631})
+	if err := mb.Apply(netmapFor(1, b.addr, allowAllPolicy("b", b.addr, a.addr), a.peerEntry("a")), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if c := dial(); !heard(c) {
+		t.Fatal("the printer is not reached")
+	}
+	apply(2, control.LANShare{Port: 6310, Host: "192.168.1.51", HostPort: 631})
+	if c := dial(); !heard(c) {
+		t.Error("the printer at its new address is not reached")
+	}
+}
+
 func TestAThingThatDoesNotAnswerIsSaidSo(t *testing.T) {
 	a := newOverlayNode(t, "100.64.0.73/10")
 	busy, err := a.dev.Listen("tcp", net.JoinHostPort(a.addr.String(), "80"))
@@ -187,6 +229,12 @@ func TestAThingThatDoesNotAnswerIsSaidSo(t *testing.T) {
 	go lan.run(ctx)
 	lan.add(wanted)
 	eventually(t, "the state of the camera", func() bool { return stateOf(lan, 554) == lanNoAnswer })
+	if got := stateOf(lan, 80); got != "" {
+		t.Errorf("a port that may be free in a moment is reported: %q", got)
+	}
+	lan.mu.Lock()
+	lan.busy[80] = time.Now().Add(-lanPortWait)
+	lan.mu.Unlock()
 	if got := stateOf(lan, 80); got != lanPortInUse {
 		t.Errorf("a port that is in use: %q", got)
 	}

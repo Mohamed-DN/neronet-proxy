@@ -112,6 +112,8 @@ type dataplaneOptions struct {
 	LANWhole LANWhole
 	// LANOwn is the computer around the container the node is in.
 	LANOwn LANOwn
+	// LANWakeSocket is the helper that sees the home network for a node in a container (lanwakehelper.go).
+	LANWakeSocket string
 
 	// PostQuantum is which kind of handshake this node accepts from other nodes (postquantum.go).
 	PostQuantum PostQuantumMode
@@ -334,6 +336,12 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen, manager.lanAdmits)
 		if manager.lan != nil {
 			manager.lan.around = opts.LANOwn
+			if canWakeLAN() {
+				manager.lan.waker = newLANWaker(filepath.Dir(netmapPath))
+				if opts.LANWakeSocket != "" {
+					manager.lan.waker.useHelper(opts.LANWakeSocket)
+				}
+			}
 		}
 		undo = append(undo, manager.lan.close)
 		manager.carrier = newLANCarrier(opts.LANNetworks, opts.LANWhole, opts.LANOwn)
