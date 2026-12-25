@@ -51,6 +51,27 @@ describe('keys on the disk', () => {
     assert.deepStrictEqual(fs.readdirSync(folder).sort(), ['key-false', 'key-true']);
   });
 
+  it('are one for the peerings, also when two processes make them at once', () => {
+    // Between the look and the writing, the other process has written its own.
+    const script = `
+      const crypto = require('node:crypto'); const fs = require('node:fs');
+      const other = crypto.generateKeyPairSync('ed25519').privateKey;
+      const make = crypto.generateKeyPairSync;
+      crypto.generateKeyPairSync = (...args) => {
+        fs.writeFileSync(process.env.SOVEREIGN_PEERING_KEY_PATH, other.export({ type: 'pkcs8', format: 'pem' }));
+        return make(...args);
+      };
+      const own = require('./services/PeeringEngine').getLocalEd25519KeyPair().privateKey;
+      process.stdout.write('same: ' + own.equals(other) + '\\n');
+      process.exit(0);`;
+    const out = execFileSync(process.execPath, ['-e', script], {
+      cwd: path.join(__dirname, '..'),
+      env: { ...process.env, SOVEREIGN_PEERING_KEY_PATH: path.join(folder, 'peering_identity.pem') },
+      encoding: 'utf8'
+    });
+    assert.match(out, /same: true/);
+  });
+
   it('are made anew for the audit log if an earlier version left an empty file', () => {
     const file = path.join(folder, 'audit_checkpoint_ed25519.pem');
     fs.writeFileSync(file, '');
