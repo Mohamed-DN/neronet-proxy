@@ -41,6 +41,12 @@ describe('the storage servers on the overview', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('leads to the file servers for one without a device', async () => {
+    show([server({ node_id: undefined, provider_id: 'spp-1', device_name: 'Home' }), server({})]);
+    expect(await screen.findByRole('link', { name: 'Home' })).toHaveAttribute('href', '/services');
+    expect(screen.getByRole('link', { name: 'nas' })).toHaveAttribute('href', '/nodes/n1');
+  });
+
   it('says that all is well, or what is wrong, the worst first and each kind once', async () => {
     const problem = (code: string, severity: string, subject: string) => ({ code, severity, since: HOUR_AGO, subject });
     const { container } = show([

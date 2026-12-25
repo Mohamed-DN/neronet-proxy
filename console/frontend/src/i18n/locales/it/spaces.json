@@ -42,7 +42,8 @@
     "here": "Collegato.",
     "removeTitle": "Rimuovere {{name}}?",
     "removeBody": "NeroNet dimentica questo server di file e le sue richieste, e toglie l'accesso che aveva dato. Gli spazi e i file restano lì.",
-    "remove": "Rimuovi"
+    "remove": "Rimuovi",
+    "alerts": "Ricevere avvisi su dischi e copie"
   },
   "token": {
     "title": "Collega il server di file",
