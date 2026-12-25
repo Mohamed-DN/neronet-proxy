@@ -236,5 +236,5 @@
   "rest": "Tutto il resto",
   "appliedBy_one": "Applicate da {{count}} dispositivo",
   "appliedBy_other": "Applicate da {{count}} dispositivi",
-  "version": "Versione {{version}}, sale a ogni modifica"
+  "version": "Versione {{version}}"
 }

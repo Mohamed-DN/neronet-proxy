@@ -57,7 +57,8 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
       open
       onOpenChange={(open) => !open && !ask.isPending && onClose()}
       title={t('mine.askTitle')}
-      description={t(offer.at_once ? 'mine.atOnce' : 'mine.askBody')}
+      hint={t('mine.askBody')}
+      description={offer.at_once ? t('mine.atOnce') : undefined}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={ask.isPending}>
@@ -101,7 +102,7 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
             />
           </FormField>
         )}
-        <FormField label={t('mine.name')} hint={t('mine.nameHint')} required>
+        <FormField label={t('mine.name')} note={t('mine.nameHint')} required>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value.toLowerCase())}

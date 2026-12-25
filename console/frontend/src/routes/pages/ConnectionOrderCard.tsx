@@ -52,7 +52,7 @@ export function ConnectionOrderCard({ user }: { user: RoleUser }) {
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('org.title')} description={t('org.body')} />
+      <CardHeader as="h2" title={t('org.title')} hint={t('org.body')} />
       {query.isLoading ? (
         <Skeleton lines={4} />
       ) : query.isError || !data || !Array.isArray(data.allowed) ? (
@@ -82,7 +82,7 @@ export function ConnectionOrderCard({ user }: { user: RoleUser }) {
               disabled={!mayManage || save.isPending}
               onCheckedChange={(on) => void toggleMembers(on)}
               label={t('org.members')}
-              description={t('org.membersHint')}
+              hint={t('org.membersHint')}
             />
           </div>
         </div>

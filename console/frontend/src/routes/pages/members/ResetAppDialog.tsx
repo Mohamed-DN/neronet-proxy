@@ -44,7 +44,7 @@ export default function ResetAppDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title={t('member.title', { name })}
-      description={t('member.body')}
+      hint={t('member.body')}
     >
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <ul className="list-disc space-y-1.5 pl-5 text-body text-content">

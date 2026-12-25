@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
 import { Button } from './Button';
+import { Hint } from './Hint';
 import { ApiError } from '../services/apiClient';
 import { because, worthRetrying } from '../services/because';
 
@@ -54,6 +55,7 @@ interface StateSurfaceProps {
   icon?: LucideIcon;
   title: string;
   body?: React.ReactNode;
+  hint?: string;
   tone: 'muted' | 'danger' | 'info';
   action?: React.ReactNode;
   className?: string;
@@ -66,7 +68,7 @@ const TONE_ICON = {
   info: 'text-info'
 } as const;
 
-function StateSurface({ icon: Icon, title, body, tone, action, className, role }: StateSurfaceProps) {
+function StateSurface({ icon: Icon, title, body, hint, tone, action, className, role }: StateSurfaceProps) {
   return (
     <div
       role={role}
@@ -77,7 +79,10 @@ function StateSurface({ icon: Icon, title, body, tone, action, className, role }
       )}
     >
       {Icon ? <Icon aria-hidden="true" className={cn('h-6 w-6', TONE_ICON[tone])} /> : <EmptyLine />}
-      <p className="text-lead font-bold text-content">{title}</p>
+      <p className="flex items-center gap-1 text-lead font-bold text-content">
+        {title}
+        {hint && <Hint about={title}>{hint}</Hint>}
+      </p>
       {body && <div className="max-w-prose text-body text-muted">{body}</div>}
       {action && <div className="pt-2">{action}</div>}
     </div>
@@ -87,18 +92,21 @@ function StateSurface({ icon: Icon, title, body, tone, action, className, role }
 export interface EmptyStateProps {
   title?: string;
   body?: React.ReactNode;
+  /** Why there is nothing, behind the small "i", where nobody has to do anything about it. */
+  hint?: string;
   action?: React.ReactNode;
   className?: string;
 }
 
 /** The query succeeded and there is nothing. Not an error, not a gap. */
-export function EmptyState({ title, body, action, className }: EmptyStateProps) {
+export function EmptyState({ title, body, hint, action, className }: EmptyStateProps) {
   const { t } = useTranslation('ui');
   return (
     <StateSurface
       tone="muted"
       title={title ?? t('empty.title')}
-      body={body ?? t('empty.body')}
+      body={body ?? (hint ? undefined : t('empty.body'))}
+      hint={hint}
       action={action}
       className={className}
     />

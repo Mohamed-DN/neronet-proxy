@@ -4,7 +4,6 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { because } from '../../services/because';
-import { GlossaryHint } from '../GlossaryHint';
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';
 import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
@@ -65,6 +64,7 @@ import {
   Tooltip,
   useLayoutSize
 } from '../../ui';
+import { Hint } from '../../ui/Hint';
 
 /** One end of a rule: a device's name over its address, or the range in words or numbers. */
 function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) {
@@ -471,13 +471,7 @@ export default function AclsRoute() {
     <>
       <PageHeader
         title={t('title')}
-        description={t('description')}
-        meta={
-          <GlossaryHint
-            text={t('glossary:terms.acl.body')}
-            label={t('glossary:ariaLabel', { term: t('glossary:terms.acl.term') })}
-          />
-        }
+        hint={t('description')}
         actions={
           <>
             {canProtect && (
@@ -572,7 +566,7 @@ export default function AclsRoute() {
               <td className="px-3 py-4">{restLine}</td>
               <td colSpan={columns.length - 3} className="py-4 pl-3 pr-5">
                 <div className="flex items-center justify-between gap-6">
-                  <p className="max-w-[60ch] text-body text-ink-muted">{restWords}</p>
+                  <Hint about={t('rest')}>{restWords}</Hint>
                   {restSwitch && <div className="shrink-0">{restSwitch}</div>}
                 </div>
                 {restError}
@@ -665,7 +659,7 @@ export default function AclsRoute() {
         <Card className="mt-3 space-y-3">
           <h2 className="text-lead font-bold text-ink">{t('rest')}</h2>
           {restLine}
-          <p className="text-body text-ink-muted">{restWords}</p>
+          <Hint about={t('rest')}>{restWords}</Hint>
           {restSwitch}
           {restError}
         </Card>
@@ -691,7 +685,7 @@ export default function AclsRoute() {
         open={ruleModalOpen}
         onClose={() => setRuleModalOpen(false)}
         title={editingRuleId ? t('form.editTitle') : t('form.createTitle')}
-        description={t('form.subtitle')}
+        hint={t('form.subtitle')}
         lead={lead}
         list={list}
         placeholder={t('pickRule')}
@@ -827,7 +821,7 @@ export default function AclsRoute() {
         open={previewOpen}
         onOpenChange={setPreviewOpen}
         title={t('preview.title')}
-        description={t('preview.subtitle')}
+        hint={t('preview.subtitle')}
         size="lg"
         footer={
           <Button variant="secondary" onClick={() => setPreviewOpen(false)}>

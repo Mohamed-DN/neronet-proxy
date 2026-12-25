@@ -86,7 +86,7 @@ describe('deciding about a device', () => {
 
   it('says where the device shows its fingerprint, and that the WireGuard app does not', () => {
     const { unmount } = show(<WaitingDevices nodes={[held()]} mayDecide />);
-    expect(screen.getByText(/The device writes it when it starts/)).toBeInTheDocument();
+    expect(screen.getByText(/the device writes when it starts/)).toBeInTheDocument();
     unmount();
     show(<WaitingDevices nodes={[held({ device_kind: 'profile' })]} mayDecide />);
     expect(screen.getByText(/The WireGuard app does not show it/)).toBeInTheDocument();

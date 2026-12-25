@@ -95,7 +95,7 @@ export default function FamilySheetRoute() {
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           {t('back')}
         </Link>
-        <PageHeader title={t('title')} description={t('description')} className="mb-7" />
+        <PageHeader title={t('title')} hint={t('description')} className="mb-7" />
       </div>
       {failed ? (
         <ErrorState title={t('failed')} error={failed.error} onRetry={() => void failed.refetch()} />

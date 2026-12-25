@@ -16,6 +16,7 @@ import { OwnPasswordField } from '../ui/OwnPasswordField';
 import { useToast } from '../ui/Toast';
 import { AuthenticatorSetup } from './AuthenticatorSetup';
 import { PasswordForm } from './PasswordNote';
+import { WithHint } from '../ui/Hint';
 
 const codeOf = (error: unknown) => (error as { code?: string | null } | null)?.code ?? '';
 const aboutPassword = (error: unknown) =>
@@ -156,7 +157,7 @@ export default function MyAccessCard({ className }: { className?: string }) {
   return (
     <Card className={className}>
       <div ref={card} tabIndex={-1} className="focus-visible:shadow-none focus-visible:outline-none">
-        <CardHeader as="h2" title={t('title')} description={t('body', { name: user.username })} />
+        <CardHeader as="h2" title={t('title')} hint={t('body', { name: user.username })} />
       </div>
 
       {/* An account that came from NeroID has none, and one that somebody else chose is asked for at the top. */}
@@ -179,7 +180,9 @@ export default function MyAccessCard({ className }: { className?: string }) {
 
       <div className={row}>
         <div className="min-w-0 max-w-[48ch]">
-          <h3 className="text-body font-bold text-ink">{t('app.title')}</h3>
+          <WithHint about={t('app.title')} hint={t('app.what')}>
+            <h3 className="text-body font-bold text-ink">{t('app.title')}</h3>
+          </WithHint>
           <p className="text-body text-muted">{t(enrolled ? 'app.on' : 'app.off')}</p>
           {reset && (
             <p className="text-body text-muted">
@@ -206,8 +209,9 @@ export default function MyAccessCard({ className }: { className?: string }) {
 
       <div className={row}>
         <div className="min-w-0 max-w-[48ch]">
-          <h3 className="text-body font-bold text-ink">{t('leave.title')}</h3>
-          <p className="text-body text-muted">{t('leave.body')}</p>
+          <WithHint about={t('leave.title')} hint={t('leave.body')}>
+            <h3 className="text-body font-bold text-ink">{t('leave.title')}</h3>
+          </WithHint>
         </div>
         <Button onClick={() => setLeaving(true)}>{t('leave.title')}</Button>
       </div>

@@ -82,7 +82,10 @@ afterEach(() => {
 /** Looks the code up and waits for the review of what is asking. */
 async function reachReview(user: ReturnType<typeof userEvent.setup>) {
   renderAt('/collega');
-  await user.type(await screen.findByLabelText(/code from the app/i), 'abcd-efgh');
+  await user.type(
+    await screen.findByLabelText(/code from the app/i, { selector: 'input, textarea, select' }),
+    'abcd-efgh'
+  );
   await user.click(screen.getByRole('button', { name: /continue/i }));
   await screen.findByText('Desk PC');
 }
@@ -106,13 +109,19 @@ describe('AppConnectRoute', () => {
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     expect(await screen.findByText(/type the code shown in the app to confirm/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
-    await user.type(screen.getByLabelText(/type the code shown in the app/i), 'wrong-cod');
+    await user.type(
+      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      'wrong-cod'
+    );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     expect(await screen.findByText(/does not match the one on the app/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
 
-    await user.clear(screen.getByLabelText(/type the code shown in the app/i));
-    await user.type(screen.getByLabelText(/type the code shown in the app/i), 'abcd efgh');
+    await user.clear(screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }));
+    await user.type(
+      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      'abcd efgh'
+    );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     expect(await screen.findByRole('heading', { name: /app is connected/i })).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh' }]);
@@ -137,7 +146,9 @@ describe('AppConnectRoute', () => {
 
   it('does not read a code from the query string, which reaches server logs', async () => {
     renderAt('/collega?code=ABCD-EFGH');
-    expect(await screen.findByLabelText(/code from the app/i)).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText(/code from the app/i, { selector: 'input, textarea, select' })
+    ).toBeInTheDocument();
     expect(calls('/device/lookup')).toEqual([]);
   });
 
@@ -145,12 +156,18 @@ describe('AppConnectRoute', () => {
     lookupAnswer = () => json({ ...REQUEST, mfa_required: true });
     const user = userEvent.setup();
     await reachReview(user);
-    await user.type(screen.getByLabelText(/type the code shown in the app/i), 'ABCDEFGH');
+    await user.type(
+      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      'ABCDEFGH'
+    );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     expect(await screen.findByText(/enter the app code from your phone to approve/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
 
-    await user.type(screen.getByLabelText(/code from the app on your phone/i), '123456');
+    await user.type(
+      screen.getByLabelText(/code from the app on your phone/i, { selector: 'input, textarea, select' }),
+      '123456'
+    );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     await screen.findByRole('heading', { name: /app is connected/i });
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh', totp_code: '123456' }]);
@@ -160,10 +177,13 @@ describe('AppConnectRoute', () => {
     lookupAnswer = () => json({ ...REQUEST, mfa_required: true });
     const user = userEvent.setup();
     await reachReview(user);
-    await user.type(screen.getByLabelText(/type the code shown in the app/i), 'ABCDEFGH');
+    await user.type(
+      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      'ABCDEFGH'
+    );
     await user.click(screen.getByRole('button', { name: /use a recovery code instead/i }));
     expect(screen.queryByLabelText(/code from the app on your phone/i)).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText(/recovery code/i), 'A1B2C-D3E4F');
+    await user.type(screen.getByLabelText(/recovery code/i, { selector: 'input, textarea, select' }), 'A1B2C-D3E4F');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     await screen.findByRole('heading', { name: /app is connected/i });
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh', recovery_code: 'A1B2C-D3E4F' }]);
@@ -181,7 +201,10 @@ describe('AppConnectRoute', () => {
     lookupAnswer = () => json({ error: 'code_expired', code: 'code_expired', message: 'x' }, 410);
     const user = userEvent.setup();
     renderAt('/collega');
-    await user.type(await screen.findByLabelText(/code from the app/i), 'ABCD-EFGH');
+    await user.type(
+      await screen.findByLabelText(/code from the app/i, { selector: 'input, textarea, select' }),
+      'ABCD-EFGH'
+    );
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(await screen.findByText(/that code has expired/i)).toBeInTheDocument();
   });
@@ -190,7 +213,10 @@ describe('AppConnectRoute', () => {
     approveAnswer = () => json({ error: 'forbidden_role', code: 'forbidden_role', message: 'x' }, 403);
     const user = userEvent.setup();
     await reachReview(user);
-    await user.type(screen.getByLabelText(/type the code shown in the app/i), 'ABCDEFGH');
+    await user.type(
+      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      'ABCDEFGH'
+    );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     expect(await screen.findByText(/your role cannot add devices/i)).toBeInTheDocument();
   });
@@ -198,7 +224,10 @@ describe('AppConnectRoute', () => {
   it('refuses a malformed code before spending an attempt', async () => {
     const user = userEvent.setup();
     renderAt('/collega');
-    await user.type(await screen.findByLabelText(/code from the app/i), 'nope');
+    await user.type(
+      await screen.findByLabelText(/code from the app/i, { selector: 'input, textarea, select' }),
+      'nope'
+    );
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(await screen.findByText(/eight letters and numbers/i)).toBeInTheDocument();
     expect(calls('/device/lookup')).toEqual([]);
@@ -207,13 +236,18 @@ describe('AppConnectRoute', () => {
   it('is available in Italian', async () => {
     await i18n.changeLanguage('it');
     renderAt('/collega');
-    expect(await screen.findByLabelText(/codice mostrato dall'app/i)).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText(/codice mostrato dall'app/i, { selector: 'input, textarea, select' })
+    ).toBeInTheDocument();
   });
 
   it('has no accessibility violations', async () => {
     const user = userEvent.setup();
     const { container } = renderAt('/collega');
-    await user.type(await screen.findByLabelText(/code from the app/i), 'abcd-efgh');
+    await user.type(
+      await screen.findByLabelText(/code from the app/i, { selector: 'input, textarea, select' }),
+      'abcd-efgh'
+    );
     await user.click(screen.getByRole('button', { name: /continue/i }));
     await screen.findByText('Desk PC');
     await expectNoAxeViolations(container);

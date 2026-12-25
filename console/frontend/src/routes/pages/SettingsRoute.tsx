@@ -117,7 +117,7 @@ export default function SettingsRoute() {
             <Skeleton lines={6} />
           ) : (
             <Card>
-              <CardHeader as="h2" title={t('sectionPolicy')} description={t('sectionPolicyDesc')} />
+              <CardHeader as="h2" title={t('sectionPolicy')} hint={t('sectionPolicyDesc')} />
               <form onSubmit={save} className="space-y-4">
                 <FormField label={t('fieldPolicy')}>
                   <Select
@@ -179,15 +179,13 @@ export default function SettingsRoute() {
                 <CardHeader
                   as="h2"
                   title={t('sectionProfile')}
+                  hint={regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
                   actions={
                     <Badge tone={regulated ? 'warning' : 'neutral'}>
                       {regulated ? t('profileRegulated') : t('profileStandard')}
                     </Badge>
                   }
                 />
-                <p className="text-body text-muted">
-                  {regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
-                </p>
               </Card>
 
               <Card>
@@ -213,8 +211,8 @@ export default function SettingsRoute() {
               </Card>
 
               <Card>
-                <CardHeader as="h2" title={t('sectionTransport')} />
-                <p className="text-body text-muted">{t('transportBody')}</p>
+                <CardHeader as="h2" title={t('sectionTransport')} hint={t('transportBody')} />
+                <p className="text-body text-content">{t('transportState')}</p>
               </Card>
             </>
           )}

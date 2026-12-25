@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleOff } from 'lucide-reac
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
+import { Hint } from './Hint';
 import { isNotMeasured } from './dataState';
 
 export interface StatDelta {
@@ -22,10 +23,10 @@ export interface StatProps {
   value: string | number | null | undefined;
   unit?: string;
   delta?: StatDelta;
-  /** Explains what is counted, under the value. */
+  /** Explains what is counted, behind the small "i" beside the label. */
   hint?: string;
-  /** A small control beside the label, such as a GlossaryHint. */
-  info?: React.ReactNode;
+  /** What the value means now, under it. */
+  note?: string;
   className?: string;
 }
 
@@ -43,7 +44,7 @@ function deltaTone(delta: StatDelta): 'success' | 'danger' | 'muted' {
  * A Stat with no value says so in words, in the reader's language, and colours
  * it as information rather than as a healthy figure.
  */
-export function Stat({ label, value, unit, delta, hint, info, className }: StatProps) {
+export function Stat({ label, value, unit, delta, hint, note, className }: StatProps) {
   const { t } = useTranslation('ui');
   const missing = isNotMeasured(value);
 
@@ -55,7 +56,7 @@ export function Stat({ label, value, unit, delta, hint, info, className }: StatP
     <div className={cn('flex flex-col gap-1', className)}>
       <span className="flex min-h-6 items-center gap-1 text-caption text-muted">
         {label}
-        {info}
+        {hint && <Hint about={label}>{hint}</Hint>}
       </span>
 
       {missing ? (
@@ -88,7 +89,7 @@ export function Stat({ label, value, unit, delta, hint, info, className }: StatP
         </span>
       )}
 
-      {hint && <span className="text-caption text-subtle">{hint}</span>}
+      {note && <span className="text-caption text-subtle">{note}</span>}
     </div>
   );
 }

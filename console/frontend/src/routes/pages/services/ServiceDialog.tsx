@@ -118,7 +118,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       open
       onOpenChange={(open) => !open && !saving && onClose()}
       title={service ? t('form.editTitle', { name: service.name }) : t('form.addTitle')}
-      description={service ? undefined : t('form.addBody')}
+      hint={service ? undefined : t('form.addBody')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
@@ -189,18 +189,12 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
           </FormField>
         )}
         {lan && (
-          <div className="space-y-1">
-            <Checkbox
-              label={t('form.sameAddress')}
-              checked={sameAddress}
-              onChange={(e) => setSameAddress(e.target.checked)}
-            />
-            {sameAddress && (
-              <p className="text-body text-ink-muted">
-                {t('form.sameAddressHint', { address: address.trim() || '…' })}
-              </p>
-            )}
-          </div>
+          <Checkbox
+            label={t('form.sameAddress')}
+            hint={t('form.sameAddressHint', { address: address.trim() || '…' })}
+            checked={sameAddress}
+            onChange={(e) => setSameAddress(e.target.checked)}
+          />
         )}
         <FormField label={t('form.name')} required>
           <Input

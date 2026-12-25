@@ -104,7 +104,7 @@ export default function MeRoute() {
 
   return (
     <>
-      <PageHeader title={t('me.title')} description={t('me.description')} className="mb-7" />
+      <PageHeader title={t('me.title')} hint={t('me.description')} className="mb-7" />
 
       {nodes.isPending ? (
         <div className="space-y-3">

@@ -12,6 +12,7 @@ import type { LineColour } from '../../../services/types';
 import { ColourSwatches } from './ColourSwatches';
 import type { EditorLine } from './editorModel';
 import { errorText, isNameInUse } from './errors';
+import { Hint } from '../../../ui/Hint';
 
 export interface NewLineDialogProps {
   lines: EditorLine[];
@@ -64,7 +65,7 @@ export function NewLineDialog({ lines, preselected, onClose }: NewLineDialogProp
       open
       onOpenChange={(open) => !open && onClose()}
       title={t('create.title')}
-      description={t('create.description')}
+      hint={t('create.description')}
       footer={
         <>
           <Button onClick={() => onClose()}>{t('cancel')}</Button>
@@ -98,8 +99,10 @@ export function NewLineDialog({ lines, preselected, onClose }: NewLineDialogProp
         </div>
         {withDevices.length > 0 && (
           <fieldset className="space-y-2">
-            <legend className="text-body font-medium text-ink">{t('create.devices')}</legend>
-            <p className="text-caption text-ink-muted">{t('create.devicesHint')}</p>
+            <legend className="flex items-center gap-1 text-body font-medium text-ink">
+              {t('create.devices')}
+              <Hint about={t('create.devices')}>{t('create.devicesHint')}</Hint>
+            </legend>
             <div className="max-h-48 space-y-3 overflow-y-auto rounded-control border border-rule p-2">
               {withDevices.map((line) => (
                 <div key={line.key}>

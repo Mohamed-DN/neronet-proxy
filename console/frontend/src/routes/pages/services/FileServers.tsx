@@ -303,7 +303,7 @@ export default function FileServers({
         <CardHeader
           as="h2"
           title={t('title')}
-          description={t('body')}
+          hint={t('body')}
           actions={
             mayDecide && (
               <Button icon={Plus} onClick={() => ask({ what: 'add' })}>

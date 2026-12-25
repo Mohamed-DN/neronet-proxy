@@ -77,7 +77,7 @@ export default function ServicesRoute() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('title')} description={t('description')} primaryAction={list.length > 0 ? add : undefined} />
+      <PageHeader title={t('title')} hint={t('description')} primaryAction={list.length > 0 ? add : undefined} />
 
       <Suspense fallback={null}>
         <SpaceRequests mayDecide={mayDecide} />

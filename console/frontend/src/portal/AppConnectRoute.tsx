@@ -242,7 +242,7 @@ export default function AppConnectRoute() {
           </ul>
         </div>
         <p className="text-body text-muted">{t('review.warning')}</p>
-        <FormField label={t('review.confirmCode')} hint={t('review.confirmCodeHint')} required>
+        <FormField label={t('review.confirmCode')} note={t('review.confirmCodeHint')} required>
           <Input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
@@ -304,7 +304,7 @@ export default function AppConnectRoute() {
   } else {
     body = (
       <form onSubmit={onEnter} noValidate className="space-y-5">
-        <FormField label={t('enter.code')} hint={t('enter.codeHint')} required>
+        <FormField label={t('enter.code')} note={t('enter.codeHint')} required>
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -325,7 +325,7 @@ export default function AppConnectRoute() {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} className="mb-7" />
+      <PageHeader title={t('title')} hint={t('description')} className="mb-7" />
       <div className="max-w-md">{body}</div>
     </>
   );

@@ -31,7 +31,7 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('admission.title')} description={t('admission.description')} />
+      <CardHeader as="h2" title={t('admission.title')} hint={t('admission.description')} />
       <form
         className="space-y-4"
         onSubmit={(event) => {
@@ -46,16 +46,15 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
           });
         }}
       >
-        <FormField label={t('admission.approval')}>
-          <Switch
-            checked={approval}
-            onCheckedChange={(next) => {
-              setApproval(next);
-              update.reset();
-            }}
-            description={t(approval ? 'admission.approvalOn' : 'admission.approvalOff')}
-          />
-        </FormField>
+        <Switch
+          label={t('admission.approval')}
+          checked={approval}
+          onCheckedChange={(next) => {
+            setApproval(next);
+            update.reset();
+          }}
+          hint={t(approval ? 'admission.approvalOn' : 'admission.approvalOff')}
+        />
         <FormField label={t('admission.lifetime')} hint={t('admission.lifetimeHint')}>
           <Select
             value={lifetime}

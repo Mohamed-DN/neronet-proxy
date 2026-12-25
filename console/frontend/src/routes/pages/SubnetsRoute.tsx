@@ -311,7 +311,7 @@ export function SubnetsRoute() {
     <PageFrame>
       <PageHeader
         title={t('title')}
-        description={t('description')}
+        hint={t('description')}
         primaryAction={
           nodes.length > 0 ? (
             <Button variant="primary" size="sm" icon={Plus} onClick={openCreate}>

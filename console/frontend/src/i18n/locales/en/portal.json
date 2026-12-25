@@ -34,13 +34,13 @@
       "removeLabel": "Remove {{name}}"
     },
     "status": {
-      "blocked": "Blocked by an administrator",
+      "blocked": "Blocked",
       "profile": "Not connected yet",
       "connected": "Connected",
-      "lastSeen": "Not connected, seen {{when}}",
+      "lastSeen": "Seen {{when}}",
       "never": "Never connected",
-      "waiting": "Waiting for an administrator to approve it",
-      "expired": "Connection ended: set it up again to keep using it"
+      "waiting": "To be approved",
+      "expired": "Expired"
     },
     "remove": {
       "title": "Remove {{name}}?",
@@ -56,12 +56,17 @@
       "yes": "Only you use it: what is opened to you by name works here too.",
       "no": "Others use it too: what is opened to you by name does not open here.",
       "namedByAdmin": "An administrator said who uses it. Ask them to change it.",
-      "failed": "The change was not saved."
+      "failed": "The change was not saved.",
+      "short": "Only I use it"
+    },
+    "why": {
+      "waiting": "An administrator has to let it into the network first.",
+      "expired": "Its connection ended. Set it up again to keep using it.",
+      "blocked": "An administrator blocked it."
     }
   },
   "downloads": {
     "title": "Download apps",
-    "description": "Install an app on the device, then add it here.",
     "loading": "Checking which apps are published…",
     "platform": {
       "android": "Android",

@@ -15,7 +15,7 @@
     "none": "no way to connect",
     "forced": "{{method}} only",
     "then": ", then ",
-    "now": "Tries first: {{order}} ({{origin}})."
+    "now": "{{order}} ({{origin}})"
   },
   "method": {
     "wireguard": {
@@ -44,7 +44,7 @@
     "custom": "Custom"
   },
   "inherit": {
-    "gives": "It tries: {{order}} ({{origin}})."
+    "gives": "{{order}} ({{origin}})"
   },
   "list": {
     "label": "Ways to connect, in the order they are tried",
@@ -53,7 +53,8 @@
     "down": "Move {{method}} down",
     "use": "Use {{method}}",
     "moved": "{{method}} is now number {{position}} of {{count}}.",
-    "notRunning": "The gateway is not running it now."
+    "notRunning": "The gateway is not running it now.",
+    "title": "Order"
   },
   "forced": {
     "label": "Force only the first",

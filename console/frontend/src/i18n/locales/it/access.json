@@ -8,8 +8,8 @@
   },
   "app": {
     "title": "App dei codici",
-    "on": "Accesa: dopo la password scrivi le sei cifre che l'app mostra sul telefono.",
-    "off": "Spenta: per entrare basta la password. Con l'app, chi scopre la tua password resta fuori.",
+    "on": "Accesa",
+    "off": "Spenta",
     "reset": "{{who}} ha tolto quella di prima il {{date}}. Se non l'avevi chiesto tu, avvisa chi gestisce questa rete.",
     "turnOn": "Accendi",
     "change": "Cambia app o telefono",
@@ -28,7 +28,8 @@
     "newCodeHint": "Finché non lo confermi, vale ancora quella di prima.",
     "finish": "Conferma",
     "failed": "Non è cambiato nulla.",
-    "done": "L'app dei codici è collegata. Negli altri posti dovrai entrare di nuovo."
+    "done": "L'app dei codici è collegata. Negli altri posti dovrai entrare di nuovo.",
+    "what": "Dopo la password scrivi le sei cifre che l'app mostra sul telefono. Chi scopre la tua password resta fuori."
   },
   "leave": {
     "title": "Esci ovunque",

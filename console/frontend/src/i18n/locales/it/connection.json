@@ -15,7 +15,7 @@
     "none": "nessun modo per connettersi",
     "forced": "solo {{method}}",
     "then": ", poi ",
-    "now": "Prova per primo: {{order}} ({{origin}})."
+    "now": "{{order}} ({{origin}})"
   },
   "method": {
     "wireguard": {
@@ -44,7 +44,7 @@
     "custom": "Personalizzato"
   },
   "inherit": {
-    "gives": "Prova: {{order}} ({{origin}})."
+    "gives": "{{order}} ({{origin}})"
   },
   "list": {
     "label": "Modi per connettersi, nell'ordine in cui vengono provati",
@@ -53,7 +53,8 @@
     "down": "Sposta {{method}} giù",
     "use": "Usa {{method}}",
     "moved": "{{method}} è ora il numero {{position}} di {{count}}.",
-    "notRunning": "Il gateway non lo ha attivo adesso."
+    "notRunning": "Il gateway non lo ha attivo adesso.",
+    "title": "Ordine"
   },
   "forced": {
     "label": "Forza solo il primo",

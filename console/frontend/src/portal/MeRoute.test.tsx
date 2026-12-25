@@ -325,7 +325,7 @@ describe('MeRoute', () => {
     expect(within(phone).getByText('Connected')).toBeInTheDocument();
     const old = within(list).getByText('Anna old laptop').closest('li') as HTMLElement;
     expect(old.querySelector('[data-station="blocked"]')).not.toBeNull();
-    expect(within(old).getByText('Blocked by an administrator')).toBeInTheDocument();
+    expect(within(old).getByText('Blocked')).toBeInTheDocument();
   });
 
   it('offers to set the access up again only for a phone or computer that uses the WireGuard app', async () => {
@@ -344,7 +344,7 @@ describe('MeRoute', () => {
 
     await renderMe();
 
-    expect(await screen.findByText('Blocked by an administrator')).toBeInTheDocument();
+    expect(await screen.findByText('Blocked')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Set up Anna phone again' })).toBeNull();
   });
 

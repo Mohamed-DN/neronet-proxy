@@ -236,5 +236,5 @@
   "rest": "Everything else",
   "appliedBy_one": "Applied by {{count}} device",
   "appliedBy_other": "Applied by {{count}} devices",
-  "version": "Version {{version}}, goes up with every change"
+  "version": "Version {{version}}"
 }

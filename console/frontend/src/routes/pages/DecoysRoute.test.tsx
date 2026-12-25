@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
 import type { DecoysData, DecoyTouch } from '../../services/queries/decoys';
-import { expectNoAxeViolations, renderUI } from '../../test/harness';
+import { actionButtons, expectNoAxeViolations, renderUI } from '../../test/harness';
 import DecoysRoute from './DecoysRoute';
 
 const touch = (extra: Partial<DecoyTouch>): DecoyTouch => ({
@@ -200,6 +200,6 @@ describe('DecoysRoute', () => {
     data.touches = [touch({})];
     renderPage('auditor');
     await screen.findByTestId('decoy-attempts');
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(actionButtons()).toEqual([]);
   });
 });

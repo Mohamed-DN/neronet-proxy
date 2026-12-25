@@ -328,7 +328,7 @@ function CloudPcPage() {
     <>
       <PageHeader
         title={t('title')}
-        description={t('description')}
+        hint={t('description')}
         primaryAction={
           <Button variant="primary" icon={Plus} onClick={() => setAddOpen(true)}>
             {t('primary.linkDomain')}
@@ -480,7 +480,7 @@ function CloudPcPage() {
         open={addOpen}
         onOpenChange={setAddOpen}
         title={t('addDomain.title')}
-        description={t('addDomain.description')}
+        hint={t('addDomain.description')}
         size="md"
         footer={
           <>

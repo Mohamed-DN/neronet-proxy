@@ -353,10 +353,8 @@ describe('Overview page: the network as a map', () => {
 
     const coverage = await screen.findByTestId('native-traffic-coverage');
     await waitFor(() => expect(coverage).toHaveTextContent(label));
-    expect(coverage).toHaveTextContent(`Data from ${status === 'partial' ? 1 : 0} of 2 devices in the last 60 seconds`);
-    expect(screen.getByText('Total transferred since measuring began:').parentElement).toHaveTextContent(
-      'Not measured'
-    );
+    expect(coverage).toHaveTextContent(`${status === 'partial' ? 1 : 0} of 2 devices, last 60 s`);
+    expect(screen.getByText('Total transferred').parentElement).toHaveTextContent('Not measured');
   });
 
   it('announces an unreachable control plane as an error with the retry action', async () => {

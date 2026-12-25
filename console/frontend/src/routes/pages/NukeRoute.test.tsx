@@ -210,7 +210,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     const confirmInput = screen.getByPlaceholderText('CONFIRM DESTRUCTION');
     await user.type(confirmInput, 'CONFIRM DESTRUCTION');
-    await user.type(screen.getByLabelText(/your own password/i), 'mine');
+    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
 
     // Submit
     const submitBtn = screen.getByRole('button', { name: /Send the erasure request/i });
@@ -266,7 +266,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // What the server does not accept is said at the password, and the dialog stays.
     const executeBtn = screen.getByRole('button', { name: /Erase the data for good/i });
-    await user.type(screen.getByLabelText(/your own password/i), 'mine');
+    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
     await user.click(executeBtn);
     expect(await screen.findByText(/must have been administrators/i)).toBeInTheDocument();
     expect(sent).toEqual([{ comment: '', current_password: 'mine' }]);
@@ -512,8 +512,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       // The phrase shown is the phrase compared: the English one no longer passes.
       await user.type(within(dialog).getByPlaceholderText('CONFERMA CANCELLAZIONE'), 'CONFIRM DESTRUCTION');
       await user.type(within(dialog).getByPlaceholderText(/org-123/), 'org-x');
-      await user.click(within(dialog).getByRole('button', { name: /invia la richiesta/i }));
-      expect(await within(dialog).findByText(/CONFERMA CANCELLAZIONE/, { selector: '[role="alert"], p' })).toBeTruthy();
+      expect(within(dialog).getByRole('button', { name: /invia la richiesta/i })).toBeDisabled();
     } finally {
       await i18n.changeLanguage('en');
     }

@@ -33,6 +33,7 @@ import {
   type TableColumn,
   useToast
 } from '../../../ui';
+import { WithHint } from '../../../ui/Hint';
 
 const LIFETIMES = [1, 3, 7, 14, 30] as const;
 const DEFAULT_LIFETIME = 7;
@@ -141,8 +142,9 @@ export function InvitationsPanel({ inviteOpen, onInviteOpenChange }: Invitations
     <Card className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="max-w-prose space-y-1">
-          <h2 className="text-title font-bold text-ink">{t('panel.title')}</h2>
-          <p className="text-body text-ink-muted">{t('panel.description')}</p>
+          <WithHint about={t('panel.title')} hint={t('panel.description')}>
+            <h2 className="text-title font-bold text-ink">{t('panel.title')}</h2>
+          </WithHint>
         </div>
         {allowed.length > 0 && orgId && (
           <Button variant="primary" size="md" icon={UserPlus} onClick={() => onInviteOpenChange(true)}>
@@ -255,7 +257,7 @@ function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDial
       open={open}
       onOpenChange={onOpenChange}
       title={created ? t('result.title') : t('create.title')}
-      description={created ? undefined : t('create.description')}
+      hint={created ? undefined : t('create.description')}
     >
       {created ? (
         <InvitationResult created={created} onDone={() => onOpenChange(false)} />

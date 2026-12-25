@@ -32,6 +32,7 @@ import {
   type Platform
 } from './platform';
 import { StrictNetworkNotes, StrictNetworkSection, StrictNetworkSteps } from './StrictNetworkSection';
+import { Hint } from '../ui/Hint';
 
 /** How often the page asks whether the new device has been heard from, and when it stops saying "waiting" and offers help. */
 export const POLL_MS = 4_000;
@@ -201,7 +202,9 @@ export function AddResult({ result }: { result: AddResultData }) {
             <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             <span className="sr-only"> {t('downloads.newTab')}</span>
           </a>
-          {isVless && platform === 'ios' && <p className="mt-1 text-muted">{t('add.vless.closedSource')}</p>}
+          {isVless && platform === 'ios' && (
+            <Hint about={t('add.vless.installLink', { app: VLESS_APP[platform] })}>{t('add.vless.closedSource')}</Hint>
+          )}
         </li>
 
         {isVless ? (

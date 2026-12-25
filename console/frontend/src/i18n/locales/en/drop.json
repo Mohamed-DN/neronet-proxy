@@ -7,7 +7,7 @@
   },
   "unavailable": {
     "title": "NeroDrop is not set up yet",
-    "body": "An administrator needs to start the file mailbox on the organisation's gateway. Until then, files cannot be sent."
+    "body": "An administrator has to start the file mailbox on the gateway."
   },
   "disabled": {
     "title": "NeroDrop is turned off for your organisation",
@@ -61,7 +61,6 @@
     "error": {
       "title": "Received files could not be loaded"
     },
-    "needsLink": "To open it, paste the link from the sender below. The key is only in that link.",
     "from": "From {{name}}",
     "code": "Code",
     "details": "{{size}} encrypted, until {{date}}",

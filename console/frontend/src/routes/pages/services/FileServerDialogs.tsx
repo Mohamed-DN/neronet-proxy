@@ -32,6 +32,7 @@ export function Problem({ error, besideField = false }: { error: unknown; beside
 
 interface FormProps {
   title: string;
+  hint?: string;
   description?: string;
   action: string;
   pending: boolean;
@@ -41,7 +42,7 @@ interface FormProps {
   children: React.ReactNode;
 }
 
-function FormDialog({ title, description, action, pending, ready, onSubmit, onClose, children }: FormProps) {
+function FormDialog({ title, hint, description, action, pending, ready, onSubmit, onClose, children }: FormProps) {
   const { t } = useTranslation('spaces');
   const formId = useId();
   return (
@@ -49,6 +50,7 @@ function FormDialog({ title, description, action, pending, ready, onSubmit, onCl
       open
       onOpenChange={(open) => !open && !pending && onClose()}
       title={title}
+      hint={hint}
       description={description}
       footer={
         <>
@@ -248,7 +250,7 @@ export function RightDialog({
   return (
     <FormDialog
       title={t('right.title', { name: server.name })}
-      description={t('right.body')}
+      hint={t('right.body')}
       action={t('save')}
       pending={set.isPending}
       ready={ready}
@@ -291,7 +293,7 @@ export function SizeDialog({ space, max, onClose }: { space: ManagedSpace; max: 
   return (
     <FormDialog
       title={t('size.title', { name: space.name })}
-      description={t('size.body')}
+      hint={t('size.body')}
       action={t('save')}
       pending={resize.isPending}
       ready={gib !== null}
