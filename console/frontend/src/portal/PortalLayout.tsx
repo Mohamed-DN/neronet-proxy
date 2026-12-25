@@ -4,7 +4,7 @@ import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
-import { PORTAL_PRIVACY_PATH, ROUTES } from '../routes/paths';
+import { PORTAL_PRIVACY_PATH, PORTAL_SHEET_PATH, ROUTES } from '../routes/paths';
 import { effectiveRole, roleTier } from '../services/roles';
 import { cn } from '../ui/cn';
 import { Disclosure } from '../ui/Disclosure';
@@ -44,7 +44,7 @@ export default function PortalLayout() {
   return (
     <div className="min-h-dvh bg-surface text-content">
       <SkipLink />
-      <header>
+      <header className="print:hidden">
         <div className="ground-enamel bg-enamel text-ink">
           <div className="mx-auto flex w-full max-w-[640px] min-h-14 items-center justify-between gap-3 px-4">
             <Link
@@ -124,18 +124,29 @@ export default function PortalLayout() {
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[640px] px-4 pb-8 pt-8">
         {Boolean(user?.password_set_by_other_at) && (
           <Suspense fallback={null}>
-            <PasswordNote className="mb-6" />
+            <PasswordNote className="mb-6 print:hidden" />
           </Suspense>
         )}
         <Outlet />
       </main>
       {/* On a phone "my devices" has a bar fixed to the bottom: room for it, so it never covers this link. */}
-      <footer className={cn('mx-auto w-full max-w-[640px] px-4 pb-8', pathname === ROUTES.me && 'max-sm:pb-28')}>
+      <footer
+        className={cn(
+          'mx-auto w-full max-w-[640px] flex flex-wrap gap-x-6 px-4 pb-8 print:hidden',
+          pathname === ROUTES.me && 'max-sm:pb-28'
+        )}
+      >
         <Link
           to={PORTAL_PRIVACY_PATH}
           className="inline-flex min-h-11 items-center text-body text-muted underline focus-visible:outline-focus"
         >
           {t('layout.privacy')}
+        </Link>
+        <Link
+          to={PORTAL_SHEET_PATH}
+          className="inline-flex min-h-11 items-center text-body text-muted underline focus-visible:outline-focus"
+        >
+          {t('layout.sheet')}
         </Link>
       </footer>
     </div>
