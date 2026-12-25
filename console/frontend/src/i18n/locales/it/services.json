@@ -159,12 +159,16 @@
     "ask": "Chiedi di usarlo",
     "askNamed": "Chiedi di usare {{name}}",
     "asked": "Richiesta inviata. Deve rispondere un amministratore.",
+    "refused": "La richiesta è stata rifiutata.",
+    "takeBack": "Ritira la richiesta",
     "askTitle": "Chiedi di usare {{name}}",
     "askLength": "Per quanto tempo?",
     "askReason": "Perché? (facoltativo)",
     "send": "Invia la richiesta",
     "sent": "Richiesta inviata.",
-    "home": "Da fuori {{network}} diventa {{mapped}}."
+    "home": "Da fuori {{network}} diventa {{mapped}}.",
+    "atOnce": "Sei amministratore: entri subito.",
+    "enter": "Entra"
   },
   "errors": {
     "failed": "Non è cambiato nulla.",
@@ -183,7 +187,7 @@
     "no_such_access": "Quell'accesso era già finito.",
     "no_such_request": "Qualcuno ha già risposto a quella richiesta.",
     "already_asked": "L'hai già chiesto. Deve rispondere un amministratore.",
-    "too_many_requests": "Hai troppe richieste in attesa. Aspetta prima una risposta.",
+    "too_many_requests": "Troppe richieste. Aspetta una risposta, o domani.",
     "invalid_address": "L'indirizzo è fatto di quattro numeri, per esempio 192.168.1.50.",
     "no_home_network": "Questo dispositivo non apre la sua rete di casa.",
     "outside_home_network": "Questo indirizzo non è nella rete di casa del dispositivo.",

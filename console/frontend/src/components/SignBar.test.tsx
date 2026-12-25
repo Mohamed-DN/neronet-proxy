@@ -195,3 +195,35 @@ describe('the status in the band', () => {
     await expectAccessibleInBothThemes(shell({ size, nukeArmed: true, waiting: 1 }));
   });
 });
+
+describe('who waits for a yes', () => {
+  const answers: Record<string, unknown> = {
+    '/api/services': { services: [{ requests: [{ id: 'r1' }] }, { requests: [] }] },
+    '/api/spaces': { providers: [{ spaces: [{ status: 'waiting' }, { status: 'open' }] }] }
+  };
+  const stub = () => {
+    const fetchMock = vi.fn(
+      async (url: RequestInfo | URL) =>
+        new Response(JSON.stringify(answers[String(url)] ?? {}), { headers: { 'content-type': 'application/json' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('counts the requests for services and for spaces next to Services, for an administrator', async () => {
+    stub();
+    renderShell('admin', { path: '/services' });
+    const stops = screen.getByRole('navigation', { name: label('nav.stops') });
+    expect(
+      await within(stops).findByRole('link', {
+        name: `${item('services')} ${label('nav.requestCount', { count: 2 })}`
+      })
+    ).toHaveTextContent('2');
+  });
+
+  it.each(['auditor', 'network_admin'])('counts nothing and asks for nothing for the role %s', (role) => {
+    const fetchMock = stub();
+    renderShell(role, { path: '/services' });
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => /services|spaces/.test(url))).toEqual([]);
+  });
+});

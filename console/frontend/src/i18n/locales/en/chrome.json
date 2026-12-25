@@ -30,7 +30,9 @@
       "glossary": "Glossary"
     },
     "alertCount_one": "{{count}} needs attention",
-    "alertCount_other": "{{count}} need attention"
+    "alertCount_other": "{{count}} need attention",
+    "requestCount_one": "{{count}} request waiting",
+    "requestCount_other": "{{count}} requests waiting"
   },
   "status": {
     "waitingShort_one": "{{count}} to approve",
