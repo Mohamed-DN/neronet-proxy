@@ -167,10 +167,10 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.ok(back.body.user.authenticator_reset_at);
 
       const row = await one(
-        `SELECT authority_since > NOW() - INTERVAL '1 minute' AS young, password_set_by_other_at IS NOT NULL AS told
+        `SELECT authority_since > NOW() - INTERVAL '1 minute' AS young, password_set_by_other_at IS NULL AS own_password
            FROM users WHERE id = 'ms-member'`
       );
-      assert.deepStrictEqual(row, { young: true, told: true }, 'the two do not count as two people');
+      assert.deepStrictEqual(row, { young: true, own_password: true }, 'the two do not count as two people');
       assert.strictEqual((await recorded('AUTH_MFA_RESET', 'ms-member')).actor_user_id, 'ms-owner');
     });
 
@@ -187,6 +187,11 @@ describe('Blocking a person and replacing a lost authenticator', () => {
         const res = await member('ms-kept', 'reset-authenticator', owner.token, body);
         assert.deepStrictEqual([res.status, res.body.code], [400, code]);
       }
+      await settleAuditWrites();
+      const tried = await one(
+        "SELECT count(*)::int AS n FROM audit_events WHERE event_type = 'AUTH_MFA_RESET_REJECTED' AND message LIKE '%second factor%'"
+      );
+      assert.strictEqual(tried.n, 1, 'a wrong code is written down');
       const bare = await person('ms-bare-owner', 'owner', { secret: null });
       const res = await member('ms-kept', 'reset-authenticator', bare.token, { current_password: PASSWORD });
       assert.deepStrictEqual([res.status, res.body.code], [403, 'own_authenticator_needed']);
@@ -214,6 +219,27 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.strictEqual(await refused('ms-root', platform), 'platform_administrator');
       assert.strictEqual(await refused('ms-two-places', owner), 'belongs_elsewhere');
       assert.strictEqual(await refused('ms-kept', admin), 403);
+    });
+
+    it('is still an owner’s for a day after they stopped being one', async () => {
+      const role = (id, to) => as(owner.token, 'put', `/api/organizations/org-ms/members/${id}`, { role: to });
+      const refused = async (id) => {
+        await fresh('ms-owner');
+        const res = await member(id, 'reset-authenticator', owner.token, proof(owner));
+        return res.body.code ?? res.status;
+      };
+      await person('ms-demoted', 'owner');
+      assert.strictEqual((await role('ms-demoted', 'member')).status, 200);
+      assert.strictEqual(await refused('ms-demoted'), 'is_an_owner');
+
+      await person('ms-put-back', 'owner');
+      await as(owner.token, 'delete', '/api/organizations/org-ms/members/ms-put-back');
+      const back = await as(owner.token, 'post', '/api/organizations/org-ms/members', { user_id: 'ms-put-back' });
+      assert.strictEqual(back.status, 201, JSON.stringify(back.body));
+      assert.strictEqual(await refused('ms-put-back'), 'is_an_owner', 'nor by removing them and putting them back');
+
+      await pool.query("UPDATE users SET owner_until = NOW() - INTERVAL '25 hours' WHERE id = 'ms-demoted'");
+      assert.strictEqual(await refused('ms-demoted'), 200);
     });
 
     it('is taken away on the server for an owner', async () => {
@@ -254,6 +280,95 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.strictEqual((await as(blocked.token, 'get', '/api/auth/me')).status, 401, 'the old session stays over');
     });
 
+    it('stops what the person uses, whoever prepared it, and not what they prepared for somebody else', async () => {
+      const uses = (node, id) =>
+        pool.query("UPDATE nodes SET person_user_id = $2, person_source = 'assigned' WHERE id = $1", [node.id, id]);
+      for (const [id, away] of [
+        ['ms-uses', () => member('ms-uses', 'block', admin.token)],
+        ['ms-used', () => as(owner.token, 'delete', '/api/organizations/org-ms/members/ms-used')]
+      ]) {
+        await person(id);
+        const given = await device('ms-owner');
+        await uses(given, id);
+        const own = await device(id);
+        await uses(own, id);
+        const forOther = await device(id);
+        await uses(forOther, 'ms-admin');
+
+        const res = await away();
+        assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+        assert.deepStrictEqual([await beat(given), await beat(own), await beat(forOther)], [403, 403, 200]);
+        const row = await one('SELECT user_id, person_user_id FROM nodes WHERE id = $1', [forOther.id]);
+        assert.deepStrictEqual(row, { user_id: 'ms-owner', person_user_id: 'ms-admin' });
+      }
+      const lifted = await member('ms-uses', 'unblock', admin.token);
+      assert.strictEqual(lifted.body.waiting, 2);
+    });
+
+    it('stops what somebody prepared for an account that is deleted, and keeps what it prepared for others', async () => {
+      await person('ms-deleted');
+      const given = await device('ms-owner');
+      const forOther = await device('ms-deleted');
+      await pool.query("UPDATE nodes SET person_user_id = 'ms-deleted' WHERE id = $1", [given.id]);
+      await pool.query("UPDATE nodes SET person_user_id = 'ms-admin' WHERE id = $1", [forOther.id]);
+      const res = await as(platform.token, 'delete', '/api/users/ms-deleted');
+      assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+      assert.deepStrictEqual([await beat(given), await beat(forOther)], [403, 200]);
+    });
+
+    it('closes the spaces in the same step, so that a quick unblock does not leave them open', async () => {
+      await person('ms-files');
+      await pool.query(
+        `INSERT INTO space_providers (id, organization_id, name, host, max_gib, token_hash)
+         VALUES ('spp-ms', 'org-ms', 'Files', 'files.test', 100, repeat('a', 64))`
+      );
+      await pool.query(
+        `INSERT INTO spaces (id, provider_id, user_id, name, size_gib, status, number)
+         VALUES ('spc-ms', 'spp-ms', 'ms-files', 'photos', 5, 'open', 1), ('spc-ms-2', 'spp-ms', 'ms-files', 'music', 5, 'waiting', NULL)`
+      );
+      await member('ms-files', 'block', owner.token);
+      const lifted = await member('ms-files', 'unblock', owner.token);
+      assert.deepStrictEqual(lifted.body, { waiting: 0, spaces: ['photos'] });
+      const { rows } = await pool.query("SELECT status FROM spaces WHERE provider_id = 'spp-ms' ORDER BY id");
+      assert.deepStrictEqual(rows, [{ status: 'closing' }, { status: 'withdrawn' }]);
+      assert.strictEqual((await one("SELECT kind FROM space_orders WHERE space_id = 'spc-ms'")).kind, 'close');
+    });
+
+    it('set by an owner is not lifted by an administrator, and lasts through a removal', async () => {
+      await person('ms-firm');
+      await member('ms-firm', 'block', owner.token);
+      const no = async () => {
+        const res = await member('ms-firm', 'unblock', admin.token);
+        assert.deepStrictEqual([res.status, res.body.code], [403, 'blocked_by_owner']);
+      };
+      await no();
+      const list = (await as(admin.token, 'get', '/api/organizations/org-ms/members')).body.members;
+      assert.strictEqual(list.find((m) => m.user_id === 'ms-firm').blocked_by_owner, true);
+
+      await as(admin.token, 'delete', '/api/organizations/org-ms/members/ms-firm');
+      const { removed } = (await as(admin.token, 'get', '/api/organizations/org-ms/removed-members')).body;
+      assert.ok(
+        removed.some((m) => m.user_id === 'ms-firm'),
+        'they are still found'
+      );
+      await as(admin.token, 'post', '/api/organizations/org-ms/members', { user_id: 'ms-firm' });
+      assert.strictEqual((await user('ms-firm')).status, 'suspended');
+      await no();
+      assert.strictEqual((await member('ms-firm', 'unblock', owner.token)).status, 200);
+    });
+
+    it('is written down for each organisation without the devices of another', async () => {
+      const two = await device('ms-two-places');
+      const other = await device('ms-two-places');
+      await pool.query("UPDATE nodes SET organization_id = 'org-ms-2' WHERE id = $1", [other.id]);
+      const res = await member('ms-two-places', 'block', platform.token);
+      assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+      assert.deepStrictEqual(res.body.held.sort(), [two.id, other.id].sort());
+      const { metadata_json: told } = await recorded('ACCOUNT_BLOCK', 'ms-two-places');
+      assert.deepStrictEqual((typeof told === 'string' ? JSON.parse(told) : told).held, [two.id]);
+      assert.strictEqual((await member('ms-two-places', 'unblock', platform.token)).status, 200);
+    });
+
     it('is for whoever could remove the person', async () => {
       await person('ms-plain');
       const plain = await person('ms-plain-2');
@@ -278,7 +393,23 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.strictEqual(await beat(phone), 403);
       const lifted = await member('ms-platform-block', 'unblock', owner.token);
       assert.deepStrictEqual([lifted.status, lifted.body.code], [403, 'blocked_by_platform']);
+      assert.strictEqual((await recorded('ACCOUNT_BLOCK', 'ms-platform-block')).actor_user_id, 'ms-platform');
       assert.strictEqual((await member('ms-platform-block', 'unblock', platform.token)).status, 200);
+      await as(platform.token, 'put', '/api/users/ms-platform-block', { status: 'suspended' });
+      await as(platform.token, 'put', '/api/users/ms-platform-block', { status: 'active' });
+      await settleAuditWrites();
+      const { n } = await one(
+        "SELECT count(*)::int AS n FROM audit_events WHERE event_type = 'ACCOUNT_UNBLOCK' AND target_id = 'ms-platform-block'"
+      );
+      assert.strictEqual(n, 2, 'opening it through the API is written down as well');
+    });
+
+    it('by the platform holds for somebody removed before it, also once they are put back', async () => {
+      await person('ms-removed-first');
+      await as(owner.token, 'delete', '/api/organizations/org-ms/members/ms-removed-first');
+      await as(platform.token, 'put', '/api/users/ms-removed-first', { status: 'suspended' });
+      await as(owner.token, 'post', '/api/organizations/org-ms/members', { user_id: 'ms-removed-first' });
+      assert.strictEqual((await user('ms-removed-first')).status, 'suspended');
     });
   });
 
@@ -286,7 +417,9 @@ describe('Blocking a person and replacing a lost authenticator', () => {
     await person('ms-gone');
     await as(owner.token, 'delete', '/api/organizations/org-ms/members/ms-gone');
     const removed = async () =>
-      (await as(admin.token, 'get', '/api/organizations/org-ms/removed-members')).body.removed;
+      (await as(admin.token, 'get', '/api/organizations/org-ms/removed-members')).body.removed.filter(
+        (m) => m.user_id === 'ms-gone'
+      );
     assert.deepStrictEqual(await removed(), [
       { user_id: 'ms-gone', username: 'ms-gone', email: 'ms-gone@example.test' }
     ]);

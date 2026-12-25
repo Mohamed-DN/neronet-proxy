@@ -306,7 +306,7 @@ class OrgService {
               u.id AS user_id, u.username, u.email, u.status, u.role AS platform_role,
               -- Who comes in through the shared sign-in, and who has a password here beside it (ADR 0069).
               c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password,
-              u.blocked_in_organization_id = $1 AS blocked_here
+              u.blocked_in_organization_id = $1 AS blocked_here, u.blocked_by_role = 'owner' AS blocked_by_owner
               ${factors ? ', u.totp_enabled AS has_authenticator' : ''}
        FROM memberships m
        JOIN users u ON m.user_id = u.id
@@ -420,6 +420,9 @@ class OrgService {
       const another = owners.rows.some((o) => o.user_id !== userId && o.status === 'active');
       if (newRole !== 'owner' && isOwner && !another) {
         throw new Error('Cannot demote the last owner of the organization');
+      }
+      if (newRole !== 'owner' && isOwner) {
+        await client.query('UPDATE users SET owner_until = NOW() WHERE id = $1', [userId]);
       }
       return client.query(
         `UPDATE memberships SET role = $1, updated_at = NOW()

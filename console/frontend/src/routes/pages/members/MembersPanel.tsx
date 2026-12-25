@@ -87,6 +87,7 @@ export function MembersPanel() {
     if (err instanceof ApiError && err.code === 'belongs_elsewhere') return t('members.elsewhere');
     if (err instanceof ApiError && err.code === 'owner_only') return t('members.ownerOnly');
     if (err instanceof ApiError && err.code === 'blocked_by_platform') return t('members.byPlatform');
+    if (err instanceof ApiError && err.code === 'blocked_by_owner') return t('members.byOwner');
     if (err instanceof ApiError && err.code === 'last_administrator') return t('members.lastAdministrator');
     if (err instanceof ApiError && err.status === 404) return t('members.notMember');
     // The only refusal with this status: the last owner cannot leave or step down.
@@ -211,7 +212,10 @@ export function MembersPanel() {
         const removable =
           mayRemove && m.user_id !== user?.id && m.platform_role !== 'super-admin' && (m.role !== 'owner' || isOwner);
         // A suspension by the platform is lifted by the platform.
-        const liftable = removable && m.status === 'suspended' && (me === 'super-admin' || m.blocked_here);
+        const liftable =
+          removable &&
+          m.status === 'suspended' &&
+          (me === 'super-admin' || (m.blocked_here && (isOwner || !m.blocked_by_owner)));
         // For an owner it is done on the server.
         const resettable = removable && isOwner && m.role !== 'owner' && m.has_authenticator;
         // One's own connection is in Settings, where it says what happens to this session.

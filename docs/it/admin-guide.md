@@ -204,7 +204,7 @@ blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/org
 le sue app finiscono subito, i suoi dispositivi si fermano, le chiavi e gli inviti che ha creato smettono di valere, i
 suoi spazi per i file si chiudono. Uscite, relay e gateway che servono ad altri restano accesi e passano a un proprietario.
 
-**Sblocca** le permette solo di entrare di nuovo. I dispositivi aspettano la tua approvazione e uno spazio chiuso si riapre
+**Sblocca** le permette solo di entrare di nuovo. Se l'ha bloccata un proprietario, la sblocca un proprietario. I dispositivi aspettano la tua approvazione e uno spazio chiuso si riapre
 sul server di file: la pagina dice che cosa resta da fare.
 
 Chi togli resta in **Persone tolte**, in fondo alla stessa pagina, finché non premi **Rimetti** o l'account viene
@@ -216,7 +216,7 @@ eliminato. Lì si ritrova anche chi non puoi più invitare perché ha già un ac
 |---|---|
 | Ha ancora un codice di recupero | Entra con quello, poi **Il mio accesso > Cambia app o telefono > Non ho più il telefono** |
 | Non ne ha più | Un proprietario apre **Persone della rete > Telefono perso** e conferma con la propria password e un codice della propria app. Prima si assicura, a voce o di persona, che sia davvero quella persona a chiederlo |
-| È un proprietario o un amministratore di piattaforma | Lo fa chi gestisce il server, con il comando qui sotto |
+| È un proprietario, lo era fino a ieri, o è un amministratore di piattaforma | Lo fa chi gestisce il server, con il comando qui sotto |
 
 ```
 docker compose exec backend node scripts/reset-authenticator.js <nome utente>

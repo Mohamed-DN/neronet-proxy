@@ -20,6 +20,8 @@ export interface Member {
   has_password?: boolean;
   /** Blocked by this organisation, which can therefore lift it. */
   blocked_here?: boolean | null;
+  /** By an owner: an administrator does not lift it. */
+  blocked_by_owner?: boolean | null;
   /** Told to owners only. */
   has_authenticator?: boolean;
 }

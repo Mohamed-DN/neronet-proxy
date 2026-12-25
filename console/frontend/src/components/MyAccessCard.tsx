@@ -33,7 +33,6 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
   const [failed, setFailed] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const withCode = enrolled && !lost;
 
   // Each step replaces the one before, with what had the focus.
   useEffect(() => form.current?.focus(), [setup]);
@@ -48,13 +47,8 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
         onEnd(true);
         return;
       }
-      setSetup(
-        await startAuthenticator(
-          withCode
-            ? { current_code: proof.replace(/\s+/g, '') }
-            : { current_password: password, ...(enrolled ? { recovery_code: proof.trim() } : {}) }
-        )
-      );
+      const old = lost ? { recovery_code: proof.trim() } : { current_code: proof.replace(/\s+/g, '') };
+      setSetup(await startAuthenticator({ current_password: password, ...(enrolled ? old : {}) }));
     } catch (error) {
       setFailed(error);
     } finally {
@@ -87,9 +81,7 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
         </>
       ) : (
         <>
-          {!withCode && (
-            <OwnPasswordField label={t('app.password')} value={password} onChange={setPassword} error={failed} />
-          )}
+          <OwnPasswordField label={t('app.password')} value={password} onChange={setPassword} error={failed} />
           {enrolled && (
             <FormField
               label={t(lost ? 'app.recovery' : 'app.oldCode')}
@@ -119,7 +111,7 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
           )}
         </>
       )}
-      {failed !== null && !wrongCode && !(aboutPassword(failed) && !withCode && !setup) && (
+      {failed !== null && !wrongCode && !(aboutPassword(failed) && !setup) && (
         <p role="alert" className="text-body text-danger">
           {because(t('app.failed'), failed)}
         </p>

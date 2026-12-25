@@ -130,9 +130,7 @@
     "unchanged": "È quella attuale. Scegline un'altra.",
     "save": "Cambia la mia password",
     "done": "Password cambiata. Le altre tue sessioni sono finite.",
-    "failed": "La password non è stata cambiata.",
-    "resetTitle": "La tua app dei codici è stata tolta",
-    "resetBody": "L'ha fatto {{who}} il {{date}}, e alla tua entrata ne hai collegata una nuova. Per sicurezza cambia anche la password. Se non l'avevi chiesto tu, avvisa subito chi gestisce questa rete."
+    "failed": "La password non è stata cambiata."
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
