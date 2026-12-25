@@ -183,6 +183,34 @@ quelli che poteva conoscere.
 Chi ha avuto l'account eliminato non può rientrare dal provider di identità dell'organizzazione. Un owner toglie il
 blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/organizations/{id}/removed-sign-ins`.
 
+### Bloccare una persona
+
+**Accesso > Persone > Persone della rete > Blocca** tiene fuori una persona senza toglierla dalla rete. Le sue sessioni e
+le sue app finiscono subito, i suoi dispositivi si fermano, le chiavi e gli inviti che ha creato smettono di valere, i
+suoi spazi per i file si chiudono. Uscite, relay e gateway che servono ad altri restano accesi e passano a un proprietario.
+
+**Sblocca** le permette solo di entrare di nuovo. I dispositivi aspettano la tua approvazione e uno spazio chiuso si riapre
+sul server di file: la pagina dice che cosa resta da fare.
+
+Chi togli resta in **Persone tolte**, in fondo alla stessa pagina, finché non premi **Rimetti** o l'account viene
+eliminato. Lì si ritrova anche chi non puoi più invitare perché ha già un account.
+
+### Quando qualcuno perde il telefono con i codici
+
+| Chi | Che cosa fa |
+|---|---|
+| Ha ancora un codice di recupero | Entra con quello, poi **Il mio accesso > Cambia app o telefono > Non ho più il telefono** |
+| Non ne ha più | Un proprietario apre **Persone della rete > Telefono perso** e conferma con la propria password e un codice della propria app. Prima si assicura, a voce o di persona, che sia davvero quella persona a chiederlo |
+| È un proprietario o un amministratore di piattaforma | Lo fa chi gestisce il server, con il comando qui sotto |
+
+```
+docker compose exec backend node scripts/reset-authenticator.js <nome utente>
+```
+
+Tutte le sessioni della persona finiscono. La password da sola apre soltanto il collegamento di una nuova app, anche se
+l'app non è obbligatoria. La persona legge chi l'ha fatto e quando, e per un giorno non conta come seconda persona per
+cancellare un'organizzazione ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md), in inglese).
+
 ### Un solo accesso per tutti i prodotti Nero
 
 NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../adr/0069-shared-sign-in.md), in inglese). È

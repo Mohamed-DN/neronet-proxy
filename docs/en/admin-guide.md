@@ -178,6 +178,34 @@ the person may have copied: with one of these a **new** device can still ask to 
 Somebody whose account was deleted cannot sign in again through the organisation's identity provider. An owner lifts
 this for everybody deleted so far with `DELETE /api/organizations/{id}/removed-sign-ins`.
 
+### Blocking a person
+
+**Access > People > People of the network > Block** keeps a person out without removing them. Their sessions and apps end at
+once, their devices stop, the keys and invitations they made no longer count, and their file spaces close. Exits, relays
+and gateways that others depend on stay on and pass to an owner.
+
+**Unblock** only lets them sign in again. Their devices wait for your approval and a closed space is opened on the file
+server: the page says what is left to do.
+
+Whoever you remove stays under **Removed people**, at the end of the same page, until you press **Put back** or the account
+is deleted. It is also where you find somebody you cannot invite because they already have an account.
+
+### When somebody loses the phone with their codes
+
+| Who | What they do |
+|---|---|
+| Still has a recovery code | Signs in with it, then **My access > Change app or phone > I no longer have the phone** |
+| Has none left | An owner opens **People of the network > Lost phone** and confirms with their own password and a code of their own app. First they make sure, by voice or in person, that it is really that person who asks |
+| Is an owner or a platform administrator | Whoever runs the server does it, with the command below |
+
+```
+docker compose exec backend node scripts/reset-authenticator.js <user name>
+```
+
+Every session of the person ends. The password alone then opens nothing but the setup of a new app, even where the app is
+not mandatory. The person reads who did it and when, and for a day does not count as the second person for erasing an
+organisation ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md)).
+
 ### One sign-in for all Nero products
 
 NeroNet can let people in through NeroID, the shared sign-in ([ADR 0069](../adr/0069-shared-sign-in.md)). It is off until a
