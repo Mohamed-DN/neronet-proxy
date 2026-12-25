@@ -1,0 +1,89 @@
+#!/bin/sh
+# neronet-nerofs: NeroFS runs on this server too. Lets it tell the gateway node what is wrong with the storage, so that
+# NeroNet's console shows it and rings the administrators' phones (docs/STORAGE_ALERTS.md in the repository).
+#
+#   neronet-nerofs on       sets it up on both sides, restarts the gateway node and not NeroFS
+#   neronet-nerofs off      undoes it on both sides
+#   neronet-nerofs status   says how it is
+#
+# The two share one directory, /run/neronet. Only the node writes there and only NeroFS may enter, so neither gets into a
+# group of the other. If NeroFS is removed one day, the node starts all the same.
+set -eu
+
+DROPIN=/etc/systemd/system/neronet-gateway-node.service.d/nerofs.conf
+TMPFILES=/etc/tmpfiles.d/neronet-nerofs.conf
+SOCKET=/run/neronet/storage.sock
+NODE=neronet-gateway-node.service
+
+die() {
+	echo "neronet-nerofs: $*" >&2
+	exit 1
+}
+
+restart_node() {
+	systemctl daemon-reload
+	if systemctl is-active --quiet "$NODE"; then
+		echo "The gateway restarts: devices that come through it are away for a few seconds."
+		systemctl restart "$NODE"
+	fi
+}
+
+on() {
+	getent group nerofs >/dev/null || die "NeroFS is not installed on this server (there is no group nerofs)"
+	umask 022
+	mkdir -p "$(dirname "$DROPIN")" "$(dirname "$TMPFILES")"
+	echo "d /run/neronet 2750 neronet-gw nerofs -" >"$TMPFILES"
+	cat >"$DROPIN" <<'CONF'
+# Written by neronet-nerofs. Undo it with: neronet-nerofs off
+[Service]
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=-/run/neronet
+Environment=SOVEREIGN_STORAGE_SOCKET=/run/neronet/storage.sock
+Environment=SOVEREIGN_WHOIS_GROUP=nerofs
+CONF
+	systemd-tmpfiles --create "$TMPFILES"
+	restart_node
+	systemctl is-active --quiet "$NODE" || {
+		echo "Done here. Start the gateway ($NODE), then run this again so that NeroFS starts to tell it."
+		return
+	}
+	i=0
+	until [ -S "$SOCKET" ]; do
+		i=$((i + 1))
+		[ "$i" -le 30 ] || die "the gateway does not listen for NeroFS: journalctl -u $NODE"
+		sleep 1
+	done
+	command -v nerofs >/dev/null || die "the command nerofs is missing: update NeroFS, then run this again"
+	nerofs alerts neronet on
+}
+
+off() {
+	if command -v nerofs >/dev/null; then
+		nerofs alerts neronet off || echo "NeroFS did not take it. Run later: nerofs alerts neronet off" >&2
+	fi
+	[ -e "$DROPIN" ] || [ -e "$TMPFILES" ] || return 0
+	rm -f "$DROPIN" "$TMPFILES"
+	restart_node
+	rm -rf /run/neronet
+}
+
+status() {
+	if [ -e "$DROPIN" ]; then
+		if [ -S "$SOCKET" ]; then echo "on: the gateway listens for NeroFS"; else echo "on, but the gateway does not listen"; fi
+	else
+		echo "off"
+	fi
+	if command -v nerofs >/dev/null; then nerofs alerts neronet; fi
+}
+
+case "${1:-}" in
+on | off)
+	[ "$(id -u)" = 0 ] || die "run it with sudo"
+	"$1"
+	;;
+status) status ;;
+*)
+	sed -n '2,/^set -eu/{/^#/s/^# \{0,1\}//p}' "$0"
+	exit 2
+	;;
+esac

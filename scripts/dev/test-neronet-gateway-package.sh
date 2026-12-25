@@ -78,7 +78,7 @@ command -v nft >/dev/null 2>&1 && [ -n "$(nft list ruleset 2>/dev/null)" ] && di
 cat /proc/[0-9]*/comm 2>/dev/null | grep -E '^(sovereign-node|neronet-door|xray|nginx)$' && die "a process was started" || true
 
 step "files, modes and users"
-for f in /usr/lib/neronet-gateway/sovereign-node /usr/lib/neronet-gateway/sovereign-derp-relay /usr/lib/neronet-gateway/neronet-door /usr/lib/neronet-gateway/xray /usr/sbin/neronet-443-swap; do
+for f in /usr/lib/neronet-gateway/sovereign-node /usr/lib/neronet-gateway/sovereign-derp-relay /usr/lib/neronet-gateway/neronet-door /usr/lib/neronet-gateway/xray /usr/sbin/neronet-443-swap /usr/sbin/neronet-nerofs; do
 	[ -x "$f" ] || die "$f is missing or not executable"
 done
 [ "$(stat -c %a /etc/neronet-gateway/node.env)" = 600 ] || die "node.env is not 0600"
@@ -95,6 +95,8 @@ file_out=$(od -An -tx1 -N20 /usr/lib/neronet-gateway/sovereign-node | tr -d ' \n
 printf 'sovereign-node ELF header: %s\n' "$file_out"
 /usr/lib/neronet-gateway/sovereign-node -h 2>&1 | grep -F -- "-vless-listen" >/dev/null || die "the node does not know -vless-listen"
 bash -n /usr/sbin/neronet-443-swap
+neronet-nerofs on 2>/dev/null && die "NeroFS was joined and is not there" || true
+[ ! -e /etc/tmpfiles.d/neronet-nerofs.conf ] || die "a refused neronet-nerofs left something behind"
 /usr/sbin/neronet-443-swap --help | head -3
 
 step "units"

@@ -279,6 +279,34 @@ done
 runuser -u neronet-door -- ls /var/lib/neronet-gateway >/dev/null 2>&1 && die "the door can read the state of the node" || true
 systemctl stop neronet-gateway-door.service
 
+step "NeroFS on this server: one command joins the two, and takes them apart"
+useradd --system --user-group --no-create-home nerofs
+# Stands in for the command of NeroFS: it writes down what it was asked, and tells the node like the server does.
+cat >/usr/local/bin/nerofs <<'FAKE'
+#!/bin/sh
+echo "$*" >>/tmp/nerofs-asked
+FAKE
+chmod 0755 /usr/local/bin/nerofs
+neronet-nerofs on
+[ "$(cat /tmp/nerofs-asked)" = "alerts neronet on" ] || die "NeroFS was asked: $(cat /tmp/nerofs-asked)"
+[ "$(stat -c '%U %G %a' /run/neronet)" = "neronet-gw nerofs 2750" ] || die "the directory: $(stat -c '%U %G %a' /run/neronet)"
+[ "$(stat -c '%U %G %a' /run/neronet/storage.sock)" = "neronet-gw nerofs 660" ] || die "the socket: $(stat -c '%U %G %a' /run/neronet/storage.sock)"
+runuser -u nerofs -- test -w /run/neronet/storage.sock || die "NeroFS may not write to the socket"
+runuser -u nerofs -- touch /run/neronet/x 2>/dev/null && die "NeroFS can put files where the node makes its socket" || true
+runuser -u neronet-xray -- ls /run/neronet >/dev/null 2>&1 && die "others can look into the directory" || true
+np=$(pidof_unit neronet-gateway-node.service)
+grep -q "^Groups:.*\b$(getent group nerofs | cut -d: -f3)\b" /proc/"$np"/status && die "the node is in the group of NeroFS" || true
+neronet-nerofs status | grep -q '^on: ' || die "the status is not on"
+# NeroFS is removed one day: the gateway has to start all the same.
+userdel nerofs; groupdel nerofs 2>/dev/null || true
+rm -rf /run/neronet
+systemctl restart neronet-gateway-node.service
+sleep 3
+active neronet-gateway-node.service || die "the node does not start without NeroFS"
+neronet-nerofs off
+[ ! -e /etc/systemd/system/neronet-gateway-node.service.d/nerofs.conf ] || die "off left the setting"
+wait_until 20 "the node without NeroFS" active neronet-gateway-node.service
+
 step "the node unit stops cleanly"
 systemctl stop neronet-gateway-node.service
 active neronet-gateway-node.service && die "node still active" || true

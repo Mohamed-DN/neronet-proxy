@@ -5,7 +5,9 @@ console shows it, and the administrators who turned on alerts are told, also wit
 ([ADR 0059](adr/0059-alerts-of-the-storage-server.md)). It is made for NeroFS. The code is
 `pkg/meshnode/storagealerts.go`.
 
-Turn it on with `-storage-socket /run/neronet/storage.sock` (`SOVEREIGN_STORAGE_SOCKET`) and, for a server that runs
+On a server with the package `neronet-gateway`, `sudo neronet-nerofs on` does all of this, on both sides.
+
+Elsewhere turn it on with `-storage-socket /run/neronet/storage.sock` (`SOVEREIGN_STORAGE_SOCKET`) and, for a server that runs
 under another account, `-whois-group <group>` (`SOVEREIGN_WHOIS_GROUP`), which opens this socket and the one of
 [whois](WHOIS.md). The directory must exist and be writable by the node only. It is off by default and not available on
 Windows. Update the control plane first: an older one does not take the alerts, and the node

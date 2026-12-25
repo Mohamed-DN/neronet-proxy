@@ -583,8 +583,8 @@ If NeroFS runs on a device and the two are linked, the **Overview** shows how it
 what is wrong and what to do, or that NeroFS does not answer. Real problems also come as alerts,
 notes do not. An alert never says the name of a file.
 
-The link is off until whoever runs that computer turns it on, on both sides: the node with
-`-storage-socket`, NeroFS with `nerofs alerts neronet on`
+The link is off until whoever runs that computer turns it on. With the package `neronet-gateway` it is one command,
+`sudo neronet-nerofs on`. Otherwise it is turned on on both sides: the node with `-storage-socket`, NeroFS with `nerofs alerts neronet on`
 ([What is wrong with the storage](../STORAGE_ALERTS.md)). It takes a NeroFS
 of 23 December 2026 or later.
 

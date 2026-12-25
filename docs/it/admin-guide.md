@@ -608,8 +608,8 @@ Se su un dispositivo c'è NeroFS e i due sono collegati, la **Panoramica** mostr
 bene, che cosa non va e che cosa fare, oppure che NeroFS non risponde. I problemi veri arrivano
 anche come avvisi, le note no. Un avviso non dice mai il nome di un file.
 
-Il collegamento è spento finché chi gestisce quel computer non lo accende, da tutte e due le
-parti: il nodo con `-storage-socket`, NeroFS con `nerofs alerts neronet on`
+Il collegamento è spento finché chi gestisce quel computer non lo accende. Con il pacchetto `neronet-gateway` basta un
+comando, `sudo neronet-nerofs on`. Altrimenti si accende da tutte e due le parti: il nodo con `-storage-socket`, NeroFS con `nerofs alerts neronet on`
 ([What is wrong with the storage](../STORAGE_ALERTS.md), in inglese). NeroFS lo sa fare dal 23
 dicembre 2026.
 

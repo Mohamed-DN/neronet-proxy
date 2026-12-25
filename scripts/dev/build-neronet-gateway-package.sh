@@ -69,7 +69,7 @@ make_deb() {
 	install -m 0755 "$OUT/stage/$arch/sovereign-derp-relay" "$pkg/usr/lib/neronet-gateway/sovereign-derp-relay"
 	install -m 0755 "$OUT/stage/$arch/neronet-door" "$pkg/usr/lib/neronet-gateway/neronet-door"
 	install -m 0755 "$P/relay-cert-hook" "$pkg/usr/lib/neronet-gateway/relay-cert-hook"
-	install -m 0755 "$P/sbin/neronet-443-swap" "$pkg/usr/sbin/neronet-443-swap"
+	install -m 0755 "$P/sbin/neronet-443-swap" "$P/sbin/neronet-nerofs" "$pkg/usr/sbin/"
 	for u in neronet-gateway-node.service neronet-gateway-xray.service neronet-gateway-xray.path \
 		neronet-gateway-xray-restart.service neronet-443-router.service neronet-gateway-relay.service neronet-gateway-door.service; do
 		install -m 0644 "$P/$u" "$pkg/usr/lib/systemd/system/$u"
