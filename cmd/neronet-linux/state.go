@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -27,6 +29,7 @@ type routeSpec struct {
 // It never holds a private key or a preshared key: the summary is profile.String().
 type state struct {
 	PID        int         `json:"pid"`
+	PIDStart   uint64      `json:"pid_start,omitempty"` // when it started, so that another process with its number is not taken for it
 	Interface  string      `json:"interface"`
 	Started    time.Time   `json:"started"`
 	Summary    string      `json:"summary"`
@@ -80,6 +83,11 @@ func removeState(dir string) error {
 	return nil
 }
 
+// running reports whether the instance this state describes still runs.
+func (s *state) running() bool {
+	return processAlive(s.PID) && (s.PIDStart == 0 || processStart(s.PID) == s.PIDStart)
+}
+
 // processAlive reports whether pid is a running process. A zombie (exited, not yet reaped)
 // counts as gone, since it no longer runs and holds nothing.
 func processAlive(pid int) bool {
@@ -89,15 +97,26 @@ func processAlive(pid int) bool {
 	if err := syscall.Kill(pid, 0); err != nil && !errors.Is(err, syscall.EPERM) {
 		return false
 	}
+	fields := processStat(pid)
+	return len(fields) == 0 || fields[0] != "Z"
+}
+
+// processStart is when pid started, in clock ticks since the boot, or 0 when that cannot be read.
+func processStart(pid int) uint64 {
+	fields := processStat(pid)
+	if len(fields) < 20 {
+		return 0
+	}
+	ticks, _ := strconv.ParseUint(fields[19], 10, 64)
+	return ticks
+}
+
+// processStat is /proc/PID/stat from its third field, the state, on (proc(5)).
+func processStat(pid int) []string {
 	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	if err != nil {
-		return true
+		return nil
 	}
-	// The state field follows the parenthesised command name, which may contain spaces.
-	for i := len(raw) - 1; i >= 0; i-- {
-		if raw[i] == ')' && i+2 < len(raw) {
-			return raw[i+2] != 'Z'
-		}
-	}
-	return true
+	// The command name before it is in brackets and may hold anything, spaces and brackets included.
+	return strings.Fields(string(raw[bytes.LastIndexByte(raw, ')')+1:]))
 }

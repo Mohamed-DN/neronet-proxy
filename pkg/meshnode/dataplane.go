@@ -402,12 +402,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		}
 	}
 	if opts.WhoisSocket != "" {
-		if err := serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup, opts.WhoisUID); err != nil {
-			// A service that cannot ask refuses everybody. The mesh itself goes on.
-			log.Printf("[SOVEREIGN-NODE] %v", err)
-		} else {
-			log.Printf("[SOVEREIGN-NODE] Telling local services who is calling on %s", opts.WhoisSocket)
-		}
+		// A service that cannot ask refuses everybody. The mesh itself goes on.
+		go untilOpen(loopCtx, socketRetry, "Telling local services who is calling on "+opts.WhoisSocket, func() error {
+			return serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup, opts.WhoisUID)
+		})
 	}
 	go manager.WatchStaleness(loopCtx, stalenessCheckInterval)
 	go manager.watchNetwork(loopCtx, opts.Control)

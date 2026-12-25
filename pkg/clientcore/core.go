@@ -546,7 +546,7 @@ func (c *Core) Run(ctx context.Context) {
 					wait = time.Second
 				}
 			} else {
-				wait = due - age
+				wait = min(due-age, due) // never longer than a whole life, also when the clock was set back
 			}
 		}
 		if err := sleep(ctx, wait); err != nil {

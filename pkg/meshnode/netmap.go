@@ -653,6 +653,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 		m.mu.Unlock()
 		return
 	}
+	failClosed := m.failClosed
 	revoked := make(map[string]uint64, len(m.revoked))
 	for k, v := range m.revoked {
 		revoked[k] = v
@@ -669,6 +670,11 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 		defer m.persist(next)
 	}
 
+	if failClosed {
+		// No peer is left to remove, and this must not bring the others back. The next document leaves this key out.
+		m.markRevocationPending(false)
+		return
+	}
 	peers, dropped, err := netmapPeers(current, revoked, doc)
 	if err == nil {
 		peers = m.pin.filterPeers(peers)

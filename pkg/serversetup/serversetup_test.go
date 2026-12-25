@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +39,9 @@ type fakeEngine struct {
 	there  []string // the folders of the containers there are; not nil means that there is data
 	early  int      // how often the gateway has not enrolled yet
 	taken  int      // how often the engine finds a port in use at the start
+	owned  bool     // somebody has signed in to the first account already
+	second bool     // the backup is made, its copy in the second place is not
+	sets   int      // how many backups there are
 }
 
 func (f *fakeEngine) Check(context.Context) error { return f.absent }
@@ -68,6 +72,16 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 		f.taken--
 		return "Error response from daemon: failed to bind host port 0.0.0.0:443/tcp: address already in use", errors.New("exit status 1")
 	}
+	if strings.HasSuffix(line, "neronet-backup once") && f.second {
+		f.sets++
+		return "the second place does not answer", errors.New("exit status 1")
+	}
+	if strings.HasSuffix(line, "neronet-backup status") {
+		if f.sets == 0 {
+			return "no backup cycle has run yet\n", nil
+		}
+		return fmt.Sprintf("last result:      failed\nlast good backup: set 20261225T0%d0000Z, 0 min ago\nsecondary copy:   FAILED\n", f.sets), nil
+	}
 	if f.fail != "" && strings.Contains(line, f.fail) {
 		return "the reason", errors.New("exit status 1")
 	}
@@ -89,6 +103,9 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 				return "NERONET-SETUP {\"gateway\":\"waiting\"}\n", nil
 			}
 			return "NERONET-SETUP {\"gateway\":\"set\"}\n", nil
+		}
+		if f.owned {
+			return "NERONET-SETUP {\"account\":\"in_use\"}\n", nil
 		}
 		return "a log line\nNERONET-SETUP {\"account\":\"set\"}\n", nil
 	}
@@ -678,7 +695,7 @@ func TestAnUpdateBeginsWithABackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	now, _ := os.ReadFile(filepath.Join(dir, overlay))
-	if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "failed_copy" || len(e.calls) != 1 || !bytes.Equal(before, now) {
+	if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "failed_copy" || len(e.calls) != 3 || !bytes.Equal(before, now) {
 		t.Errorf("without a backup it went on: %+v, %q", s, e.calls)
 	}
 
@@ -919,5 +936,33 @@ func TestThisComputersAddressesStayClosed(t *testing.T) {
 	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("172.17.0.1/16"), netip.MustParsePrefix("203.0.113.9/24"), netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("fd00::1/64")}
 	if got := strings.Join(ownAddresses("192.168.1.0/24", mine), ","); got != "192.168.1.20" {
 		t.Errorf("kept out: %s", got)
+	}
+}
+
+// The place for the second copy is a disk that is unplugged or a NAS that is off. The backup here is good, so the server
+// is brought up to date all the same, and the owner is told.
+func TestAnUpdateDoesNotWaitForTheSecondPlace(t *testing.T) {
+	dir := t.TempDir()
+	ready(t, dir)
+	i, err := Open(dir, "v1.3.0", Images{Backend: "b@sha256:2"}, &fakeEngine{second: true, sets: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := i.Update(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" || s.Record.Version != "v1.3.0" || s.Note == nil || s.Note.Code != "second_copy_failed" {
+		t.Errorf("status %+v, note %+v", s, s.Note)
+	}
+}
+
+// Whoever installs again after somebody has signed in types a password that is not used, and must hear it.
+func TestAnAccountThatIsInUseIsNamed(t *testing.T) {
+	i := open(t, t.TempDir(), &fakeEngine{owned: true})
+	if err := i.Install(context.Background(), Settings{Reach: Home, Address: "192.168.1.20"}, me); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" || s.Note == nil || s.Note.Code != "account_kept" {
+		t.Errorf("status %+v, note %+v", s, s.Note)
 	}
 }

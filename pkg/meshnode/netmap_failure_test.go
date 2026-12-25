@@ -104,3 +104,30 @@ func TestRevocationRetriesARemovalTheDataPlaneRefused(t *testing.T) {
 		t.Fatalf("%d peer(s) after a repeated revocation", got)
 	}
 }
+
+// A revocation that reaches a node which has just taken every peer off must not put the others back.
+func TestRevocationDoesNotReopenANodeThatFailedClosed(t *testing.T) {
+	a := newOverlayNode(t, "100.64.0.35/10")
+	b := newOverlayNode(t, "100.64.0.36/10")
+	c := newOverlayNode(t, "100.64.0.37/10")
+	m := managerFor(t, a)
+	netmap := netmapFor(8, a.addr, allowAllPolicy("a", a.addr, b.addr, c.addr), b.peerEntry("b"), c.peerEntry("c"))
+	netmap.MaxStalenessSeconds = 60
+	if err := m.Apply(netmap, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !m.EnforceStaleness(time.Now().Add(2 * time.Minute)) {
+		t.Fatal("not failed closed")
+	}
+	m.ApplyRevocations([]string{b.keyHex()}, 9)
+	if got := peerCount(t, a.dev); got != 0 || !m.FailedClosed() {
+		t.Fatalf("%d peer(s) came back with a revocation (failed closed: %v)", got, m.FailedClosed())
+	}
+	// The document that ends it was made before the revocation: the revoked one stays out.
+	if err := m.Apply(netmap, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := peerCount(t, a.dev); got != 1 {
+		t.Fatalf("%d peer(s) after the document, want only the one not revoked", got)
+	}
+}

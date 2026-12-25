@@ -80,6 +80,12 @@ func NewServer(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	for _, e := range entries {
+		if blob, serving := strings.CutSuffix(e.Name(), blobSuffix+servingTag); serving {
+			// The server stopped while it was handing this one over: as after a connection that broke, it can be asked for again.
+			if err := os.Rename(s.path(blob, blobSuffix+servingTag), s.path(blob, blobSuffix)); err != nil {
+				return nil, err
+			}
+		}
 		if m, ok := s.readMeta(strings.TrimSuffix(e.Name(), metaSuffix)); ok && strings.HasSuffix(e.Name(), metaSuffix) {
 			s.used += m.Size
 		}

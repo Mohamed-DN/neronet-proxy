@@ -57,8 +57,38 @@ func (i *Installer) backupNow(ctx context.Context, s Settings) error {
 	i.step("copy")
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
+	before := i.lastBackup(ctx, s)
 	_, err := i.compose(ctx, s, "exec", "--no-TTY", "backup", "neronet-backup", "once")
+	if err == nil {
+		return nil
+	}
+	// The one here may be made and read back, and only the copy elsewhere missing: a disk that is unplugged, a NAS that is
+	// off. That is no reason to stay on an old version.
+	if now := i.lastBackup(ctx, s); now.set != "" && now.set != before.set && now.copyFailed {
+		i.set(func(s *Status) { s.Note = &Problem{Code: "second_copy_failed"} })
+		return nil
+	}
 	return err
+}
+
+type backupState struct {
+	set        string // the newest backup that was made and read back
+	copyFailed bool   // it could not be copied to the second place
+}
+
+var lastSetRE = regexp.MustCompile(`(?m)^last good backup: set (\S+),`)
+
+func (i *Installer) lastBackup(ctx context.Context, s Settings) backupState {
+	out, err := i.compose(ctx, s, "exec", "--no-TTY", "backup", "neronet-backup", "status")
+	if err != nil {
+		return backupState{}
+	}
+	var b backupState
+	if m := lastSetRE.FindStringSubmatch(out); m != nil {
+		b.set = m[1]
+	}
+	b.copyFailed = strings.Contains(out, "secondary copy:   FAILED")
+	return b
 }
 
 // WriteCopy writes the backups as one file. They are encrypted: only the recovery sheet opens them.

@@ -230,10 +230,32 @@ func (p Params) listenForStorage(ctx context.Context) *storageAlerts {
 		return nil
 	}
 	s := newStorageAlerts()
-	if err := s.serve(ctx, p.StorageSocket, p.WhoisGroup); err != nil {
-		log.Printf("[SOVEREIGN-NODE] %v", err)
-		return nil
-	}
-	log.Printf("[SOVEREIGN-NODE] Listening for the alerts of a storage server on %s", p.StorageSocket)
+	go untilOpen(ctx, socketRetry, "Listening for the alerts of a storage server on "+p.StorageSocket, func() error {
+		return s.serve(ctx, p.StorageSocket, p.WhoisGroup)
+	})
 	return s
+}
+
+const socketRetry = 15 * time.Second
+
+// untilOpen opens a socket for the services of this computer, again and again until it works: the group or the directory
+// it needs is often made by the installation of that service, after the node has started.
+func untilOpen(ctx context.Context, every time.Duration, done string, open func() error) {
+	said := ""
+	for {
+		err := open()
+		if err == nil {
+			log.Printf("[SOVEREIGN-NODE] %s", done)
+			return
+		}
+		if err.Error() != said {
+			said = err.Error()
+			log.Printf("[SOVEREIGN-NODE] %v; trying again every %v", err, every)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
 }

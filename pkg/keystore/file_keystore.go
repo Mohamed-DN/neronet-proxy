@@ -18,6 +18,7 @@ import (
 
 const (
 	saltFileName = ".keystore_salt"
+	saltSize     = 32
 	backendFile  = "secure_file_0600"
 
 	// migratedMarker says every key file is in the current format, so the machine-name derivation of the old
@@ -73,12 +74,18 @@ func openFileKeyStore(dir string, secret []byte, machineLegacy bool) (*FileKeySt
 	// Read or generate the salt
 	saltPath := filepath.Join(dir, saltFileName)
 	salt, err := os.ReadFile(saltPath)
+	if err == nil && len(salt) != saltSize {
+		// Cut short by a power loss at the first start. While no key was sealed with it, it can be made again.
+		if keys, globErr := filepath.Glob(filepath.Join(dir, "*.key")); globErr == nil && len(keys) == 0 {
+			err = os.ErrNotExist
+		}
+	}
 	if os.IsNotExist(err) {
-		salt = make([]byte, 32)
+		salt = make([]byte, saltSize)
 		if _, err := rand.Read(salt); err != nil {
 			return nil, fmt.Errorf("generating keystore salt: %w", err)
 		}
-		if err := os.WriteFile(saltPath, salt, 0o600); err != nil {
+		if err := atomicWrite(saltPath, salt); err != nil {
 			return nil, fmt.Errorf("persisting keystore salt: %w", err)
 		}
 	} else if err != nil {
@@ -233,6 +240,11 @@ func atomicWrite(path string, data []byte) error {
 	if err := os.Rename(tmpPath, path); err != nil {
 		_ = os.Remove(tmpPath)
 		return err
+	}
+	// The new name is on the disk only once the directory is. Not every system can do this, and the file is there.
+	if d, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
 	}
 	return nil
 }

@@ -27,14 +27,14 @@ func runDown(dir string, stdout, stderr io.Writer) error {
 	if os.Geteuid() != 0 {
 		return errors.New("needs root: run it with sudo")
 	}
-	if processAlive(st.PID) {
+	if st.running() {
 		if err := syscall.Kill(st.PID, syscall.SIGTERM); err != nil {
 			return fmt.Errorf("signalling pid %d: %w", st.PID, err)
 		}
-		if !waitGone(st.PID, 15*time.Second) {
+		if !waitGone(st, 15*time.Second) {
 			fmt.Fprintf(stderr, "neronet: pid %d did not exit after SIGTERM; killing it\n", st.PID)
 			_ = syscall.Kill(st.PID, syscall.SIGKILL)
-			if !waitGone(st.PID, 5*time.Second) {
+			if !waitGone(st, 5*time.Second) {
 				return fmt.Errorf("pid %d is still running", st.PID)
 			}
 		}
@@ -55,10 +55,10 @@ func runDown(dir string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// waitGone polls until pid has exited or the timeout passes.
-func waitGone(pid int, timeout time.Duration) bool {
+// waitGone polls until the instance has exited or the timeout passes.
+func waitGone(st *state, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
-	for processAlive(pid) {
+	for st.running() {
 		if time.Now().After(deadline) {
 			return false
 		}
@@ -77,7 +77,7 @@ func runStatus(dir string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "interface:   %s\n", st.Interface)
-	if !processAlive(st.PID) {
+	if !st.running() {
 		return fmt.Errorf("stale state: pid %d is not running; run `sudo neronet down` to clean up", st.PID)
 	}
 	fmt.Fprintf(stdout, "state:       up (pid %d, since %s)\n", st.PID, st.Started.Format(time.RFC3339))
