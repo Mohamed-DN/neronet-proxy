@@ -9,13 +9,13 @@ import (
 	"net/netip"
 	"time"
 
-	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/dns"
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
 	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/tcp"
 )
 

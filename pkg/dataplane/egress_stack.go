@@ -15,7 +15,6 @@ import (
 
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
-	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
@@ -25,6 +24,7 @@ import (
 	"gvisor.dev/gvisor/pkg/waiter"
 
 	"github.com/sovereign/proxy/v4/pkg/dns"
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
 	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/tcp"
 )
 

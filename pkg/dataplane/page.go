@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
-	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/waiter"
 
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
 	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/tcp"
 )
 

@@ -7,7 +7,8 @@ import (
 	"unsafe"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
-	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
 )
 
 // EndWhenGone has a connection of Listen end when the device at its other end is gone, or no longer knows it. After idle

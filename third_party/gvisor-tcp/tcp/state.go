@@ -17,10 +17,10 @@ package tcp
 import (
 	"time"
 
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/internal/tcp"
 	"gvisor.dev/gvisor/pkg/atomicbitops"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
-	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/internal/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/seqnum"
 )
 

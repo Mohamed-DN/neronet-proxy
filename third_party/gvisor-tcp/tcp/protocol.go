@@ -23,10 +23,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/internal/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/header/parse"
-	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/internal/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/seqnum"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/raw"

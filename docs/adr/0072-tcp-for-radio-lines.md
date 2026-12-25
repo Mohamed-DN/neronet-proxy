@@ -53,5 +53,4 @@ A newcomer thus does not push others aside, and has to wait longer for its own s
 - The real line has not been measured. A capture of an iPhone on 5G on 24 December showed no loss at all at about 40 Mbit/s, so
   the gain there may be small. Before a claim, the same photos have to be opened from a phone before and after.
 - About 16,000 lines of gVisor are in the repository now and have to follow the module's version (PATCHES.md there).
-- gVisor's own TCP stays linked beside it, which makes the node's program somewhat larger.
 - With more transfers at once the shares are uneven for some seconds.
