@@ -50,6 +50,12 @@ func (f *fakeEngine) Holds(context.Context) (bool, []string, error) {
 	return f.there != nil, f.there, nil
 }
 
+func (f *fakeEngine) Run(context.Context, Pipes, ...string) (string, error) { return "", nil }
+
+func (f *fakeEngine) Podman(context.Context) (bool, error) { return false, nil }
+
+func (f *fakeEngine) Project() string { return Project }
+
 func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
 	var stdin string
 	if pipes.In != nil {
@@ -344,19 +350,23 @@ func TestACertificateThatIsLateIsWaitedFor(t *testing.T) {
 }
 
 func TestChoices(t *testing.T) {
-	for in, want := range map[Settings]string{
-		{Reach: Anywhere, Address: " https://Home.Example.org/login "}: "home.example.org",
-		{Reach: Anywhere, Address: "home.example.org."}:                "home.example.org",
-		{Reach: Home, Address: "192.168.1.20"}:                         "192.168.1.20",
-		{Reach: Anywhere, Address: "localhost"}:                        "",
-		{Reach: Anywhere, Address: "192.168.1.20"}:                     "",
-		{Reach: Anywhere, Address: "a.example.org\nX=1"}:               "",
-		{Reach: Anywhere, Address: `a".example.org`}:                   "",
-		{Reach: Anywhere, Address: "home.example.org:8443"}:            "",
-		{Reach: Home, Address: "home.example.org"}:                     "",
-		{Reach: Home, Address: "0.0.0.0"}:                              "",
-		{Reach: "else", Address: "home.example.org"}:                   "",
+	for _, c := range []struct {
+		in   Settings
+		want string
+	}{
+		{Settings{Reach: Anywhere, Address: " https://Home.Example.org/login "}, "home.example.org"},
+		{Settings{Reach: Anywhere, Address: "home.example.org."}, "home.example.org"},
+		{Settings{Reach: Home, Address: "192.168.1.20"}, "192.168.1.20"},
+		{Settings{Reach: Anywhere, Address: "localhost"}, ""},
+		{Settings{Reach: Anywhere, Address: "192.168.1.20"}, ""},
+		{Settings{Reach: Anywhere, Address: "a.example.org\nX=1"}, ""},
+		{Settings{Reach: Anywhere, Address: `a".example.org`}, ""},
+		{Settings{Reach: Anywhere, Address: "home.example.org:8443"}, ""},
+		{Settings{Reach: Home, Address: "home.example.org"}, ""},
+		{Settings{Reach: Home, Address: "0.0.0.0"}, ""},
+		{Settings{Reach: "else", Address: "home.example.org"}, ""},
 	} {
+		in, want := c.in, c.want
 		got, err := in.Clean()
 		if (err == nil) != (want != "") || (err == nil && got.Address != want) {
 			t.Errorf("%q: %q, %v", in.Address, got.Address, err)
@@ -519,7 +529,9 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 	it, _, _ = strings.Cut(it, "\n};")
 	for _, code := range []string{"no_engine", "engine_stopped", "engine_denied", "windows_containers", "no_compose", "old_compose", "bad_name", "bad_address", "name_unknown",
 		"behind_router", "port_taken", "not_this_machine", "no_certificate", "waits_certificate", "bad_username", "bad_password", "busy", "already_there",
-		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network", "small_queues"} {
+		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network", "small_queues",
+		"old_not_running", "old_has_more", "old_own_files", "old_no_https", "old_unreadable", "old_odd_setting", "old_other_ports", "old_is_newer",
+		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "old_unsettled", "install_begun", "no_room"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)
 		}

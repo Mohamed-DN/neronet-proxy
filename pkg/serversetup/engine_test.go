@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -191,7 +192,8 @@ func takePort(t *testing.T, i *Installer, name string) <-chan bool {
 			break
 		}
 		if portTaken(out) != "443" || attempt == 60 {
-			t.Fatalf("%v: %s", err, out)
+			holds, _ := exec.Command("ss", "--listening", "--tcp", "--numeric", "--processes", "sport = :443").CombinedOutput()
+			t.Fatalf("%v: %s\n%s", err, out, holds)
 		}
 		gone()
 		time.Sleep(time.Second)

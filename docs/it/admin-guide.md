@@ -42,6 +42,15 @@ Riapri il programma per:
   recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo. Usa un programma
   almeno recente quanto quello del vecchio server: uno più vecchio non se ne accorge e userebbe dati che non conosce.
 
+**Un server che hai avviato a mano** dal repository compare quando si apre la guida: con "Gestiscilo da qui"
+aggiornamenti, backup, rete di casa e pagine https diventano pulsanti
+([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md), in inglese). Apri il programma con l'utente che ha
+avviato il server. La guida lavora su una copia: se qualcosa va storto, o se va via la corrente a metà, riparte il
+vecchio server com'era. Dopo, il vecchio resta sul computer, spento. Non riavviarlo dalla sua cartella, e lascia la
+cartella dov'è: lì ci sono i certificati. Per tornare indietro usa `docker compose -p neronet-server stop` e avvia i
+vecchi contenitori, senza quello che è cambiato nel frattempo. Con Podman, prima
+`systemctl --user disable neronet-server.service`, senza `--user` come root.
+
 Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono
 in `/var/lib/neronet-server` su Linux come root, altrimenti nella cartella `NeroNet/server` delle impostazioni
 dell'utente. Un'impostazione che aggiungi a quel `.env` resta. Un computer ha un solo server di questo tipo: da
@@ -377,7 +386,7 @@ avvisi del browser ([ADR 0064](../adr/0064-https-door.md)). È spento finché no
 Servono una parte finale dei nomi dentro un dominio pubblico e un certificato per `*.` quella parte. NeroNet può prenderlo
 e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo chi lo gestisce.
 
-1. Su un server installato con `neronet-server`, apri la sua guida, attiva la rete di casa e poi «Pagine web di casa con il
+1. Su un server gestito da `neronet-server`, apri la sua guida, attiva la rete di casa e poi «Pagine web di casa con il
    lucchetto». Su un server che avvii tu con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
    del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Con il
    pacchetto `neronet-gateway` segui il suo [README](../../packaging/gateway/README.md). Su un altro server Linux avvia

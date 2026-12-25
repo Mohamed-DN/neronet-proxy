@@ -89,6 +89,24 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]bool{"started": true}, g.installer.Install(r.Context(), in.Settings, in.Account))
+	case "GET /api/old":
+		// Without an engine there is no old server either; the check before an installation says what is wrong.
+		found, err := g.installer.Old(r.Context())
+		var p *Problem
+		if errors.As(err, &p) {
+			found, err = []Found{}, nil
+		}
+		reply(w, map[string]any{"servers": found}, err)
+	case "POST /api/take-over":
+		var in struct {
+			Project string `json:"project"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.TakeOver(r.Context(), in.Project))
+	case "POST /api/settle":
+		reply(w, map[string]bool{"started": true}, g.installer.Settle(r.Context()))
 	case "POST /api/upload":
 		if r.Header.Get("Content-Type") != "application/octet-stream" {
 			answer(w, http.StatusUnsupportedMediaType, &Problem{Code: "bad_request"})

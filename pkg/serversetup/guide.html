@@ -44,6 +44,10 @@ ol.stops li.now { font-weight:600 }
 ol.stops li.now::before { border-color:var(--ink); background:var(--signal) }
 ol.stops li.bad::before { border-color:var(--bad); background:var(--bad) }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem; max-height:16rem; overflow:auto; background:var(--sheet); padding:.75rem; border-radius:6px }
+.info { min-height:0; width:1.5rem; height:1.5rem; padding:0; margin-left:.4rem; justify-content:center; border-radius:50%; font:italic 700 .85rem/1 Georgia, serif; vertical-align:middle }
+.bubble { display:block; position:absolute; z-index:2; left:0; right:0; margin-top:.4rem; padding:.7rem .9rem; border-radius:6px; background:var(--ink); color:var(--on); font-weight:400; font-size:.9rem }
+.bubble[hidden] { display:none }
+.titled { position:relative }
 details { margin-top:1rem } summary { cursor:pointer }
 </style>
 </head>
@@ -68,24 +72,28 @@ en: {
   account: "Your account", accountBody: "You will manage the network with it. At the first sign-in you also connect an authenticator app on your phone.",
   user: "User name", userHelp: "3 or more letters or numbers, without spaces.", pass: "Password", passHelp: "At least 12 characters. Nobody can read it back, us included.", pass2: "The same password again", differ: "The two passwords are not the same.",
   install: "Install", workingBody: "It takes a few minutes, mostly for the download. Leave this page and the program open.",
-  steps: { files:"Preparing the files", download:"Downloading NeroNet", start:"Starting the server", account:"Making your account", phones:"Opening the way for phones", backup:"Turning on automatic backups", data:"Putting your data back", copy:"Making a backup" },
+  steps: { files:"Preparing the files", download:"Downloading NeroNet", start:"Starting the server", account:"Making your account", phones:"Opening the way for phones", backup:"Turning on automatic backups", data:"Putting your data back", copy:"Making a backup", compare:"Checking that everything fits", stop:"Switching the old server off", carry:"Copying the data and checking the copy", switch:"Handing over", settle:"Putting things in order" },
   haveBackup: "I have a backup of another server", restore: "Bring your server here", restoreBody: "This computer takes the place of the old one: same accounts, same devices, same rules. Switch the old one off first.",
   copyFile: "The backup", copyFileHelp: "The file that ends in .tar.", sheetFile: "The recovery sheet", sheetFileHelp: "The file neronet-recovery.txt.", bring: "Bring it here", uploading: "Reading the backup…", replace: "Delete it and continue",
   sameName: "Use the same name or address as before, or phones that use the WireGuard app will need a new profile.",
-  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home" },
+  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home", takeover:"Taking over your server", settle:"Putting things in order" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
   lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
   lanWhich: "This computer is in the network {d}. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
   lanOn: "Switched on for the network {d}.", lanTurnOn: "Switch on", lanTurnOff: "Switch off",
   lanOwn: "Programs of this computer (optional)", lanOwnHelp: "Their ports, with commas between them: 2283 for Immich, for example. Everything else on this computer stays closed, the NeroNet site included.", lanOwnBad: "Write only port numbers, with commas between them. At most 16.", lanOwnSave: "Save the programs",
-  wholeTitle: "The whole network at home", wholeBody: "NAS, router, computers, cameras: everything in {d}, reachable from outside by the people you choose. In the site, under Services, you then open it and say for whom. Also what has no password can then be reached, so switch it on only if you need more than a few things.",
-  wholeKeeps: "This computer itself stays closed. Give it a fixed address in the router, or it may lose that protection.", wholeOn: "Allowed for the network {d}.", wholeMoved: "This computer has an address that is not closed yet.", wholeAgain: "Close it",
+  wholeTitle: "The whole network at home", wholeBody: "NAS, router, computers, cameras: everything in {d}, reachable from outside by the people you choose. In the site, under Services, you then open it and say for whom.",
+  wholeKeeps: "Also what has no password can then be reached. This computer itself stays closed. Give it a fixed address in the router, or it may lose that protection.", wholeOn: "Allowed for the network {d}.", wholeMoved: "This computer has an address that is not closed yet.", wholeAgain: "Close it",
   doorTitle: "Web pages at home with the padlock", doorBody: "Photos, NAS, router: their pages open by name, without a browser warning, for the people you choose. You need a domain of your own. After you switch this on, the site guides you: Access, Services, \"Pages over https\".", doorOn: "Switched on. Nothing is open to the Internet.",
   updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
-  still: "Go back",
+  still: "Go back", info: "What is this?",
+  oldTitle: "There is a NeroNet server here already", oldBody: "It was started by hand from {d}. The guide can look after it from now on: updates, backups, home network, https pages. People, devices and addresses stay the same.",
+  oldSafe: "The site is away for a few minutes. The guide works on a copy: if something goes wrong, or the power goes, the old server starts again as it was.", oldTake: "Look after it from here", oldElse: "Install a new server instead",
+  oldBack: "The old server is on again, as it was.", oldCut: "The change was cut in the middle. The old server is on again, as it was. You can start over.",
+  oldKept: "The old server is switched off", oldKeptBody: "Its data is still on this computer, as it was on the day of the change. Leave the folder {d} where it is: your certificates are there.",
   failed: "Something went wrong", failedBody: "What was done is kept. Put it right and try again.", retry: "Try again", unknown: "Try again. If it stops here a second time, the technical details say why.", details: "Technical details",
-  ready: "Your server is ready", readyBody: "Sign in with the account you made, then add your devices from the site.", open: "Open NeroNet",
+  ready: "Your server is ready", readyBody: "Sign in with your account, then add your devices from the site.", open: "Open NeroNet",
   homeCert: "At first the browser will warn about the certificate: your server made it itself. Continue only on this address.",
   sheet: "Save the recovery sheet", sheetBody: "It opens your backups if this computer breaks. Print it or keep it somewhere else, apart from the backups, where only you can read it.", save: "Save the sheet",
   close: "You can close this page and the program. The server keeps running and starts again with the computer.",
@@ -120,6 +128,21 @@ en: {
     bad_copy:["This is not a complete backup","Choose the .tar file that you saved from the old server, or save it again."],
     no_home_network:["This computer is in no home network","It is connected to the Internet directly, so there are no printers or cameras beside it."],
     no_connection:["The download page cannot be reached","Check that this computer is on the Internet."],
+    old_not_running:["The old server is not running whole","Start it as you always did, then try again. What is missing: {d}."],
+    old_has_more:["The old server also runs something this guide cannot look after","It is {d}. Nothing was changed."],
+    old_own_files:["The old server was changed by hand in a way this guide cannot keep","It is about {d}. Nothing was changed."],
+    old_no_https:["The address of the old server cannot be used","It has to begin with https://. Found: {d}"],
+    old_unreadable:["This program cannot read the files of the old server","Open it with the account that started that server. It is about {d}."],
+    old_odd_setting:["One setting cannot be copied","{d} contains an apostrophe or a new line. Nothing was changed."],
+    old_other_ports:["The new server would open other ports than the old one","{d}. Nothing was changed."],
+    old_is_newer:["The old server is newer than this program","Download the current version of this program, then try again."],
+    old_came_back:["Something started the old server again meanwhile","Perhaps a program of yours that starts it. Switch that off, then try again."],
+    old_no_systemd:["This computer has nothing that starts the server after a power cut","With Podman the guide needs systemd. Nothing was changed."],
+    old_podman_restart:["Podman already starts containers by itself here","Switch off podman-restart.service, or the two servers could start together. Nothing was changed."],
+    old_not_back:["The old server did not start again","Its data is whole. Try again here, or start it as you always did, from {d}."],
+    old_unsettled:["A change was cut in the middle","Open this program again: it puts things in order first."],
+    install_begun:["An installation was begun here and not finished","Finish it, or remove it as the manual says. The old server was not touched."],
+    no_room:["The disk is too full for the copy","{d} have to be free. Nothing was changed."],
     failed_copy:["The backup was not made","Nothing has been changed."],
     failed_download:["The download did not finish","Check that this computer is on the Internet."],
     failed_start:["The server did not start",""],
@@ -139,24 +162,28 @@ it: {
   account: "Il tuo account", accountBody: "Lo userai per gestire la rete. Al primo accesso colleghi anche un'app di autenticazione sul telefono.",
   user: "Nome utente", userHelp: "Almeno 3 lettere o numeri, senza spazi.", pass: "Password", passHelp: "Almeno 12 caratteri. Nessuno può rileggerla, nemmeno noi.", pass2: "Ripeti la password", differ: "Le due password non sono uguali.",
   install: "Installa", workingBody: "Servono alcuni minuti, soprattutto per scaricare. Lascia aperti questa pagina e il programma.",
-  steps: { files:"Preparo i file", download:"Scarico NeroNet", start:"Avvio il server", account:"Creo il tuo account", phones:"Apro la strada ai telefoni", backup:"Attivo i backup automatici", data:"Rimetto i tuoi dati", copy:"Faccio un backup" },
+  steps: { files:"Preparo i file", download:"Scarico NeroNet", start:"Avvio il server", account:"Creo il tuo account", phones:"Apro la strada ai telefoni", backup:"Attivo i backup automatici", data:"Rimetto i tuoi dati", copy:"Faccio un backup", compare:"Controllo che tutto combaci", stop:"Spengo il vecchio server", carry:"Copio i dati e controllo la copia", switch:"Passo le consegne", settle:"Rimetto in ordine" },
   haveBackup: "Ho il backup di un altro server", restore: "Porta qui il tuo server", restoreBody: "Questo computer prende il posto del vecchio: stessi account, stessi dispositivi, stesse regole. Prima spegni il vecchio.",
   copyFile: "Il backup", copyFileHelp: "Il file che finisce con .tar.", sheetFile: "Il foglio di recupero", sheetFileHelp: "Il file neronet-recovery.txt.", bring: "Portalo qui", uploading: "Leggo il backup…", replace: "Cancellalo e continua",
   sameName: "Usa lo stesso nome o indirizzo di prima, altrimenti i telefoni che usano l'app WireGuard avranno bisogno di un nuovo profilo.",
-  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa" },
+  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa", takeover:"Prendo in carico il tuo server", settle:"Rimetto in ordine" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
   lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
   lanWhich: "Questo computer è nella rete {d}. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
   lanOn: "Attivo per la rete {d}.", lanTurnOn: "Attiva", lanTurnOff: "Disattiva",
   lanOwn: "Programmi di questo computer (facoltativo)", lanOwnHelp: "Le loro porte, separate da virgole: 2283 per Immich, per esempio. Tutto il resto di questo computer resta chiuso, compreso il sito di NeroNet.", lanOwnBad: "Scrivi solo numeri di porta, separati da virgole. Al massimo 16.", lanOwnSave: "Salva i programmi",
-  wholeTitle: "Tutta la rete di casa", wholeBody: "NAS, router, computer, telecamere: tutto quello che c'è in {d}, raggiungibile da fuori dalle persone che scegli. Poi nel sito, alla voce Servizi, la apri e dici per chi. Si raggiunge anche quello che non ha una password, quindi attivala solo se ti serve più di qualche cosa.",
-  wholeKeeps: "Questo computer invece resta chiuso. Dagli un indirizzo fisso nel router, altrimenti può perdere questa protezione.", wholeOn: "Permessa per la rete {d}.", wholeMoved: "Questo computer ha un indirizzo che non è ancora chiuso.", wholeAgain: "Chiudilo",
+  wholeTitle: "Tutta la rete di casa", wholeBody: "NAS, router, computer, telecamere: tutto quello che c'è in {d}, raggiungibile da fuori dalle persone che scegli. Poi nel sito, alla voce Servizi, la apri e dici per chi.",
+  wholeKeeps: "Si raggiunge anche quello che non ha una password. Questo computer invece resta chiuso. Dagli un indirizzo fisso nel router, altrimenti può perdere questa protezione.", wholeOn: "Permessa per la rete {d}.", wholeMoved: "Questo computer ha un indirizzo che non è ancora chiuso.", wholeAgain: "Chiudilo",
   doorTitle: "Pagine web di casa con il lucchetto", doorBody: "Foto, NAS, router: le loro pagine si aprono con il nome, senza avvisi del browser, per le persone che scegli. Ti serve un dominio tuo. Dopo averlo attivato ti guida il sito: Accesso, Servizi, «Pagine con https».", doorOn: "Attivo. Verso Internet non è aperto niente.",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
-  still: "Torna indietro",
+  still: "Torna indietro", info: "Che cos'è?",
+  oldTitle: "Qui c'è già un server NeroNet", oldBody: "È stato avviato a mano da {d}. Da ora può occuparsene la guida: aggiornamenti, backup, rete di casa, pagine https. Persone, dispositivi e indirizzi restano gli stessi.",
+  oldSafe: "Il sito manca per qualche minuto. La guida lavora su una copia: se qualcosa va storto, o se va via la corrente, riparte il vecchio server com'era.", oldTake: "Gestiscilo da qui", oldElse: "Installa invece un server nuovo",
+  oldBack: "Il vecchio server è di nuovo acceso, com'era.", oldCut: "Il passaggio si è interrotto a metà. Il vecchio server è di nuovo acceso, com'era. Puoi ricominciare.",
+  oldKept: "Il vecchio server è spento", oldKeptBody: "I suoi dati sono ancora su questo computer, com'erano il giorno del passaggio. Lascia la cartella {d} dov'è: lì ci sono i tuoi certificati.",
   failed: "Qualcosa è andato storto", failedBody: "Quello che è stato fatto resta. Sistema il problema e riprova.", retry: "Riprova", unknown: "Riprova. Se si ferma di nuovo qui, i dettagli tecnici dicono perché.", details: "Dettagli tecnici",
-  ready: "Il tuo server è pronto", readyBody: "Entra con l'account che hai creato, poi aggiungi i tuoi dispositivi dal sito.", open: "Apri NeroNet",
+  ready: "Il tuo server è pronto", readyBody: "Entra con il tuo account, poi aggiungi i tuoi dispositivi dal sito.", open: "Apri NeroNet",
   homeCert: "All'inizio il browser avviserà del certificato: l'ha creato il tuo server. Continua solo su questo indirizzo.",
   sheet: "Salva il foglio di recupero", sheetBody: "Apre i tuoi backup se questo computer si rompe. Stampalo o tienilo da un'altra parte, lontano dai backup, dove puoi leggerlo solo tu.", save: "Salva il foglio",
   close: "Puoi chiudere questa pagina e il programma. Il server continua a funzionare e riparte con il computer.",
@@ -191,6 +218,21 @@ it: {
     bad_copy:["Questo non è un backup completo","Scegli il file .tar che hai salvato dal vecchio server, o salvalo di nuovo."],
     no_home_network:["Questo computer non è in una rete di casa","È collegato direttamente a Internet, quindi accanto non ha stampanti o telecamere."],
     no_connection:["La pagina dei download non risponde","Controlla che questo computer sia collegato a Internet."],
+    old_not_running:["Il vecchio server non è acceso per intero","Avvialo come hai sempre fatto, poi riprova. Manca: {d}."],
+    old_has_more:["Il vecchio server ha anche qualcosa che questa guida non sa gestire","È {d}. Non ho cambiato niente."],
+    old_own_files:["Il vecchio server è stato modificato a mano in un modo che questa guida non sa conservare","Riguarda {d}. Non ho cambiato niente."],
+    old_no_https:["L'indirizzo del vecchio server non va bene","Deve cominciare con https://. Ho trovato: {d}"],
+    old_unreadable:["Questo programma non può leggere i file del vecchio server","Aprilo con l'utente che ha avviato quel server. Riguarda {d}."],
+    old_odd_setting:["Un'impostazione non si può copiare","{d} contiene un apostrofo o un a capo. Non ho cambiato niente."],
+    old_other_ports:["Il nuovo server aprirebbe porte diverse dal vecchio","{d}. Non ho cambiato niente."],
+    old_is_newer:["Il vecchio server è più nuovo di questo programma","Scarica la versione attuale del programma, poi riprova."],
+    old_came_back:["Qualcosa ha riacceso il vecchio server nel frattempo","Forse un tuo programma che lo avvia. Spegnilo, poi riprova."],
+    old_no_systemd:["Su questo computer niente riavvia il server dopo un'interruzione di corrente","Con Podman la guida ha bisogno di systemd. Non ho cambiato niente."],
+    old_podman_restart:["Qui Podman avvia già i contenitori da solo","Disattiva podman-restart.service, altrimenti i due server potrebbero partire insieme. Non ho cambiato niente."],
+    old_not_back:["Il vecchio server non è ripartito","I suoi dati sono integri. Riprova qui, oppure avvialo come hai sempre fatto, da {d}."],
+    old_unsettled:["Un passaggio si è interrotto a metà","Apri di nuovo questo programma: prima rimette in ordine."],
+    install_begun:["Qui è stata iniziata un'installazione, mai finita","Finiscila, o toglila come dice il manuale. Il vecchio server non è stato toccato."],
+    no_room:["Il disco è troppo pieno per la copia","Servono {d} liberi. Non ho cambiato niente."],
     failed_copy:["Il backup non è stato fatto","Non è stato cambiato nulla."],
     failed_download:["Il download non è finito","Controlla che questo computer sia collegato a Internet."],
     failed_start:["Il server non è partito",""],
@@ -203,7 +245,7 @@ document.documentElement.lang = LANG;
 const T = TEXT[LANG];
 const KEY = location.hash.slice(1);
 const view = document.getElementById("view");
-const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"] };
+const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"], takeover: ["files","download","compare","stop","carry","start","backup","switch"], settle: ["settle"] };
 const choice = { restore: false, copy: null, sheet: null, reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
 
 // el builds an element; text always goes in as text.
@@ -230,6 +272,16 @@ function note(problem, bad = true) {
   const fill = (s) => s.replace("{d}", problem.detail || problem.message || "");
   return el("div", { className: "note " + (bad ? "bad" : "warn"), role: bad ? "alert" : "status" }, el("b", {}, fill(title)), fill(body),
     href && el("p", {}, el("a", { href, target: "_blank", rel: "noreferrer" }, label)));
+}
+// info is a title with a small "i": the bubble opens with the mouse, the keyboard or a tap, and Escape closes it.
+let bubbles = 0;
+function info(title, body) {
+  const id = "info" + ++bubbles;
+  const bubble = el("span", { className: "bubble", id, hidden: true }, body);
+  const open = (on) => { bubble.hidden = !on; button.setAttribute("aria-expanded", String(on)); };
+  const button = el("button", { type: "button", className: "info", "aria-label": T.info + " " + title, "aria-describedby": id, "aria-expanded": "false",
+    onfocus: () => open(true), onblur: () => open(false), onclick: () => { button.focus(); open(true); }, onkeydown: (e) => { if (e.key === "Escape") open(false); } }, "i");
+  return el("div", { className: "titled", onpointerenter: (e) => { if (e.pointerType === "mouse") open(true); }, onpointerleave: (e) => { if (e.pointerType === "mouse" && document.activeElement !== button) open(false); } }, el("b", {}, title), button, bubble);
 }
 const settings = () => ({ reach: choice.reach, address: choice.reach === "home" ? choice.home : choice.name });
 
@@ -321,7 +373,8 @@ async function follow() {
   start(s);
 }
 function failed(s) {
-  show(el("h1", {}, T.failed), el("p", { className: "muted" }, T.failedBody),
+  const unsaid = s.task === "settle" || (s.problem && s.problem.code === "old_not_back");
+  show(el("h1", {}, T.failed), !unsaid && el("p", { className: "muted" }, s.task === "takeover" ? T.oldBack : T.failedBody),
     el("div", { className: "plate" }, stops(s), s.problem && note(s.problem), s.log && el("details", {}, el("summary", {}, T.details), el("pre", {}, s.log)),
       el("div", { className: "row" }, el("button", { className: "main", onclick: () => again(s) }, T.retry), s.server && s.server.ready && el("button", { onclick: () => ready(s) }, T.still))));
 }
@@ -329,6 +382,8 @@ function again(s) {
   if (s.task === "update") return run("/api/update");
   if (s.task === "copy") return copyNow();
   if (s.task === "network") return ready(s);
+  if (s.task === "settle" || (s.problem && s.problem.code === "old_not_back")) return run("/api/settle", {});
+  if (s.task === "takeover") return start(s);
   if (s.task === "restore") return choice.copy ? files() : start(s);
   return choice.password ? look() : start(s);
 }
@@ -351,16 +406,16 @@ async function homeNetwork(box, door) {
       if (open && (ports.length > 16 || ports.some((p) => !/^\d{1,5}$/.test(p) || Number(p) < 1 || Number(p) > 65535))) { bad.replaceChildren(el("div", { className: "note warn" }, T.lanOwnBad)); own.focus(); return; }
       run("/api/home-network", { open, whole, programs: open ? [...new Set(ports.map(Number))] : [] });
     };
-    if (network || open) box.replaceChildren(el("div", { className: "plate" }, el("b", {}, T.lanTitle), el("p", { className: "muted" }, T.lanBody), open ? el("p", {}, T.lanOn.replace("{d}", open)) : el("p", {}, T.lanWhich.replace("{d}", network)),
+    if (network || open) box.replaceChildren(el("div", { className: "plate" }, info(T.lanTitle, T.lanBody), open ? el("p", {}, T.lanOn.replace("{d}", open)) : el("p", {}, T.lanWhich.replace("{d}", network)),
       !open && Number(network.split("/")[1]) < 22 && el("div", { className: "note warn" }, T.lanWide),
       el("label", { className: "field" }, T.lanOwn, own, el("small", {}, T.lanOwnHelp)), bad,
       open && moved && el("div", { className: "note warn" }, T.wholeMoved),
       el("div", { className: "row" }, open && el("button", { className: moved ? "main" : "", onclick: set(true, whole) }, moved ? T.wholeAgain : T.lanOwnSave),
         el("button", { onclick: set(!open, false) }, open ? T.lanTurnOff : T.lanTurnOn))),
-      (whole || wholeFits) && el("div", { className: "plate" }, el("b", {}, T.wholeTitle), el("p", { className: "muted" }, T.wholeBody.replace("{d}", whole ? open : network)),
+      (whole || wholeFits) && el("div", { className: "plate" }, info(T.wholeTitle, T.wholeBody.replace("{d}", whole ? open : network)),
         el("p", {}, T.wholeKeeps), whole && el("p", {}, T.wholeOn.replace("{d}", open)),
         el("div", { className: "row" }, el("button", { onclick: set(true, !whole) }, whole ? T.lanTurnOff : T.lanTurnOn))),
-      open && el("div", { className: "plate" }, el("b", {}, T.doorTitle), el("p", { className: "muted" }, T.doorBody), door && el("p", {}, T.doorOn),
+      open && el("div", { className: "plate" }, info(T.doorTitle, T.doorBody), door && el("p", {}, T.doorOn),
         el("div", { className: "row" }, el("button", { onclick: () => run("/api/door", { open: !door }) }, door ? T.lanTurnOff : T.lanTurnOn))));
   } catch { lost(); }
 }
@@ -375,12 +430,13 @@ function ready(s) {
     s.update && el("div", { className: "plate" }, el("b", {}, T.updateTitle.replace("{d}", s.version)), el("p", { className: "muted" }, T.updateBody),
       el("div", { className: "row" }, el("button", { className: "main", onclick: () => run("/api/update") }, T.update))),
     !s.update && lan,
-    el("div", { className: "plate" }, el("b", {}, T.copyTitle), el("p", { className: "muted" }, T.copyBody),
+    el("div", { className: "plate" }, info(T.copyTitle, T.copyBody),
       el("div", { className: "row" }, el("button", { onclick: copyNow }, T.copyNow))),
-    el("div", { className: "plate" }, el("b", {}, T.sheet), el("p", { className: "muted" }, T.sheetBody),
+    el("div", { className: "plate" }, info(T.sheet, T.sheetBody),
       el("div", { className: "row" }, el("button", { onclick: saveSheet }, T.save))),
-    !s.update && el("div", { className: "plate" }, el("b", {}, T.newer), el("p", { className: "muted" }, T.newerBody), box,
+    !s.update && el("div", { className: "plate" }, info(T.newer, T.newerBody), box,
       el("div", { className: "row" }, el("button", { onclick: () => newer(box) }, T.newer))),
+    s.server.old && el("div", { className: "plate" }, el("b", {}, T.oldKept), el("p", { className: "muted" }, T.oldKeptBody.replace("{d}", s.server.old.folder))),
     el("p", { className: "muted" }, T.close));
   if (!s.update) homeNetwork(lan, !!s.server.door);
 }
@@ -392,8 +448,25 @@ async function saveSheet() {
   URL.revokeObjectURL(url);
 }
 function lost() { show(el("h1", {}, "NeroNet"), el("p", {}, T.lost)); }
+function old(servers, cut, problem) {
+  const take = async (project) => {
+    try { await call("POST", "/api/take-over", { project }); follow(); }
+    catch (err) { typeof err.code === "string" ? old(servers, false, err) : lost(); }
+  };
+  const other = async () => { try { choice.home ||= (await call("GET", "/api/suggest")).home; where(); } catch { lost(); } };
+  show(el("h1", {}, T.oldTitle), cut && el("div", { className: "note warn", role: "status" }, T.oldCut), problem && note(problem),
+    servers.map((o) => el("div", { className: "plate" }, info(o.site || o.folder, T.oldBody.replace("{d}", o.folder)),
+      o.problem ? note(o.problem, false) : [el("p", { className: "muted" }, T.oldSafe), el("div", { className: "row" }, el("button", { className: "main", onclick: () => take(o.project) }, T.oldTake))])),
+    el("div", { className: "row" }, el("button", { onclick: other }, T.oldElse)));
+}
 async function start(s) {
   if (s && s.server) { choice.reach = s.server.reach; choice[s.server.reach === "home" ? "home" : "name"] = s.server.address; choice.terms = s.server.reach === "anywhere"; }
+  if (!(s && s.server)) {
+    try {
+      const { servers } = await call("GET", "/api/old");
+      if (servers.length) return old(servers, s && s.givenBack);
+    } catch { return lost(); }
+  }
   if (!choice.home) { try { choice.home = (await call("GET", "/api/suggest")).home; } catch { return lost(); } }
   where();
 }

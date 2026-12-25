@@ -66,6 +66,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := installer.Settle(context.Background()); err != nil {
+		log.Printf("A takeover was cut in the middle and is not settled yet: %v", err) // the guide says what to do
+	}
 	guide, err := serversetup.NewGuide(installer)
 	if err != nil {
 		return err
@@ -120,6 +123,7 @@ func run() error {
 		// Whoever started this program waits for it: it ends with the new one.
 		return next.Wait()
 	}
+	installer.Abandon()
 	if installer.Status().Phase == "working" {
 		fmt.Println("The installation was stopped halfway. Open the program again and it goes on from there.")
 	}

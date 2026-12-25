@@ -670,7 +670,26 @@ jobs:
           docker build -q -t "ghcr.io/mohamed-dn/neronet-acme:$NERONET_TEST_VERSION" docker/acme
 
       - name: Install, update, back up and move a server
-        run: go test -tags engine -count=1 -timeout 20m -v -run TestEngine ./pkg/serversetup
+        run: go test -tags engine -count=1 -timeout 20m -v -run 'TestEngine(Home|Public)' ./pkg/serversetup
+
+      # The engine is killed in the middle, as when the power goes, and starts again by itself what it is told to.
+      - name: Take over a server that was started by hand
+        env:
+          NERONET_TEST_CUT: sudo systemctl kill --signal=SIGKILL docker.service; sleep 3; sudo systemctl start docker.service
+        run: go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
+
+      # The same with rootless Podman behind the docker command, where systemd starts the server with the machine.
+      - name: Take over a server that runs in Podman
+        env:
+          NERONET_TEST_UNIT: neronet-by-hand.service
+          NERONET_TEST_CUT: sh scripts/dev/cut-podman.sh neronet-by-hand-test neronet-server-test-d
+        run: |
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          sudo loginctl enable-linger "$USER"
+          systemctl --user start podman.socket
+          docker save $(docker images --format '{{.Repository}}:{{.Tag}}' | grep "^ghcr.io/mohamed-dn/.*:$NERONET_TEST_VERSION$") | podman load
+          export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
+          go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
 
       # A runner has had port 443 taken by something that no log of the test names.
       - name: Who has the web ports

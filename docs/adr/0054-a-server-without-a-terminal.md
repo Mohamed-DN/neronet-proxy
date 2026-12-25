@@ -64,4 +64,5 @@ rest. Opened again later, it offers a backup, the recovery sheet and updates.
 - `server-setup` in CI installs, updates, backs up and moves a real server, and installs one
   with a public name against a test authority. Windows and macOS build in CI, and nobody has
   run the program there yet.
-- Podman is tried when Docker is missing. It has not been tested.
+- Podman is used when Docker is missing. It starts nothing with the machine by itself, so there the guide adds a systemd
+  unit ([ADR 0076](0076-taking-over-a-server-started-by-hand.md)).

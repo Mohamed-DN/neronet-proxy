@@ -50,6 +50,9 @@ var Steps = map[string][]string{
 	"copy":    {"copy"},
 	"network": {"start"},
 	"door":    {"start"},
+	// Until "stop" the old server runs; from "start" on the new one does.
+	"takeover": {"files", "download", "compare", "stop", "carry", "start", "backup", "switch"},
+	"settle":   {"settle"},
 }
 
 // Status is what the guide shows.
@@ -65,6 +68,8 @@ type Status struct {
 	Record  *Record  `json:"server,omitempty"`
 	Version string   `json:"version"`
 	Update  bool     `json:"update"` // this program is newer than the server
+	// GivenBack says that a takeover was cut in the middle and the old server runs again.
+	GivenBack bool `json:"givenBack,omitempty"`
 }
 
 // Installer looks after the server in one folder.
@@ -80,6 +85,10 @@ type Installer struct {
 	more   []string // further Compose files, for a test
 	queues queues
 	wait   time.Duration // between two looks at the gateway; a test shortens it
+	boot   starter
+	podman bool   // found out before every task
+	trying bool   // a takeover runs, and the new server must not start with the machine yet
+	giveUp func() // ends a takeover
 }
 
 // Open reads what is in the folder.
@@ -88,7 +97,7 @@ func Open(dir, version string, img Images, engine Engine) (*Installer, error) {
 	if err != nil {
 		return nil, err
 	}
-	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, queues: hostQueues, wait: 2 * time.Second}
+	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, queues: hostQueues, wait: 2 * time.Second, boot: systemd{}}
 	i.status = Status{Phase: "new", Version: version, Record: rec}
 	if rec != nil && rec.Ready {
 		i.status.Phase, i.status.URL = "ready", rec.URL()
@@ -119,6 +128,7 @@ func (i *Installer) begin(task string) error {
 	}
 	i.busy = true
 	i.status.Phase, i.status.Task, i.status.Step, i.status.Problem, i.status.Waiting, i.status.Note, i.status.Log = "working", task, "", nil, nil, nil, ""
+	i.status.GivenBack = false
 	return nil
 }
 
@@ -128,6 +138,9 @@ func (i *Installer) end(err error) {
 	i.busy, i.status.Waiting = false, nil
 	if err == nil {
 		i.status.Phase, i.status.Step = "ready", ""
+		if i.status.Record == nil {
+			i.status.Phase = "new" // a takeover that was given up
+		}
 		return
 	}
 	i.status.Phase = "failed"
@@ -154,7 +167,11 @@ func (i *Installer) compose(ctx context.Context, s Settings, args ...string) (st
 }
 
 func (i *Installer) piped(ctx context.Context, s Settings, pipes Pipes, args ...string) (string, error) {
-	out, err := i.Engine.Compose(ctx, i.Dir, append(composeFiles(s), i.more...), pipes, args...)
+	files := append(composeFiles(s), i.more...)
+	if i.trying {
+		files = append(files, trial)
+	}
+	out, err := i.Engine.Compose(ctx, i.Dir, files, pipes, args...)
 	if err != nil {
 		return out, &failure{err: err, output: shorten(out)}
 	}
@@ -173,7 +190,7 @@ func shorten(s string) string {
 // Install starts the installation and returns at once; Status follows it. It can be run again after a failure: what
 // is there is kept.
 func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
-	s, err := s.Clean()
+	s, err := s.chosen()
 	if err != nil {
 		return err
 	}
@@ -226,9 +243,14 @@ func (i *Installer) run(ctx context.Context, task string, do func(context.Contex
 	if err := i.Engine.Check(ctx); err != nil {
 		return err
 	}
+	podman, err := i.Engine.Podman(ctx)
+	if err != nil {
+		return err
+	}
 	if err := i.begin(task); err != nil {
 		return err
 	}
+	i.podman = podman
 	go func() { i.end(do(context.WithoutCancel(ctx))) }()
 	return nil
 }
@@ -257,10 +279,7 @@ func (i *Installer) install(ctx context.Context, s Settings, a Account) error {
 // then new ones.
 func (i *Installer) prepare(ctx context.Context, s Settings, given map[string]string) error {
 	i.step("files")
-	if os.Geteuid() == 0 {
-		// The server works without it, only fast transfers are slower: no reason to stop.
-		_ = i.queues.raise()
-	}
+	i.widenQueues()
 	if err := os.MkdirAll(i.Dir, 0o700); err != nil {
 		return err
 	}
@@ -273,6 +292,14 @@ func (i *Installer) prepare(ctx context.Context, s Settings, given map[string]st
 	return i.download(ctx, s)
 }
 
+// widenQueues gives the tunnels' sockets their room. The server works without it, only fast transfers are slower: no
+// reason to stop.
+func (i *Installer) widenQueues() {
+	if os.Geteuid() == 0 {
+		_ = i.queues.raise()
+	}
+}
+
 // finish opens the way for phones, turns the backups on and remembers that the server is complete.
 func (i *Installer) finish(ctx context.Context, s Settings) error {
 	i.step("phones")
@@ -280,6 +307,9 @@ func (i *Installer) finish(ctx context.Context, s Settings) error {
 		return err
 	}
 	if err := i.backups(ctx, s); err != nil {
+		return err
+	}
+	if err := i.startsWithMachine(ctx); err != nil {
 		return err
 	}
 	return i.remember(Record{Settings: s, Version: i.Version, Ready: true})
@@ -294,6 +324,9 @@ func (i *Installer) backups(ctx context.Context, s Settings) error {
 func (i *Installer) step(name string) { i.set(func(s *Status) { s.Step = name }) }
 
 func (i *Installer) remember(r Record) error {
+	if was := i.Status().Record; r.Old == nil && was != nil {
+		r.Old = was.Old
+	}
 	if err := r.save(i.Dir); err != nil {
 		return err
 	}
@@ -462,7 +495,7 @@ type Finding struct {
 // Look finds what would go wrong with these choices. It asks nobody outside but the name servers this machine
 // already uses.
 func (i *Installer) Look(ctx context.Context, s Settings) ([]Finding, error) {
-	s, err := s.Clean()
+	s, err := s.chosen()
 	if err != nil {
 		return nil, err
 	}

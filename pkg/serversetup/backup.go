@@ -30,8 +30,9 @@ func (i *Installer) Recovery() ([]byte, error) {
 		rec.URL(), time.Now().Format(time.DateOnly), env), nil
 }
 
-// secretRE is what the program makes itself. A sheet is a file somebody hands over, and its values end up in .env.
-var secretRE = regexp.MustCompile(`^[0-9a-f]{32,128}$`)
+// secretRE is what the program makes itself, or what somebody chose for a server that was taken over later. A sheet is a
+// file somebody hands over, and its values end up in .env, where only these characters stand for themselves.
+var secretRE = regexp.MustCompile(`^([A-Za-z0-9_./:,@%+=~*-]{8,256}|'[^'\r\n]{8,256}')$`)
 
 // readSheet takes the secrets out of a recovery sheet, and nothing else.
 func readSheet(text string) (map[string]string, error) {
@@ -137,7 +138,7 @@ func (i *Installer) TakeCopy(r io.Reader) error {
 // Restore makes this machine the server that a copy was taken from. TakeCopy comes first. An installation that was begun
 // here with other secrets is in the way: it is deleted only when replace says so.
 func (i *Installer) Restore(ctx context.Context, s Settings, sheet string, replace bool) error {
-	s, err := s.Clean()
+	s, err := s.chosen()
 	if err != nil {
 		return err
 	}
@@ -260,6 +261,9 @@ func (i *Installer) Update(ctx context.Context) error {
 			return err
 		}
 		if err := i.backups(ctx, s); err != nil {
+			return err
+		}
+		if err := i.startsWithMachine(ctx); err != nil {
 			return err
 		}
 		return i.remember(Record{Settings: s, Version: i.Version, Ready: true})

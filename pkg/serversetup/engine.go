@@ -32,6 +32,12 @@ type Engine interface {
 	// Holds says whether the engine has containers, also stopped ones, or data under the server's name, and the
 	// folders the containers were started from.
 	Holds(ctx context.Context) (bool, []string, error)
+	// Run runs one command of the engine itself and returns what it printed.
+	Run(ctx context.Context, pipes Pipes, args ...string) (string, error)
+	// Podman says whether the engine is Podman, also behind the docker command.
+	Podman(ctx context.Context) (bool, error)
+	// Project is the name of everything the server owns in the engine.
+	Project() string
 }
 
 // Pipes are what a command reads and where its output goes. Without Out, the output is part of what Compose returns.
@@ -103,6 +109,23 @@ func (c commandLine) Check(ctx context.Context) error {
 		return &Problem{Code: "old_compose", Detail: v}
 	}
 	return nil
+}
+
+func (c commandLine) Project() string { return c.project }
+
+func (c commandLine) Run(ctx context.Context, pipes Pipes, args ...string) (string, error) {
+	return c.run(ctx, "", pipes, args...)
+}
+
+func (c commandLine) Podman(ctx context.Context) (bool, error) {
+	if strings.TrimSuffix(filepath.Base(c.program()), ".exe") == "podman" {
+		return true, nil
+	}
+	out, err := c.run(ctx, "", Pipes{}, "version", "--format", "{{range .Server.Components}}{{.Name}} {{end}}")
+	if err != nil {
+		return false, &failure{err: err, output: shorten(out)}
+	}
+	return strings.Contains(out, "Podman"), nil
 }
 
 func (c commandLine) Compose(ctx context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
