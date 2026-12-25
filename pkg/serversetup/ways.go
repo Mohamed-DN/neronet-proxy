@@ -125,7 +125,7 @@ func (i *Installer) SetExit(ctx context.Context, on bool) error {
 			}
 			select {
 			case <-ctx.Done():
-				return &failure{err: errNoAnswer, output: shorten(log)}
+				return &failure{err: errNoAnswer, output: log}
 			case <-time.After(i.wait):
 			}
 		}

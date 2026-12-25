@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/mod/semver"
-
 	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
@@ -53,7 +51,12 @@ func (i *Installer) Copy(ctx context.Context) error {
 	if rec == nil || !rec.Ready {
 		return &Problem{Code: "no_server"}
 	}
-	return i.run(ctx, "copy", func(ctx context.Context) error { return i.backupNow(ctx, rec.Settings) })
+	return i.run(ctx, "copy", func(ctx context.Context) error {
+		if err := i.backupNow(ctx, rec.Settings); err != nil {
+			return err
+		}
+		return i.tidy(ctx) // the data from before an update was only kept for want of this backup
+	})
 }
 
 func (i *Installer) backupNow(ctx context.Context, s Settings) error {
@@ -232,40 +235,4 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 		return err
 	}
 	return os.Remove(filepath.Join(i.Dir, copyFile))
-}
-
-// Update brings the server to the version of this program. A backup is made first, and without it nothing changes.
-func (i *Installer) Update(ctx context.Context) error {
-	rec := i.Status().Record
-	switch {
-	case rec == nil || !rec.Ready:
-		return &Problem{Code: "no_server"}
-	case semver.Compare(i.Version, rec.Version) <= 0:
-		return &Problem{Code: "not_newer"}
-	}
-	return i.run(ctx, "update", func(ctx context.Context) error {
-		if err := i.backupNow(ctx, rec.Settings); err != nil {
-			return err
-		}
-		i.step("files")
-		s := rec.Settings
-		s.Waker = i.HomeNetwork().Open != "" // a server from before it existed gets it now
-		if err := writeFiles(i.Dir, s, i.Images, nil); err != nil {
-			return err
-		}
-		if err := i.download(ctx, s); err != nil {
-			return err
-		}
-		// A file mounted into a container stays the old one until the container is made again.
-		if err := i.start(ctx, s, "--force-recreate"); err != nil {
-			return err
-		}
-		if err := i.backups(ctx, s); err != nil {
-			return err
-		}
-		if err := i.startsWithMachine(ctx); err != nil {
-			return err
-		}
-		return i.remember(Record{Settings: s, Version: i.Version, Ready: true})
-	})
 }

@@ -55,6 +55,8 @@ type Settings struct {
 	// Secrets the certificates and keys that stayed where they were (ADR 0076).
 	Kept    []string          `json:"kept,omitempty"`
 	Secrets map[string]string `json:"secrets,omitempty"`
+	// Volumes are those that another project of this server made and this one goes on using, by their name in the files.
+	Volumes map[string]string `json:"volumes,omitempty"`
 }
 
 // Problem is something the person can put right. Code names it in the guide's own words.
@@ -134,6 +136,13 @@ type Record struct {
 	Version string `json:"version"`
 	Ready   bool   `json:"ready"`
 	Old     *Old   `json:"old,omitempty"` // the server this one was made from, or is being made from
+	// Project is the name of its containers in the engine, where an update gave them another than the first.
+	Project  string    `json:"project,omitempty"`
+	Next     *Next     `json:"next,omitempty"`
+	Leaving  *Leaving  `json:"leaving,omitempty"`
+	WentBack *WentBack `json:"wentBack,omitempty"`
+	// Closed says that somebody has cut all devices off (CloseAccess).
+	Closed bool `json:"closed,omitempty"`
 }
 
 const (
@@ -316,7 +325,7 @@ func overlayFor(s Settings, img Images) string {
 		for _, name := range slices.Sorted(maps.Keys(s.Secrets)) {
 			fmt.Fprintf(&b, "  %s:\n    file: %q\n", name, strings.ReplaceAll(s.Secrets[name], "$", "$$"))
 		}
-		return b.String()
+		return b.String() + overlayVolumes(s)
 	}
 	fmt.Fprintf(&b, "    ports: !reset []\n    environment:\n      CORS_ORIGIN: %q\n      SOVEREIGN_CONTROL_PLANE_URL: %q\n",
 		s.URL(), s.URL()+"/v4/control")
@@ -337,7 +346,7 @@ func overlayFor(s Settings, img Images) string {
 		b.WriteString("    command: [\"-control-url\", \"https://frontend:8443\"]\n")
 	}
 	besides(&b, s, img, image)
-	return b.String()
+	return b.String() + overlayVolumes(s)
 }
 
 // besides are the services that are the same for every server.

@@ -55,7 +55,7 @@ func (systemd) run(ctx context.Context, args ...string) (string, error) {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "systemctl", args...).CombinedOutput()
 	if err != nil {
-		return "", &failure{err: fmt.Errorf("systemctl %s: %w", args[len(args)-1], err), output: shorten(string(out))}
+		return "", &failure{err: fmt.Errorf("systemctl %s: %w", args[len(args)-1], err), output: string(out)}
 	}
 	return string(out), nil
 }
@@ -108,6 +108,7 @@ StartLimitIntervalSec=0
 Type=oneshot
 RemainAfterExit=yes
 ExecStart="` + podman + `" start --all --filter "label=com.docker.compose.project=` + project + `"
+ExecStart=-"` + podman + `" start --all --filter "label=` + forgetting + `"
 TimeoutStartSec=10min
 Restart=on-failure
 RestartSec=15

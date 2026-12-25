@@ -30,11 +30,11 @@ en: {
   account: "Your account", accountBody: "You will manage the network with it. At the first sign-in you also connect an authenticator app on your phone.",
   user: "User name", userHelp: "3 or more letters or numbers, without spaces.", pass: "Password", passHelp: "At least 12 characters. Nobody can read it back, us included.", pass2: "The same password again", differ: "The two passwords are not the same.",
   install: "Install", workingBody: "It takes a few minutes, mostly for the download. Leave this page and the program open.",
-  steps: { files:"Preparing the files", download:"Downloading NeroNet", start:"Starting the server", account:"Making your account", phones:"Opening the way for phones", backup:"Turning on automatic backups", data:"Putting your data back", copy:"Making a backup", compare:"Checking that everything fits", stop:"Switching the old server off", carry:"Copying the data and checking the copy", switch:"Handing over", settle:"Putting things in order" },
+  steps: { files:"Preparing the files", download:"Downloading NeroNet", start:"Starting the server", account:"Making your account", phones:"Opening the way for phones", backup:"Turning on automatic backups", data:"Putting your data back", copy:"Making a backup", compare:"Checking that everything fits", stop:"Switching the old server off", carry:"Copying the data and checking the copy", check:"Trying the new version", switch:"Handing over", open:"Opening it for everybody", settle:"Putting things in order" },
   haveBackup: "I have a backup of another server", restore: "Bring your server here", restoreBody: "This computer takes the place of the old one: same accounts, same devices, same rules. Switch the old one off first.",
   copyFile: "The backup", copyFileHelp: "The file that ends in .tar.", sheetFile: "The recovery sheet", sheetFileHelp: "The file neronet-recovery.txt.", bring: "Bring it here", uploading: "Reading the backup…", replace: "Delete it and continue",
   sameName: "Use the same name or address as before, or phones that use the WireGuard app will need a new profile.",
-  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home", exit:"Changing the way out", strict:"Changing the ways in", signed:"Changing who may come in", takeover:"Taking over your server", settle:"Putting things in order" },
+  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home", exit:"Changing the way out", strict:"Changing the ways in", signed:"Changing who may come in", takeover:"Taking over your server", access:"Letting the devices in again", settle:"Putting things in order" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
   lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
   lanWhich: "This computer is in the network {d}. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
@@ -47,7 +47,10 @@ en: {
   strictTitle: "Networks that block VPNs", strictBody: "Offices, hotels, schools and some countries. Your devices get two more ways in: one looks like a visit to your site, the other hides that it is a VPN.",
   strictOn: "Switched on. In the router, forward UDP port {d} to this computer. Then add a device in the site and choose the network that blocks VPNs.", strictNever: "Nobody has come in this way yet.", strictLast: "Last used: {d}.", strictNames: { "wireguard-wss":"Like a visit to the site", amneziawg:"Hidden VPN" },
   signedTitle: "Only devices that you signed", signedBody: "Even somebody who breaks into this server cannot add a device: this computer refuses it.", signedFirst: "First sign the list in the site: Settings, \"Signed list of devices\". Then give the public half of your key here (owner-public.json).", signedOn: "Switched on. After every new device sign again in the site, or it stays out.",
-  updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
+  updateTitle: "Version {d} is ready to install", updateBody: "A backup is made first. Then the new version starts on a copy of your data and is tried before anybody uses it. If something is wrong, or the power goes, the version of today starts again by itself, as it was.", updateAway: "The site is away for some minutes. Leave this computer on until it is done.",
+  updateBack: "The version you had is on again, as it was.", wentBack: "The last try, with version {d}, did not go through",
+  closeTitle: "Until the site is back, nobody can be removed", closeWhy: "An access that ends today goes on until then. Devices that are connected stay connected, but those that go through a relay lose the connection until then.", closeNow: "Close all access now", closeWarn: "Then nobody gets in, not even you, until you let them in again from here.",
+  closed: "All access is closed", closedBody: "No device gets in. The site opens as always.", openAgain: "Let the devices in again", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
   still: "Go back", info: "What is this?",
   oldTitle: "There is a NeroNet server here already", oldBody: "It was started by hand from {d}. The guide can look after it from now on: updates, backups, home network, https pages. People, devices and addresses stay the same.",
@@ -99,6 +102,15 @@ en: {
     old_other_ports:["The new server would open other ports than the old one","{d}. Nothing was changed."],
     old_is_newer:["The old server is newer than this program","Download the current version of this program, then try again."],
     old_came_back:["Something started the old server again meanwhile","Perhaps a program of yours that starts it. Switch that off, then try again."],
+    update_no_fit:["The new version does not fit this server","It is about {d}. Somebody may have changed the server by hand. Nothing was changed."],
+    update_lost:["Something was missing in the new version","It did not have the same people, devices or rules as before, so it was not used."],
+    update_check:["The new version could not work with your data","It was not used."],
+    update_pages:["The pages of the new version did not open","It was not used."],
+    update_ended:["The new version stopped by itself","It was not used."],
+    update_open:["The new version is good, but it did not open to the end","Your data is whole. Try again: it goes on from here."],
+    update_cut:["The update was cut in the middle","The power went, or this program was closed. You can start over."],
+    access_closed:["All access is closed","Let the devices in again first."],
+    old_copy_kept:["The data from before the update is still on this computer","The new version could not make its first backup. Save a backup below, and the old data is deleted. Otherwise it is emptied on {d}."],
     old_no_systemd:["This computer has nothing that starts the server after a power cut","With Podman the guide needs systemd. Nothing was changed."],
     old_podman_restart:["Podman already starts containers by itself here","Switch off podman-restart.service, or the two servers could start together. Nothing was changed."],
     old_not_back:["The old server did not start again","Its data is whole. Try again here, or start it as you always did, from {d}."],
@@ -126,11 +138,11 @@ it: {
   account: "Il tuo account", accountBody: "Lo userai per gestire la rete. Al primo accesso colleghi anche un'app di autenticazione sul telefono.",
   user: "Nome utente", userHelp: "Almeno 3 lettere o numeri, senza spazi.", pass: "Password", passHelp: "Almeno 12 caratteri. Nessuno può rileggerla, nemmeno noi.", pass2: "Ripeti la password", differ: "Le due password non sono uguali.",
   install: "Installa", workingBody: "Servono alcuni minuti, soprattutto per scaricare. Lascia aperti questa pagina e il programma.",
-  steps: { files:"Preparo i file", download:"Scarico NeroNet", start:"Avvio il server", account:"Creo il tuo account", phones:"Apro la strada ai telefoni", backup:"Attivo i backup automatici", data:"Rimetto i tuoi dati", copy:"Faccio un backup", compare:"Controllo che tutto combaci", stop:"Spengo il vecchio server", carry:"Copio i dati e controllo la copia", switch:"Passo le consegne", settle:"Rimetto in ordine" },
+  steps: { files:"Preparo i file", download:"Scarico NeroNet", start:"Avvio il server", account:"Creo il tuo account", phones:"Apro la strada ai telefoni", backup:"Attivo i backup automatici", data:"Rimetto i tuoi dati", copy:"Faccio un backup", compare:"Controllo che tutto combaci", stop:"Spengo il vecchio server", carry:"Copio i dati e controllo la copia", check:"Provo la nuova versione", switch:"Passo le consegne", open:"La apro a tutti", settle:"Rimetto in ordine" },
   haveBackup: "Ho il backup di un altro server", restore: "Porta qui il tuo server", restoreBody: "Questo computer prende il posto del vecchio: stessi account, stessi dispositivi, stesse regole. Prima spegni il vecchio.",
   copyFile: "Il backup", copyFileHelp: "Il file che finisce con .tar.", sheetFile: "Il foglio di recupero", sheetFileHelp: "Il file neronet-recovery.txt.", bring: "Portalo qui", uploading: "Leggo il backup…", replace: "Cancellalo e continua",
   sameName: "Usa lo stesso nome o indirizzo di prima, altrimenti i telefoni che usano l'app WireGuard avranno bisogno di un nuovo profilo.",
-  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa", exit:"Cambio l'uscita su Internet", strict:"Cambio le vie d'ingresso", signed:"Cambio chi può entrare", takeover:"Prendo in carico il tuo server", settle:"Rimetto in ordine" },
+  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa", exit:"Cambio l'uscita su Internet", strict:"Cambio le vie d'ingresso", signed:"Cambio chi può entrare", takeover:"Prendo in carico il tuo server", access:"Faccio rientrare i dispositivi", settle:"Rimetto in ordine" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
   lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
   lanWhich: "Questo computer è nella rete {d}. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
@@ -143,7 +155,10 @@ it: {
   strictTitle: "Reti che bloccano le VPN", strictBody: "Uffici, alberghi, scuole e alcuni Paesi. I tuoi dispositivi hanno due ingressi in più: uno sembra una visita al tuo sito, l'altro nasconde che è una VPN.",
   strictOn: "Attivo. Nel router inoltra a questo computer la porta UDP {d}. Poi aggiungi un dispositivo nel sito e scegli la rete che blocca le VPN.", strictNever: "Nessuno è ancora entrato da qui.", strictLast: "Usato l'ultima volta: {d}.", strictNames: { "wireguard-wss":"Come una visita al sito", amneziawg:"VPN nascosta" },
   signedTitle: "Solo dispositivi firmati da te", signedBody: "Nemmeno chi entra di nascosto in questo server può aggiungere un dispositivo: questo computer lo rifiuta.", signedFirst: "Prima firma l'elenco nel sito: Impostazioni, «Elenco firmato dei dispositivi». Poi dai qui la metà pubblica della tua chiave (owner-public.json).", signedOn: "Attivo. Dopo ogni dispositivo nuovo firma di nuovo nel sito, altrimenti resta fuori.",
-  updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
+  updateTitle: "La versione {d} è pronta da installare", updateBody: "Prima viene fatto un backup. Poi la nuova versione parte su una copia dei tuoi dati e viene provata prima che qualcuno la usi. Se qualcosa non va, o se manca la corrente, riparte da sola la versione di oggi, com'era.", updateAway: "Il sito manca per qualche minuto. Lascia acceso questo computer finché non ha finito.",
+  updateBack: "La versione che avevi è di nuovo accesa, com'era.", wentBack: "L'ultimo tentativo, con la versione {d}, non è riuscito",
+  closeTitle: "Finché il sito non torna, non si può togliere l'accesso a nessuno", closeWhy: "Un accesso che scade oggi dura fino ad allora. I dispositivi collegati restano collegati, ma quelli che passano da un ripetitore restano senza fino ad allora.", closeNow: "Chiudi subito tutti gli accessi", closeWarn: "Poi non entra più nessuno, nemmeno tu, finché non li fai rientrare da qui.",
+  closed: "Tutti gli accessi sono chiusi", closedBody: "Non entra nessun dispositivo. Il sito si apre come sempre.", openAgain: "Fai rientrare i dispositivi", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
   still: "Torna indietro", info: "Che cos'è?",
   oldTitle: "Qui c'è già un server NeroNet", oldBody: "È stato avviato a mano da {d}. Da ora può occuparsene la guida: aggiornamenti, backup, rete di casa, pagine https. Persone, dispositivi e indirizzi restano gli stessi.",
@@ -195,6 +210,15 @@ it: {
     old_other_ports:["Il nuovo server aprirebbe porte diverse dal vecchio","{d}. Non ho cambiato niente."],
     old_is_newer:["Il vecchio server è più nuovo di questo programma","Scarica la versione attuale del programma, poi riprova."],
     old_came_back:["Qualcosa ha riacceso il vecchio server nel frattempo","Forse un tuo programma che lo avvia. Spegnilo, poi riprova."],
+    update_no_fit:["La nuova versione non combacia con questo server","Si tratta di {d}. Forse qualcuno ha cambiato il server a mano. Non ho cambiato niente."],
+    update_lost:["Nella nuova versione mancava qualcosa","Non aveva le stesse persone, gli stessi dispositivi o le stesse regole di prima, perciò non è stata usata."],
+    update_check:["La nuova versione non riusciva a lavorare con i tuoi dati","Non è stata usata."],
+    update_pages:["Le pagine della nuova versione non si aprivano","Non è stata usata."],
+    update_ended:["La nuova versione si è fermata da sola","Non è stata usata."],
+    update_open:["La nuova versione va bene, ma non si è aperta fino in fondo","I tuoi dati sono interi. Riprova: riprende da qui."],
+    update_cut:["L'aggiornamento si è interrotto a metà","È mancata la corrente, o questo programma è stato chiuso. Puoi ricominciare."],
+    access_closed:["Tutti gli accessi sono chiusi","Prima fai rientrare i dispositivi."],
+    old_copy_kept:["I dati di prima dell'aggiornamento sono ancora su questo computer","La nuova versione non è riuscita a fare il suo primo backup. Salva un backup qui sotto e i vecchi dati vengono cancellati. Altrimenti vengono svuotati il {d}."],
     old_no_systemd:["Su questo computer niente riavvia il server dopo un'interruzione di corrente","Con Podman la guida ha bisogno di systemd. Non ho cambiato niente."],
     old_podman_restart:["Qui Podman avvia già i contenitori da solo","Disattiva podman-restart.service, altrimenti i due server potrebbero partire insieme. Non ho cambiato niente."],
     old_not_back:["Il vecchio server non è ripartito","I suoi dati sono integri. Riprova qui, oppure avvialo come hai sempre fatto, da {d}."],
@@ -212,7 +236,7 @@ it: {
 };
 const T = TEXT[LANG];
 const KEY = location.hash.slice(1);
-const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"], exit: ["start"], strict: ["download","start"], signed: ["start"], takeover: ["files","download","compare","stop","carry","start","backup","switch"], settle: ["settle"] };
+const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","compare","stop","carry","start","check","switch","open","settle"], copy: ["copy"], network: ["start"], door: ["start"], exit: ["start"], strict: ["download","start"], signed: ["start"], takeover: ["files","download","compare","stop","carry","start","backup","switch"], settle: ["settle"], access: ["start"] };
 const choice = { restore: false, copy: null, sheet: null, reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
 
 async function call(method, path, body) {
@@ -225,7 +249,8 @@ function note(problem, bad = true) {
   // A step that failed for a reason nobody foresaw: the technical details below have the rest.
   const known = T.p[problem.code] || ((problem.code || "").startsWith("failed_") ? [T.p.other[0], T.unknown] : T.p.other);
   const [title, body, href, label] = known;
-  const fill = (s) => s.replace("{d}", problem.detail || problem.message || "");
+  const detail = problem.detail || problem.message || "";
+  const fill = (s) => s.replace("{d}", /^\d{4}-\d\d-\d\d$/.test(detail) ? new Date(detail).toLocaleDateString(LANG) : detail);
   return el("div", { className: "note " + (bad ? "bad" : "warn"), role: bad ? "alert" : "status" }, el("b", {}, fill(title)), fill(body),
     href && el("p", {}, el("a", { href, target: "_blank", rel: "noreferrer" }, label)));
 }
@@ -303,14 +328,22 @@ function stops(status) {
   const names = STEPS[status.task], at = names.indexOf(status.step);
   return el("ol", { className: "stops" }, names.map((n, i) => el("li", { className: i < at ? "done" : i === at ? (status.phase === "failed" ? "bad" : "now") : "", ...(i === at && { "aria-current": "step" }) }, T.steps[n])));
 }
+// away is the part of an update without a site: nobody can take an access away there, so the way to do it is here.
+const away = (s) => s.server && s.server.next && ((s.task === "update" && STEPS.update.indexOf(s.step) > 3) || s.phase === "failed");
+function access(s) {
+  if (s.server.closed) return el("div", { className: "plate" }, el("div", { className: "note warn", role: "status" }, el("b", {}, T.closed)));
+  const bad = el("div", { role: "alert" });
+  const close = async () => { try { await call("POST", "/api/close-access"); if (s.phase === "failed") follow(); } catch (err) { typeof err.code === "string" ? bad.replaceChildren(note(err)) : lost(); } };
+  return el("div", { className: "plate" }, info(T.closeTitle, T.closeWhy), el("p", { className: "muted" }, T.closeWarn), bad, el("div", { className: "row" }, el("button", { onclick: close }, T.closeNow)));
+}
 let shown = "", saving = false;
 async function follow() {
   let s;
   try { s = await call("GET", "/api/status"); } catch (e) { return lost(e); }
-  const now = s.phase + s.step + (s.waiting ? s.waiting.code : "");
+  const now = s.phase + s.step + (s.waiting ? s.waiting.code : "") + (s.server && s.server.closed);
   if (now !== shown) {
     shown = now;
-    if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && s.task !== "network" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s), s.waiting && note(s.waiting, false)));
+    if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && s.task !== "network" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s), s.waiting && note(s.waiting, false)), away(s) && access(s));
   }
   if (s.phase === "working") return setTimeout(follow, 1000);
   shown = "";
@@ -319,16 +352,17 @@ async function follow() {
   start(s);
 }
 function failed(s) {
-  const unsaid = s.task === "settle" || (s.problem && s.problem.code === "old_not_back");
-  show(el("h1", {}, T.failed), !unsaid && el("p", { className: "muted" }, s.task === "takeover" ? T.oldBack : T.failedBody),
+  const unsaid = s.task === "settle" || (s.server && s.server.next) || (s.problem && s.problem.code === "old_not_back");
+  show(el("h1", {}, T.failed), !unsaid && el("p", { className: "muted" }, s.task === "takeover" ? T.oldBack : s.task === "update" ? T.updateBack : T.failedBody),
     el("div", { className: "plate" }, stops(s), s.problem && note(s.problem), s.log && el("details", {}, el("summary", {}, T.details), el("pre", {}, s.log)),
-      el("div", { className: "row" }, el("button", { className: "main", onclick: () => again(s) }, T.retry), s.server && s.server.ready && el("button", { onclick: () => ready(s) }, T.still))));
+      el("div", { className: "row" }, el("button", { className: "main", onclick: () => again(s) }, T.retry), s.server && s.server.ready && !s.server.next && el("button", { onclick: () => ready(s) }, T.still))), away(s) && access(s));
 }
 function again(s) {
+  if (s.task === "settle" || (s.server && s.server.next) || (s.problem && s.problem.code === "old_not_back")) return run("/api/settle", {});
   if (s.task === "update") return run("/api/update");
+  if (s.task === "access") return run("/api/open-access");
   if (s.task === "copy") return copyNow();
   if (s.task === "network") return ready(s);
-  if (s.task === "settle" || (s.problem && s.problem.code === "old_not_back")) return run("/api/settle", {});
   if (s.task === "takeover") return start(s);
   if (s.task === "restore") return choice.copy ? files() : start(s);
   return choice.password ? look() : start(s);
@@ -388,14 +422,18 @@ async function homeNetwork(box, door) {
 function ready(s) {
   const lan = el("div");
   const box = el("div", { role: "status" });
+  const { closed, wentBack } = s.server;
   choice.password = choice.again = "";
   show(el("h1", {}, T.ready), el("p", { className: "muted" }, T.readyBody),
+    closed && el("div", { className: "plate" }, el("div", { className: "note warn", role: "status" }, el("b", {}, T.closed), T.closedBody),
+      el("div", { className: "row" }, el("button", { className: "main", onclick: () => run("/api/open-access") }, T.openAgain))),
     s.note && el("div", { className: "plate" }, note(s.note, false)),
     el("div", { className: "plate" }, el("p", {}, el("b", {}, s.url)), s.server.reach === "home" && el("p", { className: "muted" }, T.homeCert),
       el("div", { className: "row" }, el("a", { className: "button main", href: s.url, target: "_blank", rel: "noreferrer" }, T.open))),
-    s.update && el("div", { className: "plate" }, el("b", {}, T.updateTitle.replace("{d}", s.version)), el("p", { className: "muted" }, T.updateBody),
+    s.update && !closed && el("div", { className: "plate" }, info(T.updateTitle.replace("{d}", s.version), T.updateBody),
+      wentBack && [el("p", {}, T.wentBack.replace("{d}", wentBack.version) + " (" + new Date(wentBack.at).toLocaleString(LANG) + "). " + T.updateBack), note(wentBack, false)], el("p", { className: "muted" }, T.updateAway),
       el("div", { className: "row" }, el("button", { className: "main", onclick: () => run("/api/update") }, T.update))),
-    !s.update && lan,
+    !s.update && !closed && lan,
     el("div", { className: "plate" }, info(T.copyTitle, T.copyBody),
       el("div", { className: "row" }, el("button", { onclick: copyNow }, T.copyNow))),
     el("div", { className: "plate" }, info(T.sheet, T.sheetBody),
@@ -404,7 +442,7 @@ function ready(s) {
       el("div", { className: "row" }, el("button", { onclick: () => newer(box) }, T.newer))),
     s.server.old && el("div", { className: "plate" }, el("b", {}, T.oldKept), el("p", { className: "muted" }, T.oldKeptBody.replace("{d}", s.server.old.folder))),
     el("p", { className: "muted" }, T.close));
-  if (!s.update) homeNetwork(lan, !!s.server.door);
+  if (!s.update && !closed) homeNetwork(lan, !!s.server.door);
 }
 async function saveSheet() {
   const r = await fetch("/api/recovery", { headers: { "X-Guide-Key": KEY } });

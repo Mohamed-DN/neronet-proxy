@@ -4,7 +4,7 @@
   "description": "NeroNet Sovereign Mesh Enterprise Management Console Backend API",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node start.js",
     "dev": "node --watch server.js",
     "migrate": "node -e 'require(\"./db/migrator\").runMigrations(require(\"./db/index\").getPgPool())'",
     "seed": "node -e 'const { getPgPool } = require(\"./db/index\"); const { runMigrations } = require(\"./db/migrator\"); const { seedDatabase } = require(\"./db/seed\"); const pool = getPgPool(); runMigrations(pool).then(() => seedDatabase(pool));'",

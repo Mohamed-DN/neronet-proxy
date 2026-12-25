@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,7 +47,8 @@ func (a Account) check() error {
 var Steps = map[string][]string{
 	"install": {"files", "download", "start", "account", "phones", "backup"},
 	"restore": {"files", "download", "data", "start", "phones", "backup"},
-	"update":  {"copy", "files", "download", "start", "backup"},
+	// Until "open" passes, the old server can start again as it was.
+	"update":  {"copy", "files", "download", "compare", "stop", "carry", "start", "check", "switch", "open", "settle"},
 	"copy":    {"copy"},
 	"network": {"start"},
 	"door":    {"start"},
@@ -56,6 +58,7 @@ var Steps = map[string][]string{
 	// Until "stop" the old server runs; from "start" on the new one does.
 	"takeover": {"files", "download", "compare", "stop", "carry", "start", "backup", "switch"},
 	"settle":   {"settle"},
+	"access":   {"start"},
 }
 
 // Status is what the guide shows.
@@ -91,7 +94,11 @@ type Installer struct {
 	boot   starter
 	podman bool   // found out before every task
 	trying bool   // a takeover runs, and the new server must not start with the machine yet
-	giveUp func() // ends a takeover
+	giveUp func() // ends a takeover or an update
+	within string // the step to show, when others are parts of it
+	on     string // the project that Compose commands are about, where it is not the one of the record
+	saving sync.Mutex
+	visit  func(ctx context.Context, frontend container, s Settings) error
 }
 
 // Open reads what is in the folder.
@@ -100,7 +107,7 @@ func Open(dir, version string, img Images, engine Engine) (*Installer, error) {
 	if err != nil {
 		return nil, err
 	}
-	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, queues: hostQueues, wait: 2 * time.Second, boot: systemd{}}
+	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, queues: hostQueues, wait: 2 * time.Second, boot: systemd{}, visit: visitPages}
 	i.status = Status{Phase: "new", Version: version, Record: rec}
 	if rec != nil && rec.Ready {
 		i.status.Phase, i.status.URL = "ready", rec.URL()
@@ -135,7 +142,7 @@ func (i *Installer) begin(task string) error {
 	if i.busy {
 		return &Problem{Code: "busy"}
 	}
-	i.busy = true
+	i.busy, i.within = true, ""
 	i.status.Phase, i.status.Task, i.status.Step, i.status.Problem, i.status.Waiting, i.status.Note, i.status.Log = "working", task, "", nil, nil, nil, ""
 	i.status.GivenBack = false
 	return nil
@@ -155,7 +162,7 @@ func (i *Installer) end(err error) {
 	i.status.Phase = "failed"
 	var f *failure
 	if errors.As(err, &f) {
-		i.status.Log = f.output
+		i.status.Log = shorten(hideSecrets(i.Dir, f.output)) // in this order: half a secret is not found
 	}
 	if !errors.As(err, &i.status.Problem) {
 		i.status.Problem = &Problem{Code: "failed_" + i.status.Step, Detail: err.Error()}
@@ -180,11 +187,34 @@ func (i *Installer) piped(ctx context.Context, s Settings, pipes Pipes, args ...
 	if i.trying {
 		files = append(files, trial)
 	}
-	out, err := i.Engine.Compose(ctx, i.Dir, files, pipes, args...)
+	out, err := i.Engine.Named(i.project()).Compose(ctx, i.Dir, files, pipes, args...)
 	if err != nil {
-		return out, &failure{err: err, output: shorten(out)}
+		return out, &failure{err: err, output: out}
 	}
 	return out, nil
+}
+
+var secretName = regexp.MustCompile(`(?i)passw|secret|token|key|credential`)
+
+// hideSecrets takes the server's secrets out of what the page shows and people send on: the ones this program made, and
+// whatever the owner added to .env under a name that says so.
+func hideSecrets(dir, text string) string {
+	have, err := readEnv(dir)
+	if err != nil {
+		return text
+	}
+	var hide []string
+	for name, v := range have {
+		made := slices.ContainsFunc(secrets, func(s secret) bool { return s.name == name })
+		if v = strings.Trim(v, `'"`); made && v != "" || secretName.MatchString(name) && len(v) >= 8 {
+			hide = append(hide, v)
+		}
+	}
+	slices.SortFunc(hide, func(a, b string) int { return len(b) - len(a) }) // one can hold another
+	for _, v := range hide {
+		text = strings.ReplaceAll(text, v, "•••")
+	}
+	return text
 }
 
 // shorten keeps the end of a long output, which is where the reason is.
@@ -251,6 +281,14 @@ func sameFolder(a, b string) bool {
 func (i *Installer) run(ctx context.Context, task string, do func(context.Context) error) error {
 	if err := i.Engine.Check(ctx); err != nil {
 		return err
+	}
+	if rec := i.Status().Record; rec != nil && task != "settle" {
+		switch {
+		case rec.Next != nil:
+			return &Problem{Code: "old_unsettled"}
+		case rec.Closed && task != "access" && task != "copy":
+			return &Problem{Code: "access_closed"} // it would start the gateway again
+		}
 	}
 	podman, err := i.Engine.Podman(ctx)
 	if err != nil {
@@ -330,11 +368,27 @@ func (i *Installer) backups(ctx context.Context, s Settings) error {
 	return err
 }
 
-func (i *Installer) step(name string) { i.set(func(s *Status) { s.Step = name }) }
+func (i *Installer) step(name string) {
+	if i.within != "" {
+		name = i.within
+	}
+	i.set(func(s *Status) { s.Step = name })
+}
+
+// whole shows one step from now on, whatever steps it is made of.
+func (i *Installer) whole(name string) {
+	i.within = name
+	i.step(name)
+}
 
 func (i *Installer) remember(r Record) error {
-	if was := i.Status().Record; r.Old == nil && was != nil {
-		r.Old = was.Old
+	i.saving.Lock()
+	defer i.saving.Unlock()
+	if was := i.Status().Record; was != nil {
+		if r.Old == nil {
+			r.Old = was.Old
+		}
+		r.Project, r.Leaving, r.WentBack, r.Closed = was.Project, was.Leaving, was.WentBack, was.Closed
 	}
 	if err := r.save(i.Dir); err != nil {
 		return err
@@ -382,7 +436,7 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 	if err != nil && s.Reach == Anywhere {
 		// The usual reason on a public server, and one that no log line says in words a person can use.
 		if log, refused := i.certificateRefused(ctx, s); refused {
-			return errors.Join(&Problem{Code: "no_certificate", Detail: s.Address}, &failure{err: err, output: shorten(log)})
+			return errors.Join(&Problem{Code: "no_certificate", Detail: s.Address}, &failure{err: err, output: log})
 		}
 	}
 	return err
@@ -504,7 +558,7 @@ func (i *Installer) nameGateway(ctx context.Context, s Settings) error {
 		}
 		select {
 		case <-ctx.Done():
-			return &failure{err: errNoAnswer, output: shorten(log)}
+			return &failure{err: errNoAnswer, output: log}
 		case <-time.After(i.wait):
 		}
 	}

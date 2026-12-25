@@ -108,6 +108,7 @@ func (m *machine) Check(context.Context) error {
 	return nil
 }
 func (m *machine) Project() string                      { return Project }
+func (m *machine) Named(string) Engine                  { return m }
 func (m *machine) Podman(context.Context) (bool, error) { return m.podman, nil }
 func (m *machine) Holds(context.Context) (bool, []string, error) {
 	there := slices.ContainsFunc(m.containers, func(c *box) bool { return c.project == Project })

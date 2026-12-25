@@ -114,16 +114,29 @@ func cut(t *testing.T) {
 	t.Fatal("the engine does not come back")
 }
 
-// TestTakeOverInAProgram is not a test: it is the program that TestEngineTakeOver kills.
-func TestTakeOverInAProgram(t *testing.T) {
-	dir := os.Getenv("NERONET_TEST_TAKE_OVER_IN")
+// TestInAProgram is not a test: it is the program that the others kill.
+func TestInAProgram(t *testing.T) {
+	dir, version := os.Getenv("NERONET_TEST_IN"), os.Getenv("NERONET_TEST_UPDATE_TO")
 	if dir == "" {
-		t.Skip("started by TestEngineTakeOver")
+		t.Skip("started by other tests")
+	}
+	if version != "" {
+		i := realAt(t, version, dir, updated, realImages(t))
+		i.wait = time.Second / 2 // the new version is watched for a quarter of a minute, not for a whole one
+		if err := i.Update(ctx); err != nil {
+			t.Fatal(err)
+		}
+		tellSteps(t, i, dir)
 	}
 	i := realAt(t, "v1.0.0", dir, newProject, realImages(t))
 	if err := i.TakeOver(ctx, oldProject); err != nil {
 		t.Fatal(err)
 	}
+	tellSteps(t, i, dir)
+}
+
+func tellSteps(t *testing.T, i *Installer, dir string) {
+	t.Helper()
 	for s := i.Status(); ; s = i.Status() {
 		if err := durable.Write(filepath.Join(dir, "step"), []byte(s.Phase+" "+s.Step), 0o600); err != nil {
 			t.Fatal(err)
@@ -133,6 +146,33 @@ func TestTakeOverInAProgram(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// killedAt starts a program that takes over, or brings to a version, and kills it at a step.
+func killedAt(t *testing.T, dir, step, version string) {
+	t.Helper()
+	program := exec.Command(os.Args[0], "-test.run", "^TestInAProgram$")
+	program.Env = append(os.Environ(), "NERONET_TEST_IN="+dir, "NERONET_TEST_UPDATE_TO="+version)
+	var said bytes.Buffer
+	program.Stdout, program.Stderr = &said, &said
+	_ = os.Remove(filepath.Join(dir, "step"))
+	if err := program.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for began := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		b, _ := os.ReadFile(filepath.Join(dir, "step"))
+		if string(b) == "working "+step {
+			break
+		}
+		if strings.HasPrefix(string(b), "failed") || time.Since(began) > 10*time.Minute {
+			t.Fatalf("waiting for %s: %s\n%s", step, b, said.String())
+		}
+	}
+	if step == "start" {
+		time.Sleep(8 * time.Second) // some of its containers run
+	}
+	_ = program.Process.Kill()
+	_ = program.Wait()
 }
 
 func TestEngineTakeOver(t *testing.T) {
@@ -178,28 +218,7 @@ func TestEngineTakeOver(t *testing.T) {
 
 	// The power goes in the middle, once while the data is copied and once while the new server starts.
 	for _, step := range []string{"carry", "start", "switch"} {
-		program := exec.Command(os.Args[0], "-test.run", "^TestTakeOverInAProgram$")
-		program.Env = append(os.Environ(), "NERONET_TEST_TAKE_OVER_IN="+dir)
-		var said bytes.Buffer
-		program.Stdout, program.Stderr = &said, &said
-		_ = os.Remove(filepath.Join(dir, "step"))
-		if err := program.Start(); err != nil {
-			t.Fatal(err)
-		}
-		for began := time.Now(); ; time.Sleep(10 * time.Millisecond) {
-			b, _ := os.ReadFile(filepath.Join(dir, "step"))
-			if string(b) == "working "+step {
-				break
-			}
-			if strings.HasPrefix(string(b), "failed") || time.Since(began) > 10*time.Minute {
-				t.Fatalf("waiting for %s: %s\n%s", step, b, said.String())
-			}
-		}
-		if step == "start" {
-			time.Sleep(8 * time.Second) // some of its containers run
-		}
-		_ = program.Process.Kill()
-		_ = program.Wait()
+		killedAt(t, dir, step, "")
 		cut(t)
 		after := realAt(t, "v1.0.0", dir, newProject, images)
 		if step == "switch" {
@@ -259,10 +278,11 @@ func TestEngineTakeOver(t *testing.T) {
 	}
 	newer := realAt(t, "v1.0.1", dir, newProject, images)
 	settle(t, "an update", newer, s, newer.Update(ctx))
+	serving := newer.project()
 	signIn(t, url, ca, nil)
 
 	role := func() string {
-		return docker(t, "exec", newProject+"-postgres-1", "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT role FROM nodes")
+		return docker(t, "exec", serving+"-postgres-1", "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT role FROM nodes")
 	}
 	settle(t, "the way out", newer, s, newer.SetExit(ctx, true))
 	if got := role(); got != "EXIT_BRIDGE" {
@@ -274,7 +294,7 @@ func TestEngineTakeOver(t *testing.T) {
 	}
 	// The console answers a path it does not know with its own page, and the tunnel anything but that.
 	tunnel := func() bool {
-		out, _ := exec.Command("docker", "exec", newProject+"-frontend-1", "wget", "-q", "-O", "-", "--no-check-certificate", "https://127.0.0.1:8443/"+secret["NERONET_WSS_PATH_PREFIX"]+"/events").CombinedOutput()
+		out, _ := exec.Command("docker", "exec", serving+"-frontend-1", "wget", "-q", "-O", "-", "--no-check-certificate", "https://127.0.0.1:8443/"+secret["NERONET_WSS_PATH_PREFIX"]+"/events").CombinedOutput()
 		return !strings.Contains(string(out), "<html")
 	}
 	if tunnel() {
@@ -284,8 +304,8 @@ func TestEngineTakeOver(t *testing.T) {
 	if used, err := newer.Used(ctx); err != nil || len(used) != 0 {
 		t.Errorf("used %v, %v", used, err)
 	}
-	if !tunnel() || !slices.Contains(up(t, newProject), "wstunnel") {
-		t.Errorf("no tunnel behind the console; %v run", up(t, newProject))
+	if !tunnel() || !slices.Contains(up(t, serving), "wstunnel") {
+		t.Errorf("no tunnel behind the console; %v run", up(t, serving))
 	}
 	signIn(t, url, ca, nil)
 	settle(t, "no ways in", newer, s, newer.SetStrict(ctx, false))
@@ -297,7 +317,7 @@ func TestEngineTakeOver(t *testing.T) {
 	}
 	half, _ := json.Marshal(owner.Signer("owner"))
 	backend := func(script, in string) string {
-		cmd := exec.Command("docker", "exec", "--interactive", newProject+"-backend-1", "node", "-e", "const L=require('./services/SignedDeviceList');"+
+		cmd := exec.Command("docker", "exec", "--interactive", serving+"-backend-1", "node", "-e", "const L=require('./services/SignedDeviceList');"+
 			"const text=require('fs').readFileSync(0,'utf8');("+script+").then(r=>{console.log('ANSWER '+JSON.stringify(r));process.exit(0)},e=>{console.error(e);process.exit(1)})")
 		cmd.Stdin = strings.NewReader(in)
 		out, err := cmd.Output()
@@ -323,7 +343,7 @@ func TestEngineTakeOver(t *testing.T) {
 	settle(t, "the signed list", newer, s, newer.SetSigned(ctx, true, string(half)))
 	obeys := false
 	for range 60 {
-		if docker(t, "exec", newProject+"-postgres-1", "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT 'signed-membership-v1' = ANY(node_capabilities) FROM nodes") == "t" {
+		if docker(t, "exec", serving+"-postgres-1", "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT 'signed-membership-v1' = ANY(node_capabilities) FROM nodes") == "t" {
 			obeys = true
 			break
 		}
@@ -335,8 +355,8 @@ func TestEngineTakeOver(t *testing.T) {
 	signIn(t, url, ca, nil)
 	settle(t, "no signed list", newer, s, newer.SetSigned(ctx, false, ""))
 	settle(t, "no way out", newer, s, newer.SetExit(ctx, false))
-	if tunnel() || slices.Contains(up(t, newProject), "wstunnel") || role() != "CLIENT_ORIGIN" {
-		t.Errorf("still open; %v run, the gateway is %s", up(t, newProject), role())
+	if tunnel() || slices.Contains(up(t, serving), "wstunnel") || role() != "CLIENT_ORIGIN" {
+		t.Errorf("still open; %v run, the gateway is %s", up(t, serving), role())
 	}
 	signIn(t, url, ca, nil)
 }

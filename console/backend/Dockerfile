@@ -32,4 +32,4 @@ ENV SOVEREIGN_DATA_DIR=/app/data
 EXPOSE 8081
 HEALTHCHECK --interval=5s --timeout=3s --retries=5 CMD node -e "fetch('http://127.0.0.1:8081/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["node", "server.js"]
+CMD ["node", "start.js"]

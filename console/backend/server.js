@@ -230,7 +230,7 @@ const app = createApp();
 let server = null;
 let wss = null;
 
-if (require.main === module) {
+function start() {
   initDatabase()
     .then(() => {
       server = http.createServer(app);
@@ -288,4 +288,6 @@ if (require.main === module) {
   process.on('SIGTERM', shutdown);
 }
 
-module.exports = { app, createApp, initDatabase };
+if (require.main === module) start();
+
+module.exports = { app, createApp, initDatabase, start };

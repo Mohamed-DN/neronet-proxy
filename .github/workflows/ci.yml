@@ -651,7 +651,7 @@ jobs:
   server-setup:
     name: server-setup
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       NERONET_TEST_VERSION: 0.0.0-ci
     steps:
@@ -678,8 +678,14 @@ jobs:
           NERONET_TEST_CUT: sudo systemctl kill --signal=SIGKILL docker.service; sleep 3; sudo systemctl start docker.service
         run: go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
 
+      # An update killed at every step that changes something, one whose check fails, and one that goes through.
+      - name: Go back from an update
+        env:
+          NERONET_TEST_CUT: sudo systemctl kill --signal=SIGKILL docker.service; sleep 3; sudo systemctl start docker.service
+        run: go test -tags engine -count=1 -timeout 15m -v -run TestEngineUpdate ./pkg/serversetup
+
       # The same with rootless Podman behind the docker command, where systemd starts the server with the machine.
-      - name: Take over a server that runs in Podman
+      - name: Take over and update a server that runs in Podman
         env:
           NERONET_TEST_UNIT: neronet-by-hand.service
           NERONET_TEST_CUT: sh scripts/dev/cut-podman.sh neronet-by-hand-test neronet-server-test-d
@@ -690,6 +696,8 @@ jobs:
           docker save $(docker images --format '{{.Repository}}:{{.Tag}}' | grep "^ghcr.io/mohamed-dn/.*:$NERONET_TEST_VERSION$") | podman load
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
           go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
+          NERONET_TEST_CUT="sh scripts/dev/cut-podman.sh neronet-server-test-e neronet-server-test-e-2" \
+            go test -tags engine -count=1 -timeout 15m -v -run TestEngineUpdate ./pkg/serversetup
 
       # A runner has had port 443 taken by something that no log of the test names.
       - name: Who has the web ports

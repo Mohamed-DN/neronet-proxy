@@ -84,7 +84,9 @@ var needed = []string{"postgres", "valkey", "backend", "frontend", "gateway"}
 type container struct {
 	ID    string `json:"Id"`
 	State struct {
-		Running bool
+		Running   bool
+		StartedAt string
+		Health    struct{ Status string }
 	}
 	Config struct {
 		Env    []string
@@ -121,7 +123,7 @@ func (i *Installer) engine(ctx context.Context, args ...string) (string, error) 
 	var answer bytes.Buffer
 	said, err := i.Engine.Run(ctx, Pipes{Out: &answer}, args...)
 	if err != nil {
-		return "", &failure{err: err, output: shorten(said)}
+		return "", &failure{err: err, output: said}
 	}
 	return answer.String(), nil
 }
@@ -435,10 +437,10 @@ func (i *Installer) TakeOver(ctx context.Context, project string) error {
 	})
 }
 
-// Abandon ends a takeover that is going on, and returns when the old server runs again.
+// Abandon ends a takeover or an update that is going on and can still go back, and returns when the old server runs again.
 func (i *Installer) Abandon() {
 	i.mu.Lock()
-	giveUp, taking := i.giveUp, i.busy && i.status.Task == "takeover"
+	giveUp, taking := i.giveUp, i.busy && (i.status.Task == "takeover" || i.status.Task == "update")
 	i.mu.Unlock()
 	if !taking || giveUp == nil {
 		return
@@ -611,7 +613,7 @@ func (i *Installer) compare(ctx context.Context, o *oldServer) ([]pair, error) {
 		slices.Sort(names)
 		log.Printf("Settings that are not the same in the new server: %s", strings.Join(names, ", "))
 	}
-	if err := i.notNewer(ctx, o); err != nil {
+	if err := i.notNewer(ctx, o.containers["postgres"].ID); err != nil {
 		return nil, err
 	}
 	return pairs, i.room(ctx, pairs)
@@ -636,8 +638,8 @@ func published(c container) []string {
 }
 
 // notNewer refuses a database that a newer server has written: this one would not know what is in it.
-func (i *Installer) notNewer(ctx context.Context, o *oldServer) error {
-	done, err := i.engine(ctx, "exec", o.containers["postgres"].ID, "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT name FROM _migrations")
+func (i *Installer) notNewer(ctx context.Context, postgres string) error {
+	done, err := i.engine(ctx, "exec", postgres, "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT name FROM _migrations")
 	if err != nil {
 		return err
 	}
@@ -782,7 +784,7 @@ func (i *Installer) startsWithMachine(ctx context.Context) error {
 		log.Print("There is no systemd to start the server with this computer: open this program again after a restart, or start the containers yourself.")
 		return nil
 	}
-	return i.boot.Set(ctx, i.unit(), i.Engine.Project())
+	return i.boot.Set(ctx, i.unit(), i.project())
 }
 
 // carry copies the data, compares every byte, and waits until it is on the disk.
@@ -811,7 +813,7 @@ func (i *Installer) gatewayUp(ctx context.Context, s Settings) error {
 		}
 		select {
 		case <-ctx.Done():
-			return &failure{err: errNoAnswer, output: shorten(out)}
+			return &failure{err: errNoAnswer, output: out}
 		case <-time.After(i.wait):
 		}
 	}
@@ -901,21 +903,24 @@ func (i *Installer) giveBack(ctx context.Context, o Old) error {
 	return nil
 }
 
-// Unsettled says whether a takeover was cut in the middle, by the power or by whoever closed the program.
+// Unsettled says whether a takeover or an update was cut in the middle, by the power or by whoever closed the program.
 func (i *Installer) Unsettled() bool {
 	rec := i.Status().Record
-	return rec != nil && !rec.Ready && rec.Old != nil
+	return rec != nil && (!rec.Ready && rec.Old != nil || rec.Next != nil || rec.Leaving != nil)
 }
 
-// Settle brings a takeover that was cut to one of its two ends: the old server as it was, or, when only the last step was
-// missing, the new one.
+// Settle brings a takeover or an update that was cut to one of its two ends: the old server as it was, or, when only the
+// last steps were missing, the new one.
 func (i *Installer) Settle(ctx context.Context) error {
 	if !i.Unsettled() {
 		return nil
 	}
 	rec := *i.Status().Record
 	err := i.run(ctx, "settle", func(ctx context.Context) error {
-		i.step("settle")
+		i.whole("settle")
+		if rec.Ready {
+			return i.settleUpdate(ctx)
+		}
 		done, err := i.switched(ctx, *rec.Old)
 		if err != nil {
 			return err

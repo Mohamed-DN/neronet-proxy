@@ -36,8 +36,9 @@ It comes with every release, for Windows, macOS and Linux. Until the first relea
 Open the program again to:
 
 - **save a backup** on another disk. The server also makes backups by itself, on its own disk only;
-- **update**: it makes a backup, then brings the server to the version of the program. "Look for a new version"
-  downloads and checks a newer program when you ask, never by itself;
+- **update**: it makes a backup, then brings the server to the version of the program, on a copy of the data. What this
+  means while it runs is [below](#what-happens-during-an-update). "Look for a new version" downloads and checks a newer
+  program when you ask, never by itself;
 - **move the server**: on the new computer tick "I have a backup of another server" and give it the backup and the
   recovery sheet. Switch the old server off first. With the same name, phones keep their profiles. Use a program at
   least as new as the old server's: an older one does not notice that it is, and would run on data it does not know.
@@ -57,7 +58,8 @@ has updates, backups, the home network and https pages as buttons ([ADR 0076](..
 Open the program with the account that started the server. The guide works on a copy: if something fails, or the power
 goes in the middle, the old server starts again as it was. Afterwards the old one stays on the computer, switched off.
 Do not start it from its folder again, and leave the folder where it is: the certificates are there. To go back, run
-`docker compose -p neronet-server stop` and start the old containers, without what has changed since. With Podman, first
+`docker compose -p neronet-server stop` (`neronet-server-2` after an odd number of updates) and start the old
+containers, without what has changed since. With Podman, first
 `systemctl --user disable neronet-server.service`, without `--user` as root.
 
 On a machine without a screen, start it with `-from-another-computer` and open the printed address elsewhere. The
@@ -65,7 +67,25 @@ files are in `/var/lib/neronet-server` on Linux as root, otherwise in the `NeroN
 settings. A setting you add to `.env` there is kept. A computer has one such server: from another folder or another
 account the program refuses, and names the folder it found. If it finds data but
 no folder, look for the account that installed the server first. Data whose folder is really gone can only be deleted,
-with `docker compose -p neronet-server down --volumes`.
+with `docker compose -p neronet-server down --volumes` and the same for `neronet-server-2`.
+
+### What happens during an update
+
+The new version starts beside the old one, on a copy of the data, and answers nobody. The program checks that the people,
+devices and rules are the same, that the data can be read and that the pages open. Only then does the new version take
+over. If something is wrong, or the power goes, the old version starts again as it was, and the guide says why
+([ADR 0078](../adr/0078-an-update-that-goes-back.md)). The site is away for some minutes, 45 at most.
+
+- Devices that are connected stay connected. Those that go through a relay lose the connection about a minute after the
+  site is gone, and get it back with it.
+- Nobody can be removed, and an access that ends in that time goes on until the site is back. If a device was stolen just
+  now, press **Close all access now** in the guide: nobody gets in any more, you included, until you press "Let the
+  devices in again".
+- The data of the old version is deleted when the new one has made its first backup. Without a backup it is emptied after
+  seven days. Deleted data can still be found on the disk by somebody who takes the disk out, so encrypt it if that
+  matters to you.
+- The containers are called `neronet-server` and `neronet-server-2` in turn. Some volumes, such as the backups and the
+  identity of the gateway, keep the first name for good: do not delete what looks like the older one by hand.
 
 ### Room for fast transfers
 

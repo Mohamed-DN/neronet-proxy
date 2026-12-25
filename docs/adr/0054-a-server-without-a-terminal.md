@@ -47,14 +47,15 @@ rest. Opened again later, it offers a backup, the recovery sheet and updates.
 9. **A move is a restore.** On a new machine the guide takes the file and the sheet, checks
    the data against the manifest of the backup, and starts. The backup now holds the identity
    of the gateway for phones, so phones keep their profiles when the name stays the same.
-10. **An update begins with a backup.** Without one, nothing changes. The program looks for a
+10. **An update begins with a backup.** Without one, nothing changes. The new version runs on a copy
+    and takes over only after its checks ([ADR 0078](0078-an-update-that-goes-back.md)). The program looks for a
     new version only when asked, because the question tells the download page that somebody
     has a server here. It installs only what the owner signed (`pkg/release`).
 
 ## Consequences
 
-- A failed update is not undone by itself. Database migrations go one way: the way back is
-  the backup made just before.
+- Database migrations go one way. Until the new version is open the way back is the untouched data
+  of the old one, and the program takes it by itself. Afterwards it is the backup made just before.
 - The person still has to buy or make a name and open three ports in the router. The guide
   names them; it cannot do it for them.
 - At home the browser warns about the certificate. Each update renews it from a year before

@@ -62,9 +62,34 @@ func settle(t *testing.T, what string, i *Installer, s Settings, err error) {
 	t.Logf("%s took %s", what, time.Since(began).Round(time.Second))
 }
 
-func remove(t *testing.T, i *Installer, s Settings) {
-	if _, err := i.compose(ctx, s, "--profile", "*", "down", "--volumes"); err != nil {
+// remove takes everything of one test away, under both names that updates use in turn.
+func remove(t *testing.T, i *Installer, _ Settings) {
+	do := func(args ...string) string {
+		out, err := i.engine(ctx, args...)
+		if err != nil {
+			t.Errorf("%v: %v %s", args, err, out)
+		}
+		return out
+	}
+	base := i.Engine.Project()
+	if err := i.stopForgetting(ctx); err != nil {
 		t.Error(err)
+	}
+	for _, project := range []string{base, base + secondly} {
+		of := "label=" + projectLabel + "=" + project
+		if ids := strings.Fields(do("ps", "--all", "--quiet", "--filter", of)); len(ids) > 0 {
+			do(append([]string{"rm", "--force", "--volumes"}, ids...)...)
+		}
+		if ids := strings.Fields(do("network", "ls", "--quiet", "--filter", of)); len(ids) > 0 {
+			do(append([]string{"network", "rm"}, ids...)...)
+		}
+	}
+	names := strings.Fields(do("volume", "ls", "--quiet"))
+	names = slices.DeleteFunc(names, func(name string) bool {
+		return !strings.HasPrefix(name, base+"_") && !strings.HasPrefix(name, base+secondly+"_")
+	})
+	if len(names) > 0 {
+		do(append([]string{"volume", "rm"}, names...)...)
 	}
 }
 

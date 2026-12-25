@@ -36,8 +36,9 @@ inglese). Esce con ogni versione, per Windows, macOS e Linux. Fino alla prima ve
 Riapri il programma per:
 
 - **salvare un backup** su un altro disco. Il server fa backup anche da solo, ma soltanto sul proprio disco;
-- **aggiornare**: fa un backup, poi porta il server alla versione del programma. "Cerca una nuova versione" scarica e
-  controlla un programma più recente quando lo chiedi, mai da solo;
+- **aggiornare**: fa un backup, poi porta il server alla versione del programma, su una copia dei dati. Che cosa succede
+  intanto è scritto [più sotto](#che-cosa-succede-durante-un-aggiornamento). "Cerca una nuova versione" scarica e controlla
+  un programma più recente quando lo chiedi, mai da solo;
 - **spostare il server**: sul nuovo computer spunta "Ho il backup di un altro server" e dagli il backup e il foglio di
   recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo. Usa un programma
   almeno recente quanto quello del vecchio server: uno più vecchio non se ne accorge e userebbe dati che non conosce.
@@ -57,8 +58,8 @@ aggiornamenti, backup, rete di casa e pagine https diventano pulsanti
 ([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md), in inglese). Apri il programma con l'utente che ha
 avviato il server. La guida lavora su una copia: se qualcosa va storto, o se va via la corrente a metà, riparte il
 vecchio server com'era. Dopo, il vecchio resta sul computer, spento. Non riavviarlo dalla sua cartella, e lascia la
-cartella dov'è: lì ci sono i certificati. Per tornare indietro usa `docker compose -p neronet-server stop` e avvia i
-vecchi contenitori, senza quello che è cambiato nel frattempo. Con Podman, prima
+cartella dov'è: lì ci sono i certificati. Per tornare indietro usa `docker compose -p neronet-server stop`
+(`neronet-server-2` dopo un numero dispari di aggiornamenti) e avvia i vecchi contenitori, senza quello che è cambiato nel frattempo. Con Podman, prima
 `systemctl --user disable neronet-server.service`, senza `--user` come root.
 
 Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono
@@ -66,7 +67,26 @@ in `/var/lib/neronet-server` su Linux come root, altrimenti nella cartella `Nero
 dell'utente. Un'impostazione che aggiungi a quel `.env` resta. Un computer ha un solo server di questo tipo: da
 un'altra cartella o da un altro utente il programma si rifiuta e dice quale cartella ha trovato. Se trova
 dati ma nessuna cartella, cerca prima l'utente che ha installato il server. I dati di una cartella che non c'è davvero
-più si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
+più si possono solo cancellare, con `docker compose -p neronet-server down --volumes` e lo stesso per
+`neronet-server-2`.
+
+### Che cosa succede durante un aggiornamento
+
+La nuova versione parte accanto alla vecchia, su una copia dei dati, e non risponde a nessuno. Il programma controlla che
+persone, dispositivi e regole siano gli stessi, che i dati si leggano e che le pagine si aprano. Solo allora la nuova
+versione prende il posto della vecchia. Se qualcosa non va, o se manca la corrente, riparte la vecchia versione com'era, e
+la guida dice perché ([ADR 0078](../adr/0078-an-update-that-goes-back.md), in inglese). Il sito manca per qualche minuto,
+al massimo 45.
+
+- I dispositivi collegati restano collegati. Quelli che passano da un ripetitore perdono il collegamento circa un minuto
+  dopo il sito, e lo riprendono con lui.
+- Non si può togliere l'accesso a nessuno, e un accesso che scade in quel momento dura finché il sito non torna. Se ti
+  hanno appena rubato un dispositivo, premi **Chiudi subito tutti gli accessi** nella guida: non entra più nessuno,
+  nemmeno tu, finché non premi «Fai rientrare i dispositivi».
+- I dati della vecchia versione vengono cancellati quando la nuova ha fatto il suo primo backup. Senza backup vengono
+  svuotati dopo sette giorni. Chi smonta il disco può ancora trovarci dati cancellati: se per te conta, cifra il disco.
+- I contenitori si chiamano a turno `neronet-server` e `neronet-server-2`. Alcuni volumi, come i backup e l'identità del
+  gateway, tengono per sempre il primo nome: non cancellare a mano quello che sembra il più vecchio.
 
 ### Spazio per i trasferimenti veloci
 

@@ -58,6 +58,8 @@ func (f *fakeEngine) Podman(context.Context) (bool, error) { return false, nil }
 
 func (f *fakeEngine) Project() string { return Project }
 
+func (f *fakeEngine) Named(string) Engine { return f }
+
 func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
 	var stdin string
 	if pipes.In != nil {
@@ -138,11 +140,11 @@ func open(t *testing.T, dir string, e Engine) *Installer {
 
 func finish(t *testing.T, i *Installer) Status {
 	t.Helper()
-	for range 2000 {
+	for range 10000 {
 		if s := i.Status(); s.Phase != "working" {
 			return s
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(time.Millisecond)
 	}
 	t.Fatal("the installation does not end")
 	return Status{}
@@ -540,6 +542,7 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network", "small_queues",
 		"old_not_running", "old_has_more", "old_own_files", "old_no_https", "old_unreadable", "old_odd_setting", "old_other_ports", "old_is_newer",
 		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "old_unsettled", "install_begun", "no_room",
+		"update_no_fit", "update_lost", "update_check", "update_pages", "update_ended", "update_open", "update_cut", "access_closed", "old_copy_kept",
 		"not_owner_key", "no_signed_list", "signed_with_another", "sign_again"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)
@@ -718,17 +721,6 @@ func TestAnUpdateBeginsWithABackup(t *testing.T) {
 	now, _ := os.ReadFile(filepath.Join(dir, overlay))
 	if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "failed_copy" || len(e.calls) != 3 || !bytes.Equal(before, now) {
 		t.Errorf("without a backup it went on: %+v, %q", s, e.calls)
-	}
-
-	e.fail = ""
-	if err := i.Update(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if s := finish(t, i); s.Phase != "ready" || s.Update || s.Record.Version != "v1.3.0" {
-		t.Errorf("status %+v", s)
-	}
-	if now, _ := os.ReadFile(filepath.Join(dir, overlay)); !bytes.Contains(now, []byte("b@sha256:2")) {
-		t.Error("the images are the old ones")
 	}
 }
 
@@ -934,7 +926,7 @@ func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
 	if e.at("up --detach --no-build --no-deps gateway door") < 0 {
 		t.Errorf("commands %q", e.calls)
 	}
-	// An update keeps it, and so does another run of the program.
+	// Before an update nothing else is changed, and another run of the program keeps it.
 	i, err := Open(dir, "v1.2.4", Images{Backend: "b", Frontend: "f", Node: "n", Backup: "k", ACME: "a"}, e)
 	if err != nil {
 		t.Fatal(err)
@@ -943,7 +935,7 @@ func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
 	if got := code(i.SetDoor(context.Background(), false)); got != "update_first" {
 		t.Errorf("before the update: %q", got)
 	}
-	turn(func() error { return i.Update(context.Background()) }, true)
+	i = open(t, dir, e)
 	turn(func() error { return i.SetDoor(context.Background(), false) }, false)
 	if off := e.at("rm --stop --force door"); off < 0 || off > e.at("up --detach --no-build --no-deps gateway") || e.at("--volumes") >= 0 {
 		t.Errorf("commands %q", e.calls)
@@ -1105,23 +1097,6 @@ func TestThisComputersAddressesStayClosed(t *testing.T) {
 	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("172.17.0.1/16"), netip.MustParsePrefix("203.0.113.9/24"), netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("fd00::1/64")}
 	if got := strings.Join(ownAddresses("192.168.1.0/24", mine), ","); got != "192.168.1.20" {
 		t.Errorf("kept out: %s", got)
-	}
-}
-
-// The place for the second copy is a disk that is unplugged or a NAS that is off. The backup here is good, so the server
-// is brought up to date all the same, and the owner is told.
-func TestAnUpdateDoesNotWaitForTheSecondPlace(t *testing.T) {
-	dir := t.TempDir()
-	ready(t, dir)
-	i, err := Open(dir, "v1.3.0", Images{Backend: "b@sha256:2"}, &fakeEngine{second: true, sets: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := i.Update(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if s := finish(t, i); s.Phase != "ready" || s.Record.Version != "v1.3.0" || s.Note == nil || s.Note.Code != "second_copy_failed" {
-		t.Errorf("status %+v, note %+v", s, s.Note)
 	}
 }
 

@@ -67,7 +67,7 @@ func run() error {
 		return err
 	}
 	if err := installer.Settle(context.Background()); err != nil {
-		log.Printf("A takeover was cut in the middle and is not settled yet: %v", err) // the guide says what to do
+		log.Printf("A takeover or an update was cut in the middle and is not settled yet: %v", err) // the guide says what to do
 	}
 	guide, err := serversetup.NewGuide(installer)
 	if err != nil {
