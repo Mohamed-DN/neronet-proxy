@@ -215,3 +215,28 @@ describe('shell at every width', () => {
     expect(screen.getByText('Overview body')).toBeInTheDocument();
   });
 });
+
+describe('the status line when the list of devices cannot be read', () => {
+  beforeEach(() => {
+    stubLayout('desktop');
+    stubEnvironment();
+    const served = globalThis.fetch;
+    vi.stubGlobal('fetch', ((url: string, init?: RequestInit) =>
+      url === '/api/nodes' ? Promise.resolve(new Response('{}', { status: 500 })) : served(url, init)) as typeof fetch);
+    storeSession({ token: 'tok' });
+  });
+
+  afterEach(() => {
+    clearSession();
+    resetConnectionState();
+    vi.unstubAllGlobals();
+  });
+
+  it('writes a dash and claims neither an empty network nor that none is blocked', async () => {
+    renderConsole();
+    const status = await screen.findByRole('group', { name: label('status.label') });
+    expect(status).toHaveTextContent('— of — devices in service');
+    expect(status).not.toHaveTextContent(label('status.noDevices'));
+    expect(status).not.toHaveTextContent(label('status.noneBlocked'));
+  });
+});
