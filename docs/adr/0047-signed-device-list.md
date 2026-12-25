@@ -37,6 +37,23 @@ other.
   `SOVEREIGN_MEMBERSHIP_ORG`, otherwise that of the first list; set it when one key signs for several, or when a node moves.
 - With no list the node has no peers. With `SOVEREIGN_MEMBERSHIP_MODE=warn` it only logs what it would refuse.
 
+## Without files and commands (25 December 2026)
+
+- `neronet-sign` shows a page on the owner's computer, on 127.0.0.1 port 7643. The console leads the browser there with the
+  list and gets the signed one back, both in the fragment of an address, which a browser sends to no server. The program
+  opens no connection, and the console needs no permission to reach it.
+- The page signs what it showed last and nothing else, after the passphrase. It answers under its own address only, and to no
+  other site. The encrypted key leaves it only for whoever knows the passphrase, for the second copy.
+- The console takes back only the list that the same browser tab had sent for. A link from elsewhere could otherwise hand in
+  nonsense with a high serial, and the console cannot verify a signature.
+- The console says which devices are not on the list as they are now. This is its own word: what counts is what the page
+  compares with the owner's copy of the last list.
+- The guide of `neronet-server` makes the gateway obey the list. It takes the public key from the owner's file, verifies the
+  stored list with it and refuses while a device is missing from it, because every phone would be shut out at once.
+- A list of more than about 700 KB does not fit in an address and goes as a file.
+
+## The key on a node
+
 The key is given to each node by hand. Handing it out through the console would let the console choose it.
 
 ## It cannot lock the owner out

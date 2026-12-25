@@ -149,6 +149,22 @@ describe('Signed device list', () => {
     assert.strictEqual((await as(admin, 'get', PATH)).body.bundle, five, 'byte for byte');
   });
 
+  it('says which devices the list does not have as they are', async () => {
+    const before = (await as(admin, 'get', PATH)).body;
+    const all = before.devices.filter((d) => !d.held).map(({ held, ...d }) => d);
+    const [first, second, ...rest] = all;
+    const signed = [...rest, { ...first, addresses: ['100.64.200.200/32'] }, { node_id: 'gone', name: 'old phone' }];
+    assert.strictEqual(
+      (await as(admin, 'put', PATH, { bundle: bundle({ serial: 5.5e3, devices: signed }) })).status,
+      200
+    );
+    const { waiting } = (await as(admin, 'get', PATH)).body;
+    const name = (d) => d.name || d.node_id;
+    assert.deepStrictEqual(waiting, { new: [name(second)], changed: [name(first)], removed: ['old phone'] });
+    assert.strictEqual((await as(admin, 'delete', PATH)).status, 204);
+    assert.strictEqual((await as(admin, 'get', PATH)).body.waiting, null);
+  });
+
   it('sends it, unchanged, to the nodes that ask for it', async () => {
     const plain = await join();
     const checking = await join([SignedDeviceList.CAPABILITY]);
@@ -159,6 +175,8 @@ describe('Signed device list', () => {
     assert.strictEqual(got.membership_list, six);
     assert.ok(Number(got.version) > Number(before), 'nodes must be told to fetch again');
     assert.strictEqual((await netmap(plain)).membership_list, undefined);
+    const { checked_by: names, devices } = (await as(admin, 'get', PATH)).body;
+    assert.deepStrictEqual(names, [devices.find((d) => d.node_id === checking.id).name]);
   });
 
   it('does not let a new key drop a listed device by surprise', async () => {

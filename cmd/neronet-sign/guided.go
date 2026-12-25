@@ -62,6 +62,52 @@ type setupOptions struct {
 	now      time.Time
 }
 
+// madeKey is a key as makeKey left it on the disk.
+type madeKey struct {
+	private, public string // the paths
+	data            []byte // the private half, encrypted
+	signer          sigbundle.Signer
+}
+
+// makeKey makes the owner's key where programs look for it, and never replaces one.
+func makeKey(dir string, test bool, now time.Time, ask func() ([]byte, error)) (*madeKey, []byte, error) {
+	private, public := keyNames(test)
+	made := &madeKey{private: filepath.Join(dir, private), public: filepath.Join(dir, public)}
+	if exists(made.private) {
+		return nil, nil, fmt.Errorf("there is a key already, and it is not replaced: %s", made.private)
+	}
+	if exists(made.public) {
+		return nil, nil, fmt.Errorf("the public half of an earlier key is here, without the key: look for its second copy, or move this file away first: %s", made.public)
+	}
+	pass, err := ask()
+	if err != nil {
+		return nil, nil, err
+	}
+	key, err := sigbundle.GenerateKey()
+	if err != nil {
+		return nil, nil, err
+	}
+	name := "owner-" + now.Format("2006")
+	if test {
+		name = release.TestPrefix + now.Format("2006-01-02")
+	}
+	if made.data, err = key.Encrypt(name, pass); err != nil {
+		return nil, nil, err
+	}
+	made.signer = key.Signer(name)
+	signer, err := json.MarshalIndent(made.signer, "", "  ")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, nil, err
+	}
+	if err := writeNew(made.private, made.data, 0o600); err != nil {
+		return nil, nil, err
+	}
+	return made, pass, writeNew(made.public, signer, 0o644)
+}
+
 // setup makes the key, protects it with a passphrase, puts a second copy where the owner says and reads that copy back.
 func setup(out io.Writer, o setupOptions) error {
 	if o.dir == "" {
@@ -70,62 +116,33 @@ func setup(out io.Writer, o setupOptions) error {
 			return err
 		}
 	}
-	private, public := keyNames(o.test)
-	keyPath, publicPath := filepath.Join(o.dir, private), filepath.Join(o.dir, public)
-	if exists(keyPath) {
-		return fmt.Errorf("there is a key already, and it is not replaced: %s", keyPath)
-	}
-	if exists(publicPath) {
-		return fmt.Errorf("the public half of an earlier key is here, without the key: look for its second copy, or move this file away first: %s", publicPath)
-	}
-	name := "owner-" + o.now.Format("2006")
-	if o.test {
-		name = release.TestPrefix + o.now.Format("2006-01-02")
-		fmt.Fprintln(out, "This makes a TEST key. It signs test versions only, and no public release can carry it.")
-	} else {
-		fmt.Fprintln(out, "This makes the key that says a NeroNet release or a list of devices is really yours.")
-	}
-	fmt.Fprintln(out, "Choose a passphrase of at least 12 characters. Nobody can recover it: write it down and keep it safe.")
-	pass, err := passphrase(o.passFile, true)
+	made, pass, err := makeKey(o.dir, o.test, o.now, func() ([]byte, error) {
+		if o.test {
+			_, _ = fmt.Fprintln(out, "This makes a TEST key. It signs test versions only, and no public release can carry it.")
+		} else {
+			_, _ = fmt.Fprintln(out, "This makes the key that says a NeroNet release or a list of devices is really yours.")
+		}
+		_, _ = fmt.Fprintln(out, "Choose a passphrase of at least 12 characters. Nobody can recover it: write it down and keep it safe.")
+		return passphrase(o.passFile, true)
+	})
 	if err != nil {
 		return err
 	}
-	key, err := sigbundle.GenerateKey()
-	if err != nil {
-		return err
-	}
-	data, err := key.Encrypt(name, pass)
-	if err != nil {
-		return err
-	}
-	signer, err := json.MarshalIndent(key.Signer(name), "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(o.dir, 0o700); err != nil {
-		return err
-	}
-	if err := writeNew(keyPath, data, 0o600); err != nil {
-		return err
-	}
-	if err := writeNew(publicPath, signer, 0o644); err != nil {
-		return err
-	}
-	fmt.Fprintf(out, "\nYour key:         %s\n                  Never send it to anyone and never put it on a server.\n"+
+	_, _ = fmt.Fprintf(out, "\nYour key:         %s\n                  Never send it to anyone and never put it on a server.\n"+
 		"Its public half:  %s\n                  This one is not secret: programs use it to recognise your signature.\n"+
-		"Key id:           %s\n", keyPath, publicPath, key.Signer(name).ID())
+		"Key id:           %s\n", made.private, made.public, made.signer.ID())
 
 	if o.copyTo == "" && o.in != nil {
-		fmt.Fprint(out, "\nA lost key cannot be recovered. Put in a USB stick and type or drop its folder here\nfor a second copy (Enter to do it later): ")
+		_, _ = fmt.Fprint(out, "\nA lost key cannot be recovered. Put in a USB stick and type or drop its folder here\nfor a second copy (Enter to do it later): ")
 		line, _ := o.in.ReadString('\n')
 		o.copyTo = typedPath(line)
 	}
 	if o.copyTo == "" {
-		fmt.Fprintf(out, "\nREMEMBER: there is no second copy yet. Copy %s to a USB stick and keep it apart.\n", keyPath)
+		_, _ = fmt.Fprintf(out, "\nREMEMBER: there is no second copy yet. Copy %s to a USB stick and keep it apart.\n", made.private)
 		return nil
 	}
-	second := filepath.Join(o.copyTo, private)
-	if err := writeNew(second, data, 0o600); err != nil {
+	second := filepath.Join(o.copyTo, filepath.Base(made.private))
+	if err := writeNew(second, made.data, 0o600); err != nil {
 		return fmt.Errorf("the key is ready, but the second copy failed: %w", err)
 	}
 	back, err := os.ReadFile(second)
@@ -135,7 +152,7 @@ func setup(out io.Writer, o setupOptions) error {
 	if err != nil {
 		return fmt.Errorf("the key is ready, but the second copy cannot be read back: %w", err)
 	}
-	fmt.Fprintf(out, "\nThe second copy is at %s and opens with your passphrase. Keep it apart from this computer.\n", second)
+	_, _ = fmt.Fprintf(out, "\nThe second copy is at %s and opens with your passphrase. Keep it apart from this computer.\n", second)
 	return nil
 }
 
@@ -166,17 +183,17 @@ func isDeviceExport(path string) bool {
 
 // menu is what a double click shows.
 func menu(out io.Writer, in *bufio.Reader) error {
-	fmt.Fprint(out, "NeroNet: the owner's signature\n\n  1  Create my key\n  2  Sign the list of devices I downloaded from the console\n  3  Check, sign and publish a release\n  4  Create a test key\n\nChoose a number: ")
+	_, _ = fmt.Fprint(out, "NeroNet: the owner's signature\n\n  1  Create my key\n  2  Sign the list of devices I downloaded from the console\n  3  Check, sign and publish a release\n  4  Create a test key\n\nChoose a number: ")
 	choice, _ := in.ReadString('\n')
 	switch strings.TrimSpace(choice) {
 	case "1", "4":
 		return setup(out, setupOptions{test: strings.TrimSpace(choice) == "4", in: in, now: time.Now()})
 	case "2":
-		fmt.Fprint(out, "Type the name of the downloaded file, or drop it here: ")
+		_, _ = fmt.Fprint(out, "Type the name of the downloaded file, or drop it here: ")
 		line, _ := in.ReadString('\n')
 		return signDownloaded(out, typedPath(line), in)
 	case "3":
-		fmt.Fprint(out, "Version, for example v4.1.0: ")
+		_, _ = fmt.Fprint(out, "Version, for example v4.1.0: ")
 		version, _ := in.ReadString('\n')
 		key, signer, err := loadKey("", "")
 		if err != nil {
@@ -204,6 +221,6 @@ func signDownloaded(out io.Writer, path string, in *bufio.Reader) error {
 	if err := signMembers(out, key, signer, o); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, "Now upload that file in the console, where you downloaded the list.")
+	_, _ = fmt.Fprintln(out, "Now upload that file in the console, where you downloaded the list.")
 	return nil
 }

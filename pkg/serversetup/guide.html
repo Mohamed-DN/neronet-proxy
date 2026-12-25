@@ -5,50 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NeroNet</title>
 <style>
-:root { color-scheme: light dark; --sheet:#F2F4F3; --plate:#fff; --ink:#15232D; --muted:#4E5D66; --rule:#C9D2D6; --strong:#75858E; --signal:#F5C211; --good:#126E34; --warn:#9B4708; --bad:#B71C1C; --on:#F2F4F3 }
-@media (prefers-color-scheme: dark) { :root { --sheet:#101A21; --plate:#18252E; --ink:#EEF2F1; --muted:#A9B6BD; --rule:#33454F; --strong:#7F929C; --good:#6FD08F; --warn:#F0A35E; --bad:#FF8A80; --on:#15232D } }
-* { box-sizing: border-box }
-body { margin:0; background:var(--sheet); color:var(--ink); font:16px/1.5 system-ui, "Segoe UI", sans-serif }
-main { max-width: 40rem; margin: 0 auto; padding: 2.5rem 1rem 4rem }
-header { display:flex; align-items:center; gap:.6rem; font-weight:700; font-size:1.25rem; margin-bottom:2rem }
-h1 { font-size:1.6rem; line-height:1.25; margin:0 0 .5rem }
-p { margin:.5rem 0 }
-.muted { color:var(--muted) }
-.plate { background:var(--plate); border-radius:8px; padding:1.5rem; margin-top:1.5rem }
-fieldset { border:0; padding:0; margin:0 }
-legend { padding:0; font-weight:600; margin-bottom:.5rem }
-.choice { display:flex; gap:.75rem; padding:.9rem; border:1px solid var(--rule); border-radius:6px; margin-top:.5rem; cursor:pointer }
-.choice:has(:checked) { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink) }
-.choice input { margin-top:.3rem; accent-color:var(--ink) }
-.choice span { display:block }
-label.field { display:block; font-weight:600; margin-top:1.1rem }
-.field small, small { display:block; font-weight:400; font-size:.875rem; color:var(--muted) }
-input[type=text], input[type=password], input[type=file] { width:100%; font:inherit; color:inherit; background:var(--sheet); border:1px solid var(--strong); border-radius:6px; padding:.65rem .75rem; margin-top:.35rem }
-.tick { display:flex; gap:.6rem; margin-top:1.1rem }
-.tick input { margin-top:.3rem; accent-color:var(--ink) }
-button, a.button { font:inherit; font-weight:600; min-height:2.75rem; padding:.5rem 1.1rem; border-radius:6px; border:1px solid var(--strong); background:none; color:var(--ink); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center }
-.main, a.button.main { background:var(--ink); color:var(--on); border-color:var(--ink) }
-button:disabled { opacity:.5; cursor:default }
-.row { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:1.5rem }
-:focus-visible { outline:3px solid var(--signal); outline-offset:2px }
-a { color:inherit }
-.note { border-left:4px solid var(--strong); padding:.1rem 0 .1rem .9rem; margin-top:1rem }
-.note.bad { border-color:var(--bad) } .note.warn { border-color:var(--warn) }
-.note b { display:block }
-ol.stops { list-style:none; margin:1rem 0 0; padding:0 }
-ol.stops li { position:relative; padding:.35rem 0 .9rem 2.1rem }
-ol.stops li::before { content:""; position:absolute; left:.25rem; top:.55rem; width:.95rem; height:.95rem; border-radius:50%; border:3px solid var(--strong); background:var(--plate); z-index:1 }
-ol.stops li:not(:last-child)::after { content:""; position:absolute; left:.72rem; top:.9rem; bottom:-.5rem; width:.25rem; background:var(--rule) }
-ol.stops li.done::before { background:var(--good); border-color:var(--good) }
-ol.stops li.now { font-weight:600 }
-ol.stops li.now::before { border-color:var(--ink); background:var(--signal) }
-ol.stops li.bad::before { border-color:var(--bad); background:var(--bad) }
-pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem; max-height:16rem; overflow:auto; background:var(--sheet); padding:.75rem; border-radius:6px }
-.info { min-height:0; width:1.5rem; height:1.5rem; padding:0; margin-left:.4rem; justify-content:center; border-radius:50%; font:italic 700 .85rem/1 Georgia, serif; vertical-align:middle }
-.bubble { display:block; position:absolute; z-index:2; left:0; right:0; margin-top:.4rem; padding:.7rem .9rem; border-radius:6px; background:var(--ink); color:var(--on); font-weight:400; font-size:.9rem }
-.bubble[hidden] { display:none }
-.titled { position:relative }
-details { margin-top:1rem } summary { cursor:pointer }
+/*shared.css*/
 </style>
 </head>
 <body>
@@ -58,6 +15,7 @@ details { margin-top:1rem } summary { cursor:pointer }
 </main>
 <script>
 "use strict";
+/*shared.js*/
 const TEXT = {
 en: {
   where: "Where do you want to use your network from?", whereBody: "This computer becomes the server of your network. It has to stay on.",
@@ -76,7 +34,7 @@ en: {
   haveBackup: "I have a backup of another server", restore: "Bring your server here", restoreBody: "This computer takes the place of the old one: same accounts, same devices, same rules. Switch the old one off first.",
   copyFile: "The backup", copyFileHelp: "The file that ends in .tar.", sheetFile: "The recovery sheet", sheetFileHelp: "The file neronet-recovery.txt.", bring: "Bring it here", uploading: "Reading the backup…", replace: "Delete it and continue",
   sameName: "Use the same name or address as before, or phones that use the WireGuard app will need a new profile.",
-  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home", exit:"Changing the way out", strict:"Changing the ways in", takeover:"Taking over your server", settle:"Putting things in order" },
+  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home", exit:"Changing the way out", strict:"Changing the ways in", signed:"Changing who may come in", takeover:"Taking over your server", settle:"Putting things in order" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
   lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
   lanWhich: "This computer is in the network {d}. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
@@ -88,6 +46,7 @@ en: {
   exitTitle: "Go out to the Internet through this computer", exitBody: "Your phone in a hotel then surfs as if it were here, and the hotel sees nothing. Everybody who does it appears on the Internet with the address of this line.", exitOn: "Switched on. When you add a device in the site, tick \"Send all traffic through the network\".", exitOff: "If you switch it off, devices that go out here have no Internet until they are added again.",
   strictTitle: "Networks that block VPNs", strictBody: "Offices, hotels, schools and some countries. Your devices get two more ways in: one looks like a visit to your site, the other hides that it is a VPN.",
   strictOn: "Switched on. In the router, forward UDP port {d} to this computer. Then add a device in the site and choose the network that blocks VPNs.", strictNever: "Nobody has come in this way yet.", strictLast: "Last used: {d}.", strictNames: { "wireguard-wss":"Like a visit to the site", amneziawg:"Hidden VPN" },
+  signedTitle: "Only devices that you signed", signedBody: "Even somebody who breaks into this server cannot add a device: this computer refuses it.", signedFirst: "First sign the list in the site: Settings, \"Signed list of devices\". Then give the public half of your key here (owner-public.json).", signedOn: "Switched on. After every new device sign again in the site, or it stays out.",
   updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
   still: "Go back", info: "What is this?",
@@ -146,6 +105,8 @@ en: {
     old_unsettled:["A change was cut in the middle","Open this program again: it puts things in order first."],
     install_begun:["An installation was begun here and not finished","Finish it, or remove it as the manual says. The old server was not touched."],
     no_room:["The disk is too full for the copy","{d} have to be free. Nothing was changed."],
+    not_owner_key:["That is not the public half of your key","Choose the file owner-public.json that neronet-sign saved."], no_signed_list:["There is no signed list yet","Sign it in the site first: Settings, \"Signed list of devices\"."],
+    signed_with_another:["The list is signed with another key","Nothing was changed. If you made a new key, sign the list again with it."], sign_again:["Sign the list again first","These devices would stay out: {d}"],
     failed_copy:["The backup was not made","Nothing has been changed."],
     failed_download:["The download did not finish","Check that this computer is on the Internet."],
     failed_start:["The server did not start",""],
@@ -169,7 +130,7 @@ it: {
   haveBackup: "Ho il backup di un altro server", restore: "Porta qui il tuo server", restoreBody: "Questo computer prende il posto del vecchio: stessi account, stessi dispositivi, stesse regole. Prima spegni il vecchio.",
   copyFile: "Il backup", copyFileHelp: "Il file che finisce con .tar.", sheetFile: "Il foglio di recupero", sheetFileHelp: "Il file neronet-recovery.txt.", bring: "Portalo qui", uploading: "Leggo il backup…", replace: "Cancellalo e continua",
   sameName: "Usa lo stesso nome o indirizzo di prima, altrimenti i telefoni che usano l'app WireGuard avranno bisogno di un nuovo profilo.",
-  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa", exit:"Cambio l'uscita su Internet", strict:"Cambio le vie d'ingresso", takeover:"Prendo in carico il tuo server", settle:"Rimetto in ordine" },
+  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa", exit:"Cambio l'uscita su Internet", strict:"Cambio le vie d'ingresso", signed:"Cambio chi può entrare", takeover:"Prendo in carico il tuo server", settle:"Rimetto in ordine" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
   lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
   lanWhich: "Questo computer è nella rete {d}. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
@@ -181,6 +142,7 @@ it: {
   exitTitle: "Uscire su Internet da questo computer", exitBody: "In albergo il telefono naviga come se fosse qui, e l'albergo non vede niente. Chi lo fa compare su Internet con l'indirizzo di questa linea.", exitOn: "Attivo. Quando aggiungi un dispositivo nel sito, spunta «Fai passare tutto il traffico dalla rete».", exitOff: "Se lo disattivi, i dispositivi che escono da qui restano senza Internet finché non li aggiungi di nuovo.",
   strictTitle: "Reti che bloccano le VPN", strictBody: "Uffici, alberghi, scuole e alcuni Paesi. I tuoi dispositivi hanno due ingressi in più: uno sembra una visita al tuo sito, l'altro nasconde che è una VPN.",
   strictOn: "Attivo. Nel router inoltra a questo computer la porta UDP {d}. Poi aggiungi un dispositivo nel sito e scegli la rete che blocca le VPN.", strictNever: "Nessuno è ancora entrato da qui.", strictLast: "Usato l'ultima volta: {d}.", strictNames: { "wireguard-wss":"Come una visita al sito", amneziawg:"VPN nascosta" },
+  signedTitle: "Solo dispositivi firmati da te", signedBody: "Nemmeno chi entra di nascosto in questo server può aggiungere un dispositivo: questo computer lo rifiuta.", signedFirst: "Prima firma l'elenco nel sito: Impostazioni, «Elenco firmato dei dispositivi». Poi dai qui la metà pubblica della tua chiave (owner-public.json).", signedOn: "Attivo. Dopo ogni dispositivo nuovo firma di nuovo nel sito, altrimenti resta fuori.",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
   still: "Torna indietro", info: "Che cos'è?",
@@ -239,6 +201,8 @@ it: {
     old_unsettled:["Un passaggio si è interrotto a metà","Apri di nuovo questo programma: prima rimette in ordine."],
     install_begun:["Qui è stata iniziata un'installazione, mai finita","Finiscila, o toglila come dice il manuale. Il vecchio server non è stato toccato."],
     no_room:["Il disco è troppo pieno per la copia","Servono {d} liberi. Non ho cambiato niente."],
+    not_owner_key:["Questa non è la metà pubblica della tua chiave","Scegli il file owner-public.json che ha salvato neronet-sign."], no_signed_list:["Non c'è ancora un elenco firmato","Prima firmalo nel sito: Impostazioni, «Elenco firmato dei dispositivi»."],
+    signed_with_another:["L'elenco è firmato con un'altra chiave","Non ho cambiato niente. Se hai fatto una chiave nuova, firma di nuovo l'elenco con quella."], sign_again:["Prima firma di nuovo l'elenco","Questi dispositivi resterebbero fuori: {d}"],
     failed_copy:["Il backup non è stato fatto","Non è stato cambiato nulla."],
     failed_download:["Il download non è finito","Controlla che questo computer sia collegato a Internet."],
     failed_start:["Il server non è partito",""],
@@ -246,31 +210,17 @@ it: {
   }
 }
 };
-const LANG = (navigator.language || "").toLowerCase().startsWith("it") ? "it" : "en";
-document.documentElement.lang = LANG;
 const T = TEXT[LANG];
 const KEY = location.hash.slice(1);
-const view = document.getElementById("view");
-const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"], exit: ["start"], strict: ["download","start"], takeover: ["files","download","compare","stop","carry","start","backup","switch"], settle: ["settle"] };
+const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"], exit: ["start"], strict: ["download","start"], signed: ["start"], takeover: ["files","download","compare","stop","carry","start","backup","switch"], settle: ["settle"] };
 const choice = { restore: false, copy: null, sheet: null, reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
 
-// el builds an element; text always goes in as text.
-function el(tag, props, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
-  }
-  e.append(...children.flat().filter((c) => c != null && c !== false));
-  return e;
-}
 async function call(method, path, body) {
   const r = await fetch(path, { method, headers: { "X-Guide-Key": KEY, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
   const data = await r.json();
   if (!r.ok) throw data;
   return data;
 }
-function show(...children) { view.replaceChildren(...children.flat().filter(Boolean)); const h = view.querySelector("h1"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.style.outline = "none"; } }
 function note(problem, bad = true) {
   // A step that failed for a reason nobody foresaw: the technical details below have the rest.
   const known = T.p[problem.code] || ((problem.code || "").startsWith("failed_") ? [T.p.other[0], T.unknown] : T.p.other);
@@ -278,16 +228,6 @@ function note(problem, bad = true) {
   const fill = (s) => s.replace("{d}", problem.detail || problem.message || "");
   return el("div", { className: "note " + (bad ? "bad" : "warn"), role: bad ? "alert" : "status" }, el("b", {}, fill(title)), fill(body),
     href && el("p", {}, el("a", { href, target: "_blank", rel: "noreferrer" }, label)));
-}
-// info is a title with a small "i": the bubble opens with the mouse, the keyboard or a tap, and Escape closes it.
-let bubbles = 0;
-function info(title, body) {
-  const id = "info" + ++bubbles;
-  const bubble = el("span", { className: "bubble", id, hidden: true }, body);
-  const open = (on) => { bubble.hidden = !on; button.setAttribute("aria-expanded", String(on)); };
-  const button = el("button", { type: "button", className: "info", "aria-label": T.info + " " + title, "aria-describedby": id, "aria-expanded": "false",
-    onfocus: () => open(true), onblur: () => open(false), onclick: () => { button.focus(); open(true); }, onkeydown: (e) => { if (e.key === "Escape") open(false); } }, "i");
-  return el("div", { className: "titled", onpointerenter: (e) => { if (e.pointerType === "mouse") open(true); }, onpointerleave: (e) => { if (e.pointerType === "mouse" && document.activeElement !== button) open(false); } }, el("b", {}, title), button, bubble);
 }
 const settings = () => ({ reach: choice.reach, address: choice.reach === "home" ? choice.home : choice.name });
 
@@ -402,6 +342,13 @@ async function newer(box) {
   catch (err) { typeof err.code === "string" ? box.replaceChildren(note(err)) : lost(); }
 }
 // The home network, only where there is one to open or to close.
+function signedPlate(on) {
+  const bad = el("div");
+  const send = async (body) => { try { await call("POST", "/api/signed", body); follow(); } catch (err) { typeof err.code === "string" ? bad.replaceChildren(note(err)) : lost(); } };
+  const file = el("input", { type: "file", accept: ".json,application/json", onchange: async () => { if (file.files[0]) await send({ open: true, key: await file.files[0].text() }); file.value = ""; } });
+  return el("div", { className: "plate" }, info(T.signedTitle, T.signedBody), on ? el("p", {}, T.signedOn) : el("label", { className: "field" }, el("small", {}, T.signedFirst), file), bad,
+    on && el("div", { className: "row" }, el("button", { onclick: () => send({ open: false }) }, T.lanTurnOff)));
+}
 async function homeNetwork(box, door) {
   try {
     const { network, open, whole, wholeFits, moved, programs, ways } = await call("GET", "/api/suggest");
@@ -418,6 +365,7 @@ async function homeNetwork(box, door) {
         el("div", { className: "row" }, el("button", { onclick: () => run("/api/exit", { open: !ways.exit }) }, ways.exit ? T.lanTurnOff : T.lanTurnOn))),
       ways.can && el("div", { className: "plate" }, info(T.strictTitle, T.strictBody), ways.strict && [el("p", {}, T.strictOn.replace("{d}", ways.port)), used],
         el("div", { className: "row" }, el("button", { onclick: () => run("/api/strict", { open: !ways.strict }) }, ways.strict ? T.lanTurnOff : T.lanTurnOn))),
+      signedPlate(ways.signed),
     ].filter(Boolean);
     if (ways.strict) call("GET", "/api/used").then((all) => used.replaceChildren(...Object.entries(T.strictNames).map(([way, name]) => {
       const last = all.ways && all.ways[way] && all.ways[way].last;

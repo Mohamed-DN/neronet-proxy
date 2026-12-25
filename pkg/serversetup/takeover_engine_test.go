@@ -16,8 +16,9 @@ import (
 	"time"
 
 	proxy "github.com/sovereign/proxy/v4"
-
 	"github.com/sovereign/proxy/v4/internal/durable"
+	"github.com/sovereign/proxy/v4/pkg/membership"
+	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
 
 const oldProject, newProject = "neronet-by-hand-test", "neronet-server-test-d"
@@ -288,6 +289,51 @@ func TestEngineTakeOver(t *testing.T) {
 	}
 	signIn(t, url, ca, nil)
 	settle(t, "no ways in", newer, s, newer.SetStrict(ctx, false))
+
+	// The owner signs the list as the console gives it out, and the gateway obeys that one.
+	owner, err := sigbundle.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	half, _ := json.Marshal(owner.Signer("owner"))
+	backend := func(script, in string) string {
+		cmd := exec.Command("docker", "exec", "--interactive", newProject+"-backend-1", "node", "-e", "const L=require('./services/SignedDeviceList');"+
+			"const text=require('fs').readFileSync(0,'utf8');("+script+").then(r=>{console.log('ANSWER '+JSON.stringify(r));process.exit(0)},e=>{console.error(e);process.exit(1)})")
+		cmd.Stdin = strings.NewReader(in)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		_, answer, _ := strings.Cut(string(out), "ANSWER ")
+		return answer
+	}
+	if err := newer.SetSigned(ctx, true, string(half)); code(err) != "no_signed_list" {
+		t.Errorf("without a list: %v", err)
+	}
+	next := membership.List{Organization: "org-default", Serial: uint64(time.Now().Unix())}
+	if err := json.Unmarshal([]byte(backend("L.exportFor('org-default')", "")), &next); err != nil || len(next.Devices) == 0 {
+		t.Fatalf("%d devices, %v", len(next.Devices), err)
+	}
+	next.Organization, next.Serial = "org-default", uint64(time.Now().Unix())
+	bundle, err := membership.Sign(owner, &next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend("L.put('org-default',text,{id:'usr-admin',username:'mira'},null)", string(bundle))
+	settle(t, "the signed list", newer, s, newer.SetSigned(ctx, true, string(half)))
+	obeys := false
+	for range 60 {
+		if docker(t, "exec", newProject+"-postgres-1", "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT 'signed-membership-v1' = ANY(node_capabilities) FROM nodes") == "t" {
+			obeys = true
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	if out, _ := newer.compose(ctx, newer.Status().Record.Settings, "logs", "--no-log-prefix", "gateway"); !obeys || strings.Contains(out, "WARNING: signed device list") {
+		t.Errorf("the gateway checks the list: %v\n%s", obeys, out)
+	}
+	signIn(t, url, ca, nil)
+	settle(t, "no signed list", newer, s, newer.SetSigned(ctx, false, ""))
 	settle(t, "no way out", newer, s, newer.SetExit(ctx, false))
 	if tunnel() || slices.Contains(up(t, newProject), "wstunnel") || role() != "CLIENT_ORIGIN" {
 		t.Errorf("still open; %v run, the gateway is %s", up(t, newProject), role())

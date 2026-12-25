@@ -35,6 +35,8 @@ type WaysState struct {
 	Port int `json:"port"`
 	// Can says whether there is anything to switch on: a server that is only for the home opens nothing.
 	Can bool `json:"can"`
+	// Signed says whether the gateway obeys the owner's signed list.
+	Signed bool `json:"signed"`
 }
 
 // Ways reads what is on.
@@ -48,6 +50,7 @@ func (i *Installer) Ways() WaysState {
 	if rec := i.Status().Record; rec != nil {
 		state.Strict = rec.strict()
 		state.Can = rec.Reach != Home
+		state.Signed = rec.Signed
 	}
 	return state
 }

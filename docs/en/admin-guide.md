@@ -163,20 +163,27 @@ docker compose exec backend node scripts/device-admission.js approve <node id>
 A node can check its peers against a list you sign yourself, so that not even someone who took over the server can add
 a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per node, and only for `sovereign-node`.
 
-1. On your own computer open `neronet-sign` and choose 1 to make your key, unless you have one
-   ([steps for Windows, macOS and Linux](releasing.md)). The key and its passphrase never go to the server.
-2. Save the console's answer to `GET /api/organizations/{id}/device-list` as `devices.json` and drop that file on
-   `neronet-sign`, or run `neronet-sign devices.json`. It shows every change since the last list you signed, asks, and
-   writes `devices-signed.json` beside it. It keeps a copy of each list next to the key; on another computer, name the last
-   one with `neronet-sign members -devices devices.json -previous FILE`.
-3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of devices-signed.json>"}`. If it answers `older_list` and the list
-   there is not yours, delete it first with `DELETE` on the same address.
-4. Copy `owner-public.json` to each node and set `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with
-   `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no refusal, remove the second setting.
+1. On your own computer open `neronet-sign`. A page opens in the browser and makes your key
+   ([where to get the program](releasing.md)). Save a second copy on a USB stick. The key and its passphrase never go to the
+   server.
+2. In the console open **Settings > Signed list of devices** and press **Sign on this computer**. The program shows every
+   change since the last list you signed. Compare the code of a new device with the one the device shows, leave out what you
+   do not know, and sign. The signed list goes back to the console by itself.
+3. Let the gateway obey it. On a server that `neronet-server` looks after, open its guide and give `owner-public.json` to
+   "Only devices that you signed". It accepts the file only when the list is there, signed with that key, and has every
+   device as it is now. On a server with containers that you start yourself, add
+   [docker-compose.gateway-signed.yml](../../docker-compose.gateway-signed.yml). On any other node copy the file and set
+   `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no
+   refusal, remove the second setting.
 
-Repeat steps 2 and 3 after adding a device, removing one, changing a route or an exit, or replacing a key. Until then a
-new device is refused. If something goes wrong, remove the setting on the node and restart it.
+Sign again after adding a device, removing one, changing a route or an exit, or replacing a key. The console says who is
+waiting. Until then a new device is refused. If something goes wrong, switch it off in the guide, or remove the setting on the
+node and restart it. After a move to another computer the guide has it switched off.
 
+- Without the page: download the list in the console, run `neronet-sign devices.json`, and hand in `devices-signed.json`. The
+  program keeps a copy of each list next to the key; on another computer, name the last one with
+  `neronet-sign members -devices devices.json -previous FILE`. The same is at `GET`, `PUT` `{"bundle":"..."}` and `DELETE`
+  `/api/organizations/{id}/device-list`.
 - One key for several organisations, or a node that moves to another one: set `SOVEREIGN_MEMBERSHIP_ORG` to its id.
 - A gateway with VLESS devices also needs `SOVEREIGN_VLESS_DEST`, the organisation's fallback server as `host:port`. A VLESS
   id is stored on the server, so a stolen database can enter as those devices. The same is true for a WireGuard key

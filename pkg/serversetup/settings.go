@@ -49,6 +49,8 @@ type Settings struct {
 	// Strict opens the ways in for networks that block VPNs: AmneziaWG on a port of its own, and WireGuard inside the
 	// https of the site. SetStrict changes it.
 	Strict bool `json:"strict,omitempty"`
+	// Signed makes the gateway obey the owner's signed list of devices (ADR 0047). SetSigned changes it.
+	Signed bool `json:"signed,omitempty"`
 	// Kept are the Compose files of a server that was taken over, besides the main one and those of Door and Waker, and
 	// Secrets the certificates and keys that stayed where they were (ADR 0076).
 	Kept    []string          `json:"kept,omitempty"`
@@ -256,6 +258,9 @@ func composeFiles(s Settings) []string {
 		files = append(files, s.Kept...)
 	} else {
 		files = append(files, "docker-compose.gateway.yml")
+	}
+	if s.Signed {
+		files = append(files, "docker-compose.gateway-signed.yml")
 	}
 	if s.Strict {
 		for _, name := range strictFiles {

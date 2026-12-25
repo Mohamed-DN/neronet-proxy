@@ -9,6 +9,7 @@ const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const { bootstrapPostgresAdmin } = require('../db/seed');
 const { run } = require('../scripts/first-setup');
+const SignedDeviceList = require('../services/SignedDeviceList');
 const { exitCandidates } = require('../services/ExitService');
 
 const PASSWORD = 'a long enough "pass$word"';
@@ -102,5 +103,19 @@ describe('first setup', () => {
     assert.deepStrictEqual(await setup({ strict: false }), { strict: 'off' });
     assert.strictEqual(await allowed(), false);
     await assert.rejects(setup({ strict: 1 }), /strict/);
+  });
+
+  it("hands out the owner's signed list and names who is not on it", async () => {
+    assert.deepStrictEqual(await setup({ signed: true }), { signed: { bundle: '', waiting: [] } });
+    const list = { organization: 'org-default', serial: 1, devices: [{ node_id: 'gone', name: 'old phone' }] };
+    const bundle = JSON.stringify({
+      context: 'neronet/membership/v1',
+      payload: Buffer.from(JSON.stringify(list)).toString('base64'),
+      signatures: [{}]
+    });
+    await SignedDeviceList.put('org-default', bundle, { id: 'usr-admin', username: 'mira' }, null);
+    const { signed } = await setup({ signed: true });
+    assert.strictEqual(signed.bundle, bundle);
+    assert.ok(signed.waiting.includes('laptop') && signed.waiting.includes('old phone'), signed.waiting.join());
   });
 });

@@ -48,8 +48,117 @@ type membersOptions struct {
 	now    time.Time
 }
 
-// signMembers shows what a new list changes and signs it when the owner agrees. The console's word is only a
-// proposal here: the person signs what they recognise.
+// proposal is what the owner is asked to sign: the next list, and how it differs from the last one. The console's word is
+// only a proposal here: the person signs what they recognise.
+type proposal struct {
+	list    *membership.List
+	changes []change
+	held    []membership.Device // left out: blocked, or waiting for approval
+	notes   []note
+	keptAt  string // where the copy for next time goes
+}
+
+type change struct {
+	Kind    string // "new", "changed", "removed", or "same" where this computer cannot tell for sure
+	Device  membership.Device
+	Was     membership.Device
+	Differs []string
+}
+
+// note is something to know before signing. The page says it in the person's language, by its code.
+type note struct {
+	Code string   `json:"code"`
+	Args []string `json:"args,omitempty"`
+	Text string   `json:"text"`
+}
+
+func (p *proposal) note(code, text string, args ...string) {
+	said := make([]any, len(args))
+	for i, a := range args {
+		said[i] = a
+	}
+	p.notes = append(p.notes, note{Code: code, Args: args, Text: fmt.Sprintf(text, said...)})
+}
+
+// propose works out the next list.
+func propose(export deviceExport, owner sigbundle.Signer, o membersOptions) (*proposal, error) {
+	p := &proposal{keptAt: lastListPath(o.kept, export.OrganizationID)}
+	before, highest, own, err := p.lastList([]sigbundle.Signer{owner}, o, export)
+	if err != nil {
+		return nil, err
+	}
+	p.list = &membership.List{Organization: export.OrganizationID, Serial: uint64(o.now.Unix())}
+	if p.list.Serial <= highest {
+		// The serial only has to grow. A list signed once with a clock far ahead must not end all later ones.
+		p.list.Serial = highest + 1
+		p.note("clock", "WARNING: the list before this one is dated %s, later than this computer's clock. Is the clock right?", date(highest))
+	}
+	for _, id := range o.except {
+		if !slices.ContainsFunc(export.Devices, func(d exportedDevice) bool { return d.NodeID == id }) {
+			return nil, fmt.Errorf("-except names %q, which is not among the devices", id)
+		}
+	}
+	for _, d := range export.Devices {
+		if d.Held {
+			p.held = append(p.held, d.Device)
+		} else if !slices.Contains(o.except, d.NodeID) {
+			p.list.Devices = append(p.list.Devices, d.Device)
+		}
+	}
+	for _, wait := range []struct {
+		code, text string
+		devices    []string
+	}{
+		{"homes_wait", "NOTE: no home network is on this list, so none opens: update %s first, then sign again.", export.HomesWaitFor},
+		{"pages_wait", "NOTE: no web page is on this list, so a device that checks it opens none over https: update %s first, then sign again.", export.PagesWaitFor},
+		{"home_addresses_wait", "NOTE: no home address of a service is on this list, so a gateway that checks it opens none from outside: update %s first, then sign again.", export.HomeAddressesWaitFor},
+	} {
+		if len(wait.devices) > 0 {
+			p.note(wait.code, wait.text, fmt.Sprintf("%q", wait.devices))
+		}
+	}
+	if err := p.list.Check(); err != nil {
+		return nil, fmt.Errorf("%w (-except ID leaves a device out)", err)
+	}
+
+	old := map[string]membership.Device{}
+	for _, d := range before.Devices {
+		old[d.NodeID] = d
+	}
+	for _, d := range p.list.Devices {
+		was, known := old[d.NodeID]
+		delete(old, d.NodeID)
+		switch {
+		case !known:
+			p.changes = append(p.changes, change{Kind: "new", Device: d})
+		case !reflect.DeepEqual(was, d):
+			p.changes = append(p.changes, change{Kind: "changed", Device: d, Was: was, Differs: differences(was, d)})
+		case !own:
+			p.changes = append(p.changes, change{Kind: "same", Device: d})
+		}
+	}
+	for _, d := range before.Devices {
+		if _, gone := old[d.NodeID]; gone {
+			p.changes = append(p.changes, change{Kind: "removed", Device: d})
+		}
+	}
+	return p, nil
+}
+
+// sign signs the list and keeps a copy, against which the next one is compared. When only the copy failed, the signed
+// list comes with the error.
+func (p *proposal) sign(key *sigbundle.PrivateKey) ([]byte, error) {
+	data, err := membership.Sign(key, p.list)
+	if err != nil {
+		return nil, err
+	}
+	if err := keep(p.keptAt, data); err != nil {
+		return data, fmt.Errorf("the list is signed, but no copy could be kept for next time: %w", err)
+	}
+	return data, nil
+}
+
+// signMembers shows in the terminal what a new list changes, and signs it when the owner agrees.
 func signMembers(out io.Writer, key *sigbundle.PrivateKey, signer sigbundle.Signer, o membersOptions) error {
 	raw, err := os.ReadFile(o.devices)
 	if err != nil {
@@ -59,89 +168,47 @@ func signMembers(out io.Writer, key *sigbundle.PrivateKey, signer sigbundle.Sign
 	if err := json.Unmarshal(raw, &export); err != nil {
 		return fmt.Errorf("%s is not the console's list of devices: %w", o.devices, err)
 	}
-
-	keptAt := lastListPath(o.kept, export.OrganizationID)
-	before, highest, own, err := lastList(out, []sigbundle.Signer{signer}, o, keptAt, export)
+	p, err := propose(export, signer, o)
 	if err != nil {
 		return err
 	}
-
-	next := &membership.List{Organization: export.OrganizationID, Serial: uint64(o.now.Unix())}
-	if next.Serial <= highest {
-		// The serial only has to grow. A list signed once with a clock far ahead must not end all later ones.
-		next.Serial = highest + 1
-		fmt.Fprintf(out, "WARNING: the list before this one is dated %s, later than this computer's clock. Is the clock right?\n", date(highest))
+	for _, n := range p.notes {
+		_, _ = fmt.Fprintln(out, n.Text)
 	}
-	for _, id := range o.except {
-		if !slices.ContainsFunc(export.Devices, func(d exportedDevice) bool { return d.NodeID == id }) {
-			return fmt.Errorf("-except names %q, which is not among the devices", id)
-		}
-	}
-	for _, d := range export.Devices {
-		if d.Held {
-			fmt.Fprintf(out, "  left out  %s: it is blocked or waits for approval\n", describe(d.Device))
-		} else if !slices.Contains(o.except, d.NodeID) {
-			next.Devices = append(next.Devices, d.Device)
-		}
-	}
-	if len(export.HomesWaitFor) > 0 {
-		_, _ = fmt.Fprintf(out, "NOTE: no home network is on this list, so none opens: update %q first, then sign again.\n", export.HomesWaitFor)
-	}
-	if len(export.PagesWaitFor) > 0 {
-		_, _ = fmt.Fprintf(out, "NOTE: no web page is on this list, so a device that checks it opens none over https: update %q first, then sign again.\n", export.PagesWaitFor)
-	}
-	if len(export.HomeAddressesWaitFor) > 0 {
-		_, _ = fmt.Fprintf(out, "NOTE: no home address of a service is on this list, so a gateway that checks it opens none from outside: update %q first, then sign again.\n", export.HomeAddressesWaitFor)
-	}
-	if err := next.Check(); err != nil {
-		return fmt.Errorf("%w (-except ID leaves a device out)", err)
-	}
-
-	old := map[string]membership.Device{}
-	for _, d := range before.Devices {
-		old[d.NodeID] = d
+	for _, d := range p.held {
+		_, _ = fmt.Fprintf(out, "  left out  %s: it is blocked or waits for approval\n", describe(d))
 	}
 	changes := 0
-	for _, d := range next.Devices {
-		was, known := old[d.NodeID]
-		delete(old, d.NodeID)
-		switch {
-		case !known:
-			fmt.Fprintf(out, "  NEW       %s\n", describe(d))
-		case !reflect.DeepEqual(was, d):
-			fmt.Fprintf(out, "  CHANGED   %s\n       was  %s\n    differs  %s\n", describe(d), describe(was), strings.Join(differences(was, d), ", "))
-		case !own:
-			fmt.Fprintf(out, "  same      %s\n", describe(d))
+	for _, c := range p.changes {
+		switch c.Kind {
+		case "same":
+			_, _ = fmt.Fprintf(out, "  same      %s\n", describe(c.Device))
 			continue
+		case "changed":
+			_, _ = fmt.Fprintf(out, "  CHANGED   %s\n       was  %s\n    differs  %s\n", describe(c.Device), describe(c.Was), strings.Join(c.Differs, ", "))
 		default:
-			continue
+			_, _ = fmt.Fprintf(out, "  %-9s %s\n", strings.ToUpper(c.Kind), describe(c.Device))
 		}
 		changes++
 	}
-	for _, d := range before.Devices {
-		if _, gone := old[d.NodeID]; gone {
-			fmt.Fprintf(out, "  REMOVED   %s\n", describe(d))
-			changes++
-		}
-	}
-	fmt.Fprintf(out, "%d device(s) in %q, %d change(s).\n", len(next.Devices), next.Organization, changes)
+	_, _ = fmt.Fprintf(out, "%d device(s) in %q, %d change(s).\n", len(p.list.Devices), p.list.Organization, changes)
 	if !o.yes {
-		fmt.Fprint(out, "Sign only what you recognise: compare the fingerprint with the one the device shows. Type yes to sign: ")
+		_, _ = fmt.Fprint(out, "Sign only what you recognise: compare the fingerprint with the one the device shows. Type yes to sign: ")
 		line, _ := bufio.NewReader(o.answer).ReadString('\n')
 		if strings.TrimSpace(line) != "yes" {
 			return errors.New("nothing was signed")
 		}
 	}
-	data, err := membership.Sign(key, next)
-	if err != nil {
-		return err
+	data, notKept := p.sign(key)
+	if data == nil {
+		return notKept
 	}
 	if err := writeNew(o.out, data, 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "signed list %d: %s\n", next.Serial, o.out)
-	if err := keep(keptAt, data); err != nil {
-		return fmt.Errorf("the list is signed, but no copy could be kept for next time: %w. Keep %s and name it with -previous", err, o.out)
+	_, _ = fmt.Fprintf(out, "signed list %d: %s\n", p.list.Serial, o.out)
+	if notKept != nil {
+		return fmt.Errorf("%w. Keep %s and name it with -previous", notKept, o.out)
 	}
 	return nil
 }
@@ -149,7 +216,7 @@ func signMembers(out io.Writer, key *sigbundle.PrivateKey, signer sigbundle.Sign
 // lastList is what the owner signed last, the highest serial seen, and whether the list comes from the owner's own
 // computer. The console returns
 // a list too, but it can return an old one: everything taken off since would then look as if it had always been there.
-func lastList(out io.Writer, owner []sigbundle.Signer, o membersOptions, keptAt string, export deviceExport) (*membership.List, uint64, bool, error) {
+func (p *proposal) lastList(owner []sigbundle.Signer, o membersOptions, export deviceExport) (*membership.List, uint64, bool, error) {
 	open := func(data []byte, whose string) (*membership.List, error) {
 		l, err := membership.Open(data, owner)
 		if err != nil {
@@ -161,7 +228,7 @@ func lastList(out io.Writer, owner []sigbundle.Signer, o membersOptions, keptAt 
 		return l, nil
 	}
 	var own, consoles *membership.List
-	path := keptAt
+	path := p.keptAt
 	if o.previous != "" {
 		path = o.previous
 	}
@@ -178,26 +245,26 @@ func lastList(out io.Writer, owner []sigbundle.Signer, o membersOptions, keptAt 
 		if consoles, err = open([]byte(export.Bundle), "the console's list"); err != nil {
 			// It must not stop the owner: after a lost key this is what the console has, and anyone who can upload
 			// could put nonsense there.
-			fmt.Fprintf(out, "WARNING: %v. It is ignored. That is normal only if you replaced your key.\n"+
-				"If the console refuses your new list as older, delete the one it has first.\n", err)
+			p.note("console_list_unusable", "WARNING: %s. It is ignored. That is normal only if you replaced your key.\n"+
+				"If the console refuses your new list as older, delete the one it has first.", err.Error())
 			consoles = nil
 		}
 	}
 	switch {
 	case own == nil && consoles == nil:
-		fmt.Fprintln(out, "There is no signed list before this one, so every device is new.")
+		p.note("first", "There is no signed list before this one, so every device is new.")
 		return &membership.List{}, 0, true, nil
 	case own == nil:
-		fmt.Fprintf(out, "WARNING: this computer has no copy of the last list. The console says it is number %d, signed %s.\n"+
-			"If you signed a later one, stop here and name it with -previous. Every device is shown, also those that did not change.\n",
-			consoles.Serial, date(consoles.Serial))
+		p.note("no_copy", "WARNING: this computer has no copy of the last list. The console says it is the one signed %s.\n"+
+			"If you signed a later one, stop here and name it with -previous. Every device is shown, also those that did not change.",
+			date(consoles.Serial))
 		return consoles, consoles.Serial, false, nil
 	case consoles == nil || consoles.Serial < own.Serial:
-		fmt.Fprintf(out, "WARNING: the console did not return your last list, number %d signed %s. If you did upload it, someone replaced it.\n",
-			own.Serial, date(own.Serial))
+		p.note("console_behind", "WARNING: the console did not return your last list, signed %s. If you did upload it, someone replaced it.",
+			date(own.Serial))
 	case consoles.Serial > own.Serial:
-		fmt.Fprintf(out, "The console has a later list than this computer, number %d signed %s. If you did not sign it elsewhere, stop here: someone has your key.\n",
-			consoles.Serial, date(consoles.Serial))
+		p.note("console_ahead", "The console has a later list than this computer, signed %s. If you did not sign it elsewhere, stop here: someone has your key.",
+			date(consoles.Serial))
 	}
 	highest := own.Serial
 	if consoles != nil {

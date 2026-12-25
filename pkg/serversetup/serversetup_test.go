@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/homenet"
+	"github.com/sovereign/proxy/v4/pkg/membership"
 	"github.com/sovereign/proxy/v4/pkg/release"
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
@@ -37,6 +38,7 @@ type fakeEngine struct {
 	acme   string // what the program that asks for certificates has written
 	absent error
 	there  []string // the folders of the containers there are; not nil means that there is data
+	signed string   // the answer about the owner's list
 	early  int      // how often the gateway has not enrolled yet
 	taken  int      // how often the engine finds a port in use at the start
 	owned  bool     // somebody has signed in to the first account already
@@ -103,6 +105,9 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 		return "x Node ID: pk_0123\n", nil
 	case strings.HasPrefix(line, "exec"):
 		f.stdin = append(f.stdin, stdin)
+		if strings.Contains(stdin, `"signed"`) {
+			return "NERONET-SETUP {\"signed\":" + f.signed + "}\n", nil
+		}
 		if strings.Contains(stdin, `"exit"`) {
 			return "NERONET-SETUP {\"exit\":\"set\"}\n", nil
 		}
@@ -534,7 +539,8 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 		"behind_router", "port_taken", "not_this_machine", "no_certificate", "waits_certificate", "bad_username", "bad_password", "busy", "already_there",
 		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network", "small_queues",
 		"old_not_running", "old_has_more", "old_own_files", "old_no_https", "old_unreadable", "old_odd_setting", "old_other_ports", "old_is_newer",
-		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "old_unsettled", "install_begun", "no_room"} {
+		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "old_unsettled", "install_begun", "no_room",
+		"not_owner_key", "no_signed_list", "signed_with_another", "sign_again"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)
 		}
@@ -1024,6 +1030,51 @@ func TestTheWaysInAndOutAreButtons(t *testing.T) {
 	}
 	e.fail = ""
 	turn(func() error { return i.SetStrict(ctx, false) }, `{"strict":false}`, false, false)
+}
+
+func TestTheGatewayObeysAListOnlyWhenItWouldShutNobodyOut(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	ready(t, dir)
+	mine, _ := sigbundle.GenerateKey()
+	other, _ := sigbundle.GenerateKey()
+	half := func(k *sigbundle.PrivateKey) string { b, _ := json.Marshal(k.Signer("owner")); return string(b) }
+	list, err := membership.Sign(mine, &membership.List{Organization: "org-default", Serial: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	says := func(bundle string, waiting ...string) string {
+		b, _ := json.Marshal(map[string]any{"bundle": bundle, "waiting": waiting})
+		return string(b)
+	}
+	e := &fakeEngine{}
+	i := open(t, dir, e)
+	for _, c := range []struct{ key, answer, want string }{
+		{"{}", says(string(list)), "not_owner_key"},
+		{half(mine), says(""), "no_signed_list"},
+		{half(other), says(string(list)), "signed_with_another"},
+		{half(mine), says(string(list), "Tablet"), "sign_again"},
+	} {
+		e.signed = c.answer
+		if got := code(i.SetSigned(ctx, true, c.key)); got != c.want || i.Ways().Signed || i.Status().Phase != "ready" {
+			t.Errorf("%q, not %q", got, c.want)
+		}
+	}
+	const file = "docker-compose.gateway-signed.yml"
+	turn := func(on bool) {
+		t.Helper()
+		if err := i.SetSigned(ctx, on, half(mine)); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); s.Phase != "ready" || i.Ways().Signed != on || slices.Contains(composeFiles(s.Record.Settings), file) != on {
+			t.Fatalf("status %+v", s)
+		}
+	}
+	e.signed = says(string(list))
+	turn(true)
+	if b, _ := os.ReadFile(filepath.Join(dir, ownerKeyFile)); string(b) != half(mine) {
+		t.Error("the gateway gets another key")
+	}
+	turn(false)
 }
 
 func TestAServerForTheHomeOpensNoWayIn(t *testing.T) {

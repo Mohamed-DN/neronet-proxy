@@ -206,5 +206,30 @@
     "saveExceptions": "Save the exceptions",
     "limits": "A browser with its own secure DNS and iCloud Private Relay ask elsewhere: the filter does not reach them."
   },
+  "signed": {
+    "title": "Signed list of devices",
+    "body": "You sign on your own computer which devices belong to the network. Devices that check the list then refuse one that somebody who broke into the server adds.",
+    "loadError": "The list cannot be read",
+    "none": "There is no signed list yet.",
+    "since": "The last one was handed in on {{when}}.",
+    "nobodyChecks": "No device checks it yet, so it protects nothing.",
+    "checkedBy": "Checked by: {{names}}",
+    "again": "Sign again: a device that is not on the list as it is now is refused.",
+    "new": "New: {{names}}",
+    "changed": "Changed: {{names}}",
+    "removed": "Removed: {{names}}",
+    "first": "First open neronet-sign on this computer.",
+    "sign": "Sign on this computer",
+    "download": "Download the list",
+    "handIn": "Hand in a signed list",
+    "remove": "Remove the list",
+    "done": "The signed list is here. Devices that check it have it within a minute.",
+    "long": "The list is too long to go over by itself. Download it, open it in neronet-sign, then hand in the signed one.",
+    "invalid_list": "That is not a signed list. Choose the file that neronet-sign saved.",
+    "other_organization": "That list was signed for another organisation.",
+    "older_list": "A list at least as new is already here. If it is not yours, remove it first.",
+    "removeTitle": "Remove the signed list?",
+    "removeBody": "Devices that already check a list keep the one they have. New ones that check it reach nobody until you hand in another."
+  },
   "transportState": "Encrypted with WireGuard"
 }

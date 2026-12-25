@@ -168,21 +168,27 @@ Un nodo può controllare gli altri dispositivi su un elenco firmato da te: così
 server potrebbe aggiungerne uno ([ADR 0047](../adr/0047-signed-device-list.md)). È facoltativo, nodo per nodo, e per
 ora vale solo per `sovereign-node`.
 
-1. Sul tuo computer apri `neronet-sign` e scegli 1 per creare la chiave, se non l'hai già
-   ([passi per Windows, macOS e Linux](rilasci.md)). La chiave e la sua frase segreta non vanno mai sul server.
-2. Salva la risposta di `GET /api/organizations/{id}/device-list` in `devices.json` e trascina quel file su
-   `neronet-sign`, oppure lancia `neronet-sign devices.json`. Mostra ogni cambiamento dall'ultimo elenco che hai firmato,
-   chiede conferma e scrive accanto `devices-signed.json`. Conserva una copia di ogni elenco vicino alla chiave; su un altro
-   computer indica l'ultimo con `neronet-sign members -devices devices.json -previous FILE`.
-3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di devices-signed.json>"}`. Se risponde `older_list` e l'elenco
-   presente non è tuo, prima eliminalo con `DELETE` allo stesso indirizzo.
-4. Copia `owner-public.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner-public.json`, prima insieme a
-   `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il registro non segnala rifiuti, togli la seconda impostazione.
+1. Sul tuo computer apri `neronet-sign`. Nel browser si apre una pagina che crea la chiave
+   ([dove trovare il programma](rilasci.md)). Salva una seconda copia su una chiavetta. La chiave e la sua frase segreta
+   non vanno mai sul server.
+2. Nella console apri **Impostazioni > Elenco firmato dei dispositivi** e premi **Firma su questo computer**. Il programma
+   mostra ogni cambiamento dall'ultimo elenco che hai firmato. Confronta il codice di un dispositivo nuovo con quello che
+   mostra lui, lascia fuori quello che non conosci, e firma. L'elenco firmato torna da solo nella console.
+3. Fallo rispettare al gateway. Su un server gestito da `neronet-server` apri la sua guida e dai `owner-public.json` a «Solo
+   dispositivi firmati da te». Lo accetta solo quando l'elenco c'è, è firmato con quella chiave e ha tutti i dispositivi come
+   sono adesso. Su un server che avvii tu con i container aggiungi
+   [docker-compose.gateway-signed.yml](../../docker-compose.gateway-signed.yml). Su ogni altro nodo copia il file e imposta
+   `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner-public.json`, prima insieme a `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il
+   registro non segnala rifiuti, togli la seconda impostazione.
 
-Ripeti i passi 2 e 3 dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una
-chiave. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto, togli l'impostazione sul nodo e
-riavvialo.
+Firma di nuovo dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una chiave: la
+console dice chi aspetta. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto spegnilo dalla guida,
+oppure togli l'impostazione sul nodo e riavvialo. Dopo il passaggio a un altro computer la guida lo trova spento.
 
+- Senza la pagina: scarica l'elenco nella console, lancia `neronet-sign devices.json` e consegna `devices-signed.json`. Il
+  programma conserva una copia di ogni elenco vicino alla chiave; su un altro computer indica l'ultimo con
+  `neronet-sign members -devices devices.json -previous FILE`. Lo stesso è a `GET`, `PUT` `{"bundle":"..."}` e `DELETE`
+  `/api/organizations/{id}/device-list`.
 - Una sola chiave per più organizzazioni, o un nodo che passa a un'altra: imposta `SOVEREIGN_MEMBERSHIP_ORG` con il suo id.
 - Un gateway con dispositivi VLESS richiede anche `SOVEREIGN_VLESS_DEST`, il server di ripiego dell'organizzazione come
   `host:porta`. L'identificativo VLESS è conservato sul server: con un database rubato si entra come quei

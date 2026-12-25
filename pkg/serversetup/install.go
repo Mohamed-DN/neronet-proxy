@@ -51,6 +51,7 @@ var Steps = map[string][]string{
 	"network": {"start"},
 	"door":    {"start"},
 	"exit":    {"start"},
+	"signed":  {"start"},
 	"strict":  {"download", "start"},
 	// Until "stop" the old server runs; from "start" on the new one does.
 	"takeover": {"files", "download", "compare", "stop", "carry", "start", "backup", "switch"},
@@ -202,7 +203,7 @@ func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
 	if err != nil {
 		return err
 	}
-	s.Door, s.Waker, s.Strict = false, false, false // buttons for later
+	s.Door, s.Waker, s.Strict, s.Signed = false, false, false, false // buttons for later
 	if err := a.check(); err != nil {
 		return err
 	}
@@ -442,6 +443,10 @@ type setupAnswer struct {
 	Gateway string `json:"gateway"`
 	Exit    string `json:"exit"`
 	Ways    Ways   `json:"ways"`
+	Signed  struct {
+		Bundle  string   `json:"bundle"`
+		Waiting []string `json:"waiting"`
+	} `json:"signed"`
 }
 
 // firstSetup hands something to the server on standard input: nothing of it is in a file or a process list.

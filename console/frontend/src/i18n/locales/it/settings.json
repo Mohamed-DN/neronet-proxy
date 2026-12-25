@@ -206,5 +206,30 @@
     "saveExceptions": "Salva le eccezioni",
     "limits": "Un browser con un suo DNS sicuro e il Relay privato di iCloud chiedono altrove: lì il filtro non arriva."
   },
+  "signed": {
+    "title": "Elenco firmato dei dispositivi",
+    "body": "Firmi sul tuo computer quali dispositivi fanno parte della rete. Chi controlla l'elenco rifiuta un dispositivo aggiunto da chi è entrato di nascosto nel server.",
+    "loadError": "Non riesco a leggere l'elenco",
+    "none": "Non c'è ancora un elenco firmato.",
+    "since": "L'ultimo è stato consegnato il {{when}}.",
+    "nobodyChecks": "Nessun dispositivo lo controlla ancora, quindi non protegge niente.",
+    "checkedBy": "Lo controllano: {{names}}",
+    "again": "Firma di nuovo: un dispositivo che nell'elenco manca, o è diverso, viene rifiutato.",
+    "new": "Nuovi: {{names}}",
+    "changed": "Cambiati: {{names}}",
+    "removed": "Tolti: {{names}}",
+    "first": "Prima apri neronet-sign su questo computer.",
+    "sign": "Firma su questo computer",
+    "download": "Scarica l'elenco",
+    "handIn": "Consegna un elenco firmato",
+    "remove": "Togli l'elenco",
+    "done": "L'elenco firmato è qui. Chi lo controlla lo riceve entro un minuto.",
+    "long": "L'elenco è troppo lungo per passare da solo. Scaricalo, aprilo in neronet-sign, poi consegna quello firmato.",
+    "invalid_list": "Questo non è un elenco firmato. Scegli il file che ha salvato neronet-sign.",
+    "other_organization": "Questo elenco è stato firmato per un'altra organizzazione.",
+    "older_list": "Qui c'è già un elenco altrettanto recente. Se non è tuo, prima toglilo.",
+    "removeTitle": "Togliere l'elenco firmato?",
+    "removeBody": "Chi controlla già un elenco tiene quello che ha. I dispositivi nuovi che lo controllano non raggiungono nessuno finché non ne consegni un altro."
+  },
   "transportState": "Cifrati con WireGuard"
 }

@@ -15,6 +15,7 @@ import { EndingCard } from './EndingCard';
 import { NameFilterCard } from './NameFilterCard';
 import { GatewaysCard } from './GatewaysCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
+import { SignedListCard } from './SignedListCard';
 import { SectionLine } from './settings/SectionLine';
 import { effectiveRole } from '../../services/roles';
 import {
@@ -172,6 +173,8 @@ export default function SettingsRoute() {
           <AccessMethodsCard orgId={orgId} user={user} />
 
           <ConnectionOrderCard user={user} />
+
+          <SignedListCard orgId={orgId} user={user} />
 
           {!org.isLoading && (
             <>

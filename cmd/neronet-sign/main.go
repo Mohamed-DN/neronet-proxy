@@ -22,8 +22,10 @@ import (
 
 const usage = `neronet-sign: the owner's signatures
 
-Started without anything it asks what to do. The list of devices downloaded from the
-console can also be dropped on it, or named: neronet-sign devices.json
+Started without anything it opens a page in the browser of this computer, for your key and
+the list of your devices. "neronet-sign menu" asks the same here, and publishes a release.
+The list of devices downloaded from the console can also be dropped on the program, or
+named: neronet-sign devices.json
 
   neronet-sign setup   [-test] [-copy FOLDER]
         Make your key, protect it with a passphrase and keep a second copy.
@@ -57,11 +59,17 @@ on the terminal, or read from the first line of -passphrase-file.
 func main() {
 	args := os.Args[1:]
 	// Opened by a double click or by dropping a file on it: the window closes when the program ends.
-	guided := term.IsTerminal(int(os.Stdin.Fd())) && (len(args) == 0 || (len(args) == 1 && isDeviceExport(args[0])))
+	guided := term.IsTerminal(int(os.Stdin.Fd())) && (len(args) == 0 || (len(args) == 1 && (args[0] == "menu" || isDeviceExport(args[0]))))
 	var err error
 	if guided {
 		in := bufio.NewReader(os.Stdin)
 		if len(args) == 0 {
+			if err = openPage(); err == nil {
+				return
+			}
+			fmt.Println("The page cannot be opened:", err)
+		}
+		if len(args) == 0 || args[0] == "menu" {
 			err = menu(os.Stdout, in)
 		} else {
 			err = signDownloaded(os.Stdout, args[0], in)
@@ -204,6 +212,8 @@ func run(args []string, out io.Writer) error {
 			o.except = strings.Split(*except, ",")
 		}
 		return signMembers(out, key, signer, o)
+	case "page":
+		return openPage()
 	case "verify":
 		return verify(out, *trust, *manifest, fs.Args())
 	}

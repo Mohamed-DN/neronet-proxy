@@ -19,7 +19,7 @@ go build -o neronet-sign.exe .\cmd\neronet-sign
 .\neronet-sign.exe setup
 ```
 
-Oppure doppio clic su `neronet-sign.exe` e scelta 1. La chiave è in `%AppData%\NeroNet\signing`. Con un
+Oppure doppio clic su `neronet-sign.exe`: si apre una pagina che la crea. La chiave è in `%AppData%\NeroNet\signing`. Con un
 account di lavoro Windows può copiare quella cartella sul server dell'azienda; la chiave dentro resta cifrata.
 
 ### macOS (Terminale)
@@ -58,7 +58,7 @@ La chiave è doppia, Ed25519 e ML-DSA-87: un client accetta una versione solo se
    pubblica contiene quella di prova. Altrimenti costruisce tutto e lascia una bozza.
    La prima volta apri ogni nuovo pacchetto nella pagina Packages del repository e rendilo pubblico: GitHub li crea
    privati, e `neronet-server` non potrebbe scaricarli.
-2. Firma e pubblica con un comando (su Windows `.\neronet-sign.exe`), oppure apri il programma e scegli 3. I pacchetti
+2. Firma e pubblica con un comando (su Windows `.\neronet-sign.exe`), oppure lancia `neronet-sign menu` e scegli 3. I pacchetti
    costruiti altrove si indicano in fondo:
 
    ```sh

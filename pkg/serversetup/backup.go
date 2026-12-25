@@ -142,7 +142,7 @@ func (i *Installer) Restore(ctx context.Context, s Settings, sheet string, repla
 	if err != nil {
 		return err
 	}
-	s.Door, s.Waker, s.Strict = false, false, false // buttons for later
+	s.Door, s.Waker, s.Strict, s.Signed = false, false, false, false // buttons for later
 	given, err := readSheet(sheet)
 	if err != nil {
 		return err

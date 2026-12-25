@@ -5,6 +5,7 @@
 // The guide also switches the ways out of strict networks with {"strict": true}, and asks with {"ways": true} when
 // somebody last came in through them. {"exit": {node_id, on}} lets devices leave to the Internet through the server's
 // own node: a node says so itself only when it enrols, and this one had enrolled before.
+// {"signed": true} asks for the owner's signed list of devices, and who is not on it as they are now.
 // The password comes this way so that it is in no file, no environment and no process list. It only works until
 // somebody has signed in: after that the account belongs to its person, and the installer cannot change it.
 const bcrypt = require('bcryptjs');
@@ -12,6 +13,7 @@ const { getPgPool, closeDatabase } = require('../db/index');
 const DeviceAdmission = require('../services/DeviceAdmission');
 const Gateways = require('../services/ProfileGatewayService');
 const AclEngine = require('../services/AclEngine');
+const SignedDeviceList = require('../services/SignedDeviceList');
 const AccessMethods = require('../services/AccessMethodService');
 const { USERNAME_PATTERN } = require('../services/InvitationService');
 const { passwordProblem } = require('../utils/passwordRule');
@@ -102,6 +104,11 @@ async function lastThrough() {
   return Object.fromEntries(rows.map((r) => [r.access_method, { devices: r.devices, last: r.last }]));
 }
 
+async function signedList() {
+  const { bundle, waiting } = await SignedDeviceList.exportFor(ORG);
+  return { bundle, waiting: waiting ? [...waiting.new, ...waiting.changed, ...waiting.removed] : [] };
+}
+
 async function run(input) {
   const wanted = JSON.parse(input);
   const answer = {};
@@ -109,6 +116,7 @@ async function run(input) {
   if (wanted.gateway) answer.gateway = await nameGateway(wanted.gateway);
   if (wanted.strict !== undefined) answer.strict = await allowStrict(wanted.strict);
   if (wanted.exit !== undefined) answer.exit = await allowExit(wanted.exit);
+  if (wanted.signed) answer.signed = await signedList();
   if (wanted.ways) answer.ways = await lastThrough();
   return answer;
 }
