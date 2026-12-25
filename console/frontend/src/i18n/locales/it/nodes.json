@@ -237,6 +237,7 @@
     "reject": "Rifiuta",
     "askAdmin": "Deve decidere un amministratore.",
     "alreadyDecided": "Qualcuno ha già deciso per questo dispositivo. Ora la pagina mostra l'esito.",
+    "personBlocked": "La persona che lo usa è bloccata: sblocca prima lei, in Persone.",
     "fingerprintApp": "L’app WireGuard non la mostra: nome e persona devono essere quelli che aspetti.",
     "fingerprintTitle": "Impronta della chiave",
     "check": "Confrontala con quella sul dispositivo.",

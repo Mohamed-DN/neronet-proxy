@@ -37,6 +37,9 @@ const STATION: Record<DeviceStatus, StationKind> = {
   never: 'unmeasured'
 };
 
+/** What the risk engine writes when it blocks by itself (backend utils/quarantine.js). */
+const AUTO_BLOCK = 'Behavioral Risk Score > 75 (Impossible travel / network anomaly)';
+
 /** The states whose two words leave a question open. */
 const EXPLAINED = new Set<string>(['blocked', 'waiting', 'expired']);
 
@@ -63,7 +66,13 @@ export function DeviceList({ devices, now, onRemove, onRebuild, onOnlyMe, saving
               <p className="mt-1 flex items-center gap-1">
                 <StationStatus kind={STATION[status]}>{t(`me.status.${status}`, { when: when ?? '' })}</StationStatus>
                 {EXPLAINED.has(status) && (
-                  <Hint about={t(`me.status.${status}`, { when: when ?? '' })}>{t(`me.why.${status}`)}</Hint>
+                  <Hint about={t(`me.status.${status}`, { when: when ?? '' })}>
+                    {t(
+                      node.quarantine_reason === AUTO_BLOCK && status === 'blocked'
+                        ? 'me.why.byItself'
+                        : `me.why.${status}`
+                    )}
+                  </Hint>
                 )}
               </p>
               {node.dns_name && (

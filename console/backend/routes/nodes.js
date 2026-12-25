@@ -127,6 +127,10 @@ async function formatNode(row, telemetry, viewer) {
           exit_node_id: row.exit_node_id
         }
       : {}),
+    // Who uses it, for whoever may block or remove people: a block goes by this and not by who prepared the device.
+    ...(viewer && (viewer.role === 'super-admin' || ['owner', 'admin'].includes(viewer.org_role))
+      ? { person_user_id: row.person_user_id || null }
+      : {}),
     organization_id: row.organization_id || 'org-default',
     compartment_id: row.compartment_id || null,
     name: row.name,

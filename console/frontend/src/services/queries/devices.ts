@@ -24,7 +24,7 @@ export interface RegisterProfileDeviceInput {
   /** Whether nobody else uses the device: what is opened to the person by name then opens on it too. */
   only_me: boolean;
   /** ADR 0032: send all the device's traffic through this exit. Omitted for an overlay-only profile. */
-  exit_node_id?: string;
+  exit_node_id?: string | null;
   /** ADR 0036: how the device connects. Omitted for plain WireGuard. */
   access_method?: AccessMethod;
   /** The device of one's own whose access is made again: the new one stays on its gateway. */
@@ -104,7 +104,7 @@ export function useRegisterProfileDevice(): UseMutationResult<
         public_key,
         preshared_key,
         only_me,
-        ...(exit_node_id ? { exit_node_id } : {}),
+        ...(exit_node_id !== undefined ? { exit_node_id } : {}),
         ...(access_method && access_method !== 'wireguard' ? { access_method } : {}),
         ...(replaces ? { replaces } : {})
       }),

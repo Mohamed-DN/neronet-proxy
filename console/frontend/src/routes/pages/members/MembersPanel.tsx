@@ -280,14 +280,19 @@ export function MembersPanel() {
     }
   ];
 
+  // As the server decides it (takeEverythingInUse in services/MemberRemoval.js): what they use stops, whoever prepared
+  // it; what they prepared for somebody else goes on.
+  const forOthers = (n: MeshNode) => isShared(n) || Boolean(n.person_user_id && n.person_user_id !== leaving?.user_id);
   const theirs = (nodes.data ?? []).filter(
-    (n) => n.user_id === leaving?.user_id && (n.organization_id ?? orgId) === orgId
+    (n) =>
+      (n.organization_id ?? orgId) === orgId &&
+      (n.user_id === leaving?.user_id || (n.person_user_id === leaving?.user_id && !isShared(n)))
   );
   // Whoever was removed just now has the box above.
   const away = (removed.data ?? []).filter((person) => person.user_id !== gone?.member.user_id);
   const names = (list: MeshNode[]) => list.map((n) => n.name || n.id).join(', ');
-  const shared = theirs.filter(isShared);
-  const rest = theirs.filter((n) => !isShared(n));
+  const shared = theirs.filter(forOthers);
+  const rest = theirs.filter((n) => !forOthers(n));
   // Blocked by somebody or refused: they do not run now, and approving them is not what they wait for.
   const isStopped = (n: MeshNode) => n.admission_hold === 'rejected' || (Boolean(n.is_quarantined) && !holdOf(n));
   const stay = rest.filter(isStopped);

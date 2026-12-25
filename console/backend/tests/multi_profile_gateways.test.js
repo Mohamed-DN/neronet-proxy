@@ -232,6 +232,22 @@ describe('several profile gateways per organisation', () => {
     assert.equal(node.body.node.gateway_node_id, nodes.g1.id);
   });
 
+  it('keeps the exit an administrator set, for a member who may not choose one, when the access is made again', async () => {
+    const old = await registerDevice(member);
+    await pool.query("UPDATE nodes SET role = 'EXIT_BRIDGE' WHERE id = $1", [nodes.g2.id]);
+    await pool.query('UPDATE nodes SET exit_node_id = $2 WHERE id = $1', [old.body.device_id, nodes.g2.id]);
+    const exitOf = async (res) =>
+      (await pool.query('SELECT exit_node_id FROM nodes WHERE id = $1', [res.body.device_id])).rows[0].exit_node_id;
+    const again = await registerDevice(member, { replaces: old.body.device_id });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    assert.equal(await exitOf(again), nodes.g2.id);
+    assert.ok(again.body.allowed_ips.includes('0.0.0.0/0'), JSON.stringify(again.body.allowed_ips));
+    const off = await registerDevice(member, { replaces: old.body.device_id, exit_node_id: null });
+    assert.equal(await exitOf(off), null);
+    await pool.query('DELETE FROM nodes WHERE id = ANY($1)', [[old, again, off].map((r) => r.body.device_id)]);
+    await pool.query("UPDATE nodes SET role = 'CLIENT_ORIGIN' WHERE id = $1", [nodes.g2.id]);
+  });
+
   it('keeps the gateway of a device whose access its owner makes again, and tells only them how it connects', async () => {
     const mine = await registerDevice(admin, { gateway_node_id: nodes.g2.id });
     await pool.query("UPDATE nodes SET user_id = 'usr-mgw-member' WHERE id = $1", [mine.body.device_id]);

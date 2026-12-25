@@ -267,6 +267,9 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.strictEqual((await as(blocked.token, 'get', '/api/auth/me')).status, 401);
       assert.strictEqual((await signIn('ms-blocked')).status, 403);
       assert.ok(await recorded('ACCOUNT_BLOCK', 'ms-blocked'));
+      const early = await as(admin.token, 'post', `/api/nodes/${laptop.id}/approve`);
+      assert.deepStrictEqual([early.status, early.body.code], [409, 'person_blocked']);
+      assert.strictEqual(await beat(laptop), 403, 'an approval is no way around the block');
 
       const list = (await as(owner.token, 'get', '/api/organizations/org-ms/members')).body.members;
       const row = list.find((m) => m.user_id === 'ms-blocked');
@@ -277,6 +280,8 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.deepStrictEqual(lifted.body, { waiting: 1, spaces: [] });
       assert.strictEqual((await signIn('ms-blocked')).status, 200);
       assert.strictEqual(await beat(laptop), 403, 'the device waits for an approval');
+      assert.strictEqual((await as(admin.token, 'post', `/api/nodes/${laptop.id}/approve`)).status, 200);
+      assert.strictEqual(await beat(laptop), 200);
       assert.strictEqual((await as(blocked.token, 'get', '/api/auth/me')).status, 401, 'the old session stays over');
     });
 

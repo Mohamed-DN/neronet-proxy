@@ -28,7 +28,8 @@ reset to take over an account.
    invitations, file spaces. "Their" devices are those they use, whoever prepared them. What they prepared for somebody
    else and the machines others depend on pass to an owner and go on.
 6. **Lifting a block gives back the sign-in and nothing else.** Devices wait for an approval, and a closed file space is
-   opened on the file server.
+   opened on the file server. While the block lasts nobody can approve them: that would undo half of it, also by an
+   administrator who may not lift it.
 7. **A block is on the account.** So an organisation cannot block somebody who belongs to another one too, and cannot
    lift a block set by the platform. An administrator cannot lift one set by an owner. Removing the person and putting
    them back lifts neither.

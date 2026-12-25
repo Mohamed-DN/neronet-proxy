@@ -62,7 +62,8 @@
     "why": {
       "waiting": "An administrator has to let it into the network first.",
       "expired": "Its connection ended. Set it up again to keep using it.",
-      "blocked": "An administrator blocked it."
+      "blocked": "An administrator blocked it.",
+      "byItself": "NeroNet blocked it by itself, because it behaved unusually. Ask an administrator."
     }
   },
   "downloads": {
