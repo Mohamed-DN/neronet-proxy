@@ -88,6 +88,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     const userId = `usr-${uuidv4().substring(0, 8)}`;
     const userRole = 'user';
     const userEmail = email ? AccountEmail.read(email) : `${username}@sovereign.local`;
+    AccountEmail.checkUsername(username, userEmail);
     const passwordHash = await bcrypt.hash(password, 10);
 
     const pool = getPgPool();

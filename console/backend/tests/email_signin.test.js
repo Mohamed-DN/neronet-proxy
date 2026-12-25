@@ -232,6 +232,36 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
     });
   });
 
+  describe('a new username with "@"', () => {
+    const PHRASE = 'Una frase lunga 7';
+    const create = async (path, body) => {
+      const req = request(app).post(path);
+      if (path === '/api/users') {
+        const admin = (await pool.query("SELECT id, username FROM users WHERE username = 'admin'")).rows[0];
+        req.set('Authorization', `Bearer ${await issueConsoleTestToken({ ...admin, role: 'super-admin' })}`);
+      }
+      return req.send({ password: PHRASE, ...body });
+    };
+    let n = 0;
+
+    for (const path of ['/api/auth/register', '/api/users']) {
+      it(`${path} accepts it only as the account's own address`, async () => {
+        const address = `own${++n}@example.com`;
+        for (const body of [
+          { username: 'someone@example.com' },
+          { username: 'someone@example.com', email: `other${n}@example.com` }
+        ]) {
+          const res = await create(path, body);
+          assert.strictEqual(res.status, 400, JSON.stringify(res.body));
+          assert.strictEqual(res.body.code, 'invalid_username');
+        }
+        const own = await create(path, { username: address, email: address.toUpperCase() });
+        assert.strictEqual(own.status, 201, JSON.stringify(own.body));
+        assert.strictEqual((await login(address, PHRASE)).status, 200);
+      });
+    }
+  });
+
   describe('sign-in', () => {
     it('an email works as the sign-in name, whatever its case', async () => {
       await addAccount('usr-em-ada', { username: 'ada', email: 'Ada.Lovelace@Example.com' });

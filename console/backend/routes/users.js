@@ -80,6 +80,7 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
     const userId = `usr-${uuidv4().substring(0, 8)}`;
     const userRole = role === 'super-admin' ? 'super-admin' : 'user';
     const userEmail = email ? AccountEmail.read(email) : `${username}@sovereign.local`;
+    AccountEmail.checkUsername(username, userEmail);
     const passwordHash = await bcrypt.hash(password, 10);
     const bypassAppsJson = JSON.stringify(Array.isArray(bypass_apps) ? bypass_apps : []);
 

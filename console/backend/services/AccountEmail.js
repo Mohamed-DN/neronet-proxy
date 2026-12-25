@@ -52,4 +52,15 @@ async function take(client, email, exceptUserId = null) {
   }
 }
 
-module.exports = { EmailError, isReserved, parse, isTaken, read, take };
+/**
+ * Refuses a new username with "@" that is not the account's own address: sign-in takes an identifier as a username
+ * first, so such a name belongs to whoever holds the address.
+ */
+function checkUsername(username, email) {
+  const name = String(username);
+  if (name.includes('@') && name.toLowerCase() !== email.toLowerCase()) {
+    throw new EmailError(400, 'invalid_username', 'A username with "@" must be the email address of the account');
+  }
+}
+
+module.exports = { EmailError, isReserved, parse, isTaken, read, take, checkUsername };
