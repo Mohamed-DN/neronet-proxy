@@ -191,7 +191,8 @@ async function performBrowserRefresh(snapshot: SessionSnapshot): Promise<Refresh
     try {
       operation = await beginBrowserOperation('refresh', expected);
     } catch (error) {
-      if ((error as { status?: number }).status === 409) return await recover(expected);
+      // 401 and 403 refuse the context itself: an answer, not an unreachable server.
+      if ([401, 403, 409].includes((error as { status?: number }).status ?? 0)) return await recover(expected);
       throw error;
     }
     const res = await fetch(`${API_BASE}/auth/refresh`, {
@@ -316,10 +317,11 @@ async function refreshAccessToken(snapshot = captureSession()): Promise<RefreshO
 
 /**
  * Get an access token after a reload, from the refresh cookie. Null when there
- * is no session to resume.
+ * is no session to resume. Throws when the server did not say either way.
  */
 export async function resumeSession(): Promise<string | null> {
   const result = await refreshAccessToken();
+  if (result.kind === 'unavailable') throw result.error;
   return result.kind === 'refreshed' && isCurrentCredential(result.scope) ? result.token : null;
 }
 

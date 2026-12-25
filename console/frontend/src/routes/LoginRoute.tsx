@@ -9,6 +9,7 @@ import { readArrival, setArrival } from '../services/sharedSignIn';
 import { Button, Checkbox, LanguageSwitcher, Logo, ThemeToggle } from '../ui';
 import { LoginBrandMap } from './LoginBrandMap';
 import { NEXT_PARAM, safeNextPath } from './paths';
+import { ServerAway } from './RequireAuth';
 
 // The words of the shared sign-in are not needed to draw the page, so the form does not wait for them.
 const SharedSignInButton = lazy(() => import('./SharedSignInButton'));
@@ -58,7 +59,7 @@ interface MfaStep {
  */
 export default function LoginRoute() {
   const { t } = useTranslation('chrome');
-  const { login, completeMfaSignIn, isAuthenticated } = useAuth();
+  const { login, completeMfaSignIn, isAuthenticated, away } = useAuth();
   const [params] = useSearchParams();
   const location = useLocation();
   const [username, setUsername] = useState('');
@@ -84,13 +85,15 @@ export default function LoginRoute() {
   useEffect(() => {
     usernameRef.current?.focus();
     document.title = t('page.title', { page: t('login.submit') });
-  }, [t]);
+  }, [t, away]);
 
   // Moves focus to the code field when the MFA step replaces the password form, so a
   // keyboard or screen reader user lands where the next input is expected.
   useEffect(() => {
     if (mfa) codeRef.current?.focus();
   }, [mfa, useRecovery]);
+
+  if (away) return <ServerAway />;
 
   if (isAuthenticated) {
     // The fragment (a NeroDrop link) is re-attached here; it never went to the server.
