@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"io"
+	"context"
 	"net"
 	"sync"
 )
@@ -67,11 +67,8 @@ func (s *SOCKS5Server) SetDeviceAuth(f func(username, password string) (OverlayD
 	s.deviceAuth = f
 }
 
-// pipeDevice copies both ways until either side ends, then closes both.
+// pipeDevice copies both ways until both sides have finished, then closes outbound. The caller closes client.
 func pipeDevice(client, outbound net.Conn) {
 	defer outbound.Close()
-	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(outbound, client); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(client, outbound); done <- struct{}{} }()
-	<-done
+	copyBoth(context.Background(), client, outbound, halfClosedIdle, func(int64) {}, func(int64) {})
 }

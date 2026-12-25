@@ -3,11 +3,13 @@ Description=NeroNet SNI router on TCP 443 (nginx stream)
 Documentation=file:///usr/share/doc/neronet-gateway/README.md
 After=network-online.target
 ConditionPathExists=/etc/neronet-gateway/router/nginx.conf
+# Both services on 443 depend on it: it never gives up, for example while the address it listens on is not there yet.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 # Not enabled by the package and not started by it. `neronet-443-swap apply --yes` writes
-# /etc/neronet-gateway/router/nginx.conf, starts this unit after freeing 443, and enables it once both names answer.
+# /etc/neronet-gateway/router/nginx.conf, enables this unit, frees 443 and starts it.
 User=neronet-router
 Group=neronet-router
 ExecStartPre=/usr/sbin/nginx -t -c /etc/neronet-gateway/router/nginx.conf

@@ -71,7 +71,8 @@ func runUp(ua upArgs, dir string, stdout, stderr io.Writer) error {
 		}
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// A closed terminal sends SIGHUP: without the cleanup the kill switch would stay on with nobody behind it.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	defer stop()
 
 	uapiEndpoints, endpoints, err := resolveEndpoints(ctx, p)
@@ -102,6 +103,7 @@ func runUp(ua upArgs, dir string, stdout, stderr io.Writer) error {
 func newState(p *profile.Profile, pid int, now time.Time) *state {
 	st := &state{
 		PID:        pid,
+		PIDStart:   processStart(pid),
 		Interface:  tunName,
 		Started:    now,
 		Summary:    p.String(),
@@ -123,7 +125,7 @@ func clearStale(dir string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if processAlive(st.PID) {
+	if st.running() {
 		return fmt.Errorf("already running (pid %d): run `neronet down` first", st.PID)
 	}
 	fmt.Fprintf(stderr, "neronet: removing what pid %d left behind\n", st.PID)

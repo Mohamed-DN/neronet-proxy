@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -46,6 +47,8 @@ type netTun struct {
 	events         chan tun.Event
 	notifyHandle   *channel.NotificationHandle
 	incomingPacket chan *buffer.View
+	closed         chan struct{} // NeroNet: ends the readers and senders, see PATCHES.md
+	closeOnce      sync.Once
 	mtu            int
 	dnsServers     []netip.Addr
 	hasV4, hasV6   bool
@@ -64,6 +67,7 @@ func CreateNetTUN(localAddresses, dnsServers []netip.Addr, mtu int) (tun.Device,
 		stack:          stack.New(opts),
 		events:         make(chan tun.Event, 10),
 		incomingPacket: make(chan *buffer.View),
+		closed:         make(chan struct{}),
 		dnsServers:     dnsServers,
 		mtu:            mtu,
 	}
@@ -134,9 +138,11 @@ func (tun *netTun) Events() <-chan tun.Event {
 }
 
 func (tun *netTun) Read(buf [][]byte, sizes []int, offset int) (int, error) {
-	view, ok := <-tun.incomingPacket
-	if !ok {
+	var view *buffer.View
+	select {
+	case <-tun.closed:
 		return 0, os.ErrClosed
+	case view = <-tun.incomingPacket:
 	}
 
 	n, err := view.Read(buf[0][offset:])
@@ -176,10 +182,21 @@ func (tun *netTun) WriteNotify() {
 	view := pkt.ToView()
 	pkt.DecRef()
 
-	tun.incomingPacket <- view
+	select {
+	case tun.incomingPacket <- view:
+	case <-tun.closed:
+		view.Release()
+	}
 }
 
 func (tun *netTun) Close() error {
+	tun.closeOnce.Do(tun.close)
+	return nil
+}
+
+func (tun *netTun) close() {
+	// First, so that a connection that waits for a reader lets go of the lock that closing the stack needs.
+	close(tun.closed)
 	tun.stack.RemoveNIC(1)
 	tun.stack.Close()
 	tun.ep.RemoveNotify(tun.notifyHandle)
@@ -188,12 +205,6 @@ func (tun *netTun) Close() error {
 	if tun.events != nil {
 		close(tun.events)
 	}
-
-	if tun.incomingPacket != nil {
-		close(tun.incomingPacket)
-	}
-
-	return nil
 }
 
 func (tun *netTun) MTU() (int, error) {

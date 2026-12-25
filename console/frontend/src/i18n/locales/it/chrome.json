@@ -124,6 +124,10 @@
     },
     "unreachable": "Impossibile raggiungere il server. Controlla la connessione e riprova."
   },
+  "away": {
+    "title": "Il server non è raggiungibile",
+    "body": "Tieni aperta questa pagina: riprova da sola e va avanti quando il server risponde."
+  },
   "wipe": {
     "title": "Eliminare il tuo account e i suoi dispositivi?",
     "body": "Il tuo account e tutti i dispositivi registrati a tuo nome vengono eliminati subito. Non si può annullare.",

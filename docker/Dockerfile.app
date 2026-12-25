@@ -8,10 +8,10 @@ WORKDIR /build
 COPY go.mod go.sum ./
 COPY third_party/amneziawg-go ./third_party/amneziawg-go
 COPY third_party/tailscale-wireguard-go ./third_party/tailscale-wireguard-go
-COPY third_party/gvisor-tcp ./third_party/gvisor-tcp
-COPY third_party/wireguard-netstack ./third_party/wireguard-netstack
 RUN go mod download
 
+COPY third_party/gvisor-tcp ./third_party/gvisor-tcp
+COPY third_party/wireguard-netstack ./third_party/wireguard-netstack
 COPY internal ./internal
 COPY pkg ./pkg
 COPY cmd ./cmd

@@ -6,7 +6,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { createApp } = require('../server');
 const { AuditChainService } = require('../services/AuditChainService');
-const { settleAuditWrites } = require('../utils/audit');
+const { logAuditEvent, settleAuditWrites } = require('../utils/audit');
 
 // organizationId is trusted internal append context, never a public request field.
 // A historical actor's current membership is not evidence of an event's tenant.
@@ -232,6 +232,27 @@ describe('Audit tenant attribution through HTTP and PostgreSQL', () => {
       assert.equal(csv.status, 200);
       assert.match(csv.headers['content-type'], /text\/csv/);
       for (const target of Object.keys(events)) assert.ok(csv.text.includes(`"${target}"`));
+    }
+  });
+
+  it('writes every text of the CSV export as text', async () => {
+    const names = ['=1+1', '+1', '-1', '@a', '\tb', 'say "hi"', 'plain = name'];
+    for (const name of names) {
+      await logAuditEvent({
+        eventType: 'NODE_RENAMED',
+        organizationId: orgA,
+        severity: 'info',
+        actorUserId: null,
+        actorUsername: name,
+        targetId: name,
+        targetType: 'node',
+        message: name,
+        ipAddress: null
+      });
+    }
+    const csv = await request(app).get('/api/audit/export?format=csv').auth(tokens.platform, { type: 'bearer' });
+    for (const cell of ["'=1+1", "'+1", "'-1", "'@a", "'\tb", 'say ""hi""', 'plain = name']) {
+      assert.ok(csv.text.includes(`"info","${cell}","${cell}","${cell}",`), cell);
     }
   });
 

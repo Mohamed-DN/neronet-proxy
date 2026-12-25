@@ -206,6 +206,8 @@ export type MyService = { id: string; name: string; description: string; kind: S
       available: boolean;
       needs_device: boolean;
       expires_at: string | null;
+      /** It came with a space on these file servers, and is only the way there. */
+      for_spaces?: string[];
     }
 );
 

@@ -18,6 +18,7 @@
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
+const { steadyMs } = require('../utils/steadyClock');
 const AclEngine = require('./AclEngine');
 const EnrollmentService = require('./EnrollmentService');
 
@@ -265,12 +266,10 @@ async function setKeyExpiry(node, body, actor, ip) {
   return res.rows[0];
 }
 
-const startedAt = Date.now();
-
 /** Hold every device whose key has expired. Safe to run on several instances at once. */
-async function sweepExpired({ upSince = startedAt } = {}) {
+async function sweepExpired({ upSince = null } = {}) {
   if (expiryDisabled()) return [];
-  const silenceCounts = Date.now() - upSince >= START_GRACE_MS;
+  const silenceCounts = (upSince === null ? steadyMs() : Date.now() - upSince) >= START_GRACE_MS;
   const expired = await EnrollmentService.transaction(async (client) => {
     // A device with a WireGuard profile runs no program that could report. The handshakes its gateway sees say that
     // it is in use, and move its expiry as a heartbeat does for the others.

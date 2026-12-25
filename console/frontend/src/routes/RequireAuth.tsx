@@ -2,8 +2,25 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { useAuth } from '../context/AuthContext';
-import { Skeleton } from '../ui';
+import { Logo, Skeleton } from '../ui';
 import { LOGIN_PATH, NEXT_PARAM } from './paths';
+
+/**
+ * The server does not say whether there is a session. No sign-in form: it would
+ * invite somebody to replace a session that is most likely still good.
+ */
+export function ServerAway() {
+  const { t } = useTranslation('chrome');
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-plate p-6 text-center text-ink">
+      <Logo wordmark size={40} />
+      <h1 className="text-lead font-semibold">{t('away.title')}</h1>
+      <p role="status" className="max-w-md text-body">
+        {t('away.body')}
+      </p>
+    </main>
+  );
+}
 
 /**
  * The gate in front of every page that is not the sign-in screen.
@@ -14,9 +31,10 @@ import { LOGIN_PATH, NEXT_PARAM } from './paths';
  */
 export function RequireAuth() {
   const { t } = useTranslation('chrome');
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, away } = useAuth();
   const location = useLocation();
 
+  if (away) return <ServerAway />;
   if (loading) {
     return (
       <div className="min-h-screen bg-surface p-6">

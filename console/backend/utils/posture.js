@@ -25,10 +25,10 @@ const STATUS_UNVERIFIED = 'unverified';
 // buffered and returned by every node list on each beat.
 const MAX_MEASURED_STRING = 128;
 
-/** A string the node actually sent, or null. Whitespace is not a measurement. */
+/** A string the node actually sent, or null. Whitespace is not a measurement, and a NUL is one PostgreSQL cannot store. */
 function measuredString(value) {
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
+  const trimmed = value.replaceAll('\0', '').trim();
   return trimmed === '' ? null : trimmed.slice(0, MAX_MEASURED_STRING);
 }
 

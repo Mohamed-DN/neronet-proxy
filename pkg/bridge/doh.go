@@ -135,12 +135,7 @@ func (r *DoHResolver) ResolveIPs(ctx context.Context, domain string) ([]net.IP, 
 		}
 
 		if len(ips) > 0 {
-			r.mu.Lock()
-			r.cache[domain] = &dnsCacheEntry{
-				ips:       ips,
-				expiresAt: time.Now().Add(time.Duration(ttl) * time.Second),
-			}
-			r.mu.Unlock()
+			r.remember(domain, ips, time.Duration(ttl)*time.Second)
 			return ips, nil
 		}
 		if dohResp.Status == dnsNoError || dohResp.Status == dnsNoSuchName {
@@ -158,6 +153,26 @@ func (r *DoHResolver) ResolveIPs(ctx context.Context, domain string) ([]net.IP, 
 		log.Printf("[Bridge] encrypted DNS does not answer (%v): names are looked up with the system resolver", lastErr)
 	})
 	return r.resolveSystem(ctx, domain, lastErr)
+}
+
+// maxCachedNames bounds the names kept: a proxy that runs for months sees a great many.
+const maxCachedNames = 4096
+
+func (r *DoHResolver) remember(domain string, ips []net.IP, ttl time.Duration) {
+	now := time.Now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.cache) >= maxCachedNames {
+		for name, entry := range r.cache {
+			if !now.Before(entry.expiresAt) {
+				delete(r.cache, name)
+			}
+		}
+		if len(r.cache) >= maxCachedNames {
+			clear(r.cache)
+		}
+	}
+	r.cache[domain] = &dnsCacheEntry{ips: ips, expiresAt: now.Add(ttl)}
 }
 
 // encryptedOnly reads SOVEREIGN_REQUIRE_DOH. Whoever wrote anything but a clear no wanted it on.

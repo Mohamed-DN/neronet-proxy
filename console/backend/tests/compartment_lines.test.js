@@ -431,4 +431,50 @@ describe('Network map lines API (appearance, order, split, merge, preview)', () 
       assert.strictEqual(res.body.compartment.is_hidden, true);
     });
   });
+
+  describe('one peering for each pair', () => {
+    const CompartmentService = require('../services/CompartmentService');
+    const rowsOf = async (a, b) =>
+      (
+        await pool.query(
+          `SELECT policy FROM compartment_peerings
+            WHERE (src_compartment_id = $1 AND dst_compartment_id = $2) OR (src_compartment_id = $2 AND dst_compartment_id = $1)`,
+          [a, b]
+        )
+      ).rows.map((r) => r.policy);
+    const peer = (a, b, policy) =>
+      CompartmentService.createPeeringRule(
+        { organizationId: ORG, srcCompartmentId: a, dstCompartmentId: b, policy },
+        undefined
+      );
+
+    it('two people saving the same pair at once leave one rule, whichever way round', async () => {
+      const a = await line('Pair A');
+      const b = await line('Pair B');
+      for (let round = 0; round < 10; round++) {
+        await Promise.all([peer(a.id, b.id, 'allow'), peer(b.id, a.id, 'deny')]);
+        assert.strictEqual((await rowsOf(a.id, b.id)).length, 1, `opposite directions, round ${round}`);
+        await Promise.all([peer(a.id, b.id, 'allow'), peer(a.id, b.id, 'deny')]);
+        assert.strictEqual((await rowsOf(a.id, b.id)).length, 1, `same direction, round ${round}`);
+      }
+    });
+
+    it('a rule that cannot be written leaves the one it would replace', async () => {
+      const a = await line('Kept A');
+      const b = await line('Kept B');
+      await peer(a.id, b.id, 'allow');
+      await pool.query(`CREATE FUNCTION refuse_peering() RETURNS trigger LANGUAGE plpgsql
+        AS 'BEGIN RAISE EXCEPTION ''refused for the test''; END'`);
+      await pool.query(
+        'CREATE TRIGGER refuse_peering BEFORE INSERT ON compartment_peerings FOR EACH ROW EXECUTE FUNCTION refuse_peering()'
+      );
+      try {
+        await assert.rejects(peer(b.id, a.id, 'deny'), /refused for the test/);
+      } finally {
+        await pool.query('DROP TRIGGER refuse_peering ON compartment_peerings');
+        await pool.query('DROP FUNCTION refuse_peering()');
+      }
+      assert.deepStrictEqual(await rowsOf(a.id, b.id), ['allow']);
+    });
+  });
 });

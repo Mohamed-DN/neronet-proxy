@@ -33,6 +33,8 @@ import (
 //     from the netmap and an unknown mesh name is NXDOMAIN; neither is ever forwarded.
 //     A name the asking device's policy would not let it reach is NXDOMAIN too, the
 //     same bytes as an unknown name (ADR 0034 phase 3).
+//   - a name outside the mesh meets MeshDNS.Filter (ADR 0072, name_filter.go): one that is blocked is answered here, and
+//     the filter of the home, where there is one, is asked instead of the resolvers below.
 //   - anything else from a device without an exit goes to MeshDNS.Upstream.
 //   - an answer from outside with the home address of a service is changed to one of the
 //     mesh for a device that may open the service (ADR 0067, service_home.go).
@@ -65,6 +67,8 @@ type MeshDNS struct {
 	// Upstream is the resolver for names outside the mesh. Invalid means none: the
 	// device then gets SERVFAIL for them.
 	Upstream netip.AddrPort
+	// Filter is what decides about names outside the mesh (ADR 0072), asked for each query. Nil lets every one through.
+	Filter func() NameFilter
 }
 
 // answerer picks the function that decides a query for a device that has (or has not) an exit.
@@ -331,6 +335,7 @@ func (e *egressStack) serveMeshTCP(r *tcp.ForwarderRequest) {
 			out := make([]byte, 2+len(reply))
 			binary.BigEndian.PutUint16(out, uint16(len(reply)))
 			copy(out[2:], reply)
+			_ = conn.SetWriteDeadline(time.Now().Add(meshDNSIdle))
 			if _, err := conn.Write(out); err != nil {
 				return
 			}
@@ -350,6 +355,13 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	if reply == nil || !forward {
 		return reply
 	}
+	var filter NameFilter
+	if m.Filter != nil {
+		filter = m.Filter()
+	}
+	if filter.blocks(query) {
+		return blockedAnswer(query)
+	}
 	upstream := m.Upstream
 	if viaExit {
 		// Never the gateway's own resolver: the device chose to resolve where it exits.
@@ -358,17 +370,27 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 			upstream = e.upstream()
 		}
 	}
-	if !upstream.IsValid() {
-		return servfail(query)
-	}
 	network := "udp"
 	if overTCP {
 		network = "tcp"
 	}
-	ask := func(query []byte) ([]byte, error) { return e.relay(network, upstream, query) }
+	ask := func(query []byte) ([]byte, error) {
+		if filter.Own != nil {
+			if answer, ok := e.askOwn(filter.Own, network, query); ok {
+				return answer, nil
+			}
+		}
+		if !upstream.IsValid() {
+			return nil, errNoResolver
+		}
+		return e.relay(network, upstream, query, meshDNSUpstreamTO)
+	}
 	answer, err := ask(query)
 	if err != nil {
 		return servfail(query)
+	}
+	if filter.hides(query, answer) {
+		return blockedAnswer(query)
 	}
 	if e.homeNames != nil {
 		return e.homeNames(query, answer, src, ask)
@@ -376,16 +398,18 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	return answer
 }
 
-// relay sends one query to the upstream resolver and returns its answer.
-func (e *egressStack) relay(network string, up netip.AddrPort, query []byte) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), meshDNSUpstreamTO)
+var errNoResolver = errors.New("dataplane: no resolver for names outside the mesh")
+
+// relay sends one query to a resolver and returns its answer, if it comes within the time given.
+func (e *egressStack) relay(network string, up netip.AddrPort, query []byte, within time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
 	c, err := e.dial(ctx, network, up.String())
 	if err != nil {
 		return nil, err
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(meshDNSUpstreamTO))
+	_ = c.SetDeadline(time.Now().Add(within))
 	if network == "tcp" {
 		out := make([]byte, 2+len(query))
 		binary.BigEndian.PutUint16(out, uint16(len(query)))

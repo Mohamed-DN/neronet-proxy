@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const logger = require('../utils/logger');
+const { keepFile } = require('../utils/keepFile');
 const config = require('../config/env');
 const valkeyStore = require('../db/valkey');
 
@@ -151,19 +152,9 @@ function storedKey() {
 /** Writes a new key whole or not at all: half a file would stop every later start. */
 function keepKey(rawPrivate) {
   const file = keyFile();
-  const unfinished = `${file}.${process.pid}.tmp`;
   try {
-    fs.mkdirSync(dataDirectory(), { recursive: true });
-    const fd = fs.openSync(unfinished, 'w', 0o600);
-    try {
-      fs.writeFileSync(fd, rawPrivate.toString('hex'));
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(unfinished, file);
+    keepFile(file, rawPrivate.toString('hex'));
   } catch (err) {
-    fs.rmSync(unfinished, { force: true });
     throw new Error(`The control plane key could not be saved to ${file} (${err.message}): no node could rely on it`, {
       cause: err
     });

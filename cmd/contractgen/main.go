@@ -45,6 +45,7 @@ func main() {
 		{Name: "NetmapRequest", Instance: &control.NetmapRequest{}},
 		{Name: "NetmapResponse", Instance: &control.NetmapResponse{}},
 		{Name: "DecoyReport", Instance: &control.DecoyReport{}},
+		{Name: "NameListRequest", Instance: &control.NameListRequest{}},
 		{Name: "RelayAdmissionSnapshot", Instance: &control.RelayAdmissionSnapshot{}},
 	}
 

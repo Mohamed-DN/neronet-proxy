@@ -25,6 +25,7 @@ import { WaitingRequests } from './services/WaitingRequests';
 import { isHome, type Offer } from './services/homeModel';
 
 const FileServers = lazy(() => import('./services/FileServers'));
+const PasswordsWanted = lazy(() => import('./services/FileServers').then((m) => ({ default: m.PasswordsWanted })));
 const SpaceRequests = lazy(() => import('./services/FileServers').then((m) => ({ default: m.SpaceRequests })));
 
 type Open =
@@ -80,6 +81,7 @@ export default function ServicesRoute() {
 
       <Suspense fallback={null}>
         <SpaceRequests mayDecide={mayDecide} />
+        <PasswordsWanted mayDecide={mayDecide} />
       </Suspense>
 
       {services.isPending ? (

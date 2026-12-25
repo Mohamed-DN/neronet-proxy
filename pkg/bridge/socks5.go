@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"strconv"
 	"strings"
@@ -55,7 +56,6 @@ type SOCKS5Server struct {
 	listenAddr string
 	listener   net.Listener
 	bridge     *NetstackBridge
-	closed     bool
 
 	// With credentials set, a client must authenticate with them (RFC 1929). Without,
 	// no authentication is asked for; a username a client sends anyway is read as a
@@ -104,14 +104,20 @@ func (s *SOCKS5Server) Start() error {
 }
 
 func (s *SOCKS5Server) serve() {
+	var pause time.Duration
 	for {
 		conn, err := s.listener.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
 		if err != nil {
-			if s.closed {
-				return
-			}
+			// Too many open files, or a client that hung up at once: the proxy stays open.
+			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
+			log.Printf("[SOCKS5] taking a connection failed, trying again in %v: %v", pause, err)
+			time.Sleep(pause)
 			continue
 		}
+		pause = 0
 
 		go s.handleConnection(conn)
 	}
@@ -346,7 +352,6 @@ func (s *SOCKS5Server) Addr() net.Addr {
 func (s *SOCKS5Server) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.closed = true
 	if s.listener != nil {
 		return s.listener.Close()
 	}

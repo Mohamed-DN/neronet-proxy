@@ -234,7 +234,19 @@ async function broadcastTopologyMessage(payload) {
   if (clients.size === 0) return;
 
   const dataString = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  const dataObj = typeof payload === 'string' ? JSON.parse(payload) : payload;
+  let dataObj = payload;
+  if (typeof payload === 'string') {
+    try {
+      dataObj = JSON.parse(payload);
+    } catch {
+      dataObj = null;
+    }
+  }
+  // The channel is shared: whatever is on it that is not an event goes to nobody.
+  if (!dataObj || typeof dataObj !== 'object') {
+    logger.warn('Ignored a topology message that is not an event');
+    return;
+  }
 
   for (const client of clients) {
     if ((await refreshSocketAuthority(client)) && isVisibleTo(client.user, dataObj)) {

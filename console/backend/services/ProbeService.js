@@ -195,6 +195,13 @@ async function claim(gatewayId, { holdMs = POLL_HOLD_MS, aborted = () => false }
         RETURNING id, device_id`,
       [gatewayId]
     );
+    if (res.rows.length > 0 && aborted()) {
+      // Nobody is there to take them: they wait for the next poll of the gateway.
+      await db.query("UPDATE probe_requests SET state = 'pending' WHERE id = ANY($1) AND state = 'delivered'", [
+        res.rows.map((r) => r.id)
+      ]);
+      return [];
+    }
     if (res.rows.length > 0) return res.rows.map((r) => ({ request_id: r.id, peer_id: r.device_id }));
     if (aborted() || Date.now() + POLL_STEP_MS >= deadline) return [];
     await sleep(POLL_STEP_MS);

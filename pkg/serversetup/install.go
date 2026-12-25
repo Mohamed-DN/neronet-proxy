@@ -59,6 +59,7 @@ type Status struct {
 	Step    string   `json:"step,omitempty"`
 	Problem *Problem `json:"problem,omitempty"`
 	Waiting *Problem `json:"waiting,omitempty"` // what a step that goes on has asked for and not got yet
+	Note    *Problem `json:"note,omitempty"`    // what to know about a task that went well
 	Log     string   `json:"log,omitempty"`     // what the engine said, when something failed
 	URL     string   `json:"url,omitempty"`
 	Record  *Record  `json:"server,omitempty"`
@@ -117,7 +118,7 @@ func (i *Installer) begin(task string) error {
 		return &Problem{Code: "busy"}
 	}
 	i.busy = true
-	i.status.Phase, i.status.Task, i.status.Step, i.status.Problem, i.status.Waiting, i.status.Log = "working", task, "", nil, nil, ""
+	i.status.Phase, i.status.Task, i.status.Step, i.status.Problem, i.status.Waiting, i.status.Note, i.status.Log = "working", task, "", nil, nil, nil, ""
 	return nil
 }
 
@@ -240,9 +241,14 @@ func (i *Installer) install(ctx context.Context, s Settings, a Account) error {
 		return err
 	}
 	i.step("account")
-	// "in_use" is an installation that failed after somebody had already signed in: the account is theirs.
-	if _, err := i.firstSetup(ctx, s, map[string]any{"username": a.Username, "password": a.Password}); err != nil {
+	answer, err := i.firstSetup(ctx, s, map[string]any{"username": a.Username, "password": a.Password})
+	if err != nil {
 		return err
+	}
+	if answer.Account == "in_use" {
+		// An installation that failed after somebody had already signed in: the account stays theirs, and whoever typed a
+		// new password now must know that it is not the one.
+		i.set(func(s *Status) { s.Note = &Problem{Code: "account_kept"} })
 	}
 	return i.finish(ctx, s)
 }

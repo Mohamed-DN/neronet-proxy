@@ -9,9 +9,8 @@ import (
 	"os"
 	"sync"
 
+	netstack "github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 	"golang.zx2c4.com/wireguard/tun"
-
-	"github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 )
 
 // Virtual devices on the profile gateway (ADR 0036, access method vless-reality).
@@ -100,6 +99,13 @@ func (d *Device) SetVirtualDevices(specs []VirtualSpec) error {
 
 	d.virtMu.Lock()
 	defer d.virtMu.Unlock()
+	// Close may have come in between, and would not come back for what is made now.
+	d.mu.Lock()
+	closed = d.closed
+	d.mu.Unlock()
+	if closed {
+		return ErrClosed
+	}
 	if d.virt == nil {
 		d.virt = map[string]*virtualDevice{}
 	}

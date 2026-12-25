@@ -334,7 +334,11 @@ function bumpLater(delayMs) {
   if (heldBump) return;
   heldBump = setTimeout(() => {
     heldBump = null;
-    bumpVersion().catch((err) => console.error("[NETMAP] Could not announce a node's new endpoints:", err.message));
+    bumpVersion().catch((err) => {
+      console.error("[NETMAP] Could not announce a node's new endpoints, trying again:", err.message);
+      // The endpoints are stored: no later report of them would announce them.
+      bumpLater(ENDPOINT_DEBOUNCE_SECONDS * 1000);
+    });
   }, delayMs);
   heldBump.unref();
 }
@@ -364,7 +368,8 @@ async function recordEndpoints(nodeId, reported, now = new Date(), client = null
 
   const lastBump = rows[0].endpoints_bumped_at ? new Date(rows[0].endpoints_bumped_at) : null;
   const sinceBumpMs = lastBump && !Number.isNaN(lastBump.getTime()) ? now.getTime() - lastBump.getTime() : Infinity;
-  const bump = sinceBumpMs >= ENDPOINT_DEBOUNCE_SECONDS * 1000;
+  // A last time in the future is from before the clock was set back.
+  const bump = sinceBumpMs < 0 || sinceBumpMs >= ENDPOINT_DEBOUNCE_SECONDS * 1000;
 
   const json = JSON.stringify(stored);
 
@@ -962,6 +967,8 @@ async function compileNetmap(nodeId) {
   if (doorPages.length > 0) selfObj.door_pages = doorPages;
   const doorCertificate = await require('./DoorCertificates').forNode(self);
   if (doorCertificate) selfObj.door_certificate = doorCertificate;
+  const nameFilter = await require('./NameFilter').forNode(self);
+  if (nameFilter) selfObj.name_filter = nameFilter;
   if (carried.length > 0) selfObj.lan_networks = carried;
   const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id);
   if (ownHomes.length > 0) selfObj.lan_access = ownHomes;

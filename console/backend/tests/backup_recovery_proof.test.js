@@ -333,9 +333,12 @@ describe('Disaster recovery proof against a separate restored database', () => {
       assert.equal(res.statusCode, 201, JSON.stringify(res.body));
       assert.equal(res.body.proof.status, 'VERIFIED_PASS');
     });
-    const latest = await request(app)
-      .get('/api/audit/recovery-proof/latest')
-      .set('Authorization', 'Bearer ' + memberToken);
+    const read = (token) =>
+      request(app)
+        .get('/api/audit/recovery-proof/latest')
+        .set('Authorization', 'Bearer ' + token);
+    assert.equal((await read(memberToken)).statusCode, 403);
+    const latest = await read(superAdminToken);
     assert.equal(latest.statusCode, 200);
     assert.ok(latest.body.proof);
   });

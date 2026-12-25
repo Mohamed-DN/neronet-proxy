@@ -58,7 +58,12 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends systemd
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 EOF
-	timeout 600 "$ENGINE" build -q -t "$IMGTAG" "$(winpath "$WORK")" >/dev/null
+	timeout 600 "$ENGINE" build -q -t "$IMGTAG" "$(winpath "$WORK")"
+	# A build has ended without an error and left no image; "run" then only said that it could not pull one.
+	pm image inspect "$IMGTAG" >/dev/null || {
+		pm images -a >&2
+		die "the build left no image $IMGTAG"
+	}
 fi
 
 cat >"$WORK/inner.sh" <<'EOF'

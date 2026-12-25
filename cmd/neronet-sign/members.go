@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sovereign/proxy/v4/internal/durable"
 	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/membership"
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
@@ -216,11 +217,7 @@ func lastListPath(base, organization string) string {
 }
 
 func keep(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return durable.Write(path, data, 0o600)
 }
 
 // differences names the fields that changed. The VLESS id needs it most: it is a secret, so only its hash is shown.

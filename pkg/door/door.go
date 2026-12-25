@@ -203,12 +203,25 @@ func (d *Door) receive(in *entrance) {
 		waiting.Wait()
 		close(in.ready)
 	}()
+	var pause time.Duration
 	for {
 		c, err := in.Listener.Accept()
 		if err != nil {
-			in.err = err
-			return
+			var passing interface{ Temporary() bool }
+			if !errors.As(err, &passing) || !passing.Temporary() {
+				in.err = err
+				return
+			}
+			// Too many open files, or a visitor that hung up at once: the door stays open, as the web server's own would.
+			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
+			d.logf("taking a connection failed, trying again in %v: %v", pause, err)
+			select {
+			case <-time.After(pause):
+			case <-in.done:
+			}
+			continue
 		}
+		pause = 0
 		waiting.Go(func() {
 			v, err := d.admit(c)
 			if errors.Is(err, errAsked) {

@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/crypto"
+	netstack "github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 	"golang.zx2c4.com/wireguard/conn"
 	stock "golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 )
 
 // Hybrid handshakes (ADR 0050), on the real engine over real sockets.

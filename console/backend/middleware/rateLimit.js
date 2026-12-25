@@ -225,6 +225,17 @@ const mfaChallengeLimiter = rateLimit({
   }
 });
 
+// Setting up an authenticator from a session, metered per account. The password step of a sign-in is metered as a
+// sign-in. After identifyMfaCaller, which says whose session it is.
+const authenticatorSetupLimiter = rateLimit({
+  name: 'authenticator-setup',
+  limit: 5,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many attempts to set up an authenticator; wait before trying again',
+  keyFn: (req) => `user:${req.mfaCaller.user.id}`
+});
+
 // Account creation is cheap for the caller and expensive for us.
 const registerLimiter = rateLimit({
   name: 'register',
@@ -497,6 +508,7 @@ module.exports = {
   loginAddressLimiter,
   oidcStartLimiter,
   mfaChallengeLimiter,
+  authenticatorSetupLimiter,
   registerLimiter,
   invitationAcceptLimiter,
   enrolmentLimiter,

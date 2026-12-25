@@ -48,6 +48,7 @@ const servicesRoutes = require('./routes/services');
 const decoysRoutes = require('./routes/decoys');
 const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
+const nameFilterRoutes = require('./routes/nameFilter');
 const alertRoutes = require('./routes/alerts');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
@@ -129,6 +130,7 @@ function createApp() {
   app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);
+  app.use('/api/name-filter', nameFilterRoutes);
   app.use('/api/alerts', alertRoutes);
   app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
@@ -176,6 +178,7 @@ async function initDatabase() {
     require('./services/PrivacyService').startSweeper();
     require('./services/AlertService').startSweeper();
     require('./services/DoorCertificates').startSweeper();
+    require('./services/NameFilter').startSweeper();
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission').startSweeper();
 
@@ -246,6 +249,11 @@ if (require.main === module) {
     });
 
   const shutdown = async () => {
+    // Whatever does not answer: ended by itself, not killed later.
+    setTimeout(() => {
+      logger.error('Not everything ended in time, stopping all the same.');
+      process.exit(1);
+    }, 25_000).unref();
     // Hand leadership over at once rather than when the lock's session times out.
     await getDistributedLeaderService()
       .stop()

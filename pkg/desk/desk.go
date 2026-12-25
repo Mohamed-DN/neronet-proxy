@@ -68,6 +68,7 @@ const (
 	refusedNobody   = "not-allowed"
 	refusedNoScreen = "no-screen"
 	endedHere       = "ended-here"
+	endedNoWindow   = "no-window" // nobody could be told that somebody is connected
 	endedAccess     = "access-ended"
 	endedUnsure     = "unconfirmed"
 	endedScreen     = "screen-ended"
@@ -419,10 +420,12 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 		s.Desk.Tell(person.Name)
 	} else {
 		go func() {
+			over := endedHere
 			if err := s.Desk.Show(ctx, person.Name, control); err != nil && ctx.Err() == nil {
 				s.out.Logf("the window that shows the visit closed: %v", err)
+				over = endedNoWindow
 			}
-			cancel(errors.New(endedHere))
+			cancel(errors.New(over))
 		}()
 	}
 
@@ -511,7 +514,7 @@ func (s *server) dial(ctx context.Context) (net.Conn, error) {
 
 func why(ctx context.Context) string {
 	switch cause := context.Cause(ctx).Error(); cause {
-	case endedHere, endedAccess, endedUnsure, endedScreen, endedViewer:
+	case endedHere, endedNoWindow, endedAccess, endedUnsure, endedScreen, endedViewer:
 		return cause
 	}
 	return endedStop

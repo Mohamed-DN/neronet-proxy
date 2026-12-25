@@ -88,6 +88,16 @@ describe('Audit and topology routes check the caller', () => {
     assert.strictEqual(admin.status, 200);
   });
 
+  it('gives the latest proof of a restore to the platform super-admin only', async () => {
+    for (const prefix of ['/api/stats', '/api/audit']) {
+      const read = (token) =>
+        request(app).get(`${prefix}/recovery-proof/latest`).set('Authorization', `Bearer ${token}`);
+      assert.strictEqual((await read(memberA)).status, 403);
+      assert.strictEqual((await read(netAdminA)).status, 403);
+      assert.strictEqual((await read(superAdmin)).status, 200);
+    }
+  });
+
   it('refuses to let an ordinary user add or read SIEM sinks', async () => {
     const add = await request(app)
       .post('/api/audit/siem')

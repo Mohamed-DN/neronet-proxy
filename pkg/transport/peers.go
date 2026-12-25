@@ -226,6 +226,7 @@ type PeerSnapshot struct {
 
 type peerSnap struct {
 	existed  bool
+	state    *peerState // the endpoints the device holds lead to it
 	profile  bool
 	paths    []candidate
 	roamAddr string
@@ -249,6 +250,7 @@ func (m *Mux) SnapshotPeers(keys []string) PeerSnapshot {
 		ps.mu.Lock()
 		snap.peers[k] = peerSnap{
 			existed:  true,
+			state:    ps,
 			profile:  ps.profile,
 			paths:    append([]candidate(nil), ps.paths...),
 			roamAddr: ps.roamAddr,
@@ -268,16 +270,11 @@ func (m *Mux) RestorePeers(snap PeerSnapshot) {
 			m.RemovePeer(k)
 			continue
 		}
-		_, pub, err := normaliseKey(k)
-		if err != nil {
-			continue
-		}
+		// The same object as before, not a new one with the same contents: the device keeps the endpoint it had, which
+		// leads to this one, and would send into nothing.
+		ps := was.state
 		m.peers.mu.Lock()
-		ps, known := m.peers.byKey[k]
-		if !known {
-			ps = &peerState{key: k, pub: pub, mac1: mac1Key(pub)}
-			m.peers.byKey[k] = ps
-		}
+		m.peers.byKey[k] = ps
 		m.peers.mu.Unlock()
 
 		ps.mu.Lock()

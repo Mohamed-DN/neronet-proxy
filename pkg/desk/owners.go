@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
 // owners remembers on this computer from which devices its owners come in without the question. Whose device is whose is
@@ -74,15 +76,6 @@ func (o *owners) remember(c Caller) error {
 	if err := os.MkdirAll(filepath.Dir(o.path), 0o700); err != nil {
 		return err
 	}
-	// Renamed into place: half a file would keep the program from starting.
-	next, err := os.CreateTemp(filepath.Dir(o.path), ".owner-devices-") // for this account only
-	if err != nil {
-		return err
-	}
-	defer os.Remove(next.Name())
-	_, err = next.Write(append(raw, '\n'))
-	if err := errors.Join(err, next.Close()); err != nil {
-		return err
-	}
-	return os.Rename(next.Name(), o.path)
+	// In one step: half a file would keep the program from starting.
+	return durable.Write(o.path, append(raw, '\n'), 0o600)
 }

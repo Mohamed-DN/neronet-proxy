@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/internal/derpwire"
+	"github.com/sovereign/proxy/v4/internal/durable"
 	"github.com/sovereign/proxy/v4/pkg/config"
 )
 
@@ -110,14 +111,8 @@ func loadOrCreateIdentity(path string) ([32]byte, error) {
 		if _, err := rand.Read(k[:]); err != nil {
 			return k, err
 		}
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return [32]byte{}, fmt.Errorf("creating identity: %w", err)
-		}
-		_, werr := f.WriteString(hex.EncodeToString(k[:]) + "\n")
-		cerr := f.Close()
-		if werr != nil || cerr != nil {
-			return [32]byte{}, fmt.Errorf("writing identity: %v %v", werr, cerr)
+		if err := durable.Write(path, []byte(hex.EncodeToString(k[:])+"\n"), 0o600); err != nil {
+			return [32]byte{}, fmt.Errorf("writing identity: %w", err)
 		}
 		return k, nil
 	}
@@ -126,7 +121,7 @@ func loadOrCreateIdentity(path string) ([32]byte, error) {
 	}
 	decoded, err := hex.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil || len(decoded) != 32 {
-		return k, errors.New("identity file does not hold a 32-byte hex key")
+		return k, fmt.Errorf("the identity file %s does not hold a 32-byte hex key: put it back from a backup, or delete it for a new identity", path)
 	}
 	copy(k[:], decoded)
 	if k == ([32]byte{}) {

@@ -51,10 +51,15 @@ detect_runtime() {
 generate_env() {
   # A new .env on a rerun would hand the stack fresh secrets and a database password
   # the existing data volume was not created with: keep what is there.
-  if [[ -e "${INSTALL_DIR}/.env" ]]; then
-    info "Keeping the existing ${INSTALL_DIR}/.env"
+  local env="${INSTALL_DIR}/.env" name
+  if [[ -s "$env" ]]; then
+    for name in POSTGRES_PASSWORD SOVEREIGN_{JWT_SECRET,REFRESH_SECRET,AUDIT_HMAC_SECRET,SHRED_KEK_SECRET,ADMIN_PASS,REGISTRATION_TOKEN}; do
+      grep -qE "^${name}=.+" "$env" || err "${env} has no ${name}, and the stack does not start without it. Put the file back from a backup, or, if this server never ran, delete it and run the installer again."
+    done
+    info "Keeping the existing ${env}"
     return 0
   fi
+  [[ ! -e "$env" ]] || warn "${env} is empty, probably from a power cut, and is written anew. If this server ran before, its database opens only with the old file: put that back from a backup."
   local jwt refresh audit_hmac shred_kek admin_pass reg_token pg_pass
   jwt=$(openssl rand -base64 48)
   refresh=$(openssl rand -base64 48)
@@ -64,7 +69,8 @@ generate_env() {
   reg_token=$(openssl rand -hex 32)
   pg_pass=$(openssl rand -base64 18 | tr -d '+/=' | head -c 20)
 
-  ( umask 077; cat > "${INSTALL_DIR}/.env" ) <<ENVEOF
+  # Under its name only once it is whole and on the disk.
+  ( umask 077; cat > "${env}.new" ) <<ENVEOF
 POSTGRES_PASSWORD=${pg_pass}
 SOVEREIGN_JWT_SECRET=${jwt}
 SOVEREIGN_REFRESH_SECRET=${refresh}
@@ -77,7 +83,10 @@ NERONET_API_PORT=8081
 SOVEREIGN_FEATURE_CLOUD_PC=false
 NERONET_MAX_NETMAP_STALENESS_SECONDS=86400
 ENVEOF
-  chmod 600 "${INSTALL_DIR}/.env"
+  chmod 600 "${env}.new"
+  sync
+  mv -f "${env}.new" "$env"
+  sync
 
   success "Wrote ${INSTALL_DIR}/.env (mode 600, readable by root only)"
   info "Admin user: admin. Its password is SOVEREIGN_ADMIN_PASS in that file; it is not printed."
@@ -98,7 +107,7 @@ install_systemd() {
 [Unit]
 Description=NeroNet v4 Sovereign Mesh
 Requires=network-online.target
-After=network-online.target
+After=network-online.target docker.service
 
 [Service]
 Type=oneshot
@@ -106,16 +115,19 @@ RemainAfterExit=yes
 WorkingDirectory=${SRC_DIR}
 EnvironmentFile=${INSTALL_DIR}/.env
 ExecStart=${COMPOSE_CMD} up -d --remove-orphans
+ExecReload=${COMPOSE_CMD} up -d --remove-orphans
 ExecStop=${COMPOSE_CMD} down
 TimeoutStartSec=300
 Restart=on-failure
+RestartSec=15
 
 [Install]
 WantedBy=multi-user.target
 SVCEOF
   systemctl daemon-reload
   systemctl enable "${SYSTEMD_UNIT}"
-  systemctl start "${SYSTEMD_UNIT}"
+  # The unit stays active after its command has ended, and a start of an active one does nothing.
+  systemctl reload-or-restart "${SYSTEMD_UNIT}"
   success "Systemd service active"
 }
 
@@ -155,6 +167,8 @@ main() {
   mkdir -p "${INSTALL_DIR}" "${DATA_DIR}"
 
   generate_env
+  # Before the start, which takes images that are there as they are.
+  ${COMPOSE_CMD} build
   raise_queues
 
   if command -v systemctl &>/dev/null; then

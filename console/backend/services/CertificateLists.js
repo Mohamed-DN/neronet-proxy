@@ -69,7 +69,9 @@ async function look(organizationId, ending) {
     `UPDATE door_certificates SET lists_next_at = NOW() + INTERVAL '6 hours',
             lists_after = CASE WHEN lists_ending = $2 THEN lists_after END,
             strange_certificates = CASE WHEN lists_ending = $2 THEN strange_certificates ELSE '[]' END, lists_ending = $2
-      WHERE organization_id = $1 AND watch_lists AND lists_next_at <= NOW()
+      WHERE organization_id = $1 AND watch_lists
+        -- Further away than any pause: set by a clock that was ahead.
+        AND (lists_next_at <= NOW() OR lists_next_at > NOW() + INTERVAL '8 days')
       RETURNING lists_after, strange_certificates`,
     [organizationId, ending]
   );

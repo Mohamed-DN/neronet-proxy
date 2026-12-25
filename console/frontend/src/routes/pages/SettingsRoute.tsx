@@ -13,6 +13,7 @@ import { AccessMethodsCard } from './AccessMethodsCard';
 import { AlertsCard } from './AlertsCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { EndingCard } from './EndingCard';
+import { NameFilterCard } from './NameFilterCard';
 import { GatewaysCard } from './GatewaysCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
 import { SectionLine } from './settings/SectionLine';
@@ -168,6 +169,8 @@ export default function SettingsRoute() {
           {effectiveRole(user) === 'super-admin' && <SharedConnectionCard orgId={orgId} />}
 
           <GatewaysCard user={user} />
+
+          <NameFilterCard user={user} />
 
           <AccessMethodsCard orgId={orgId} user={user} />
 

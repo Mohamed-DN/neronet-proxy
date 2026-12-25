@@ -40,15 +40,16 @@ function withPolicyLock(fn) {
 
 async function locked(fn) {
   const client = await getPgPool().connect();
+  let broken;
   try {
     await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
-    try {
-      return await fn();
-    } finally {
-      await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
-    }
+    return await fn();
   } finally {
-    client.release();
+    await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]).catch((err) => {
+      broken = err;
+    });
+    // A connection that may still hold the lock is closed: back in the pool it would stop every later change.
+    client.release(broken);
   }
 }
 

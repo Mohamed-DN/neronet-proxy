@@ -11,8 +11,8 @@ const Browser = require('./BrowserContextService');
 
 const organization = (user) => user.organization_id || 'org-default';
 const digest = (token) => crypto.createHash('sha256').update(token).digest('hex');
-const deny = (message = 'Fresh password verification required') => {
-  throw new SessionAuthorityError(401, message);
+const deny = (message = 'Fresh password verification required', code = undefined) => {
+  throw new SessionAuthorityError(401, message, code);
 };
 const parseCodes = (value) => {
   if (Array.isArray(value)) return value;
@@ -210,7 +210,7 @@ async function setup(caller, currentCode, { returnAuditContext = false, password
         !currentCode ||
         !TotpService.verifyTotp(String(currentCode), priorSecret)
       )
-        deny('A current code from the enrolled authenticator is required');
+        deny('A current code from the enrolled authenticator is required', 'second_factor_invalid');
       await spendLoginStep(client, user.id, priorSecret, currentCode);
     } else if (!caller.passwordStepOnly && !passwordConfirmed) {
       // With a stolen session alone, a first authenticator would lock the owner out of their own account.
@@ -372,7 +372,7 @@ async function spendStep(client, userId, step) {
  */
 async function spendLoginStep(client, userId, secret, code) {
   if (!(await spendStep(client, userId, totpStepOf(secret, code))))
-    deny('This code was already used. Wait for the next one');
+    deny('This code was already used. Wait for the next one', 'second_factor_invalid');
 }
 
 async function applyFreshProof(client, userId, prepared, { code, recovery_code } = {}) {
