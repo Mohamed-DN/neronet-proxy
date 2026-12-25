@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { thirdPartyNotices, unkeyedIcons } from './scripts/vite-savings.mjs';
 
 /*
  * The dev proxy pointed at 127.0.0.1:8082 while the stack that `scripts/dev/stack.sh`
@@ -36,7 +37,9 @@ function offlinePageVersion() {
 }
 
 export default defineConfig({
-  plugins: [react(), offlinePageVersion()],
+  plugins: [react(), offlinePageVersion(), thirdPartyNotices(), unkeyedIcons()],
+  // Their text is in third-party-notices.txt (scripts/vite-savings.mjs).
+  esbuild: { legalComments: 'none' },
   /*
    * Spelled out because Vitest 3 on Vite 6 resolved `react-router` to its CommonJS
    * build (the `node` condition) while `react-router/dom` resolved to the ES build.
@@ -76,13 +79,24 @@ export default defineConfig({
     target: ['chrome94', 'edge94', 'firefox93', 'safari15'],
     manifest: true,
     sourcemap: false,
-    chunkSizeWarningLimit: 1500
+    chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      output: {
+        /*
+         * React and the icons, which the sign-in form needs anyway, in one file. Left
+         * to Rollup each icon that two pages share became a file of its own, with its
+         * own imports and nothing to compress against: 7 kB gzip in all.
+         *
+         * Only name a package here when every one of its parts may arrive with the
+         * sign-in form. A manual chunk also takes what the package depends on:
+         * `recharts_vendor: ['recharts']` once put React there, and 151 kB of charting
+         * arrived with the form.
+         */
+        manualChunks: (id) =>
+          /node_modules\/(react|react-dom|scheduler|lucide-react)\//.test(id) ? 'vendor' : undefined
+      }
+    }
     /*
-     * No manualChunks. Naming a package in manualChunks places that package and
-     * everything it depends on in the chunk, so `recharts_vendor: ['recharts']`
-     * put React itself there: the entry then imported the chunk, index.html
-     * preloaded it, and 151 kB of charting arrived with the sign-in form.
-     *
      * Every page is behind a dynamic import, which is enough for Rollup to give
      * each one its own chunk and to hoist what several pages share into a chunk
      * that loads with the first of them. three reaches only the topology route
