@@ -66,7 +66,7 @@
     "on": "Acceso",
     "off": "Spento",
     "body": "Le persone di {{org}} entrano con la chiave che usano per gli altri prodotti Nero. Chi può entrare e con quale ruolo si decide in NeroID.",
-    "limits": "Un blocco in NeroID chiude la console entro 15 minuti, ma i dispositivi restano nella rete: togli la persona anche qui.",
+    "limits": "Un blocco in NeroID non ferma i dispositivi: togli la persona anche qui.",
     "loadError": "Non riesco a leggere il collegamento con NeroID.",
     "local": "Sei entrato con NeroID. Per cambiare questo collegamento esci e rientra con la password di NeroNet.",
     "issuer": "Indirizzo",

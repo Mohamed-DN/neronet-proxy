@@ -67,7 +67,7 @@
     },
     "requestModal": {
       "title": "Request permanent erasure",
-      "description": "Propose erasing the data. It becomes permanent only if a second administrator approves it.",
+      "description": "It becomes permanent when a second administrator approves it.",
       "targetType": "What to erase",
       "targetId": "Organisation ID",
       "targetIdPlaceholder": "For example org-123",

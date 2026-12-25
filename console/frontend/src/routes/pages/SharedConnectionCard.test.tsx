@@ -101,6 +101,17 @@ describe('the connection with NeroID', () => {
     expect(await screen.findByText('On')).toBeInTheDocument();
   });
 
+  it('keeps in sight what a block in NeroID leaves open, while it is on', async () => {
+    connection = ON;
+    const { unmount } = show();
+    expect(await screen.findByText(/does not stop the devices/)).toBeVisible();
+    unmount();
+    connection = { ...ON, enabled: false };
+    show();
+    expect(await screen.findByText(ISSUER)).toBeVisible();
+    expect(screen.queryByText(/does not stop the devices/)).toBeNull();
+  });
+
   it('has to be compared again when another address is written', async () => {
     show();
     await press('Connect NeroID');

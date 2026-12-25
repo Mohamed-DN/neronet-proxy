@@ -67,7 +67,7 @@
     },
     "requestModal": {
       "title": "Richiedi la cancellazione definitiva",
-      "description": "Proponi la cancellazione dei dati. Diventa definitiva solo se un secondo amministratore la approva.",
+      "description": "Diventa definitiva quando un secondo amministratore la approva.",
       "targetType": "Cosa cancellare",
       "targetId": "ID dell'organizzazione",
       "targetIdPlaceholder": "Per esempio org-123",
