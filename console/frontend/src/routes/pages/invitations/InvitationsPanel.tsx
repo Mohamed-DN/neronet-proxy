@@ -244,7 +244,6 @@ function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDial
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) setError(t('create.forbidden'));
       else if (err instanceof ApiError && err.code === 'email_taken') setError(t('create.emailTaken'));
-      else if (err instanceof ApiError && err.code === 'removed_here') setError(t('create.removedHere'));
       else if (err instanceof ApiError && err.code === 'invalid_email') setError(t('create.emailInvalid'));
       else setError(because(t('create.failed'), err));
     }

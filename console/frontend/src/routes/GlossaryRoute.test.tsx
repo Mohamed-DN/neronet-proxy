@@ -50,8 +50,8 @@ describe('GlossaryRoute', () => {
     await userEvent.type(search, 'zzzz-no-such-term');
     expect(container.querySelectorAll('dt')).toHaveLength(0);
 
-    const empty = screen.getByText('No word found').closest('div') as HTMLElement;
-    await userEvent.click(within(empty).getByRole('button', { name: 'Clear the search' }));
+    const empty = screen.getByText('Nothing matches these filters').closest('div') as HTMLElement;
+    await userEvent.click(within(empty).getByRole('button', { name: 'Clear filters' }));
 
     expect(container.querySelectorAll('dt')).toHaveLength(TERM_COUNT);
   });

@@ -55,7 +55,7 @@ describe('the storage servers on the overview', () => {
       }),
       server({ node_id: 'n2', device_name: 'attic' })
     ]);
-    const card = within(await screen.findByRole('region', { name: 'Disks' }));
+    const card = within(await screen.findByRole('region', { name: 'Storage' }));
     const [nas, attic] = card.getAllByRole('listitem').filter((item) => within(item).queryByRole('link'));
     expect(
       within(nas!)

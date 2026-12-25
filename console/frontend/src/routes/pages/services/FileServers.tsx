@@ -9,15 +9,13 @@ import {
   useCloseSpace,
   useDecideSpace,
   useFileServers,
-  useNewSpacePassword,
   useRemoveFileServer,
   useSetSpaceRight,
-  useTakeBackSpace,
   type FileServer,
   type ManagedSpace
 } from '../../../services/queries/spaces';
 import { failureText, spaceSize, usedOf } from '../../../services/spaceWords';
-import { Button, Card, CardHeader, CodeText, ConfirmDialog, IconButton } from '../../../ui';
+import { Button, Card, CardHeader, ConfirmDialog, IconButton } from '../../../ui';
 import { FileServerDialog, Problem, RightDialog, SizeDialog, TokenDialog } from './FileServerDialogs';
 
 /** It looks every few seconds; after this long something is wrong. */
@@ -84,40 +82,6 @@ export function SpaceRequests({ mayDecide }: { mayDecide: boolean }) {
   );
 }
 
-/** Who waits for another password. Only the owner of the file server makes one, there. */
-export function PasswordsWanted({ mayDecide }: { mayDecide: boolean }) {
-  const { t } = useTranslation('spaces');
-  const { data: servers = [] } = useFileServers();
-  const settle = useNewSpacePassword();
-  const lost = servers.flatMap((server) =>
-    server.spaces.filter((space) => space.password_asked_at).map((space) => ({ server, space }))
-  );
-  if (lost.length === 0) return null;
-  return (
-    <Card className="border-warning/40">
-      <CardHeader as="h2" title={t('lost.title')} description={t('lost.body')} />
-      <ul className="divide-y divide-border-subtle">
-        {lost.map(({ server, space }) => (
-          <li key={space.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div className="min-w-0 space-y-1">
-              <p className="text-body text-content">
-                {t('lost.line', { who: space.username, name: space.name, server: server.name })}
-              </p>
-              <CodeText copyable>{`sudo nerofs-smb-bridge space-password ${space.name}`}</CodeText>
-            </div>
-            {mayDecide && (
-              <Button disabled={settle.isPending} onClick={() => settle.mutate({ id: space.id, wanted: false })}>
-                {t('token.done')}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <Problem error={settle.error} />
-    </Card>
-  );
-}
-
 function Server({
   server,
   mayDecide,
@@ -129,7 +93,6 @@ function Server({
 }) {
   const { t, i18n } = useTranslation('spaces');
   const right = useSetSpaceRight();
-  const putAway = useTakeBackSpace();
   const about = { name: server.name };
   const away = !server.last_seen_at || Date.now() - Date.parse(server.last_seen_at) > AWAY_MS;
   const made = server.spaces.filter((space) => space.status !== 'waiting' && space.status !== 'denied');
@@ -193,20 +156,7 @@ function Server({
                     {space.status === 'failed' ? failureText(t, space.failure) : t('refused')}
                   </p>
                 )}
-                {space.status === 'closed' && mayDecide && (
-                  <details className="text-caption text-ink-muted">
-                    <summary className="cursor-pointer">{t('reopen')}</summary>
-                    <CodeText copyable>
-                      {`sudo nerofs space open ${space.name} && sudo nerofs-smb-bridge space-password ${space.name}`}
-                    </CodeText>
-                  </details>
-                )}
               </div>
-              {mayDecide && space.status === 'failed' && (
-                <Button size="sm" disabled={putAway.isPending} onClick={() => putAway.mutate(space.id)}>
-                  {t('putAway')}
-                </Button>
-              )}
               {mayDecide && space.status === 'open' && (
                 <div className="flex gap-2">
                   <Button
@@ -221,7 +171,7 @@ function Server({
                     aria-label={t('closeNamed', { name: space.name })}
                     onClick={() => onOpen({ what: 'close', server, space })}
                   >
-                    {t('closeSpace')}
+                    {t('close')}
                   </Button>
                 </div>
               )}

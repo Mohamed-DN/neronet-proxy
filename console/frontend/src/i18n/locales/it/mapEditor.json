@@ -5,7 +5,7 @@
   "done": "Fine",
   "newLine": "Nuova linea",
   "collapsedNote": "Ci sono molti dispositivi, quindi ogni linea è una sola fermata. Puoi comunque rinominare, colorare, riordinare e unire le linee; per spostare dispositivi usa l'elenco sotto la mappa.",
-  "keyboardHint": "Scegli i dispositivi, poi usa «Sposta su…». Trascinare è facoltativo.",
+  "keyboardHint": "Scegli i dispositivi con Invio o Spazio, poi usa «Sposta su…». Trascinare è facoltativo.",
   "selection": {
     "count_one": "{{count}} dispositivo scelto",
     "count_other": "{{count}} dispositivi scelti",
@@ -25,7 +25,8 @@
     "none": "Senza sotto-rete",
     "devices_one": "{{count}} dispositivo",
     "devices_other": "{{count}} dispositivi",
-    "automatic": "Automatico"
+    "automatic": "Automatico",
+    "defaultLine": "Linea predefinita"
   },
   "lineMenu": {
     "title": "Linea {{name}}",
@@ -44,8 +45,9 @@
     "mergeInto": "Unisci in",
     "mergeAction": "Unisci…",
     "mergeNone": "Non c'è un'altra linea in cui unirla.",
+    "delete": "Elimina la linea",
     "deleteAction": "Elimina…",
-    "deleteDefault": "La linea principale non si può eliminare.",
+    "deleteDefault": "La linea predefinita non si può eliminare.",
     "close": "Chiudi"
   },
   "colourName": {
@@ -61,17 +63,17 @@
     "description": "I dispositivi di {{from}} passano su {{into}} e la linea {{from}} sparisce. Non si può annullare.",
     "devices_one": "{{count}} dispositivo passa su {{into}}.",
     "devices_other": "{{count}} dispositivi passano su {{into}}.",
-    "droppedNone": "Nessun collegamento tra linee viene tolto.",
-    "dropped_one": "Viene tolto 1 collegamento tra linee: con {{peers}}.",
-    "dropped_other": "Vengono tolti {{count}} collegamenti tra linee: con {{peers}}.",
+    "droppedNone": "Nessun collegamento tra linee viene rimosso.",
+    "dropped_one": "Viene rimosso 1 collegamento tra linee: con {{peers}}.",
+    "dropped_other": "Vengono rimossi {{count}} collegamenti tra linee: con {{peers}}.",
     "confirm": "Unisci le linee"
   },
   "delete": {
     "title": "Eliminare la linea {{name}}?",
-    "description": "La linea sparisce con i suoi collegamenti verso altre linee. I suoi dispositivi tornano alla linea principale. Non si può annullare.",
+    "description": "La linea sparisce con i suoi collegamenti verso altre linee. I suoi dispositivi tornano alla linea predefinita. Non si può annullare.",
     "confirm": "Elimina la linea",
-    "devices_one": "{{count}} dispositivo torna alla linea principale.",
-    "devices_other": "{{count}} dispositivi tornano alla linea principale."
+    "devices_one": "{{count}} dispositivo torna alla linea predefinita.",
+    "devices_other": "{{count}} dispositivi tornano alla linea predefinita."
   },
   "move": {
     "pickTitle": "Sposta su…",
@@ -105,6 +107,7 @@
   "split": {
     "title": "Taglia in una nuova linea",
     "description": "I dispositivi scelti lasciano {{from}} e formano una linea nuova. Controlla l'anteprima prima di confermare.",
+    "devices": "Dispositivi da tagliare",
     "name": "Nome della nuova linea",
     "colour": "Colore",
     "confirm": "Taglia la linea",
@@ -129,8 +132,8 @@
     "movedMany": "{{count}} dispositivi spostati su {{line}}",
     "split": "Nuova linea {{name}} creata",
     "merged": "Linea unita a {{into}}",
-    "mergedDropped_one": "Linea unita a {{into}}. Tolto 1 collegamento.",
-    "mergedDropped_other": "Linea unita a {{into}}. Tolti {{count}} collegamenti.",
+    "mergedDropped_one": "Linea unita a {{into}}. Rimosso 1 collegamento.",
+    "mergedDropped_other": "Linea unita a {{into}}. Rimossi {{count}} collegamenti.",
     "deleted": "Linea eliminata",
     "created": "Linea {{name}} creata",
     "failed": "Non è andata: {{message}}"

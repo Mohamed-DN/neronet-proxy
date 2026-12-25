@@ -315,36 +315,6 @@ describe('alerts', () => {
     assert.deepStrictEqual(await told(), ['admin: device 1', 'admin: request 1']);
   });
 
-  it('tells of a file space that waits, and of a new password for one', async () => {
-    await turnOn('admin');
-    await pool.query(
-      `INSERT INTO space_providers (id, organization_id, name, host, max_gib, token_hash)
-       VALUES ('spp-alr', '${ORG}', 'Home', 'fs.example.org', 10, repeat('a', 64))`
-    );
-    await pool.query(
-      `INSERT INTO spaces (id, provider_id, user_id, name, size_gib) VALUES ('spc-alr', 'spp-alr', 'usr-alr-member', 'anna', 5)`
-    );
-    assert.deepStrictEqual(await told(), ['admin: space 1']);
-    await pool.query("UPDATE spaces SET status = 'open', number = 7, password_at = NOW()");
-    assert.deepStrictEqual(await told(), []);
-    await pool.query('UPDATE spaces SET password_asked_at = NOW()');
-    assert.deepStrictEqual(await told(), ['admin: space 1']);
-    // Taking it back and asking again does not ring each time.
-    await pool.query('UPDATE spaces SET password_asked_at = NULL');
-    await told();
-    await pool.query('UPDATE spaces SET password_asked_at = NOW()');
-    assert.deepStrictEqual(await told(), []);
-    // Its service is on a hidden device: nothing, to anybody.
-    await pool.query('DELETE FROM alerts_told');
-    await pool.query(
-      `INSERT INTO services (id, organization_id, node_id, name, port) VALUES ('svc-alr-h', '${ORG}', 'alr-secret', 'Files', 445)`
-    );
-    await pool.query("UPDATE space_providers SET service_id = 'svc-alr-h'");
-    assert.deepStrictEqual(await told(), []);
-    await pool.query("DELETE FROM space_providers WHERE id = 'spp-alr'");
-    await pool.query("DELETE FROM services WHERE id = 'svc-alr-h'");
-  });
-
   it('tells when a device others go through is silent, and stays quiet about laptops and about its own absence', async () => {
     await turnOn('admin');
     const silentFor = (id, time) =>

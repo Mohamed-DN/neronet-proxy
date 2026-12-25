@@ -24,30 +24,32 @@
   "error": {
     "title": "Could not load this view",
     "retry": "Try again",
+    "detail": "Details",
     "forbiddenTitle": "Your role cannot open this"
-  },
-  "featureOff": {
-    "title": "This function is off",
-    "body": "This server has cloud computers switched off."
   },
   "notImplemented": {
     "title": "Not implemented",
-    "body": "This part is not ready yet: it shows no real data."
+    "body": "This part of the console is not built yet. Nothing is measured behind it."
   },
   "loading": {
     "label": "Loading"
   },
   "notMeasured": {
-    "explain": "This value has never arrived."
+    "explain": "The control plane has never received a value for this."
   },
   "table": {
+    "sortAscending": "Sort ascending",
+    "sortDescending": "Sort descending",
     "sortedAscending": "sorted ascending",
     "sortedDescending": "sorted descending",
     "notSorted": "not sorted",
     "selectRow": "Select row",
     "selectAll": "Select all rows",
     "selectedCount_one": "{{count}} row selected",
-    "selectedCount_other": "{{count}} rows selected"
+    "selectedCount_other": "{{count}} rows selected",
+    "density": "Row density",
+    "comfortable": "Comfortable",
+    "compact": "Compact"
   },
   "detail": {
     "back": "Back"
@@ -66,6 +68,10 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyFailed": "Could not copy"
+  },
+  "field": {
+    "optional": "optional",
+    "required": "required"
   },
   "skipToContent": "Skip to content",
   "theme": {
@@ -124,15 +130,15 @@
   "passwordNote": {
     "title": "Somebody else chose your password",
     "body": "That was on {{date}}. Until you choose your own, that person can sign in as you. If you did not expect it, tell whoever runs this network.",
+    "own": "Your password",
+    "ownBody": "The other sessions of your account end. If you sign in through your company, change it there.",
     "now": "Your current password",
     "chosen": "New password",
     "hint": "At least 8 characters. Only you should know it.",
     "unchanged": "This is the current one. Choose another.",
     "save": "Change my password",
     "done": "Password changed. Your other sessions have ended.",
-    "failed": "The password was not changed.",
-    "resetTitle": "Your code app was taken away",
-    "resetBody": "{{who}} did it on {{date}}, and you connected a new one when you came in. To be safe, change your password too. If you had not asked for it, tell whoever runs this network at once."
+    "failed": "The password was not changed."
   },
   "why": {
     "unreachable": "The server did not answer. Check your connection, then try again.",
@@ -144,6 +150,5 @@
     "many": "There were too many attempts. Wait a few minutes, then try again.",
     "fault": "The server has a fault. Try again shortly. If it goes on, tell whoever runs the server.",
     "page": "The browser did not manage it. Reload the page and try again. If it goes on, tell whoever runs the server."
-  },
-  "acceptNoSignIn": "Your account is created, but I could not sign you in."
+  }
 }

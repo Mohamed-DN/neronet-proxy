@@ -8,7 +8,6 @@ import OnionRoute from './OnionRoute';
 import { clearSession, storeSession } from '../../services/authToken';
 import { createQueryClient } from '../../services/queries/client';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
-import { stubLayout } from '../../test/layout';
 import i18n from '../../i18n';
 
 interface Call {
@@ -101,18 +100,6 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     await screen.findByRole('table', { name: 'Devices and their stops' });
     expect(within(screen.getByRole('row', { name: /alpha/ })).getByText('Unknown')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /beta/ })).getByText('DE')).toBeInTheDocument();
-  });
-
-  it('keeps the switch on the screen of a phone by putting the facts under the name', async () => {
-    stubLayout('phone');
-    stubApi({ '/nodes': () => json({ nodes: NODES }) });
-    renderPage();
-
-    await screen.findByRole('table', { name: 'Devices and their stops' });
-    expect(screen.getAllByRole('columnheader')).toHaveLength(2);
-    const row = screen.getByRole('row', { name: /beta/ });
-    expect(row).toHaveTextContent('100.64.0.11');
-    expect(row).toHaveTextContent('DE');
   });
 
   it('posts toggle_onion with enabled true when a device is switched on', async () => {

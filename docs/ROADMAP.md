@@ -40,7 +40,7 @@ weeks, L is more.
 | HTTPS for services ([ADR 0064](adr/0064-https-door.md)) | The pages of a home with the padlock and no browser warning. The door is there, and NeroNet gets and renews the certificate ([ADR 0066](adr/0066-certificate-of-the-door.md)), and can watch the public lists for others ([ADR 0070](adr/0070-look-in-the-certificate-lists.md)); not yet tried with a public authority or on a real phone | L | The ending of the names is public in the transparency logs, the names are not | Services |
 | Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
 | Device groups ([ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One rule for "home computers" | M | Access rules | - |
-| Blocking trackers and dangerous sites ([ADR 0072](adr/0072-names-that-are-not-answered.md)) | For phones and computers with the WireGuard app and for whoever uses an exit, without recording what was asked; or the filter the home has already, such as AdGuard Home. It is there, not yet tried on a real phone | M | A wrong block breaks a site: there are exceptions | Name resolution |
+| Blocking trackers and dangerous sites | For every device, on the owner's server, without recording what was asked | M | A wrong block breaks a site | Name resolution |
 | Wake-on-LAN | Waking the home computer before connecting | S | - | A device that is on at home |
 | API keys | Connecting other tools | M | A leaked key | - |
 

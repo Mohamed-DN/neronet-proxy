@@ -21,7 +21,7 @@
     "address": "Richiesta da",
     "unknownAddress": "Indirizzo sconosciuto",
     "warning": "Approva solo se l'hai avviata tu, ora, sul tuo dispositivo. Se non la riconosci, rifiuta.",
-    "totp": "Codice di 6 cifre dell'app sul telefono",
+    "totp": "Codice del tuo autenticatore",
     "totpHint": "Sei cifre. Serve perché il tuo account usa un secondo passaggio.",
     "approve": "Approva",
     "deny": "Rifiuta",
@@ -30,9 +30,9 @@
     "confirmCode": "Scrivi il codice mostrato nell'app",
     "confirmCodeHint": "Leggilo dallo schermo dell'app. Se l'app non mostra un codice, o ne mostra un altro, rifiuta.",
     "recovery": "Codice di recupero",
-    "recoveryHint": "Uno dei codici di recupero che hai salvato.",
+    "recoveryHint": "Uno dei codici monouso che hai salvato quando hai configurato l'autenticatore.",
     "useRecovery": "Usa invece un codice di recupero",
-    "useAuthenticator": "Usa invece il codice dell'app"
+    "useAuthenticator": "Usa invece il codice dell'autenticatore"
   },
   "done": {
     "approved": {
@@ -50,9 +50,9 @@
     "notFound": "Nessuna app aspetta quel codice. Controllalo con lo schermo dell'app.",
     "expired": "Quel codice è scaduto. Riparti dall'app per averne uno nuovo.",
     "used": "Quel codice è già stato usato. Riparti dall'app per averne uno nuovo.",
-    "mfaRequired": "Scrivi il codice dell'app sul telefono per approvare.",
+    "mfaRequired": "Inserisci il codice del tuo autenticatore per approvare.",
     "mfaInvalid": "Quel codice non è giusto. Prova quello attuale.",
-    "mfaSetup": "Prima di approvare un'app serve il codice sul telefono: configuralo.",
+    "mfaSetup": "Il tuo account ha bisogno di un secondo passaggio prima di approvare un'app. Configura prima l'autenticatore.",
     "blocked": "Uno dei tuoi dispositivi è bloccato. Un amministratore deve sbloccarlo prima che tu aggiunga un'app.",
     "installation": "Questa installazione non può essere collegata. Reinstalla l'app e riprova.",
     "tooMany": "Troppi tentativi. Aspetta qualche minuto e riprova.",
@@ -69,22 +69,22 @@
     "empty": "Nessuna app NeroNet è collegata al tuo account.",
     "lastUsed": "Ultimo uso {{when}}",
     "neverUsed": "Non ancora usata",
-    "signOut": "Fai uscire",
+    "signOut": "Disconnetti",
     "confirm": {
-      "title": "Far uscire {{name}}?",
-      "body": "L'app esce e si scollega subito dalla rete. Per usarla di nuovo devi entrare con un nuovo codice.",
-      "confirm": "Fai uscire",
-      "done": "{{name}} non è più collegata.",
+      "title": "Disconnettere {{name}}?",
+      "body": "L'app esce e la sua connessione alla tua rete viene interrotta subito. Per usarla di nuovo devi accedere con un nuovo codice.",
+      "confirm": "Disconnetti e interrompi",
+      "done": "{{name}} è stata disconnessa.",
       "failed": "Non ha funzionato."
     },
-    "suspended": "Scaduta",
-    "suspendedNote": "L'approvazione è finita. Apri l'app ed entra di nuovo, oppure toglila per sempre.",
-    "removeForGood": "Togli per sempre",
+    "suspended": "Sospesa",
+    "suspendedNote": "L'approvazione è finita. Apri l'app e accedi di nuovo, oppure rimuovila per sempre.",
+    "removeForGood": "Rimuovi per sempre",
     "forGood": {
-      "title": "Togliere {{name}} per sempre?",
+      "title": "Rimuovere {{name}} per sempre?",
       "body": "L'app viene rimossa dal tuo account e il suo dispositivo dalla rete, e questa installazione non potrà più accedere. Per usare NeroNet su di essa devi installare di nuovo l'app.",
-      "confirm": "Sì, toglila",
-      "done": "{{name}} è stata tolta."
+      "confirm": "Sì, rimuovila",
+      "done": "{{name}} è stata rimossa."
     }
   },
   "scopes": {

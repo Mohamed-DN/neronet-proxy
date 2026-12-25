@@ -46,15 +46,12 @@ export function draftOf(rule: AclRule): RuleDraft {
   };
 }
 
-export type RuleProblem = 'ends' | 'address' | 'same' | 'portRange' | 'order';
+export type RuleProblem = 'ends' | 'address' | 'portRange' | 'order';
 
 /** Why this draft cannot be sent, or null. The same limits the server applies. */
 export function problemOf(draft: RuleDraft): RuleProblem | null {
   if (!draft.source_cidr.trim() || !draft.destination_cidr.trim()) return 'ends';
   if (!isAddressRange(draft.source_cidr) || !isAddressRange(draft.destination_cidr)) return 'address';
-  const from = draft.source_cidr.trim();
-  // One device to itself matches no packet that ever leaves it.
-  if (from === draft.destination_cidr.trim() && /^[\d.]+(\/32)?$/.test(from)) return 'same';
   const { port_start, port_end, priority } = draft;
   if (![port_start, port_end].every((p) => Number.isInteger(p) && p >= 0 && p <= LAST_PORT)) return 'portRange';
   if (port_end === 0 || port_start > port_end) return 'portRange';

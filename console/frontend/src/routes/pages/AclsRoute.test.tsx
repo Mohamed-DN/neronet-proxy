@@ -366,8 +366,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     // Check stats and badges
     expect(screen.getByRole('cell', { name: '50' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: '90' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /^Access rules$/i })).toBeInTheDocument();
-    expect(screen.getAllByText(/^Access rules$/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { level: 1, name: /Access rules between devices/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/Access rules between devices/i).length).toBeGreaterThan(0);
 
     // What no rule covers is the last row, because it is decided last.
     const rows = screen.getAllByRole('row');
@@ -496,29 +496,6 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
       expect(screen.getByTestId('simulation-result-card')).toBeInTheDocument();
       expect(screen.getByText(/The packet is blocked/i)).toBeInTheDocument();
     });
-  });
-
-  it('5b. Says why in words, and sends no packet with a port that does not exist', async () => {
-    vi.stubGlobal('fetch', setupFetchMock());
-    const user = userEvent.setup();
-    renderAcls();
-
-    await user.click(await screen.findByTestId('preview-simulator-button'));
-    await user.click(await screen.findByText(/Test a packet/i));
-    const port = await screen.findByRole('spinbutton', { name: /Destination port/ });
-    const send = screen.getByTestId('simulate-packet-submit');
-
-    await user.clear(port);
-    expect(send).toBeDisabled();
-    await user.type(port, '99999');
-    expect(send).toBeDisabled();
-    expect(screen.getByText('The port is a number from 1 to 65535.')).toBeInTheDocument();
-
-    await user.clear(port);
-    await user.type(port, '53');
-    await user.click(send);
-    expect(await screen.findByText(/Decided by the rule with priority 90/)).toBeInTheDocument();
-    expect(screen.queryByText(/Matched rule/)).not.toBeInTheDocument();
   });
 
   it('6. Deletes rule with confirmation dialog and handles empty permissive mesh state', async () => {

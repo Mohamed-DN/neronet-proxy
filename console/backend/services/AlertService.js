@@ -69,14 +69,6 @@ const OPEN = `
     FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
    WHERE r.status = 'pending' AND ${visible}
   UNION ALL
-  -- Somebody asks for a file space, or for a new password of theirs (ADR 0071).
-  SELECT CASE s.status WHEN 'waiting' THEN 'space:' ELSE 'space-password:' END || s.id, 'space', p.organization_id, NULL, NULL,
-         FALSE
-    FROM spaces s JOIN space_providers p ON p.id = s.provider_id
-         LEFT JOIN services v ON v.id = p.service_id LEFT JOIN nodes n ON n.id = v.node_id
-   WHERE (s.status = 'waiting' OR (s.status = 'open' AND s.password_asked_at IS NOT NULL))
-     AND (n.id IS NULL OR ${visible})
-  UNION ALL
   SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL, NULL, FALSE
     FROM nodes n
    WHERE $1 AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}

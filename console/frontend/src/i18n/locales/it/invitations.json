@@ -42,7 +42,7 @@
     "nameHint": "Facoltativo. Lo vedi solo tu, per riconoscere l'invito nell'elenco.",
     "email": "Email",
     "emailHint": "Facoltativo. L'account avrà questo indirizzo e la persona potrà accedere anche con quello. Non può cambiarlo da sé.",
-    "emailTaken": "Questo indirizzo appartiene già a qualcuno che può entrare: invitalo con un altro, o lascia vuoto.",
+    "emailTaken": "Un account usa già questo indirizzo email.",
     "emailInvalid": "Questo non è un indirizzo email valido.",
     "role": "Ruolo",
     "lifetime": "Valido per",
@@ -52,8 +52,7 @@
     "working": "Creazione…",
     "cancel": "Annulla",
     "failed": "L'invito non è stato creato.",
-    "forbidden": "Non puoi invitare qualcuno con questo ruolo.",
-    "removedHere": "Questa persona era già qui ed è stata tolta. La trovi in \"Persone della rete\", sotto \"Persone tolte\": premi Rimetti."
+    "forbidden": "Non puoi invitare qualcuno con questo ruolo."
   },
   "result": {
     "title": "Invito pronto",

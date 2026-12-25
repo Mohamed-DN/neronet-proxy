@@ -11,16 +11,9 @@ function readGzip(distDir, rel) {
   return { raw: buf.length, gzip: gzip(buf) };
 }
 
-const readIndex = (distDir) => fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
-
-// What index.html asks for at once beside the entry. It arrives with the sign-in
-// form all the same, so it is measured as part of the entry.
-const findPreloads = (distDir) =>
-  [...readIndex(distDir).matchAll(/<link[^>]*rel="modulepreload"[^>]*href="\/assets\/([^"]+\.js)"/g)].map((m) => m[1]);
-
 // The entry is the module script index.html loads from /assets/index-*.js.
 function findEntry(distDir) {
-  const html = readIndex(distDir);
+  const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
   const match = html.match(/<script[^>]*type="module"[^>]*src="\/assets\/(index-[^"]+\.js)"/);
   if (!match) throw new Error('index.html has no module script for /assets/index-*.js');
   return match[1];
@@ -36,16 +29,11 @@ export function measure(distDir) {
   const entryFile = findEntry(distDir);
   const entryChunk = chunks.find((c) => c.file === entryFile);
   if (!entryChunk) throw new Error(`entry ${entryFile} is not in dist/assets`);
-  const first = [entryChunk, ...chunks.filter((c) => findPreloads(distDir).includes(c.file))];
   // The entry has its own limit, so "largest chunk" means the largest lazy chunk.
-  const lazy = chunks.filter((c) => !first.includes(c));
+  const lazy = chunks.filter((c) => c.file !== entryFile);
   const largest = (lazy.length ? lazy : chunks).reduce((a, c) => (c.gzip > a.gzip ? c : a));
   return {
-    entry: {
-      file: entryFile,
-      raw: first.reduce((s, c) => s + c.raw, 0),
-      gzip: first.reduce((s, c) => s + c.gzip, 0)
-    },
+    entry: { file: entryFile, raw: entryChunk.raw, gzip: entryChunk.gzip },
     totalRaw: chunks.reduce((s, c) => s + c.raw, 0),
     totalGzip: chunks.reduce((s, c) => s + c.gzip, 0),
     largest: { file: largest.file, gzip: largest.gzip },
@@ -59,7 +47,7 @@ export function firstLoadGzip(distDir, manifestKey) {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   if (!manifest[manifestKey]) return null;
   const entryFile = findEntry(distDir);
-  const files = new Set([entryFile, ...findPreloads(distDir)].map((f) => `assets/${f}`));
+  const files = new Set([`assets/${entryFile}`]);
   const visit = (key) => {
     const item = manifest[key];
     if (!item || files.has(item.file)) return;

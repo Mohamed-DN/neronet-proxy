@@ -130,31 +130,6 @@
         "state"
       ]
     },
-    "NameFilterState": {
-      "properties": {
-        "state": {
-          "type": "string",
-          "enum": [
-            "on",
-            "loading",
-            "old",
-            "failed",
-            "silent",
-            "refused"
-          ]
-        },
-        "entries": {
-          "type": "integer",
-          "maximum": 3000000,
-          "minimum": 0
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "state"
-      ]
-    },
     "NativeTelemetry": {
       "properties": {
         "version": {
@@ -484,9 +459,6 @@
     },
     "door_request": {
       "$ref": "#/$defs/DoorRequest"
-    },
-    "name_filter": {
-      "$ref": "#/$defs/NameFilterState"
     },
     "storage": {
       "items": {

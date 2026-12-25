@@ -8,11 +8,9 @@ import { because } from '../../../services/because';
 import {
   useChangeMember,
   useMembers,
-  useRemovedMembers,
   type Member,
   type MemberRole,
-  type Removal,
-  type Unblocked
+  type Removal
 } from '../../../services/queries/members';
 import { holdOf } from '../../../services/admission';
 import { useNodes } from '../../../services/queries/nodes';
@@ -32,7 +30,6 @@ import {
 } from '../../../ui';
 
 const SharedDisconnectDialog = lazy(() => import('./SharedDisconnectDialog'));
-const ResetAppDialog = lazy(() => import('./ResetAppDialog'));
 
 const ROLES: readonly MemberRole[] = ['owner', 'admin', 'network_admin', 'auditor', 'member'];
 /** The machines other devices depend on: a removal hands them over (services/MemberRemoval.js). */
@@ -57,16 +54,9 @@ export function MembersPanel() {
       ? (chosenOrg ?? orgList[0]?.id ?? null)
       : ((user?.organization_id as string | undefined) ?? null);
   const members = useMembers(orgId);
-  const mayRemove = isOwner || me === 'admin';
-  const removed = useRemovedMembers(mayRemove ? orgId : null);
   const nodes = useNodes();
   const change = useChangeMember(orgId ?? '');
-  // Removing and blocking stop the same things, so one dialog says it.
   const [leaving, setLeaving] = useState<Member | null>(null);
-  const [blocking, setBlocking] = useState(false);
-  const [lifting, setLifting] = useState<Member | null>(null);
-  const [lifted, setLifted] = useState<{ member: Member; left: Unblocked } | null>(null);
-  const [offApp, setOffApp] = useState<Member | null>(null);
   const [gone, setGone] = useState<{ member: Member; removal: Removal } | null>(null);
 
   const [newRole, setNewRole] = useState<{ member: Member; role: MemberRole } | null>(null);
@@ -86,8 +76,6 @@ export function MembersPanel() {
     if (err instanceof ApiError && err.code === 'no_active_owner') return t('members.noActiveOwner');
     if (err instanceof ApiError && err.code === 'belongs_elsewhere') return t('members.elsewhere');
     if (err instanceof ApiError && err.code === 'owner_only') return t('members.ownerOnly');
-    if (err instanceof ApiError && err.code === 'blocked_by_platform') return t('members.byPlatform');
-    if (err instanceof ApiError && err.code === 'last_administrator') return t('members.lastAdministrator');
     if (err instanceof ApiError && err.status === 404) return t('members.notMember');
     // The only refusal with this status: the last owner cannot leave or step down.
     if (err instanceof ApiError && err.status === 400) return t('members.lastOwner');
@@ -116,27 +104,6 @@ export function MembersPanel() {
     const { role = member.role } = removal as Removal;
     setGone({ member: { ...member, role }, removal: removal as Removal });
   }
-
-  async function block(member: Member) {
-    await run(
-      change.mutateAsync({ kind: 'block', userId: member.user_id }),
-      t('members.blocked', { name: member.username })
-    );
-    setLeaving((asked) => (asked === member ? null : asked));
-  }
-
-  async function unblock(member: Member) {
-    const left = await run(change.mutateAsync({ kind: 'unblock', userId: member.user_id }));
-    setLifting((asked) => (asked === member ? null : asked));
-    if (left) setLifted({ member, left: left as Unblocked });
-  }
-
-  const ask = (member: Member, block: boolean) => {
-    setGone(null);
-    setLifted(null);
-    setBlocking(block);
-    setLeaving(member);
-  };
 
   async function saveRole(asked: { member: Member; role: MemberRole }) {
     const { member, role } = asked;
@@ -209,11 +176,7 @@ export function MembersPanel() {
       // A platform administrator has every organisation, with or without a membership.
       cell: (m) => {
         const removable =
-          mayRemove && m.user_id !== user?.id && m.platform_role !== 'super-admin' && (m.role !== 'owner' || isOwner);
-        // A suspension by the platform is lifted by the platform.
-        const liftable = removable && m.status === 'suspended' && (me === 'super-admin' || m.blocked_here);
-        // For an owner it is done on the server.
-        const resettable = removable && isOwner && m.role !== 'owner' && m.has_authenticator;
+          m.user_id !== user?.id && m.platform_role !== 'super-admin' && (m.role !== 'owner' || isOwner);
         // One's own connection is in Settings, where it says what happens to this session.
         const connected = me === 'super-admin' && m.shared_sign_in && m.user_id !== user?.id;
         if (!removable && !connected) return null;
@@ -224,39 +187,12 @@ export function MembersPanel() {
                 variant="secondary"
                 size="sm"
                 aria-label={t('members.removeLabel', { name: m.username })}
-                onClick={() => ask(m, false)}
+                onClick={() => {
+                  setGone(null);
+                  setLeaving(m);
+                }}
               >
                 {t('members.remove')}
-              </Button>
-            )}
-            {removable && m.status === 'active' && (
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-label={t('members.blockLabel', { name: m.username })}
-                onClick={() => ask(m, true)}
-              >
-                {t('members.block')}
-              </Button>
-            )}
-            {liftable && (
-              <Button
-                variant="primary"
-                size="sm"
-                aria-label={t('members.unblockLabel', { name: m.username })}
-                onClick={() => setLifting(m)}
-              >
-                {t('members.unblock')}
-              </Button>
-            )}
-            {resettable && (
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={t('members.lostPhoneLabel', { name: m.username })}
-                onClick={() => setOffApp(m)}
-              >
-                {t('members.lostPhone')}
               </Button>
             )}
             {connected && (
@@ -278,8 +214,6 @@ export function MembersPanel() {
   const theirs = (nodes.data ?? []).filter(
     (n) => n.user_id === leaving?.user_id && (n.organization_id ?? orgId) === orgId
   );
-  // Whoever was removed just now has the box above.
-  const away = (removed.data ?? []).filter((person) => person.user_id !== gone?.member.user_id);
   const names = (list: MeshNode[]) => list.map((n) => n.name || n.id).join(', ');
   const shared = theirs.filter(isShared);
   const rest = theirs.filter((n) => !isShared(n));
@@ -336,33 +270,6 @@ export function MembersPanel() {
         </div>
       )}
 
-      {lifted && (
-        <div
-          ref={goneBox}
-          tabIndex={-1}
-          role="status"
-          className="space-y-2 rounded-control border border-border-subtle p-4 text-body text-ink"
-        >
-          <p className="font-bold">{t('members.unblocked', { name: lifted.member.username })}</p>
-          {lifted.left.waiting > 0 && (
-            <p>
-              {t('members.goneHeld', { count: lifted.left.waiting })}{' '}
-              <Link className="underline" to="/nodes">
-                {t('members.seeDevices')}
-              </Link>
-            </p>
-          )}
-          {lifted.left.spaces.length > 0 && (
-            <p>
-              {t('members.spacesClosed', { count: lifted.left.spaces.length, names: lifted.left.spaces.join(', ') })}{' '}
-              <Link className="underline" to="/services">
-                {t('members.openSpaces')}
-              </Link>
-            </p>
-          )}
-        </div>
-      )}
-
       {/* On a phone a table would hide the way to remove somebody past its right edge. */}
       {size === 'phone' && members.data ? (
         <ul aria-label={t('members.title')} className="divide-y divide-border-subtle">
@@ -386,57 +293,17 @@ export function MembersPanel() {
         />
       )}
 
-      {away.length > 0 && (
-        <section aria-labelledby="removed-people" className="space-y-2">
-          <h3 id="removed-people" className="text-body font-bold text-ink">
-            {t('members.removedTitle')}
-          </h3>
-          <p className="max-w-prose text-body text-ink-muted">{t('members.removedBody')}</p>
-          <ul className="divide-y divide-border-subtle">
-            {away.map((person) => (
-              <li key={person.user_id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-body">
-                <span className="min-w-0 break-words text-ink">{person.username}</span>
-                <Button
-                  size="sm"
-                  aria-label={t('members.putBackLabel', { name: person.username })}
-                  loading={change.isPending && change.variables.userId === person.user_id}
-                  onClick={() =>
-                    void putBack({
-                      member: { ...person, role: 'member', status: 'suspended', platform_role: 'user' },
-                      removal: { held: [], kept: [], account_suspended: true }
-                    })
-                  }
-                >
-                  {t('members.putBack')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <ConfirmDialog
-        open={Boolean(lifting)}
-        onOpenChange={(open) => !open && setLifting(null)}
-        title={t('members.unblockTitle', { name: lifting?.username ?? '' })}
-        description={t('members.unblockBody')}
-        confirmLabel={t('members.unblock')}
-        busy={change.isPending}
-        returnFocus={() => goneBox.current ?? heading.current}
-        onConfirm={() => lifting && void unblock(lifting)}
-      />
-
       <ConfirmDialog
         open={Boolean(leaving)}
         onOpenChange={(open) => !open && setLeaving(null)}
-        title={t(blocking ? 'members.blockTitle' : 'members.confirmTitle', { name: leaving?.username ?? '' })}
-        description={t(blocking ? 'members.blockBody' : 'members.confirmBody')}
-        confirmLabel={t(blocking ? 'members.block' : 'members.confirm')}
+        title={t('members.confirmTitle', { name: leaving?.username ?? '' })}
+        description={t('members.confirmBody')}
+        confirmLabel={t('members.confirm')}
         tone="danger"
         busy={change.isPending}
         disabled={nodes.isPending}
         returnFocus={() => goneBox.current ?? (missing.current ? heading.current : null)}
-        onConfirm={() => leaving && void (blocking ? block : remove)(leaving)}
+        onConfirm={() => leaving && void remove(leaving)}
       >
         <div className="space-y-2 text-body text-ink">
           {nodes.isError && <p>{t('members.devicesUnknown')}</p>}
@@ -444,8 +311,6 @@ export function MembersPanel() {
           {own.length > 0 && <p>{t('members.willHold', { count: own.length, names: names(own) })}</p>}
           {shared.length > 0 && <p>{t('members.willKeep', { count: shared.length, names: names(shared) })}</p>}
           {stay.length > 0 && <p>{t('members.stay', { names: names(stay) })}</p>}
-          <p>{t('members.spacesClose')}</p>
-          <p>{t(leaving?.shared_sign_in ? 'members.elsewhereNeroId' : 'members.elsewhereOnly')}</p>
         </div>
       </ConfirmDialog>
 
@@ -471,12 +336,6 @@ export function MembersPanel() {
         busy={change.isPending}
         onConfirm={() => newRole && void saveRole(newRole)}
       />
-
-      {offApp && (
-        <Suspense fallback={null}>
-          <ResetAppDialog member={offApp} orgId={orgId ?? ''} onClose={() => setOffApp(null)} />
-        </Suspense>
-      )}
 
       {offShared && (
         <Suspense fallback={null}>

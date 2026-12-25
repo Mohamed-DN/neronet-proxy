@@ -178,10 +178,10 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Remove link' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Remove the link with Rete Nord?' });
+    await user.click(await screen.findByRole('button', { name: 'Revoke link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Revoke the link with Rete Nord?' });
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
-    await user.click(within(dialog).getByRole('button', { name: 'Remove link' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Revoke link' }));
 
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/peering/peer-1')).toBe(true));
   });

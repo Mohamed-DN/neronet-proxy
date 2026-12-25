@@ -183,34 +183,6 @@ quelli che poteva conoscere.
 Chi ha avuto l'account eliminato non può rientrare dal provider di identità dell'organizzazione. Un owner toglie il
 blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/organizations/{id}/removed-sign-ins`.
 
-### Bloccare una persona
-
-**Accesso > Persone > Persone della rete > Blocca** tiene fuori una persona senza toglierla dalla rete. Le sue sessioni e
-le sue app finiscono subito, i suoi dispositivi si fermano, le chiavi e gli inviti che ha creato smettono di valere, i
-suoi spazi per i file si chiudono. Uscite, relay e gateway che servono ad altri restano accesi e passano a un proprietario.
-
-**Sblocca** le permette solo di entrare di nuovo. I dispositivi aspettano la tua approvazione e uno spazio chiuso si riapre
-sul server di file: la pagina dice che cosa resta da fare.
-
-Chi togli resta in **Persone tolte**, in fondo alla stessa pagina, finché non premi **Rimetti** o l'account viene
-eliminato. Lì si ritrova anche chi non puoi più invitare perché ha già un account.
-
-### Quando qualcuno perde il telefono con i codici
-
-| Chi | Che cosa fa |
-|---|---|
-| Ha ancora un codice di recupero | Entra con quello, poi **Il mio accesso > Cambia app o telefono > Non ho più il telefono** |
-| Non ne ha più | Un proprietario apre **Persone della rete > Telefono perso** e conferma con la propria password e un codice della propria app. Prima si assicura, a voce o di persona, che sia davvero quella persona a chiederlo |
-| È un proprietario o un amministratore di piattaforma | Lo fa chi gestisce il server, con il comando qui sotto |
-
-```
-docker compose exec backend node scripts/reset-authenticator.js <nome utente>
-```
-
-Tutte le sessioni della persona finiscono. La password da sola apre soltanto il collegamento di una nuova app, anche se
-l'app non è obbligatoria. La persona legge chi l'ha fatto e quando, e per un giorno non conta come seconda persona per
-cancellare un'organizzazione ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md), in inglese).
-
 ### Un solo accesso per tutti i prodotti Nero
 
 NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../adr/0069-shared-sign-in.md), in inglese). È
@@ -508,34 +480,6 @@ dispositivo sempre acceso, e qualcosa che non ha davvero.
 - I tentativi si conservano per 90 giorni.
 
 I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una trappola.
-
-### Pubblicità, tracciatori e siti pericolosi
-
-**Impostazioni > Pubblicità, tracciatori e siti pericolosi** permette a un gateway di non aprire gli indirizzi che servono a
-mostrare pubblicità, a seguire le persone o a truffarle. Funziona per tutte le app di un telefono o di un computer che usa
-l'app WireGuard, mentre è collegato, e per chi esce su Internet da un dispositivo della rete. Sui dispositivi non cambia
-niente. È spento finché non scegli, per ogni gateway o uscita:
-
-- **Blocca con le liste di NeroNet.** Scegli che cosa: pubblicità e tracciatori, il tipo più severo, i siti pericolosi. Il
-  server scarica le liste una volta al giorno e i dispositivi le prendono dal server. Se un sito non si apre,
-  scrivi il suo nome in "Da non bloccare mai": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
-  funziona male, il nome bloccato è un altro che lei usa: togli "Più severo", oppure scegli per un momento "Non bloccare
-  niente" per capire se dipende dal filtro.
-- **Usa il filtro che ho già in casa**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
-  `192.168.1.5`, oppure `192.168.1.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
-  casa. Da quel momento decide solo il tuo filtro, e le liste di NeroNet non si usano. Il filtro vede tutti questi
-  dispositivi come uno solo, il gateway. Se è spento, passa tutto finché non torna, e la pagina lo dice.
-  **Togli il gateway dal suo limite di domande**, perché chiede per molte persone insieme: in AdGuard Home scrivi il suo
-  indirizzo in "Lista consensi per limitazione velocità", nelle impostazioni DNS; in Pi-hole metti `dns.rateLimit.count` e
-  `dns.rateLimit.interval` a 0. Oltre il limite i nomi passano senza filtro.
-
-I nomi dei tuoi servizi funzionano in tutti e due i casi, anche un nome tuo che apre da fuori qualcosa di casa.
-
-NeroNet non annota che cosa viene chiesto. Il tuo filtro forse sì: guarda nelle sue impostazioni.
-
-Non vale per un dispositivo con la VPN spenta, per le app di NeroNet quando non usano un'uscita, per un browser con un DNS
-sicuro scelto a mano e per il Relay privato di iCloud. Se un dispositivo esce da un'altra macchina, conta quello che hai
-scelto per quell'uscita.
 
 ### Avvisi sul telefono o sul computer
 

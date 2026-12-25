@@ -14,12 +14,6 @@ function requireKnownRole(role) {
   });
 }
 
-/** For the sentence in the log: nobody knows a person by their id, which the entry holds as its target. */
-async function nameOf(userId) {
-  const { rows } = await getPgPool().query('SELECT username FROM users WHERE id = $1', [userId]);
-  return rows[0]?.username ?? userId;
-}
-
 class OrgService {
   /**
    * List all organizations (super-admin view or member filtered)
@@ -294,15 +288,13 @@ class OrgService {
   /**
    * List members of an organization
    */
-  static async listMembers(orgId, { factors = false } = {}) {
+  static async listMembers(orgId) {
     const pool = getPgPool();
     const res = await pool.query(
       `SELECT m.id AS membership_id, m.role, m.created_at AS joined_at,
               u.id AS user_id, u.username, u.email, u.status, u.role AS platform_role,
               -- Who comes in through the shared sign-in, and who has a password here beside it (ADR 0069).
-              c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password,
-              u.blocked_in_organization_id = $1 AS blocked_here
-              ${factors ? ', u.totp_enabled AS has_authenticator' : ''}
+              c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password
        FROM memberships m
        JOIN users u ON m.user_id = u.id
        LEFT JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id AND c.strict AND u.oidc_sub IS NOT NULL
@@ -311,17 +303,6 @@ class OrgService {
       [orgId]
     );
     return res.rows;
-  }
-
-  /** People removed from here who belong to no other organisation: they can be put back. */
-  static async listRemoved(orgId) {
-    const { rows } = await getPgPool().query(
-      `SELECT u.id AS user_id, u.username, u.email FROM users u
-        WHERE u.removed_from_organization_id = $1 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
-        ORDER BY u.username`,
-      [orgId]
-    );
-    return rows;
   }
 
   /**
@@ -372,7 +353,7 @@ class OrgService {
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `${await nameOf(userId)} added to the organisation with the role ${role}`
+      message: `User ${userId} added to organization ${orgId} with role ${role}`
     });
 
     return res.rows[0];
@@ -433,7 +414,7 @@ class OrgService {
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `Role of ${await nameOf(userId)} changed to ${newRole}`
+      message: `User ${userId} role changed to ${newRole} in org ${orgId}`
     });
 
     return res.rows[0];
@@ -461,7 +442,7 @@ class OrgService {
       targetId: userId,
       targetType: 'user',
       message:
-        `${await nameOf(userId)} removed from the organisation: ${told.held.length} devices now wait for approval, ` +
+        `User ${userId} removed from org ${orgId}: ${told.held.length} devices now wait for approval, ` +
         `${told.kept.length} machines others depend on passed to an owner`,
       metadata: told
     });

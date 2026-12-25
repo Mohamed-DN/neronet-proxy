@@ -171,7 +171,7 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Guests' });
 
-    await user.click(within(card('Guests')).getByRole('button', { name: 'Link another sub-network…' }));
+    await user.click(within(card('Guests')).getByRole('button', { name: 'Connect to another network…' }));
     await user.click(screen.getByRole('button', { name: 'Connect the networks' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({
@@ -190,7 +190,7 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Lab' });
 
-    await user.click(within(card('Lab')).getByRole('button', { name: 'Move Berlin to the main sub-network' }));
+    await user.click(within(card('Lab')).getByRole('button', { name: 'Move Berlin to the default network' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({ method: 'POST', body: { node_ids: ['n2'] } });
     expect(calls[0]!.url).toContain('/api/compartments/cmp-org-default/members');
@@ -236,25 +236,6 @@ describe('Sub-networks: plain language and honest failures', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('says why a sub-network cannot be linked when there is no other one', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url.includes('/api/compartments/peerings')) return json({ peerings: [] });
-        if (url.includes('/api/compartments')) return json({ compartments: [COMPARTMENTS[0]] });
-        if (url.includes('/api/stats/topology')) {
-          return json({ nodes: [{ id: 'n1', name: 'Berlin' }], links: [], total_nodes: 1, policy_is_open: true });
-        }
-        return json({});
-      })
-    );
-
-    renderSubnets();
-
-    expect(await screen.findByRole('button', { name: 'Link another sub-network…' })).toBeDisabled();
-    expect(screen.getByText('There is no other sub-network to link.')).toBeInTheDocument();
-  });
-
   it('the delete dialog does not say the change cannot be undone', async () => {
     const user = userEvent.setup();
     stubApi();
@@ -265,7 +246,7 @@ describe('Sub-networks: plain language and honest failures', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Delete Guests?' });
 
     expect(
-      within(dialog).getByText('Its devices return to the main sub-network and its links are removed.')
+      within(dialog).getByText('Its devices go back to the default network and its links are removed.')
     ).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/cannot be undone|non si può annullare/i);
   });

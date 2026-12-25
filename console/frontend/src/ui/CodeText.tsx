@@ -52,11 +52,7 @@ export function CodeText({ children, copyable = false, truncate = false, classNa
     <span className={cn('inline-flex max-w-full items-center gap-1.5', className)}>
       <code
         title={truncate ? children : undefined}
-        className={cn(
-          'min-w-0 rounded-control bg-surface-sunken px-1.5 py-0.5 font-mono text-caption text-content',
-          // An address or a range (18 characters at most) is read as one number; a key may break anywhere.
-          children.length > 18 ? 'break-all' : 'whitespace-nowrap'
-        )}
+        className="min-w-0 break-all rounded-control bg-surface-sunken px-1.5 py-0.5 font-mono text-caption text-content"
       >
         {truncate ? shorten(children) : children}
       </code>

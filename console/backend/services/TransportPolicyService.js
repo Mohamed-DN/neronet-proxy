@@ -17,7 +17,6 @@ const HomeNetwork = require('./HomeNetwork');
 const WholeNetwork = require('./WholeNetwork');
 const ServiceNames = require('./ServiceNames');
 const DoorPages = require('./DoorPages');
-const NameFilter = require('./NameFilter');
 const StorageAlerts = require('./StorageAlerts');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
@@ -55,7 +54,6 @@ const KNOWN_CAPABILITIES = [
   ServiceNames.ADDRESS_CAPABILITY,
   ServiceNames.HOME_CAPABILITY,
   DoorPages.CAPABILITY,
-  NameFilter.CAPABILITY,
   StorageAlerts.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates

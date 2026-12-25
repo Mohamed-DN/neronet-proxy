@@ -1,10 +1,8 @@
 import { useContext, useState } from 'react';
 import { ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
-import { ROUTES } from '../paths';
 import { formatDateTime } from '../../i18n/format';
 import { useBlockDevice } from '../../services/queries/risk';
 import { useDecoys, useRemoveDecoy, useWatchAgain, type Decoy, type DecoyTouch } from '../../services/queries/decoys';
@@ -76,15 +74,7 @@ export default function DecoysRoute() {
             <EmptyState
               title={t('empty.title')}
               body={t(canPlace ? 'empty.body' : 'empty.noDevice')}
-              action={
-                canPlace ? (
-                  place || undefined
-                ) : (
-                  <Link to={ROUTES.nodes} className="inline-flex min-h-11 items-center underline">
-                    {t('empty.toDevices')}
-                  </Link>
-                )
-              }
+              action={place || undefined}
             />
           ) : (
             <Card>

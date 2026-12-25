@@ -195,15 +195,6 @@ describe('ServicesRoute', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('says why the button waits, and promises a usual port only when there is one', async () => {
-    renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
-    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
-    expect(screen.getByText(/The button works once the required fields are filled in/)).toBeInTheDocument();
-    await choose(/What is it/, 'Something else');
-    expect(screen.getByText(/given in the program.s guide/)).toBeInTheDocument();
-  });
-
   it('adds a printer of the home network, and lets the server choose the port of the device', async () => {
     const { container } = renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
@@ -393,7 +384,7 @@ describe('ServicesRoute', () => {
 
     it('says how to agree to it while no device has', async () => {
       renderPage();
-      expect(await screen.findByText(/whoever runs it has to agree first/)).toBeInTheDocument();
+      expect(await screen.findByText(/None offers it yet/)).toBeInTheDocument();
     });
 
     it('opens the whole network of a device to a person, with a name for a thing in it', async () => {
@@ -525,12 +516,12 @@ describe('ServicesRoute', () => {
       const { container } = renderPage();
       expect(within(await card()).getByText(/can read what passes/)).toBeInTheDocument();
       // Also the only device is chosen by hand, seeing whose it is.
-      expect(screen.getByRole('button', { name: 'Turn the padlock on' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Open pages over https' })).toBeDisabled();
       await choose(/Which device|device/i, 'nas (anna)');
       await expectNoAxeViolations(container);
       refuse = { status: 400, body: { error: 'no', code: 'own_password_wrong' } };
       await userEvent.type(screen.getByLabelText(/password/i), 'secret');
-      await userEvent.click(screen.getByRole('button', { name: 'Turn the padlock on' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Open pages over https' }));
       expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
       expect(sent[0]).toEqual({
         method: 'PUT',
@@ -550,7 +541,7 @@ describe('ServicesRoute', () => {
     it('closes them without a password', async () => {
       door = OPEN;
       renderPage();
-      await userEvent.click(within(await card()).getByRole('button', { name: 'Remove the padlock' }));
+      await userEvent.click(within(await card()).getByRole('button', { name: 'Stop opening pages over https' }));
       await waitFor(() => expect(sent[0]?.body).toEqual({ node_id: null }));
     });
 
@@ -667,7 +658,7 @@ describe('ServicesRoute', () => {
         certificate = { ...good, lists: { on: false, seen_at: null, strange: [] } };
         const { unmount } = renderPage();
         const lists = within(await screen.findByTestId('certificate-lists'));
-        expect(lists.getByText(/uses Cert Spotter, an outside service/)).toBeInTheDocument();
+        expect(lists.getByText(/asks Cert Spotter, an outside service/)).toBeInTheDocument();
         await userEvent.click(lists.getByRole('button', { name: 'Look every day' }));
         expect(sent).toEqual([]);
         await userEvent.type(lists.getByLabelText(/password/i), 'secret');
@@ -713,9 +704,9 @@ describe('ServicesRoute', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
       await choose(/What is it/, 'Web page');
       await choose(/On which device/, 'homebox');
-      expect(screen.queryByRole('checkbox', { name: /with the padlock/ })).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: /over https/ })).toBeNull();
       await choose(/On which device/, 'nas');
-      const https = screen.getByRole('checkbox', { name: /with the padlock/ });
+      const https = screen.getByRole('checkbox', { name: /over https/ });
       // A program on the device itself may take its visitors for the person sitting there.
       expect(https).not.toBeChecked();
       await userEvent.click(https);
@@ -731,9 +722,9 @@ describe('ServicesRoute', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
       await choose(/What is it/, 'Web page');
       await choose(/On which device/, 'homebox');
-      expect(screen.getByRole('checkbox', { name: /with the padlock/ })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /over https/ })).not.toBeChecked();
       await choose(/Where is it/, 'Elsewhere in its home network, such as a printer');
-      expect(screen.getByRole('checkbox', { name: /with the padlock/ })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /over https/ })).toBeChecked();
     });
 
     it('leaves a service as it is until somebody asks for https', async () => {
@@ -741,7 +732,7 @@ describe('ServicesRoute', () => {
       services = [PHOTOS];
       renderPage();
       await userEvent.click(await screen.findByRole('button', { name: 'Change Photos' }));
-      expect(await screen.findByRole('checkbox', { name: /with the padlock/ })).not.toBeChecked();
+      expect(await screen.findByRole('checkbox', { name: /over https/ })).not.toBeChecked();
     });
 
     it('shows the key of a program before it is accepted, and the old one when it changed', async () => {

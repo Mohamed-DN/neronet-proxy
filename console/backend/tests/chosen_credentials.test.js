@@ -220,8 +220,11 @@ describe('Passwords, codes and keys', () => {
     const code = TotpService.generateTotp(secret);
     const { token } = (await login('cc-replace', PASSWORD, { totp_code: code })).body;
     const setup = (value) =>
-      request(app).post('/api/auth/mfa/setup').set('Authorization', `Bearer ${token}`).send({ current_code: value });
-    assert.strictEqual((await setup(code)).status, 400, 'whoever saw the code typed and has the session gets nothing');
+      request(app)
+        .post('/api/auth/mfa/setup')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ current_password: PASSWORD, current_code: value });
+    assert.strictEqual((await setup(code)).status, 401, 'whoever saw the code typed and has the session gets nothing');
     assert.strictEqual((await setup(TotpService.generateTotp(secret, { time: Date.now() + 30_000 }))).status, 200);
   });
 

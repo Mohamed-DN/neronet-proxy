@@ -1,11 +1,14 @@
 {
-  "title": "Mappa",
+  "title": "Mappa della rete",
   "description": "Scegli un dispositivo per vedere che cosa raggiunge e per quale via.",
   "searchPlaceholder": "Cerca per nome, numero o indirizzo di rete…",
   "columns": {
     "node": "Dispositivo",
     "role": "Tipo",
     "status": "Stato"
+  },
+  "stats": {
+    "nodes": "Dispositivi mostrati"
   },
   "vault": {
     "unlockedBadge": "Gruppi nascosti: visibili",
@@ -18,6 +21,8 @@
     "passwordPlaceholder": "Inserisci la password di sblocco",
     "confirmUnlock": "Mostra gruppi nascosti",
     "cancel": "Annulla",
+    "unlockSuccess": "Gruppi nascosti visibili.",
+    "lockSuccess": "Gruppi nascosti di nuovo non visibili.",
     "unlockFailed": "Password non corretta. Riprova."
   },
   "view": {
@@ -69,12 +74,14 @@
     "action": "Collega un dispositivo"
   },
   "radial": {
+    "summary": "Rete visibile",
     "allowedPairs": "Collegamenti permessi",
     "loading": "Caricamento della mappa della rete",
     "transport": "Come viaggiano i dati",
     "allNodes": "Tutti i dispositivi",
     "closeDetails": "Chiudi i dettagli",
-    "openPolicy": "Regole aperte"
+    "openPolicy": "Regole aperte",
+    "blockedPairs": "Collegamenti bloccati"
   },
   "graph": {
     "scopedCounts": "Il conteggio include solo i dispositivi che il tuo account può vedere.",
@@ -85,14 +92,14 @@
     "body": "Collegane un altro per vedere come i tuoi dispositivi si raggiungono."
   },
   "kind": {
-    "device": "Dispositivo con NeroNet",
-    "profile": "Con l’app WireGuard",
+    "device": "Dispositivo",
+    "profile": "Dispositivo con profilo",
     "gateway": "Gateway o uscita"
   },
   "nodeState": {
-    "online": "Collegato",
-    "degraded": "Non collegato",
-    "offline": "Non collegato",
+    "online": "In servizio",
+    "degraded": "Interrotto",
+    "offline": "Interrotto",
     "quarantined": "Bloccato",
     "unmeasured": "Non misurato"
   },
@@ -101,7 +108,7 @@
     "direct": "Diretto",
     "relayed": "Tramite un relay",
     "offline": "Un dispositivo è spento",
-    "quarantined": "Un dispositivo è bloccato",
+    "quarantined": "Un dispositivo è isolato",
     "blocked": "Bloccato da una regola"
   },
   "legend": {
@@ -109,8 +116,8 @@
     "notMeasured": "I percorsi diretti e tramite relay non sono ancora misurati: compariranno con le prime misure.",
     "states": "Stato dei dispositivi",
     "station": {
-      "service": "Collegato",
-      "interrupted": "Non collegato",
+      "service": "In servizio",
+      "interrupted": "Interrotto",
       "unmeasured": "Non misurato",
       "blocked": "Bloccato"
     },
@@ -135,7 +142,7 @@
     "lastHandshake": "Ultimo scambio di chiavi",
     "path": "Percorso",
     "pathGateway": "Tramite il gateway {{name}}",
-    "pathGatewayUnknown": "Tramite il gateway",
+    "pathGatewayUnknown": "Tramite il gateway dei profili",
     "pathMeasured": "Diretti: {{direct}}, tramite relay: {{relayed}}",
     "openConnection": "Dettagli del collegamento",
     "show": "Mostra i dettagli"

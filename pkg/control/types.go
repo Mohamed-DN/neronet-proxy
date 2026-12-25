@@ -220,9 +220,6 @@ type HeartbeatRequest struct {
 	// DoorRequest is what the door on this computer asks its certificate with (ADR 0066). Absent when it asks for none.
 	DoorRequest *DoorRequest `json:"door_request,omitempty"`
 
-	// NameFilter says how the filter for names is doing (ADR 0072), and nothing of what was asked. Absent without one.
-	NameFilter *NameFilterState `json:"name_filter,omitempty"`
-
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
 	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
 	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
@@ -386,11 +383,6 @@ type DecoyReport struct {
 	// InUse names the ports the node left alone because something listens there.
 	InUse   []uint16     `json:"in_use" jsonschema:"maxItems=16"`
 	Touches []DecoyTouch `json:"touches" jsonschema:"maxItems=1024"`
-}
-
-// NameListRequest is the body of POST /v4/control/name-list (ADR 0072), answered with the list compressed with gzip.
-type NameListRequest struct {
-	SHA256 string `json:"sha256" jsonschema:"pattern=^[0-9a-f]{64}$"`
 }
 
 // DecoyTouch is what one device did to one decoy: how often it opened a connection, and how often it then sent data.
@@ -736,34 +728,11 @@ type NetmapSelf struct {
 	// DoorCertificate is set while the control plane gets the certificate of the door (ADR 0066).
 	DoorCertificate *DoorCertificate `json:"door_certificate,omitempty"`
 
-	// NameFilter is what this node filters the names outside the mesh with, for those who resolve here (ADR 0072). Sent
-	// only to a node that reported name-filter-v1; absent, it filters nothing.
-	NameFilter *NameFilter `json:"name_filter,omitempty"`
-
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`
 
 	// Name is the short human-readable name of this node.
 	Name string `json:"name,omitempty"`
-}
-
-// NameFilter is one of two things: lists of names that are not answered, or the resolver of a filter that the home has.
-type NameFilter struct {
-	// Lists are the SHA-256 of the texts to fetch from the control plane, in hexadecimal.
-	Lists []string `json:"lists,omitempty" jsonschema:"maxItems=8"`
-	// Allowed are names that are answered whatever the lists say, with everything below them.
-	Allowed []string `json:"allowed,omitempty" jsonschema:"maxItems=1000"`
-	// Resolver is an address of the home network and a port. With it there are no lists.
-	Resolver string `json:"resolver,omitempty"`
-}
-
-// NameFilterState is what became of a NameFilter: "on", "loading" before the first list is there, "old" when a newer list
-// could not be fetched and the one before still holds, "failed" when there is none, "silent" when the resolver of the home
-// does not answer and the usual one does instead, "refused" when the resolver is no address of a home network.
-type NameFilterState struct {
-	State string `json:"state" jsonschema:"enum=on,enum=loading,enum=old,enum=failed,enum=silent,enum=refused"`
-	// Entries is how many names the lists hold.
-	Entries int `json:"entries,omitempty" jsonschema:"minimum=0,maximum=3000000"`
 }
 
 // SharedScreen says who may ask to see and use the screen of a node. The person in front of it still decides.

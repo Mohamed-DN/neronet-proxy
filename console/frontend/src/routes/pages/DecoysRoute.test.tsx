@@ -132,12 +132,6 @@ describe('DecoysRoute', () => {
     expect(screen.queryByRole('button', { name: 'Place a decoy' })).toBeNull();
   });
 
-  it('leads to the devices when none can hold a decoy', async () => {
-    data = { ...data, decoys: [], devices: data.devices.slice(1) };
-    renderPage();
-    expect(await screen.findByRole('link', { name: 'Go to Devices' })).toHaveAttribute('href', '/nodes');
-  });
-
   it('tells a device that tried to use a decoy from one that looked, and blocks it on request', async () => {
     data.touches = [
       touch({}),

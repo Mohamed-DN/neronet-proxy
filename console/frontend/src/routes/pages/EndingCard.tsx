@@ -37,7 +37,7 @@ export function EndingCard({ organization }: { organization: Organization }) {
       >
         <FormField
           label={t('ending.field')}
-          hint={t('ending.hint', { example: `nerofs.${written || usual}`, usual })}
+          hint={t('ending.hint', { example: `nerofs.${written || usual}` })}
           error={refused ? t(`ending.${refused}`, { ending: written }) : null}
         >
           <Input

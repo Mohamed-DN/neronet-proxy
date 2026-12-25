@@ -10,7 +10,6 @@ const { revokeUserSessions, revokeUserSessionsWithClient } = require('../service
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const { RemovalError } = require('../services/MemberRemoval');
-const MemberStanding = require('../services/MemberStanding');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { passwordProblem } = require('../utils/passwordRule');
 const { retryDeadlock } = require('../utils/retryDeadlock');
@@ -69,7 +68,7 @@ const confirmNewAdministrator = requireOwnPassword({
 });
 router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req, res, next) => {
   try {
-    const { username, password, email, role, bypass_apps, organization_id } = req.body || {};
+    const { username, password, email, role, bypass_apps } = req.body || {};
 
     if (!username || !password) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -89,37 +88,23 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
       return res.status(409).json({ error: 'Username already exists' });
     }
 
-    if (
-      organization_id &&
-      !(await pool.query('SELECT 1 FROM organizations WHERE id = $1 AND destroyed_at IS NULL', [organization_id]))
-        .rowCount
-    ) {
-      return res.status(404).json({ error: 'Organization not found' });
-    }
-
-    // With an organisation the account is one of its people from the start: without the membership nobody would find it
-    // among them, to give it a role, block it or remove it.
-    await EnrollmentService.transaction(async (client) => {
-      await client.query(
-        `INSERT INTO users (
-           id, username, email, password_hash, role, status, bypass_apps, password_set_by_other_at, organization_id
-         ) VALUES ($1, $2, $3, $4, $5, 'active', $6::jsonb, NOW(), $7)`,
-        [userId, username, userEmail, passwordHash, userRole, bypassAppsJson, organization_id || null]
-      );
-      if (organization_id) {
-        await client.query(
-          "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, 'member')",
-          [`mem-${uuidv4().substring(0, 8)}`, userId, organization_id]
-        );
-      }
-    });
+    await pool.query(
+      `
+      INSERT INTO users (
+        id, username, email, password_hash, role, status, bypass_apps, password_set_by_other_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, 'active', $6::jsonb, NOW()
+      )
+    `,
+      [userId, username, userEmail, passwordHash, userRole, bypassAppsJson]
+    );
 
     const createdRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
     const createdUser = formatUser(createdRes.rows[0]);
 
     logAuditEvent({
       eventType: 'USER_CREATE',
-      // Of the account made, null when it belongs to no organisation yet.
+      // The inserted account (the resource) carries no organization yet: its value, null.
       organizationId: createdRes.rows[0]?.organization_id ?? null,
       severity: 'info',
       actorUserId: req.user.id,
@@ -187,8 +172,6 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
       if (req.body.status === 'active') {
         updates.push('removed_from_organization_id = NULL', 'suspended_before_removal = FALSE');
       }
-      // By the platform, whoever blocked the account before.
-      updates.push('blocked_in_organization_id = NULL');
       params.push(req.body.status);
     }
     if (req.body.bypass_apps !== undefined) {
@@ -215,17 +198,15 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
       updates.push('updated_at = NOW()');
       params.push(req.params.id);
       const record = await retryDeadlock(() =>
-        EnrollmentService.transaction(async (client, afterCommit) => {
+        EnrollmentService.transaction(async (client) => {
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.
-          if (suspends) {
-            await MemberStanding.suspendWithClient(client, afterCommit, req.params.id, req.user, req.body.status);
-          } else if (req.body.password) {
+          if (suspends || req.body.password) {
             await revokeUserSessionsWithClient(client, req.params.id, {
-              keepSessionId: own ? req.sessionAuthority.sessionId : null
+              keepSessionId: own && !suspends ? req.sessionAuthority.sessionId : null
             });
           }
           if (!req.body.password) return null;

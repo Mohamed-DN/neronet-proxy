@@ -2,7 +2,7 @@
   "title": "Sotto-reti",
   "description": "Gruppi di dispositivi che si raggiungono tra loro; due sotto-reti comunicano solo dopo che le colleghi.",
   "create": "Nuova sotto-rete",
-  "defaultBadge": "Principale",
+  "defaultBadge": "Predefinita",
   "hiddenBadge": "Nascosta",
   "devices_one": "{{count}} dispositivo",
   "devices_other": "{{count}} dispositivi",
@@ -10,10 +10,10 @@
   "isolated": "Isolata: non comunica con altre reti.",
   "connectedTo": "Collegata a",
   "addDevices": "Aggiungi dispositivi",
-  "connectTo": "Collega un’altra sotto-rete…",
+  "connectTo": "Collega ad altra rete…",
   "remove": "Elimina sotto-rete",
   "disconnect": "Scollega da {{name}}",
-  "moveOut": "Sposta {{name}} nella sotto-rete principale",
+  "moveOut": "Sposta {{name}} nella rete predefinita",
   "moreDevices": "+{{count}} altri",
   "unassigned": "Non assegnati",
   "picker": {
@@ -46,7 +46,7 @@
   },
   "deleteDialog": {
     "title": "Eliminare {{name}}?",
-    "description": "I suoi dispositivi tornano nella sotto-rete principale e i suoi collegamenti vengono tolti.",
+    "description": "I suoi dispositivi tornano nella rete predefinita e i suoi collegamenti vengono rimossi.",
     "confirm": "Elimina sotto-rete"
   },
   "done": {
@@ -54,11 +54,10 @@
     "moved_one": "{{count}} dispositivo spostato.",
     "moved_other": "{{count}} dispositivi spostati.",
     "connected": "Reti collegate.",
-    "disconnected": "Collegamento tolto.",
+    "disconnected": "Collegamento rimosso.",
     "deleted": "Sotto-rete eliminata."
   },
   "failed": "Non è cambiato nulla",
   "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare la prima sotto-rete.",
-  "addFirst": "Aggiungi dispositivo",
-  "connectNone": "Non ci sono altre sotto-reti da collegare."
+  "addFirst": "Aggiungi dispositivo"
 }

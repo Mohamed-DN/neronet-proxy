@@ -5,7 +5,7 @@
   "done": "Done",
   "newLine": "New line",
   "collapsedNote": "There are many devices, so each line is a single stop. You can still rename, recolour, reorder and merge lines; to move devices use the list below the map.",
-  "keyboardHint": "Choose devices, then use “Move to…”. Dragging is optional.",
+  "keyboardHint": "Choose devices with Enter or Space, then use “Move to…”. Dragging is optional.",
   "selection": {
     "count_one": "{{count}} device chosen",
     "count_other": "{{count}} devices chosen",
@@ -25,7 +25,8 @@
     "none": "No sub-network",
     "devices_one": "{{count}} device",
     "devices_other": "{{count}} devices",
-    "automatic": "Automatic"
+    "automatic": "Automatic",
+    "defaultLine": "Default line"
   },
   "lineMenu": {
     "title": "Line {{name}}",
@@ -44,8 +45,9 @@
     "mergeInto": "Merge into",
     "mergeAction": "Merge…",
     "mergeNone": "There is no other line to merge it into.",
+    "delete": "Delete the line",
     "deleteAction": "Delete…",
-    "deleteDefault": "The main line cannot be deleted.",
+    "deleteDefault": "The default line cannot be deleted.",
     "close": "Close"
   },
   "colourName": {
@@ -68,10 +70,10 @@
   },
   "delete": {
     "title": "Delete the line {{name}}?",
-    "description": "The line goes, with its links to other lines. Its devices return to the main line. This cannot be undone.",
+    "description": "The line goes away with its connections to other lines. Its devices go back to the default line. This cannot be undone.",
     "confirm": "Delete the line",
-    "devices_one": "{{count}} device returns to the main line.",
-    "devices_other": "{{count}} devices return to the main line."
+    "devices_one": "{{count}} device goes back to the default line.",
+    "devices_other": "{{count}} devices go back to the default line."
   },
   "move": {
     "pickTitle": "Move to…",
@@ -105,6 +107,7 @@
   "split": {
     "title": "Cut into a new line",
     "description": "The chosen devices leave {{from}} and form a new line. Check the preview before you confirm.",
+    "devices": "Devices to cut",
     "name": "Name of the new line",
     "colour": "Colour",
     "confirm": "Cut the line",

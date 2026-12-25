@@ -38,7 +38,7 @@ import {
 const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
 
 export default function AuditRoute() {
-  const { t, i18n } = useTranslation(['audit', 'ui']);
+  const { t } = useTranslation(['audit', 'ui']);
 
   // Verification, checkpoints, SIEM sinks and global export remain platform-only.
   // The server filters event listings by signed organization and admitted role.
@@ -91,9 +91,6 @@ export default function AuditRoute() {
           ? 'partial'
           : 'unknown';
 
-  // The event in words; its code stays in the details and in the exports.
-  const what = useCallback((code: string) => t([`events.${code}`, 'events.OTHER']), [t]);
-
   // Filtered events
   const filteredEvents = useMemo(() => {
     return events.filter((e) => {
@@ -109,7 +106,6 @@ export default function AuditRoute() {
         const target = (e.target_id || '').toLowerCase();
         const seq = String(e.sequence_num ?? '');
         return (
-          what(e.event_type).toLowerCase().includes(q) ||
           msg.includes(q) ||
           type.includes(q) ||
           actor.includes(q) ||
@@ -120,7 +116,7 @@ export default function AuditRoute() {
       }
       return true;
     });
-  }, [events, searchTerm, severityFilter, what]);
+  }, [events, searchTerm, severityFilter]);
 
   // Handle Export CSV
   const handleExportCsv = () => {
@@ -221,9 +217,9 @@ export default function AuditRoute() {
   const nameOf = useCallback(
     (key: 'aria.inspect' | 'detailModal.title', e: AuditEvent) =>
       e.sequence_num == null
-        ? t(`${key}Unnumbered`, { type: what(e.event_type), time: new Date(e.created_at).toLocaleString() })
+        ? t(`${key}Unnumbered`, { type: e.event_type, time: new Date(e.created_at).toLocaleString() })
         : t(key, { seq: e.sequence_num }),
-    [t, what]
+    [t]
   );
   const numbered = events.some((e) => e.sequence_num != null);
 
@@ -251,17 +247,10 @@ export default function AuditRoute() {
       {
         id: 'event_type',
         header: t('columns.eventType'),
-        // The words say what kind of thing happened; which device or person, only the server's own sentence does. One
-        // without words of its own is told by that sentence alone.
         cell: (e) => (
-          <span className="flex flex-col">
-            {(i18n.exists(`audit:events.${e.event_type}`) || !e.message) && (
-              <span className="text-content">{what(e.event_type)}</span>
-            )}
-            <span lang="en" className="break-words text-caption text-muted">
-              {e.message}
-            </span>
-          </span>
+          <Badge tone="neutral" className="font-mono text-caption">
+            {e.event_type}
+          </Badge>
         )
       },
       {
@@ -270,7 +259,7 @@ export default function AuditRoute() {
         cell: (e) => {
           const sev = (e.severity || 'info').toLowerCase();
           const tone = sev === 'critical' || sev === 'error' ? 'danger' : sev === 'warn' ? 'warning' : 'info';
-          return <Badge tone={tone}>{t(`filters.severity${sev.charAt(0).toUpperCase()}${sev.slice(1)}`)}</Badge>;
+          return <Badge tone={tone}>{sev.toUpperCase()}</Badge>;
         },
         width: '100px'
       },
@@ -278,8 +267,13 @@ export default function AuditRoute() {
         id: 'actor',
         header: t('columns.actor'),
         cell: (e) => (
-          <span className="font-mono text-caption font-semibold text-content">{e.actor_username || t('system')}</span>
+          <span className="font-mono text-caption font-semibold text-content">{e.actor_username || 'system'}</span>
         )
+      },
+      {
+        id: 'message',
+        header: t('columns.message'),
+        cell: (e) => <span className="text-caption text-muted line-clamp-1">{e.message}</span>
       },
       {
         id: 'chain_hash',
@@ -310,7 +304,7 @@ export default function AuditRoute() {
       }
     ];
     return numbered ? all : all.filter((column) => column.id !== 'sequence' && column.id !== 'chain_hash');
-  }, [t, what, nameOf, numbered]);
+  }, [t, nameOf, numbered]);
 
   if (isLoading && events.length === 0) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -425,7 +419,8 @@ export default function AuditRoute() {
               value={severityFilter}
               onValueChange={setSeverityFilter}
               options={severityOptions}
-              label={t('aria.severity')}
+              label="Filter by severity"
+              aria-label={t('aria.severity')}
             />
           </div>
         </div>
@@ -766,13 +761,12 @@ export default function AuditRoute() {
               </div>
               <div>
                 <span className="text-muted block text-caption">{t('columns.eventType')}</span>
-                <p className="text-content">{what(detailEvent.event_type)}</p>
                 <Badge tone="neutral">{detailEvent.event_type}</Badge>
               </div>
             </div>
 
             <div>
-              <span className="text-muted block text-caption">{t('detailModal.technical')}</span>
+              <span className="text-muted block text-caption">{t('columns.message')}</span>
               <p className="mt-0.5 text-body text-ink">{detailEvent.message}</p>
             </div>
 

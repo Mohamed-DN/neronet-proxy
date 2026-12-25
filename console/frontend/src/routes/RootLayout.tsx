@@ -1,13 +1,15 @@
-import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useMatches } from 'react-router';
 
+import { because } from '../services/because';
 import ConnectionStatus from '../components/ConnectionStatus';
 import { BottomTabBar } from '../components/BottomTabBar';
 import SignBar from '../components/SignBar';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import { fleetCounts, useFeatures, useLiveUpdates, useNodes } from '../services/queries';
-import { Skeleton, SkipLink, cn, useLayoutSize } from '../ui';
+import { ConfirmDialog, Skeleton, SkipLink, cn, useLayoutSize, useToast } from '../ui';
 import { useShell } from './shell';
 
 /*
@@ -21,6 +23,8 @@ const PasswordNote = lazy(() => import('../components/PasswordNote'));
 export interface RouteHandle {
   titleKey?: string;
 }
+
+const WIPE_PHRASE = 'DELETE MY ACCOUNT';
 
 function usePageTitle(): void {
   const { t } = useTranslation('chrome');
@@ -44,7 +48,7 @@ function usePageTitle(): void {
  */
 export function RootLayout() {
   const { t } = useTranslation('chrome');
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const features = useFeatures();
   const nodes = useNodes();
   const shell = useShell();
@@ -64,20 +68,50 @@ export function RootLayout() {
     observer.observe(bar);
     return () => observer.disconnect();
   }, [size]);
+  const { notify } = useToast();
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wipeBusy, setWipeBusy] = useState(false);
+  const [wipeFailed, setWipeFailed] = useState<unknown>(null);
+
   usePageTitle();
   // One socket for the whole console, held for as long as there is a session.
   useLiveUpdates(true);
 
   const counts = fleetCounts(nodes.data);
 
+  /*
+   * Deleting the account is irreversible, so it is asked for in a dialog that
+   * needs the exact phrase. The control plane performs the deletion and the
+   * console reports only what it confirmed. A failure stays on screen, inside
+   * the dialog, so the operator knows nothing was removed.
+   */
+  const handleWipe = async (password: string) => {
+    setWipeBusy(true);
+    setWipeFailed(null);
+    try {
+      await api.nuke.userSelfDestruct(WIPE_PHRASE, true, password);
+    } catch (err) {
+      setWipeBusy(false);
+      setWipeFailed(err);
+      return;
+    }
+    setWipeBusy(false);
+    setWipeOpen(false);
+    shell.disarmNuke();
+    notify(t('wipe.done'), { tone: 'success' });
+    await logout();
+  };
+
   const bar = {
     features: features.data ?? { cloud_pc: false },
-    // null until the list has arrived once: a count that nobody gave is not zero.
-    nodeCount: nodes.data ? counts.total : null,
+    nodeCount: counts.total,
     reachableCount: counts.reachable,
     quarantinedCount: counts.quarantined,
     waitingCount: counts.waiting,
     highRiskCount: counts.highRisk,
+    nukeArmed: shell.nukeArmed,
+    nukeScheduledAt: shell.nukeScheduledAt,
+    onExecuteWipe: () => setWipeOpen(true),
     onOpenEnrollModal: shell.openEnroll
   };
 
@@ -131,6 +165,28 @@ export function RootLayout() {
           <Outlet />
         </Suspense>
       </main>
+
+      <ConfirmDialog
+        open={wipeOpen}
+        onOpenChange={(open) => {
+          if (!wipeBusy) setWipeOpen(open);
+        }}
+        title={t('wipe.title')}
+        description={t('wipe.body')}
+        confirmPhrase={WIPE_PHRASE}
+        confirmLabel={t('wipe.confirm')}
+        tone="danger"
+        busy={wipeBusy}
+        askPassword
+        passwordError={wipeFailed}
+        onConfirm={(password) => void handleWipe(password)}
+      >
+        {Boolean(wipeFailed) && (
+          <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
+            {because(t('wipe.failed'), wipeFailed)}
+          </p>
+        )}
+      </ConfirmDialog>
 
       {size === 'phone' && <BottomTabBar {...bar} />}
 

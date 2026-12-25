@@ -42,7 +42,7 @@
     "nameHint": "Optional. Only you see it, to recognise the invitation in the list.",
     "email": "Email",
     "emailHint": "Optional. The account will carry this address and the person can sign in with it. They cannot change it here.",
-    "emailTaken": "This address already belongs to somebody who has an account: use another one, or leave it empty.",
+    "emailTaken": "An account already uses this email address.",
     "emailInvalid": "This is not a valid email address.",
     "role": "Role",
     "lifetime": "Valid for",
@@ -52,8 +52,7 @@
     "working": "Creating…",
     "cancel": "Cancel",
     "failed": "The invitation was not created.",
-    "forbidden": "You cannot invite someone into this role.",
-    "removedHere": "This person was here before and was removed. You find them in \"People in the network\", under \"Removed people\": press Put back."
+    "forbidden": "You cannot invite someone into this role."
   },
   "result": {
     "title": "Invitation ready",

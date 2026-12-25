@@ -2,6 +2,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
+const { settleAuditWrites } = require('../utils/audit');
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
 const TotpService = require('../services/TotpService');
@@ -84,7 +85,7 @@ describe('MFA enrolment cannot be taken over with the password alone', () => {
     assert.strictEqual(replay.status, 401, 'the password step must be spent by the sign-in it completed');
   });
 
-  it('replaces an enrolled authenticator only from a session and with a current code', async () => {
+  it('replaces an enrolled authenticator only from a session, with the password and a current code', async () => {
     const mfaToken = await passwordStep('mfa_victim');
     // As if the next code had come: one code signs in once.
     await pool.query("UPDATE users SET totp_last_used_step = NULL WHERE id = 'usr-mfa-victim'");
@@ -93,13 +94,27 @@ describe('MFA enrolment cannot be taken over with the password alone', () => {
       .send({ mfa_token: mfaToken, code: TotpService.generateTotp(secret) });
     const auth = { Authorization: `Bearer ${session.body.token}` };
 
-    const withoutCode = await request(app).post('/api/auth/mfa/setup').set(auth).send({});
-    assert.strictEqual(withoutCode.status, 400);
+    const withoutCode = await request(app).post('/api/auth/mfa/setup').set(auth).send({ current_password: PASSWORD });
+    assert.strictEqual(withoutCode.status, 401);
+    // A stolen session has neither: the code alone, which can be guessed, is not enough.
+    const withoutPassword = await request(app)
+      .post('/api/auth/mfa/setup')
+      .set(auth)
+      .send({ current_code: TotpService.generateTotp(secret, { time: Date.now() + 30_000 }) });
+    assert.deepStrictEqual([withoutPassword.status, withoutPassword.body.code], [400, 'own_password_needed']);
+    await settleAuditWrites();
+    const logged = await pool.query(
+      "SELECT 1 FROM audit_events WHERE event_type = 'AUTH_MFA_SETUP_REJECTED' AND actor_user_id = 'usr-mfa-victim'"
+    );
+    assert.strictEqual(logged.rowCount, 1, 'the code that did not verify is in the log');
 
     const rotated = await request(app)
       .post('/api/auth/mfa/setup')
       .set(auth)
-      .send({ current_code: TotpService.generateTotp(secret, { time: Date.now() + 30_000 }) });
+      .send({
+        current_password: PASSWORD,
+        current_code: TotpService.generateTotp(secret, { time: Date.now() + 30_000 })
+      });
     assert.strictEqual(rotated.status, 200);
     assert.ok(rotated.body.secret);
 

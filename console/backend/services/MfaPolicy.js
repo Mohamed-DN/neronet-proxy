@@ -35,8 +35,7 @@ async function isAdministrator(user, client = getPgPool()) {
 }
 
 async function isMfaRequired(user, client = getPgPool()) {
-  // Also after somebody took the authenticator away: the password alone must not open what two factors kept.
-  if (user.totp_enabled || user.authenticator_reset_at) return true;
+  if (user.totp_enabled) return true;
   const m = mode();
   if (m === 'all') return true;
   if (m === 'admins') return isAdministrator(user, client);

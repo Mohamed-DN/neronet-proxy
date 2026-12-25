@@ -7,15 +7,19 @@ import { formatDate } from '../i18n/format';
 import { useChangeOwnPassword } from '../services/queries/users';
 import { Button, Card, CardHeader, FormField, Input, OwnPasswordField, useToast } from '../ui';
 
-/** Choosing one's own password. `onDone` says it is saved; the other sessions of the account are over then. */
-export function PasswordForm({ onDone }: { onDone?: () => void }) {
-  const { t } = useTranslation('ui');
+/**
+ * One's own password. Without `settings` it is the note on every page while somebody else's choice is the password of
+ * whoever is signed in; with it, the card in Settings, which leaves that case to the note.
+ */
+export default function PasswordNote({ settings = false, className }: { settings?: boolean; className?: string }) {
+  const { t, i18n } = useTranslation('ui');
   const { user, refreshUser } = useAuth();
   const { notify } = useToast();
   const change = useChangeOwnPassword();
   const [own, setOwn] = useState('');
   const [chosen, setChosen] = useState('');
-  if (!user) return null;
+  const since = user?.password_set_by_other_at;
+  if (!user || Boolean(since) === settings) return null;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -28,65 +32,47 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
     setChosen('');
     notify(t('passwordNote.done'), { tone: 'success' });
     // The form goes, or its button is off: focus would fall to the page's body.
-    if (onDone) onDone();
-    else document.getElementById('main-content')?.focus();
-    if (user.password_set_by_other_at) await refreshUser();
+    document.getElementById('main-content')?.focus();
+    if (since) await refreshUser();
   };
   const { code, status } = (change.error ?? {}) as { code?: string; status?: number };
   const unchanged = code === 'password_unchanged';
 
   return (
-    <form onSubmit={(event) => void save(event)} className="max-w-md space-y-4">
-      <OwnPasswordField label={t('passwordNote.now')} value={own} onChange={setOwn} error={change.error} />
-      <FormField
-        label={t('passwordNote.chosen')}
-        hint={t('passwordNote.hint')}
-        error={unchanged ? t('passwordNote.unchanged') : null}
-        required
-      >
-        <Input
-          type="password"
-          autoComplete="new-password"
-          value={chosen}
-          onChange={(event) => setChosen(event.target.value)}
-        />
-      </FormField>
-      {change.isError && !unchanged && code !== 'own_password_wrong' && status !== 429 && (
-        <p role="alert" className="text-body text-danger">
-          {because(t('passwordNote.failed'), change.error)}
-        </p>
-      )}
-      <Button type="submit" variant="primary" loading={change.isPending} disabled={!own || [...chosen].length < 8}>
-        {t('passwordNote.save')}
-      </Button>
-    </form>
-  );
-}
-
-/**
- * On every page while somebody else could come in as whoever is signed in: they chose the password, or took the
- * authenticator away. A password of one's own ends it.
- */
-export default function PasswordNote({ className }: { className?: string }) {
-  const { t, i18n } = useTranslation('ui');
-  const { user } = useAuth();
-  const since = user?.password_set_by_other_at as string | null | undefined;
-  if (!user || !since) return null;
-  const reset = user.authenticator_reset_at;
-  // The server writes both at once when it was the authenticator.
-  const which = reset && reset >= since ? 'resetBody' : 'body';
-
-  return (
     <Card className={className}>
       <CardHeader
         as="h2"
-        title={t(which === 'body' ? 'passwordNote.title' : 'passwordNote.resetTitle')}
-        description={t(`passwordNote.${which}`, {
-          date: formatDate(i18n.language, since),
-          who: user.authenticator_reset_by
-        })}
+        title={t(settings ? 'passwordNote.own' : 'passwordNote.title')}
+        description={
+          settings
+            ? t('passwordNote.ownBody')
+            : t('passwordNote.body', { date: formatDate(i18n.language, String(since)) })
+        }
       />
-      <PasswordForm />
+      <form onSubmit={(event) => void save(event)} className="max-w-md space-y-4">
+        <OwnPasswordField label={t('passwordNote.now')} value={own} onChange={setOwn} error={change.error} />
+        <FormField
+          label={t('passwordNote.chosen')}
+          hint={t('passwordNote.hint')}
+          error={unchanged ? t('passwordNote.unchanged') : null}
+          required
+        >
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={chosen}
+            onChange={(event) => setChosen(event.target.value)}
+          />
+        </FormField>
+        {change.isError && !unchanged && code !== 'own_password_wrong' && status !== 429 && (
+          <p role="alert" className="text-body text-danger">
+            {because(t('passwordNote.failed'), change.error)}
+          </p>
+        )}
+        <Button type="submit" variant="primary" loading={change.isPending} disabled={!own || [...chosen].length < 8}>
+          {t('passwordNote.save')}
+        </Button>
+      </form>
     </Card>
   );
 }

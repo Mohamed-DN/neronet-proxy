@@ -125,7 +125,7 @@ describe('Overview page: the network as a map', () => {
     stubApi({ nodes: THREE, overview: STATS });
     renderOverview();
 
-    expect(await screen.findByText('2 devices connected, one not connected, none blocked.')).toBeInTheDocument();
+    expect(await screen.findByText('2 devices in service, one not connected, none blocked.')).toBeInTheDocument();
     expect(document.body.textContent ?? '').not.toContain('·');
   });
 
@@ -142,15 +142,15 @@ describe('Overview page: the network as a map', () => {
     const { container } = renderOverview();
 
     const view = await map();
-    await view.findByRole('button', { name: 'Alpha, Connected' });
-    expect(view.getByRole('button', { name: 'Gate, gateway, Connected' }).querySelector('svg')).toHaveAttribute(
+    await view.findByRole('button', { name: 'Alpha, In service' });
+    expect(view.getByRole('button', { name: 'Gate, gateway, In service' }).querySelector('svg')).toHaveAttribute(
       'data-station',
       'interchange'
     );
     expect(
-      view.getByRole('button', { name: 'Exit, exit to the internet, Connected' }).querySelector('svg')
+      view.getByRole('button', { name: 'Exit, exit to the internet, In service' }).querySelector('svg')
     ).toHaveAttribute('data-station', 'terminus');
-    expect(view.getByRole('button', { name: 'Down, Not connected' }).querySelector('svg')).toHaveAttribute(
+    expect(view.getByRole('button', { name: 'Down, Interrupted' }).querySelector('svg')).toHaveAttribute(
       'data-station',
       'interrupted'
     );
@@ -169,7 +169,7 @@ describe('Overview page: the network as a map', () => {
     stubApi({ nodes: many, overview: STATS });
     const { container } = renderOverview();
 
-    await screen.findByRole('button', { name: 'Device 00, Connected' });
+    await screen.findByRole('button', { name: 'Device 00, In service' });
     for (const line of container.querySelectorAll('path[data-line]')) {
       expect(isOctilinear(line.getAttribute('d') ?? '')).toBe(true);
     }
@@ -181,8 +181,8 @@ describe('Overview page: the network as a map', () => {
     renderOverview();
 
     const view = await map();
-    (await view.findByRole('button', { name: 'Bravo, Connected' })).focus();
-    expect(view.getByRole('button', { name: 'Bravo, Connected' })).toHaveFocus();
+    (await view.findByRole('button', { name: 'Bravo, In service' })).focus();
+    expect(view.getByRole('button', { name: 'Bravo, In service' })).toHaveFocus();
     await user.keyboard('{Enter}');
 
     expect(await screen.findByTestId('node-detail-route')).toBeInTheDocument();
@@ -195,7 +195,7 @@ describe('Overview page: the network as a map', () => {
 
     await user.click(await screen.findByText('Show the devices as a list'));
     const list = screen.getByRole('region', { name: 'Lab' });
-    expect(within(list).getByRole('button', { name: /Charlie/ })).toHaveTextContent('Not connected');
+    expect(within(list).getByRole('button', { name: /Charlie/ })).toHaveTextContent('Interrupted');
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
   });
 
@@ -208,10 +208,10 @@ describe('Overview page: the network as a map', () => {
     renderOverview();
 
     const view = await map();
-    expect(await view.findByRole('button', { name: 'Lab, 50 devices, Connected' })).toBeInTheDocument();
+    expect(await view.findByRole('button', { name: 'Lab, 50 devices, In service' })).toBeInTheDocument();
     expect(view.getAllByRole('button')).toHaveLength(2);
     expect(screen.getByText(/each sub-network is a single stop/)).toBeInTheDocument();
-    expect(screen.getByText('65 devices connected, none disconnected, none blocked.')).toBeInTheDocument();
+    expect(screen.getByText('65 devices in service, none disconnected, none blocked.')).toBeInTheDocument();
   });
 
   it('shows the default sub-network under its translated name', async () => {
@@ -242,11 +242,11 @@ describe('Overview page: the network as a map', () => {
     const { container } = renderOverview();
 
     const view = await map();
-    expect(await view.findByRole('button', { name: 'Only, Connected' })).toBeInTheDocument();
+    expect(await view.findByRole('button', { name: 'Only, In service' })).toBeInTheDocument();
     expect(view.getByText('No sub-network')).toBeInTheDocument();
     expect(container.querySelectorAll('path[data-cap]')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Add a device' })).toBeInTheDocument();
-    expect(screen.getByText('1 device connected, none disconnected, none blocked.')).toBeInTheDocument();
+    expect(screen.getByText('1 device in service, none disconnected, none blocked.')).toBeInTheDocument();
   });
 
   it('shares a gateway between the lines it serves and ends an exit where its lines end', async () => {
@@ -265,11 +265,11 @@ describe('Overview page: the network as a map', () => {
     const { container } = renderOverview();
 
     const view = await map();
-    const gate = await view.findByRole('button', { name: 'Gate, gateway, Connected' });
-    const door = view.getByRole('button', { name: 'Door, exit to the internet, Connected' });
+    const gate = await view.findByRole('button', { name: 'Gate, gateway, In service' });
+    const door = view.getByRole('button', { name: 'Door, exit to the internet, In service' });
     expect(gate).toHaveAttribute('data-shared', 'true');
     expect(door).toHaveAttribute('data-shared', 'true');
-    expect(view.getAllByRole('button', { name: 'Gate, gateway, Connected' })).toHaveLength(1);
+    expect(view.getAllByRole('button', { name: 'Gate, gateway, In service' })).toHaveLength(1);
     expect(container.querySelectorAll('path[data-line]')).toHaveLength(2);
     for (const line of container.querySelectorAll('path[data-line]')) {
       expect(isOctilinear(line.getAttribute('d') ?? '')).toBe(true);
@@ -283,7 +283,7 @@ describe('Overview page: the network as a map', () => {
     const link = await screen.findByRole('link', { name: 'Open the full map' });
     expect(link).toHaveAttribute('href', '/topology');
     expect(screen.queryByRole('button', { name: /open the (full|network) map/i })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Map' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Network map' })).toBeNull();
   });
 
   it('has no old figures list, progress bar or sketch', async () => {
@@ -393,7 +393,7 @@ describe('Overview page: the network as a map', () => {
     });
     const { container, unmount } = renderOverview(theme);
 
-    await screen.findByRole('button', { name: 'Alpha, Connected' });
+    await screen.findByRole('button', { name: 'Alpha, In service' });
     await expectNoAxeViolations(container, theme);
     unmount();
   });

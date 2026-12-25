@@ -57,7 +57,7 @@ describe('PortalLayout', () => {
   it('links to what the server keeps, for a member too', () => {
     auth.user = MEMBER;
     renderLayout('/me');
-    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/me/privacy');
+    expect(screen.getByRole('link', { name: 'What this server keeps' })).toHaveAttribute('href', '/me/privacy');
   });
 
   it('keeps language and theme in the account menu', async () => {

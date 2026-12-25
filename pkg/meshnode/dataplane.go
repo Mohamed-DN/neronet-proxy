@@ -8,7 +8,6 @@ import (
 	"log"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
@@ -325,9 +324,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			return nil, err
 		}
 		manager.decoys = watch
-		if opts.MeshDNS {
-			manager.filter = newNameFilter(filepath.Join(filepath.Dir(netmapPath), nameListDir), opts.Control.NameList)
-		}
 	}
 
 	if opts.ExternalTUN == nil {
@@ -415,9 +411,6 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	go reportDrops(loopCtx, dev, dropReportInterval)
 	if manager.decoys != nil {
 		go manager.decoys.run(loopCtx)
-	}
-	if manager.filter != nil {
-		go manager.filter.run(loopCtx)
 	}
 	go manager.lan.run(loopCtx)
 	// Round trips to the profile devices this gateway serves, and the console's connection

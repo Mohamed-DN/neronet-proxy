@@ -18,8 +18,6 @@ interface SpaceState {
   created_at: string;
   /** Another size is on its way. */
   resizing?: boolean;
-  /** Its person has no password any more and waits for a new one. */
-  password_asked_at?: string;
 }
 
 /** A space as its person sees it. Where it is comes only while it is open. */
@@ -75,13 +73,12 @@ export function useMySpaces(): UseQueryResult<{ providers: SpaceOffer[]; spaces:
   });
 }
 
-export function useFileServers(enabled = true, poll = true): UseQueryResult<FileServer[], Error> {
+export function useFileServers(): UseQueryResult<FileServer[], Error> {
   return useQuery({
     queryKey: queryKeys.spacesAll,
-    enabled,
     queryFn: async ({ signal }) =>
       (await apiRequest<{ providers?: FileServer[] }>('/spaces', { signal }))?.providers ?? [],
-    refetchInterval: ({ state }) => poll && every((state.data ?? []).flatMap((server) => server.spaces))
+    refetchInterval: ({ state }) => every((state.data ?? []).flatMap((server) => server.spaces))
   });
 }
 
@@ -120,12 +117,6 @@ export const useSpacePassword = () =>
   useSpaceMutation(
     ({ id, ...body }: { id: string; current_password: string }): Promise<{ password: string }> =>
       apiRequest(spacePath(id, 'password'), { method: 'POST', body })
-  );
-
-/** Asks for another password, which the owner of the file server makes there; or says that it was done. */
-export const useNewSpacePassword = () =>
-  useSpaceMutation(({ id, wanted }: { id: string; wanted: boolean }) =>
-    apiRequest(spacePath(id, 'new-password'), { method: wanted ? 'POST' : 'DELETE' })
   );
 
 export const useDecideSpace = () =>

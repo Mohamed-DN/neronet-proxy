@@ -11,13 +11,13 @@
   },
   "disabled": {
     "title": "NeroDrop is turned off for your organisation",
-    "body": "It has been switched off for the whole organisation. Whoever administers it turns it on again with the switch at the bottom of this page."
+    "body": "An administrator turned it off. Ask them if you need to send files."
   },
   "readOnly": "Your role can receive files but not send them.",
   "send": {
     "heading": "Send",
     "file": "File",
-    "fileHint": "Up to {{size}}.",
+    "fileHint": "Up to {{size}}. Larger files and resuming an interrupted transfer come in a later version.",
     "chosen": "{{name}}, {{size}}",
     "recipient": "Send to",
     "recipientPlaceholder": "Choose a person",
@@ -94,8 +94,9 @@
   },
   "privacy": {
     "summary": "How your file is protected",
-    "encrypted": "The file and its name are encrypted in this browser. The key is only in the link, after the # sign, which never reaches the server.",
-    "path": "The encrypted file passes through the server and stays on the gateway until downloaded or expired. There its size, sender, recipient and expiry can be seen, not its content or name.",
-    "link": "To download it, the recipient must be signed in as themselves and have the link."
+    "encrypted": "The file and its name are encrypted in this browser with a new key for every transfer (AES-256-GCM). The key is only in the link, after the # sign, which browsers never send to a server.",
+    "path": "The encrypted file passes through the console's web server and stays on your organisation's gateway until it is downloaded or expires. Both see only encrypted data, its size, who sent it to whom and when it expires. Neither can read the file or its name.",
+    "link": "To download it, the recipient must be signed in as themselves and have the link.",
+    "later": "Large files and resuming an interrupted transfer come in a later version."
   }
 }

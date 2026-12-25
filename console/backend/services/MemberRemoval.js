@@ -38,54 +38,6 @@ async function heirOf(client, owners, actor, leaving) {
 }
 
 /**
- * Takes away what a person has in use in one organisation: their devices wait for an administrator, the machines others
- * depend on pass to one of `heirs`, and the keys and invitations they made end. For the caller's transaction, which holds
- * the lifecycle lock and changes the epoch afterwards. `hidden` lists those of `held` and `kept` in a hidden group.
- */
-async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, heirs }) {
-  const machines = await client.query(
-    `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
-      AND (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL) FOR UPDATE`,
-    [userId, orgId, INFRASTRUCTURE_ROLES]
-  );
-  const kept = machines.rows.map((r) => r.id);
-  if (kept.length > 0) {
-    const heir = await heirOf(client, heirs, actor, userId);
-    if (!heir) throw new RemovalError('no_active_owner', NO_HEIR);
-    await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = ANY($1::text[])', [kept, heir]);
-  }
-  const stopped = await client.query(
-    `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
-            admission_changed_at = NOW(), updated_at = NOW()
-      WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND NOT (id = ANY($4::text[]))
-      RETURNING id, admission_hold, quarantine_reason`,
-    [userId, orgId, actor?.id || null, kept]
-  );
-  // One that was blocked or refused before stays so: it does not wait for anybody.
-  const held = stopped.rows
-    .filter((r) => r.admission_hold !== 'rejected' && r.quarantine_reason === `admission:${r.admission_hold}`)
-    .map((r) => r.id);
-  // Named apart, for whoever may see the hidden groups (services/FleetVisibility.js).
-  const open = nodeVisibility('standard', {}, 1);
-  const concerned = [...held, ...kept];
-  const seen = await client.query(
-    `SELECT n.id FROM nodes n ${open.join} WHERE n.id = ANY($1::text[]) AND ${open.where}`,
-    [concerned]
-  );
-  await client.query(
-    'UPDATE preauth_keys SET revoked_at = NOW() WHERE owner_id = $1 AND organization_id = $2 AND revoked_at IS NULL',
-    [userId, orgId]
-  );
-  await client.query(
-    `UPDATE invitations SET revoked_at = NOW(), revoked_by = $3
-      WHERE created_by = $1 AND organization_id = $2 AND revoked_at IS NULL AND used_at IS NULL`,
-    [userId, orgId, actor?.id || null]
-  );
-  for (const { id } of stopped.rows) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
-  return { held, kept, hidden: concerned.filter((id) => !seen.rows.some((r) => r.id === id)) };
-}
-
-/**
  * Returns null when the person is not a member, otherwise the role they had and what happened to their devices and
  * account. `hidden` lists those of `held` and `kept` that are in a hidden group: not for everybody's eyes.
  */
@@ -131,8 +83,48 @@ async function removeMember(orgId, userId, actor) {
         return result;
       }
 
-      const taken = await takeEverythingInUse(client, afterCommit, { orgId, userId, actor, heirs: others });
-      Object.assign(result, taken);
+      const machines = await client.query(
+        `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
+          AND (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL) FOR UPDATE`,
+        [userId, orgId, INFRASTRUCTURE_ROLES]
+      );
+      result.kept = machines.rows.map((r) => r.id);
+      if (result.kept.length > 0) {
+        const heir = await heirOf(client, others, actor, userId);
+        if (!heir) throw new RemovalError('no_active_owner', NO_HEIR);
+        await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = ANY($1::text[])', [
+          result.kept,
+          heir
+        ]);
+      }
+      const held = await client.query(
+        `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
+              admission_changed_at = NOW(), updated_at = NOW()
+        WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND NOT (id = ANY($4::text[]))
+        RETURNING id, admission_hold, quarantine_reason`,
+        [userId, orgId, actor?.id || null, result.kept]
+      );
+      // One that was blocked or refused before stays so: it does not wait for anybody.
+      result.held = held.rows
+        .filter((r) => r.admission_hold !== 'rejected' && r.quarantine_reason === `admission:${r.admission_hold}`)
+        .map((r) => r.id);
+      // Named apart, for whoever may see the hidden groups (services/FleetVisibility.js).
+      const open = nodeVisibility('standard', {}, 1);
+      const concerned = [...result.held, ...result.kept];
+      const seen = await client.query(
+        `SELECT n.id FROM nodes n ${open.join} WHERE n.id = ANY($1::text[]) AND ${open.where}`,
+        [concerned]
+      );
+      result.hidden = concerned.filter((id) => !seen.rows.some((r) => r.id === id));
+      await client.query(
+        'UPDATE preauth_keys SET revoked_at = NOW() WHERE owner_id = $1 AND organization_id = $2 AND revoked_at IS NULL',
+        [userId, orgId]
+      );
+      await client.query(
+        `UPDATE invitations SET revoked_at = NOW(), revoked_by = $3
+        WHERE created_by = $1 AND organization_id = $2 AND revoked_at IS NULL AND used_at IS NULL`,
+        [userId, orgId, actor?.id || null]
+      );
 
       if ((user.organization_id || 'org-default') === orgId) {
         const other = (
@@ -159,9 +151,11 @@ async function removeMember(orgId, userId, actor) {
       }
       // Last, after every node: the lock order in AppAuthService.
       await AclEngine.bumpEpoch('acl', client);
+      const stopped = held.rows.map((r) => r.id);
+      for (const id of stopped) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
       return result;
     })
   );
 }
 
-module.exports = { RemovalError, heirOf, removeMember, takeEverythingInUse };
+module.exports = { RemovalError, heirOf, removeMember };

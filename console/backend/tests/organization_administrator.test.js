@@ -41,7 +41,7 @@ describe('the administrator of an organisation', () => {
       await pool.query(
         `INSERT INTO nodes (id, organization_id, name, overlay_ipv4, overlay_ipv6, public_key, role, is_healthy, user_id,
                             node_capabilities, lan_whole, lan_networks)
-         VALUES ($1, $2, $1, $3, $4, $5, 'CLIENT_ORIGIN', TRUE, $6, '{lan-network-v1,decoy-v1,name-filter-v1}', TRUE, $7)`,
+         VALUES ($1, $2, $1, $3, $4, $5, 'CLIENT_ORIGIN', TRUE, $6, '{lan-network-v1,decoy-v1}', TRUE, $7)`,
         [
           `${org}-node`,
           org,
@@ -66,8 +66,7 @@ describe('the administrator of an organisation', () => {
     ['post', '/services', { node_id: `${org}-node`, name: 'Photos', kind: 'web', port: 2342 }],
     ['post', '/services', { node_id: `${org}-node`, name: 'Casa', kind: 'network', lan_network: HOME }],
     ['post', '/decoys', { node_id: `${org}-node`, kind: 'ssh' }],
-    ['put', '/devices/gateway', { node_id: `${org}-node`, endpoint: 'gw.example:51820' }],
-    ['put', `/name-filter/devices/${org}-node`, { mode: 'own', resolver: '192.168.1.5' }]
+    ['put', '/devices/gateway', { node_id: `${org}-node`, endpoint: 'gw.example:51820' }]
   ];
 
   it('changes the network of their own organisation', async () => {
@@ -77,8 +76,7 @@ describe('the administrator of an organisation', () => {
         ['post', '/acl/rules', rule],
         ['put', '/acl/default-policy', { default_policy: 'open' }],
         ['put', '/devices/exit-policy', { self_service: false }],
-        ['put', '/drop/policy', { enabled: true }],
-        ['put', '/name-filter', { lists: ['danger'], exceptions: ['shop.example'] }]
+        ['put', '/drop/policy', { enabled: true }]
       ]) {
         const res = await send(who, method, path, body);
         assert.ok(res.status < 300, `${who} ${path}: ${res.status} ${JSON.stringify(res.body)}`);

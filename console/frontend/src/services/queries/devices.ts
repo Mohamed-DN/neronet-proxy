@@ -27,8 +27,6 @@ export interface RegisterProfileDeviceInput {
   exit_node_id?: string;
   /** ADR 0036: how the device connects. Omitted for plain WireGuard. */
   access_method?: AccessMethod;
-  /** The device of one's own whose access is made again: the new one stays on its gateway. */
-  replaces?: string;
 }
 
 export interface ProfileExit {
@@ -96,8 +94,7 @@ export function useRegisterProfileDevice(): UseMutationResult<
       preshared_key,
       only_me,
       exit_node_id,
-      access_method,
-      replaces
+      access_method
     }: RegisterProfileDeviceInput) =>
       apiPost<ProfileDeviceResponse>('/devices/profile', {
         name,
@@ -105,33 +102,12 @@ export function useRegisterProfileDevice(): UseMutationResult<
         preshared_key,
         only_me,
         ...(exit_node_id ? { exit_node_id } : {}),
-        ...(access_method && access_method !== 'wireguard' ? { access_method } : {}),
-        ...(replaces ? { replaces } : {})
+        ...(access_method && access_method !== 'wireguard' ? { access_method } : {})
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: nodesKey });
     }
   });
-}
-
-/**
- * Gives a new device the names of the one it replaced. They are free only once that one is gone: until then the server
- * calls the new one "name 2". Answers with what was taken; after a refusal the new one keeps the rest of its own.
- */
-export async function takeNames(id: string, name: string, dnsName?: string | null) {
-  const path = `/nodes/${encodeURIComponent(id)}`;
-  const taken: { name?: string; dns_name?: string } = {};
-  try {
-    await apiPut(path, { name });
-    taken.name = name;
-    if (dnsName) {
-      const body = { action: 'set_dns_name', dns_name: dnsName };
-      taken.dns_name = (await apiPost<{ dns_name: string }>(`${path}/action`, body)).dns_name;
-    }
-  } catch {
-    // The access itself is made and works under any name.
-  }
-  return taken;
 }
 
 /** Says of a device already added whether only its owner uses it. */

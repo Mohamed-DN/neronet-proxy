@@ -8,13 +8,11 @@ import {
   useAskForSpace,
   useCloseSpace,
   useMySpaces,
-  useNewSpacePassword,
   useSpacePassword,
   useTakeBackSpace,
   type MySpace,
   type SpaceOffer
 } from '../services/queries/spaces';
-import { useMyServices } from '../services/queries/services';
 import { NAME, failureText, spaceAddress, spaceRefusal, spaceSize, usedOf, wholeGib } from '../services/spaceWords';
 import { Button } from '../ui/Button';
 import { CodeText } from '../ui/CodeText';
@@ -134,9 +132,6 @@ function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void })
   const { t } = useTranslation(['spaces', 'portal']);
   const [platform, setPlatform] = useState<Platform>(() => detectPlatform() ?? 'windows');
   const show = useSpacePassword();
-  const lost = useNewSpacePassword();
-  const { data: services = [] } = useMyServices();
-  const way = services.find((s) => s.granted && s.for_spaces?.includes(space.provider_id));
   const [own, setOwn] = useState('');
   // Only here, and gone with the dialog.
   const password = show.data?.password;
@@ -179,16 +174,7 @@ function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void })
             {t('open.once')}
           </p>
         ) : space.password === 'given' && !show.isPending ? (
-          <div className="space-y-3">
-            <p className="text-body text-content">{t(space.password_asked_at ? 'open.asked' : 'open.given')}</p>
-            <Button
-              loading={lost.isPending}
-              onClick={() => lost.mutate({ id: space.id, wanted: !space.password_asked_at })}
-            >
-              {t(space.password_asked_at ? 'mine.takeBack' : 'open.askNew')}
-            </Button>
-            <Problem error={lost.error} />
-          </div>
+          <p className="text-body text-muted">{t('open.given')}</p>
         ) : (
           <form
             className="space-y-4 rounded-card border border-border-subtle p-4"
@@ -214,9 +200,7 @@ function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void })
             <li key={step}>{t(`steps.${platform}.${step}`)}</li>
           ))}
         </ol>
-        <p className="text-caption text-muted">
-          {t(!way?.granted || way.available ? 'open.away' : way.needs_device ? 'open.noDevice' : 'open.shut')}
-        </p>
+        <p className="text-caption text-muted">{t('open.away')}</p>
       </div>
     </Dialog>
   );
@@ -256,7 +240,7 @@ export default function MySpaces() {
       ) : (
         <RowList label={t('mine.title')}>
           {mine.data.spaces.map((space) => (
-            <li key={space.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <li key={space.id} className="flex flex-col gap-3 px-1 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="break-words text-body font-medium text-content">{space.name}</p>
                 <p className="mt-1 text-caption text-muted">
@@ -269,21 +253,13 @@ export default function MySpaces() {
                 )}
               </div>
               <div className="flex shrink-0 gap-2">
-                {/^(waiting|denied|failed)$/.test(space.status) && (
+                {space.status === 'waiting' && (
                   <Button size="lg" disabled={takeBack.isPending} onClick={() => takeBack.mutate(space.id)}>
-                    {t(space.status === 'waiting' ? 'mine.takeBack' : 'putAway')}
+                    {t('mine.takeBack')}
                   </Button>
                 )}
                 {space.status === 'open' && (
                   <>
-                    <Button
-                      size="lg"
-                      variant="primary"
-                      aria-label={t('open.title', { name: space.name })}
-                      onClick={() => setOpen({ what: 'open', id: space.id })}
-                    >
-                      {t('mine.open')}
-                    </Button>
                     <Button
                       size="lg"
                       variant="ghost"
@@ -293,7 +269,14 @@ export default function MySpaces() {
                         setOpen({ what: 'close', id: space.id });
                       }}
                     >
-                      {t('closeSpace')}
+                      {t('close')}
+                    </Button>
+                    <Button
+                      size="lg"
+                      aria-label={t('open.title', { name: space.name })}
+                      onClick={() => setOpen({ what: 'open', id: space.id })}
+                    >
+                      {t('mine.open')}
                     </Button>
                   </>
                 )}

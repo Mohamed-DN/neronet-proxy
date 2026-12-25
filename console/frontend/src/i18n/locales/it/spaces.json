@@ -8,9 +8,7 @@
   "closeSpace": "Chiudi lo spazio",
   "closeNamed": "Chiudi lo spazio {{name}}",
   "closeTitle": "Chiudere lo spazio {{name}}?",
-  "closeBody": "Nessuno potrà più aprirlo. I file restano sul server, e il nome e la grandezza restano occupati. Solo chi cura quel server può riaprire lo spazio.",
-  "putAway": "Togli dall'elenco",
-  "reopen": "Come riaprirlo, sul server di file",
+  "closeBody": "Nessuno potrà più aprirlo. I file restano sul server. Solo chi cura quel server può riaprire lo spazio.",
   "sizeLabel": "Grandezza in GB",
   "used": "{{used}} usati su {{size}}",
   "spacesOf": "Spazi su {{name}}",
@@ -85,11 +83,6 @@
     "denyNamed": "Rifiuta lo spazio {{name}} di {{who}}",
     "approveNamed": "Approva lo spazio {{name}} di {{who}}"
   },
-  "lost": {
-    "title": "Serve una nuova password",
-    "body": "Si crea solo sul server di file, con questo comando. Dai la nuova password soltanto a chi la aspetta, poi premi Fatto.",
-    "line": "{{who}} aspetta una nuova password per lo spazio {{name}} su {{server}}"
-  },
   "mine": {
     "title": "I tuoi spazi per i file",
     "ask": "Chiedi uno spazio",
@@ -109,7 +102,7 @@
     "takeBack": "Ritira",
     "open": "Apri",
     "status": {
-      "waiting": "Aspetta il sì di un amministratore. Poi qui trovi Apri.",
+      "waiting": "Aspetta un amministratore.",
       "making": "È in preparazione.",
       "closing": "È in chiusura.",
       "closed": "Chiuso. I tuoi file sono ancora sul server.",
@@ -127,12 +120,8 @@
     "show": "Mostra la password",
     "making": "Il server di file la sta creando",
     "once": "Salva adesso questa password. Non si vedrà più.",
-    "given": "La password si vede una volta sola ed è già stata creata. Se non ce l'hai, chiedine una nuova.",
-    "askNew": "Chiedi una nuova password",
-    "asked": "Hai chiesto una nuova password. Te la darà un amministratore.",
-    "away": "Fuori casa NeroNet deve essere acceso.",
-    "noDevice": "Per aprirlo fuori casa, prima aggiungi questo dispositivo in «I miei dispositivi».",
-    "shut": "Fuori casa per ora non si apre. Dillo a un amministratore."
+    "given": "La password ti è già stata data. Se l'hai persa, chiedine una nuova a chi cura il server di file.",
+    "away": "Fuori casa NeroNet deve essere acceso."
   },
   "steps": {
     "ios": {
@@ -178,7 +167,7 @@
     "person_gone": "Questa persona non è più nella rete.",
     "invalid_host": "Scrivi il nome in minuscolo, senza smb:// e senza barra.",
     "no_such_service": "Questo servizio non c'è più.",
-    "password_used": "La password era già stata creata e non si può rivedere. Chiedine una nuova qui sopra.",
+    "password_used": "La password è già stata data. Chiedine una nuova a chi cura il server di file.",
     "password_no_answer": "Il server di file non ha risposto. Riprova tra un momento.",
     "password_failed": "Il server di file non ha dato la password. Riprova, oppure dillo a un amministratore."
   }

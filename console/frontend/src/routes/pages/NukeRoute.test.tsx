@@ -142,7 +142,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // Verify Title & Stats
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Data erasure/i);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Permanent data erasure/i);
     });
 
     // Check Stat cards
@@ -422,7 +422,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     renderNuke();
 
     // Switch to the DMS tab
-    const dmsTab = screen.getByRole('tab', { name: /Countdown/i });
+    const dmsTab = screen.getByRole('tab', { name: /Presence check and signals/i });
     await user.click(dmsTab);
 
     // Another administrator may have set it, or replaced it.
@@ -439,7 +439,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await user.click(resetBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/Done: the countdown has started again./i)).toBeInTheDocument();
+      expect(screen.getByText(/Heartbeat confirmed. The countdown has restarted./i)).toBeInTheDocument();
     });
   });
 
@@ -536,7 +536,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
         return jsonResponse({});
       });
       renderNuke();
-      await user.click(await screen.findByRole('tab', { name: /conto alla rovescia/i }));
+      await user.click(await screen.findByRole('tab', { name: /controllo di presenza/i }));
       await user.click(screen.getByRole('button', { name: /cancella tutti i dati ora/i }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).queryByPlaceholderText('DESTROY EVERYTHING PERMANENTLY')).toBeNull();
@@ -565,7 +565,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     });
 
     renderNuke();
-    await user.click(await screen.findByRole('tab', { name: /Countdown/i }));
+    await user.click(await screen.findByRole('tab', { name: /Presence check and signals/i }));
     await user.click(screen.getByRole('button', { name: /Erase all data now/i }));
 
     const dialog = await screen.findByRole('dialog');
@@ -573,7 +573,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       within(dialog).getByPlaceholderText('DESTROY EVERYTHING PERMANENTLY'),
       'DESTROY EVERYTHING PERMANENTLY'
     );
-    await user.type(within(dialog).getByPlaceholderText('Password…'), 'super-secret-2026');
+    await user.type(within(dialog).getByPlaceholderText('Super-admin password...'), 'super-secret-2026');
     await user.click(within(dialog).getByRole('button', { name: /Erase everything now/i }));
 
     expect(await screen.findByText('Global erasure started.')).toBeInTheDocument();

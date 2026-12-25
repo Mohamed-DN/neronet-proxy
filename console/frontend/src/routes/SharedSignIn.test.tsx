@@ -192,7 +192,7 @@ describe('coming back from NeroID', () => {
     answers['/auth/mfa/verify'] = { body: { token: 'session', user: USER } };
     left('sign_in', '/nodes');
     back('four');
-    await userEvent.type(await screen.findByLabelText(/App code/), '123456{Enter}');
+    await userEvent.type(await screen.findByLabelText(/Code from the/), '123456{Enter}');
     expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
     expect(bodies('/auth/mfa/verify')).toEqual([{ mfa_token: 'm1', code: '123456' }]);
   });

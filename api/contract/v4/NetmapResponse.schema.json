@@ -438,29 +438,6 @@
         "host_port"
       ]
     },
-    "NameFilter": {
-      "properties": {
-        "lists": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "maxItems": 8
-        },
-        "allowed": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "maxItems": 1000
-        },
-        "resolver": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
     "NetmapExit": {
       "properties": {
         "via": {
@@ -701,9 +678,6 @@
         },
         "door_certificate": {
           "$ref": "#/$defs/DoorCertificate"
-        },
-        "name_filter": {
-          "$ref": "#/$defs/NameFilter"
         },
         "dns_name": {
           "type": "string"

@@ -21,7 +21,7 @@
     "address": "Asked from",
     "unknownAddress": "Unknown address",
     "warning": "Approve only if you started this on your own device just now. If you do not recognise it, deny it.",
-    "totp": "6-digit code from the app on your phone",
+    "totp": "Code from your authenticator",
     "totpHint": "Six digits. Needed because your account uses a second step.",
     "approve": "Approve",
     "deny": "Deny",
@@ -30,9 +30,9 @@
     "confirmCode": "Type the code shown in the app",
     "confirmCodeHint": "Read it off the app's own screen. If the app shows no code, or a different one, deny this.",
     "recovery": "Recovery code",
-    "recoveryHint": "One of the recovery codes you saved.",
+    "recoveryHint": "One of the single-use codes you saved when you set up your authenticator.",
     "useRecovery": "Use a recovery code instead",
-    "useAuthenticator": "Use the app code instead"
+    "useAuthenticator": "Use the authenticator code instead"
   },
   "done": {
     "approved": {
@@ -50,9 +50,9 @@
     "notFound": "No app is waiting for that code. Check it against the app's screen.",
     "expired": "That code has expired. Start again in the app to get a new one.",
     "used": "That code was already used. Start again in the app to get a new one.",
-    "mfaRequired": "Enter the app code from your phone to approve.",
+    "mfaRequired": "Enter the code from your authenticator to approve.",
     "mfaInvalid": "That code is not right. Try the current one.",
-    "mfaSetup": "Before approving an app you need the code on your phone: set it up.",
+    "mfaSetup": "Your account needs a second step before you can approve an app. Set up your authenticator first.",
     "blocked": "One of your devices is blocked. An administrator must unblock it before you add an app.",
     "installation": "This installation cannot be connected. Reinstall the app and try again.",
     "tooMany": "Too many attempts. Wait a few minutes and try again.",
@@ -71,13 +71,13 @@
     "neverUsed": "Not used yet",
     "signOut": "Sign out",
     "confirm": {
-      "title": "Sign {{name}} out?",
+      "title": "Sign out {{name}}?",
       "body": "The app is signed out and its connection to your network is cut right away. To use it again, sign in again with a new code.",
-      "confirm": "Sign out",
+      "confirm": "Sign out and cut it",
       "done": "{{name}} was signed out.",
       "failed": "That did not work."
     },
-    "suspended": "Expired",
+    "suspended": "Suspended",
     "suspendedNote": "Its approval ended. Open the app and sign in again, or remove it for good.",
     "removeForGood": "Remove for good",
     "forGood": {

@@ -29,13 +29,17 @@
       "term": "Not reported yet",
       "body": "The device has not sent this information yet: it does not mean it failed the check."
     },
+    "attestation": {
+      "term": "Device checks",
+      "body": "Proof signed by the device itself that confirms its security features."
+    },
     "quarantine": {
       "term": "Block",
-      "body": "The device stays registered but does not talk to the others until you unblock it."
+      "body": "The device stays registered but cannot communicate with the others until the block is removed."
     },
     "revoke": {
-      "term": "Remove from the network",
-      "body": "The device leaves the network and its key stops working: this cannot be undone."
+      "term": "Revoke",
+      "body": "The device is disconnected and its key is no longer accepted: this cannot be undone."
     },
     "subnetwork": {
       "term": "Sub-network",
@@ -45,9 +49,21 @@
       "term": "Access rules",
       "body": "The list that decides which devices may communicate, by address and port. If no rule allows it, communication is blocked."
     },
+    "blockingRule": {
+      "term": "Blocking rule",
+      "body": "A rule that discards traffic between two given addresses without notifying anyone."
+    },
+    "rules": {
+      "term": "Rules",
+      "body": "The settings that decide which links are allowed. They do not prove that data is flowing."
+    },
     "path": {
       "term": "Path",
       "body": "The route data follows from one device to another, through the network or a relay."
+    },
+    "measuredPath": {
+      "term": "Measured path",
+      "body": "A link confirmed by real measurements between two devices."
     },
     "networkLink": {
       "term": "Link between networks",
@@ -77,21 +93,29 @@
       "term": "Response time",
       "body": "The time a message takes to travel to a device and back, in milliseconds."
     },
+    "responseVariation": {
+      "term": "Response variation",
+      "body": "How much response time changes from one message to the next: less variation means a steadier link."
+    },
     "relay": {
       "term": "Relay",
-      "body": "A device that bridges two that cannot talk to each other directly."
+      "body": "A device that forwards other devices' traffic when they cannot reach each other directly."
+    },
+    "derp": {
+      "term": "Forwarding relay",
+      "body": "A server that forwards encrypted data between two devices that cannot connect directly, for example behind strict firewalls."
     },
     "internetExit": {
       "term": "Internet exit",
       "body": "A device that sends network traffic out to the public internet."
     },
     "userDevice": {
-      "term": "A person’s device",
+      "term": "User device",
       "body": "A device a person uses to connect, which does not forward traffic for others."
     },
     "onion": {
       "term": "Three-stop route",
-      "body": "Traffic passes through three stops and none knows both sender and destination. Not active in NeroNet yet."
+      "body": "Traffic passes through three stops, each with its own encryption layer: no single stop knows both the sender and the destination. In NeroNet this is not active yet."
     },
     "keyExchange": {
       "term": "Key exchange",
@@ -113,6 +137,10 @@
       "term": "Group",
       "body": "Devices collected together, so they can be shown or hidden as a single entry."
     },
+    "responseWindow": {
+      "term": "Response window",
+      "body": "The time a device has to answer in order to count as reachable."
+    },
     "controlServer": {
       "term": "Control server",
       "body": "The server that runs the network: it registers devices and distributes the rules."
@@ -120,6 +148,10 @@
     "riskScore": {
       "term": "Risk score",
       "body": "A number estimating how risky a device's behaviour looks. Above 75 it is flagged as high risk."
+    },
+    "padding": {
+      "term": "Packet padding",
+      "body": "Filler data that makes every message the same length, so its content is not revealed. In NeroNet this is not active yet."
     },
     "connectionTest": {
       "term": "Connection test",
@@ -129,33 +161,57 @@
       "term": "Without administrator rights",
       "body": "The device runs the software without the system's highest permissions, which limits damage if it is breached."
     },
+    "noiseScheme": {
+      "term": "Noise encryption scheme",
+      "body": "The specific key exchange scheme used by encrypted links between devices."
+    },
+    "xchacha": {
+      "term": "XChaCha20-Poly1305 encryption",
+      "body": "The mathematical method that protects data from being read by third parties."
+    },
     "acl": {
       "term": "ACL (zero-trust)",
       "body": "A list of rules that decides which devices may talk to each other and on which ports. Nothing is allowed unless a rule allows it."
     },
+    "defaultDeny": {
+      "term": "Default deny",
+      "body": "If no rule covers traffic, that traffic is blocked."
+    },
+    "defaultOpen": {
+      "term": "Default open",
+      "body": "If no rule covers traffic, that traffic is allowed."
+    },
     "zeroTrust": {
       "term": "Zero-trust",
-      "body": "A device is not trusted just for being on the network: every connection must be allowed."
+      "body": "A model in which no device is trusted just because it is already on the network: every connection must be checked."
     },
     "packetTest": {
       "term": "Packet simulation",
       "body": "A test that says whether a single data packet would pass, without actually sending it."
     },
     "compiledPolicy": {
-      "term": "Translated rules",
+      "term": "Compiled policy",
       "body": "The rules already translated into the format each device applies."
     },
     "policyVersion": {
       "term": "Epoch (policy version)",
-      "body": "A number that goes up with each rule change and shows which one each device has."
+      "body": "A number that goes up with each rule change. It shows which version each device has."
     },
     "auditChain": {
       "term": "Audit chain",
       "body": "Each log entry contains the fingerprint of the one before, so a change shows up."
     },
+    "hmac": {
+      "term": "HMAC",
+      "body": "A cryptographic fingerprint that proves data was not altered without the secret key."
+    },
     "checkpoint": {
       "term": "Checkpoint (signed snapshot)",
       "body": "A signed photograph of the log's state, to compare with later."
+    },
+    "ed25519": {
+      "term": "Ed25519",
+      "body": "The type of signature the system uses for snapshots and the transparency signal."
     },
     "siem": {
       "term": "SIEM",
@@ -163,11 +219,15 @@
     },
     "mfa": {
       "term": "MFA / TOTP",
-      "body": "A second check to sign in: the 6-digit code from the app on your phone, which changes every 30 seconds."
+      "body": "A second check at sign-in: a 6-digit code that changes every 30 seconds and comes from the app on your phone."
     },
     "recoveryCode": {
       "term": "Recovery code",
       "body": "An emergency code to sign in if you lose your phone. It works only once."
+    },
+    "rbac": {
+      "term": "RBAC (roles)",
+      "body": "Role-based access control: each role grants a specific set of permissions."
     },
     "cryptoShredding": {
       "term": "Crypto-shredding",
@@ -179,15 +239,15 @@
     },
     "legalHold": {
       "term": "Legal hold",
-      "body": "A legal duty: while it lasts, the organisation’s data is not erased."
+      "body": "A legal obligation that prevents an organisation's data from being erased until it is removed."
     },
     "deadMansSwitch": {
       "term": "Dead man's switch",
-      "body": "If the owner does not confirm they are there within a set time, the data is erased."
+      "body": "A check that carries out an action (here: erasure) if the owner does not confirm they are present within a set time."
     },
     "warrantCanary": {
       "term": "Warrant canary",
-      "body": "A signed statement that is renewed: if it stops, something may have happened. NeroNet publishes none by itself."
+      "body": "A signed statement a person publishes and renews: if it stops being renewed, something may have happened. NeroNet publishes none by itself."
     },
     "splitTunneling": {
       "term": "Split tunneling",
@@ -195,19 +255,43 @@
     },
     "netmap": {
       "term": "Netmap / validity limit",
-      "body": "The list of devices and rules a device keeps, and how long it uses it without reaching the network."
+      "body": "The list of devices and rules a device keeps. The limit says how long it uses it without contacting the network."
+    },
+    "heartbeat": {
+      "term": "Heartbeat (regular check-in)",
+      "body": "The regular check-in in which each device confirms to the network that it is active."
+    },
+    "tenant": {
+      "term": "Tenant",
+      "body": "An isolated organisation within the network, with its own devices and users."
     },
     "sso": {
       "term": "SSO / OIDC",
-      "body": "The person signs in with their work account, without a separate console password."
+      "body": "Single sign-on: the user signs in with their work account, without a separate console password."
+    },
+    "pkce": {
+      "term": "PKCE",
+      "body": "A protection for single sign-on that stops the access code from being stolen."
     },
     "dns": {
       "term": "DNS / CNAME / TLS / FQDN",
       "body": "DNS links a site name to its address; CNAME is an alias between two names; TLS is site encryption (the padlock); FQDN is a domain's full name."
     },
+    "webrtc": {
+      "term": "WebRTC",
+      "body": "The technology that streams video and inputs directly between two devices in a browser."
+    },
+    "ice": {
+      "term": "ICE / STUN / TURN",
+      "body": "Procedures by which two devices find the most direct path to talk, even behind a router."
+    },
     "vcpu": {
       "term": "vCPU / NVMe / GPU",
       "body": "Virtual processors, a type of fast disk, a virtual computer's graphics card."
+    },
+    "codec": {
+      "term": "Codec",
+      "body": "The format in which video is compressed for transmission."
     },
     "preAuthKey": {
       "term": "Pre-auth key",
@@ -221,13 +305,13 @@
       "term": "WireGuard",
       "body": "The encrypted tunnel protocol used to connect devices."
     },
+    "node": {
+      "term": "Node",
+      "body": "A device registered on the network. In the text, use 'device'."
+    },
     "mebibyte": {
       "term": "MiB (mebibyte)",
       "body": "A unit of data equal to 1,048,576 bytes, slightly more than a megabyte."
-    },
-    "gateway": {
-      "term": "Gateway",
-      "body": "The always-on computer that phones and computers with the WireGuard app go through."
     }
   },
   "roles": {
@@ -241,40 +325,37 @@
     },
     "admin": {
       "term": "Administrator",
-      "body": "Manages people, devices and rules in the organisation."
+      "body": "Manages users, devices and rules in the organisation."
     },
     "network_admin": {
       "term": "Network administrator",
-      "body": "Manages devices, access rules and registration keys, but not people."
+      "body": "Manages devices, access rules and registration keys, but not users."
     },
     "auditor": {
-      "term": "Viewer",
-      "body": "Sees devices, rules and the log, and changes nothing."
+      "term": "Auditor",
+      "body": "Reads devices, rules and the activity log, and cannot change anything."
     },
     "member": {
       "term": "Member",
       "body": "Uses the network and sees their own devices."
     },
     "user": {
-      "term": "Person",
+      "term": "User",
       "body": "Uses the network and sees their own devices."
     }
   },
   "deviceType": {
     "EXIT_BRIDGE": "Internet exit",
-    "CLIENT_ORIGIN": "A person’s device",
+    "CLIENT_ORIGIN": "User device",
     "RELAY": "Forwards traffic",
     "HYBRID": "Mixed",
     "GATEWAY": "Gateway",
-    "PROFILE": "With the WireGuard app",
+    "PROFILE": "WireGuard profile",
     "unknown": "Unknown type"
   },
   "page": {
     "title": "Glossary",
     "description": "Plain explanations of the technical words used in this console.",
-    "search": "Search the glossary",
-    "none": "No word found",
-    "noneBody": "Try another word.",
-    "clear": "Clear the search"
+    "search": "Search the glossary"
   }
 }

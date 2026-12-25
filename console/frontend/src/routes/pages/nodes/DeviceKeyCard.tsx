@@ -49,9 +49,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
         </p>
         {device.key_fingerprint && (
           <div>
-            <p className="text-caption text-ink-muted">
-              {t(device.device_kind === 'profile' ? 'admission.fingerprintApp' : 'admission.fingerprint')}
-            </p>
+            <p className="text-caption text-ink-muted">{t('admission.fingerprint')}</p>
             <CodeText copyable className="flex-wrap">
               {device.key_fingerprint}
             </CodeText>

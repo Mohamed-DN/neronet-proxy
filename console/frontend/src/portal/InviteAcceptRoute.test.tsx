@@ -194,17 +194,6 @@ describe('InviteAcceptRoute', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/login');
   });
 
-  it('a sign-in that fails for another reason says so, instead of only "ready"', async () => {
-    auth.login.mockRejectedValue(new Error('boom'));
-    const user = userEvent.setup();
-    renderAt(`/invito#${TOKEN}`);
-
-    await fillAccount(user);
-    await user.click(await screen.findByRole('button', { name: /create my account/i }));
-
-    expect(await screen.findByText(/Your account is created, but I could not sign you in\./)).toBeInTheDocument();
-  });
-
   it('a person already signed in is told to sign out first', async () => {
     auth.user = { id: 'u0', username: 'mario' };
     auth.isAuthenticated = true;

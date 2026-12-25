@@ -1,5 +1,5 @@
 {
-  "title": "Overview",
+  "title": "Network overview",
   "description": "The network as a map: every sub-network is a line, every device a stop.",
   "unreachable": "Cannot reach the network server. Try again shortly.",
   "staleWarning": "The traffic data may be out of date.",
@@ -23,15 +23,15 @@
     "editList": "Choose devices from a list"
   },
   "state": {
-    "service": "Connected",
-    "interrupted": "Not connected",
+    "service": "In service",
+    "interrupted": "Interrupted",
     "unmeasured": "Not measured",
     "blocked": "Blocked"
   },
   "sentence": {
-    "service_one": "{{count}} device connected",
-    "service_other": "{{count}} devices connected",
-    "serviceNone": "no device connected",
+    "service_one": "{{count}} device in service",
+    "service_other": "{{count}} devices in service",
+    "serviceNone": "no device in service",
     "interrupted_one": "one not connected",
     "interrupted_other": "{{count}} not connected",
     "interruptedNone": "none disconnected",
@@ -91,7 +91,7 @@
     }
   },
   "storage": {
-    "title": "Disks",
+    "title": "Storage",
     "fine": "All is well",
     "stopped": "Stopped",
     "stoppedBody": "NeroFS was stopped {{ago}}, perhaps for its backup. You are told if it is not back after two hours.",
@@ -162,8 +162,8 @@
         "body": "None could be made for a day. There may be too many: delete some old ones."
       },
       "store-unreachable": {
-        "title": "The remote store is not answering",
-        "body": "For an hour NeroFS has not reached the store or whoever keeps its keys. Check the connection."
+        "title": "The remote store does not answer",
+        "body": "NeroFS has not reached it, or the holder of its keys, for an hour. Check the connection."
       },
       "disk-worn": {
         "title": "A disk says that it is failing",

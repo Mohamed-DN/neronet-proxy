@@ -1,5 +1,5 @@
 {
-  "title": "Other networks",
+  "title": "Links with other networks",
   "description": "Link this network to another independent network by exchanging a signed code with its administrator.",
   "actions": {
     "create": "Create a code for another network"
@@ -27,15 +27,15 @@
   "status": {
     "pending": "Waiting",
     "active": "Active",
-    "revoked": "Removed",
+    "revoked": "Revoked",
     "expired": "Expired"
   },
   "revoke": {
-    "action": "Remove link",
-    "title": "Remove the link with {{name}}?",
+    "action": "Revoke link",
+    "title": "Revoke the link with {{name}}?",
     "body": "The other network loses access immediately.",
-    "done": "Link removed.",
-    "failed": "The link was not removed: the other network still has access."
+    "done": "Link revoked.",
+    "failed": "The link was not revoked: the other network still has access."
   },
   "create": {
     "title": "Create a code for another network",

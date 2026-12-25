@@ -15,7 +15,6 @@ import {
   trafficOf,
   type ProtectionInput
 } from './ruleModel';
-import { newRule, problemOf } from './RuleForm';
 
 const node = (id: string, overlay_ipv4: string): MeshNode => ({ id, name: id, overlay_ipv4 }) as MeshNode;
 const nas = node('nas', '100.64.0.2');
@@ -133,18 +132,5 @@ describe('rules around a plan', () => {
       port_start: 0,
       port_end: LAST_PORT
     });
-  });
-});
-
-describe('a rule from one device to itself', () => {
-  const between = (source_cidr: string, destination_cidr: string) =>
-    problemOf({ ...newRule(100), source_cidr, destination_cidr });
-
-  it('is refused, since no packet ever takes that way', () => {
-    expect(between('100.64.10.1/32', '100.64.10.1/32')).toBe('same');
-  });
-
-  it('is not the same as a range that talks within itself', () => {
-    expect(between('100.64.10.0/24', '100.64.10.0/24')).toBeNull();
   });
 });

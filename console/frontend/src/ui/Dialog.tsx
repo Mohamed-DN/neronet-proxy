@@ -105,7 +105,7 @@ export function Dialog({
             )}
           </div>
 
-          {children && <div className="p-5 empty:p-0 max-md:flex-1">{children}</div>}
+          {children && <div className="p-5 max-md:flex-1">{children}</div>}
 
           {footer && (
             <div className="flex justify-end gap-2 border-t border-border-subtle p-5 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">

@@ -178,34 +178,6 @@ the person may have copied: with one of these a **new** device can still ask to 
 Somebody whose account was deleted cannot sign in again through the organisation's identity provider. An owner lifts
 this for everybody deleted so far with `DELETE /api/organizations/{id}/removed-sign-ins`.
 
-### Blocking a person
-
-**Access > People > People of the network > Block** keeps a person out without removing them. Their sessions and apps end at
-once, their devices stop, the keys and invitations they made no longer count, and their file spaces close. Exits, relays
-and gateways that others depend on stay on and pass to an owner.
-
-**Unblock** only lets them sign in again. Their devices wait for your approval and a closed space is opened on the file
-server: the page says what is left to do.
-
-Whoever you remove stays under **Removed people**, at the end of the same page, until you press **Put back** or the account
-is deleted. It is also where you find somebody you cannot invite because they already have an account.
-
-### When somebody loses the phone with their codes
-
-| Who | What they do |
-|---|---|
-| Still has a recovery code | Signs in with it, then **My access > Change app or phone > I no longer have the phone** |
-| Has none left | An owner opens **People of the network > Lost phone** and confirms with their own password and a code of their own app. First they make sure, by voice or in person, that it is really that person who asks |
-| Is an owner or a platform administrator | Whoever runs the server does it, with the command below |
-
-```
-docker compose exec backend node scripts/reset-authenticator.js <user name>
-```
-
-Every session of the person ends. The password alone then opens nothing but the setup of a new app, even where the app is
-not mandatory. The person reads who did it and when, and for a day does not count as the second person for erasing an
-organisation ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md)).
-
 ### One sign-in for all Nero products
 
 NeroNet can let people in through NeroID, the shared sign-in ([ADR 0069](../adr/0069-shared-sign-in.md)). It is off until a
@@ -488,31 +460,6 @@ something it does not really have.
 - Attempts are kept for 90 days.
 
 Phones, and devices with an older NeroNet, cannot hold a decoy.
-
-### Ads, trackers and dangerous sites
-
-**Settings > Ads, trackers and dangerous sites** lets a gateway refuse the addresses that serve ads, follow people or cheat
-them. It works for every app on a phone or computer that uses the WireGuard app, while it is connected, and for whoever
-reaches the Internet through a device of the network. Nothing changes on the devices. It is off until you choose, for each
-gateway or exit:
-
-- **Block with NeroNet's lists.** Choose what: ads and trackers, the stricter kind, dangerous sites. The server fetches the
-  lists once a day, and the devices get them from the server. If a site does not open, write its name under "Never block":
-  if it is on a list, it opens again within a few minutes. If a page opens but works badly, the name on the list is another
-  one that it uses: untick "Stricter", or choose "Block nothing" for a moment to see whether it is the filter.
-- **Use the filter I have at home**, such as AdGuard Home or Pi-hole. Write its address, for example `192.168.1.5`, or
-  `192.168.1.5:5353` if it is not on the usual port. The device must be in the same home network. Your filter then decides
-  alone, and NeroNet's lists are not used. It sees all these devices as one, the gateway. If it is off, everything passes
-  until it is back, and the page says so. **Take the gateway out of its limit of questions**, because it asks for many
-  people at once: in AdGuard Home write its address under "Rate-limiting allowlist" in the DNS settings; in Pi-hole set
-  `dns.rateLimit.count` and `dns.rateLimit.interval` to 0. Over the limit names pass unfiltered.
-
-The names of your services keep working with either, also a name of your own that opens something at home from outside.
-
-NeroNet does not write down what is asked for. Your own filter may: look at its settings.
-
-It does not reach a device with the VPN off, NeroNet's own apps while they use no exit, a browser with a secure DNS that
-somebody chose by hand, or iCloud Private Relay. If a device goes out through an exit, what you chose for that exit counts.
 
 ### Alerts on your phone or computer
 

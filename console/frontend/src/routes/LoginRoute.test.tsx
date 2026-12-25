@@ -232,9 +232,7 @@ describe('language on the sign-in page', () => {
     await i18n.changeLanguage('it');
     renderLogin();
     await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { name: i18n.t('login.subtitle', { ns: 'chrome', lng: 'it' }) })
-      ).toBeInTheDocument()
+      expect(screen.getByText(i18n.t('login.subtitle', { ns: 'chrome', lng: 'it' }))).toBeInTheDocument()
     );
     expect(screen.getByRole('button', { name: 'Italiano' })).toHaveAttribute('aria-pressed', 'true');
 
@@ -244,10 +242,8 @@ describe('language on the sign-in page', () => {
     expect(
       await screen.findByRole('button', { name: i18n.t('login.submit', { ns: 'chrome', lng: 'en' }) })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: i18n.t('login.subtitle', { ns: 'chrome', lng: 'en' }) })
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: i18n.t('login.subtitle', { ns: 'chrome', lng: 'it' }) })).toBeNull();
+    expect(screen.getByText(i18n.t('login.subtitle', { ns: 'chrome', lng: 'en' }))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('login.subtitle', { ns: 'chrome', lng: 'it' }))).toBeNull();
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
     expect(document.documentElement.lang).toBe('en');
 

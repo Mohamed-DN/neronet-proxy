@@ -15,8 +15,6 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
   one address  two services of the NAS of the first home answer the phone by a public name with the address at home, and
              the profile from before (ADR 0067). With that address in the profile, by the address too: away, in a foreign
              network with the same addresses, and at home with the tunnel and without
-  filter     the gateway of the phone does not answer names on the lists the control plane fetched, or asks the filter of
-             its home, and in both cases the public name of the NAS still leads there (ADR 0072)
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
   large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
@@ -51,7 +49,6 @@ check, until, sh, CUT_LIMIT = joint.check, joint.until, joint.sh, joint.CUT_LIMI
 HOMES = [1, 2, 3, 4, 5]
 NETWORK, ROUTER, NODE, SPARE, NAS = '192.168.1.0/24', '192.168.1.1', '192.168.1.2', '192.168.1.3', '192.168.1.50'
 GATEWAY_PORT, WEB, UDP, OWN = 51820, 80, 5000, 9090
-LISTS_PORT = 8088
 TAKEOVER_LIMIT = 90
 MESH_DNS = '100.100.100.100'
 
@@ -103,9 +100,6 @@ while True:
     s.sendto(q[:2] + b'\\x81\\x80' + q[4:6] + b'\\0\\1\\0\\0\\0\\0' + q[12:] + b'\\xc0\\x0c\\0\\1\\0\\1\\0\\0\\0\\x3c\\0\\4'
              + socket.inet_aton(sys.argv[2]), peer)
 '''
-
-# A filter that somebody has at home already: it knows the name of the NAS and says 0.0.0.0 for advertising.
-HOME_FILTER = PUBLIC_DNS.replace('socket.inet_aton(sys.argv[2])', "(b'\\0' * 4 if b'\\3ads' in q else socket.inet_aton(sys.argv[2]))")
 
 # One question from inside a namespace: the answer, or nothing.
 ASK = '''
@@ -303,8 +297,6 @@ def look_up(lab, place, name):
 
 def main(lab):
     lab.network_up()
-    # The lists of names come from here and not from the Internet.
-    os.environ['SOVEREIGN_NAME_LISTS'] = f'http://{joint.CONTROL}:{LISTS_PORT}'
     lab.control_plane_up()
     lab.homes_up()
     lab.phone_up()
@@ -407,7 +399,6 @@ def one_address(lab):
     at = lambda: look_up_quiet(lab, 'phone', name) or ''
     until(lambda: at().startswith('100.127.'), 60)
     check('then it leads to the service, with the profile from before', lab.ask('phone', at()) == 'nas1 hello', at())
-    names_filtered(lab, at)
     lab.start('second', inside('nas1', sys.executable, '-c', CALLER, WEB + 1))
     second = lab.api('POST', '/services', {**thing, 'name': 'Second', 'lan_port': WEB + 1, 'home_address': True,
                                            'node_id': lab.node[1]['id'], 'access': []})['service']
@@ -466,44 +457,6 @@ def one_address(lab):
     check('and away again, with nothing touched but the tunnel', waited is not None)
     lab.api('DELETE', f"/services/{made['id']}")
     check('the address closes with the service', until(lambda: lab.ask('phone', NAS) == '', 30) is not None)
-
-
-def names_filtered(lab, at):
-    """The gateway of the phone filters names, and the name of the NAS, which `at` asks for, goes on leading there."""
-    lists = lab.work / 'lists'
-    lists.mkdir()
-    for file, name in (('light', 'ads.example.org'), ('tif.medium', 'danger.example.org')):
-        fill = ''.join(f'{file}{n}.example.net\n' for n in range(1500))
-        (lists / f'{file}-onlydomains.txt').write_text(f'# A list\n{name}\n{fill}')
-    lab.start('lists', [sys.executable, '-m', 'http.server', '--bind', joint.CONTROL, '--directory', lists, LISTS_PORT])
-    gateway = lab.node[1]['id']
-    device = lambda: next(d for d in lab.api('GET', '/name-filter')['devices'] if d['id'] == gateway)
-    asks = lambda name: look_up_quiet(lab, 'phone', name)
-    mine = f'/name-filter/devices/{gateway}'
-    check('a name of advertising is answered until somebody turns the filter on', bool(asks('x.ads.example.org')))
-    lab.api('PUT', mine, {'mode': 'lists'})
-    waited = until(lambda: asks('x.ads.example.org') is None and asks('danger.example.org') is None, 60)
-    check('then neither advertising nor a dangerous site is', waited is not None,
-          f'after {round(waited)} s' if waited is not None else device())
-    check('any other name is', bool(asks('www.example.org')))
-    check('and the public name of the NAS still leads there', at().startswith('100.127.'), at())
-    until(lambda: device()['state'] == 'on', 40)
-    check('the device says how many names it has', device()['entries'] == 3002, device())
-    lab.api('PUT', '/name-filter', {'exceptions': ['x.ads.example.org']})
-    check('an exception is answered again', until(lambda: asks('x.ads.example.org'), 60) is not None)
-    check('and nothing beside it', asks('ads.example.org') is None)
-
-    lab.start('filter', inside('nas1', sys.executable, '-c', HOME_FILTER, NAS, NAS))
-    lab.api('PUT', mine, {'mode': 'own', 'resolver': NAS})
-    waited = until(lambda: asks('ads.example.org') == '0.0.0.0', 60)
-    check('the filter of the home is asked instead, and what it says holds', waited is not None, asks('ads.example.org'))
-    check('NeroNet closes nothing beside it', bool(asks('danger.example.org')))
-    check('and the public name of the NAS still leads there', at().startswith('100.127.'), at())
-    lab.stop('filter')
-    got = until(lambda: asks('www.example.org'), 15)
-    check('when it is off, names are answered all the same', got is not None)
-    check('and the console says so', until(lambda: device()['state'] == 'silent', 90) is not None, device())
-    lab.api('PUT', mine, {'mode': 'none'})
 
 
 def service_names(lab, node):

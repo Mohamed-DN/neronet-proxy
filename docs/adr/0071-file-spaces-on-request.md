@@ -25,13 +25,11 @@ There can be several file servers, and other things that are given out in the sa
 5. **One password over the network, the first.** The file server makes it for a new, empty space only. The person asks for it
    right after confirming who they are; the order for it lives 45 seconds; the answer passes through memory to the page that waits,
    and is not stored or logged. An administrator cannot ask for it in place of the person. Later passwords, and opening a closed
-   space, need the owner at the file server. Whoever has no password, also because the first one was lost on its way, says so on
-   their page; an administrator sees who waits, with the command for the file server, and hands the new one over in person.
+   space, need the owner at the file server.
 6. **Access comes with the space.** If the administrator named a service for the file server, whoever has an open space gets
    that service, and loses it with their last one, or when the file server or its service is changed here. What an administrator
    gives by hand stays as they gave it, with its end. What they take from a person by hand, and what ended at its time while
-   the person had a space, no space gives back, until somebody gives it by hand. A service that came with a space is not listed
-   among the person's services: there is one place to open the files, the space.
+   the person had a space, no space gives back, until somebody gives it by hand.
 7. **Whoever leaves the organisation, or whose account is suspended, loses the access:** the space is closed, the files stay on
    the file server. If the person comes back, its owner has to open the space there again: NeroNet cannot. Otherwise the
    password would go on working in the home network, where the file server is reached without NeroNet.
@@ -54,5 +52,4 @@ There can be several file servers, and other things that are given out in the sa
 
 ## Tried
 
-The rules above on PostgreSQL, with a stand-in for the file server. The whole path in a virtual machine with a real NeroFS and
-its SMB bridge: ask, yes, password, write, close. Not yet tried: a real phone.
+The rules above on PostgreSQL, with a stand-in for the file server. Not yet tried: a real NeroFS, a real phone.

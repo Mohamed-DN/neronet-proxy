@@ -94,30 +94,6 @@ const PERMISSION_MATRIX = [
     roles: ['super-admin', 'owner', 'admin'],
     rule: 'org'
   },
-  {
-    method: 'POST',
-    path: '/api/organizations/:id/members/:userId/block',
-    roles: ['super-admin', 'owner', 'admin'],
-    rule: 'org'
-  },
-  {
-    method: 'POST',
-    path: '/api/organizations/:id/members/:userId/unblock',
-    roles: ['super-admin', 'owner', 'admin'],
-    rule: 'org'
-  },
-  {
-    method: 'POST',
-    path: '/api/organizations/:id/members/:userId/reset-authenticator',
-    roles: ['super-admin', 'owner'],
-    rule: 'org'
-  },
-  {
-    method: 'GET',
-    path: '/api/organizations/:id/removed-members',
-    roles: ['super-admin', 'owner', 'admin'],
-    rule: 'org'
-  },
 
   // Nodes
   {

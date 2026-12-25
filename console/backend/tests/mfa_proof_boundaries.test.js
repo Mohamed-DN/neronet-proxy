@@ -63,7 +63,10 @@ describe('MFA password and enrollment proof boundaries', () => {
     request(app)
       .post('/api/auth/mfa/setup')
       .auth(token, { type: 'bearer' })
-      .send({ current_code: TotpService.generateTotp(secret, { time: Date.now() + 30_000 }) });
+      .send({
+        current_password: password,
+        current_code: TotpService.generateTotp(secret, { time: Date.now() + 30_000 })
+      });
   const verifySession = (token, secret) =>
     request(app)
       .post('/api/auth/mfa/verify')

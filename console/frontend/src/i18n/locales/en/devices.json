@@ -5,7 +5,7 @@
     "profile": {
       "title": "Phone or computer with the WireGuard app",
       "body": "Creates a one-time code on your screen. The device is registered to your own account.",
-      "go": "Go to “My devices”"
+      "go": "Continue in My devices"
     },
     "agent": {
       "title": "Linux server or computer that is always on",

@@ -37,8 +37,6 @@ export type RouteId = keyof typeof ROUTES;
 
 /** The privacy page in the portal, for people who have no console: to read, not to change. */
 export const PORTAL_PRIVACY_PATH = '/me/privacy';
-/** The sheet for the family, to print (portal). */
-export const PORTAL_SHEET_PATH = '/me/sheet';
 export const LOGIN_PATH = '/login';
 /**
  * Where an invitation link opens: `/invito#<token>`. Public, like the sign-in. The

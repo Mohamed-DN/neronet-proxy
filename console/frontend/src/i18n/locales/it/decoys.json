@@ -1,13 +1,12 @@
 {
   "title": "Trappole",
-  "description": "Porte finte sui tuoi dispositivi. Nessuno ha motivo di aprirle, quindi chi ci prova merita un’occhiata.",
+  "description": "Porte finte sui tuoi dispositivi (honeypot). Nessuno ha motivo di aprirle, quindi chi ci prova merita un'occhiata.",
   "place": "Metti una trappola",
   "loadFailed": "Impossibile caricare le trappole",
   "empty": {
     "title": "Ancora nessuna trappola",
     "body": "Mettine una su un dispositivo sempre acceso, per esempio il server di casa. Se un programma entrato in uno dei tuoi dispositivi comincia a curiosare, lo vedi qui.",
-    "noDevice": "Serve un computer o un server con NeroNet aggiornato. Per ora nessuno dei tuoi dispositivi può tenere una trappola.",
-    "toDevices": "Vai a Dispositivi"
+    "noDevice": "Serve un computer o un server con NeroNet aggiornato. Per ora nessuno dei tuoi dispositivi può tenere una trappola."
   },
   "kind": {
     "files": "Cartella condivisa",
@@ -72,7 +71,7 @@
     "button": "Blocca il dispositivo",
     "named": "Blocca {{who}}",
     "title": "Bloccare {{who}}?",
-    "body": "Esce dalla rete in pochi secondi. Puoi sbloccarlo da Dispositivi.",
+    "body": "Esce dalla rete in pochi secondi e non raggiunge più nulla. Puoi farlo rientrare da Dispositivi.",
     "reason": "Ha provato a usare una trappola su {{device}}",
     "done": "{{who}} bloccato."
   },
@@ -87,10 +86,10 @@
     "title_other": "{{count}} già visti"
   },
   "remove": {
-    "named": "Togli: {{kind}} su {{device}}",
-    "title": "Togliere questa trappola?",
+    "named": "Rimuovi: {{kind}} su {{device}}",
+    "title": "Rimuovere questa trappola?",
     "body": "Sparisce anche l'elenco di chi l'ha provata. Il registro delle attività resta com'è.",
-    "confirm": "Togli"
+    "confirm": "Rimuovi"
   },
   "errors": {
     "failed": "Non è cambiato nulla.",

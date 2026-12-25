@@ -83,7 +83,7 @@ export default function UsersRoute() {
     error: usersError,
     refetch: refetchUsers
   } = useUsers({ enabled: canAddUsers });
-  const { data: orgs = [], isLoading: isLoadingOrgs, isError: isOrgsError, refetch: refetchOrgs } = useOrganizations();
+  const { data: orgs = [], isLoading: isLoadingOrgs, refetch: refetchOrgs } = useOrganizations();
 
   // Mutations
   const createUserMutation = useCreateUser();
@@ -103,7 +103,7 @@ export default function UsersRoute() {
 
   // Local State
   const [activeTab, setActiveTab] = useState<'members' | 'directory' | 'invitations' | 'organizations' | 'sso'>(
-    'members'
+    canAddUsers ? 'directory' : 'members'
   );
   const [inviteOpen, setInviteOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -179,7 +179,7 @@ export default function UsersRoute() {
       role: newRole,
       current_password: newRole === 'super-admin' ? ownPassword : undefined,
       organization_id: newOrgId || undefined,
-      bypass_apps: []
+      bypass_apps: ['com.apple.Music', 'com.spotify.client']
     };
 
     try {
@@ -451,7 +451,7 @@ export default function UsersRoute() {
           />
         </div>
         <div className="text-caption tabular-nums text-ink-muted">
-          {isUsersError ? '—' : `${filteredUsers.length} / ${users.length}`}
+          {filteredUsers.length} / {users.length} {t('tableTitle')}
         </div>
       </div>
 
@@ -483,6 +483,34 @@ export default function UsersRoute() {
   );
 
   const tabItems: TabItem[] = [
+    ...(canAddUsers
+      ? [
+          {
+            value: 'directory',
+            label: (
+              <span className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                <span>{t('tabDirectory')}</span>
+              </span>
+            ),
+            badge: <span className="text-caption tabular-nums text-ink-muted">{users.length}</span>,
+            content:
+              size === 'tablet' ? (
+                <ResponsiveDetail
+                  open={Boolean(selectedPerson)}
+                  onClose={closePerson}
+                  title={selectedPerson?.username ?? ''}
+                  list={directoryCard}
+                  placeholder={t('pickPerson')}
+                >
+                  {personDetail}
+                </ResponsiveDetail>
+              ) : (
+                directoryCard
+              )
+          }
+        ]
+      : []),
     {
       value: 'members',
       label: (
@@ -503,36 +531,6 @@ export default function UsersRoute() {
       ),
       content: <InvitationsPanel inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />
     },
-    ...(canAddUsers
-      ? [
-          {
-            value: 'directory',
-            label: (
-              <span className="flex items-center gap-2">
-                <Users className="h-4 w-4" />
-                <span>{t('tabDirectory')}</span>
-              </span>
-            ),
-            badge: (
-              <span className="text-caption tabular-nums text-ink-muted">{isUsersError ? '—' : users.length}</span>
-            ),
-            content:
-              size === 'tablet' ? (
-                <ResponsiveDetail
-                  open={Boolean(selectedPerson)}
-                  onClose={closePerson}
-                  title={selectedPerson?.username ?? ''}
-                  list={directoryCard}
-                  placeholder={t('pickPerson')}
-                >
-                  {personDetail}
-                </ResponsiveDetail>
-              ) : (
-                directoryCard
-              )
-          }
-        ]
-      : []),
     {
       value: 'organizations',
       label: (
@@ -541,7 +539,7 @@ export default function UsersRoute() {
           <span>{t('tabOrganizations')}</span>
         </span>
       ),
-      badge: <span className="text-caption tabular-nums text-ink-muted">{isOrgsError ? '—' : orgs.length}</span>,
+      badge: <span className="text-caption tabular-nums text-ink-muted">{orgs.length}</span>,
       content: (
         <Card className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">

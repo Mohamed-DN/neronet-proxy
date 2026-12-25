@@ -232,28 +232,6 @@ describe('several profile gateways per organisation', () => {
     assert.equal(node.body.node.gateway_node_id, nodes.g1.id);
   });
 
-  it('keeps the gateway of a device whose access its owner makes again, and tells only them how it connects', async () => {
-    const mine = await registerDevice(admin, { gateway_node_id: nodes.g2.id });
-    await pool.query("UPDATE nodes SET user_id = 'usr-mgw-member' WHERE id = $1", [mine.body.device_id]);
-    const again = await registerDevice(member, { replaces: mine.body.device_id });
-    assert.equal(again.status, 201, JSON.stringify(again.body));
-    assert.equal(await gatewayOfRow(again.body.device_id), nodes.g2.id);
-    // Somebody else's device gives nothing away: the new one goes where new devices go.
-    const other = await registerDevice(member, { replaces: nodes.d2.device_id });
-    assert.equal(await gatewayOfRow(other.body.device_id), nodes.g1.id);
-
-    const view = async (token) =>
-      (await request(app).get(`/api/nodes/${mine.body.device_id}`).set(auth(token))).body.node;
-    const own = await view(member);
-    assert.deepEqual([own.access_method, own.exit_node_id], ['wireguard', null]);
-    const seen = await view(admin);
-    assert.deepEqual([seen.access_method, seen.exit_node_id], [undefined, undefined]);
-
-    await pool.query('DELETE FROM nodes WHERE id = ANY($1)', [
-      [mine.body.device_id, again.body.device_id, other.body.device_id]
-    ]);
-  });
-
   it('the topology names the gateway each profile device goes through', async () => {
     const res = await request(app).get('/api/stats/topology').set(auth(admin));
     assert.equal(res.status, 200);

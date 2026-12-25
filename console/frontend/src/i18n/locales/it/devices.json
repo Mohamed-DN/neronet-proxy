@@ -5,7 +5,7 @@
     "profile": {
       "title": "Telefono o computer con l'app WireGuard",
       "body": "Crea un codice monouso sul tuo schermo. Il dispositivo viene registrato a tuo nome.",
-      "go": "Vai a «I miei dispositivi»"
+      "go": "Continua in I miei dispositivi"
     },
     "agent": {
       "title": "Server o computer Linux sempre acceso",

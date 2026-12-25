@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 
-import type { AclPortRange, AclSimulationResult, MeshNode } from '../../../services/types';
+import type { AclPortRange, MeshNode } from '../../../services/types';
 import {
   ANY_CIDR,
   LAST_PORT,
@@ -8,7 +8,6 @@ import {
   deviceAt,
   deviceName,
   serviceOf,
-  trafficOf,
   type Protocol,
   type Traffic
 } from './ruleModel';
@@ -31,26 +30,6 @@ export function endWords(t: TFunction, cidr: string, nodes: readonly MeshNode[])
   if (cidr === ANY_CIDR) return t('anyAddress');
   const device = deviceAt(cidr, nodes);
   return device ? deviceName(device) : cidr;
-}
-
-/** Why the server answered so, in the page's words: its own sentence is English and written for programs. */
-export function verdictWhy(t: TFunction, result: AclSimulationResult, nodes: readonly MeshNode[]): string {
-  const { reason, verdict, matched_rule: rule } = result;
-  const allowed = verdict === 'ACCEPT';
-  if (/home network|may (not )?use|^A rule closes/.test(reason))
-    return t(allowed ? 'preview.homeYes' : 'preview.homeNo');
-  if (rule) {
-    return t('preview.matchedRule', {
-      priority: rule.priority,
-      action: t(rule.action === 'ACCEPT' ? 'form.actionAccept' : 'form.actionDrop'),
-      from: endWords(t, rule.source_cidr ?? '', nodes),
-      to: endWords(t, rule.destination_cidr ?? '', nodes),
-      what: trafficWords(t, trafficOf(rule))
-    });
-  }
-  if (/service answers/.test(reason)) return t('preview.serviceOnly');
-  if (/sub-networks/.test(reason)) return t('preview.apart');
-  return t(allowed ? 'preview.noRuleOpen' : 'preview.noRuleDrop');
 }
 
 /** The ports a pair keeps, in a few words. TCP and UDP on the same port read once. */

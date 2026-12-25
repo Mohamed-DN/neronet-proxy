@@ -147,10 +147,10 @@ describe('AppConnectRoute', () => {
     await reachReview(user);
     await user.type(screen.getByLabelText(/type the code shown in the app/i), 'ABCDEFGH');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/enter the app code from your phone to approve/i)).toBeInTheDocument();
+    expect(await screen.findByText(/enter the code from your authenticator to approve/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
 
-    await user.type(screen.getByLabelText(/code from the app on your phone/i), '123456');
+    await user.type(screen.getByLabelText(/code from your authenticator/i), '123456');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     await screen.findByRole('heading', { name: /app is connected/i });
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh', totp_code: '123456' }]);
@@ -162,7 +162,7 @@ describe('AppConnectRoute', () => {
     await reachReview(user);
     await user.type(screen.getByLabelText(/type the code shown in the app/i), 'ABCDEFGH');
     await user.click(screen.getByRole('button', { name: /use a recovery code instead/i }));
-    expect(screen.queryByLabelText(/code from the app on your phone/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/code from your authenticator/i)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/recovery code/i), 'A1B2C-D3E4F');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     await screen.findByRole('heading', { name: /app is connected/i });
@@ -264,7 +264,7 @@ describe('SignedInApps', () => {
     const user = userEvent.setup();
     renderList([session({ status: 'suspended', revoked_at: '2026-11-23T10:00:00Z' })]);
     expect(await screen.findByText('Office laptop')).toBeInTheDocument();
-    expect(screen.getByText(/^expired$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^suspended$/i)).toBeInTheDocument();
     expect(screen.getByText(/open the app and sign in again/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /remove for good/i }));
     expect(await screen.findByText(/cannot sign in again/i)).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe('SignedInApps', () => {
 
     await user.click(screen.getByRole('button', { name: /^sign out$/i }));
     expect(await screen.findByText(/connection to your network is cut right away/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^sign out$/i }));
+    await user.click(screen.getByRole('button', { name: /sign out and cut it/i }));
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(

@@ -493,8 +493,7 @@ router.put('/:id/only-me', async (req, res, next) => {
 // Register a profile device from its public key.
 router.post('/profile', async (req, res, next) => {
   try {
-    const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method, only_me, replaces } =
-      req.body || {};
+    const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method, only_me } = req.body || {};
     let label = parseDeviceName(name, { symbolsOnly: true });
     if (!label) return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
     if (!isKey(public_key)) return res.status(400).json({ error: 'public_key must be a 32-byte base64 key' });
@@ -520,8 +519,7 @@ router.post('/profile', async (req, res, next) => {
       }
     }
 
-    // The default gateway, unless an administrator chose another of the organisation's, or the access is made again for
-    // a device of the caller's own, which then stays on its gateway.
+    // The default gateway, unless an administrator chose another of the organisation's.
     let gateway;
     if (gateway_node_id !== undefined && gateway_node_id !== null) {
       if (!(await ProfileGatewayService.mayUseGateway(req.user, orgOf(req), gateway_node_id))) {
@@ -534,18 +532,7 @@ router.post('/profile', async (req, res, next) => {
       gateway = await ProfileGatewayService.gatewayById(orgOf(req), gateway_node_id);
       if (!gateway) return res.status(404).json({ error: 'no_such_gateway', code: 'no_such_gateway' });
     } else {
-      const old =
-        typeof replaces === 'string' &&
-        (
-          await getPgPool().query(
-            `SELECT gateway_node_id FROM nodes WHERE id = $1 AND user_id = $2 AND device_kind = 'profile'
-                AND COALESCE(organization_id, 'org-default') = $3`,
-            [replaces, req.user.id, orgOf(req)]
-          )
-        ).rows[0];
-      gateway =
-        (old && old.gateway_node_id && (await ProfileGatewayService.gatewayById(orgOf(req), old.gateway_node_id))) ||
-        (await ProfileGatewayService.defaultGateway(orgOf(req)));
+      gateway = await ProfileGatewayService.defaultGateway(orgOf(req));
     }
     if (!gateway) {
       return res.status(409).json({

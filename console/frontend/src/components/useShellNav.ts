@@ -3,14 +3,12 @@ import { useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import type { RouteId } from '../routes/paths';
 import { canSeeRoute, locate, visibleGroups, type NavGroup } from '../routes/navModel';
-import { useServices } from '../services/queries/services';
-import { useFileServers } from '../services/queries/spaces';
-import { effectiveRole, mayDecideAccess } from '../services/roles';
+import { effectiveRole } from '../services/roles';
 import type { Features } from '../services/types';
 
 export interface ShellNavInput {
   features: Features;
-  nodeCount: number | null;
+  nodeCount: number;
   quarantinedCount: number;
   highRiskCount: number;
 }
@@ -34,23 +32,8 @@ export function useShellNav({ features, nodeCount, quarantinedCount, highRiskCou
   const here = locate(pathname);
   const groups = visibleGroups(role, features);
 
-  // Who waits for a yes, for those who can say it. Read when the console is opened or looked at again, never polled here.
-  const decides = mayDecideAccess(user);
-  const services = useServices(decides, false);
-  const servers = useFileServers(decides, false);
-  const waiting =
-    (services.data ?? []).reduce((n, service) => n + (service.requests?.length ?? 0), 0) +
-    (servers.data ?? [])
-      .flatMap((server) => server.spaces)
-      .filter((space) => space.status === 'waiting' || space.password_asked_at).length;
-
-  const counts: Partial<Record<RouteId, number>> = nodeCount === null ? {} : { nodes: nodeCount };
-  const alerts: Partial<Record<RouteId, number>> = {
-    risk: highRiskCount,
-    audit: quarantinedCount,
-    // A role can change while the page is open, and what was read then stays in the cache.
-    services: decides ? waiting : 0
-  };
+  const counts: Partial<Record<RouteId, number>> = { nodes: nodeCount };
+  const alerts: Partial<Record<RouteId, number>> = { risk: highRiskCount, audit: quarantinedCount };
 
   return {
     groups,

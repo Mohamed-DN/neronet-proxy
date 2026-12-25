@@ -1,5 +1,5 @@
 {
-  "title": "Virtual computers",
+  "title": "Cloud virtual computers",
   "description": "Virtual computers and the company domains that point to them; remote viewing does not connect yet.",
   "tabs": {
     "label": "Virtual computers and domains",
@@ -55,9 +55,9 @@
     "pointsTo": "Points to {{target}}",
     "dns": "DNS: {{status}}",
     "tls": "Certificate (TLS): {{status}}",
-    "sso": "Company sign-in (SSO) required",
-    "noSso": "No company sign-in required",
-    "mfa": "+ App code required",
+    "sso": "Company login (SSO) required",
+    "noSso": "No company login required",
+    "mfa": "+ Second login code required",
     "verify": "Check link",
     "verifyFor": "Check the link for {{domain}}",
     "remove": "Remove link",
@@ -81,7 +81,7 @@
     "placeholder": "desktop.company.com",
     "computerLabel": "Virtual computer",
     "noComputers": "There are no virtual computers to link to yet.",
-    "sso": "Require company sign-in (SSO)",
+    "sso": "Require company login (SSO)",
     "mfa": "Require a code from the phone (MFA)",
     "submit": "Link domain",
     "cancel": "Cancel",
