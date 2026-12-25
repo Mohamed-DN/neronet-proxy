@@ -42,7 +42,7 @@ func TestTheSocketTakesTheGroupOfItsDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	if !hasGroup(path, 1) || hasGroup(path, 2) {
 		t.Error("the socket did not take the group of the directory")
 	}
