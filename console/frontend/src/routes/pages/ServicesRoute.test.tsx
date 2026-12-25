@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
 import type { Door, DoorCertificate, NetworkService, ServiceAccess } from '../../services/queries/services';
-import { expectNoAxeViolations, renderUI } from '../../test/harness';
+import { actionButtons, expectNoAxeViolations, renderUI } from '../../test/harness';
 import ServicesRoute from './ServicesRoute';
 
 const NODES = [
@@ -299,14 +299,12 @@ describe('ServicesRoute', () => {
     const same = screen.getByRole('checkbox', { name: 'Use the same name away from home too' });
     expect(same).not.toBeChecked();
     await userEvent.click(same);
-    expect(
-      screen.getByText(/a name of your own that leads to 192\.168\.1\.178, it opens by that name/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/a name of your own that leads to 192\.168\.1\.178 then opens it/i)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true }));
-    expect(await screen.findByText(/192\.168\.1\.178 is the address this service has at home/)).toBeInTheDocument();
+    expect(await screen.findByText(/leads to 192\.168\.1\.178 opens this service/)).toBeInTheDocument();
     await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
     expect(screen.getByText('192.168.1.178/32')).toBeVisible();
     expect(
@@ -356,7 +354,7 @@ describe('ServicesRoute', () => {
     const { container } = renderPage();
     const line = async (name: string) => (await screen.findByText(name)).closest('li') as HTMLElement;
     expect(await line('anna')).toHaveTextContent(/^annano end$/);
-    expect(await line('bruno')).toHaveTextContent('No device is known to be theirs');
+    expect(await line('bruno')).toHaveTextContent('Their device is not known');
     expect(await line('carla')).toHaveTextContent('Kept out by the rule “No guests”');
     expect(await line('dino')).toHaveTextContent('another sub-network');
     await expectNoAxeViolations(container);
@@ -385,7 +383,7 @@ describe('ServicesRoute', () => {
     services = [{ ...PHOTOS, access: [access({})] }];
     renderPage('auditor');
     expect(await screen.findByRole('heading', { name: 'Photos' })).toBeInTheDocument();
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(actionButtons()).toHaveLength(0);
   });
 
   describe('whole home networks', () => {
@@ -393,7 +391,7 @@ describe('ServicesRoute', () => {
 
     it('says how to agree to it while no device has', async () => {
       renderPage();
-      expect(await screen.findByText(/whoever runs it has to agree first/)).toBeInTheDocument();
+      expect(await screen.findByText(/once whoever runs it agrees/)).toBeInTheDocument();
     });
 
     it('opens the whole network of a device to a person, with a name for a thing in it', async () => {
@@ -513,7 +511,7 @@ describe('ServicesRoute', () => {
       const { unmount } = renderPage();
       expect(within(await card()).getByText(/exists only in your network/)).toBeInTheDocument();
       expect(within(await card()).getByRole('link', { name: /how names end/ })).toHaveAttribute('href', '/settings');
-      expect(within(await card()).queryByRole('button')).toBeNull();
+      expect(actionButtons(await card())).toEqual([]);
       unmount();
       door = { ...DOOR, devices: [] };
       renderPage();
@@ -529,7 +527,7 @@ describe('ServicesRoute', () => {
       await choose(/Which device|device/i, 'nas (anna)');
       await expectNoAxeViolations(container);
       refuse = { status: 400, body: { error: 'no', code: 'own_password_wrong' } };
-      await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+      await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
       await userEvent.click(screen.getByRole('button', { name: 'Turn the padlock on' }));
       expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
       expect(sent[0]).toEqual({
@@ -568,10 +566,13 @@ describe('ServicesRoute', () => {
           'https://letsencrypt.org/terms.pdf'
         );
         await expectNoAxeViolations(container);
-        await userEvent.type(screen.getByLabelText(/Token of deSEC/), ' a-token ');
+        await userEvent.type(
+          screen.getByLabelText(/Token of deSEC/, { selector: 'input, textarea, select' }),
+          ' a-token '
+        );
         expect(screen.getByRole('button', { name: 'Go on' })).toBeDisabled();
         await userEvent.click(screen.getByRole('checkbox', { name: /I agree/ }));
-        await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+        await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
         refuse = { status: 502, body: { error: 'no', code: 'desec_rights' } };
         await userEvent.click(screen.getByRole('button', { name: 'Go on' }));
         expect(await within(await part()).findByText(/needs both permissions/)).toBeInTheDocument();
@@ -593,7 +594,7 @@ describe('ServicesRoute', () => {
         renderPage();
         expect(await within(await part()).findByText(/Cloudflare adds some/)).toBeInTheDocument();
         expect(screen.getByText('issue pki.goog')).toBeInTheDocument();
-        await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+        await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
         await userEvent.click(screen.getByRole('button', { name: 'Go on with these records too' }));
         await waitFor(() =>
           expect(sent[0]).toMatchObject({
@@ -670,7 +671,7 @@ describe('ServicesRoute', () => {
         expect(lists.getByText(/uses Cert Spotter, an outside service/)).toBeInTheDocument();
         await userEvent.click(lists.getByRole('button', { name: 'Look every day' }));
         expect(sent).toEqual([]);
-        await userEvent.type(lists.getByLabelText(/password/i), 'secret');
+        await userEvent.type(lists.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
         await userEvent.click(lists.getByRole('button', { name: 'Look every day' }));
         await waitFor(() =>
           expect(sent[0]).toMatchObject({
@@ -694,7 +695,7 @@ describe('ServicesRoute', () => {
         expect(found.getByText(/NeroNet did not ask for/)).toHaveAttribute('role', 'alert');
         expect(found.getByText('photos.casa.example.com')).toBeInTheDocument();
         await expectNoAxeViolations(container);
-        await userEvent.type(found.getByLabelText(/password/i), 'secret');
+        await userEvent.type(found.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
         await userEvent.click(found.getByRole('button', { name: 'I know these' }));
         await waitFor(() => expect(sent.at(-1)).toMatchObject({ body: { known: [key], current_password: 'secret' } }));
       });
@@ -754,7 +755,10 @@ describe('ServicesRoute', () => {
       await userEvent.click(screen.getByRole('button', { name: /Look at the key/ }));
       expect(screen.getByText(KEY)).toBeInTheDocument();
       await expectNoAxeViolations(container);
-      await userEvent.type(within(screen.getByRole('dialog')).getByLabelText(/password/i), 'secret');
+      await userEvent.type(
+        within(screen.getByRole('dialog')).getByLabelText(/password/i, { selector: 'input, textarea, select' }),
+        'secret'
+      );
       await userEvent.click(screen.getByRole('button', { name: 'Accept this key' }));
       await waitFor(() =>
         expect(sent[0]).toEqual({

@@ -41,7 +41,7 @@ export function SharedConnectionDialog({ step, onClose, returnFocus, ...rest }: 
       onOpenChange={(open) => !open && onClose()}
       returnFocus={returnFocus}
       title={t(`step.${now}.title`)}
-      description={t(`step.${now}.body`, { org: rest.orgName })}
+      hint={t(`step.${now}.body`, { org: rest.orgName })}
     >
       {step && <StepForm key={step} step={step} onClose={onClose} {...rest} />}
     </Dialog>
@@ -145,7 +145,7 @@ function StepForm({
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-5">
       {step === 'setup' && (
-        <FormField label={t('step.issuer')} hint={t('step.issuerHint')} required>
+        <FormField label={t('step.issuer')} note={t('step.issuerHint')} required>
           <Input
             type="url"
             value={issuer}
@@ -205,7 +205,7 @@ function StepForm({
               />
             </FormField>
           )}
-          <FormField label={t('step.clientSecret')} hint={t('step.clientSecretHint')} required>
+          <FormField label={t('step.clientSecret')} note={t('step.clientSecretHint')} required>
             <Input
               type="password"
               autoComplete="off"

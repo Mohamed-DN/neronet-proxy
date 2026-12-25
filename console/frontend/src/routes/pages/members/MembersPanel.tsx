@@ -30,6 +30,7 @@ import {
   useLayoutSize,
   useToast
 } from '../../../ui';
+import { WithHint } from '../../../ui/Hint';
 
 const SharedDisconnectDialog = lazy(() => import('./SharedDisconnectDialog'));
 const ResetAppDialog = lazy(() => import('./ResetAppDialog'));
@@ -295,10 +296,11 @@ export function MembersPanel() {
   return (
     <Card className="space-y-4">
       <div className="max-w-prose space-y-1">
-        <h2 ref={heading} tabIndex={-1} className="text-title font-bold text-ink">
-          {t('members.title')}
-        </h2>
-        <p className="text-body text-ink-muted">{t('members.description')}</p>
+        <WithHint about={t('members.title')} hint={t('members.description')}>
+          <h2 ref={heading} tabIndex={-1} className="text-title font-bold text-ink">
+            {t('members.title')}
+          </h2>
+        </WithHint>
       </div>
 
       {orgList.length > 1 && (
@@ -392,10 +394,11 @@ export function MembersPanel() {
 
       {away.length > 0 && (
         <section aria-labelledby="removed-people" className="space-y-2">
-          <h3 id="removed-people" className="text-body font-bold text-ink">
-            {t('members.removedTitle')}
-          </h3>
-          <p className="max-w-prose text-body text-ink-muted">{t('members.removedBody')}</p>
+          <WithHint about={t('members.removedTitle')} hint={t('members.removedBody')}>
+            <h3 id="removed-people" className="text-body font-bold text-ink">
+              {t('members.removedTitle')}
+            </h3>
+          </WithHint>
           <ul className="divide-y divide-border-subtle">
             {away.map((person) => (
               <li key={person.user_id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-body">

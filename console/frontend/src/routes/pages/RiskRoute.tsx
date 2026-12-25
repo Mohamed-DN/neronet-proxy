@@ -183,7 +183,7 @@ export default function RiskRoute() {
       <div className="space-y-6">
         <PageHeader
           title={t('title')}
-          description={t('description')}
+          hint={t('description')}
           actions={
             <Button variant="secondary" onClick={refreshAll}>
               {t('refresh')}

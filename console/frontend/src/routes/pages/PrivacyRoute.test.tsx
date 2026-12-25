@@ -62,7 +62,7 @@ describe('privacy page', () => {
   it('says what is kept and until when', async () => {
     const { container } = await open();
     expect(screen.getByText('12 entries', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('1 day after they end')).toBeInTheDocument();
+    expect(screen.getByText('1 day')).toBeInTheDocument();
     expect(screen.getByText('365 days')).toBeInTheDocument();
     expect(screen.queryByText(/also copied/)).not.toBeInTheDocument();
     await expectNoAxeViolations(container);

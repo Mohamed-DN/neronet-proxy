@@ -155,15 +155,11 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     expect(screen.queryByText(/kill/i)).toBeNull();
   });
 
-  it('says in the description that no traffic uses the routes yet', async () => {
+  it('says that no traffic uses the routes yet', async () => {
     stubApi({ '/nodes': () => json({ nodes: NODES }) });
     renderPage();
 
-    expect(
-      await screen.findByText(
-        'Choose which devices should use three-stop routes; the choice is saved, but no traffic uses these routes yet.'
-      )
-    ).toBeInTheDocument();
+    expect(await screen.findByText(i18n.t('onion:banner.title'))).toBeVisible();
   });
 
   it.each(['light', 'dark'] as const)('has no axe violations in %s theme', async (theme) => {

@@ -27,7 +27,7 @@ export function EndingCard({ organization }: { organization: Organization }) {
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('ending.title')} description={t('ending.body')} />
+      <CardHeader as="h2" title={t('ending.title')} hint={t('ending.body')} />
       <form
         className="space-y-4"
         onSubmit={(event) => {

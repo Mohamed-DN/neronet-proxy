@@ -2,11 +2,11 @@
   "description": "Rules that apply to every device in your organisation; devices pick up a change at their next check-in.",
   "title": "Settings",
   "sectionPolicy": "Traffic with no rule",
-  "sectionPolicyDesc": "What happens when no rule mentions a connection. Allowed: the devices reach each other. Blocked: they do not until a rule allows it. Once any rule allows something, everything else is blocked anyway.",
+  "sectionPolicyDesc": "What happens to a connection no rule mentions. Once any rule allows something, everything else is blocked anyway.",
   "fieldPolicy": "Choice",
   "policyOpen": "Allowed",
   "policyDeny": "Blocked",
-  "fieldStaleness": "How long the device list stays valid when the network does not respond (seconds)",
+  "fieldStaleness": "The device list stays valid for (seconds)",
   "fieldStalenessHint": "If a device cannot reach the network, it keeps using the last list for this long. After that it disconnects from all other devices.",
   "stalenessInvalid": "Enter a number of seconds, at least 60.",
   "btnSave": "Save settings",
@@ -21,21 +21,21 @@
   "moduleNames": {
     "deniability": "Discreet mode",
     "nuke": "Data erasure",
-    "onion": "Three-stop routes (no traffic uses them yet)"
+    "onion": "Three-stop routes (not in use yet)"
   },
   "sectionModules": "Features",
   "moduleOn": "Available",
   "moduleOff": "Not available",
   "sectionTransport": "How data travels",
-  "transportBody": "Data travels encrypted (WireGuard) and the key between two devices changes every two minutes. Two limits: a future quantum computer might read data recorded today, and whoever watches the network sees when and how much you send. With the WireGuard app the gateway decrypts the data and encrypts it again towards the destination.",
+  "transportBody": "Whoever watches the network sees when and how much you send, and a future quantum computer might read data recorded today. With the WireGuard app the gateway decrypts the data and encrypts it again.",
   "noOrganization": "Your session is not linked to an organisation, so these settings cannot be shown or saved. Sign out and sign in again, or ask an administrator.",
   "modulesError": "Could not load the features",
   "loadError": "Could not load the settings",
   "failed": "The settings were not saved.",
   "gateway": {
     "title": "Gateways for phones and computers",
-    "body": "Devices added with the WireGuard app connect through one of these devices. New devices use the default. To move a device, open it in Devices.",
-    "none": "No gateway yet. Phones and computers cannot be added until you add one.",
+    "body": "Devices with the WireGuard app connect through one of these. New ones use the default; to move a device, open it in Devices.",
+    "none": "No gateway yet: add one to connect phones and computers.",
     "caption": "Gateways",
     "columns": {
       "name": "Name",
@@ -112,7 +112,7 @@
   },
   "alerts": {
     "title": "Alerts on this phone or computer",
-    "description": "Tells you about touched decoys, waiting devices and requests, gateways or exits that stop answering, new administrators and passwords changed by others. Also with the page closed.",
+    "description": "Decoys touched, devices and requests waiting, gateways that stop answering, new administrators. They arrive with the page closed too.",
     "leftOver": "You are no longer an administrator, so nothing is sent to these browsers. Turn them off, or they start again if you become one.",
     "turnOn": "Turn on alerts here",
     "on": "Alerts are on here.",
@@ -131,7 +131,12 @@
     "others": "Your other browsers",
     "since": "On since {{date}}",
     "lastFailed": "The last alert did not arrive",
-    "privacy": "An alert says what happened, never names or addresses. It passes encrypted through the browser’s maker, who sees the server and the time, not the text. Signing out turns alerts off here."
+    "privacy": "No alert carries names or addresses. The browser’s maker sees that one was sent, not the text.",
+    "short": {
+      "unsupported": "This browser cannot show them",
+      "blocked": "The browser blocks them",
+      "install": "First put this page on the Home Screen"
+    }
   },
   "admission": {
     "title": "New devices",
@@ -152,7 +157,7 @@
     "title": "Names in the network",
     "body": "Every device and service has a name to open in place of an address. You choose how these names end.",
     "field": "Ending",
-    "hint": "For example {{example}}. Use a private ending such as home.internal, or a part of your own domain that you use for nothing else. If you empty the field, {{usual}} is used.",
+    "hint": "For example {{example}}: a private ending, or a part of your domain that you use for nothing else. An empty field means {{usual}}.",
     "change": "The old names go on working for 30 days. Whoever saved one can write the new one in the meantime.",
     "invalid_ending": "Write a domain such as casa.internal. Endings in .local do not work: phones and computers keep them for themselves.",
     "whole_domain": "The whole of {{ending}} would hide its site and mail from the devices of the network. Use a part of it, such as casa.{{ending}}.",
@@ -161,7 +166,7 @@
   },
   "filter": {
     "title": "Ads, trackers and dangerous sites",
-    "body": "A gateway can refuse to open the addresses that serve ads, follow people or cheat them. It covers phones and computers that use the WireGuard app while they are connected, and whoever reaches the internet through a device of the network. NeroNet never writes down what is asked for.",
+    "body": "A gateway refuses to open addresses that serve ads, follow people or cheat them. NeroNet never writes down what is asked for.",
     "noDevice": "This needs a gateway first, or a device that others reach the internet through.",
     "loadFailed": "Could not read the filter",
     "modes": {
@@ -183,7 +188,7 @@
     "offline": "The device is not connected",
     "tooOld": "Update NeroNet on this device first.",
     "address": "Address of the filter",
-    "addressHint": "For example that of AdGuard Home or Pi-hole. It must be in the same home network as this device. NeroNet's lists are then not used: your filter alone decides.",
+    "addressHint": "For example that of AdGuard Home or Pi-hole, in the same home network as this device. NeroNet's lists are then not used.",
     "wrongAddress": "Write an address of the home network, such as 192.168.1.5.",
     "use": "Use this filter",
     "what": "What to block",
@@ -193,12 +198,13 @@
       "danger": "Dangerous sites: fraud, malware, fake sign-in pages"
     },
     "listsFailing": "The last time a list did not arrive. The server tries again by itself and goes on with the one it has.",
-    "source": "The lists are made by HaGeZi. This server fetches them once a day: whoever publishes them sees neither your devices nor what they open.",
+    "source": "The lists are made by HaGeZi and fetched by this server once a day. Their maker sees neither your devices nor what they open.",
     "sourceLink": "See the lists and their licence",
     "exceptions": "Never block",
-    "exceptionsHint": "One site on each line, such as shop.example.com. It covers everything below it too. It opens a site that is on a list itself. If a page only works badly, untick \"Stricter\", or choose \"Block nothing\" for a moment to see whether it is the filter.",
+    "exceptionsHint": "One site on each line, such as shop.example.com, with everything below it. If a page only works badly, untick \"Stricter\" first.",
     "wrongName": "One line is not the name of a site. Write for example shop.example.com.",
     "saveExceptions": "Save the exceptions",
-    "limits": "A browser with a secure DNS that somebody chose by hand, and iCloud Private Relay, ask elsewhere: the filter does not reach them."
-  }
+    "limits": "A browser with its own secure DNS and iCloud Private Relay ask elsewhere: the filter does not reach them."
+  },
+  "transportState": "Encrypted with WireGuard"
 }

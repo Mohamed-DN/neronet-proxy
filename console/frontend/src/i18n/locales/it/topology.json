@@ -25,12 +25,11 @@
     "listMode": "Elenco"
   },
   "canvas": {
-    "hint": "Scegli un dispositivo per seguire i suoi collegamenti: una barriera segna dove una regola li ferma.",
-    "hintMany": "I collegamenti sono tanti: scegli un dispositivo per vedere i suoi. Quelli bloccati da una regola restano sempre disegnati.",
+    "hint": "Così segui i suoi collegamenti: una barriera segna dove una regola li ferma.",
+    "hintMany": "I collegamenti sono tanti: così vedi solo i suoi. Quelli bloccati da una regola restano sempre disegnati.",
     "linkTitle": "Collegamento",
     "cutAction": "Blocca collegamento",
     "restoreAction": "Sblocca collegamento",
-    "cutExplain": "Bloccare il collegamento crea una regola che impedisce ai due dispositivi di scambiarsi dati, in entrambe le direzioni.",
     "needsOverlayIp": "Per bloccare questo collegamento, entrambi i dispositivi devono avere un indirizzo di rete. Controlla i dettagli dei dispositivi.",
     "cutFailed": "Il collegamento non è stato bloccato.",
     "cutNoRoom": "Una regola che permette ha già il numero d'ordine 1, quindi il blocco non può venire prima. Aprila in Regole di accesso, dalle un numero più alto e riprova.",
@@ -47,7 +46,8 @@
     "groupRole": "Tipo",
     "groupNone": "Nessun raggruppamento",
     "clusterOther": "Non assegnati",
-    "clusterUnknownLocation": "Posizione sconosciuta"
+    "clusterUnknownLocation": "Posizione sconosciuta",
+    "pick": "Scegli un dispositivo"
   },
   "nodeDrawer": {
     "title": "Dettagli del dispositivo",

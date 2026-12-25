@@ -25,7 +25,7 @@
     "openDetails": "Apri dettagli"
   },
   "posture": {
-    "allUnverified": "Nessun dispositivo ha ancora inviato i controlli di sicurezza, quindi risultano tutti non ricevuti.",
+    "allUnverified": "Nessun controllo di sicurezza ricevuto",
     "passed": "Controlli superati, secondo il dispositivo",
     "failed": "Controlli non superati",
     "unverified": "Non ricevuti"
@@ -232,12 +232,13 @@
       "rejected": "Rifiutato"
     },
     "state": "Non ammesso",
-    "fingerprint": "Impronta della chiave. Il dispositivo la scrive all’avvio, riga «Key fingerprint» (con Docker: sudo docker logs neronet-node). Deve essere uguale.",
+    "fingerprint": "Deve essere uguale a quella che il dispositivo scrive all’avvio, riga «Key fingerprint». Con Docker: sudo docker logs neronet-node.",
     "approve": "Approva",
     "reject": "Rifiuta",
     "askAdmin": "Deve decidere un amministratore.",
     "alreadyDecided": "Qualcuno ha già deciso per questo dispositivo. Ora la pagina mostra l'esito.",
-    "fingerprintApp": "Impronta della chiave. L’app WireGuard non la mostra: controlla che nome e persona siano quelli che aspetti."
+    "fingerprintApp": "L’app WireGuard non la mostra: controlla che nome e persona siano quelli che aspetti.",
+    "fingerprintTitle": "Impronta della chiave"
   },
   "key": {
     "title": "Chiave del dispositivo",

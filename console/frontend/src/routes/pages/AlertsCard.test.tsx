@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
 import { createQueryClient } from '../../services/queries/client';
-import { expectNoAxeViolations, renderUI } from '../../test/harness';
+import { actionButtons, expectNoAxeViolations, renderUI } from '../../test/harness';
 import { AlertsCard } from './AlertsCard';
 
 const ENDPOINT = 'https://updates.push.services.mozilla.com/wpush/v2/abc';
@@ -139,7 +139,7 @@ describe('alerts on this browser', () => {
     unmount();
     setUp({ worker: false });
     expect(await screen.findByText(/must be open over HTTPS/)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(actionButtons()).toEqual([]);
   });
 
   it('lists the other browsers, with one that did not get its last alert', async () => {
@@ -154,7 +154,7 @@ describe('alerts on this browser', () => {
     const left = { mayTurnOn: false, leftOver: true };
     const { sent, container } = setUp({ ...left, browsers: [browser('alr-1', 'Firefox', await hashOf(ENDPOINT))] });
     expect(await screen.findByText(/no longer an administrator/)).toBeInTheDocument();
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(actionButtons()).toHaveLength(1);
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Turn off alerts on Firefox' }));
     await waitFor(() => expect(screen.queryByRole('heading')).not.toBeInTheDocument());

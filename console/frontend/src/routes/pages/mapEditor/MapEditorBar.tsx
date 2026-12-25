@@ -5,6 +5,7 @@ import { Button } from '../../../ui/Button';
 import { Checkbox } from '../../../ui/Checkbox';
 import { ColourDot } from './ColourDot';
 import type { MapEditorApi } from './useMapEditor';
+import { Hint, WithHint } from '../../../ui/Hint';
 
 /**
  * The entry to editing and, while it is on, the banner that says what is going on: "Stai
@@ -31,7 +32,10 @@ export function MapEditorBar({ api, collapsed = false }: { api: MapEditorApi; co
       className="space-y-3 rounded-plate border-2 border-ink bg-plate p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 text-body font-semibold text-ink">{t('banner')}</p>
+        <p className="flex min-w-0 flex-1 items-center gap-1 text-body font-semibold text-ink">
+          {t('banner')}
+          <Hint about={t('enter')}>{collapsed ? t('collapsedNote') : t('keyboardHint')}</Hint>
+        </p>
         <div className="flex items-center gap-2">
           <Button icon={Plus} onClick={api.openCreate}>
             {t('newLine')}
@@ -41,8 +45,6 @@ export function MapEditorBar({ api, collapsed = false }: { api: MapEditorApi; co
           </Button>
         </div>
       </div>
-
-      <p className="text-caption text-ink-muted">{collapsed ? t('collapsedNote') : t('keyboardHint')}</p>
 
       {count === 0 ? (
         <p className="text-caption text-ink-muted">{t('selection.chooseHint')}</p>
@@ -86,8 +88,9 @@ export function EditorPanel({ api }: { api: MapEditorApi }) {
   return (
     <div className="space-y-3" data-testid="map-editor-panel">
       <div>
-        <h3 className="text-body font-semibold text-ink">{t('panel.title')}</h3>
-        <p className="max-w-[65ch] text-caption text-ink-muted">{t('panel.description')}</p>
+        <WithHint about={t('panel.title')} hint={t('panel.description')}>
+          <h3 className="text-body font-semibold text-ink">{t('panel.title')}</h3>
+        </WithHint>
       </div>
       <div className="grid gap-6 sm:grid-cols-2">
         {api.lines.map((line) => (

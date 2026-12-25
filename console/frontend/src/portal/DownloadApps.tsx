@@ -6,6 +6,7 @@ import { formatBytes } from '../i18n/format';
 import { RowList } from '../ui/RowList';
 import { Skeleton } from '../ui/States';
 import { fetchPublishedApps, PUBLISHED_PLATFORMS } from './downloads';
+import { WithHint } from '../ui/Hint';
 
 /** The WireGuard app is the path for iPhone and iPad, and works everywhere else too. Official stores only. */
 const WIREGUARD = {
@@ -33,10 +34,19 @@ export default function DownloadApps() {
 
   return (
     <section aria-labelledby={headingId} className="mt-10">
-      <h2 id={headingId} className="text-heading font-medium text-content">
-        {t('downloads.title')}
-      </h2>
-      <p className="mt-1 text-body text-muted">{t('downloads.description')}</p>
+      <WithHint
+        about={t('downloads.title')}
+        hint={
+          <>
+            <span className="block">{t('downloads.ios')}</span>
+            <span className="mt-1.5 block">{t('downloads.wireguard')}</span>
+          </>
+        }
+      >
+        <h2 id={headingId} className="text-heading font-medium text-content">
+          {t('downloads.title')}
+        </h2>
+      </WithHint>
 
       {apps.isPending ? (
         <div className="mt-4 space-y-3">
@@ -81,8 +91,6 @@ export default function DownloadApps() {
       )}
 
       <div className="mt-6 space-y-3 text-body text-content">
-        <p>{t('downloads.ios')}</p>
-        <p>{t('downloads.wireguard')}</p>
         <ul className="flex flex-col gap-2">
           <li>
             <a

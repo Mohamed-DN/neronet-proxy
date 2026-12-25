@@ -32,6 +32,7 @@ import {
   type TableColumn
 } from '../../ui';
 import { PageFrame } from '../PageFrame';
+import { Hint } from '../../ui/Hint';
 
 const DAY_OPTIONS = ['7', '30', '90', '365'] as const;
 
@@ -300,10 +301,12 @@ export default function PeeringRoute() {
       content: (
         <div className="max-w-[65ch] space-y-4">
           <div className="space-y-1">
-            <h2 className="text-heading font-semibold text-content">{t('paste.title')}</h2>
-            <p id={pasteHintId} className="text-body text-muted">
-              {t('paste.body')}
-            </p>
+            <h2 className="flex items-center gap-1.5 text-heading font-semibold text-content">
+              {t('paste.title')}
+              <Hint id={pasteHintId} about={t('paste.title')}>
+                {t('paste.body')}
+              </Hint>
+            </h2>
           </div>
           <label htmlFor={pasteId} className="block text-caption font-medium text-content">
             {t('paste.title')}
@@ -351,7 +354,7 @@ export default function PeeringRoute() {
       <div className="space-y-6">
         <PageHeader
           title={t('title')}
-          description={t('description')}
+          hint={t('description')}
           primaryAction={
             <Button variant="primary" onClick={openCreate}>
               {t('actions.create')}
@@ -377,7 +380,7 @@ export default function PeeringRoute() {
             if (!open) resetCreate();
           }}
           title={t('create.title')}
-          description={t('create.body')}
+          hint={t('create.body')}
           footer={
             createdCode ? (
               <Button onClick={() => setCreateOpen(false)}>{t('create.done')}</Button>

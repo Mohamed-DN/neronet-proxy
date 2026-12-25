@@ -34,13 +34,13 @@
       "removeLabel": "Togli {{name}}"
     },
     "status": {
-      "blocked": "Bloccato da un amministratore",
+      "blocked": "Bloccato",
       "profile": "Non ancora collegato",
       "connected": "Collegato",
-      "lastSeen": "Non collegato, visto {{when}}",
+      "lastSeen": "Visto {{when}}",
       "never": "Mai collegato",
-      "waiting": "In attesa che un amministratore lo approvi",
-      "expired": "Collegamento scaduto: rifallo per usarlo ancora"
+      "waiting": "Da approvare",
+      "expired": "Scaduto"
     },
     "remove": {
       "title": "Togliere {{name}}?",
@@ -56,12 +56,17 @@
       "yes": "Lo usi solo tu: ciò che è aperto a te per nome si apre anche qui.",
       "no": "Lo usano anche altri: ciò che è aperto a te per nome qui non si apre.",
       "namedByAdmin": "Un amministratore ha indicato chi lo usa. Chiedi a lui di cambiarlo.",
-      "failed": "La modifica non è stata salvata."
+      "failed": "La modifica non è stata salvata.",
+      "short": "Lo uso solo io"
+    },
+    "why": {
+      "waiting": "Prima un amministratore deve farlo entrare nella rete.",
+      "expired": "Il suo collegamento è finito. Rifallo per usarlo ancora.",
+      "blocked": "L'ha bloccato un amministratore."
     }
   },
   "downloads": {
     "title": "Scarica le app",
-    "description": "Installa un'app sul dispositivo, poi aggiungilo qui.",
     "loading": "Verifica delle app pubblicate…",
     "platform": {
       "android": "Android",

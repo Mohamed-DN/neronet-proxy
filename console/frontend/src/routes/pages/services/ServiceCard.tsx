@@ -9,6 +9,7 @@ import { HomeDetails } from './HomeDetails';
 import { isHome } from './homeModel';
 import { PageState } from './PageState';
 import { SameAddress } from './SameAddress';
+import { Hint } from '../../../ui/Hint';
 
 export const accessName = (t: TFunction<'services'>, access: ServiceAccess): string =>
   access.subject === 'everyone' ? t('access.everyone') : ((access.username ?? access.device_name) as string);
@@ -135,6 +136,11 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
                     <p className="mt-0.5 flex items-start gap-1.5 text-caption text-warning">
                       <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       {trouble}
+                      {access.devices === 0 && access.subject === 'user' && (
+                        <Hint about={trouble} className="-my-0.5">
+                          {t('trouble.noDeviceBody')}
+                        </Hint>
+                      )}
                     </p>
                   )}
                 </div>

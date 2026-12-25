@@ -98,10 +98,10 @@ export function AgentSetup() {
         <div>
           <Checkbox
             label={t('devices.agent.wholeNetwork')}
+            hint={t('devices.agent.wholeNetworkHint')}
             checked={wholeNetwork}
             onChange={(event) => setWholeNetwork(event.target.checked)}
           />
-          {wholeNetwork && <p className="mt-1 text-caption text-muted">{t('devices.agent.wholeNetworkHint')}</p>}
         </div>
         <Button
           type="submit"

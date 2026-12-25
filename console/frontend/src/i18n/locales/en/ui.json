@@ -2,6 +2,9 @@
   "common": {
     "refresh": "Refresh"
   },
+  "hint": {
+    "label": "Explanation: {{about}}"
+  },
   "state": {
     "ok": "Reported",
     "loading": "Loading",

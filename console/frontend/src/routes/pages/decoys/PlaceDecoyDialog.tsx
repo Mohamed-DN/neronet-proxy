@@ -29,7 +29,7 @@ export function PlaceDecoyDialog({ devices, onClose }: { devices: DecoysData['de
       open
       onOpenChange={(open) => !open && !place.isPending && onClose()}
       title={t('form.title')}
-      description={t('form.body')}
+      hint={t('form.body')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={place.isPending}>

@@ -78,7 +78,7 @@ describe('AddDeviceDialog', () => {
     await user.click(screen.getByRole('radio', { name: t('agent.title') }));
     const create = screen.getByRole('button', { name: t('agent.create') });
     expect(create).toBeDisabled();
-    await user.type(screen.getByLabelText(/Name of the server/), 'Office NAS');
+    await user.type(screen.getByLabelText(/Name of the server/, { selector: 'input, textarea, select' }), 'Office NAS');
     await user.click(create);
 
     const run = await screen.findByTestId('agent-run-command');
@@ -103,7 +103,7 @@ describe('AddDeviceDialog', () => {
     const user = userEvent.setup();
     renderUI(dialog('network_admin'));
     await user.click(screen.getByRole('radio', { name: t('agent.title') }));
-    await user.type(screen.getByLabelText(/Name of the server/), 'Office NAS');
+    await user.type(screen.getByLabelText(/Name of the server/, { selector: 'input, textarea, select' }), 'Office NAS');
     await user.click(screen.getByRole('checkbox', { name: t('agent.wholeNetwork') }));
     await user.click(screen.getByRole('button', { name: t('agent.create') }));
     expect(await screen.findByTestId('agent-run-command')).toHaveTextContent(
@@ -115,7 +115,7 @@ describe('AddDeviceDialog', () => {
     const user = userEvent.setup();
     renderUI(dialog('network_admin'));
     await user.click(screen.getByRole('radio', { name: t('agent.title') }));
-    await user.type(screen.getByLabelText(/Name of the server/), 'Server 2');
+    await user.type(screen.getByLabelText(/Name of the server/, { selector: 'input, textarea, select' }), 'Server 2');
     await user.click(screen.getByRole('button', { name: t('agent.create') }));
     await screen.findByTestId('agent-run-command');
 

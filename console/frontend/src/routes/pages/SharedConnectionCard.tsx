@@ -54,7 +54,12 @@ export function SharedConnectionCard({ orgId }: { orgId: string }) {
         <CardHeader
           as="h2"
           title={t('connection.title')}
-          description={t('connection.body', { org: orgName })}
+          hint={
+            <>
+              <span className="block">{t('connection.body', { org: orgName })}</span>
+              <span className="mt-1.5 block">{t('connection.limits')}</span>
+            </>
+          }
           actions={
             now.configured ? (
               <Badge tone={now.enabled ? 'success' : 'neutral'}>
@@ -96,7 +101,6 @@ export function SharedConnectionCard({ orgId }: { orgId: string }) {
             </dl>
           </>
         )}
-        <p className="max-w-[70ch] text-body text-muted">{t('connection.limits')}</p>
         {!local ? (
           <p className="text-body text-warning">{t('connection.local')}</p>
         ) : !now.configured ? (

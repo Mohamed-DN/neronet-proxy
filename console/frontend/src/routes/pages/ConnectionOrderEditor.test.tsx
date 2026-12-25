@@ -36,8 +36,9 @@ describe('ConnectionOrderEditor', () => {
   });
 
   it('shows the inherited order in words, and passes axe in both modes', async () => {
-    const { container } = setup({ own: { order: null, forced: false } });
-    expect(screen.getByText('It tries: WireGuard, then port 443, then AmneziaWG (Automatic).')).toBeInTheDocument();
+    const { container } = setup({ own: { order: ['wireguard'], forced: false } });
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Automatic' }));
+    expect(screen.getByText('WireGuard, then port 443, then AmneziaWG (Automatic)')).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.setup().click(screen.getByRole('radio', { name: 'Custom' }));

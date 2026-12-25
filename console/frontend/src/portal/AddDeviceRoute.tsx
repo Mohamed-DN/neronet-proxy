@@ -30,6 +30,7 @@ import { AccessMethodPicker } from './AccessMethodPicker';
 import { ChoiceRow } from './ChoiceRow';
 import { detectPlatform, isMobilePlatform, type Platform } from './platform';
 import { PlatformPicker } from './PlatformPicker';
+import { ChoicesHint, WithHint } from '../ui/Hint';
 
 const NAME_MIN = 1;
 const NAME_MAX = 64;
@@ -270,7 +271,7 @@ export default function AddDeviceRoute() {
 
   return (
     <>
-      <PageHeader title={t('add.title')} description={t('add.description')} className="mb-7" />
+      <PageHeader title={t('add.title')} hint={t('add.description')} className="mb-7" />
       {old.replaces && <p className="mb-6 text-body text-content">{t('add.replace.first', { name: old.name })}</p>}
 
       {alert && (
@@ -287,7 +288,11 @@ export default function AddDeviceRoute() {
 
       <form onSubmit={onSubmit} noValidate className="space-y-8">
         <fieldset>
-          <legend className="text-heading font-medium text-content">{t('add.platform.legend')}</legend>
+          <legend className="text-heading font-medium text-content">
+            <WithHint about={t('add.platform.legend')} hint={t('add.platform.limits')}>
+              {t('add.platform.legend')}
+            </WithHint>
+          </legend>
           <div className="mt-3">
             <PlatformPicker
               value={platform}
@@ -303,12 +308,19 @@ export default function AddDeviceRoute() {
               {t('add.platform.required')}
             </p>
           )}
-          {/* What an app from the store does not do, said before the person picks one. */}
-          <p className="mt-3 text-body text-muted">{t('add.platform.limits')}</p>
         </fieldset>
 
         <fieldset>
-          <legend className="text-heading font-medium text-content">{t('add.who.legend')}</legend>
+          <legend className="flex items-center gap-1.5 text-heading font-medium text-content">
+            {t('add.who.legend')}
+            <ChoicesHint
+              about={t('add.who.legend')}
+              choices={[
+                { title: t('add.who.me'), body: t('add.who.meBody') },
+                { title: t('add.who.others'), body: t('add.who.othersBody') }
+              ]}
+            />
+          </legend>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {([true, false] as const).map((mine) => (
               <ChoiceRow
@@ -334,7 +346,13 @@ export default function AddDeviceRoute() {
 
         {offersMethod && (
           <fieldset>
-            <legend className="text-heading font-medium text-content">{t('add.method.legend')}</legend>
+            <legend className="flex items-center gap-1.5 text-heading font-medium text-content">
+              {t('add.method.legend')}
+              <ChoicesHint
+                about={t('add.method.legend')}
+                choices={methods.map((m) => ({ title: t(`add.method.${m}.title`), body: t(`add.method.${m}.body`) }))}
+              />
+            </legend>
             <div className="mt-3">
               <AccessMethodPicker methods={methods} value={method} onChange={setChosenMethod} />
             </div>
@@ -356,7 +374,7 @@ export default function AddDeviceRoute() {
               checked={fullTunnel}
               onCheckedChange={setFullTunnel}
               label={t('add.exit.toggle')}
-              description={t('add.exit.hint')}
+              hint={t('add.exit.hint')}
             />
             {fullTunnel && (
               <>

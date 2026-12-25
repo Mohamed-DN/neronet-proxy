@@ -25,12 +25,11 @@
     "listMode": "List"
   },
   "canvas": {
-    "hint": "Pick a device to follow its connections: a barrier marks where a rule stops them.",
-    "hintMany": "There are many connections: pick a device to see its own. Those a rule blocks are always drawn.",
+    "hint": "You then follow its connections: a barrier marks where a rule stops them.",
+    "hintMany": "There are many connections: this shows only its own. Those a rule blocks are always drawn.",
     "linkTitle": "Connection",
     "cutAction": "Block connection",
     "restoreAction": "Unblock connection",
-    "cutExplain": "Blocking creates a rule that stops the two devices exchanging data, in both directions.",
     "needsOverlayIp": "To block this connection, both devices need a network address. Check the device details.",
     "cutFailed": "The connection was not blocked.",
     "cutNoRoom": "A rule that allows already has order number 1, so the block cannot come before it. Open it in Access rules, give it a higher number and try again.",
@@ -47,7 +46,8 @@
     "groupRole": "Type",
     "groupNone": "No grouping",
     "clusterOther": "Unassigned",
-    "clusterUnknownLocation": "Location unknown"
+    "clusterUnknownLocation": "Location unknown",
+    "pick": "Pick a device"
   },
   "nodeDrawer": {
     "title": "Device details",

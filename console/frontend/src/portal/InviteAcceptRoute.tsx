@@ -178,7 +178,7 @@ export default function InviteAcceptRoute() {
             <span>{t('accept.fromLink')}</span>
           </p>
         ) : (
-          <FormField label={t('accept.code')} hint={t('accept.codeHint')} error={errors.code} required>
+          <FormField label={t('accept.code')} note={t('accept.codeHint')} error={errors.code} required>
             <Input
               value={code}
               onChange={(e) => setCode(e.target.value)}

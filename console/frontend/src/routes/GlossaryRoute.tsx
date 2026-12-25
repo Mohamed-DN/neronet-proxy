@@ -39,7 +39,7 @@ export default function GlossaryRoute() {
 
   return (
     <PageFrame>
-      <PageHeader title={t('page.title')} description={t('page.description')} className="mb-7" />
+      <PageHeader title={t('page.title')} hint={t('page.description')} className="mb-7" />
 
       <div className="mt-4 max-w-md">
         <Input

@@ -387,7 +387,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
       expect(screen.getByText('100.64.20.0/24')).toBeInTheDocument();
     });
 
-    const searchInput = screen.getByLabelText(/search rules/i);
+    const searchInput = screen.getByLabelText(/search rules/i, { selector: 'input, textarea, select' });
     await user.type(searchInput, 'external');
 
     // Rule 1 should be filtered out, Rule 2 remains
@@ -750,7 +750,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /edit rule: Allow HTTPS/i }));
-    const address = await screen.findByLabelText(/Address \(From\)/);
+    const address = await screen.findByLabelText(/Address \(From\)/, { selector: 'input, textarea, select' });
     expect(address).toHaveValue('100.64.10.0/24');
     await user.clear(address);
     await user.type(address, '100.64.10.300');

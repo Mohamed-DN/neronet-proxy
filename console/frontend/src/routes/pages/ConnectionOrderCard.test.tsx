@@ -77,9 +77,7 @@ describe('ConnectionOrderCard (Settings)', () => {
   it('says what the organisation tries first and where that comes from, and passes axe', async () => {
     stub((url) => (url === '/api/connection-order/organization' ? json(ORG) : undefined));
     const { container } = inClient(<ConnectionOrderCard user={{ role: 'admin' }} />);
-    expect(
-      await screen.findByText('Tries first: WireGuard, then port 443, then AmneziaWG (Automatic).')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('WireGuard, then port 443, then AmneziaWG (Automatic)')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
@@ -92,7 +90,7 @@ describe('ConnectionOrderCard (Settings)', () => {
       return undefined;
     });
     inClient(<ConnectionOrderCard user={{ role: 'admin' }} />);
-    await screen.findByText(/Tries first/);
+    await screen.findByText(/, then /);
     await u.click(screen.getByRole('radio', { name: 'Custom' }));
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
     await u.click(screen.getByRole('button', { name: 'Save' }));
@@ -123,7 +121,7 @@ describe('ConnectionOrderCard (Settings)', () => {
   it('is read-only for a member', async () => {
     stub((url) => (url === '/api/connection-order/organization' ? json(ORG) : undefined));
     inClient(<ConnectionOrderCard user={{ role: 'user', org_role: 'member' }} />);
-    await screen.findByText(/Tries first/);
+    await screen.findByText(/, then /);
     expect(screen.getByRole('switch', { name: 'People can choose' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(
@@ -144,9 +142,7 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
   it('shows where the order comes from, by line name', async () => {
     stub((url) => (url === '/api/connection-order/devices/dev-1' ? json(DEVICE) : undefined));
     const { container } = inClient(<DeviceConnectionOrderCard device={phone} />);
-    expect(
-      await screen.findByText('Tries first: port 443, then WireGuard (from line Viaggiatori).')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('port 443, then WireGuard (from line Viaggiatori)')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Inherit from line Viaggiatori' })).toBeChecked();
     expect(screen.getByText("This device's connection is made for WireGuard.")).toBeInTheDocument();
     await expectNoAxeViolations(container);
@@ -162,7 +158,7 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
       return undefined;
     });
     inClient(<DeviceConnectionOrderCard device={phone} />);
-    await screen.findByText(/Tries first/);
+    await screen.findByText(/, then /);
     await u.click(screen.getByRole('radio', { name: 'Custom' }));
     expect(screen.queryByRole('switch', { name: 'Use AmneziaWG' })).not.toBeInTheDocument();
     await u.click(screen.getByRole('switch', { name: 'Force only the first' }));
@@ -205,7 +201,7 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
         : undefined
     );
     inClient(<DeviceConnectionOrderCard device={phone} />);
-    await screen.findByText(/Tries first/);
+    await screen.findByText(/^WireGuard \(/);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Lock this setting' })).not.toBeInTheDocument();
     expect(screen.getAllByText(/An administrator locked this setting/).length).toBeGreaterThan(0);

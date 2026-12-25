@@ -208,7 +208,7 @@ export function RuleForm({ draft, onChange, onSubmit, nodes, readOnly = false, c
               <Switch
                 checked={draft.enabled}
                 onCheckedChange={(enabled) => set({ enabled })}
-                description={draft.enabled ? t('form.enabledOn') : t('form.enabledOff')}
+                hint={draft.enabled ? t('form.enabledOn') : t('form.enabledOff')}
               />
             </FormField>
           </div>

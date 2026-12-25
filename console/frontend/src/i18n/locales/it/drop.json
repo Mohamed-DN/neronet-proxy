@@ -7,7 +7,7 @@
   },
   "unavailable": {
     "title": "NeroDrop non è ancora attivo",
-    "body": "Un amministratore deve avviare la casella dei file sul gateway dell'organizzazione. Fino ad allora non si possono inviare file."
+    "body": "Un amministratore deve avviare la casella dei file sul gateway."
   },
   "disabled": {
     "title": "NeroDrop è spento per la tua organizzazione",
@@ -61,7 +61,6 @@
     "error": {
       "title": "Impossibile caricare i file ricevuti"
     },
-    "needsLink": "Per aprirlo incolla qui sotto il link di chi te l'ha inviato. La chiave è solo in quel link.",
     "from": "Da {{name}}",
     "code": "Codice",
     "details": "{{size}} cifrati, fino al {{date}}",

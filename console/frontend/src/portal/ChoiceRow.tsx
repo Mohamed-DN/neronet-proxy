@@ -10,6 +10,7 @@ export interface ChoiceRowProps {
   checked: boolean;
   onChoose: () => void;
   title: ReactNode;
+  /** What it is for, read out with the title. On the screen it is under the "i" of the group (ChoicesHint). */
   body: string;
 }
 
@@ -27,7 +28,7 @@ export function ChoiceRow({ group, value, checked, onChoose, title, body }: Choi
       >
         <span className="block">
           <span className="block text-body font-medium">{title}</span>
-          <span className="mt-1 block text-body text-muted">{body}</span>
+          <span className="sr-only">{body}</span>
         </span>
         {checked && <Check aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />}
       </span>
