@@ -123,3 +123,9 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* The stops scroll sideways on a narrow screen: a soft left edge says the line goes on. */
+.stop-line[data-cut] {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 2rem);
+  mask-image: linear-gradient(90deg, transparent, black 2rem);
+}

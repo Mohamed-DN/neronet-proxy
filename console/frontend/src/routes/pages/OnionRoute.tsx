@@ -16,7 +16,8 @@ import {
   Skeleton,
   Switch,
   Table,
-  type TableColumn
+  type TableColumn,
+  useLayoutSize
 } from '../../ui';
 import { GlossaryHint } from '../GlossaryHint';
 import { PageFrame } from '../PageFrame';
@@ -34,6 +35,7 @@ export default function OnionRoute() {
   const { t } = useTranslation(['onion', 'glossary']);
   const nodesQuery = useNodes();
   const toggle = useToggleOnion();
+  const phone = useLayoutSize() === 'phone';
   const [toggleError, setToggleError] = useState<string | null>(null);
 
   const nodes = nodesQuery.data ?? [];
@@ -70,33 +72,38 @@ export default function OnionRoute() {
     );
   }
 
+  const address = (node: MeshNode) => (node.overlay_ipv4 ? <CodeText>{node.overlay_ipv4}</CodeText> : <NotMeasured />);
+  const type = (node: MeshNode) =>
+    node.role && KNOWN_TYPES.includes(node.role)
+      ? t(`deviceType.${node.role}`, { ns: 'glossary' })
+      : t('deviceType.unknown', { ns: 'glossary' });
+  const country = (node: MeshNode) => node.country_code || t('value.unknownCountry');
+
+  const details: Array<TableColumn<MeshNode>> = [
+    { id: 'address', header: t('columns.address'), cell: address },
+    { id: 'type', header: t('columns.type'), cell: type },
+    { id: 'country', header: t('columns.country'), cell: country }
+  ];
   const columns: Array<TableColumn<MeshNode>> = [
     {
       id: 'device',
       header: t('columns.device'),
-      cell: (node) => node.name || node.hostname || node.id
-    },
-    {
-      id: 'address',
-      header: t('columns.address'),
+      // Five columns do not fit a phone: the switch would be off the screen.
       cell: (node) => {
-        const address = node.overlay_ipv4;
-        return address ? <CodeText>{address}</CodeText> : <NotMeasured />;
+        const name = node.name || node.hostname || node.id;
+        if (!phone) return name;
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <span className="font-medium">{name}</span>
+            {address(node)}
+            <span className="text-caption text-muted">
+              {type(node)}, {country(node)}
+            </span>
+          </div>
+        );
       }
     },
-    {
-      id: 'type',
-      header: t('columns.type'),
-      cell: (node) =>
-        node.role && KNOWN_TYPES.includes(node.role)
-          ? t(`deviceType.${node.role}`, { ns: 'glossary' })
-          : t('deviceType.unknown', { ns: 'glossary' })
-    },
-    {
-      id: 'country',
-      header: t('columns.country'),
-      cell: (node) => node.country_code || t('value.unknownCountry')
-    },
+    ...(phone ? [] : details),
     {
       id: 'state',
       header: t('columns.state'),
