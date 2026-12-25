@@ -117,10 +117,15 @@ async function formatNode(row, telemetry, viewer) {
   return {
     id: row.id,
     user_id: row.user_id,
-    // For whoever added it with a store app: whether they said that nobody else uses it (routes/devices.js). null when
-    // an administrator said whose it is and it is no longer for them to say.
+    // For whoever added it with a store app: whether they said that nobody else uses it (routes/devices.js), null when
+    // an administrator said whose it is and it is no longer for them to say; and how it connects, so that making its
+    // access again keeps that.
     ...(viewer && row.device_kind === 'profile' && row.user_id === viewer.id
-      ? { only_me: row.person_source === 'assigned' ? null : row.person_user_id === viewer.id }
+      ? {
+          only_me: row.person_source === 'assigned' ? null : row.person_user_id === viewer.id,
+          access_method: row.access_method,
+          exit_node_id: row.exit_node_id
+        }
       : {}),
     organization_id: row.organization_id || 'org-default',
     compartment_id: row.compartment_id || null,

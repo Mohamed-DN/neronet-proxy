@@ -50,11 +50,6 @@
       "gatewayInUse": "{{name}} serve a collegare gli altri dispositivi e non si può rimuovere da qui. Chiedi a un amministratore.",
       "deviceBlocked": "Questo dispositivo è stato bloccato da un amministratore: chiedigli di sbloccarlo o rimuoverlo."
     },
-    "rebuild": {
-      "title": "Rifare l'accesso di {{name}}?",
-      "body": "L'accesso attuale smette di funzionare subito su {{name}}. Subito dopo ne crei uno nuovo, con lo stesso nome.",
-      "confirm": "Sì, rifai l'accesso"
-    },
     "onlyMe": {
       "label": "Solo io uso {{name}}",
       "yes": "Lo usi solo tu: ciò che è aperto a te per nome si apre anche qui.",
@@ -308,6 +303,12 @@
       "finish": "Apri una volta l'app WireGuard: il collegamento è già nell'elenco. Se ne hai uno vecchio per questa rete, eliminalo. Poi cancella il file scaricato: è il tuo accesso personale.",
       "here": "Vuoi che si spenga da solo a casa, senza toccare queste impostazioni? Apri questa pagina dall'iPhone e crea lì il collegamento.",
       "byHand": "Se il profilo non si installa, scarica quello normale e importalo a mano."
+    },
+    "replace": {
+      "first": "Il vecchio accesso di {{name}} si toglie solo dopo aver creato il nuovo.",
+      "done": "Vecchio accesso di {{name}} tolto.",
+      "left": "Il vecchio accesso di {{name}} non è stato tolto.",
+      "retry": "Riprova a toglierlo"
     }
   },
   "homeScreen": {
