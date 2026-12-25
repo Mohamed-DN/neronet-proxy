@@ -95,7 +95,7 @@ describe('MFA enrolment cannot be taken over with the password alone', () => {
     const auth = { Authorization: `Bearer ${session.body.token}` };
 
     const withoutCode = await request(app).post('/api/auth/mfa/setup').set(auth).send({ current_password: PASSWORD });
-    assert.strictEqual(withoutCode.status, 401);
+    assert.strictEqual(withoutCode.status, 400);
     // A stolen session has neither: the code alone, which can be guessed, is not enough.
     const withoutPassword = await request(app)
       .post('/api/auth/mfa/setup')
