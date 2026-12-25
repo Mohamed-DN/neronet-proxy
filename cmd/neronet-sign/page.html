@@ -30,19 +30,19 @@ en: {
   copyTitle: "A second copy of the key", copyBody: "If this computer breaks, only a copy brings the key back. The file opens only with your passphrase.",
   copyWarn: "Without a copy, a broken computer means a new key on every device.", copySave: "Save a copy", copyCheck: "Check the copy", copyGood: "The copy is right. Keep it apart from this computer.", copyBad: "That file is not a copy of this key.", later: "Go on",
   readyTitle: "Your key is ready", readyBody: "Now open Settings in NeroNet, then \"Signed list of devices\", and press \"Sign on this computer\".", readyFile: "Or open the list that you downloaded there", yourKey: "Your key", test: "This is a key for trying things out.",
-  publicSave: "Save the public half", publicBody: "The devices that check the list need it. It is not secret.",
+  publicSave: "Save the public half", publicAgain: "Make it again", publicBody: "The devices that check the list need it. It is not secret.",
   reviewTitle: "What are you signing?", reviewBody: "Sign only what you recognise. For a new device, compare the code with the one it shows.",
   none: "Nothing has changed since the list you signed last.", count: "{d} devices on the list",
   kinds: { new:"New", changed:"Changed", removed:"Removed", same:"On the list" },
   code: "Code", was: "Before", left: "Left out: blocked, or waiting for approval", leave: "Leave it out", leaveIn: "Put it back",
-  carries: "leads to {d}", exit: "others go out to the Internet through it", gateway: "phones come in through it", vless: "comes in disguised, with an id", home: "answers for {d} at home", page: "opens the page {d}",
+  carries: "leads to {d}", exit: "others go out to the Internet through it", gateway: "phones come in through it", vless: "comes in disguised, with an id", home: "answers for {d} at home", page: "opens the page {d}", pageKey: "key {d}", pageOthers: "other pages may change it", profile: "a phone or computer with a store app",
   differs: { name:"name", public_key_hex:"code", addresses:"address", routes:"where it leads", exit:"way out", profile:"kind", gateway:"kind", vless_sha256:"id", pages:"web pages", homes:"home addresses" },
   sign: "Sign", signBack: "Sign and go back to {d}", signing: "Signing…", cancel: "Do not sign",
   doneTitle: "The list is signed", doneBack: "Taking it back to {d}…", doneFile: "Open the same page in NeroNet and give it this file.", save: "Save the signed list", notKept: ["No copy was kept","Save the signed list yourself: without it, the next time every device looks new."],
   p: {
     short:["Too short","Use at least 12 characters."], passphrase:["That is not the passphrase","Nothing was signed."], not_a_list:["This is not the list of devices","Download it again from Settings in NeroNet."],
     bad_list:["The list cannot be signed","{d}"], shown_again:["This list is out of date","Another one was opened meanwhile. Start again from NeroNet."], no_key:["There is no key yet",""],
-    no_public:["The public half of the key is missing","Put it back at {d}, from where you keep your copies."], lost:["The program was closed","Open neronet-sign again, then reload this page."], other:["It did not work","{d}"],
+    no_public:["The public half of the key is missing","It can be made again from the key itself."], lost:["The program was closed","Open neronet-sign again, then reload this page."], other:["It did not work","{d}"],
     clock:["Is the clock right?","Your last list is dated {d}, later than this computer's clock."],
     first:["This is your first list","Every device is new."],
     no_copy:["This computer has no copy of your last list","NeroNet says it is the one signed {d}. If you signed a later one, stop. All devices are shown."],
@@ -59,19 +59,19 @@ it: {
   copyTitle: "Una seconda copia della chiave", copyBody: "Se questo computer si rompe, solo una copia ti ridà la chiave. Il file si apre solo con la tua frase.",
   copyWarn: "Senza una copia, se il computer si rompe serve una chiave nuova su ogni dispositivo.", copySave: "Salva una copia", copyCheck: "Controlla la copia", copyGood: "La copia è giusta. Tienila lontana da questo computer.", copyBad: "Quel file non è una copia di questa chiave.", later: "Continua",
   readyTitle: "La tua chiave è pronta", readyBody: "Ora apri Impostazioni in NeroNet, poi «Elenco firmato dei dispositivi», e premi «Firma su questo computer».", readyFile: "Oppure apri l'elenco che hai scaricato lì", yourKey: "La tua chiave", test: "Questa è una chiave di prova.",
-  publicSave: "Salva la metà pubblica", publicBody: "Serve ai dispositivi che controllano l'elenco. Non è segreta.",
+  publicSave: "Salva la metà pubblica", publicAgain: "Rifalla", publicBody: "Serve ai dispositivi che controllano l'elenco. Non è segreta.",
   reviewTitle: "Che cosa stai firmando?", reviewBody: "Firma solo quello che riconosci. Per un dispositivo nuovo confronta il codice con quello che mostra lui.",
   none: "Non è cambiato niente dall'ultimo elenco che hai firmato.", count: "{d} dispositivi nell'elenco",
   kinds: { new:"Nuovo", changed:"Cambiato", removed:"Tolto", same:"Nell'elenco" },
   code: "Codice", was: "Prima", left: "Lasciati fuori: bloccati o in attesa di approvazione", leave: "Lascialo fuori", leaveIn: "Rimettilo",
-  carries: "porta a {d}", exit: "gli altri escono su Internet da qui", gateway: "i telefoni entrano da qui", vless: "entra mascherato, con un codice suo", home: "risponde per {d} in casa", page: "apre la pagina {d}",
+  carries: "porta a {d}", exit: "gli altri escono su Internet da qui", gateway: "i telefoni entrano da qui", vless: "entra mascherato, con un codice suo", home: "risponde per {d} in casa", page: "apre la pagina {d}", pageKey: "chiave {d}", pageOthers: "altre pagine possono modificarla", profile: "un telefono o computer con un'app dello store",
   differs: { name:"nome", public_key_hex:"codice", addresses:"indirizzo", routes:"dove porta", exit:"uscita", profile:"tipo", gateway:"tipo", vless_sha256:"codice d'ingresso", pages:"pagine web", homes:"indirizzi di casa" },
   sign: "Firma", signBack: "Firma e torna a {d}", signing: "Firmo…", cancel: "Non firmare",
   doneTitle: "L'elenco è firmato", doneBack: "Lo riporto a {d}…", doneFile: "Apri la stessa pagina in NeroNet e dalle questo file.", save: "Salva l'elenco firmato", notKept: ["Non è rimasta una copia","Salva tu l'elenco firmato: senza, la prossima volta ogni dispositivo sembra nuovo."],
   p: {
     short:["Troppo corta","Usa almeno 12 caratteri."], passphrase:["La frase non è quella giusta","Non è stato firmato niente."], not_a_list:["Questo non è l'elenco dei dispositivi","Scaricalo di nuovo da Impostazioni in NeroNet."],
     bad_list:["L'elenco non si può firmare","{d}"], shown_again:["Questo elenco è superato","Nel frattempo ne è stato aperto un altro. Ricomincia da NeroNet."], no_key:["Non c'è ancora una chiave",""],
-    no_public:["Manca la metà pubblica della chiave","Rimettila in {d}, da dove tieni le copie."], lost:["Il programma è stato chiuso","Riapri neronet-sign, poi ricarica questa pagina."], other:["Non ha funzionato","{d}"],
+    no_public:["Manca la metà pubblica della chiave","Si può rifare dalla chiave stessa."], lost:["Il programma è stato chiuso","Riapri neronet-sign, poi ricarica questa pagina."], other:["Non ha funzionato","{d}"],
     clock:["L'orologio è giusto?","Il tuo ultimo elenco è del {d}, più avanti dell'orologio di questo computer."],
     first:["Questo è il tuo primo elenco","Ogni dispositivo è nuovo."],
     no_copy:["Su questo computer non c'è una copia del tuo ultimo elenco","NeroNet dice che è quello firmato il {d}. Se ne hai firmato uno più recente, fermati. Qui vedi tutti i dispositivi."],
@@ -134,6 +134,18 @@ function makeKey() {
   show(el("h1", {}, T.keyTitle), el("p", { className: "muted" }, T.keyBody), el("div", { className: "plate" }, form));
 }
 
+// The power can go between the two halves when a key is made.
+function publicAgain(problem) {
+  const [field, passphrase] = secret(T.pass, null, { autocomplete: "current-password" });
+  const bad = el("div");
+  const form = el("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    try { key = await call("POST", "/api/public", { passphrase: passphrase.value }); next(); }
+    catch (err) { fail(bad)(err); passphrase.select(); }
+  } }, field, bad, el("div", { className: "row" }, el("button", { className: "main" }, T.publicAgain)));
+  show(note(problem), el("div", { className: "plate" }, form));
+}
+
 function copy(passphrase) {
   const said = el("div", { role: "status" });
   const file = el("input", { type: "file", hidden: true, onchange: async () => {
@@ -165,9 +177,10 @@ function facts(d) {
   if (d.routes) lines.push(T.carries.replace("{d}", () => d.routes.join(", ")));
   if (d.exit) lines.push(T.exit);
   if (d.gateway) lines.push(T.gateway);
+  if (d.profile) lines.push(T.profile);
   if (d.vless_sha256) lines.push(T.vless + " (" + d.vless_sha256.slice(0, 12) + ")");
   for (const h of d.homes || []) lines.push(T.home.replace("{d}", () => h.at) + " (" + h.port + ")");
-  for (const p of d.pages || []) lines.push(T.page.replace("{d}", () => p.name) + " (" + p.scheme + "://" + p.address + ")");
+  for (const p of d.pages || []) lines.push(T.page.replace("{d}", () => p.name) + " (" + [p.at, p.scheme + "://" + p.address, ...(p.keys || []).map((k) => T.pageKey.replace("{d}", () => k)), ...(p.other_origins ? [T.pageOthers] : [])].join(", ") + ")");
   return [d.fingerprint && el("div", {}, T.code + " ", el("code", {}, d.fingerprint)), el("small", {}, [d.addresses.join(", "), ...lines].join(" · "))];
 }
 
@@ -216,7 +229,7 @@ function done(signed) {
 const next = () => (given ? review() : ready());
 async function begin() {
   arrived();
-  try { key = await call("GET", "/api/key"); } catch (err) { return show(note(err)); }
+  try { key = await call("GET", "/api/key"); } catch (err) { return err.code === "no_public" ? publicAgain(err) : show(note(err)); }
   key ? next() : makeKey();
 }
 window.addEventListener("hashchange", begin);

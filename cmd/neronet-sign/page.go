@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sovereign/proxy/v4/internal/durable"
 	"github.com/sovereign/proxy/v4/pkg/control"
 	"github.com/sovereign/proxy/v4/pkg/localpage"
 	"github.com/sovereign/proxy/v4/pkg/membership"
@@ -142,6 +143,14 @@ func (s *signPage) answer(r *http.Request) (any, error) {
 			return nil, err
 		}
 		return s.key()
+	case "POST /api/public":
+		var in struct {
+			Passphrase string `json:"passphrase"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			return nil, err
+		}
+		return s.publicAgain(in.Passphrase)
 	case "POST /api/copy", "POST /api/compare":
 		var in struct {
 			Passphrase string `json:"passphrase"`
@@ -220,6 +229,33 @@ func (s *signPage) key() (*pageKey, error) {
 		return k, nil
 	}
 	return nil, nil
+}
+
+// publicAgain writes the public half once more, from the key itself: the power can go between the two when the key is made.
+func (s *signPage) publicAgain(pass string) (*pageKey, error) {
+	for _, test := range []bool{false, true} {
+		private, public := keyNames(test)
+		data, err := os.ReadFile(filepath.Join(s.dir, private))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		_, signer, err := sigbundle.Decrypt(data, []byte(pass))
+		if err != nil {
+			return nil, &pageProblem{Code: "passphrase"}
+		}
+		half, err := json.MarshalIndent(signer, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		if err := durable.Write(filepath.Join(s.dir, public), half, 0o644); err != nil {
+			return nil, err
+		}
+		return s.key()
+	}
+	return nil, &pageProblem{Code: "no_key"}
 }
 
 func (k *pageKey) open(pass string) (*sigbundle.PrivateKey, error) {

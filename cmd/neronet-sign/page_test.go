@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -139,6 +141,61 @@ func TestAnotherSiteCannotUseThePage(t *testing.T) {
 	}
 	if there, _ := os.ReadDir(page.dir); len(there) > 0 {
 		t.Error("a key was made")
+	}
+}
+
+func TestThePageMakesThePublicHalfAgain(t *testing.T) {
+	page := &signPage{dir: t.TempDir(), now: time.Now}
+	made, pass, err := makeKey(page.dir, false, time.Now(), func() ([]byte, error) { return []byte("correct horse battery"), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, left := range []string{"", "{"} { // the power went before the second file, or in the middle of it
+		if err := os.Remove(made.public); err != nil {
+			t.Fatal(err)
+		}
+		if left != "" {
+			if err := os.WriteFile(made.public, []byte(left), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var p *pageProblem
+		if _, err := page.key(); !errors.As(err, &p) || p.Code != "no_public" {
+			t.Fatal(err)
+		}
+		if _, err := page.publicAgain("another passphrase"); !errors.As(err, &p) || p.Code != "passphrase" {
+			t.Fatal(err)
+		}
+		k, err := page.publicAgain(string(pass))
+		if err != nil || k.ID != made.signer.ID() || k.Name != made.signer.Name {
+			t.Fatalf("%+v %v", k, err)
+		}
+	}
+}
+
+// Whoever signs has to see everything the signature is for.
+func TestThePageShowsAllThatIsSigned(t *testing.T) {
+	_, facts, ok := strings.Cut(string(pageHTML), "function facts(d) {")
+	if !ok {
+		t.Fatal("the facts of a device are not where this test looks")
+	}
+	facts, _, _ = strings.Cut(facts, "\n}\n")
+	elsewhere := map[string]string{
+		"d.name": "", "d.node_id": "", // the title of every entry, one or the other
+		"d.public_key_hex": "d.fingerprint",
+		"d.addresses":      "d.addresses.join",
+	}
+	for variable, value := range map[string]any{"d": membership.Device{}, "p": membership.Page{}, "h": membership.Home{}} {
+		for _, field := range reflect.VisibleFields(reflect.TypeOf(value)) {
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			want := variable + "." + name
+			if shown, special := elsewhere[want]; special {
+				want = shown
+			}
+			if !strings.Contains(facts, want) {
+				t.Errorf("the page does not show %s.%s", variable, name)
+			}
+		}
 	}
 }
 
