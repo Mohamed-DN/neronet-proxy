@@ -17,7 +17,7 @@ export function WaitingDevices({ nodes, mayDecide }: { nodes: readonly MeshNode[
       <CardHeader
         as="h2"
         title={t('admission.waitingTitle', { count: waiting.length })}
-        description={t('admission.waitingBody')}
+        hint={t('admission.waitingBody')}
       />
       <ul className="mt-2 divide-y divide-border-subtle">
         {waiting.map((device) => (

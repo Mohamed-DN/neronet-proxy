@@ -6,7 +6,7 @@ import { because } from '../services/because';
 import { formatDateTime } from '../i18n/format';
 import { readable } from '../routes/pages/services/homeModel';
 import { LENGTHS, LENGTH_KEYS, refusalText, type Length } from '../routes/pages/services/serviceModel';
-import { useAskForService, useMyServices, type MyService } from '../services/queries/services';
+import { useAskForService, useMyServices, useTakeBackService, type MyService } from '../services/queries/services';
 import { Button } from '../ui/Button';
 import { CodeText } from '../ui/CodeText';
 import { cn } from '../ui/cn';
@@ -18,6 +18,7 @@ import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
 import { detectPlatform } from './platform';
 import { addressOf, pageOf } from './serviceAddress';
+import { Hint } from '../ui/Hint';
 
 const OPEN_LINK =
   'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface-raised px-4 text-body font-medium text-content hover:bg-surface-hover focus-visible:outline-focus';
@@ -65,8 +66,11 @@ function Where({ service }: { service: GrantedService }) {
 function Unavailable({ service }: { service: GrantedService }) {
   const { t } = useTranslation('services');
   return (
-    <p className="mt-1 text-caption text-warning">
+    <p className="mt-1 flex items-center gap-1 text-caption text-warning">
       {t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}
+      <Hint about={t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}>
+        {t(service.needs_device ? 'mine.needsDeviceBody' : 'mine.unavailableBody')}
+      </Hint>
     </p>
   );
 }
@@ -135,7 +139,9 @@ function Heading({ service }: { service: MyService }) {
   );
 }
 
-function AskDialog({ service, onClose }: { service: MyService; onClose: () => void }) {
+type OtherService = Extract<MyService, { granted: false }>;
+
+function AskDialog({ service, onClose }: { service: OtherService; onClose: () => void }) {
   const { t } = useTranslation(['services', 'ui']);
   const { notify } = useToast();
   const formId = useId();
@@ -147,13 +153,14 @@ function AskDialog({ service, onClose }: { service: MyService; onClose: () => vo
       open
       onOpenChange={(open) => !open && !ask.isPending && onClose()}
       title={t('mine.askTitle', { name: service.name })}
+      description={service.at_once ? t('mine.atOnce') : undefined}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={ask.isPending}>
             {t('form.cancel')}
           </Button>
           <Button type="submit" form={formId} variant="primary" loading={ask.isPending}>
-            {t('mine.send')}
+            {t(service.at_once ? 'mine.enter' : 'mine.send')}
           </Button>
         </>
       }
@@ -169,7 +176,8 @@ function AskDialog({ service, onClose }: { service: MyService; onClose: () => vo
             {
               onSuccess: () => {
                 onClose();
-                notify(t('mine.sent'), { tone: 'success' });
+                // An administrator sees the row turn into the service itself.
+                if (!service.at_once) notify(t('mine.sent'), { tone: 'success' });
               }
             }
           );
@@ -182,9 +190,11 @@ function AskDialog({ service, onClose }: { service: MyService; onClose: () => vo
             options={LENGTH_KEYS.map((key) => ({ value: key, label: t(`length.${key}`) }))}
           />
         </FormField>
-        <FormField label={t('mine.askReason')}>
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
-        </FormField>
+        {!service.at_once && (
+          <FormField label={t('mine.askReason')}>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+          </FormField>
+        )}
         {ask.error && (
           <p role="alert" className="text-body text-danger">
             {refusalText(t, ask.error)}
@@ -199,7 +209,8 @@ function AskDialog({ service, onClose }: { service: MyService; onClose: () => vo
 export default function MyServices() {
   const { t } = useTranslation('services');
   const services = useMyServices();
-  const [asking, setAsking] = useState<MyService | null>(null);
+  const takeBack = useTakeBackService();
+  const [asking, setAsking] = useState<OtherService | null>(null);
 
   // What came with a space is opened from the space.
   const list = services.data?.filter((service) => !(service.granted && service.for_spaces)) ?? [];
@@ -228,25 +239,32 @@ export default function MyServices() {
                 <Granted service={service} />
               ) : (
                 <>
-                  <div className="min-w-0">
+                  <div className="min-w-0" id={`of-${service.id}`}>
                     <Heading service={service} />
-                    <p className="mt-1 text-caption text-muted">{t(service.asked ? 'mine.asked' : 'mine.notYet')}</p>
+                    {(service.asked || service.refused) && (
+                      <p className="mt-1 text-caption text-muted">{t(service.asked ? 'mine.asked' : 'mine.refused')}</p>
+                    )}
                   </div>
-                  {!service.asked && (
-                    <Button
-                      size="lg"
-                      className="shrink-0"
-                      onClick={() => setAsking(service)}
-                      aria-label={t('mine.askNamed', { name: service.name })}
-                    >
-                      {t('mine.ask')}
-                    </Button>
-                  )}
+                  <Button
+                    size="lg"
+                    className="shrink-0"
+                    disabled={takeBack.isPending}
+                    onClick={() => (service.asked ? takeBack.mutate(service.id) : setAsking(service))}
+                    aria-label={service.asked ? undefined : t('mine.askNamed', { name: service.name })}
+                    aria-describedby={service.asked ? `of-${service.id}` : undefined}
+                  >
+                    {t(service.asked ? 'mine.takeBack' : 'mine.ask')}
+                  </Button>
                 </>
               )}
             </li>
           ))}
         </RowList>
+      )}
+      {takeBack.error && (
+        <p role="alert" className="text-body text-danger">
+          {refusalText(t, takeBack.error)}
+        </p>
       )}
       {asking && <AskDialog service={asking} onClose={() => setAsking(null)} />}
     </section>

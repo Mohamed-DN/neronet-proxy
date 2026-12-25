@@ -29,17 +29,13 @@
       "term": "Non ancora segnalato",
       "body": "Il dispositivo non ha ancora inviato questa informazione: non significa che abbia fallito il controllo."
     },
-    "attestation": {
-      "term": "Controlli del dispositivo",
-      "body": "Una prova firmata dal dispositivo stesso che conferma le sue caratteristiche di sicurezza."
-    },
     "quarantine": {
       "term": "Blocco",
-      "body": "Il dispositivo resta registrato ma non può comunicare con gli altri finché il blocco non viene rimosso."
+      "body": "Il dispositivo resta registrato ma non comunica con gli altri finché non lo sblocchi."
     },
     "revoke": {
-      "term": "Revoca",
-      "body": "Il dispositivo viene disconnesso e la sua chiave non viene più accettata: l'operazione non si può annullare."
+      "term": "Togliere dalla rete",
+      "body": "Il dispositivo esce dalla rete e la sua chiave non vale più: non si può annullare."
     },
     "subnetwork": {
       "term": "Sotto-rete",
@@ -49,21 +45,9 @@
       "term": "Regole di accesso",
       "body": "L'elenco che decide quali dispositivi possono comunicare, per indirizzo e porta. Se nessuna regola lo permette, la comunicazione è vietata."
     },
-    "blockingRule": {
-      "term": "Regola di blocco",
-      "body": "Una regola che scarta il traffico tra due indirizzi indicati, senza avvisare nessuno."
-    },
-    "rules": {
-      "term": "Regole",
-      "body": "Le impostazioni che stabiliscono quali collegamenti sono permessi. Non provano che i dati stiano passando."
-    },
     "path": {
       "term": "Percorso",
       "body": "Il cammino che i dati seguono da un dispositivo a un altro, attraverso la rete o un relay."
-    },
-    "measuredPath": {
-      "term": "Percorso misurato",
-      "body": "Un collegamento confermato da misure reali tra due dispositivi."
     },
     "networkLink": {
       "term": "Collegamento tra reti",
@@ -93,29 +77,21 @@
       "term": "Tempo di risposta",
       "body": "Il tempo che un messaggio impiega per andare e tornare tra due dispositivi, in millisecondi."
     },
-    "responseVariation": {
-      "term": "Variazione del tempo di risposta",
-      "body": "Quanto il tempo di risposta cambia da un messaggio all'altro: meno variazione significa un collegamento più stabile."
-    },
     "relay": {
       "term": "Relay",
-      "body": "Un dispositivo che inoltra il traffico di altri quando non riescono a raggiungersi direttamente."
-    },
-    "derp": {
-      "term": "Relay di passaggio",
-      "body": "Un server che inoltra dati cifrati tra due dispositivi che non riescono a collegarsi direttamente, per esempio dietro firewall restrittivi."
+      "body": "Un dispositivo che fa da ponte tra due che non riescono a parlarsi direttamente."
     },
     "internetExit": {
       "term": "Uscita verso internet",
       "body": "Un dispositivo che manda il traffico della rete verso Internet pubblico."
     },
     "userDevice": {
-      "term": "Dispositivo utente",
+      "term": "Dispositivo di una persona",
       "body": "Un dispositivo usato da una persona per collegarsi, che non inoltra traffico per altri."
     },
     "onion": {
       "term": "Percorso a tre tappe",
-      "body": "Il traffico passa per tre tappe, ognuna con il proprio strato di cifratura: nessuna tappa conosce insieme mittente e destinazione. In NeroNet non è ancora attivo."
+      "body": "Il traffico passa per tre tappe e nessuna conosce insieme mittente e destinazione. In NeroNet non è ancora attivo."
     },
     "keyExchange": {
       "term": "Scambio di chiavi",
@@ -137,10 +113,6 @@
       "term": "Gruppo",
       "body": "Dispositivi raccolti insieme, così si possono mostrare o nascondere come un'unica voce."
     },
-    "responseWindow": {
-      "term": "Finestra di risposta",
-      "body": "Il tempo entro cui un dispositivo deve rispondere per essere considerato raggiungibile."
-    },
     "controlServer": {
       "term": "Server di controllo",
       "body": "Il server che gestisce la rete: registra i dispositivi e distribuisce le regole."
@@ -148,10 +120,6 @@
     "riskScore": {
       "term": "Punteggio di rischio",
       "body": "Un numero che stima quanto il comportamento di un dispositivo sembra rischioso. Sopra 75 viene segnalato come rischio alto."
-    },
-    "padding": {
-      "term": "Riempimento dei pacchetti",
-      "body": "Dati di riempimento che rendono ogni messaggio della stessa lunghezza, così da non rivelarne il contenuto. In NeroNet non è ancora attivo."
     },
     "connectionTest": {
       "term": "Verifica del collegamento",
@@ -161,57 +129,33 @@
       "term": "Senza privilegi di amministratore",
       "body": "Il dispositivo esegue il software senza i permessi più alti del sistema, il che riduce i danni in caso di intrusione."
     },
-    "noiseScheme": {
-      "term": "Schema di cifratura Noise",
-      "body": "Lo schema specifico di scambio di chiavi usato dai collegamenti cifrati tra dispositivi."
-    },
-    "xchacha": {
-      "term": "Algoritmo di cifratura XChaCha20-Poly1305",
-      "body": "Il metodo matematico che protegge i dati dalla lettura da parte di terzi."
-    },
     "acl": {
       "term": "Regole di accesso (ACL)",
       "body": "Un elenco di regole che decide quali dispositivi possono parlarsi e su quali porte. Nulla è permesso se una regola non lo consente."
     },
-    "defaultDeny": {
-      "term": "Tutto bloccato di base",
-      "body": "Se nessuna regola copre il traffico, quel traffico viene bloccato. In inglese: default deny."
-    },
-    "defaultOpen": {
-      "term": "Tutto consentito di base",
-      "body": "Se nessuna regola copre il traffico, quel traffico viene permesso. In inglese: default open."
-    },
     "zeroTrust": {
       "term": "Nessuna fiducia automatica",
-      "body": "Modello in cui nessun dispositivo è considerato sicuro solo perché è già nella rete: ogni collegamento va verificato. In inglese: zero-trust."
+      "body": "Un dispositivo non è considerato sicuro solo perché è già nella rete: ogni collegamento va permesso."
     },
     "packetTest": {
       "term": "Simulazione di un pacchetto",
       "body": "Una prova che dice se un singolo pacchetto di dati passerebbe, senza inviarlo davvero."
     },
     "compiledPolicy": {
-      "term": "Policy compilata",
+      "term": "Regole tradotte",
       "body": "Le regole già tradotte nel formato che ogni dispositivo applica."
     },
     "policyVersion": {
       "term": "Versione delle regole",
-      "body": "Un numero che sale a ogni modifica delle regole. Dice a quale versione è arrivato ogni dispositivo. Il termine tecnico è epoch."
+      "body": "Un numero che sale a ogni modifica delle regole e dice a quale è arrivato ogni dispositivo."
     },
     "auditChain": {
       "term": "Catena del registro",
       "body": "Ogni voce del registro contiene l'impronta di quella precedente, così una modifica si nota."
     },
-    "hmac": {
-      "term": "HMAC",
-      "body": "Un'impronta crittografica che prova che un dato non è stato alterato senza la chiave segreta."
-    },
     "checkpoint": {
       "term": "Punto di controllo firmato",
-      "body": "Una fotografia firmata dello stato del registro, da confrontare più avanti. Il termine tecnico è checkpoint."
-    },
-    "ed25519": {
-      "term": "Firma digitale (Ed25519)",
-      "body": "Il tipo di firma usato dal sistema per firmare gli snapshot e il segnale di trasparenza."
+      "body": "Una fotografia firmata dello stato del registro, da confrontare più avanti."
     },
     "siem": {
       "term": "SIEM",
@@ -219,15 +163,11 @@
     },
     "mfa": {
       "term": "MFA / TOTP",
-      "body": "Un secondo controllo per il login: un codice di 6 cifre che cambia ogni 30 secondi e arriva dall'app sul telefono."
+      "body": "Un secondo controllo per entrare: il codice di 6 cifre dell'app sul telefono, che cambia ogni 30 secondi."
     },
     "recoveryCode": {
       "term": "Codice di recupero",
-      "body": "Un codice di emergenza per accedere se perdi il telefono. Funziona una sola volta."
-    },
-    "rbac": {
-      "term": "RBAC (ruoli)",
-      "body": "Controllo degli accessi basato sui ruoli: ogni ruolo concede un insieme preciso di permessi."
+      "body": "Un codice per entrare se perdi il telefono. Funziona una sola volta."
     },
     "cryptoShredding": {
       "term": "Cancellazione crittografica (crypto-shredding)",
@@ -239,59 +179,35 @@
     },
     "legalHold": {
       "term": "Blocco legale",
-      "body": "Un vincolo legale che impedisce di cancellare i dati di un'organizzazione finché non viene rimosso. In inglese: legal hold."
+      "body": "Un obbligo di legge: finché c’è, i dati dell’organizzazione non si cancellano."
     },
     "deadMansSwitch": {
       "term": "Controllo di presenza",
-      "body": "Un controllo che esegue un'azione (qui: la cancellazione) se il proprietario non conferma di essere presente entro un tempo stabilito. In inglese: dead man's switch."
+      "body": "Se il proprietario non conferma di esserci entro un tempo stabilito, i dati vengono cancellati."
     },
     "warrantCanary": {
       "term": "Segnale di trasparenza",
-      "body": "Una dichiarazione firmata che una persona pubblica e rinnova: se smette di rinnovarla, può voler dire che qualcosa è successo. NeroNet non ne pubblica da solo. In inglese: warrant canary."
+      "body": "Una dichiarazione firmata e rinnovata: se non viene più rinnovata, qualcosa può essere successo. NeroNet non ne pubblica da solo."
     },
     "splitTunneling": {
       "term": "App fuori dal tunnel",
-      "body": "Alcune app escluse dal tunnel protetto e collegate direttamente a Internet. In inglese: split tunneling."
+      "body": "Alcune app escluse dal tunnel protetto e collegate direttamente a Internet."
     },
     "netmap": {
       "term": "Elenco dei dispositivi e limite di validità",
-      "body": "La lista dei dispositivi e delle regole che un dispositivo conserva. Il limite dice per quanto tempo la usa senza contattare la rete. Il termine tecnico è netmap."
-    },
-    "heartbeat": {
-      "term": "Controllo periodico",
-      "body": "Il controllo regolare con cui ogni dispositivo conferma alla rete di essere attivo. Il termine tecnico è heartbeat."
-    },
-    "tenant": {
-      "term": "Organizzazione isolata",
-      "body": "Un'organizzazione isolata all'interno della rete, con i propri dispositivi e utenti. In inglese: tenant."
+      "body": "La lista di dispositivi e regole che un dispositivo conserva, e per quanto la usa senza contattare la rete."
     },
     "sso": {
-      "term": "Login unico (SSO / OIDC)",
-      "body": "Il login unico: la persona accede con l'account di lavoro, senza una password separata per la console."
-    },
-    "pkce": {
-      "term": "PKCE",
-      "body": "Una protezione del login con il login unico che impedisce di rubare il codice di accesso."
+      "term": "Accesso unico (SSO / OIDC)",
+      "body": "La persona entra con l’account di lavoro, senza una password a parte per la console."
     },
     "dns": {
       "term": "DNS / CNAME / TLS / FQDN",
       "body": "DNS collega il nome di un sito all'indirizzo; CNAME è un alias tra due nomi; TLS è la cifratura del sito (il lucchetto); FQDN è il nome completo di un dominio."
     },
-    "webrtc": {
-      "term": "WebRTC",
-      "body": "La tecnologia che permette di trasmettere video e comandi direttamente tra due dispositivi nel browser."
-    },
-    "ice": {
-      "term": "ICE / STUN / TURN",
-      "body": "Le procedure con cui due dispositivi trovano il percorso più diretto per parlarsi, anche dietro un router."
-    },
     "vcpu": {
       "term": "vCPU / NVMe / GPU",
       "body": "Processori virtuali, un tipo di disco veloce, la scheda grafica di un computer virtuale."
-    },
-    "codec": {
-      "term": "Codec",
-      "body": "Il formato con cui il video viene compresso per la trasmissione."
     },
     "preAuthKey": {
       "term": "Chiave pre-auth",
@@ -305,13 +221,13 @@
       "term": "WireGuard",
       "body": "Il protocollo di tunnel cifrato usato per collegare i dispositivi."
     },
-    "node": {
-      "term": "Nodo",
-      "body": "Un dispositivo registrato nella rete. Nei testi si usa 'dispositivo'."
-    },
     "mebibyte": {
       "term": "MiB (mebibyte)",
       "body": "Un'unità di dati pari a 1.048.576 byte, poco più di un megabyte."
+    },
+    "gateway": {
+      "term": "Gateway",
+      "body": "Il computer sempre acceso da cui passano telefoni e computer con l’app WireGuard."
     }
   },
   "roles": {
@@ -325,37 +241,40 @@
     },
     "admin": {
       "term": "Amministratore",
-      "body": "Gestisce utenti, dispositivi e regole dell'organizzazione."
+      "body": "Gestisce persone, dispositivi e regole dell'organizzazione."
     },
     "network_admin": {
       "term": "Amministratore di rete",
-      "body": "Gestisce dispositivi, regole di accesso e chiavi di registrazione, ma non gli utenti."
+      "body": "Gestisce dispositivi, regole di accesso e chiavi di registrazione, ma non le persone."
     },
     "auditor": {
-      "term": "Revisore",
-      "body": "Legge dispositivi, regole e registro attività, e non può modificare nulla."
+      "term": "Osservatore",
+      "body": "Vede dispositivi, regole e registro, e non cambia nulla."
     },
     "member": {
       "term": "Membro",
       "body": "Usa la rete e vede i propri dispositivi."
     },
     "user": {
-      "term": "Utente",
+      "term": "Persona",
       "body": "Usa la rete e vede i propri dispositivi."
     }
   },
   "deviceType": {
     "EXIT_BRIDGE": "Uscita verso internet",
-    "CLIENT_ORIGIN": "Dispositivo utente",
+    "CLIENT_ORIGIN": "Dispositivo di una persona",
     "RELAY": "Inoltra traffico",
     "HYBRID": "Misto",
     "GATEWAY": "Gateway",
-    "PROFILE": "Profilo WireGuard",
+    "PROFILE": "Con l’app WireGuard",
     "unknown": "Tipo non noto"
   },
   "page": {
     "title": "Glossario",
     "description": "Spiegazioni semplici delle parole tecniche usate in questa console.",
-    "search": "Cerca nel glossario"
+    "search": "Cerca nel glossario",
+    "none": "Nessuna parola trovata",
+    "noneBody": "Prova con un’altra parola.",
+    "clear": "Cancella la ricerca"
   }
 }

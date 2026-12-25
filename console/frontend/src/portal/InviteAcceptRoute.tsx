@@ -23,7 +23,7 @@ const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/;
 
 type Secret = { token: string } | { code: string };
 type FieldErrors = Partial<Record<'code' | 'username' | 'password' | 'repeat', string>>;
-type Done = { mfa: boolean };
+type Done = { mfa: boolean; error: unknown };
 
 /** A pasted link counts as the link: what follows `#` is the token. */
 function readSecret(typed: string): Secret | null {
@@ -125,7 +125,7 @@ export default function InviteAcceptRoute() {
     } catch (err) {
       setPassword('');
       setRepeat('');
-      setDone({ mfa: err instanceof MfaChallenge });
+      setDone({ mfa: err instanceof MfaChallenge, error: err });
     } finally {
       setBusy(false);
     }
@@ -147,7 +147,11 @@ export default function InviteAcceptRoute() {
           <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-success" />
           {t('accept.ready.title')}
         </h2>
-        <p className="text-body text-content">{done.mfa ? t('accept.ready.mfa') : t('accept.ready.plain')}</p>
+        <p className="text-body text-content">
+          {done.mfa
+            ? t('accept.ready.mfa')
+            : `${because(t('ui:acceptNoSignIn'), done.error)} ${t('accept.ready.plain')}`}
+        </p>
         <Link
           to={LOGIN_TO_ADD}
           className="inline-flex h-11 w-full items-center justify-center rounded-control bg-accent px-4 text-body font-medium text-accent-contrast hover:bg-accent-strong focus-visible:outline-focus"
@@ -174,7 +178,7 @@ export default function InviteAcceptRoute() {
             <span>{t('accept.fromLink')}</span>
           </p>
         ) : (
-          <FormField label={t('accept.code')} hint={t('accept.codeHint')} error={errors.code} required>
+          <FormField label={t('accept.code')} note={t('accept.codeHint')} error={errors.code} required>
             <Input
               value={code}
               onChange={(e) => setCode(e.target.value)}

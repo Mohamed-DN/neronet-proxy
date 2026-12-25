@@ -109,7 +109,6 @@ describe('source guards', () => {
       ['topology', 'description'],
       ['subnets', 'description'],
       ['nodes', 'description'],
-      ['onion', 'description'],
       ['peering', 'description'],
       ['cloudpc', 'description'],
       ['risk', 'description'],

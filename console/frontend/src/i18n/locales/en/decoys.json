@@ -1,12 +1,13 @@
 {
   "title": "Decoys",
-  "description": "Fake doors on your devices. Nobody has a reason to open one, so whoever tries is worth a look.",
+  "description": "Fake doors on your devices. Nobody has a reason to open them, so whoever tries deserves a look.",
   "place": "Place a decoy",
   "loadFailed": "The decoys could not be loaded",
   "empty": {
     "title": "No decoys yet",
     "body": "Place one on a device that is always on, such as your home server. If a program that got into one of your devices starts looking around, you hear of it here.",
-    "noDevice": "A decoy needs a computer or a server with an up-to-date NeroNet. None of your devices can hold one yet."
+    "noDevice": "A decoy needs a computer or a server with an up-to-date NeroNet. None of your devices can hold one yet.",
+    "toDevices": "Go to Devices"
   },
   "kind": {
     "files": "Shared folder",
@@ -71,7 +72,7 @@
     "button": "Block the device",
     "named": "Block {{who}}",
     "title": "Block {{who}}?",
-    "body": "It leaves the network within seconds and reaches nothing any more. You can let it back in from Devices.",
+    "body": "It leaves the network within seconds. You can unblock it from Devices.",
     "reason": "Tried to use a decoy on {{device}}",
     "done": "{{who}} blocked."
   },

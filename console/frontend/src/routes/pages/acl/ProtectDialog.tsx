@@ -79,7 +79,7 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
       open
       onOpenChange={(open) => !open && onClose()}
       title={t('protect.title')}
-      description={t('protect.subtitle')}
+      hint={t('protect.subtitle')}
       size="lg"
       footer={
         <>

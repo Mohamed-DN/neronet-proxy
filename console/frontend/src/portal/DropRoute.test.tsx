@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -181,6 +181,24 @@ describe('DropRoute: send', () => {
     expect(screen.queryByRole('button', { name: 'Encrypt and send' })).toBeNull();
   });
 
+  it('says what is lost before it turns off, and turns on at once', async () => {
+    const user = userEvent.setup();
+    const config = { ...CONFIG, can_manage: true };
+    const calls = stubFetch(({ method }) => (method === 'PUT' ? json(200, {}) : undefined), { config });
+    renderDrop();
+    const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)));
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    expect(await screen.findByText(/files already sent can no longer be downloaded/)).toBeVisible();
+    expect(puts()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(puts()).toEqual([{ enabled: false }]));
+    config.enabled = false;
+    cleanup();
+    renderDrop();
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    await waitFor(() => expect(puts()).toEqual([{ enabled: false }, { enabled: true }]));
+  });
+
   it('says when an administrator turned it off', async () => {
     stubFetch(undefined, { config: { ...CONFIG, enabled: false, may_send: false } });
     renderDrop();
@@ -307,10 +325,10 @@ describe('DropRoute: receive', () => {
     expect(await screen.findByText('Nothing received')).toBeInTheDocument();
   });
 
-  it('tells each received file that it needs the sender link, instead of a dead row', async () => {
+  it('says beside the received files that the link of the sender opens them', async () => {
     stubFetch(undefined, { inbox: [INBOX_ITEM] });
     renderDrop();
     expect(await screen.findByText('From anna')).toBeInTheDocument();
-    expect(screen.getByText(/To open it, paste the link/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Paste the link you received')).toHaveAccessibleDescription(/The link holds the key/);
   });
 });

@@ -60,6 +60,7 @@ import {
   type TabItem,
   useLayoutSize
 } from '../../ui';
+import { WithHint } from '../../ui/Hint';
 
 const PRESET_BYPASS_APPS = [
   'com.spotify.client',
@@ -83,7 +84,7 @@ export default function UsersRoute() {
     error: usersError,
     refetch: refetchUsers
   } = useUsers({ enabled: canAddUsers });
-  const { data: orgs = [], isLoading: isLoadingOrgs, refetch: refetchOrgs } = useOrganizations();
+  const { data: orgs = [], isLoading: isLoadingOrgs, isError: isOrgsError, refetch: refetchOrgs } = useOrganizations();
 
   // Mutations
   const createUserMutation = useCreateUser();
@@ -103,7 +104,7 @@ export default function UsersRoute() {
 
   // Local State
   const [activeTab, setActiveTab] = useState<'members' | 'directory' | 'invitations' | 'organizations' | 'sso'>(
-    canAddUsers ? 'directory' : 'members'
+    'members'
   );
   const [inviteOpen, setInviteOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -179,7 +180,7 @@ export default function UsersRoute() {
       role: newRole,
       current_password: newRole === 'super-admin' ? ownPassword : undefined,
       organization_id: newOrgId || undefined,
-      bypass_apps: ['com.apple.Music', 'com.spotify.client']
+      bypass_apps: []
     };
 
     try {
@@ -451,7 +452,7 @@ export default function UsersRoute() {
           />
         </div>
         <div className="text-caption tabular-nums text-ink-muted">
-          {filteredUsers.length} / {users.length} {t('tableTitle')}
+          {isUsersError ? '—' : `${filteredUsers.length} / ${users.length}`}
         </div>
       </div>
 
@@ -483,34 +484,6 @@ export default function UsersRoute() {
   );
 
   const tabItems: TabItem[] = [
-    ...(canAddUsers
-      ? [
-          {
-            value: 'directory',
-            label: (
-              <span className="flex items-center gap-2">
-                <Users className="h-4 w-4" />
-                <span>{t('tabDirectory')}</span>
-              </span>
-            ),
-            badge: <span className="text-caption tabular-nums text-ink-muted">{users.length}</span>,
-            content:
-              size === 'tablet' ? (
-                <ResponsiveDetail
-                  open={Boolean(selectedPerson)}
-                  onClose={closePerson}
-                  title={selectedPerson?.username ?? ''}
-                  list={directoryCard}
-                  placeholder={t('pickPerson')}
-                >
-                  {personDetail}
-                </ResponsiveDetail>
-              ) : (
-                directoryCard
-              )
-          }
-        ]
-      : []),
     {
       value: 'members',
       label: (
@@ -531,6 +504,36 @@ export default function UsersRoute() {
       ),
       content: <InvitationsPanel inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />
     },
+    ...(canAddUsers
+      ? [
+          {
+            value: 'directory',
+            label: (
+              <span className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                <span>{t('tabDirectory')}</span>
+              </span>
+            ),
+            badge: (
+              <span className="text-caption tabular-nums text-ink-muted">{isUsersError ? '—' : users.length}</span>
+            ),
+            content:
+              size === 'tablet' ? (
+                <ResponsiveDetail
+                  open={Boolean(selectedPerson)}
+                  onClose={closePerson}
+                  title={selectedPerson?.username ?? ''}
+                  list={directoryCard}
+                  placeholder={t('pickPerson')}
+                >
+                  {personDetail}
+                </ResponsiveDetail>
+              ) : (
+                directoryCard
+              )
+          }
+        ]
+      : []),
     {
       value: 'organizations',
       label: (
@@ -539,13 +542,14 @@ export default function UsersRoute() {
           <span>{t('tabOrganizations')}</span>
         </span>
       ),
-      badge: <span className="text-caption tabular-nums text-ink-muted">{orgs.length}</span>,
+      badge: <span className="text-caption tabular-nums text-ink-muted">{isOrgsError ? '—' : orgs.length}</span>,
       content: (
         <Card className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-prose space-y-1">
-              <h2 className="text-title font-bold text-ink">{t('organizations.title')}</h2>
-              <p className="text-body text-ink-muted">{t('organizations.subtitle')}</p>
+              <WithHint about={t('organizations.title')} hint={t('organizations.subtitle')}>
+                <h2 className="text-title font-bold text-ink">{t('organizations.title')}</h2>
+              </WithHint>
             </div>
             <Button
               variant="secondary"
@@ -584,8 +588,9 @@ export default function UsersRoute() {
       content: (
         <Card className="space-y-4">
           <div className="max-w-prose space-y-1">
-            <h2 className="text-title font-bold text-ink">{t('sso.title')}</h2>
-            <p className="text-body text-ink-muted">{t('sso.body')}</p>
+            <WithHint about={t('sso.title')} hint={t('sso.body')}>
+              <h2 className="text-title font-bold text-ink">{t('sso.title')}</h2>
+            </WithHint>
           </div>
           <dl className="grid gap-6 border-t border-border-subtle pt-4 md:grid-cols-2">
             <div className="space-y-1">
@@ -619,7 +624,7 @@ export default function UsersRoute() {
           {/* Header */}
           <PageHeader
             title={t('title')}
-            description={t('description')}
+            hint={t('description')}
             actions={
               <div className="flex flex-wrap items-center gap-3 max-md:flex-row-reverse max-md:justify-end">
                 <IconButton
@@ -703,7 +708,7 @@ export default function UsersRoute() {
         open={isProvisionOpen}
         onOpenChange={setIsProvisionOpen}
         title={t('provisionDialog.title')}
-        description={t('provisionDialog.desc')}
+        hint={t('provisionDialog.desc')}
       >
         <form onSubmit={handleCreateUserSubmit} className="space-y-4 pt-2">
           <FormField label={t('provisionDialog.username')} required>
@@ -916,7 +921,7 @@ export default function UsersRoute() {
         open={isCreateOrgOpen}
         onOpenChange={setIsCreateOrgOpen}
         title={t('organizations.createDialog.title')}
-        description={t('organizations.createDialog.desc')}
+        hint={t('organizations.createDialog.desc')}
       >
         <form onSubmit={handleCreateOrgSubmit} className="space-y-4 pt-2">
           <FormField label={t('organizations.createDialog.name')} required>

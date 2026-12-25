@@ -74,6 +74,16 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
     expect(within(dialog).getByRole('combobox')).toHaveFocus();
   });
 
+  it('finds the glossary by the words of somebody who needs help', async () => {
+    const user = userEvent.setup();
+    renderMenu();
+
+    await user.keyboard(CTRL_K);
+    await user.type(within(await screen.findByRole('dialog')).getByRole('combobox'), 'help');
+
+    expect(screen.getByRole('option', { name: /Glossary/ })).toBeInTheDocument();
+  });
+
   it('Cmd+K opens the menu on a Mac keyboard', async () => {
     const user = userEvent.setup();
     renderMenu();

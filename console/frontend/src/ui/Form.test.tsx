@@ -18,7 +18,7 @@ describe('FormField', () => {
       </FormField>
     );
 
-    const input = screen.getByLabelText(/overlay address/i);
+    const input = screen.getByRole('textbox', { name: /overlay address/i });
     expect(input).toBeRequired();
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription(/inside 100\.64\.0\.0\/10.*outside the assigned range/is);

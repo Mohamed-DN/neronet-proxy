@@ -1,8 +1,10 @@
 import { useContext, useState } from 'react';
 import { ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
+import { ROUTES } from '../paths';
 import { formatDateTime } from '../../i18n/format';
 import { useBlockDevice } from '../../services/queries/risk';
 import { useDecoys, useRemoveDecoy, useWatchAgain, type Decoy, type DecoyTouch } from '../../services/queries/decoys';
@@ -58,7 +60,7 @@ export default function DecoysRoute() {
     <div className="space-y-6">
       <PageHeader
         title={t('title')}
-        description={t('description')}
+        hint={t('description')}
         primaryAction={decoys.length > 0 ? place || undefined : undefined}
       />
 
@@ -73,12 +75,21 @@ export default function DecoysRoute() {
           {decoys.length === 0 ? (
             <EmptyState
               title={t('empty.title')}
-              body={t(canPlace ? 'empty.body' : 'empty.noDevice')}
-              action={place || undefined}
+              body={canPlace ? t('empty.body') : undefined}
+              hint={canPlace ? undefined : t('empty.noDevice')}
+              action={
+                canPlace ? (
+                  place || undefined
+                ) : (
+                  <Link to={ROUTES.nodes} className="inline-flex min-h-11 items-center underline">
+                    {t('empty.toDevices')}
+                  </Link>
+                )
+              }
             />
           ) : (
             <Card>
-              <CardHeader as="h2" title={t('list.title')} description={t('list.body')} />
+              <CardHeader as="h2" title={t('list.title')} hint={t('list.body')} />
               <ul className="divide-y divide-border-subtle">
                 {decoys.map((decoy) => (
                   <li key={decoy.id} className="flex items-center justify-between gap-3 py-2">
@@ -108,7 +119,7 @@ export default function DecoysRoute() {
 
           {expected.length > 0 && (
             <Card>
-              <CardHeader as="h2" title={t('expected.title')} description={t('expected.body')} />
+              <CardHeader as="h2" title={t('expected.title')} hint={t('expected.body')} />
               <ul className="divide-y divide-border-subtle">
                 {expected.map((device) => (
                   <li key={device.id} className="flex items-center justify-between gap-3 py-2 text-body text-content">

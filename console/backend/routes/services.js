@@ -11,7 +11,7 @@ const DoorPages = require('../services/DoorPages');
 const DoorCertificates = require('../services/DoorCertificates');
 const CertificateLists = require('../services/CertificateLists');
 const { authenticateToken } = require('../middleware/auth');
-const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
+const { resolveUserOrg, requireOrgRole, requireAdministrator, administers } = require('../middleware/rbac');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
@@ -170,7 +170,7 @@ router.get(
   '/mine',
   route(async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json(await ServiceAccess.listFor(orgOf(req), req.user.id));
+    res.json(await ServiceAccess.listFor(orgOf(req), req.user.id, administers(req.user)));
   })
 );
 
@@ -178,16 +178,38 @@ router.post(
   '/:id/requests',
   route(async (req, res) => {
     const body = bodyOf(req);
-    const { service, request } = await ServiceAccess.ask(orgOf(req), req.params.id, {
+    const { service, request, grant } = await ServiceAccess.ask(orgOf(req), req.params.id, {
       userId: req.user.id,
+      isAdministrator: administers(req.user),
       minutes: minutesOf(body.minutes, ServiceAccess.MAX_REQUEST_MINUTES),
       reason: textOf(body.reason, 'reason')
     });
+    if (grant) {
+      await audit(req, 'SERVICE_ACCESS_GRANTED', service, `${req.user.username} took the service ${service.name}`, {
+        after: grantState(grant)
+      });
+      return res.status(201).json({ status: 'approved' });
+    }
     await audit(req, 'SERVICE_ACCESS_ASKED', service, `${req.user.username} asked for the service ${service.name}`, {
       request_id: request.id,
       minutes: request.minutes
     });
-    res.status(201).json({ id: request.id });
+    res.status(201).json({ id: request.id, status: 'pending' });
+  })
+);
+
+router.delete(
+  '/:id/requests',
+  route(async (req, res) => {
+    const { service, request } = await ServiceAccess.takeBack(orgOf(req), req.params.id, req.user.id);
+    await audit(
+      req,
+      'SERVICE_ACCESS_ASK_WITHDRAWN',
+      service,
+      `${req.user.username} took back the request for the service ${service.name}`,
+      { request_id: request.id }
+    );
+    res.json({ status: 'withdrawn' });
   })
 );
 

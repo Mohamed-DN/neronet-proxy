@@ -92,7 +92,7 @@ export default function CommandMenu({ onAddDevice }: CommandMenuProps) {
         </kbd>
       </button>
 
-      <Dialog open={open} onOpenChange={setOpen} title={t('open')} description={t('hint')} size="md">
+      <Dialog open={open} onOpenChange={setOpen} title={t('open')} hint={t('hint')} size="md">
         <CommandPanel onDone={() => setOpen(false)} onAddDevice={onAddDevice} />
       </Dialog>
     </>
@@ -130,7 +130,7 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
         label: t(`chrome:nav.items.${id}`),
         run: () => navigate(ROUTES[id])
       }))
-      .filter((item) => matches(item.label));
+      .filter((item) => matches(item.key === 'page-glossary' ? `${item.label} ${t('keywords')}` : item.label));
 
     // Devices appear only once the person has typed something; the list is long.
     const devices: Item[] =

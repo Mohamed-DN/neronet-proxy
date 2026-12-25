@@ -69,6 +69,7 @@ import { pairBlocks, planPairBlock } from './pairBlock';
 import { buildTransit, type StationStatusKind } from './transitModel';
 import { drawTransit } from './transitDrawing';
 import './TopologyRoute.css';
+import { Hint } from '../../ui/Hint';
 
 export type ViewMode = 'CANVAS' | 'LIST';
 export type { GroupBy } from './topologyGraph';
@@ -285,8 +286,19 @@ export function TopologyRoute() {
     linkState(link, nodeById.get(link.source), nodeById.get(link.target), now);
   const linkCounts = useMemo(() => {
     const counts = Object.fromEntries(LINK_STATES.map((state) => [state, 0])) as Record<LinkState, number>;
-    for (const link of links) counts[linkState(link, nodeById.get(link.source), nodeById.get(link.target), now)] += 1;
-    return counts;
+    // "Off" and "isolated" are said of a device: the number beside them counts devices, not pairs.
+    const off = new Set<string>();
+    const isolated = new Set<string>();
+    for (const link of links) {
+      const state = linkState(link, nodeById.get(link.source), nodeById.get(link.target), now);
+      counts[state] += 1;
+      for (const id of [link.source, link.target]) {
+        const node = nodeById.get(id);
+        if (state === 'offline' && node && nodeState(node, now) === 'offline') off.add(id);
+        if (state === 'quarantined' && node?.is_quarantined) isolated.add(id);
+      }
+    }
+    return { ...counts, offline: off.size, quarantined: isolated.size };
   }, [links, nodeById, now]);
   const measured = links.some((link) => typeof link.transport === 'string' && link.transport !== '');
 
@@ -672,7 +684,7 @@ export function TopologyRoute() {
       <div className="mesh-route">
         <PageHeader
           title={t('title')}
-          description={t('description')}
+          hint={t('description')}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {!(topologyQuery.isSuccess && noNodesAtAll) && !editor.active && <MapEditorBar api={editor} />}
@@ -927,10 +939,14 @@ export function TopologyRoute() {
                 )}
                 {links.length > 0 && (
                   <>
-                    <h2 className="mesh-key-title">
+                    <h2 className="mesh-key-title flex items-center gap-1">
                       {selectedNode
                         ? t('legend.linksOf', { name: selectedNode.name || selectedNode.id })
                         : t('legend.links')}
+                      <Hint about={t('legend.links')}>
+                        {!measured && <span className="mb-1.5 block">{t('legend.notMeasured')}</span>}
+                        <span className="block">{t('graph.scopedCounts')}</span>
+                      </Hint>
                     </h2>
                     <ul className="mesh-key">
                       {keyCounts
@@ -945,10 +961,11 @@ export function TopologyRoute() {
                   </>
                 )}
                 {!single && !collapsed && !selectedNode && !selectedLink && (
-                  <p className="mesh-note">{t(crowded ? 'canvas.hintMany' : 'canvas.hint')}</p>
+                  <p className="mesh-note flex items-center gap-1">
+                    {t('canvas.pick')}
+                    <Hint about={t('canvas.pick')}>{t(crowded ? 'canvas.hintMany' : 'canvas.hint')}</Hint>
+                  </p>
                 )}
-                {!measured && links.length > 0 && <p className="mesh-note">{t('legend.notMeasured')}</p>}
-                <p className="mesh-note">{t('graph.scopedCounts')}</p>
               </div>
 
               {(selectedLink && selectedLinkData) || selectedNode ? (
@@ -1012,7 +1029,7 @@ export function TopologyRoute() {
             if (!open) setUnlockError(null);
           }}
           title={t('vault.dialogTitle')}
-          description={t('vault.dialogDesc')}
+          hint={t('vault.dialogDesc')}
           footer={
             <>
               <Button variant="secondary" onClick={() => setUnlockDialogOpen(false)}>

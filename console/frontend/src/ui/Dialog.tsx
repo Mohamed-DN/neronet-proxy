@@ -4,12 +4,15 @@ import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
+import { Hint } from './Hint';
 
 export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  /** Read out with the title. Say what the dialog is for, not how to close it. */
+  /** What the dialog is for, behind the small "i" beside the title. Read out with the title. */
+  hint?: string;
+  /** What will happen, or what to watch for: read every time. Read out with the title. */
   description?: string;
   /** Footer actions, end-aligned. The primary action goes last. */
   footer?: React.ReactNode;
@@ -38,6 +41,7 @@ export function Dialog({
   open,
   onOpenChange,
   title,
+  hint,
   description,
   footer,
   size = 'md',
@@ -47,6 +51,7 @@ export function Dialog({
   className
 }: DialogProps) {
   const { t } = useTranslation('ui');
+  const close = useRef<HTMLButtonElement>(null);
 
   /*
    * Where focus came from, so it can be put back.
@@ -69,6 +74,12 @@ export function Dialog({
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-overlay bg-scrim/60" />
         <RadixDialog.Content
+          onOpenAutoFocus={(event) => {
+            // The "i" is the first thing in the dialog, and its bubble must not cover what somebody came for.
+            if (!hint) return;
+            event.preventDefault();
+            (close.current ?? (event.currentTarget as HTMLElement)).focus();
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             (returnFocus?.() ?? openerRef.current)?.focus();
@@ -88,15 +99,23 @@ export function Dialog({
         >
           <div className="flex items-start justify-between gap-4 border-b border-border-subtle p-5 max-md:sticky max-md:top-0 max-md:z-sticky max-md:bg-surface-raised">
             <div className="min-w-0">
-              <RadixDialog.Title className="text-title font-bold text-content">{title}</RadixDialog.Title>
+              <div className="flex items-center gap-1.5">
+                <RadixDialog.Title className="min-w-0 text-title font-bold text-content">{title}</RadixDialog.Title>
+                {hint && (
+                  <Hint about={title} spoken>
+                    {hint}
+                  </Hint>
+                )}
+              </div>
               {description ? (
                 <RadixDialog.Description className="mt-1 text-body text-muted">{description}</RadixDialog.Description>
               ) : (
-                <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
+                <RadixDialog.Description className="sr-only">{hint ?? title}</RadixDialog.Description>
               )}
             </div>
             {closable && (
               <RadixDialog.Close
+                ref={close}
                 aria-label={t('dialog.close')}
                 className="inline-flex items-center justify-center rounded-control p-1 text-muted transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-focus max-xl:h-11 max-xl:w-11"
               >
@@ -105,7 +124,7 @@ export function Dialog({
             )}
           </div>
 
-          {children && <div className="p-5 max-md:flex-1">{children}</div>}
+          {children && <div className="p-5 empty:p-0 max-md:flex-1">{children}</div>}
 
           {footer && (
             <div className="flex justify-end gap-2 border-t border-border-subtle p-5 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">

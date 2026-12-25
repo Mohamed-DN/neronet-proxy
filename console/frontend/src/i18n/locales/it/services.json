@@ -10,7 +10,7 @@
   },
   "kind": {
     "web": "Pagina web",
-    "web_secure": "Pagina web con HTTPS",
+    "web_secure": "Pagina web che ha già HTTPS",
     "files_smb": "Cartella condivisa (Windows, SMB)",
     "files_nfs": "Cartella condivisa (NFS)",
     "desktop": "Desktop remoto",
@@ -58,13 +58,15 @@
     "noHomeNetwork": "Questo dispositivo non apre la sua rete di casa, quindi funziona solo quello che gira sul dispositivo stesso. Sul tuo server NeroNet attiva «Stampanti e telecamere di casa» nella guida del server.",
     "opens": "Il dispositivo apre solo questa cosa della rete di casa, e solo per le persone che scegli.",
     "label": "Il suo nome nella rete",
-    "labelHint": "Si apre con {{host}}, al posto di un indirizzo. Se rimuovi il servizio, sparisce anche il nome.",
-    "page": "Aprila con https, senza avvisi del browser",
+    "labelHint": "Si apre con {{host}}, al posto di un indirizzo. Se togli il servizio, sparisce anche il nome.",
+    "page": "Aprila con il lucchetto, senza avvisi del browser",
     "pageHere": "Il programma riceve le visite da questo stesso computer. Se lascia entrare senza password chi è sul computer, lascerà entrare tutti quelli che scegli.",
     "pageHome": "Il tratto dentro casa, dal dispositivo alla pagina, non è cifrato.",
     "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave.",
     "sameAddress": "Usa lo stesso nome anche fuori casa",
-    "sameAddressHint": "Se hai un tuo nome che porta a {{address}}, si apre con quel nome a casa e fuori, da telefono e da PC. Sui dispositivi con l'app WireGuard non devi cambiare nulla."
+    "sameAddressHint": "Un tuo nome che porta a {{address}} lo apre così a casa e fuori, senza cambiare nulla sui dispositivi.",
+    "portHintOther": "Il numero indicato nella guida del programma.",
+    "missing": "Il pulsante si attiva quando i campi obbligatori sono compilati."
   },
   "access": {
     "give": "Fai entrare qualcuno",
@@ -82,7 +84,7 @@
   },
   "card": {
     "edit": "Modifica {{name}}",
-    "remove": "Rimuovi {{name}}",
+    "remove": "Togli {{name}}",
     "on": "su {{device}}",
     "requestable": "Tutti possono chiederlo",
     "deviceBlocked": "Questo dispositivo è bloccato, quindi ora nessuno può usare il servizio.",
@@ -103,7 +105,7 @@
     "signAfterUpdate": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: aggiorna NeroNet su {{devices}}, poi va firmata di nuovo."
   },
   "same": {
-    "lead": "{{address}} è l'indirizzo che questo servizio ha in casa. Un tuo nome che porta lì funziona a casa e fuori, da telefono e da PC, senza cambiare nulla sui dispositivi.",
+    "lead": "Un tuo nome che porta a {{address}} apre questo servizio a casa e fuori.",
     "how": "Come si apre da iPhone e da PC",
     "away": "Fuori casa serve l'app WireGuard accesa, con il collegamento a questa rete. A casa puoi spegnerla.",
     "files": "Scrivi {{apple}} nell'app File dell'iPhone o su Mac, e {{windows}} in Esplora file su un PC Windows.",
@@ -113,13 +115,14 @@
     "node": "Un computer con il programma NeroNet al posto di WireGuard usa il nome NeroNet scritto qui sopra."
   },
   "trouble": {
-    "noDevice": "Non sappiamo quale dispositivo sia suo, quindi per ora non si apre nulla. Fai entrare direttamente il suo dispositivo.",
+    "noDevice": "Dispositivo sconosciuto",
     "noOther": "Nella rete non c'è ancora nessun altro dispositivo.",
     "namedRule": "Resta fuori per la regola «{{rule}}».",
     "rule": "Resta fuori per una regola di accesso.",
     "subnet": "Resta fuori perché il dispositivo è in un'altra sotto-rete.",
     "blocked": "Resta fuori perché il dispositivo è bloccato.",
-    "outdated": "Prima aggiorna NeroNet su {{devices}}: quella versione non conosce ancora le reti intere."
+    "outdated": "Prima aggiorna NeroNet su {{devices}}: quella versione non conosce ancora le reti intere.",
+    "noDeviceBody": "Per ora non si apre nulla. Fai entrare direttamente il suo dispositivo."
   },
   "requests": {
     "title_one": "{{count}} persona chiede di entrare",
@@ -131,9 +134,9 @@
     "denyNamed": "Rifiuta {{who}} per {{name}}"
   },
   "remove": {
-    "title": "Rimuovere {{name}}?",
-    "body": "Il programma continua a funzionare. L'elenco delle persone sparisce e da quel momento decidono solo le tue regole di accesso: in una rete aperta, entrano tutti.",
-    "confirm": "Rimuovi",
+    "title": "Togliere {{name}}?",
+    "body": "Il programma resta acceso, ma sparisce l’elenco di chi può usarlo: da quel momento decidono solo le regole di accesso. Se la rete è aperta, entra chiunque ne faccia parte.",
+    "confirm": "Togli",
     "lanBody": "In casa continua a funzionare. Da fuori non la raggiunge più nessuno.",
     "networkBody": "In casa non cambia nulla. Da fuori nessuno raggiunge più questa rete, nemmeno chi la sta usando adesso."
   },
@@ -153,18 +156,23 @@
     "copyNamed": "Copia l'indirizzo di {{name}}",
     "copied": "Indirizzo copiato.",
     "until": "Fino al {{when}}",
-    "unavailable": "In questo momento non si raggiunge dai tuoi dispositivi. Chiedi a un amministratore.",
-    "needsDevice": "Non sappiamo quale dispositivo sia tuo. Accedi con l'app NeroNet su quel dispositivo, oppure chiedi a un amministratore di farlo entrare.",
-    "notYet": "Non puoi ancora usarlo.",
+    "unavailable": "Ora non si raggiunge",
+    "needsDevice": "Indica qual è il tuo dispositivo",
     "ask": "Chiedi di usarlo",
     "askNamed": "Chiedi di usare {{name}}",
-    "asked": "Richiesta inviata. Deve rispondere un amministratore.",
+    "asked": "Richiesta inviata",
+    "refused": "La richiesta è stata rifiutata.",
+    "takeBack": "Ritira la richiesta",
     "askTitle": "Chiedi di usare {{name}}",
     "askLength": "Per quanto tempo?",
     "askReason": "Perché? (facoltativo)",
     "send": "Invia la richiesta",
     "sent": "Richiesta inviata.",
-    "home": "Da fuori {{network}} diventa {{mapped}}."
+    "home": "Da fuori {{network}} diventa {{mapped}}.",
+    "atOnce": "Sei amministratore: entri subito.",
+    "enter": "Entra",
+    "needsDeviceBody": "In «I miei dispositivi» segna quali usi solo tu, oppure chiedi a un amministratore di farti entrare.",
+    "unavailableBody": "In questo momento non si raggiunge dai tuoi dispositivi. Chiedi a un amministratore."
   },
   "errors": {
     "failed": "Non è cambiato nulla.",
@@ -172,9 +180,9 @@
     "invalid_name": "Scegli un nome con almeno una lettera o un numero, fino a 64 caratteri.",
     "invalid_port": "La porta è un numero intero da 1 a 65535.",
     "port_has_service": "Questa porta del dispositivo ha già un servizio. Modifica quello.",
-    "port_has_decoy": "Questa porta del dispositivo è una trappola. Prima rimuovi la trappola.",
+    "port_has_decoy": "Questa porta del dispositivo è una trappola. Prima togli la trappola.",
     "home_address_taken": "Un altro servizio usa già questo indirizzo e questa porta anche fuori casa. Da fuori un dispositivo può raggiungerne uno solo.",
-    "too_many_services": "Ci sono troppi servizi. Rimuovine uno prima.",
+    "too_many_services": "Ci sono troppi servizi. Togline uno prima.",
     "too_many_grants": "Questo servizio ha troppe voci. Togline qualcuna, oppure fai entrare tutti.",
     "own_device": "Il servizio gira su quel dispositivo, quindi non gli serve un accesso.",
     "no_such_device": "Quel dispositivo non c'è più.",
@@ -183,7 +191,7 @@
     "no_such_access": "Quell'accesso era già finito.",
     "no_such_request": "Qualcuno ha già risposto a quella richiesta.",
     "already_asked": "L'hai già chiesto. Deve rispondere un amministratore.",
-    "too_many_requests": "Hai troppe richieste in attesa. Aspetta prima una risposta.",
+    "too_many_requests": "Troppe richieste. Aspetta una risposta, o domani.",
     "invalid_address": "L'indirizzo è fatto di quattro numeri, per esempio 192.168.1.50.",
     "no_home_network": "Questo dispositivo non apre la sua rete di casa.",
     "outside_home_network": "Questo indirizzo non è nella rete di casa del dispositivo.",
@@ -191,24 +199,24 @@
     "network_has_service": "Questo dispositivo apre già questa rete.",
     "network_name_taken": "Un altro posto ha già questo nome.",
     "invalid_names": "Dai a ogni cosa un nome con una lettera o un numero, diverso per ognuna.",
-    "no_range_left": "Ci sono troppe reti aperte. Rimuovine una prima.",
+    "no_range_left": "Ci sono troppe reti aperte. Togline una prima.",
     "too_many_devices": "Questo posto ha già abbastanza dispositivi di riserva.",
-    "last_device": "È l'unico dispositivo che apre questa rete. Rimuovi la rete, se non serve più.",
+    "last_device": "È l’unico dispositivo che apre questa rete. Togli la rete, se non serve più.",
     "other_place": "Gli altri dispositivi ora sono in un altro posto. Togli prima loro, oppure la rete.",
     "invalid_dns_name": "Il nome nella rete deve avere una lettera dalla a alla z o un numero.",
     "reserved_dns_name": "I computer usano questo nome per altro. Scegline un altro.",
     "dns_name_in_use": "Un dispositivo o un altro servizio ha già questo nome nella rete. Scegline un altro.",
     "dns_name_resting": "Era il nome di un altro servizio fino a poco fa. Torna libero dopo 30 giorni, così nessuno finisce nel posto sbagliato. Scegline un altro.",
     "not_a_page": "Solo una pagina web si apre con https.",
-    "no_door": "Prima scegli quale dispositivo apre le pagine con https.",
-    "door_elsewhere": "Le pagine con https le apre un altro dispositivo. Aggiungi il servizio lì.",
+    "no_door": "Prima scegli quale dispositivo mette il lucchetto alle pagine.",
+    "door_elsewhere": "Il lucchetto lo mette un altro dispositivo. Aggiungi il servizio lì.",
     "private_ending": "Serve un nome dentro un dominio pubblico. Scegli la parte finale dei nomi in Impostazioni.",
     "not_a_door": "Su questo dispositivo non c'è ancora il programma che apre le pagine con https."
   },
   "home": {
     "title": "Case e uffici, tutto intero",
     "body": "Scegli per ogni dispositivo: solo lui, oppure anche tutto quello che c'è nella sua rete.",
-    "none": "Un dispositivo può aprire tutta la rete in cui si trova: il NAS, la stampante, il router. Ancora nessuno la offre, perché prima deve dire di sì chi gestisce il dispositivo: per il tuo server NeroNet nella guida del server, alla voce «Tutta la rete di casa»; per un altro server quando lo aggiungi, alla voce Dispositivi.",
+    "none": "Un dispositivo può aprire tutta la sua rete (NAS, stampante, router) quando chi lo gestisce dice di sì. Per il server NeroNet si fa nella sua guida, per gli altri quando li aggiungi in Dispositivi.",
     "isOpen": "{{network}}, aperta come «{{name}}»",
     "isClosed": "{{network}}, solo questo dispositivo",
     "openWhole": "Apri tutta la rete",
@@ -242,22 +250,24 @@
       "elsewhere": "{{device}} non subentra: non sembra essere nello stesso posto.",
       "notOffered": "{{device}} non permette più di aprire la sua rete. Riattivalo lì."
     },
-    "leave": "{{device}} non apre più {{name}}"
+    "leave": "{{device}} non apre più {{name}}",
+    "noneYet": "Ancora nessuna rete"
   },
   "door": {
-    "title": "Pagine con https",
+    "title": "Lucchetto per le pagine web",
     "body": "Le pagine web dei tuoi servizi si aprono con il loro nome e con il lucchetto, senza avvisi del browser.",
     "open": "Le apre {{device}}.",
     "away": "Le apriva {{device}}, ma lì il programma non c'è più. Per ora restano chiuse.",
-    "private": "I tuoi nomi finiscono in {{ending}}, che esiste solo nella tua rete, e un browser si fida solo di un dominio pubblico.",
+    "private": "{{ending}} esiste solo nella tua rete.",
     "settings": "Cambia la parte finale dei nomi",
     "none": "Nessun dispositivo ha ancora il programma che le apre.",
     "device": "Quale dispositivo le apre?",
     "warning": "Chi amministra quel computer può leggere quello che passa e agire al posto di chi è entrato. Scegline uno che sta a casa tua, non un server in affitto.",
-    "choose": "Apri le pagine con https",
-    "close": "Non aprire più pagine con https",
+    "choose": "Attiva il lucchetto",
+    "close": "Togli il lucchetto",
     "hidden": "Le apre un dispositivo che tu non puoi vedere. Se ne scegli un altro, quello smette.",
-    "nobody": "non si sa di chi"
+    "nobody": "non si sa di chi",
+    "privateBody": "I tuoi nomi finiscono così, e un browser si fida solo di un dominio pubblico."
   },
   "page": {
     "closed": "Per ora non si apre con https: manca il dispositivo che apre le pagine, oppure i nomi non sono più in un dominio pubblico.",
@@ -283,7 +293,7 @@
     "title": "Il certificato per il lucchetto",
     "off": "NeroNet può prenderlo da {{authority}} e rinnovarlo da solo. Se hai dato al programma su {{device}} un certificato tuo, qui non serve niente.",
     "begin": "Prendilo da solo",
-    "account": "NeroNet deve dimostrare che i nomi sono tuoi. Scrive la prova su deSEC, un servizio gratuito senza scopo di lucro, così non gli serve mai la password o una chiave del tuo dominio. Usa un account solo per questo: quello che NeroNet conserva può leggere i record dell'account.",
+    "account": "NeroNet deve dimostrare che i nomi sono tuoi. Lo fa su deSEC, un servizio gratuito, così non gli serve la password del tuo dominio. Usa un account solo per questo.",
     "open": "Crea un account su deSEC",
     "how": "Lì, in Token Management, crea un token con «Can create domains» e «Can manage tokens», e incollalo qui. NeroNet lo usa una volta, ne crea uno che può scrivere solo la prova e annulla il tuo.",
     "token": "Token di deSEC",
@@ -314,7 +324,7 @@
       "no_cname": "Il primo record non c'è ancora. Dopo che lo aggiungi può volerci qualche minuto prima che si veda.",
       "no_caa": "Il secondo record non c'è ancora, o è diverso. Dopo che lo aggiungi può volerci qualche minuto prima che si veda.",
       "open_caa": "Nel secondo record manca un pezzo. Copia tutto il valore.",
-      "other_caa": "I tuoi record sono giusti, ma il tuo dominio ne ha altri che permettono anche ad altri di prendere un certificato. Cloudflare ne aggiunge alcuni da solo. Se sono del tuo fornitore puoi continuare: c'è un po' meno protezione, perché chi si impadronisse dell'account su deSEC potrebbe prendere un certificato per questi nomi.",
+      "other_caa": "I tuoi record sono giusti, ma il dominio ne ha altri che lasciano prendere un certificato anche ad altri (Cloudflare ne aggiunge da solo). Se sono del tuo fornitore puoi continuare, con un po’ meno protezione.",
       "private_ending": "I tuoi nomi non sono più in un dominio pubblico.",
       "dns_silent": "I server dei nomi del tuo dominio non rispondono.",
       "door_waits": "{{device}} non ha ancora chiesto un certificato per i nomi di adesso. Se il programma è acceso, lo fa entro qualche minuto.",
@@ -347,7 +357,7 @@
     "later": "NeroNet riprova da solo dopo il {{date}}.",
     "lists": {
       "title": "Certificati presi da altri",
-      "off": "NeroNet può guardare una volta al giorno negli elenchi pubblici se qualcun altro ha preso un certificato per i tuoi nomi, e avvisarti. Lo chiede a Cert Spotter, un servizio esterno, che così vede la parte finale dei tuoi nomi e l'indirizzo di questo server.",
+      "off": "NeroNet può controllare ogni giorno negli elenchi pubblici se altri hanno preso un certificato per i tuoi nomi. Usa Cert Spotter, un servizio esterno che così vede i tuoi nomi finali e questo server.",
       "start": "Controlla ogni giorno",
       "stop": "Non controllare più",
       "soon": "Il primo controllo parte quando c'è il certificato delle tue pagine.",

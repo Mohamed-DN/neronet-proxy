@@ -113,18 +113,19 @@ async function removeDevices(client, ids, { reason, actorId }) {
 }
 
 /**
- * Deletes an account with its sessions, apps and devices. Machines the network depends on pass to an owner of their
- * organisation, as when a member is removed; where nobody else is left in it, they go too. event replaces the record in
- * the audit trail. stillDue is asked first, in the same transaction, for a deletion that a timer asks for: somebody may
- * just have taken it back. Returns null when that is so, and when there is no such account.
+ * Deletes an account with its sessions, apps and devices. What others use or the network depends on passes to an owner of
+ * its organisation, as when a member is removed; where nobody else is left in it, it goes too. event replaces the record
+ * in the audit trail. stillDue is asked first, in the same transaction, for a deletion that a timer asks for: somebody
+ * may just have taken it back. Returns null when that is so, and when there is no such account.
  */
 async function deleteAccount(userId, actor, { ipAddress, reason = 'account_deleted', event, stillDue } = {}) {
   const done = await retryDeadlock(() =>
-    EnrollmentService.transaction(async (client) => {
+    EnrollmentService.transaction(async (client, afterCommit) => {
       if (stillDue && !(await stillDue(client))) return null;
       const nodes = await client.query(
         `SELECT id, COALESCE(organization_id, $2) AS organization_id,
-                (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL) AS depended_on
+                (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL
+                 OR COALESCE(person_user_id <> $1, FALSE)) AS depended_on
            FROM nodes WHERE user_id = $1 ORDER BY id FOR UPDATE`,
         [userId, DEFAULT_ORG, INFRASTRUCTURE_ROLES]
       );
@@ -162,6 +163,15 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
       }
       const removed = [...nodes.rows.filter((n) => !n.depended_on).map((n) => n.id), ...unused];
       await removeDevices(client, removed, { reason, actorId: actor?.id === userId ? null : actor?.id || null });
+
+      // Those somebody else prepared for them wait for an administrator: nobody uses them any more.
+      const { rows: left } = await client.query(
+        `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_at = NOW(),
+                admission_changed_by = $2, updated_at = NOW()
+          WHERE person_user_id = $1 AND role <> ALL($3::text[]) AND profile_gateway_endpoint IS NULL RETURNING id`,
+        [userId, actor?.id === userId ? null : actor?.id || null, INFRASTRUCTURE_ROLES]
+      );
+      for (const { id } of left) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
 
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);

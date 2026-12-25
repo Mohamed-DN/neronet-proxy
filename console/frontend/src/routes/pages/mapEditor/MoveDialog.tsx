@@ -76,7 +76,7 @@ export function MoveDialog({ ids, to: initialTo, toLabel, lines, onClose }: Move
         open
         onOpenChange={(open) => !open && onClose()}
         title={t('move.pickTitle')}
-        description={t('move.pickDescription')}
+        hint={t('move.pickDescription')}
         size="sm"
         footer={<Button onClick={() => onClose()}>{t('cancel')}</Button>}
       >

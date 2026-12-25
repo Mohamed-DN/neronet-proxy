@@ -14,6 +14,7 @@ import { STATE_STATION, nodeKind, type LinkState, type NodeKind, type NodeState 
 import { RouteMap, RouteSample } from './RouteMap';
 import type { RouteBranch } from './routes';
 import { ConnectionMethodValue, ExitStateValue, LocationValue, ResponseValue } from '../liveValues';
+import { WithHint } from '../../../ui/Hint';
 
 interface DeviceDetailsProps {
   node: TopologyNode;
@@ -94,8 +95,9 @@ export function DeviceDetails(props: DeviceDetailsProps) {
       )}
 
       <div role="group" aria-label={t('route.title', { name: node.name || node.id })}>
-        <h3 className="text-body font-bold text-ink">{t('route.heading')}</h3>
-        <p className="mesh-inspector-meta">{t('graph.policyOnly')}</p>
+        <WithHint about={t('route.heading')} hint={t('graph.policyOnly')}>
+          <h3 className="text-body font-bold text-ink">{t('route.heading')}</h3>
+        </WithHint>
         {props.branches.length === 0 ? (
           <p className="mt-2 text-body text-ink">{t('route.none')}</p>
         ) : (
@@ -183,7 +185,6 @@ export function LinkDetails(props: LinkDetailsProps) {
         </Row>
         <Row term={t('inspector.lastHandshake')}>{handshake ?? '—'}</Row>
       </dl>
-      <p className="mesh-inspector-meta">{t('canvas.cutExplain')}</p>
       {props.error && (
         <p role="alert" className="text-caption text-danger">
           {props.error}

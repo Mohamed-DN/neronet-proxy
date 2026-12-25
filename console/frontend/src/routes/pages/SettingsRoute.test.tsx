@@ -250,7 +250,10 @@ describe('SettingsRoute', () => {
     const u = userEvent.setup();
     const { gatewayPuts } = render({ role: 'admin' });
     await gatewayRow('Branch');
-    await u.type(await screen.findByLabelText(/public address and port/i), 'spare.example.org:51820');
+    await u.type(
+      await screen.findByLabelText(/public address and port/i, { selector: 'input, textarea, select' }),
+      'spare.example.org:51820'
+    );
     await u.click(screen.getByRole('button', { name: 'Add gateway' }));
     await waitFor(() => expect(gatewayPuts).toEqual([{ node_id: 'node-spare', endpoint: 'spare.example.org:51820' }]));
   });
@@ -259,7 +262,10 @@ describe('SettingsRoute', () => {
     const u = userEvent.setup();
     const { gatewayPuts } = render({ role: 'admin' });
     await gatewayRow('Branch');
-    await u.type(await screen.findByLabelText(/public address and port/i), 'not an endpoint');
+    await u.type(
+      await screen.findByLabelText(/public address and port/i, { selector: 'input, textarea, select' }),
+      'not an endpoint'
+    );
     await u.click(screen.getByRole('button', { name: 'Add gateway' }));
     expect(await screen.findByText('Write an address and a port, like gw.example.org:51820.')).toBeInTheDocument();
     expect(gatewayPuts).toEqual([]);
@@ -311,9 +317,7 @@ describe('SettingsRoute', () => {
 
   it('says what to do when the organisation has no gateway yet', async () => {
     render({ role: 'admin', gateways: [] });
-    expect(
-      await screen.findByText('No gateway yet. Phones and computers cannot be added until you add one.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No gateway yet: add one to connect phones and computers.')).toBeInTheDocument();
   });
 
   it('a user who may not manage gateways sees them, is told who may, and gets no buttons', async () => {
@@ -374,14 +378,12 @@ describe('SettingsRoute', () => {
     });
     await u.click(await screen.findByRole('button', { name: 'Regenerate the parameters' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/download their profile again and import it in the app/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/download a new file and import it in the app/)).toBeInTheDocument();
     expect(calls.some((c) => c.includes('regenerate'))).toBe(false);
 
     await u.click(within(dialog).getByRole('button', { name: 'Regenerate' }));
     await waitFor(() => expect(calls).toContain('POST /api/organizations/org-a/access-methods/regenerate'));
-    expect(
-      await screen.findByText('Parameters regenerated. 2 devices must download their profile again.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Settings regenerated. 2 devices have to download a new file.')).toBeInTheDocument();
   });
 
   it('leaves the switches to an owner or administrator', async () => {

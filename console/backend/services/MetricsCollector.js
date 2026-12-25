@@ -277,5 +277,6 @@ module.exports = {
   readFleetState,
   readPostureCounts,
   computeHealthScore,
-  LIVENESS_WINDOW_SECONDS
+  LIVENESS_WINDOW_SECONDS,
+  RETENTION_HOURS
 };

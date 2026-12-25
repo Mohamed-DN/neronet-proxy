@@ -177,6 +177,24 @@ async function ensureOwner(client, node, actor) {
   );
 }
 
+/**
+ * A block of a person is not undone through their devices: an administrator may not lift one that an owner set, and
+ * would do half of it here. Somebody who left the organisation is not meant: their device passes to who approves it.
+ */
+async function refuseBlocked(client, node) {
+  const { rows } = await client.query(
+    `SELECT u.username FROM users u JOIN memberships m ON m.user_id = u.id AND m.organization_id = $2
+      WHERE u.id = $1 AND u.status = 'suspended'`,
+    [node.person_user_id || node.user_id, node.organization_id || 'org-default']
+  );
+  if (rows.length === 0) return;
+  throw new AdmissionError(
+    409,
+    'person_blocked',
+    `This device belongs to ${rows[0].username}, who is blocked: lift the block first`
+  );
+}
+
 /** An administrator's answer about a held device: 'approve' or 'reject'. The caller has checked their rights. */
 async function decide(nodeId, decision, actor, ip) {
   return EnrollmentService.transaction(async (client, afterCommit) => {
@@ -187,6 +205,8 @@ async function decide(nodeId, decision, actor, ip) {
     }
     const from = node.admission_hold;
     if (decision === 'approve') {
+      // The server's command line names nobody and may do anything: the device then passes to an owner, as below.
+      if (actor.id) await refuseBlocked(client, node);
       await admit(client, node, actor.id || actor.username);
       await ensureOwner(client, node, actor);
     } else {

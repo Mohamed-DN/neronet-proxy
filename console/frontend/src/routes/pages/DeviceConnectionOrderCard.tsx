@@ -61,7 +61,7 @@ export function DeviceConnectionOrderCard({ device }: { device: MeshNode }) {
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('device.title')} description={t('device.body')} />
+      <CardHeader as="h2" title={t('device.title')} hint={t('device.body')} />
       <div className="space-y-4 text-body">
         <p className="text-body">
           {t('summary.now', {
@@ -99,7 +99,7 @@ export function DeviceConnectionOrderCard({ device }: { device: MeshNode }) {
               disabled={save.isPending}
               onCheckedChange={(on) => void setLocked(on)}
               label={t('device.lock')}
-              description={lineName ? t('device.lockHintLine', { line: lineName }) : t('device.lockHint')}
+              hint={lineName ? t('device.lockHintLine', { line: lineName }) : t('device.lockHint')}
             />
           </div>
         )}

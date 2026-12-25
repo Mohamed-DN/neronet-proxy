@@ -6,7 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
 import { MfaChallenge, startMfaEnrolment, type MfaEnrolment } from '../services/session';
 import { readArrival, setArrival } from '../services/sharedSignIn';
-import { Button, Checkbox, LanguageSwitcher, Logo, ThemeToggle } from '../ui';
+import { AuthenticatorSetup } from '../components/AuthenticatorSetup';
+import { Button, LanguageSwitcher, Logo, ThemeToggle } from '../ui';
 import { LoginBrandMap } from './LoginBrandMap';
 import { NEXT_PARAM, safeNextPath } from './paths';
 import { ServerAway } from './RequireAuth';
@@ -75,7 +76,6 @@ export default function LoginRoute() {
   const [useRecovery, setUseRecovery] = useState(false);
   // Enrolment: the recovery codes are shown once, so leaving needs to be deliberate.
   const [codesSaved, setCodesSaved] = useState(false);
-  const [codesCopied, setCodesCopied] = useState<'copied' | 'failed' | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const usernameRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -145,15 +145,6 @@ export default function LoginRoute() {
     }
   };
 
-  const copyCodes = async () => {
-    try {
-      await navigator.clipboard.writeText((mfa?.enrolment?.recoveryCodes ?? []).join('\n'));
-      setCodesCopied('copied');
-    } catch {
-      setCodesCopied('failed');
-    }
-  };
-
   const startOver = () => {
     // The pending enrolment is replaced next time, so the codes on screen would stop working.
     if (mfa?.enrolment && !confirmDiscard) {
@@ -161,7 +152,6 @@ export default function LoginRoute() {
       return;
     }
     setCodesSaved(false);
-    setCodesCopied(null);
     setConfirmDiscard(false);
     setArrival();
     setMfa(null);
@@ -199,42 +189,7 @@ export default function LoginRoute() {
           {mfa ? (
             <form onSubmit={handleMfaSubmit} className="space-y-4">
               {mfa.enrolment ? (
-                <div className="space-y-3">
-                  <p className="text-body text-content">{t('login.mfa.enrolIntro')}</p>
-                  <img
-                    src={mfa.enrolment.qrDataUrl}
-                    alt={t('login.mfa.qrAlt')}
-                    className="h-44 w-44 rounded-control bg-paper p-2"
-                  />
-                  <p className="text-micro text-muted">
-                    {t('login.mfa.secretLabel')} <code className="break-all text-content">{mfa.enrolment.secret}</code>
-                  </p>
-                  <div className="rounded-control border border-border p-3">
-                    <p className="text-micro text-muted">{t('login.mfa.recoveryIntro')}</p>
-                    <ul className="mt-2 grid grid-cols-2 gap-1 text-body text-content">
-                      {mfa.enrolment.recoveryCodes.map((c) => (
-                        <li key={c}>{c}</li>
-                      ))}
-                    </ul>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <Button type="button" variant="secondary" onClick={() => void copyCodes()}>
-                        {t('login.mfa.copyCodes')}
-                      </Button>
-                      {codesCopied && (
-                        <span role="status" className="text-micro text-muted">
-                          {t(codesCopied === 'copied' ? 'login.mfa.copied' : 'login.mfa.copyFailed')}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-3">
-                      <Checkbox
-                        label={t('login.mfa.savedCodes')}
-                        checked={codesSaved}
-                        onChange={(e) => setCodesSaved(e.target.checked)}
-                      />
-                    </div>
-                  </div>
-                </div>
+                <AuthenticatorSetup enrolment={mfa.enrolment} saved={codesSaved} onSaved={setCodesSaved} />
               ) : (
                 <p className="text-body text-content">
                   {useRecovery ? t('login.mfa.recoveryPrompt') : t('login.mfa.prompt')}

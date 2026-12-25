@@ -101,7 +101,7 @@ export function FirstSteps() {
       <CardHeader
         as="h2"
         title={t('firstSteps.title')}
-        description={t('firstSteps.progress', { done, total: steps.length })}
+        hint={t('firstSteps.progress', { done, total: steps.length })}
         actions={
           <Button size="sm" variant="ghost" onClick={hide}>
             {t('firstSteps.hide')}

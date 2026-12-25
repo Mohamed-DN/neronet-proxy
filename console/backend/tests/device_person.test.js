@@ -210,8 +210,10 @@ describe('The person behind a device', () => {
         .delete(`/api/organizations/${org}/members/${fx.ids.member2A}`)
         .set({ Authorization: `Bearer ${fx.tokens.ownerA}` });
     assert.ok(await moves(() => remove().expect(200)));
-    assert.strictEqual(await personOf('node-laptop'), null);
+    assert.strictEqual((await identities()).get('node-laptop'), undefined, 'the device they used is stopped');
     assert.strictEqual(await personOf('node-router'), null);
+    await pool.query("UPDATE nodes SET admission_hold = NULL WHERE id = 'node-laptop'");
+    assert.strictEqual(await personOf('node-laptop'), null);
     const left = await pool.query("SELECT person_user_id, person_source FROM nodes WHERE id = 'node-laptop'");
     assert.deepStrictEqual(left.rows[0], { person_user_id: null, person_source: null }, 'nor who said it');
     await put('adminA', 'node-laptop', { user_id: fx.ids.member2A }).expect(400);

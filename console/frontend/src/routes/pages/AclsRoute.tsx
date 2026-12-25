@@ -4,7 +4,6 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { because } from '../../services/because';
-import { GlossaryHint } from '../GlossaryHint';
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';
 import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
@@ -25,7 +24,7 @@ import {
   leavesTheMesh,
   rulesOf
 } from './acl/ruleModel';
-import { endWords, trafficWords } from './acl/words';
+import { endWords, trafficWords, verdictWhy } from './acl/words';
 
 import {
   useAclDefaultPolicy,
@@ -65,6 +64,7 @@ import {
   Tooltip,
   useLayoutSize
 } from '../../ui';
+import { Hint } from '../../ui/Hint';
 
 /** One end of a rule: a device's name over its address, or the range in words or numbers. */
 function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) {
@@ -167,12 +167,14 @@ export default function AclsRoute() {
   const [simSource, setSimSource] = useState('');
   const [simDest, setSimDest] = useState('');
   const [simProto, setSimProto] = useState('TCP');
-  const [simPort, setSimPort] = useState(443);
+  const [simPort, setSimPort] = useState('443');
   const [simResult, setSimResult] = useState<AclSimulationResult | null>(null);
   // Starts from two devices that exist, until the person picks others.
   const simDevices = pickableDevices(nodes);
   const simFrom = simSource || simDevices[0]?.overlay_ipv4 || '';
   const simTo = simDest || simDevices[1]?.overlay_ipv4 || '';
+  // ICMP has no port.
+  const simPortOk = simProto === 'ICMP' || (Number.isInteger(+simPort) && +simPort >= 1 && +simPort <= 65535);
 
   // Rules list
   const rules = useMemo(() => aclData?.rules ?? [], [aclData]);
@@ -316,7 +318,7 @@ export default function AclsRoute() {
         source_ip: simFrom.trim(),
         destination_ip: simTo.trim(),
         protocol: simProto,
-        port: Number(simPort)
+        port: simProto === 'ICMP' ? 0 : Number(simPort)
       });
       setSimResult(res);
     } catch (err) {
@@ -469,13 +471,7 @@ export default function AclsRoute() {
     <>
       <PageHeader
         title={t('title')}
-        description={t('description')}
-        meta={
-          <GlossaryHint
-            text={t('glossary:terms.acl.body')}
-            label={t('glossary:ariaLabel', { term: t('glossary:terms.acl.term') })}
-          />
-        }
+        hint={t('description')}
         actions={
           <>
             {canProtect && (
@@ -570,7 +566,7 @@ export default function AclsRoute() {
               <td className="px-3 py-4">{restLine}</td>
               <td colSpan={columns.length - 3} className="py-4 pl-3 pr-5">
                 <div className="flex items-center justify-between gap-6">
-                  <p className="max-w-[60ch] text-body text-ink-muted">{restWords}</p>
+                  <Hint about={t('rest')}>{restWords}</Hint>
                   {restSwitch && <div className="shrink-0">{restSwitch}</div>}
                 </div>
                 {restError}
@@ -663,7 +659,7 @@ export default function AclsRoute() {
         <Card className="mt-3 space-y-3">
           <h2 className="text-lead font-bold text-ink">{t('rest')}</h2>
           {restLine}
-          <p className="text-body text-ink-muted">{restWords}</p>
+          <Hint about={t('rest')}>{restWords}</Hint>
           {restSwitch}
           {restError}
         </Card>
@@ -689,7 +685,7 @@ export default function AclsRoute() {
         open={ruleModalOpen}
         onClose={() => setRuleModalOpen(false)}
         title={editingRuleId ? t('form.editTitle') : t('form.createTitle')}
-        description={t('form.subtitle')}
+        hint={t('form.subtitle')}
         lead={lead}
         list={list}
         placeholder={t('pickRule')}
@@ -825,7 +821,7 @@ export default function AclsRoute() {
         open={previewOpen}
         onOpenChange={setPreviewOpen}
         title={t('preview.title')}
-        description={t('preview.subtitle')}
+        hint={t('preview.subtitle')}
         size="lg"
         footer={
           <Button variant="secondary" onClick={() => setPreviewOpen(false)}>
@@ -960,13 +956,14 @@ export default function AclsRoute() {
                     ]}
                   />
                 </FormField>
-                <FormField label={t('preview.simPort')} required>
+                <FormField label={t('preview.simPort')} error={simPortOk ? null : t('preview.badPort')} required>
                   <Input
                     type="number"
-                    min={0}
+                    min={1}
                     max={65535}
                     value={simPort}
-                    onChange={(e) => setSimPort(Number(e.target.value))}
+                    invalid={!simPortOk}
+                    onChange={(e) => setSimPort(e.target.value)}
                   />
                 </FormField>
               </div>
@@ -975,6 +972,7 @@ export default function AclsRoute() {
                 variant="primary"
                 onClick={handleRunSimulation}
                 loading={simulateAcl.isPending}
+                disabled={!simPortOk}
                 className="w-full"
                 data-testid="simulate-packet-submit"
               >
@@ -994,21 +992,10 @@ export default function AclsRoute() {
                   }`}
                   data-testid="simulation-result-card"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-body">
-                      {simResult.verdict === 'ACCEPT' ? t('preview.verdictAccept') : t('preview.verdictDrop')}
-                    </span>
-                    <Badge tone={simResult.verdict === 'ACCEPT' ? 'success' : 'danger'}>{simResult.verdict}</Badge>
-                  </div>
-                  <p className="text-muted leading-relaxed">{simResult.reason}</p>
-                  {simResult.matched_rule && (
-                    <div className="pt-2 border-t border-border/50 text-caption text-muted">
-                      {t('preview.matchedRule', {
-                        priority: simResult.matched_rule.priority,
-                        id: simResult.matched_rule.id
-                      })}
-                    </div>
-                  )}
+                  <p className="font-bold text-body">
+                    {simResult.verdict === 'ACCEPT' ? t('preview.verdictAccept') : t('preview.verdictDrop')}
+                  </p>
+                  <p className="text-muted leading-relaxed">{verdictWhy(t, simResult, nodes)}</p>
                   {createPolicyTest.isSuccess ? (
                     <p className="font-sans text-success" role="status">
                       {t('policyTests.savedFromSimulator')}

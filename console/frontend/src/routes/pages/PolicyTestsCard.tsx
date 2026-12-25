@@ -38,7 +38,7 @@ export function PolicyTestsCard({ canManage }: { canManage: boolean }) {
 
   return (
     <Card data-testid="policy-tests-card">
-      <CardHeader as="h2" title={t('policyTests.title')} description={t('policyTests.description')} />
+      <CardHeader as="h2" title={t('policyTests.title')} hint={t('policyTests.description')} />
       {tests.length === 0 ? (
         <EmptyState title={t('policyTests.empty')} body={t('policyTests.emptyBody')} />
       ) : (

@@ -5,24 +5,17 @@
   "searchPlaceholder": "Cerca per nome, indirizzo o tipo…",
   "filter": {
     "all": "Tutti i dispositivi",
-    "reachable": "Raggiungibili",
+    "reachable": "Collegati",
     "blocked": "Bloccati",
-    "unverified": "Controlli non confermati",
+    "unverified": "Controlli non ricevuti",
     "highRisk": "Rischio alto",
     "label": "Filtra i dispositivi"
-  },
-  "counts": {
-    "total": "Dispositivi registrati",
-    "reachable": "Raggiungibili ora",
-    "blocked": "Bloccati",
-    "unverified": "Controlli non confermati"
   },
   "columns": {
     "device": "Dispositivo",
     "address": "Indirizzo di rete",
     "type": "Tipo",
     "checks": "Controlli di sicurezza",
-    "reachability": "Raggiungibilità",
     "risk": "Rischio",
     "actions": "Azioni",
     "location": "Posizione",
@@ -32,22 +25,22 @@
     "openDetails": "Apri dettagli"
   },
   "posture": {
-    "allUnverified": "Nessun dispositivo ha ancora riportato i controlli di sicurezza: finché non lo fanno, risultano tutti non confermati.",
+    "allUnverified": "Nessun controllo di sicurezza ricevuto",
     "passed": "Controlli superati, secondo il dispositivo",
     "failed": "Controlli non superati",
-    "unverified": "Non confermati"
+    "unverified": "Non ricevuti"
   },
   "reachability": {
-    "online": "In servizio",
-    "offline": "Interrotto",
+    "online": "Collegato",
+    "offline": "Non collegato",
     "blocked": "Bloccato",
     "lastConnected": "Ultimo collegamento {{when}}",
     "notMeasured": "Non misurato"
   },
   "kind": {
-    "profile": "Telefono o computer con app WireGuard",
-    "mesh": "Dispositivo registrato",
-    "gateway": "Gateway dei profili WireGuard"
+    "profile": "Telefono o computer con l’app WireGuard",
+    "mesh": "Dispositivo con NeroNet",
+    "gateway": "Gateway"
   },
   "empty": {
     "title": "Nessun dispositivo trovato",
@@ -65,42 +58,41 @@
   "detail": {
     "pick": "Scegli un dispositivo per vederne qui i dettagli.",
     "list": "Dispositivi",
-    "gatewayLocked": "Questo dispositivo è un gateway dei profili WireGuard. Revocarlo scollegherebbe i dispositivi che serve. Prima spostali su un altro gateway e toglilo dai gateway in Impostazioni.",
-    "description": "Scheda di un singolo dispositivo: controlli di sicurezza, indirizzi, una verifica di collegamento e le azioni per bloccarlo o disconnetterlo.",
+    "gatewayLocked": "Da questo dispositivo passano telefoni e computer: toglierlo li scollega. Prima spostali su un altro gateway e toglilo dai gateway in Impostazioni.",
+    "description": "Controlli di sicurezza, indirizzi, verifica del collegamento, blocco e rimozione di un dispositivo.",
     "alert": "Questo dispositivo è bloccato e non può comunicare con nessun altro dispositivo della rete.",
     "reason": "Motivo del blocco",
     "securityChecks": "Controlli di sicurezza del dispositivo",
     "diskEncrypted": "Disco cifrato",
     "firewall": "Firewall attivo",
     "os": "Sistema operativo",
-    "rootless": "Eseguito senza privilegi di amministratore",
+    "rootless": "NeroNet gira senza permessi di amministratore",
     "yes": "Sì",
     "no": "No",
     "on": "Attivo",
     "off": "Non attivo",
-    "runsAsAdmin": "No, con privilegi di amministratore",
+    "runsAsAdmin": "No",
     "notReported": "Non ancora segnalato",
     "kind": "Tipo di dispositivo",
     "publicKey": "Chiave pubblica del dispositivo",
     "address": "Indirizzo di rete",
     "subnet": "Sotto-rete",
-    "defaultSubnet": "Rete predefinita",
-    "connectionTest": "Verifica del collegamento",
+    "defaultSubnet": "Sotto-rete principale",
     "testButton": "Verifica collegamento",
     "testing": "Verifica in corso…",
     "testFailed": "Verifica non riuscita: il dispositivo non ha risposto. Riprova.",
     "actions": "Azioni sul dispositivo",
     "block": "Blocca dispositivo",
-    "unblock": "Rimuovi blocco",
-    "revoke": "Disconnetti e revoca la chiave",
+    "unblock": "Sblocca dispositivo",
+    "revoke": "Togli dalla rete",
     "blockTitle": "Bloccare questo dispositivo?",
-    "blockBody": "Il dispositivo non potrà comunicare con la rete finché il blocco non viene rimosso. Non viene cancellato. Scrivi il motivo (facoltativo):",
+    "blockBody": "Il dispositivo non comunica con la rete finché non lo sblocchi. Non viene cancellato. Scrivi il motivo (facoltativo):",
     "blockReason": "Motivo (facoltativo)",
     "blockDefaultReason": "Blocco manuale",
-    "revokeTitle": "Revocare la chiave di {{name}}?",
-    "revokeBody": "Il dispositivo viene disconnesso subito. La sua chiave non sarà più accettata dagli altri dispositivi della rete. Questa azione non si può annullare.",
-    "revokeConfirm": "Revoca la chiave",
-    "revokeDefaultReason": "Chiave revocata da un amministratore",
+    "revokeTitle": "Togliere {{name}} dalla rete?",
+    "revokeBody": "Il dispositivo esce subito dalla rete e la sua chiave non vale più. Non si può annullare.",
+    "revokeConfirm": "Togli dalla rete",
+    "revokeDefaultReason": "Tolto da un amministratore",
     "close": "Chiudi",
     "loadFailed": "Impossibile caricare il dispositivo",
     "title": "Dettagli del dispositivo",
@@ -219,14 +211,14 @@
         "3": "Prova da un'altra rete, per esempio i dati del telefono: alcune reti bloccano le VPN."
       },
       "agentNever": {
-        "1": "Sul server, esegui: sudo docker logs neronet-node",
-        "2": "Controlla che il server riesca ad aprire l'indirizzo di questa console.",
-        "3": "Controlla che data e ora del server siano giuste."
+        "1": "Su un server con Docker leggi che cosa dice: sudo docker logs neronet-node. Su un portatile controlla che NeroNet sia avviato.",
+        "2": "Controlla che il dispositivo riesca ad aprire l’indirizzo di questa console.",
+        "3": "Controlla che data e ora del dispositivo siano giuste."
       },
       "agentStopped": {
-        "1": "Controlla che il server sia acceso e riesca ad aprire un sito.",
-        "2": "Se usa Docker, riavvialo: sudo docker start neronet-node",
-        "3": "Leggi che cosa dice: sudo docker logs --tail 50 neronet-node"
+        "1": "Controlla che il dispositivo sia acceso e riesca ad aprire un sito.",
+        "2": "Riavvia NeroNet. Con Docker: sudo docker start neronet-node",
+        "3": "Con Docker, leggi che cosa dice: sudo docker logs --tail 50 neronet-node"
       }
     }
   },
@@ -240,11 +232,16 @@
       "rejected": "Rifiutato"
     },
     "state": "Non ammesso",
-    "fingerprint": "Impronta della chiave: deve essere uguale a quella che il dispositivo scrive all'avvio",
+    "fingerprint": "Il dispositivo la scrive all’avvio, riga «Key fingerprint». Con Docker: sudo docker logs neronet-node.",
     "approve": "Approva",
     "reject": "Rifiuta",
     "askAdmin": "Deve decidere un amministratore.",
-    "alreadyDecided": "Qualcuno ha già deciso per questo dispositivo. Ora la pagina mostra l'esito."
+    "alreadyDecided": "Qualcuno ha già deciso per questo dispositivo. Ora la pagina mostra l'esito.",
+    "personBlocked": "La persona che lo usa è bloccata: sblocca prima lei, in Persone.",
+    "fingerprintApp": "L’app WireGuard non la mostra: nome e persona devono essere quelli che aspetti.",
+    "fingerprintTitle": "Impronta della chiave",
+    "check": "Confrontala con quella sul dispositivo.",
+    "checkApp": "Controlla il nome e la persona."
   },
   "key": {
     "title": "Chiave del dispositivo",
@@ -273,9 +270,9 @@
     "none": "Di nessuno: i servizi che lo chiedono, come NeroFS, non sanno di chi dargli i file.",
     "assigned": "È di {{name}}, scelto da un amministratore.",
     "declared": "{{name}} l'ha aggiunto e ha detto di essere l'unica persona a usarlo. Se salvi qui, vale la tua scelta.",
-    "signedIn": "È di {{name}}, che ha fatto l'accesso da qui.",
-    "shared": "Da qui hanno fatto l'accesso {{names}}: vale come condiviso e non è di nessuno.",
-    "conflict": "È stato scelto {{name}}, ma da qui ha fatto l'accesso {{other}}: finché non coincidono non è di nessuno.",
+    "signedIn": "È di {{name}}, che è entrato da qui.",
+    "shared": "Da qui sono entrati {{names}}: vale come condiviso e non è di nessuno.",
+    "conflict": "È stato scelto {{name}}, ma da qui è entrato {{other}}: finché non coincidono non è di nessuno.",
     "inactive": "È stato scelto {{name}}, che non è più attivo in questa organizzazione: non è di nessuno.",
     "label": "Persona",
     "hint": "Questo dispositivo potrà aprire i file di quella persona. Scegli nessuno per un server o un dispositivo condiviso.",

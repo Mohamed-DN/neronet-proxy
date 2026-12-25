@@ -6,6 +6,7 @@ const express = require('express');
 const router = express.Router();
 const FileSpaces = require('../services/FileSpaces');
 const { authenticateToken } = require('../middleware/auth');
+const { isValidStorage } = require('../middleware/contractValidator');
 const { resolveUserOrg, administers, requireAdministrator, requireOrgRole } = require('../middleware/rbac');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { parseDeviceName } = require('../utils/deviceName');
@@ -140,6 +141,20 @@ router.put(
         };
       })
     );
+    res.status(204).end();
+  })
+);
+
+// What NeroFS says is wrong with it, for a file server without a NeroNet node (ADR 0080). The whole state each time.
+router.put(
+  '/provider/storage',
+  asProvider(async (req, res, provider) => {
+    const { spaces, storage } = bodyOf(req);
+    if (typeof spaces !== 'boolean') throw bad('spaces must be true or false');
+    if (!isValidStorage(storage)) throw bad('storage is not a list of storage servers');
+    if (!(await FileSpaces.storage(provider, { givesSpaces: spaces, reports: storage }))) {
+      return res.status(401).json({ error: 'unknown token', code: 'unknown_token' });
+    }
     res.status(204).end();
   })
 );

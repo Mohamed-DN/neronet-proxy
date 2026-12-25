@@ -311,7 +311,7 @@ export function SubnetsRoute() {
     <PageFrame>
       <PageHeader
         title={t('title')}
-        description={t('description')}
+        hint={t('description')}
         primaryAction={
           nodes.length > 0 ? (
             <Button variant="primary" size="sm" icon={Plus} onClick={openCreate}>
@@ -435,6 +435,7 @@ export function SubnetsRoute() {
                       >
                         {t('connectTo')}
                       </Button>
+                      {!canConnect && <span className="self-center text-caption text-muted">{t('connectNone')}</span>}
                       {!isDefault(c) && (
                         <Button variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(c)}>
                           {t('remove')}
