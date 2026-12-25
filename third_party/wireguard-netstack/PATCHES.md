@@ -16,7 +16,7 @@ Closing the device while connections still use it:
 3. A second `Close` does nothing.
 
 `TestCloseUnderTraffic` and `TestCloseDoesNotWaitForAPacketNobodyReads` in `pkg/dataplane` fail
-without them.
+without 1 to 3.
 
 Another TCP:
 

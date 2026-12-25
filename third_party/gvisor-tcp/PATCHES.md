@@ -23,7 +23,8 @@ outside. ADR 0075 has the reasons and the measurements.
    gVisor.
 6. `tcp/snd.go`, `SetPipe`: with RACK, a segment marked as lost and not sent again is not counted as on its way.
 7. `tcp/snd.go`, `timedOut`: from a retransmission timeout until all that was sent before it is acknowledged, a loss that RACK
-   finds begins no fast recovery. All of it is sent again anyway.
+   finds begins no fast recovery. All of it is sent again anyway. Until then a packet that is lost a second time
+   waits for the next timeout, as RFC 6582 and 6675 allow (RFC 8985 would send it sooner), and `Outstanding` can be too high.
 8. `tcp/rack.go`, `reorderTimerExpired`: the same.
 
 6 to 8 repair a defect of gVisor's: after a silence, or many packets lost at once, a transfer went on with one packet per round trip.

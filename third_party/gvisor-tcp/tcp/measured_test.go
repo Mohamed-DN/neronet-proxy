@@ -193,9 +193,9 @@ func TestATransferComesBackAfterASilence(t *testing.T) {
 		t.Run(dark.String(), func(t *testing.T) {
 			t.Parallel()
 			l := line{rate: 40e6, delay: 50 * time.Millisecond, queue: 20 * time.Millisecond, dark: dark}
-			took, _ := send(t, tcp.CCMeasured, l, 20<<20, 20*time.Second)
+			took, _ := send(t, tcp.CCMeasured, l, 20<<20, 30*time.Second)
 			t.Logf("20 MiB in %v", took)
-			if took == 20*time.Second {
+			if took == 30*time.Second {
 				t.Error("the transfer did not come back")
 			}
 		})

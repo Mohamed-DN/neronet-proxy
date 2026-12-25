@@ -241,7 +241,8 @@ func (m *measuredState) HandleLossDetected() {
 // +checklocks:m.s.ep.mu
 func (m *measuredState) HandleRTOExpired() {
 	if !m.s.timedOut {
-		// Only once for one silence, however many timeouts it lasts (RFC 5681, section 3.1).
+		// Not again until everything sent before the first timeout is acknowledged. RFC 5681, section 3.1, asks this only
+		// for a segment that times out more than once; here it holds for the others sent before it too.
 		m.HandleLossDetected()
 	}
 	m.s.SndCwnd = 1

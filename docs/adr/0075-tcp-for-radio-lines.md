@@ -36,7 +36,7 @@ A congestion control of our own, `measured`, in a copy of gVisor's TCP (`third_p
 
 The recovery is repaired for every congestion control (patches 6 to 8 in PATCHES.md): what RACK marked as lost does not
 count as on its way, and after a timeout no fast recovery begins until all that was sent before it is acknowledged; it is all sent
-again anyway. `measured` lowers its threshold once per silence, not at each timeout in it (RFC 5681, section 3.1).
+again anyway. `measured` lowers its threshold once, and not again until then.
 
 It is used on every userspace stack of a node: the mesh interface, the exits, the home networks and the devices on
 other access methods. It changes nothing on the wire, and only the end that sends needs it. A node with a kernel interface uses its
