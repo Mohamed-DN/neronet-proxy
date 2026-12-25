@@ -1,0 +1,165 @@
+// Not part of gVisor: added for NeroNet, see ../PATCHES.md.
+
+package tcp_test
+
+import (
+	"io"
+	"math/rand"
+	"net/netip"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"golang.zx2c4.com/wireguard/tun"
+
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/tcp"
+	"github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
+)
+
+const mtu = 1280
+
+// line is one direction of a slow line with a queue in front of it. It loses packets when the queue is full, and one in
+// oneIn besides.
+type line struct {
+	rate  float64 // bits per second
+	delay time.Duration
+	queue time.Duration
+	oneIn int
+}
+
+type packet struct {
+	at   time.Time
+	data []byte
+}
+
+func (l line) carry(from, to tun.Device, full *atomic.Int64) {
+	packets := make(chan packet, 1<<16)
+	go func() {
+		defer close(packets)
+		lose := rand.New(rand.NewSource(1))
+		var free time.Time // when the line has sent all it has
+		for {
+			buf, size := make([]byte, mtu+16), make([]int, 1)
+			if _, err := from.Read([][]byte{buf}, size, 16); err != nil {
+				return
+			}
+			now := time.Now()
+			if free.Before(now) {
+				free = now
+			}
+			if free.Sub(now) > l.queue {
+				full.Add(1)
+				continue
+			}
+			if l.oneIn > 0 && lose.Intn(l.oneIn) == 0 {
+				continue
+			}
+			free = free.Add(time.Duration(float64(size[0]*8) / l.rate * 1e9))
+			packets <- packet{free.Add(l.delay), buf[:16+size[0]]}
+		}
+	}()
+	go func() {
+		for p := range packets {
+			time.Sleep(time.Until(p.at))
+			_, _ = to.Write([][]byte{p.data}, 16)
+		}
+	}()
+}
+
+// send measures how long size bytes take over the line and how many packets found its queue full. It gives up after limit.
+func send(t *testing.T, control string, l line, size int64, limit time.Duration) (time.Duration, int64) {
+	t.Helper()
+	a, b := netip.MustParseAddr("100.64.0.1"), netip.MustParseAddr("100.64.0.2")
+	devA, netA, err := netstack.CreateNetTUN([]netip.Addr{a}, nil, mtu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devB, netB, err := netstack.CreateNetTUN([]netip.Addr{b}, nil, mtu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := netA.SetCongestionControl(control); err != nil {
+		t.Fatal(err)
+	}
+	var full atomic.Int64
+	l.carry(devA, devB, &full)
+	back := l
+	back.oneIn = 0
+	back.carry(devB, devA, new(atomic.Int64))
+	t.Cleanup(func() { _ = devA.Close(); _ = devB.Close() })
+
+	in, err := netA.ListenTCPAddrPort(netip.AddrPortFrom(a, 80))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		c, err := in.Accept()
+		if err != nil {
+			return
+		}
+		_, _ = c.Write(make([]byte, size))
+	}()
+	c, err := netB.DialTCPAddrPort(netip.AddrPortFrom(a, 80))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	start := time.Now()
+	_ = c.SetReadDeadline(start.Add(limit))
+	if _, err := io.CopyN(io.Discard, c, size); err != nil {
+		return limit, full.Load()
+	}
+	return time.Since(start), full.Load()
+}
+
+// A radio link loses a packet now and then without being full. Reno halves its window for each.
+func TestMeasuredIsFasterWhereAFewPacketsAreLost(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes some seconds")
+	}
+	t.Parallel()
+	l := line{rate: 40e6, delay: 25 * time.Millisecond, queue: 100 * time.Millisecond, oneIn: 300}
+	const size, limit = 6 << 20, 20 * time.Second
+	reno, _ := send(t, "reno", l, size, limit)
+	measured, _ := send(t, tcp.CCMeasured, l, size, limit)
+	t.Logf("6 MiB: Reno %v, measured %v", reno, measured)
+	if measured > reno*2/3 {
+		t.Error("not clearly faster")
+	}
+}
+
+// Home lines and phone networks hold packets in long queues. Reno's first doubling fills one and then loses hundreds of
+// packets at once, from which a transfer to a Linux receiver often did not recover for many seconds.
+func TestMeasuredDoesNotOverrunALongQueue(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes some seconds")
+	}
+	t.Parallel()
+	l := line{rate: 10e6, delay: 25 * time.Millisecond, queue: 200 * time.Millisecond}
+	const size, limit = 4 << 20, 20 * time.Second
+	_, reno := send(t, "reno", l, size, limit)
+	_, measured := send(t, tcp.CCMeasured, l, size, limit)
+	t.Logf("lost to the full queue: Reno %d packets, measured %d", reno, measured)
+	if reno < 100 {
+		t.Error("Reno does not fill the queue here, so this shows nothing")
+	}
+	if measured > reno/3 {
+		t.Error("the queue was overrun")
+	}
+}
+
+// Where nothing is wrong with the line it must not be slower.
+func TestMeasuredFillsAGoodLine(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes some seconds")
+	}
+	t.Parallel()
+	l := line{rate: 40e6, delay: 10 * time.Millisecond, queue: 50 * time.Millisecond}
+	const size, limit = 12 << 20, 30 * time.Second // 2.5 s at full speed
+	reno, _ := send(t, "reno", l, size, limit)
+	measured, _ := send(t, tcp.CCMeasured, l, size, limit)
+	t.Logf("12 MiB: Reno %v, measured %v", reno, measured)
+	if measured > reno*5/4 {
+		t.Error("slower than Reno")
+	}
+}

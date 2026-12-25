@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"golang.zx2c4.com/wireguard/tun"
-	"golang.zx2c4.com/wireguard/tun/netstack"
+
+	"github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 )
 
 // netstackBackend runs the IP stack in this process (gVisor). It needs no

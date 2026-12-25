@@ -10,7 +10,8 @@ import (
 	"sync"
 
 	"golang.zx2c4.com/wireguard/tun"
-	"golang.zx2c4.com/wireguard/tun/netstack"
+
+	"github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 )
 
 // Virtual devices on the profile gateway (ADR 0036, access method vless-reality).

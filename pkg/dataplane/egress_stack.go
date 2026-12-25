@@ -21,11 +21,11 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv6"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
-	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
 
 	"github.com/sovereign/proxy/v4/pkg/dns"
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/tcp"
 )
 
 // egressStack is the userspace exit: a gVisor stack of its own, separate from the one
@@ -80,6 +80,11 @@ func newEgressStack(mtu int, dnsUpstream netip.AddrPort, out func([]byte) bool) 
 	})
 	sack := tcpip.TCPSACKEnabled(true)
 	if err := s.SetTransportProtocolOption(tcp.ProtocolNumber, &sack); err != nil {
+		return nil, errors.New(err.String())
+	}
+	// The other end is often a phone on a radio link (third_party/gvisor-tcp/PATCHES.md).
+	measured := tcpip.CongestionControlOption(tcp.CCMeasured)
+	if err := s.SetTransportProtocolOption(tcp.ProtocolNumber, &measured); err != nil {
 		return nil, errors.New(err.String())
 	}
 	ep := channel.New(1024, uint32(mtu), "")
