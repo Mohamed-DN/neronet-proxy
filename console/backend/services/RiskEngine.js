@@ -331,7 +331,7 @@ async function ingestTelemetry(nodeId, telemetry) {
         quarantine_reason: AUTO_QUARANTINE_REASON
       }
     };
-    publishTopologyEvent('neronet:topology:events', eventPayload);
+    publishTopologyEvent(eventPayload);
     broadcastNodeEvent('node:quarantined', eventPayload.payload);
   }
 
@@ -467,7 +467,7 @@ async function attestNode(nodeId, actor) {
       status: 'active'
     }
   };
-  publishTopologyEvent('neronet:topology:events', eventPayload);
+  publishTopologyEvent(eventPayload);
   broadcastNodeEvent('node:updated', eventPayload.payload);
 
   return {

@@ -506,7 +506,7 @@ async function acceptPeeringAgreement(peeringToken, actor, expectedFingerprint =
       imported_nodes: importedNodes
     }
   };
-  publishTopologyEvent('neronet:topology:events', eventPayload);
+  publishTopologyEvent(eventPayload);
   broadcastNodeEvent('peering:established', eventPayload.payload);
 
   return updatedToken;
@@ -598,7 +598,7 @@ async function revokePeeringAgreement(peeringId, actor) {
     event_type: 'PEERING_REVOKED',
     payload: { peering_id: peeringId }
   };
-  publishTopologyEvent('neronet:topology:events', eventPayload);
+  publishTopologyEvent(eventPayload);
   // Withdraw the peer's devices from the data plane, not only from the database.
   // Removing the row does not close an established tunnel, so without this the
   // devices shared under this agreement stay reachable after it is revoked.
