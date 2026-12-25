@@ -17,7 +17,7 @@
  */
 
 const crypto = require('crypto');
-const { getPgPool } = require('../db/index');
+const { getPgPool, transaction: withTransaction } = require('../db/index');
 const PreAuthKeyService = require('./PreAuthKeyService');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const EnrollmentService = require('./EnrollmentService');
@@ -55,21 +55,6 @@ class AppAuthError extends Error {
 
 // Poll and refresh run every few seconds per app: they take row locks, not the fleet-wide
 // enrolment lock that approve shares with registration.
-async function withTransaction(work) {
-  const client = await getPgPool().connect();
-  try {
-    await client.query('BEGIN');
-    const out = await work(client);
-    await client.query('COMMIT');
-    return out;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 const sha256 = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 const randomHex = (bytes) => crypto.randomBytes(bytes).toString('hex');
 const sameHash = (a, b) => {

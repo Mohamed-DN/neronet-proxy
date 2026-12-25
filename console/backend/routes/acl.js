@@ -7,7 +7,7 @@ const AclImpact = require('../services/AclImpact');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
-const { isPostgres, getPgPool } = require('../db/index');
+const { isPostgres, getPgPool, transaction } = require('../db/index');
 
 // The policy and its tests describe the organisation's network (CIDRs, ports, descriptions):
 // the console shows them to the people who run or audit it, not to every member. A member
@@ -328,18 +328,10 @@ router.post('/rules/batch', requireAdministrator, async (req, res, next) => {
 
     await AclPolicyGuard.withPolicyLock(async () => {
       await AclPolicyGuard.assertChangeAllowed({ kind: 'create-many', rules });
-      const client = await getPgPool().connect();
-      try {
-        await client.query('BEGIN');
+      await transaction(async (client) => {
         for (const rule of rules) await AclEngine.createRule(rule, { organizationId, client, bump: false });
         await AclEngine.bumpEpoch('acl', client);
-        await client.query('COMMIT');
-      } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-      } finally {
-        client.release();
-      }
+      });
     });
 
     const created = [];

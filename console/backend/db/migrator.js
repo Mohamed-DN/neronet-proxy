@@ -38,7 +38,7 @@ async function runPostgresMigrations(pool) {
             await client.query('COMMIT');
             logger.info(`PostgreSQL migration ${file} applied successfully.`);
           } catch (mErr) {
-            await client.query('ROLLBACK');
+            await client.query('ROLLBACK').catch(() => {});
             throw mErr;
           }
         }

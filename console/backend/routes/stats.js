@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { publishTopologyEvent } = require('../services/TopologySync');
 const express = require('express');
 const router = express.Router();
-const { getPgPool } = require('../db/index');
+const { getPgPool, transaction } = require('../db/index');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
 const { readFleetState, readPostureCounts, LIVENESS_WINDOW_SECONDS } = require('../services/MetricsCollector');
@@ -546,18 +546,10 @@ async function setIsolation(aVip, bVip, { organizationId, cut, platformWide }) {
       // Null reaches every organisation, as a rule of the whole platform does.
       organizationId: old.rows.some((r) => r.organization_id === null) ? null : organizationId
     });
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
+    await transaction(async (client) => {
       await client.query('DELETE FROM acl_rules WHERE id = ANY($1::varchar[])', [removedIds]);
       for (const rule of rules) await AclEngine.createRule(rule, { organizationId, client, bump: false });
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
     return true;
   });
 }
