@@ -27,6 +27,10 @@
     "detail": "Details",
     "forbiddenTitle": "Your role cannot open this"
   },
+  "featureOff": {
+    "title": "This function is off",
+    "body": "This server has cloud computers switched off."
+  },
   "notImplemented": {
     "title": "Not implemented",
     "body": "This part of the console is not built yet. Nothing is measured behind it."
