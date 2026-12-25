@@ -1,5 +1,5 @@
 const { v4: uuidv4 } = require('uuid');
-const { getPgPool } = require('../db/index');
+const { getPgPool, transaction } = require('../db/index');
 const { parseEnding } = require('../utils/meshNames');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
@@ -62,41 +62,46 @@ class OrgService {
       throw new Error('Invalid profile: must be standard or regulated');
     }
 
-    const pool = getPgPool();
     const orgId = `org-${uuidv4().substring(0, 8)}`;
     const baseSlug = (slug || name)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
 
-    // Check slug collision
-    let finalSlug = baseSlug;
-    let counter = 1;
-    while (true) {
-      const slugCheck = await pool.query('SELECT id FROM organizations WHERE slug = $1', [finalSlug]);
-      if (slugCheck.rows.length === 0) break;
-      finalSlug = `${baseSlug}-${counter++}`;
-    }
+    const org = await transaction(async (client) => {
+      // The unique index decides: a slug that somebody else is taking right now is waited for,
+      // and the next number tried.
+      let made;
+      for (let counter = 0; !made; counter++) {
+        const res = await client.query(
+          `INSERT INTO organizations (id, name, slug, default_policy, max_netmap_staleness_seconds, profile)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (slug) DO NOTHING
+           RETURNING *`,
+          [
+            orgId,
+            name,
+            counter ? `${baseSlug}-${counter}` : baseSlug,
+            default_policy,
+            max_netmap_staleness_seconds,
+            profile
+          ]
+        );
+        made = res.rows[0];
+      }
 
-    const res = await pool.query(
-      `INSERT INTO organizations (id, name, slug, default_policy, max_netmap_staleness_seconds, profile)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [orgId, name, finalSlug, default_policy, max_netmap_staleness_seconds, profile]
-    );
-
-    const org = res.rows[0];
-
-    // If a creator user is specified, add them as the initial owner
-    if (creator && creator.id) {
-      const memId = `mem-${uuidv4().substring(0, 8)}`;
-      await pool.query(
-        `INSERT INTO memberships (id, user_id, organization_id, role)
-         VALUES ($1, $2, $3, 'owner')
-         ON CONFLICT (user_id, organization_id) DO NOTHING`,
-        [memId, creator.id, orgId]
-      );
-    }
+      // If a creator user is specified, add them as the initial owner
+      if (creator && creator.id) {
+        const memId = `mem-${uuidv4().substring(0, 8)}`;
+        await client.query(
+          `INSERT INTO memberships (id, user_id, organization_id, role)
+           VALUES ($1, $2, $3, 'owner')
+           ON CONFLICT (user_id, organization_id) DO NOTHING`,
+          [memId, creator.id, orgId]
+        );
+      }
+      return made;
+    });
 
     logAuditEvent({
       eventType: 'ORG_CREATE',
