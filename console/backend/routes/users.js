@@ -69,7 +69,7 @@ const confirmNewAdministrator = requireOwnPassword({
 });
 router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req, res, next) => {
   try {
-    const { username, password, email, role, bypass_apps } = req.body || {};
+    const { username, password, email, role, bypass_apps, organization_id } = req.body || {};
 
     if (!username || !password) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -89,23 +89,37 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
       return res.status(409).json({ error: 'Username already exists' });
     }
 
-    await pool.query(
-      `
-      INSERT INTO users (
-        id, username, email, password_hash, role, status, bypass_apps, password_set_by_other_at
-      ) VALUES (
-        $1, $2, $3, $4, $5, 'active', $6::jsonb, NOW()
-      )
-    `,
-      [userId, username, userEmail, passwordHash, userRole, bypassAppsJson]
-    );
+    if (
+      organization_id &&
+      !(await pool.query('SELECT 1 FROM organizations WHERE id = $1 AND destroyed_at IS NULL', [organization_id]))
+        .rowCount
+    ) {
+      return res.status(404).json({ error: 'Organization not found' });
+    }
+
+    // With an organisation the account is one of its people from the start: without the membership nobody would find it
+    // among them, to give it a role, block it or remove it.
+    await EnrollmentService.transaction(async (client) => {
+      await client.query(
+        `INSERT INTO users (
+           id, username, email, password_hash, role, status, bypass_apps, password_set_by_other_at, organization_id
+         ) VALUES ($1, $2, $3, $4, $5, 'active', $6::jsonb, NOW(), $7)`,
+        [userId, username, userEmail, passwordHash, userRole, bypassAppsJson, organization_id || null]
+      );
+      if (organization_id) {
+        await client.query(
+          "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, 'member')",
+          [`mem-${uuidv4().substring(0, 8)}`, userId, organization_id]
+        );
+      }
+    });
 
     const createdRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
     const createdUser = formatUser(createdRes.rows[0]);
 
     logAuditEvent({
       eventType: 'USER_CREATE',
-      // The inserted account (the resource) carries no organization yet: its value, null.
+      // Of the account made, null when it belongs to no organisation yet.
       organizationId: createdRes.rows[0]?.organization_id ?? null,
       severity: 'info',
       actorUserId: req.user.id,

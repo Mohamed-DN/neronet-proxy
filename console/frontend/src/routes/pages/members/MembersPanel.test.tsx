@@ -40,6 +40,7 @@ describe('MembersPanel', () => {
   let sent: Array<[string, unknown]>;
   let answer: { status: number; body: unknown };
   let wait: Promise<void> | undefined;
+  let away: Array<Pick<Member, 'user_id' | 'username' | 'email'>>;
 
   beforeEach(() => {
     people = [
@@ -48,6 +49,7 @@ describe('MembersPanel', () => {
       person('root', 'admin', { platform_role: 'super-admin' })
     ];
     sent = [];
+    away = [];
     wait = undefined;
     answer = { status: 200, body: {} };
     vi.stubGlobal(
@@ -61,6 +63,7 @@ describe('MembersPanel', () => {
           return json(answer.body, answer.status);
         }
         if (url.endsWith('/members')) return json({ members: people });
+        if (url.endsWith('/removed-members')) return json({ removed: away });
         if (url.includes('/organizations'))
           return json({ organizations: [{ id: 'org-1', name: 'Home', slug: 'home' }] });
         return json({ nodes: DEVICES });
@@ -106,7 +109,7 @@ describe('MembersPanel', () => {
     expect(sent).toEqual([['DELETE /api/organizations/org-1/members/usr-marco', null]]);
     await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
     expect(screen.getByText(/1 device now waits for approval/)).toBeInTheDocument();
-    expect(screen.getByText(/The account is suspended/)).toBeInTheDocument();
+    expect(screen.getByText(/Their account is stopped/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
 
     await user.click(screen.getByRole('button', { name: 'Put back' }));
@@ -116,6 +119,62 @@ describe('MembersPanel', () => {
     await waitFor(() => expect(screen.queryByText('marco is no longer in the network.')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('heading', { name: 'People in the network' })).toHaveFocus());
     expect(screen.getByText(/Their devices still wait/)).toBeInTheDocument();
+  });
+
+  it('blocks somebody after saying what stops, and says what is left to do when it is lifted', async () => {
+    const user = userEvent.setup();
+    const { unmount } = show();
+    await user.click(await screen.findByRole('button', { name: 'Block marco' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Block marco?' });
+    expect(await within(dialog).findByText('This device stops until you approve it: Phone.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Outside NeroNet nothing changes/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Block' }));
+    expect(await screen.findByText('marco is blocked.')).toBeInTheDocument();
+    expect(sent).toEqual([['POST /api/organizations/org-1/members/usr-marco/block', null]]);
+    unmount();
+
+    people = [person('marco', 'member', { status: 'suspended', blocked_here: true }), person('ada', 'member')];
+    people[1] = { ...people[1]!, status: 'suspended', blocked_here: null };
+    answer.body = { waiting: 1, spaces: ['marco'] };
+    show();
+    await user.click(await screen.findByRole('button', { name: 'Unblock marco' }));
+    expect(screen.queryByRole('button', { name: 'Unblock ada' })).not.toBeInTheDocument();
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unblock' }));
+    expect(await screen.findByText('marco can come in again.')).toBeInTheDocument();
+    expect(screen.getByText(/The space marco is still closed/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /open it again/ })).toHaveAttribute('href', '/services');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
+  });
+
+  it('keeps who was removed in a list, to put back at any time', async () => {
+    away = [{ user_id: 'usr-luca', username: 'luca', email: null }];
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Put luca back in the network' }));
+    await waitFor(() =>
+      expect(sent).toEqual([['POST /api/organizations/org-1/members', { user_id: 'usr-luca', role: 'member' }]])
+    );
+  });
+
+  it('takes a lost code app away, by an owner and for a member', async () => {
+    people = [
+      person('sara', 'owner', { has_authenticator: true }),
+      person('ugo', 'owner', { has_authenticator: true }),
+      person('marco', 'member', { has_authenticator: true })
+    ];
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: /code app of marco/ }));
+    expect(screen.queryByRole('button', { name: /code app of ugo/, hidden: true })).not.toBeInTheDocument();
+    await userEvent.type(await screen.findByLabelText(/password/i), 'mine');
+    await userEvent.type(screen.getByLabelText(/Code of your own code app/), '123456');
+    answer = { status: 403, body: { error: 'no', code: 'own_authenticator_needed' } };
+    await userEvent.click(screen.getByRole('button', { name: 'Take the app away' }));
+    expect(await screen.findByText(/First turn on the code app for yourself/)).toBeInTheDocument();
+    expect(sent).toEqual([
+      [
+        'POST /api/organizations/org-1/members/usr-marco/reset-authenticator',
+        { current_password: 'mine', code: '123456' }
+      ]
+    ]);
   });
 
   it.each([

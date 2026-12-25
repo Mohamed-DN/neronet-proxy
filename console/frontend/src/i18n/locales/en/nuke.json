@@ -1,6 +1,6 @@
 {
   "title": "Data erasure",
-  "description": "Erases an organisation’s data for good. It takes two administrators and cannot be undone.",
+  "description": "Erases an organisation’s data for good, which takes two administrators and cannot be undone.",
   "refresh": "Refresh",
   "tabs": {
     "label": "Sections",

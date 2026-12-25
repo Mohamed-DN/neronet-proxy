@@ -124,15 +124,15 @@
   "passwordNote": {
     "title": "Somebody else chose your password",
     "body": "That was on {{date}}. Until you choose your own, that person can sign in as you. If you did not expect it, tell whoever runs this network.",
-    "own": "Your password",
-    "ownBody": "The other sessions of your account end. If you sign in through your company, change it there.",
     "now": "Your current password",
     "chosen": "New password",
     "hint": "At least 8 characters. Only you should know it.",
     "unchanged": "This is the current one. Choose another.",
     "save": "Change my password",
     "done": "Password changed. Your other sessions have ended.",
-    "failed": "The password was not changed."
+    "failed": "The password was not changed.",
+    "resetTitle": "Your code app was taken away",
+    "resetBody": "{{who}} did it on {{date}}, and you connected a new one when you came in. To be safe, change your password too. If you had not asked for it, tell whoever runs this network at once."
   },
   "why": {
     "unreachable": "The server did not answer. Check your connection, then try again.",

@@ -113,7 +113,6 @@ export default function DropRoute() {
           <p>{t('privacy.encrypted')}</p>
           <p>{t('privacy.path')}</p>
           <p>{t('privacy.link')}</p>
-          <p>{t('privacy.later')}</p>
         </div>
       </details>
 

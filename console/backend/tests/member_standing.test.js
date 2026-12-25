@@ -300,4 +300,18 @@ describe('Blocking a person and replacing a lost authenticator', () => {
     assert.deepStrictEqual(await removed(), []);
     assert.strictEqual((await user('ms-gone')).status, 'active');
   });
+
+  it('makes an account one of the people of its organisation from the start', async () => {
+    const make = (username, organization_id) =>
+      as(platform.token, 'post', '/api/users', { username, password: PASSWORD, organization_id });
+    const made = await make('ms-made', 'org-ms');
+    assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+    assert.deepStrictEqual(
+      await one('SELECT organization_id, role FROM memberships WHERE user_id = $1', [made.body.user.id]),
+      { organization_id: 'org-ms', role: 'member' }
+    );
+    assert.strictEqual((await user(made.body.user.id)).organization_id, 'org-ms');
+    assert.strictEqual((await make('ms-nowhere', 'org-none')).status, 404);
+    assert.strictEqual(await one("SELECT id FROM users WHERE username = 'ms-nowhere'"), undefined);
+  });
 });

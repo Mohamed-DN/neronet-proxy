@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import SharedAccountCard from '../../components/SharedAccountCard';
-import PasswordNote from '../../components/PasswordNote';
+import MyAccessCard from '../../components/MyAccessCard';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
-import { useSharedAccount } from '../../services/queries/sharedSignIn';
 import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
 import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
@@ -54,7 +53,6 @@ export default function SettingsRoute() {
   const orgId = (user?.organization_id as string | undefined) || null;
 
   const org = useOrganization(orgId);
-  const shared = useSharedAccount();
   const modules = useOrganizationModules(orgId);
   const update = useUpdateOrganizationSettings(orgId ?? '');
 
@@ -161,8 +159,7 @@ export default function SettingsRoute() {
 
           <AlertsCard />
 
-          {/* An account that came from NeroID has none. */}
-          {shared.data?.has_password !== false && <PasswordNote settings />}
+          <MyAccessCard />
 
           <SharedAccountCard />
 

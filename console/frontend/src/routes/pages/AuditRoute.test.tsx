@@ -219,9 +219,9 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     // Check sequences and badges
     expect(screen.getByText('#1')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();
-    // In words: neither the raw code nor the server's English sentence.
+    // In words, with the server's own sentence below: only that one names the device or the person.
     expect(screen.queryByText('NODE_CREATE')).not.toBeInTheDocument();
-    expect(screen.queryByText('Sovereign node enrolled successfully')).not.toBeInTheDocument();
+    expect(screen.getByText('Sovereign node enrolled successfully')).toHaveAttribute('lang', 'en');
     expect(screen.getByText('Warning')).toBeInTheDocument();
 
     // Verify zero axe violations
