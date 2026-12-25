@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
 // Waking a computer of the home network (ADR 0073). It sleeps, somebody who may use it opens it, and the node beside it
@@ -123,7 +125,7 @@ func (w *lanWaker) forget(still func(netip.Addr) bool) {
 func (w *lanWaker) keepLocked() {
 	raw, err := json.Marshal(w.cards)
 	if err == nil {
-		err = os.WriteFile(w.path, raw, 0o600)
+		err = durable.Write(w.path, raw, 0o600) // whole after a power cut too: a computer that sleeps cannot be learnt again
 	}
 	if err != nil {
 		log.Printf("[SOVEREIGN-NODE] Home network: which computers can be woken is forgotten after a restart: %v", err)

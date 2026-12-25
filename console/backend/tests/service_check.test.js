@@ -211,4 +211,51 @@ describe('why a service does not open', () => {
     await ServiceCheck.forget();
     assert.strictEqual((await pool.query('SELECT 1 FROM service_checks')).rowCount, 0);
   });
+
+  it('lets ten looks a minute through, also when many come together', async () => {
+    await pool.query('DELETE FROM service_checks');
+    const all = await Promise.all(Array.from({ length: 30 }, () => call('anna', 'post', `/${service}/checks`)));
+    assert.strictEqual(all.filter((res) => res.status === 201).length, 10);
+    assert.strictEqual(all.filter((res) => res.status === 429).length, 20);
+  });
+
+  it('believes no word that comes after the time to answer', async () => {
+    const { id } = await check();
+    await pool.query("UPDATE service_checks SET created_at = NOW() - INTERVAL '30 seconds' WHERE id = $1", [id]);
+    const res = await request(app).post('/v4/control/service-check').set(nas.auth).send({ id, answers: true });
+    assert.strictEqual(res.status, 409);
+  });
+
+  it('keeps what was sent before when the new one was forgotten while it was sent', async () => {
+    const first = await check();
+    await ServiceCheck.tell(ORG, service, first.id, 'usr-chk-anna');
+    const second = await check();
+    const { connect } = pool;
+    pool.connect = async (...args) => {
+      pool.connect = connect;
+      await connect.call(pool).then(async (client) => {
+        await client.query('DELETE FROM service_checks WHERE id = $1', [second.id]);
+        client.release();
+      });
+      return connect.apply(pool, args);
+    };
+    // The first look at the pool is a query of its own, so the row is there then.
+    const { query } = pool;
+    pool.query = async (...args) => {
+      const client = await connect.call(pool);
+      try {
+        return await client.query(...args);
+      } finally {
+        client.release();
+      }
+    };
+    try {
+      await assert.rejects(ServiceCheck.tell(ORG, service, second.id, 'usr-chk-anna'), { status: 404 });
+    } finally {
+      pool.connect = connect;
+      pool.query = query;
+    }
+    const left = await pool.query('SELECT id FROM service_checks WHERE told_at IS NOT NULL');
+    assert.deepStrictEqual(left.rows, [{ id: first.id }]);
+  });
 });

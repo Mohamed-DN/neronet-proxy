@@ -46,16 +46,37 @@ const shown = (row) => ({
     row.program === 'asked' && Date.now() - new Date(row.created_at) > WAIT_SECONDS * 1000 ? 'unknown' : row.program
 });
 
-async function start(organizationId, serviceId, userId) {
-  const pool = getPgPool();
-  const { services } = await require('./ServiceAccess').listFor(organizationId, userId);
-  const service = services.find((s) => s.id === serviceId && s.granted);
-  if (!service) throw refuse(404, 'no_such_service', 'no such service');
-  const recent = await pool.query(
+/** One change of what a person asks at a time. */
+async function inTurn(userId, work) {
+  const client = await getPgPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('service-checks'), hashtext($1))", [userId]);
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function requireRoom(client, userId) {
+  const { rows } = await client.query(
     `SELECT COUNT(*)::int AS n FROM service_checks WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 minute'`,
     [userId]
   );
-  if (recent.rows[0].n >= PER_MINUTE) throw refuse(429, 'too_many_checks', 'too many checks; wait a minute');
+  if (rows[0].n >= PER_MINUTE) throw refuse(429, 'too_many_checks', 'too many checks; wait a minute');
+}
+
+async function start(organizationId, serviceId, userId) {
+  const pool = getPgPool();
+  await requireRoom(pool, userId);
+  const { services } = await require('./ServiceAccess').listFor(organizationId, userId);
+  const service = services.find((s) => s.id === serviceId && s.granted);
+  if (!service) throw refuse(404, 'no_such_service', 'no such service');
 
   const { rows } = await pool.query(
     `SELECT n.id, n.last_heartbeat, n.node_capabilities, s.port, s.protocol, s.lan_state FROM services s JOIN nodes n ON n.id = s.node_id
@@ -72,19 +93,22 @@ async function start(organizationId, serviceId, userId) {
     allowed: service.available,
     computer: { name: service.device_name, on, ...(!on && at > 0 && { since: new Date(at).toISOString() }) }
   };
-  const check = await pool.query(
-    `INSERT INTO service_checks (id, service_id, user_id, node_id, port, found, program)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-    [
-      `chk-${crypto.randomBytes(8).toString('hex')}`,
-      serviceId,
-      userId,
-      host.id,
-      host.port,
-      JSON.stringify(found),
-      looks ? 'asked' : 'unknown'
-    ]
-  );
+  const check = await inTurn(userId, async (client) => {
+    await requireRoom(client, userId); // again: many can come together
+    return client.query(
+      `INSERT INTO service_checks (id, service_id, user_id, node_id, port, found, program)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [
+        `chk-${crypto.randomBytes(8).toString('hex')}`,
+        serviceId,
+        userId,
+        host.id,
+        host.port,
+        JSON.stringify(found),
+        looks ? 'asked' : 'unknown'
+      ]
+    );
+  });
   return shown(check.rows[0]);
 }
 
@@ -103,22 +127,16 @@ const read = async (...of) => shown(await own(...of));
 /** Sends what was found to the administrators. A second time takes the place of the first. */
 async function tell(organizationId, serviceId, checkId, userId) {
   await own(organizationId, serviceId, checkId, userId);
-  const client = await getPgPool().connect();
-  try {
-    await client.query('BEGIN');
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('service-checks'), hashtext($1))", [userId]);
+  await inTurn(userId, async (client) => {
+    // It may have been forgotten meanwhile: then the one that was sent before stays.
+    const { rowCount } = await client.query('SELECT 1 FROM service_checks WHERE id = $1 FOR UPDATE', [checkId]);
+    if (rowCount === 0) throw refuse(404, 'no_such_check', 'no such check');
     await client.query(
       'DELETE FROM service_checks WHERE service_id = $1 AND user_id = $2 AND told_at IS NOT NULL AND id <> $3',
       [serviceId, userId, checkId]
     );
     await client.query('UPDATE service_checks SET told_at = COALESCE(told_at, NOW()) WHERE id = $1', [checkId]);
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /** What people sent about these services, for whoever may see the services. */
@@ -161,8 +179,9 @@ async function askedOf({ id, node_capabilities: capabilities }) {
 /** The word of the node that was asked, and of no other. */
 async function answer(nodeId, checkId, answers) {
   const { rowCount } = await getPgPool().query(
-    `UPDATE service_checks SET program = $3 WHERE id = $1 AND node_id = $2 AND program = 'asked'`,
-    [checkId, nodeId, answers ? 'answers' : 'silent']
+    `UPDATE service_checks SET program = $3 WHERE id = $1 AND node_id = $2 AND program = 'asked'
+        AND created_at > NOW() - make_interval(secs => $4)`,
+    [checkId, nodeId, answers ? 'answers' : 'silent', WAIT_SECONDS]
   );
   return rowCount === 1;
 }

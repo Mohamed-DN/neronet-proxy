@@ -57,3 +57,23 @@ func TestTheNodeSaysWhetherAServiceAnswers(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+// The control plane names a thing in a network that this node does not offer, and asks whether it answers.
+func TestServiceCheckAsksOnlyWhatIsOffered(t *testing.T) {
+	dialled := ""
+	l := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, netip.MustParseAddr("100.64.0.1"),
+		func(n, a string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }, func(netip.Addr, uint16) bool { return true })
+	l.own = func() []netip.Addr { return nil }
+	l.dial = func(_ context.Context, _, a string) (net.Conn, error) { dialled = a; c, _ := net.Pipe(); return c, nil }
+	defer l.close()
+	s := control.LANShare{Port: 9000, Host: "10.9.9.9", HostPort: 22}
+	l.keep([]control.LANShare{s})
+	l.add([]control.LANShare{s})
+	m := &netmapManager{lan: l}
+	if answers, known := m.answers(context.Background(), 9000); answers || !known {
+		t.Fatal("a port that is not open was said to answer")
+	}
+	if dialled != "" {
+		t.Fatalf("a network nobody offered was dialled at %s", dialled)
+	}
+}

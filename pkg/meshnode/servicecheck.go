@@ -54,7 +54,10 @@ func (h *netmapHolder) checkServices(ctx context.Context, to serviceCheckReporte
 func (m *netmapManager) answers(ctx context.Context, port uint16) (answers, known bool) {
 	ctx, cancel := context.WithTimeout(ctx, serviceCheckTime)
 	defer cancel()
-	if share, ok := m.lan.on(port); ok {
+	if share, open, ok := m.lan.on(port); ok {
+		if !open {
+			return false, true // not a thing this node offers, or something else has its port: nobody gets to it here
+		}
 		c, err := m.lan.reach(ctx, share)
 		if c != nil {
 			_ = c.Close()
@@ -72,16 +75,17 @@ func (m *netmapManager) answers(ctx context.Context, port uint16) (answers, know
 	return true, true
 }
 
-// on is the thing that a port of this node leads to.
-func (l *lanShares) on(port uint16) (control.LANShare, bool) {
+// on is the thing that a port of this node is to lead to, and whether it does. The control plane names it, so nothing may
+// be dialled for one that is not open: it can be in a network that nobody offered.
+func (l *lanShares) on(port uint16) (share control.LANShare, open, ok bool) {
 	if l == nil {
-		return control.LANShare{}, false
+		return control.LANShare{}, false, false
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	i := slices.IndexFunc(l.wanted, func(s control.LANShare) bool { return s.Port == port })
 	if i < 0 {
-		return control.LANShare{}, false
+		return control.LANShare{}, false, false
 	}
-	return l.wanted[i], true
+	return l.wanted[i], l.open[l.wanted[i]] != nil, true
 }

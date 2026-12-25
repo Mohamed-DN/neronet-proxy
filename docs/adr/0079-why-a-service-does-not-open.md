@@ -33,9 +33,9 @@ No new connection is held open for this, and nothing is measured before somebody
 
 ## What the node agrees to
 
-`service-check-v1`. It looks at no more than 8 ports for one answer of the control plane and says only yes or no. The control
-plane decides already which ports of a node are open to whom, so this tells it nothing it could not find out with a device of its
-own. The word is believed only from the node that was asked, once, for 25 seconds.
+`service-check-v1`. It looks at no more than 8 ports for one answer of the control plane and says only yes or no. What the
+node itself has refused to open, because its owner did not offer that network or closed the port, is not touched and counts as
+closed. The rest the control plane could try with a device of its own, so this tells it nothing new. The word is believed only from the node that was asked, once, for 25 seconds.
 
 ## Limits
 
