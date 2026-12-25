@@ -48,6 +48,7 @@ const KNOWN_REFUSALS = [
   'invalid_name',
   'invalid_port',
   'invalid_address',
+  'invalid_folder',
   'no_home_network',
   'outside_home_network',
   'port_has_service',

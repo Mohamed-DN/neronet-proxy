@@ -288,10 +288,17 @@ async function placed(client, organizationId, fields) {
   return { ...fields, port: await require('./HomeNetwork').place(client, fields) };
 }
 
+function requireFiles({ kind, folder }) {
+  if (folder && kind !== 'files_smb') {
+    throw refuse(400, 'invalid_folder', 'only shared folders of Windows (SMB) have a folder in their address');
+  }
+}
+
 async function create(organizationId, asked, grants, { actorId, seesHidden }) {
   return change(organizationId, async (client) => {
     await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
     const fields = await placed(client, organizationId, asked);
+    requireFiles(fields);
     await requireNoDecoy(client, fields);
     if (fields.page) await require('./DoorPages').requireDoor(client, organizationId, fields);
     const label =
@@ -307,8 +314,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
       .query(
         `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
                                lan_host, lan_port, lan_network, mapped_network, lan_names, dns_label, page, other_origins,
-                               home_address, wake)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                               home_address, wake, folder)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          RETURNING *`,
         [
           newId('svc'),
@@ -330,7 +337,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
           Boolean(fields.page),
           Boolean(fields.page && fields.other_origins),
           Boolean(fields.home_address),
-          Boolean(fields.wake)
+          Boolean(fields.wake),
+          fields.folder ?? null
         ]
       )
       .catch(portTaken);
@@ -398,6 +406,8 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
         ...(before.lan_state === 'port_in_use' && !fields.port ? { port: null, not_port: before.port } : {})
       });
     const next = stays ? { ...before, ...fields } : await moved();
+    if (fields.folder === undefined && next.kind !== 'files_smb') next.folder = null;
+    requireFiles(next);
     await requireNoDecoy(client, next);
     // A new name in the console leaves the one people type alone, unless it is changed too.
     if (fields.dns_label !== undefined && fields.dns_label !== before.dns_label) {
@@ -415,7 +425,7 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
                                  THEN lan_state END,
                 lan_wakes = lan_wakes AND lan_host IS NOT DISTINCT FROM $8 AND port = $6 AND wake = $17,
                 lan_host = $8, lan_port = $9, dns_label = $10, page = $11, other_origins = $12, page_keys = $13,
-                page_state = $14, page_seen_key = $15, home_address = $16, wake = $17, updated_at = NOW() WHERE id = $1 RETURNING *`,
+                page_state = $14, page_seen_key = $15, home_address = $16, wake = $17, folder = $18, updated_at = NOW() WHERE id = $1 RETURNING *`,
         [
           serviceId,
           next.name,
@@ -433,7 +443,8 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
           page.page_state,
           page.page_seen_key,
           next.home_address,
-          next.wake
+          next.wake,
+          next.folder
         ]
       )
       .catch(portTaken);
@@ -594,7 +605,7 @@ async function list(organizationId, { seesHidden }) {
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
             s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label, s.home_address, s.wake,
-            s.lan_wakes,
+            s.lan_wakes, s.folder,
             s.page, s.other_origins, s.page_keys, s.page_state, s.page_seen_key, s.mesh_address, o.door_node_id,
             n.node_capabilities AS device_capabilities, n.lan_networks AS device_networks, o.search_domain, o.slug AS org_slug,
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
@@ -772,7 +783,7 @@ async function listFor(organizationId, userId, isAdministrator) {
   const { rows } = await pool.query(
     `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host, s.lan_port, s.mesh_address,
             s.page, o.door_node_id, n.node_capabilities AS device_capabilities, n.lan_networks AS device_networks,
-            s.lan_network, s.mapped_network, s.lan_names, s.dns_label, s.wake, s.lan_wakes,
+            s.lan_network, s.mapped_network, s.lan_names, s.dns_label, s.wake, s.lan_wakes, s.folder,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
             ${hiddenNode('n')} AS is_hidden,
@@ -827,6 +838,7 @@ async function listFor(organizationId, userId, isAdministrator) {
           device_name: s.device_name,
           // What answers is something beside the device, not a program on it.
           at_home: Boolean(s.lan_host),
+          ...(s.folder && { folder: s.folder }),
           ...(wakeState(s) === 'ready' && { wakes: true }),
           ...(s.lan_network && { home: homeFor(s) }),
           host:

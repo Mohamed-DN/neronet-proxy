@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -151,11 +151,26 @@ describe('the address of a service', () => {
     const files = { ...PHOTOS, kind: 'files_smb' as const, port: 445 };
     expect(addressOf(files, 'windows')).toBe('\\\\nas.home.internal');
     expect(addressOf(files, 'ios')).toBe('smb://nas.home.internal');
+    expect(addressOf({ ...files, folder: 'NeroFS/le foto' }, 'windows')).toBe('\\\\nas.home.internal\\NeroFS\\le foto');
+    expect(addressOf({ ...files, folder: 'NeroFS/le foto' }, 'macos')).toBe('smb://nas.home.internal/NeroFS/le%20foto');
     expect(addressOf({ ...PHOTOS, kind: 'ssh', port: 2222 }, 'linux')).toBe('nas.home.internal:2222');
     expect(pageOf({ ...PHOTOS, kind: 'web_secure', port: 443 })).toBe('https://nas.home.internal/');
     expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 7610 })).toBe('http://nas.home.internal:7610/');
     expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 3389 })).toBeNull();
     expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 7610, at_home: true })).toBeNull();
+  });
+
+  it('shows how to open a shared folder on each kind of device', async () => {
+    renderWith([{ ...PHOTOS, name: 'Files', kind: 'files_smb', port: 445, folder: 'NeroFS' }]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Files' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'iPhone or iPad' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('smb://nas.home.internal/NeroFS')).toBeInTheDocument();
+    expect(dialog.getByText(/Connect to Server/)).toBeInTheDocument();
+    expect(dialog.getByText(/are those of the file server/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Windows' }));
+    expect(dialog.getByText('\\\\nas.home.internal\\NeroFS')).toBeInTheDocument();
+    await expectNoAxeViolations(document.body);
   });
 
   it('says that opening a computer that sleeps wakes it', async () => {

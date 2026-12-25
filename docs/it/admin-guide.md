@@ -345,7 +345,9 @@ fino a quando.
   Compaiono in cima alla pagina.
 
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
-aprirlo.
+aprirlo. Per una cartella condivisa il pulsante mostra l'indirizzo e i passi per ogni tipo di dispositivo. Scrivi il nome
+della cartella sul server dei file, per esempio `NeroFS`, in «Cartella condivisa» del servizio: l'indirizzo apre subito
+quella.
 
 **Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
 un indirizzo: `smb://nerofs.casa.neronet` nell'app File di un iPhone, per esempio. Nasce dal nome

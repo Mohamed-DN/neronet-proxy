@@ -14,9 +14,16 @@ export function pageOf({ kind, host, port, at_home: atHome }: Granted): string |
   return null;
 }
 
+/** A shared folder, in the form a computer takes; `folder` has its parts between slashes, or is empty for the server. */
+export function shareAddress(host: string, folder: string, platform: Platform | null): string {
+  const parts = folder ? folder.split('/') : [];
+  if (platform === 'windows') return `\\\\${[host, ...parts].join('\\')}`;
+  return `smb://${[host, ...parts.map(encodeURIComponent)].join('/')}`;
+}
+
 /** What to type into the program that opens a service, in the form this kind of computer takes. */
-export function addressOf({ kind, host, port }: Granted, platform: Platform | null): string {
-  if (kind === 'files_smb' && port === 445) return platform === 'windows' ? `\\\\${host}` : `smb://${host}`;
+export function addressOf({ kind, host, port, folder }: Granted, platform: Platform | null): string {
+  if (kind === 'files_smb' && port === 445) return shareAddress(host, folder ?? '', platform);
   if (kind === 'ssh' && port === 22) return host;
   if (kind === 'desktop' && port === 3389) return host;
   return `${host}:${port}`;

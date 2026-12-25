@@ -17,6 +17,7 @@ import { RowList } from '../ui/RowList';
 import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
 import { detectPlatform } from './platform';
+import { HowToOpen } from './HowToOpen';
 import { addressOf, pageOf } from './serviceAddress';
 import { Hint } from '../ui/Hint';
 
@@ -76,9 +77,11 @@ function Unavailable({ service }: { service: GrantedService }) {
 }
 
 function Granted({ service }: { service: GrantedService }) {
-  const { t } = useTranslation(['services', 'ui']);
+  const { t } = useTranslation(['services', 'ui', 'spaces']);
   const { notify } = useToast();
   const page = pageOf(service);
+  const [open, setOpen] = useState(false);
+  const files = service.kind === 'files_smb' && service.port === 445;
   const address = page ?? addressOf(service, detectPlatform());
 
   async function copy() {
@@ -118,6 +121,15 @@ function Granted({ service }: { service: GrantedService }) {
             <ExternalLink aria-hidden="true" className="h-4 w-4" />
             {t('mine.open')}
           </a>
+        ) : files ? (
+          <Button
+            size="lg"
+            className="shrink-0"
+            onClick={() => setOpen(true)}
+            aria-label={t('open.title', { ns: 'spaces', name: service.name })}
+          >
+            {t('mine.open')}
+          </Button>
         ) : (
           <Button
             size="lg"
@@ -129,6 +141,22 @@ function Granted({ service }: { service: GrantedService }) {
             {t('mine.copy')}
           </Button>
         ))}
+      {open && (
+        <Dialog
+          open
+          onOpenChange={setOpen}
+          title={t('open.title', { ns: 'spaces', name: service.name })}
+          footer={
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              {t('close', { ns: 'spaces' })}
+            </Button>
+          }
+        >
+          <HowToOpen addressFor={(platform) => addressOf(service, platform)}>
+            <p className="text-body text-content">{t('mine.filesPassword')}</p>
+          </HowToOpen>
+        </Dialog>
+      )}
     </>
   );
 }

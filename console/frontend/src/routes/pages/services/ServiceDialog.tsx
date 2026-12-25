@@ -41,6 +41,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [name, setName] = useState(service?.name ?? '');
   // What somebody wrote; until then it follows the name of a new service, and stays what it is for one that exists.
   const [writtenLabel, setLabel] = useState<string | null>(null);
+  const [folder, setFolder] = useState(service?.folder ?? '');
   const [description, setDescription] = useState(service?.description ?? '');
   // What somebody wrote; until then the usual port of the kind. For a thing of the home network it is the port of the
   // thing, and the server chooses the one of the device.
@@ -98,6 +99,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       protocol: lan ? ('TCP' as const) : protocol,
       requestable,
       ...(offered || service?.page ? { page } : {}),
+      ...(kind === 'files_smb' && (folder.trim() || service?.folder) ? { folder: folder.trim() } : {}),
       ...(writtenLabel ? { dns_label: writtenLabel } : {}),
       ...(lan
         ? { lan_host: address.trim(), lan_port: Number(port), home_address: sameAddress, ...(mayWake ? { wake } : {}) }
@@ -225,6 +227,19 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             spellCheck={false}
           />
         </FormField>
+        {kind === 'files_smb' && (
+          <FormField label={t('form.folder')} hint={t('form.folderHint')}>
+            <Input
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+              placeholder="NeroFS"
+              maxLength={200}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          </FormField>
+        )}
         <FormField label={t('form.description')}>
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
         </FormField>

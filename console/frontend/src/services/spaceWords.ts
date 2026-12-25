@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import type { Platform } from '../portal/platform';
+import { shareAddress } from '../portal/serviceAddress';
 import { formatBytes } from '../i18n/format';
 import { ApiError } from './apiClient';
 import { because } from './because';
@@ -10,7 +11,7 @@ const GIB = 1024 ** 3;
 
 /** What people type to open a space, in the form their computer takes. */
 export const spaceAddress = ({ host, name }: Pick<MySpace, 'host' | 'name'>, platform: Platform | null): string =>
-  platform === 'windows' ? `\\\\${host}\\${name}` : `smb://${host}/${name}`;
+  shareAddress(host ?? '', name, platform);
 
 export const spaceSize = (language: string, gib: number): string => formatBytes(language, gib * GIB, 0) ?? '';
 

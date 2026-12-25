@@ -331,7 +331,9 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 - Tick "Everyone can see it exists and ask to use it" to receive requests. They wait at the
   top of the page.
 
-People find what they may use under **My devices**, with a button that opens it.
+People find what they may use under **My devices**, with a button that opens it. For a shared folder it shows the address
+and the steps for each kind of device. Write the name of the folder on the file server, such as `NeroFS`, under "Shared
+folder" of the service: the address then opens it at once.
 
 **Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
 place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It

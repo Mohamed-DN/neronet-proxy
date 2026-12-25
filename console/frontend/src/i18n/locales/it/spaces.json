@@ -143,7 +143,7 @@
     "ios": {
       "first": "Apri l'app File, tocca Sfoglia, poi i tre puntini in alto e Connetti al server.",
       "second": "Incolla l'indirizzo e tocca Connetti.",
-      "third": "Scegli Utente registrato, poi scrivi il nome e la password. Lo spazio resta in File."
+      "third": "Scegli Utente registrato, poi scrivi il nome e la password. La cartella resta in File."
     },
     "android": {
       "first": "Installa un'app per i file che apre le cartelle condivise (SMB). Molti telefoni Android non ne hanno una.",

@@ -97,6 +97,15 @@ const CHECKS = {
   home_address: (value) => yesOrNo(value, 'home_address'),
   // Woken when somebody opens it and it sleeps (ADR 0073).
   wake: (value) => yesOrNo(value, 'wake'),
+  // The shared folder of a file service; empty takes it away. People paste what their computer shows.
+  folder(value) {
+    const parts = (typeof value === 'string' ? value : '?').trim().split(/[\\/]+/);
+    const folder = parts.filter(Boolean).join('/');
+    if (folder.length > 200 || /[:*?"<>|\p{Cc}]/u.test(folder) || parts.some((part) => /^\.{1,2}$/.test(part))) {
+      throw bad('folder must be the name of a shared folder', 'invalid_folder');
+    }
+    return folder || null;
+  },
   // Opened over https by the door of the device (ADR 0064).
   page: (value) => yesOrNo(value, 'page'),
   other_origins: (value) => yesOrNo(value, 'other_origins')
@@ -151,7 +160,8 @@ const serviceState = ({
   other_origins,
   page_keys,
   home_address,
-  wake
+  wake,
+  folder
 }) => ({
   id,
   node_id,
@@ -162,6 +172,7 @@ const serviceState = ({
   port,
   requestable,
   ...(dns_label ? { dns_label } : {}),
+  ...(folder ? { folder } : {}),
   ...(page ? { page, other_origins, page_keys } : {}),
   ...(lan_host ? { lan_host, lan_port, home_address, wake } : {}),
   ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
@@ -262,6 +273,7 @@ router.post(
       ...(body.page
         ? { page: CHECKS.page(body.page), other_origins: CHECKS.other_origins(body.other_origins ?? false) }
         : {}),
+      ...(body.folder === undefined ? {} : checked(body, ['folder'])),
       ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
     const access = body.access.map(grantOf);

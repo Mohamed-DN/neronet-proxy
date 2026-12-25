@@ -321,12 +321,15 @@ describe('ServicesRoute', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Change Files' }));
     const same = screen.getByRole('checkbox', { name: 'Use the same name away from home too' });
     expect(same).not.toBeChecked();
+    await userEvent.type(screen.getByRole('textbox', { name: /^Shared folder/ }), 'NeroFS');
     await userEvent.click(same);
     expect(screen.getByText(/a name of your own that leads to 192\.168\.1\.178 then opens it/i)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true }));
+    await waitFor(() =>
+      expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true, folder: 'NeroFS' })
+    );
     expect(await screen.findByText(/leads to 192\.168\.1\.178 opens this service/)).toBeInTheDocument();
     await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
     expect(screen.getByText('192.168.1.178/32')).toBeVisible();

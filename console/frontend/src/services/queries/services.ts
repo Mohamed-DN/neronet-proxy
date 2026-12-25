@@ -93,6 +93,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
   /** The gateways of the phones that do not answer such names yet, by name. */
   outdated?: string[];
   device_blocked: boolean;
+  /** The shared folder of a file service, which its address then leads into. */
+  folder?: string | null;
   /** Set for a thing of the home network, such as a printer: the port of the device leads there (ADR 0058). */
   lan_host?: string | null;
   lan_port?: number | null;
@@ -169,6 +171,7 @@ export type DoorCertificate =
 export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {
   node_id: string;
   page?: boolean;
+  folder?: string;
   /** Left out, the server makes one from the name. */
   dns_label?: string;
 } & (
@@ -202,6 +205,8 @@ export type MyService = {
       device_name: string;
       /** The device only leads to it: what answers is beside it, in the home network. */
       at_home?: boolean;
+      /** The shared folder it leads into. */
+      folder?: string;
       /** Opening it wakes it when it sleeps. */
       wakes?: boolean;
       /** Set for a whole network. */
