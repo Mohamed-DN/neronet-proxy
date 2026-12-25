@@ -171,7 +171,7 @@ describe('MembersPanel', () => {
     expect(sent).toEqual([]);
 
     await user.click(list);
-    await user.click(await screen.findByRole('option', { name: 'Auditor' }));
+    await user.click(await screen.findByRole('option', { name: 'Viewer' }));
     await user.click(await screen.findByRole('button', { name: 'Change the role' }));
     await waitFor(() =>
       expect(sent).toEqual([['PUT /api/organizations/org-1/members/usr-marco', { role: 'auditor' }]])

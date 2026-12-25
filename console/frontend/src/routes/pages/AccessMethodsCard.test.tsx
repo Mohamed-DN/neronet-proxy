@@ -94,7 +94,7 @@ describe('AccessMethodsCard: switching a method off', () => {
       reimport_total: 1
     });
     await u.click(await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' }));
-    const dialog = await screen.findByRole('dialog', { name: '1 device must download its profile again' });
+    const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
     expect(dialog).toHaveTextContent('Bruno laptop');
     expect(puts(calls)).toHaveLength(0);
     await u.click(within(dialog).getByRole('button', { name: 'Switch it off' }));
@@ -176,7 +176,7 @@ describe('AccessMethodsCard: VLESS + REALITY (ADR 0036)', () => {
       ON
     );
     await u.click(await screen.findByRole('switch', { name: 'Heavily censored networks (VLESS)' }));
-    const dialog = await screen.findByRole('dialog', { name: '1 device must download its profile again' });
+    const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
     expect(dialog).toHaveTextContent('Chiara phone');
     expect(puts(calls)).toHaveLength(0);
     expect(calls.find((c) => c.url.endsWith('/preview'))?.body).toEqual({

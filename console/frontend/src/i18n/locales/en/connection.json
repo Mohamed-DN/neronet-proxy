@@ -66,9 +66,9 @@
     "body": "Their gateway does not run any of the chosen ways. Choose a way the gateway runs, or turn it on there first."
   },
   "reimport": {
-    "title_one": "1 device must download its profile again",
-    "title_other": "{{count}} devices must download their profile again",
-    "body": "The way these devices connect now is no longer in the order: {{devices}}. They stop connecting until their person downloads a profile for another way and imports it in the app.",
+    "title_one": "1 device has to be connected again",
+    "title_other": "{{count}} devices have to be connected again",
+    "body": "Their way of connecting is no longer in the order: {{devices}}. They stay disconnected until the person downloads a new file and imports it in the app.",
     "confirm": "Save anyway",
     "cancel": "Keep the current order"
   },
@@ -77,18 +77,18 @@
     "body": "Which way phones and computers try first, and what comes next. Lines and devices can use their own order.",
     "automatic": "Automatic",
     "onlyAdmin": "Only the organisation owner or an administrator can change the connection order.",
-    "members": "Members can choose",
+    "members": "People can choose",
     "membersHint": "People can set the order, or force one way, for their own devices, inside what is allowed here. An administrator can lock a line or a device."
   },
   "device": {
     "title": "Connection order",
     "body": "How this device reaches the network.",
-    "profileMethod": "The profile on this device is made for {{method}}.",
+    "profileMethod": "This device's connection is made for {{method}}.",
     "noPath": "No way of this order is one the gateway runs. The device cannot connect.",
     "inherit": "Inherit {{from}}",
     "inheritDefault": "Inherit (automatic)",
     "lockedNote": "An administrator locked this setting. Only an administrator can change it.",
-    "readOnly": "Only an administrator can change this, or the person who owns the device when members can choose.",
+    "readOnly": "Only an administrator can change this, or whoever uses the device when people can choose.",
     "lock": "Lock this setting",
     "lockHint": "People cannot change the order of this device.",
     "lockHintLine": "People cannot change the order of this device. Line {{line}} has its own lock."

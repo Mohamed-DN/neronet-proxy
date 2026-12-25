@@ -1,11 +1,11 @@
 {
-  "title": "Device risk score",
+  "title": "Risk",
   "description": "A score from 0 to 100 for each device based on unusual behaviour; above 75 the device is blocked automatically.",
   "refresh": "Refresh data",
   "band": {
     "low": "Low risk (below 40)",
     "medium": "Medium risk (40 to 75)",
-    "critical": "Critical risk (above 75)",
+    "critical": "High risk (above 75)",
     "mediumHint": "Review it: not blocked yet",
     "criticalHint": "Blocked automatically"
   },
@@ -29,7 +29,7 @@
   },
   "block": {
     "title": "Block {{name}}?",
-    "body": "The device cannot communicate with the network until the block is removed. Nothing is deleted.",
+    "body": "The device cannot talk to the network until you unblock it. Nothing is deleted.",
     "done": "Device blocked.",
     "failed": "The device was not blocked."
   },
@@ -37,7 +37,7 @@
   "filters": {
     "label": "Filter devices by risk",
     "all": "All",
-    "critical": "Critical",
+    "critical": "High",
     "medium": "Medium",
     "low": "Low"
   },
