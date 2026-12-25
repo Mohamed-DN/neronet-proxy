@@ -590,8 +590,10 @@ jobs:
 
       - name: Files of the Go programs
         run: |
+          mapfile -t packages < <(grep -rl --include='*_test.go' 'powercut\.New' cmd pkg internal | xargs -n1 dirname | sort -u | sed 's|^|./|')
+          [ "${#packages[@]}" -gt 0 ]
           sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" GOFLAGS=-buildvcs=false NERONET_POWERCUT=required \
-            go test -count=1 -run PowerCut $(grep -rl --include='*_test.go' 'powercut\.New' cmd pkg internal | xargs -n1 dirname | sort -u | sed 's|^|./|')
+            go test -count=1 -run PowerCut "${packages[@]}"
 
       - name: Scripts of the server
         run: sudo python3 scripts/dev/test-power-cut-scripts.py
