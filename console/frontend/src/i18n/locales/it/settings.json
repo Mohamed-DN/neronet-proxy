@@ -26,7 +26,6 @@
   },
   "moduleOn": "Disponibile",
   "moduleOff": "Non disponibile",
-  "sectionTransport": "Come viaggiano i dati",
   "transportBody": "Chi osserva la rete vede quando e quanto trasmetti, e un futuro computer quantistico potrebbe leggere dati registrati oggi. Con l’app WireGuard il gateway decifra i dati e li cifra di nuovo.",
   "noOrganization": "La tua sessione non è collegata a un’organizzazione. Esci ed entra di nuovo, oppure chiedi a un amministratore.",
   "modulesError": "Impossibile caricare le funzioni",
@@ -230,6 +229,19 @@
     "older_list": "Qui c'è già un elenco altrettanto recente. Se non è tuo, prima toglilo.",
     "removeTitle": "Togliere l'elenco firmato?",
     "removeBody": "Chi controlla già un elenco tiene quello che ha. I dispositivi nuovi che lo controllano non raggiungono nessuno finché non ne consegni un altro."
+  },
+  "quantum": {
+    "title": "Protezione dai computer quantistici",
+    "body": "Chi registra oggi il tuo traffico non deve poterlo leggere un domani con un computer quantistico. Due dispositivi con il programma di NeroNet lo fanno da soli, quando sono aggiornati tutti e due. Un telefono con un'app dello store ha invece una chiave segreta in più, e il suo gateway decifra i dati e li cifra di nuovo verso la destinazione.",
+    "all": "Tutti i tuoi dispositivi con il programma di NeroNet ce l'hanno.",
+    "none": "Ancora nessun dispositivo con il programma di NeroNet.",
+    "without": "Questi non ce l'hanno ancora: {{names}}. Aggiorna NeroNet su di loro.",
+    "out": "Questi non raggiungono gli altri tuoi dispositivi finché non li aggiorni: {{names}}.",
+    "only": "Solo collegamenti protetti così",
+    "askTitle": "Lasciare fuori questi dispositivi?",
+    "askBody": "{{names}}: non raggiungeranno più gli altri tuoi dispositivi finché non aggiorni NeroNet su di loro.",
+    "askYes": "Lasciali fuori",
+    "loadError": "Impossibile caricare i dispositivi"
   },
   "transportState": "Cifrati con WireGuard"
 }

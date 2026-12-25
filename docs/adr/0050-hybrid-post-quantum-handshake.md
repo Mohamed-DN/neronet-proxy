@@ -78,6 +78,12 @@ failure. Plain http is accepted only for a console on the same machine, whatever
 in `required` must not start a node that accepts less. A node set to `off` announces nothing and asks for nothing, but
 still answers a peer that insists on hybrid.
 
+**One switch for everybody (25 December 2026).** Settings, "Protection from quantum computers", says which devices with our own
+program cannot do the hybrid handshake yet, and "Only connections protected this way" leaves the pairs that cannot out of both
+netmaps. It asks before it cuts off a device, needs nothing on any device and holds for old ones too. It is the console's word: a
+console that somebody took over can switch it off again, so `required` on a node stays the setting that nobody else can lift.
+Stock WireGuard devices are not concerned, and neither are the console's own link and the relays.
+
 **Stock WireGuard clients stay classical and keep their static 256-bit pre-shared key.** It is random
 and not derived from X25519, so a recording is protected as long as that key stays secret. It
 reaches the gateway in the netmap, so a recording of the link to the console matters as much as one of the
@@ -115,7 +121,7 @@ static pre-shared key of a stock WireGuard client has no neighbours.
 `sovereign_node_tunnel_sessions{key_exchange="hybrid|classical"}` counts live sessions by what the
 engine did, and only once both ends have proved that they hold the same keys. On a node that runs on a netmap the log has a line for each peer
 when its first session is up or the kind changes, and each applied netmap says with how many nodes hybrid is used.
-The console does not show it: a peer that is old, or whose capability was stripped, is visible only in the log and the
+The console names the nodes that did not announce the capability. What a session really used is visible only in the log and the
 metrics of the nodes. The phone and desktop apps have no setting and are always `preferred`.
 
 ## Measured

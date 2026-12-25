@@ -14,6 +14,7 @@ import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { EndingCard } from './EndingCard';
 import { NameFilterCard } from './NameFilterCard';
 import { GatewaysCard } from './GatewaysCard';
+import { QuantumCard } from './QuantumCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
 import { SignedListCard } from './SignedListCard';
 import { SectionLine } from './settings/SectionLine';
@@ -176,6 +177,8 @@ export default function SettingsRoute() {
 
           <SignedListCard orgId={orgId} user={user} />
 
+          {org.data && <QuantumCard organization={org.data} />}
+
           {!org.isLoading && (
             <>
               <Card>
@@ -211,11 +214,6 @@ export default function SettingsRoute() {
                     ))}
                   </ul>
                 )}
-              </Card>
-
-              <Card>
-                <CardHeader as="h2" title={t('sectionTransport')} hint={t('transportBody')} />
-                <p className="text-body text-content">{t('transportState')}</p>
               </Card>
             </>
           )}

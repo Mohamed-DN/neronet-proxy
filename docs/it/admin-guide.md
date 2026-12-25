@@ -672,9 +672,10 @@ circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoc
 
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
 ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
-due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano. Quando
-tutti i nodi sono aggiornati, imposta `SOVEREIGN_POST_QUANTUM=required` su ciascuno per
-rifiutare i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il
+due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano.
+**Impostazioni > Protezione dai computer quantistici** dice quali dispositivi non possono ancora, e lì un interruttore li
+lascia fuori finché non sono aggiornati. Perché un nodo lo pretenda qualunque cosa dica la console, imposta su di lui
+`SOVEREIGN_POST_QUANTUM=required`: rifiuta allora i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il
 nginx della console la offre). Aggiorna la console prima dei nodi, oppure riavviali
 dopo. Con `required` un gateway rifiuta anche i dispositivi con WireGuard standard, il cui
 handshake è classico con una chiave pre-condivisa: per servirli imposta

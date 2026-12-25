@@ -10,6 +10,7 @@ process.env.SOVEREIGN_VALIDATE_RESPONSES = 'true';
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
+const OrgService = require('../services/OrgService');
 const NetmapService = require('../services/NetmapService');
 const RevocationEngine = require('../services/RevocationEngine');
 const TransportPolicyService = require('../services/TransportPolicyService');
@@ -189,6 +190,27 @@ describe('Transport policy authority', () => {
         assert.ok(!('hybrid_handshake' in seenByOne), 'an older peer was announced as hybrid');
         assert.ok(!('hybrid_handshake' in seenByOlder), 'an older node was told to use hybrid');
       }
+    });
+
+    it('are the only ones left when the organisation wants no other', async () => {
+      const setTo = (require_hybrid) =>
+        OrgService.updateOrganization('org-default', { require_hybrid }, { id: null, username: 'test' });
+      const before = await netmap(app, one.id);
+      await setTo(true);
+      try {
+        const ofOne = await netmap(app, one.id);
+        assert.ok(ofOne.version > before.version, 'the nodes would not fetch the change');
+        assert.deepStrictEqual(
+          ofOne.peers.map((p) => p.node_id),
+          [two.id]
+        );
+        for (const older of [a, legacy]) assert.deepStrictEqual((await netmap(app, older.id)).peers, []);
+      } finally {
+        await setTo(false);
+      }
+      const after = await netmap(app, one.id);
+      assert.deepStrictEqual(after.peers, before.peers);
+      await assert.rejects(setTo('yes'), { status: 400 });
     });
 
     it('stop on both ends when one node goes back to an older binary, and the version moves', async () => {

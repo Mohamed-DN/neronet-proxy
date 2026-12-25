@@ -78,6 +78,8 @@ export interface MeshNode {
   /** Whoever runs it agreed that a whole one of those networks may be opened (ADR 0061). */
   lan_whole?: boolean;
   /** It can wake a computer of those networks (ADR 0073). */
+  /** Its tunnels can combine X25519 with ML-KEM (ADR 0050). */
+  hybrid_handshake?: boolean;
   lan_wakes?: boolean;
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
@@ -631,6 +633,8 @@ export interface Organization {
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
   device_key_rotation_days?: number | null;
+  /** ADR 0050: only tunnels that combine X25519 with ML-KEM, between devices with our own program. */
+  require_hybrid?: boolean;
   /** The ending an administrator chose for the names (ADR 0062); null is <slug>.neronet. */
   search_domain?: string | null;
   created_at?: string;
@@ -649,6 +653,8 @@ export interface OrganizationSettingsUpdate {
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
   device_key_rotation_days?: number | null;
+  /** ADR 0050: only tunnels that combine X25519 with ML-KEM, between devices with our own program. */
+  require_hybrid?: boolean;
 }
 
 export interface QrOnboardingData {

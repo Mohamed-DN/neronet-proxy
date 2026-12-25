@@ -151,7 +151,8 @@ class OrgService {
       search_domain,
       require_device_approval,
       device_key_lifetime_days,
-      device_key_rotation_days
+      device_key_rotation_days,
+      require_hybrid
     },
     actor
   ) {
@@ -233,12 +234,13 @@ class OrgService {
       params.push(ending);
     }
 
-    if (require_device_approval !== undefined) {
-      if (typeof require_device_approval !== 'boolean') {
-        throw Object.assign(new Error('require_device_approval must be true or false'), { status: 400 });
+    for (const [column, on] of Object.entries({ require_device_approval, require_hybrid })) {
+      if (on === undefined) continue;
+      if (typeof on !== 'boolean') {
+        throw Object.assign(new Error(`${column} must be true or false`), { status: 400 });
       }
-      updates.push(`require_device_approval = $${idx++}`);
-      params.push(require_device_approval);
+      updates.push(`${column} = $${idx++}`);
+      params.push(on);
     }
     for (const [column, days] of Object.entries({ device_key_lifetime_days, device_key_rotation_days })) {
       if (days === undefined) continue;
@@ -269,7 +271,7 @@ class OrgService {
     if (default_policy) {
       await require('./AclEngine').bumpEpoch('acl');
     }
-    if (search_domain !== undefined) await require('./AclEngine').bumpNetmap();
+    if (search_domain !== undefined || require_hybrid !== undefined) await require('./AclEngine').bumpNetmap();
 
     logAuditEvent({
       eventType: 'ORG_UPDATE',
