@@ -202,8 +202,13 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
         )}
         {mayWake && (
           <div className="space-y-1">
-            <Checkbox label={t('form.wake')} checked={wake} onChange={(e) => setWake(e.target.checked)} />
-            {wake && <p className="text-body text-ink-muted">{t(page ? 'form.wakePage' : 'form.wakeHint')}</p>}
+            <Checkbox
+              label={t('form.wake')}
+              hint={t('form.wakeHint')}
+              checked={wake}
+              onChange={(e) => setWake(e.target.checked)}
+            />
+            {wake && <p className="text-body text-ink-muted">{t(page ? 'form.wakePage' : 'form.wakeFirst')}</p>}
           </div>
         )}
         <FormField label={t('form.name')} required>

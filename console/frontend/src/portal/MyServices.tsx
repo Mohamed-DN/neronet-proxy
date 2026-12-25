@@ -104,8 +104,8 @@ function Granted({ service }: { service: GrantedService }) {
           <>
             <p className="mt-1 min-w-0 break-all">
               <CodeText>{address}</CodeText>
+              {service.wakes && !page && <Hint about={service.name}>{t('mine.wakes')}</Hint>}
             </p>
-            {service.wakes && !page && <p className="mt-1 text-caption text-muted">{t('mine.wakes')}</p>}
           </>
         ) : (
           <Unavailable service={service} />

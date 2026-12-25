@@ -67,7 +67,8 @@
     "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key.",
     "sameAddress": "Use the same name away from home too",
     "wake": "Wake it when somebody opens it",
-    "wakeHint": "For a computer that goes to sleep. Whoever may open it wakes it by opening it, which can take a minute. Allow Wake-on-LAN in the computer's settings first, and connect it by cable.",
+    "wakeHint": "For a computer that goes to sleep. Whoever may open it wakes it by opening it, which can take a minute.",
+    "wakeFirst": "Allow Wake-on-LAN in the computer's settings first, and connect it by cable.",
     "wakePage": "A page opened over https does not wake it. Opened at its address and port, it does.",
     "sameAddressHint": "A name of your own that leads to {{address}} then opens it at home and away, with nothing to change on the devices.",
     "portHintOther": "The number given in the program’s guide.",
@@ -106,7 +107,8 @@
     },
     "nameWaits": "Phones and PCs with the WireGuard app do not know this name yet: update NeroNet on {{devices}}. Until then the address works.",
     "sameAddressWaits": "It does not work away from home yet: update NeroNet on {{devices}} first.",
-    "sleeps": "It does not answer now. It is woken when somebody opens it.",
+    "asleep": "No answer now",
+    "sleeps": "It is woken when somebody opens it.",
     "wake": {
       "unknown": "It cannot be woken yet: turn it on once and wait a few minutes. If this stays, {{device}} is not in the same network or runs in a container of its own.",
       "unable": "It cannot be woken: update NeroNet on {{device}}, which has to run on Linux."

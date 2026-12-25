@@ -5,6 +5,7 @@ import { useAnybodyHears } from '../../../services/queries/alerts';
 import { formatDateTime } from '../../../i18n/format';
 import { useServerDisk, useServerStop } from '../../../services/queries/storage';
 import { cn } from '../../../ui/cn';
+import { Hint } from '../../../ui/Hint';
 import { ROUTES } from '../../paths';
 
 const roomOf = (bytes: number, language: string) =>
@@ -46,8 +47,9 @@ export function TakeCare() {
       )}
       {heard === false && (
         <div className="border-l-2 border-warning pl-3 text-body text-ink">
-          <p className="font-medium">{t('care.nobody')}</p>
-          <p className="max-w-[70ch] text-ink-muted">{t('care.nobodyBody')}</p>
+          <p className="font-medium">
+            {t('care.nobody')} <Hint about={t('care.nobody')}>{t('care.nobodyBody')}</Hint>
+          </p>
           <Link to={ROUTES.settings} className="underline underline-offset-4 focus-visible:outline-focus">
             {t('care.nobodyAction')}
           </Link>

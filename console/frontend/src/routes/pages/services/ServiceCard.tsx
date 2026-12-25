@@ -79,7 +79,9 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
       </p>
       {isHome(service) && <HomeDetails home={service} mayDecide={mayDecide} />}
       {service.lan_state === 'no_answer' && service.wake === 'ready' && (
-        <p className="mt-2 text-body text-ink-muted">{t('card.sleeps')}</p>
+        <p className="mt-2 text-body text-ink-muted">
+          {t('card.asleep')} <Hint about={t('card.asleep')}>{t('card.sleeps')}</Hint>
+        </p>
       )}
       {(service.wake === 'unknown' || service.wake === 'unable') && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">

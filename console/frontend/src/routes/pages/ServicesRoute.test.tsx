@@ -304,7 +304,8 @@ describe('ServicesRoute', () => {
     services = [{ ...pc, wake: 'ready' as const, lan_state: 'no_answer' as const }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.20', wake: true }));
-    expect(await screen.findByText(/It is woken when somebody opens it/)).toBeInTheDocument();
+    expect(await screen.findByText('No answer now')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Explanation: No answer now' })).toBeInTheDocument();
     expect(screen.queryByText(/It does not answer. Is it on/)).not.toBeInTheDocument();
   });
 
