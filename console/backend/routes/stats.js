@@ -803,7 +803,8 @@ router.get('/siem', requireSuperAdmin, async (req, res, next) => {
 /** Why a destination cannot be saved as asked, or null; what a change leaves out is not looked at. */
 function siemProblem({ protocol, format }) {
   if (protocol !== undefined && !PROTOCOLS.includes(protocol)) return `protocol must be one of ${PROTOCOLS.join(', ')}`;
-  if (format !== undefined && !FORMATS.includes(format)) return `format must be one of ${FORMATS.join(', ')}`;
+  if (format !== undefined && !Object.hasOwn(FORMATS, format))
+    return `format must be one of ${Object.keys(FORMATS).join(', ')}`;
   return null;
 }
 

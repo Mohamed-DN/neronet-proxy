@@ -436,7 +436,7 @@ export interface SiemDestination {
   name: string;
   protocol: 'udp' | 'tcp' | 'tls' | string;
   endpoint: string;
-  format: 'rfc5424' | 'cef' | 'leef' | 'json' | string;
+  format: 'rfc5424' | 'cef' | 'leef' | 'json_nd' | string;
   enabled: boolean;
   created_at?: string;
 }

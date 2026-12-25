@@ -117,13 +117,13 @@ describe('SIEM destinations', () => {
 
   it('throws on a protocol or a format it does not know', async () => {
     await assert.rejects(send({ protocol: 'smtp', endpoint: '127.0.0.1:1' }), /protocol/);
-    await assert.rejects(send({ protocol: 'udp', endpoint: '127.0.0.1:1', format: 'leef' }), /format/);
+    await assert.rejects(send({ protocol: 'udp', endpoint: '127.0.0.1:1', format: 'json' }), /format/);
   });
 
   it('refuses them with 400 when a destination is added or changed', async () => {
     const as = { Authorization: `Bearer ${admin}` };
     const body = { name: 'c', protocol: 'tls', endpoint: 'collector.example:6514' };
-    for (const bad of [{ protocol: 'smtp' }, { format: 'leef' }, { format: 'json' }]) {
+    for (const bad of [{ protocol: 'smtp' }, { format: 'json' }, { format: 'syslog' }]) {
       const res = await request(app)
         .post('/api/audit/siem')
         .set(as)
@@ -132,7 +132,7 @@ describe('SIEM destinations', () => {
     }
     const made = await request(app).post('/api/audit/siem').set(as).send(body);
     assert.strictEqual(made.status, 201, JSON.stringify(made.body));
-    for (const bad of [{ protocol: 'smtp' }, { format: 'leef' }, { protocol: null }]) {
+    for (const bad of [{ protocol: 'smtp' }, { format: 'json' }, { protocol: null }]) {
       const res = await request(app).put(`/api/audit/siem/${made.body.destination.id}`).set(as).send(bad);
       assert.strictEqual(res.status, 400, JSON.stringify(bad));
     }
