@@ -313,7 +313,8 @@ router.post('/:id/members', requireOrgRole('owner', 'admin'), async (req, res, n
     }
     return res.status(201).json({ membership });
   } catch (err) {
-    if (err.code === 'belongs_elsewhere') return res.status(err.status).json({ error: err.message, code: err.code });
+    if (/^(belongs|blocked)_elsewhere$/.test(err.code))
+      return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });

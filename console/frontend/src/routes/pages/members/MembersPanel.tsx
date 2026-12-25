@@ -86,6 +86,7 @@ export function MembersPanel() {
   const failure = (err: unknown) => {
     if (err instanceof ApiError && err.code === 'no_active_owner') return t('members.noActiveOwner');
     if (err instanceof ApiError && err.code === 'belongs_elsewhere') return t('members.elsewhere');
+    if (err instanceof ApiError && err.code === 'blocked_elsewhere') return t('members.blockedElsewhere');
     if (err instanceof ApiError && err.code === 'owner_only') return t('members.ownerOnly');
     if (err instanceof ApiError && err.code === 'blocked_by_platform') return t('members.byPlatform');
     if (err instanceof ApiError && err.code === 'blocked_by_owner') return t('members.byOwner');

@@ -362,6 +362,18 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.strictEqual((await member('ms-firm', 'unblock', owner.token)).status, 200);
     });
 
+    it('keeps a removed person out of another organisation until the platform lifts it', async () => {
+      await person('ms-moves');
+      await member('ms-moves', 'block', owner.token);
+      await as(owner.token, 'delete', '/api/organizations/org-ms/members/ms-moves');
+      const add = () => as(platform.token, 'post', '/api/organizations/org-ms-2/members', { user_id: 'ms-moves' });
+      const no = await add();
+      assert.deepStrictEqual([no.status, no.body.code], [409, 'blocked_elsewhere']);
+      await as(platform.token, 'put', '/api/users/ms-moves', { status: 'active' });
+      assert.strictEqual((await add()).status, 201);
+      assert.strictEqual((await user('ms-moves')).status, 'active');
+    });
+
     it('is written down for each organisation without the devices of another', async () => {
       const two = await device('ms-two-places');
       const other = await device('ms-two-places');
