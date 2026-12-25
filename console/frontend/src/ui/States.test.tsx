@@ -87,6 +87,17 @@ describe('FilteredEmptyState and forbidden ErrorState', () => {
 });
 
 describe('CodeText', () => {
+  it('never breaks an address in two, and lets a key break', () => {
+    renderUI(
+      <>
+        <CodeText>100.64.0.12</CodeText>
+        <CodeText>eb77-ee89-a836-f54b-1ea3-335a</CodeText>
+      </>
+    );
+    expect(screen.getByText('100.64.0.12')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText(/^eb77/)).toHaveClass('break-all');
+  });
+
   it('copies the full value even when it is displayed shortened', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);

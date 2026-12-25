@@ -15,9 +15,9 @@ export interface HeaderProps {
 
 /**
  * The account menu: who is signed in, language, theme, the member's own space,
- * the glossary and sign-out. It is the whole of the phone's top bar on the right.
+ * the glossary and sign-out.
  */
-export function AccountMenu() {
+function AccountMenu() {
   const { t } = useTranslation('chrome');
   const { t: tGlossary } = useTranslation('glossary');
   const { t: tUi } = useTranslation('ui');
@@ -95,7 +95,7 @@ export function AccountMenu() {
 }
 
 /**
- * The end of the top bar: search, notifications and the account menu. Language
+ * The end of the top bar at every size: search and the account menu. Language
  * and theme live in the account menu, and adding a device is the primary action
  * of the pages that list devices (and a command in the search). It is a cluster
  * inside the bar's banner, not a banner of its own.
