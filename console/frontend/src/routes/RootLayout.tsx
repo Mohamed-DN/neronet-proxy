@@ -104,7 +104,8 @@ export function RootLayout() {
 
   const bar = {
     features: features.data ?? { cloud_pc: false },
-    nodeCount: counts.total,
+    // null until the list has arrived once: a count that nobody gave is not zero.
+    nodeCount: nodes.data ? counts.total : null,
     reachableCount: counts.reachable,
     quarantinedCount: counts.quarantined,
     waitingCount: counts.waiting,
