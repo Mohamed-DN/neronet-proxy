@@ -122,7 +122,9 @@ describe('MySpaces', () => {
         { ...ANNA, id: 'spc-3', name: 'old', status: 'closed' }
       ]
     );
-    expect(await screen.findByText(/Waiting for an administrator to say yes/)).toBeInTheDocument();
+    expect(await screen.findByText('Waiting')).toBeInTheDocument();
+    expect(screen.getByText('Closed')).toBeInTheDocument();
+    expect(screen.getByText(/An administrator has to say yes/)).toBeInTheDocument();
     expect(screen.getByText(/This name is in use on the file server/)).toBeInTheDocument();
     expect(screen.getByText(/Your files are still on the server/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull();
