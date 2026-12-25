@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FileServer, ManagedSpace } from '../../../services/queries/spaces';
 import { expectNoAxeViolations, renderUI } from '../../../test/harness';
-import FileServers, { SpaceRequests } from './FileServers';
+import FileServers, { PasswordsWanted, SpaceRequests } from './FileServers';
 
 const TOKEN = `nfs_${'a'.repeat(43)}`;
 const SPACE: ManagedSpace = {
@@ -49,6 +49,7 @@ function renderWith(providers: FileServer[], mayDecide = true, answer: unknown =
   const { container } = renderUI(
     <QueryClientProvider client={client}>
       <SpaceRequests mayDecide={mayDecide} />
+      <PasswordsWanted mayDecide={mayDecide} />
       <FileServers services={[]} people={[{ id: 'usr-ben', username: 'ben' }]} mayDecide={mayDecide} />
     </QueryClientProvider>
   );
@@ -106,6 +107,24 @@ describe('FileServers', () => {
     expect(screen.getByText('«photos»')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Approve the space anna for anna' }));
     await waitFor(() => expect(sent()).toEqual([['POST', '/spc-1/decision', { approve: true }]]));
+  });
+
+  it('shows who waits for a new password, with the command that makes it', async () => {
+    const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, password_asked_at: '2026-12-25T10:00:00Z' }] }]);
+    expect(await screen.findByText('anna waits for a new password for the space anna on Home')).toBeInTheDocument();
+    expect(screen.getByText('sudo nerofs-smb-bridge space-password anna')).toBeInTheDocument();
+    await expectNoAxeViolations(sent.container);
+    await userEvent.click(screen.getByRole('button', { name: 'I have done it' }));
+    await waitFor(() => expect(sent()).toEqual([['DELETE', '/spc-1/new-password', null]]));
+  });
+
+  it('says how a closed space is opened again, and puts away one that was not made', async () => {
+    const closed: ManagedSpace = { ...SPACE, status: 'closed' };
+    const failed: ManagedSpace = { ...SPACE, id: 'spc-2', name: 'ben', status: 'failed', failure: 'total_reached' };
+    const sent = renderWith([{ ...SERVER, spaces: [closed, failed] }]);
+    expect(await screen.findByText(/^sudo nerofs space open anna && /)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    await waitFor(() => expect(sent()).toEqual([['DELETE', '/spc-2/request', null]]));
   });
 
   it('asks for the own password only when the place changes', async () => {
