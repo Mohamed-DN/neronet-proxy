@@ -159,12 +159,16 @@
     "ask": "Ask to use it",
     "askNamed": "Ask to use {{name}}",
     "asked": "Request sent. An administrator has to answer.",
+    "refused": "Your request was turned down.",
+    "takeBack": "Take back the request",
     "askTitle": "Ask to use {{name}}",
     "askLength": "For how long?",
     "askReason": "Why? (optional)",
     "send": "Send the request",
     "sent": "Request sent.",
-    "home": "From outside, {{network}} is {{mapped}}."
+    "home": "From outside, {{network}} is {{mapped}}.",
+    "atOnce": "You are an administrator: you get in at once.",
+    "enter": "Come in"
   },
   "errors": {
     "failed": "Nothing was changed.",
@@ -183,7 +187,7 @@
     "no_such_access": "That access had already ended.",
     "no_such_request": "Somebody has already answered that request.",
     "already_asked": "You have already asked. An administrator has to answer.",
-    "too_many_requests": "You have too many requests waiting. Wait for an answer first.",
+    "too_many_requests": "Too many requests. Wait for an answer, or until tomorrow.",
     "invalid_address": "The address has four numbers, for example 192.168.1.50.",
     "no_home_network": "This device does not open its home network.",
     "outside_home_network": "This address is not in the home network of the device.",

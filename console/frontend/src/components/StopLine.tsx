@@ -66,8 +66,11 @@ export function StopLine({ stops, hereId, label, counts = {}, alerts = {} }: Sto
                   {count !== undefined && <span className="text-caption font-medium">{count}</span>}
                   {alert > 0 && (
                     <span className="rounded-pill bg-ink px-1.5 text-caption font-bold leading-[1.35] text-signal">
-                      {alert}
-                      <span className="sr-only"> {t('nav.alertCount', { count: alert })}</span>
+                      <span aria-hidden="true">{alert}</span>
+                      <span className="sr-only">
+                        {' '}
+                        {t(id === 'services' ? 'nav.requestCount' : 'nav.alertCount', { count: alert })}
+                      </span>
                     </span>
                   )}
                 </span>

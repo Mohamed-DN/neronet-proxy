@@ -186,8 +186,13 @@ export interface AccessToGive {
 }
 
 /** A service as the person who may use it sees it. Where it is comes only with the access. */
-export type MyService = { id: string; name: string; description: string; kind: ServiceKind } & (
-  | { granted: false; asked: boolean }
+export type MyService = {
+  id: string;
+  name: string;
+  description: string;
+  kind: ServiceKind;
+} /** `refused`: the last answer was no. `at_once`: an administrator, who waits for nobody. */ & (
+  | { granted: false; asked: boolean; refused?: boolean; at_once?: boolean }
   | {
       granted: true;
       protocol: 'TCP' | 'UDP' | 'ALL';
@@ -214,7 +219,8 @@ export type MyService = { id: string; name: string; description: string; kind: S
 // An access ends by itself, so both lists are read again while they are on screen.
 const REFRESH_MS = 30_000;
 
-export function useServices(enabled = true): UseQueryResult<NetworkService[], Error> {
+/** `poll` is off for who only counts what waits: the page that shows the services reads them again by itself. */
+export function useServices(enabled = true, poll = true): UseQueryResult<NetworkService[], Error> {
   return useQuery({
     queryKey: queryKeys.servicesAll,
     enabled,
@@ -223,7 +229,7 @@ export function useServices(enabled = true): UseQueryResult<NetworkService[], Er
       return Array.isArray(res?.services) ? res.services : [];
     },
     staleTime: 10_000,
-    refetchInterval: REFRESH_MS
+    refetchInterval: poll && REFRESH_MS
   });
 }
 
@@ -354,3 +360,6 @@ export const useAskForService = () =>
   useServiceMutation(({ service, ...body }: { service: string; minutes: number; reason: string }) =>
     apiRequest(`${pathOf(service)}/requests`, { method: 'POST', body })
   );
+
+export const useTakeBackService = () =>
+  useServiceMutation((service: string) => apiRequest(`${pathOf(service)}/requests`, { method: 'DELETE' }));
