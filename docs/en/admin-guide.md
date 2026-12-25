@@ -469,12 +469,15 @@ reaches the Internet through a device of the network. Nothing changes on the dev
 gateway or exit:
 
 - **Block with NeroNet's lists.** Choose what: ads and trackers, the stricter kind, dangerous sites. The server fetches the
-  lists once a day, and the devices get them from the server. If a page stops working, write its name under "Never block":
-  it opens again within a few minutes.
+  lists once a day, and the devices get them from the server. If a site does not open, write its name under "Never block":
+  if it is on a list, it opens again within a few minutes. If a page opens but works badly, the name on the list is another
+  one that it uses: untick "Stricter", or choose "Block nothing" for a moment to see whether it is the filter.
 - **Use the filter I have at home**, such as AdGuard Home or Pi-hole. Write its address, for example `192.168.1.5`, or
   `192.168.1.5:5353` if it is not on the usual port. The device must be in the same home network. Your filter then decides
   alone, and NeroNet's lists are not used. It sees all these devices as one, the gateway. If it is off, everything passes
-  until it is back, and the page says so.
+  until it is back, and the page says so. **Take the gateway out of its limit of questions**, because it asks for many
+  people at once: in AdGuard Home write its address under "Rate-limiting allowlist" in the DNS settings; in Pi-hole set
+  `dns.rateLimit.count` and `dns.rateLimit.interval` to 0. Over the limit names pass unfiltered.
 
 The names of your services keep working with either, also a name of your own that opens something at home from outside.
 

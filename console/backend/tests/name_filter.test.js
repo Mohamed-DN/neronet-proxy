@@ -172,6 +172,7 @@ describe('the filter for names', () => {
       assert.strictEqual(crypto.createHash('sha256').update(text).digest('hex'), sha256);
       texts.push(text.toString());
     }
+    assert.match(texts[0], /^# By HaGeZi, under the GPL-3\.0/m);
     assert.match(texts[0], /^tracker\.example$/m);
     assert.match(texts[1], /^danger\.example$/m);
     assert.strictEqual(await mapOf(laptop), undefined);
@@ -233,6 +234,31 @@ describe('the filter for names', () => {
     }
   });
 
+  it('goes on with the list it has until the stricter one is here, and back', async () => {
+    await choose(gateway, { mode: 'lists' });
+    await NameLists.sweep();
+    const before = (await mapOf(gateway)).lists;
+    await send('admin', 'put', FILTER, { lists: ['ads_strict', 'danger'] });
+    assert.deepStrictEqual((await mapOf(gateway)).lists, before);
+    await NameLists.sweep(); // it is not published yet
+    assert.deepStrictEqual((await mapOf(gateway)).lists, before);
+    published['pro-onlydomains.txt'] = { text: listOf('strict.example'), etag: '"1"' };
+    await due();
+    await NameLists.sweep();
+    const strict = (await mapOf(gateway)).lists;
+    assert.strictEqual(strict.length, 2);
+    assert.strictEqual(strict.filter((l) => before.includes(l)).length, 1, 'only the one for ads is another');
+    await NameLists.sweep();
+    const kept = async () => (await pool.query('SELECT id FROM name_lists ORDER BY id')).rows.map((r) => r.id);
+    assert.deepStrictEqual(await kept(), ['ads_strict', 'danger']);
+    await send('admin', 'put', FILTER, { lists: ['ads', 'danger'] });
+    assert.deepStrictEqual((await mapOf(gateway)).lists, strict);
+    await NameLists.sweep();
+    assert.deepStrictEqual((await mapOf(gateway)).lists, before);
+    await send('admin', 'put', FILTER, { lists: [] });
+    assert.deepStrictEqual((await mapOf(gateway)).lists, []);
+  });
+
   it('drops the lists that nobody uses any more', async () => {
     await choose(gateway, { mode: 'lists' });
     await NameLists.sweep();
@@ -292,6 +318,9 @@ describe('the filter for names', () => {
     });
     assert.deepStrictEqual(res.body.exceptions, ['good.example', 'shop.example']);
     assert.ok((await mapOf(gateway)).allowed.includes('shop.example'));
+    const other = await send('admin', 'put', FILTER, { exceptions: ['Bücher.example'] });
+    assert.deepStrictEqual(other.body.exceptions, ['bücher.example']);
+    assert.ok((await mapOf(gateway)).allowed.includes('xn--bcher-kva.example'));
     for (const exceptions of [['com'], ['a b.example'], [7], 'x', Array(501).fill('a.example')]) {
       assert.strictEqual((await send('admin', 'put', FILTER, { exceptions })).status, 400);
     }

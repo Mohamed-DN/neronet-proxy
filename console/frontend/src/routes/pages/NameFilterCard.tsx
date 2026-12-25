@@ -33,9 +33,10 @@ const MODES: FilterMode[] = ['none', 'lists', 'own'];
 const LOOKS: Record<string, Status> = { on: 'ok', loading: 'unknown', refused: 'critical' };
 
 /** How the filter of one device is doing, as the device says it. */
-function State({ device }: { device: FilterDevice }) {
+function State({ device, nothing }: { device: FilterDevice; nothing: boolean }) {
   const { t, i18n } = useTranslation('settings');
   if (device.mode === 'none') return null;
+  if (nothing && device.mode === 'lists') return <StatusBadge status="warning" label={t('filter.nothing')} />;
   if (!device.online) return <StatusBadge status="unknown" label={t('filter.offline')} />;
   const state = device.state ?? 'loading';
   const own = device.mode === 'own' && (state === 'on' || state === 'loading') ? 'own_' : '';
@@ -47,7 +48,7 @@ function State({ device }: { device: FilterDevice }) {
   );
 }
 
-function Device({ device, mayChange }: { device: FilterDevice; mayChange: boolean }) {
+function Device({ device, nothing, mayChange }: { device: FilterDevice; nothing: boolean; mayChange: boolean }) {
   const { t } = useTranslation('settings');
   const choose = useChooseFilter(device.id);
   // `own` needs an address first: until then the choice is only on the page.
@@ -69,7 +70,7 @@ function Device({ device, mayChange }: { device: FilterDevice; mayChange: boolea
           options={MODES.map((value) => ({ value, label: t(`filter.modes.${value}`) }))}
         />
       </FormField>
-      {!writes && <State device={device} />}
+      {!writes && <State device={device} nothing={nothing} />}
       {!device.ready && <p className="text-caption text-subtle">{t('filter.tooOld')}</p>}
       {mode === 'own' && mayChange && (
         <form
@@ -240,7 +241,7 @@ export function NameFilterCard({ user }: { user: Parameters<typeof canChooseGate
         <div className="space-y-4">
           <ul className="divide-y divide-border">
             {filter.data.devices.map((d) => (
-              <Device key={d.id} device={d} mayChange={mayChange} />
+              <Device key={d.id} device={d} nothing={!filter.data.lists.some((l) => l.on)} mayChange={mayChange} />
             ))}
           </ul>
           {filter.data.devices.some((d) => d.mode === 'lists') && <Lists data={filter.data} mayChange={mayChange} />}

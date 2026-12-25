@@ -26,8 +26,8 @@ home already: two filters in a row leave nobody able to say which one closed a p
    while somebody uses them, and never a device. The network map names each list by the hash of its text; the device checks
    it and keeps the list on its disk.
 5. **It fails open.** Until a list is there, names are answered. A newer list that is missing, broken, far smaller than the
-   one before or not the one named leaves the last one in force. A filter at home that is silent for two seconds rests for
-   half a minute while the usual resolver answers. The page says each of these. A home without the Internet because a small
+   one before or not the one named leaves the last one in force. A filter at home that is silent rests for
+   half a minute at a time while the usual resolver answers. The page says each of these. A home without the Internet because a small
    computer is off would be worse than an advertisement.
 6. **The names of the network come first.** No list touches those, nor the names of the server and the gateways. The public
    name of something at home ([ADR 0067](0067-home-address-from-outside.md)) is looked at after the filter, so it leads
@@ -48,7 +48,10 @@ home already: two filters in a row leave nobody able to say which one closed a p
 - A device that chose an exit on another machine resolves there, so the choice of the exit counts and not that of its gateway.
 - The filter at home sees the gateway ask, not each device, and shows them as one.
 - `SOVEREIGN_NAME_LISTS` names another place with the same files, for a server without the Internet. The connection there is
-  what vouches for the lists: with plain http, anybody on the way can change them.
+  what vouches for the lists, so it should be https: with plain http, anybody on the way can change them.
+- One name that the filter at home does not answer goes to the usual resolver, and says nothing of the filter. Only a
+  question of the gateway's own decides whether the filter rests, and only one ends that. A refusal counts as no answer
+  when the gateway's own question is refused too, because Pi-hole refuses everything over its limit.
 
 ## Tried
 

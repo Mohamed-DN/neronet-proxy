@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -139,12 +140,14 @@ func TestNameFilterAsksTheFilterOfTheHomeAndNotTheUsualResolver(t *testing.T) {
 func TestNameFilterASilentFilterOfTheHomeDoesNotTakeTheInternetAway(t *testing.T) {
 	g, d := meshDNSPair(t)
 	usual := newStubResolver(t, [4]byte{192, 0, 2, 77})
-	silent, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	var back atomic.Bool
+	says := func(q []byte) []byte {
+		if !back.Load() {
+			return nil
+		}
+		return servfail(q)
 	}
-	t.Cleanup(func() { _ = silent.Close() })
-	own := &OwnFilter{Addr: netip.MustParseAddrPort(silent.LocalAddr().String())}
+	own := &OwnFilter{Addr: pickyFilter(t, says, says)}
 	if err := g.dev.SetMeshDNS(filtered(t, usual.addr, NameFilter{Own: own})); err != nil {
 		t.Fatal(err)
 	}
@@ -157,18 +160,84 @@ func TestNameFilterASilentFilterOfTheHomeDoesNotTakeTheInternetAway(t *testing.T
 			t.Fatalf("answered %v, want the usual resolver's 192.0.2.77", got)
 		}
 	}
-	if answers, known := own.Answers(); answers || !known {
-		t.Error("a silent filter is reported as one that answers")
-	}
-	if own.Probe(t.Context()); !own.resting(time.Now()) {
-		t.Error("a probe that nobody answered ended the rest")
-	}
+	waitUntilSilent(t, own, true)
 	heard := &OwnFilter{Addr: usual.addr}
-	if heard.Probe(t.Context()); heard.restUntil.Load() != 0 || !heard.asked.Load() {
+	if !heard.Probe(t.Context()) || !heard.asked.Load() {
 		t.Error("a probe that was answered is not noted")
 	}
-	if !own.resting(time.Now()) || own.resting(time.Now().Add(ownFilterRest+time.Second)) {
-		t.Error("a silent filter must rest for a while and then be asked again")
+	start := time.Now()
+	if _, err := ask(t, d.dev, "udp", "www.example.org.", 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > ownFilterWait {
+		t.Errorf("a name waited %s for a filter that is known to be silent", took)
+	}
+	// Its time over, a silent filter is tried by us, and no name waits for that.
+	back.Store(true)
+	own.tryAt.Store(0)
+	if _, err := ask(t, d.dev, "udp", "www.example.org.", 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	waitUntilSilent(t, own, false)
+}
+
+func waitUntilSilent(t *testing.T, own *OwnFilter, want bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); own.silent.Load() != want || !own.asked.Load(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the filter is still not known as silent = %v", want)
+		}
+	}
+}
+
+// pickyFilter answers our own question as own says and every other one as other says; nil is no answer.
+func pickyFilter(t *testing.T, own, other func(query []byte) []byte) netip.AddrPort {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			say := other
+			if questionName(buf[:n]) == browserDNS {
+				say = own
+			}
+			if out := say(buf[:n]); out != nil {
+				_, _ = pc.WriteTo(out, from)
+			}
+		}
+	}()
+	return netip.MustParseAddrPort(pc.LocalAddr().String())
+}
+
+func TestNameFilterOneNameDoesNotStopTheFilterOfTheHome(t *testing.T) {
+	answers := func(q []byte) []byte { end, _ := dnsQuestion(q); return noRecords(q[:end]) }
+	refuses := func(q []byte) []byte { out := servfail(q); out[3] = 0x80 | 5; return out }
+	drops := func([]byte) []byte { return nil }
+	for name, c := range map[string]struct {
+		own, other func([]byte) []byte
+		usual      bool // the usual resolver answers the name
+		silent     bool
+	}{
+		"a slow name":                     {answers, drops, true, false},
+		"a filter that blocks by refusal": {answers, refuses, false, false},
+		"a filter that had too many":      {refuses, refuses, true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			own := &OwnFilter{Addr: pickyFilter(t, c.own, c.other)}
+			e := &egressStack{dial: (&net.Dialer{}).DialContext}
+			if _, ok := e.askOwn(own, "udp", dnsQuery(t, "www.example.org.")); ok == c.usual {
+				t.Errorf("answered by the filter: %v, want %v", ok, !c.usual)
+			}
+			waitUntilSilent(t, own, c.silent)
+		})
 	}
 }
 

@@ -6,6 +6,7 @@
  * asked for are not reported by the device and not kept anywhere.
  */
 const net = require('net');
+const { domainToASCII, domainToUnicode } = require('url');
 const { getPgPool, isPostgres } = require('../db/index');
 const { effectiveSearchDomain } = require('../utils/meshNames');
 const { getDistributedLeaderService } = require('./DistributedLeaderService');
@@ -46,16 +47,17 @@ function parseExceptions(value) {
   if (!Array.isArray(value) || value.length > MAX_EXCEPTIONS) {
     throw refuse(400, 'too_many_names', `there can be ${MAX_EXCEPTIONS} exceptions`);
   }
-  const names = value.map((v) =>
-    typeof v === 'string'
-      ? v
-          .trim()
-          .toLowerCase()
-          .replace(/^https?:\/\//, '')
-          .replace(/[/:?#].*$/, '')
-          .replace(/^\*\.|\.$/g, '')
-      : ''
-  );
+  const names = value.map((v) => {
+    if (typeof v !== 'string') return '';
+    const name = v
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/[/:?#].*$/, '')
+      .replace(/^\*\.|\.$/g, '');
+    // bücher.de is asked for as xn--bcher-kva.de.
+    return domainToASCII(name) || name;
+  });
   const wrong = names.findIndex((name) => !NameLists.isName(name));
   if (wrong >= 0) throw refuse(400, 'not_a_name', `${String(value[wrong]).slice(0, 100)} is not the name of a site`);
   return [...new Set(names)].sort();
@@ -66,10 +68,12 @@ async function forNode(node) {
   if (!isPostgres() || node.is_quarantined || !(node.node_capabilities || []).includes(CAPABILITY)) return null;
   const { rows } = await getPgPool().query(
     `SELECT f.mode, f.resolver, o.id, o.name_exceptions, o.search_domain, o.slug,
-            ARRAY(SELECT l.sha256::text FROM name_lists l WHERE l.id = ANY(o.name_lists) AND l.sha256 IS NOT NULL
+            ARRAY(SELECT l.sha256::text FROM name_lists l WHERE l.sha256 IS NOT NULL AND (l.id = ANY(o.name_lists)
+                     OR l.id = ANY($3) AND o.name_lists && $3 AND NOT EXISTS (SELECT 1 FROM name_lists w
+                          WHERE w.id = ANY($3) AND w.id = ANY(o.name_lists) AND w.sha256 IS NOT NULL))
                    ORDER BY l.id) AS lists
        FROM name_filters f JOIN organizations o ON o.id = $2 WHERE f.node_id = $1`,
-    [node.id, node.organization_id || DEFAULT_ORG]
+    [node.id, node.organization_id || DEFAULT_ORG, NameLists.EITHER]
   );
   const [row] = rows;
   if (!row) return null;
@@ -103,7 +107,7 @@ async function overview(organizationId, { seesHidden }) {
   const org = await pool.query('SELECT name_lists, name_exceptions FROM organizations WHERE id = $1', [organizationId]);
   return {
     lists: (await NameLists.overview()).map((list) => ({ ...list, on: org.rows[0].name_lists.includes(list.id) })),
-    exceptions: org.rows[0].name_exceptions,
+    exceptions: org.rows[0].name_exceptions.map(domainToUnicode),
     devices: rows.map((r) => ({
       id: r.id,
       name: r.name,

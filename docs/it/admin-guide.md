@@ -489,12 +489,17 @@ l'app WireGuard, mentre è collegato, e per chi esce su Internet da un dispositi
 niente. È spento finché non scegli, per ogni gateway o uscita:
 
 - **Blocca con le liste di NeroNet.** Scegli che cosa: pubblicità e tracciatori, il tipo più severo, i siti pericolosi. Il
-  server scarica le liste una volta al giorno e i dispositivi le prendono dal server. Se una pagina smette di funzionare,
-  scrivi il suo nome in "Da non bloccare mai": si riapre entro pochi minuti.
+  server scarica le liste una volta al giorno e i dispositivi le prendono dal server. Se un sito non si apre,
+  scrivi il suo nome in "Da non bloccare mai": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
+  funziona male, il nome bloccato è un altro che lei usa: togli "Più severo", oppure scegli per un momento "Non bloccare
+  niente" per capire se dipende dal filtro.
 - **Usa il filtro che ho già in casa**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
   `192.168.1.5`, oppure `192.168.1.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
   casa. Da quel momento decide solo il tuo filtro, e le liste di NeroNet non si usano. Il filtro vede tutti questi
   dispositivi come uno solo, il gateway. Se è spento, passa tutto finché non torna, e la pagina lo dice.
+  **Togli il gateway dal suo limite di domande**, perché chiede per molte persone insieme: in AdGuard Home scrivi il suo
+  indirizzo in "Lista consensi per limitazione velocità", nelle impostazioni DNS; in Pi-hole metti `dns.rateLimit.count` e
+  `dns.rateLimit.interval` a 0. Oltre il limite i nomi passano senza filtro.
 
 I nomi dei tuoi servizi funzionano in tutti e due i casi, anche un nome tuo che apre da fuori qualcosa di casa.
 

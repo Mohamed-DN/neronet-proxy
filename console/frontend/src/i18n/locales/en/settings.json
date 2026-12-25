@@ -179,6 +179,7 @@
       "silent": "Your filter does not answer: everything passes for now, so that the internet goes on working",
       "refused": "The device does not take this address: it needs one of the home network"
     },
+    "nothing": "Nothing is blocked: choose below what to block",
     "offline": "The device is not connected",
     "tooOld": "Update NeroNet on this device first.",
     "address": "Address of the filter",
@@ -195,7 +196,7 @@
     "source": "The lists are made by HaGeZi. This server fetches them once a day: whoever publishes them sees neither your devices nor what they open.",
     "sourceLink": "See the lists and their licence",
     "exceptions": "Never block",
-    "exceptionsHint": "One site on each line, such as shop.example.com. It covers everything below it too.",
+    "exceptionsHint": "One site on each line, such as shop.example.com. It covers everything below it too. It opens a site that is on a list itself. If a page only works badly, untick \"Stricter\", or choose \"Block nothing\" for a moment to see whether it is the filter.",
     "wrongName": "One line is not the name of a site. Write for example shop.example.com.",
     "saveExceptions": "Save the exceptions",
     "limits": "A browser with a secure DNS that somebody chose by hand, and iCloud Private Relay, ask elsewhere: the filter does not reach them."

@@ -34,7 +34,8 @@ const (
 	// ownFilterWait and ownFilterTries bound what a silent filter costs the first name it is asked for.
 	ownFilterWait  = time.Second
 	ownFilterTries = 2
-	// ownFilterRest is how long a silent filter is not asked. The usual resolver answers meanwhile.
+	// ownFilterRest is how long a silent filter is left alone before it is tried again, by a question of our own. The
+	// usual resolver answers meanwhile.
 	ownFilterRest = 30 * time.Second
 )
 
@@ -44,20 +45,25 @@ const browserDNS = "use-application-dns.net"
 
 // OwnFilter is the resolver of a filter that the home has already. It must be the same value for as long as the address is
 // the same, or what is known about it is lost.
+//
+// Whether it answers is decided by a question of our own and never by one of a device: one name can be slow by itself.
 type OwnFilter struct {
 	Addr netip.AddrPort
 
-	restUntil atomic.Int64 // unix nanoseconds; 0 when it answered last
-	asked     atomic.Bool
+	silent  atomic.Bool
+	asked   atomic.Bool
+	probing atomic.Bool
+	tryAt   atomic.Int64 // unix nanoseconds; when a silent filter is tried again
 }
 
-// Answers says whether the filter answered when it was last asked. known is false before the first question.
+// Answers says whether the filter answers. known is false before the first answer.
 func (o *OwnFilter) Answers() (answers, known bool) {
-	return o.restUntil.Load() == 0, o.asked.Load()
+	return !o.silent.Load(), o.asked.Load()
 }
 
-// Probe asks the filter for a name that it answers by itself, whether or not a device asked something. ctx bounds it.
-func (o *OwnFilter) Probe(ctx context.Context) {
+// Probe asks the filter for a name that it answers by itself, whether or not a device asked something, keeps what came of
+// it, and says so. ctx bounds it.
+func (o *OwnFilter) Probe(ctx context.Context) bool {
 	query := []byte{0x4e, 0x52, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0}
 	for label := range strings.SplitSeq(browserDNS, ".") {
 		query = append(append(query, byte(len(label))), label...)
@@ -66,27 +72,36 @@ func (o *OwnFilter) Probe(ctx context.Context) {
 	e := &egressStack{dial: (&net.Dialer{}).DialContext}
 	for range ownFilterTries {
 		if ctx.Err() != nil {
-			return
+			return false
 		}
-		if _, err := e.relay("udp", o.Addr, query, ownFilterWait); err == nil {
-			o.Note(true, time.Now())
-			return
+		if answer, err := e.relay("udp", o.Addr, query, ownFilterWait); err == nil {
+			o.Note(!refused(answer), time.Now())
+			return !refused(answer)
 		}
 	}
 	o.Note(false, time.Now())
+	return false
 }
 
-func (o *OwnFilter) resting(now time.Time) bool { return now.UnixNano() < o.restUntil.Load() }
-
-// Note keeps whether the filter answered a question.
-func (o *OwnFilter) Note(answered bool, now time.Time) {
-	if answered {
-		o.restUntil.Store(0)
-	} else {
-		o.restUntil.Store(now.Add(ownFilterRest).UnixNano())
+// probeAside is one Probe at a time, which nobody waits for.
+func (o *OwnFilter) probeAside() {
+	if o.probing.CompareAndSwap(false, true) {
+		go func() {
+			defer o.probing.Store(false)
+			o.Probe(context.Background())
+		}()
 	}
+}
+
+// Note keeps whether the filter answered a question of our own.
+func (o *OwnFilter) Note(answered bool, now time.Time) {
+	o.tryAt.Store(now.Add(ownFilterRest).UnixNano())
+	o.silent.Store(!answered)
 	o.asked.Store(true)
 }
+
+// refused says whether an answer only says that there is none for us (RCODE 5).
+func refused(answer []byte) bool { return len(answer) >= 4 && answer[3]&0x0f == 5 }
 
 // blocks says whether the lists answer for the question of a query.
 func (f NameFilter) blocks(query []byte) bool {
@@ -111,21 +126,33 @@ func (f NameFilter) hides(query, answer []byte) bool {
 	return hidden
 }
 
-// askOwn asks the filter of the home. ok is false when it does not answer: the usual resolver does then, because a home
-// whose filter is off must not lose the Internet with it.
+// askOwn asks the filter of the home. ok is false when it has no answer: the usual resolver does then, because a home whose
+// filter is off must not lose the Internet with it.
+//
+// That holds for this question alone, unless the filter does not answer ours either. A name can be slow, and a filter can
+// drop or refuse the questions of one address when they are many: it takes the whole gateway for one device.
 func (e *egressStack) askOwn(o *OwnFilter, network string, query []byte) (answer []byte, ok bool) {
-	if o.resting(time.Now()) {
+	if o.silent.Load() {
+		if time.Now().UnixNano() >= o.tryAt.Load() {
+			o.probeAside()
+		}
 		return nil, false
 	}
 	for range ownFilterTries {
-		if answer, err := e.relay(network, o.Addr, query, ownFilterWait); err == nil {
-			o.Note(true, time.Now())
-			return answer, true
+		answer, err := e.relay(network, o.Addr, query, ownFilterWait)
+		if err != nil {
+			continue
 		}
+		// Some filters block a name by refusing it. Then ours is answered.
+		if refused(answer) && !o.Probe(context.Background()) {
+			return nil, false
+		}
+		o.asked.Store(true)
+		return answer, true
 	}
 	// Not every filter answers over TCP, and that says nothing about the rest.
 	if network == "udp" {
-		o.Note(false, time.Now())
+		o.probeAside()
 	}
 	return nil, false
 }

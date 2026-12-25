@@ -179,6 +179,7 @@
       "silent": "Il tuo filtro non risponde: per ora passa tutto, così Internet continua a funzionare",
       "refused": "Il dispositivo non accetta questo indirizzo: serve uno della rete di casa"
     },
+    "nothing": "Non si blocca niente: scegli qui sotto che cosa bloccare",
     "offline": "Il dispositivo non è collegato",
     "tooOld": "Aggiorna prima NeroNet su questo dispositivo.",
     "address": "Indirizzo del filtro",
@@ -195,7 +196,7 @@
     "source": "Le liste sono di HaGeZi. Le scarica questo server una volta al giorno: chi le pubblica non vede i tuoi dispositivi, né che cosa aprono.",
     "sourceLink": "Vedi le liste e la loro licenza",
     "exceptions": "Da non bloccare mai",
-    "exceptionsHint": "Un sito per riga, per esempio shop.example.com. Vale anche per tutto quello che sta sotto.",
+    "exceptionsHint": "Un sito per riga, per esempio shop.example.com. Vale anche per tutto quello che sta sotto. Riapre un sito che è lui stesso in una lista. Se una pagina funziona solo male, togli \"Più severo\", oppure scegli per un momento \"Non bloccare niente\" per capire se dipende dal filtro.",
     "wrongName": "Una riga non è il nome di un sito. Scrivi per esempio shop.example.com.",
     "saveExceptions": "Salva le eccezioni",
     "limits": "Un browser con un DNS sicuro scelto a mano e il Relay privato di iCloud chiedono altrove: lì il filtro non arriva."

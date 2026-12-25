@@ -73,6 +73,13 @@ describe('NameFilterCard', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('says that nothing is blocked when no list is chosen', async () => {
+    serve(withDevice({ mode: 'lists', state: 'loading' }, { lists: DATA.lists.map((l) => ({ ...l, on: false })) }));
+    show();
+    expect(await screen.findByText('Nothing is blocked: choose below what to block')).toBeInTheDocument();
+    expect(screen.queryByText('The device is getting the lists')).toBeNull();
+  });
+
   it('asks for the address before it uses the filter of the home', async () => {
     const sent = serve(DATA, [200, withDevice({ mode: 'own', resolver: '192.168.1.5:53', state: 'on' })]);
     show();

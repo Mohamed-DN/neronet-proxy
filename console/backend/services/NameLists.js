@@ -18,6 +18,8 @@ const LISTS = {
   ads_strict: 'pro-onlydomains.txt',
   danger: 'tif.medium-onlydomains.txt'
 };
+/** Either of these is enough. A device goes on with the one it has until the other one is here. */
+const EITHER = ['ads', 'ads_strict'];
 const TIMEOUT_MS = 60_000;
 const MAX_TEXT = 32 * 1024 * 1024;
 const MAX_ENTRIES = 1_000_000; // a gateway holds three million, and there are three lists
@@ -51,7 +53,13 @@ async function get(id, etag) {
   if (!res.ok) throw new Error(`the answer was ${res.status}`);
   const names = namesIn(await readAnswer(res, MAX_TEXT));
   if (names.length < MIN_ENTRIES || names.length > MAX_ENTRIES) throw new Error(`it has ${names.length} names`);
-  const text = Buffer.from(`${names.join('\n')}\n`);
+  // Devices skip lines that start with #. Whoever finds the file can read whose work it is.
+  const about = [
+    'From https://github.com/hagezi/dns-blocklists',
+    'By HaGeZi, under the GPL-3.0, https://www.gnu.org/licenses/gpl-3.0.html',
+    'Changed by NeroNet: the names are sorted, and other lines left out'
+  ];
+  const text = Buffer.from([...about.map((line) => `# ${line}`), ...names, ''].join('\n'));
   return {
     sha256: crypto.createHash('sha256').update(text).digest('hex'),
     packed: await gzip(text),
@@ -92,7 +100,11 @@ async function sweep() {
        JOIN organizations o ON o.id = COALESCE(n.organization_id, 'org-default') WHERE f.mode = 'lists'`
   );
   const used = rows.map((r) => r.id).filter((id) => LISTS[id]);
-  await pool.query('DELETE FROM name_lists WHERE NOT id = ANY($1)', [used]);
+  await pool.query(
+    `DELETE FROM name_lists WHERE NOT id = ANY($1) AND NOT (id = ANY($2) AND EXISTS (
+       SELECT 1 FROM unnest($1::text[]) u(id) LEFT JOIN name_lists l USING (id) WHERE u.id = ANY($2) AND l.sha256 IS NULL))`,
+    [used, EITHER]
+  );
   await pool.query('INSERT INTO name_lists (id) SELECT unnest($1::text[]) ON CONFLICT (id) DO NOTHING', [used]);
   let changed = false;
   for (const id of used) {
@@ -126,4 +138,4 @@ async function overview() {
   });
 }
 
-module.exports = { LISTS, isName, namesIn, sweep, packed, overview };
+module.exports = { LISTS, EITHER, isName, namesIn, sweep, packed, overview };
