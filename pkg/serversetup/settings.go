@@ -25,6 +25,7 @@ import (
 	"time"
 
 	proxy "github.com/sovereign/proxy/v4"
+	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
 // Reach is where the server can be used from.
@@ -131,29 +132,7 @@ func (r Record) save(dir string) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(dir, recordFile), b, 0o600)
-}
-
-// writeFile replaces a file as a whole: a machine that stops halfway keeps the old one.
-func writeFile(path string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".new-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(f.Name()) }()
-	if _, err = f.Write(data); err == nil {
-		err = f.Chmod(mode)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return durable.Write(filepath.Join(dir, recordFile), b, 0o600)
 }
 
 type secret struct {
@@ -231,7 +210,7 @@ func writeEnv(dir string, s Settings, given map[string]string) error {
 			fmt.Fprintf(&b, "%s=%s\n", name, have[name])
 		}
 	}
-	return writeFile(filepath.Join(dir, envFile), []byte(b.String()), 0o600)
+	return durable.Write(filepath.Join(dir, envFile), []byte(b.String()), 0o600)
 }
 
 // composeFiles are the files of an installation, in the order they apply.
@@ -304,7 +283,7 @@ func writeCompose(dir string, s Settings, img Images) error {
 				return err
 			}
 		}
-		if err := writeFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		if err := durable.Write(filepath.Join(dir, name), data, 0o600); err != nil {
 			return err
 		}
 	}
@@ -395,10 +374,10 @@ func writePair(certPath, keyPath string, der []byte, key *ecdsa.PrivateKey) erro
 	if err != nil {
 		return err
 	}
-	if err := writeFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: k}), 0o600); err != nil {
+	if err := durable.Write(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: k}), 0o600); err != nil {
 		return err
 	}
-	return writeFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+	return durable.Write(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
 }
 
 func readPair(certPath, keyPath string) (*x509.Certificate, *ecdsa.PrivateKey, error) {

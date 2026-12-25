@@ -31,7 +31,22 @@ const nodeKey = (nodeId) => `${prefix}hb:node:${nodeId}`;
 const ENTRY_TTL_SECONDS = 600;
 const FLUSH_BATCH = 500;
 
+// What one beat can add to a counter: more than a 40 Gbit/s link carries between two beats.
+const MAX_BEAT_BYTES = 1e11;
+// The end of a BIGINT, where a counter stays.
+const MAX_COUNTER = '9223372036854775807';
+
 let flushTimer = null;
+let flushing = null;
+
+// Takes what was written to the database out of the buffer. A beat that came in the meantime keeps what it added.
+const TAKE_OUT = `
+  if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+  local now = redis.call('HMGET', KEYS[1], 'last_heartbeat', 'tx_bytes', 'rx_bytes')
+  if now[1] == ARGV[1] and now[2] == ARGV[2] and now[3] == ARGV[3] then return redis.call('DEL', KEYS[1]) end
+  redis.call('HINCRBY', KEYS[1], 'tx_bytes', -tonumber(ARGV[2]))
+  redis.call('HINCRBY', KEYS[1], 'rx_bytes', -tonumber(ARGV[3]))
+  return 0`;
 
 /**
  * Record a heartbeat.
@@ -140,14 +155,15 @@ function applyLive(row, live) {
   };
 }
 
-/**
- * Write buffered heartbeats to the database and clear them.
- *
- * Claiming work with SPOP and then reading each hash inside a MULTI matters: a beat
- * arriving between the read and the delete would otherwise be discarded, and a node
- * beating every 15 seconds into a 30-second flush would lose beats routinely.
- */
-async function flush() {
+/** Write buffered heartbeats to the database and clear them. One at a time: two would write the same counters twice. */
+function flush() {
+  flushing ??= flushAll().finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
+async function flushAll() {
   const client = getValkeyClient();
   if (!client) {
     return { flushed: 0 };
@@ -192,8 +208,15 @@ async function flush() {
 
       // Only now is the data safely in the database.
       const cleanup = client.multi();
-      for (const id of nodeIds) {
-        cleanup.del(nodeKey(id));
+      for (const { nodeId, metrics } of updates) {
+        cleanup.eval(
+          TAKE_OUT,
+          1,
+          nodeKey(nodeId),
+          metrics.last_heartbeat ?? '',
+          metrics.tx_bytes ?? '0',
+          metrics.rx_bytes ?? '0'
+        );
       }
       await cleanup.exec();
 
@@ -210,8 +233,24 @@ async function flush() {
   return { flushed };
 }
 
-/** Apply a batch of buffered heartbeats to the database. */
+/**
+ * Apply a batch of buffered heartbeats to the database. One whose values the database refuses (SQLSTATE class 22) is
+ * left out: written together with it, no device's beat would ever be stored again.
+ */
 async function persist(updates) {
+  try {
+    await persistTogether(updates);
+  } catch (err) {
+    if (!/^22/.test(err.code ?? '')) throw err;
+    if (updates.length === 1) {
+      logger.warn(`Discarding a heartbeat of ${updates[0].nodeId} that cannot be stored: ${err.message}`);
+      return;
+    }
+    for (const update of updates) await persist([update]);
+  }
+}
+
+async function persistTogether(updates) {
   if (updates.length === 0) return;
 
   if (isPostgres()) {
@@ -222,8 +261,8 @@ async function persist(updates) {
       for (const { nodeId, metrics } of updates) {
         await client.query(
           `UPDATE nodes SET
-             tx_bytes = tx_bytes + $1,
-             rx_bytes = rx_bytes + $2,
+             tx_bytes = LEAST(tx_bytes + $1::numeric, ${MAX_COUNTER}),
+             rx_bytes = LEAST(rx_bytes + $2::numeric, ${MAX_COUNTER}),
              cpu_usage_pct = $3,
              memory_usage_pct = $4,
              battery_pct = $5,
@@ -248,7 +287,7 @@ async function persist(updates) {
       }
       await client.query('COMMIT');
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -343,5 +382,7 @@ module.exports = {
   flush,
   startFlusher,
   stopFlusher,
-  PENDING_SET
+  PENDING_SET,
+  MAX_BEAT_BYTES,
+  MAX_COUNTER
 };

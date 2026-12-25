@@ -83,6 +83,37 @@ describe('H3: node privileges by organisation role', () => {
     });
   });
 
+  describe('creation with a generated configuration', () => {
+    const generate = (who, body) =>
+      request(app)
+        .post('/api/configs/generate')
+        .set(auth(who))
+        .send({ name: 'g', ...body });
+
+    it('lets a member create a client node only', async () => {
+      const count = async () =>
+        (await pool.query("SELECT count(*)::int AS n FROM nodes WHERE role <> 'CLIENT_ORIGIN'")).rows[0].n;
+      const before = await count();
+      for (const role of ['EXIT_BRIDGE', 'RELAY', 'HYBRID']) {
+        assert.strictEqual((await generate('memberA', { role })).status, 403, role);
+      }
+      assert.strictEqual(await count(), before);
+      for (const body of [{}, { role: 'CLIENT_ORIGIN' }]) {
+        const res = await generate('memberA', body);
+        assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+        assert.strictEqual(await roleOf(res.body.node_id), 'CLIENT_ORIGIN');
+      }
+    });
+
+    it('lets owner, admin, network_admin and the platform super-admin create an exit', async () => {
+      for (const who of ['ownerA', 'adminA', 'netAdminA', 'superAdmin']) {
+        const res = await generate(who, { role: 'EXIT_BRIDGE' });
+        assert.strictEqual(res.status, 200, `${who}: ${JSON.stringify(res.body)}`);
+        assert.strictEqual(await roleOf(res.body.node_id), 'EXIT_BRIDGE');
+      }
+    });
+  });
+
   describe('update', () => {
     let nodeId;
     before(async () => {

@@ -105,6 +105,10 @@ describe('Limits on the endpoints that verify a secret', () => {
     assert.deepStrictEqual(r.codes, [...Array(8).fill(401), 429]);
   });
 
+  it('refuses the sixth try at another authenticator', { timeout: PROBE_TIMEOUT_MS }, () => {
+    assert.deepStrictEqual(probe('authenticatorSetup').codes, [...Array(5).fill(401), 429]);
+  });
+
   describe('Custom domain gateway', () => {
     it('refuses the eleventh attempt for one domain from one address', { timeout: PROBE_TIMEOUT_MS }, () => {
       const r = probe('gatewayAuth');

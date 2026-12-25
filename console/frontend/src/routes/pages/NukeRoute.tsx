@@ -120,12 +120,15 @@ export default function NukeRoute() {
   const [ownPassword, setOwnPassword] = useState('');
   const forgetRequest = requestDestructionMutation.reset;
   const forgetApproval = approveDestructionMutation.reset;
+  // A request still running is not forgotten: its button stays busy when the dialog is opened again.
+  const requesting = requestDestructionMutation.isPending;
+  const approving = approveDestructionMutation.isPending;
   useEffect(() => {
     if (requestModalOpen || approveTarget) return;
     setOwnPassword('');
-    forgetRequest();
-    forgetApproval();
-  }, [requestModalOpen, approveTarget, forgetRequest, forgetApproval]);
+    if (!requesting) forgetRequest();
+    if (!approving) forgetApproval();
+  }, [requestModalOpen, approveTarget, requesting, approving, forgetRequest, forgetApproval]);
   const [approveCertified, setApproveCertified] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
 
@@ -323,6 +326,7 @@ export default function NukeRoute() {
   // Submission handlers
   const handleRequestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (requestDestructionMutation.isPending) return;
     setReqError(null);
 
     if (reqConfirmation.trim() !== requestPhrase) {
@@ -353,6 +357,7 @@ export default function NukeRoute() {
 
   const handleApproveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (approveDestructionMutation.isPending) return;
     if (!approveTarget) return;
     setApproveError(null);
 
@@ -375,6 +380,7 @@ export default function NukeRoute() {
 
   const handleImposeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imposeHoldMutation.isPending) return;
     setImposeError(null);
 
     if (!imposeOrgId.trim()) {
@@ -444,6 +450,7 @@ export default function NukeRoute() {
 
   const handlePurgeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (purgeMutation.isPending) return;
     setPurgeError(null);
 
     if (purgePhrase !== purgeTypedPhrase) {
@@ -759,6 +766,7 @@ export default function NukeRoute() {
               <Button
                 variant="danger"
                 onClick={handleRequestSubmit}
+                loading={requestDestructionMutation.isPending}
                 disabled={reqConfirmation.trim() !== requestPhrase || !reqTargetId.trim()}
               >
                 {t('dualAuth.requestModal.submit')}
@@ -832,6 +840,7 @@ export default function NukeRoute() {
               <Button
                 variant="danger"
                 onClick={handleApproveSubmit}
+                loading={approveDestructionMutation.isPending}
                 disabled={!approveCertified || Boolean(approveTargetHold)}
               >
                 {t('dualAuth.approveModal.execute')}
@@ -965,6 +974,7 @@ export default function NukeRoute() {
               <Button
                 variant="secondary"
                 onClick={handleImposeSubmit}
+                loading={imposeHoldMutation.isPending}
                 disabled={!imposeOrgId.trim() || !imposeReason.trim()}
               >
                 {t('legalHolds.imposeModal.submit')}
@@ -1033,7 +1043,7 @@ export default function NukeRoute() {
               <Button variant="ghost" onClick={() => setReleaseTarget(null)}>
                 {t('legalHolds.releaseModal.cancel')}
               </Button>
-              <Button variant="danger" onClick={handleReleaseConfirm}>
+              <Button variant="danger" onClick={handleReleaseConfirm} loading={releaseHoldMutation.isPending}>
                 {t('legalHolds.releaseModal.confirm')}
               </Button>
             </div>
@@ -1075,6 +1085,7 @@ export default function NukeRoute() {
               <Button
                 variant="danger"
                 onClick={handlePurgeSubmit}
+                loading={purgeMutation.isPending}
                 disabled={purgePhrase !== purgeTypedPhrase || !purgePassword}
               >
                 {t('dms.emergencyModal.confirm')}

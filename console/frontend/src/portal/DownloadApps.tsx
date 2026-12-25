@@ -48,7 +48,7 @@ export default function DownloadApps() {
             const app = byPlatform.get(platform);
             const platformName = t(`downloads.platform.${platform}`);
             return (
-              <li key={platform} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-1 py-3">
+              <li key={platform} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3">
                 <div className="min-w-0">
                   <p className="text-body font-medium text-content">{platformName}</p>
                   {app ? (

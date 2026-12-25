@@ -29,7 +29,8 @@ function getPgPool() {
         ssl: dbConfig.postgres.ssl
       };
 
-  pgPoolInstance = new Pool(poolConfig);
+  // A server that went away without a word (its machine lost power, a firewall forgot the connection) is noticed.
+  pgPoolInstance = new Pool({ ...poolConfig, keepAlive: true, keepAliveInitialDelayMillis: 10_000 });
 
   pgPoolInstance.on('error', (err) => {
     logger.error(`PostgreSQL pool unexpected error: ${err.message}`);
@@ -87,7 +88,8 @@ async function transaction(callback) {
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    // On a connection that died it fails too, and what went wrong is the first error.
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();

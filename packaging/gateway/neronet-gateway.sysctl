@@ -1,0 +1,4 @@
+# Room for the gateway's UDP sockets: the node asks for 7 MiB and Linux allows 208 KiB, so fast transfers lose packets.
+# Files with a higher number, also the administrator's in /etc/sysctl.d, win over this one.
+net.core.rmem_max = 7340032
+net.core.wmem_max = 7340032

@@ -394,3 +394,20 @@ func TestNewServerNeedsADirectoryAndAKey(t *testing.T) {
 		t.Error("no key source accepted")
 	}
 }
+
+// The server stopped in the middle of handing over a one-time transfer. Its file must not be lost.
+func TestAOneTimeTransferSurvivesARestartWhileItIsServed(t *testing.T) {
+	f := newFixture(t, nil)
+	id := newID(t)
+	body := randomBytes(t, 4096)
+	if code := f.put(id, body, func(tk *Ticket) { tk.Once = true }); code != http.StatusCreated {
+		t.Fatal(code)
+	}
+	if err := os.Rename(f.srv.path(id, blobSuffix), f.srv.path(id, blobSuffix+servingTag)); err != nil {
+		t.Fatal(err)
+	}
+	again := newFixture(t, func(c *Config) { c.Dir = f.dir })
+	if res, got := again.do(http.MethodGet, id, again.ticket(OpGet, id, int64(len(body)), nil), nil); res.StatusCode != http.StatusOK || !bytes.Equal(got, body) {
+		t.Fatalf("after a restart the transfer answers %d", res.StatusCode)
+	}
+}

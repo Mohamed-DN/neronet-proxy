@@ -169,7 +169,7 @@ async function validateAndConsumePreAuthKey(
   } catch (err) {
     // The caller owns a borrowed transaction, including rollback after SQL errors.
     if (transactionClient) throw err;
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     logger.error(`Error validating pre-auth key: ${err.message}`);
     return { ok: false, status: 500, error: 'internal database error during key validation' };
   } finally {

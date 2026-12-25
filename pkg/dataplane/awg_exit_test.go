@@ -15,8 +15,8 @@ import (
 	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	awgdevice "github.com/amnezia-vpn/amneziawg-go/v3/device"
 	awgtun "github.com/amnezia-vpn/amneziawg-go/v3/tun"
+	netstack "github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 	"golang.zx2c4.com/wireguard/tun"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/crypto"

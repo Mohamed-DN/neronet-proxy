@@ -68,12 +68,33 @@ find_lego_file() { # extension
   find "$STATE" -type f -name "$DOMAIN.$1" 2>/dev/null | head -n 1
 }
 
+# Whether a file of lego has its end: it writes in place, and a power cut leaves one empty or cut off.
+whole() { # file
+  case "$1" in
+    *.json) tail -c 3 "$1" | grep -q '}' ;;
+    *.crt | *.key)
+      ends=$(grep -c -e '-----END ' "$1")
+      [ "$ends" -gt 0 ] && [ "$(grep -c -e '-----BEGIN ' "$1")" = "$ends" ]
+      ;;
+  esac
+}
+
+# With a broken file lego fails at every pass, and the certificate runs out. All it keeps can be
+# had again from the CA, so it starts anew; what nginx serves stays meanwhile.
+drop_broken_state() {
+  broken=$(find "$STATE" -type f | while read -r file; do whole "$file" || printf '%s\n' "$file"; done | head -n 1)
+  [ -n "$broken" ] || return 0
+  log "$broken was cut off, probably with the power: asking the CA for a new account and certificate"
+  find "$STATE" -mindepth 1 -delete
+}
+
 # Writes lego's current certificate and key under $LIVE/<stamp>/ and points $LIVE/current
-# at it, unless that is what is already published.
+# at it, unless that is what is already published. Called in a condition, where set -e does
+# nothing: every step says itself that it failed.
 publish() {
   crt=$(find_lego_file crt)
   key=$(find_lego_file key)
-  [ -n "$crt" ] && [ -n "$key" ] || return 1
+  [ -n "$crt" ] && [ -n "$key" ] && whole "$crt" && whole "$key" || return 1
 
   if [ -e "$LIVE/current/fullchain.pem" ] && cmp -s "$crt" "$LIVE/current/fullchain.pem" &&
     cmp -s "$key" "$LIVE/current/privkey.pem"; then
@@ -87,22 +108,26 @@ publish() {
     n=$((n + 1))
     dir=$LIVE/$stamp-$n
   done
-  mkdir -p "$dir"
+  mkdir -p "$dir" || return 1
   # The key is written first and only ever readable by its owner; nginx's master process
   # reads it as root when it loads the configuration.
-  (umask 077 && cp "$key" "$dir/privkey.pem")
-  cp "$crt" "$dir/fullchain.pem"
-  chmod 644 "$dir/fullchain.pem"
-  chmod 755 "$dir"
+  (umask 077 && cp "$key" "$dir/privkey.pem") &&
+    cp "$crt" "$dir/fullchain.pem" &&
+    chmod 644 "$dir/fullchain.pem" &&
+    chmod 755 "$dir" &&
+    sync || return 1
 
   # Rename over the old link: nginx sees the old pair or the new one, never a gap.
-  ln -s "$(basename "$dir")" "$LIVE/.current.new"
-  mv -fT "$LIVE/.current.new" "$LIVE/current"
+  rm -f "$LIVE/.current.new"
+  ln -s "$(basename "$dir")" "$LIVE/.current.new" &&
+    mv -fT "$LIVE/.current.new" "$LIVE/current" &&
+    sync || return 1
   log "published $(basename "$dir") for $DOMAIN"
 
-  # Keep the three newest. An older directory may still be what a reload in progress read.
+  # Keep the three newest, and this one: by a clock that is behind it can have the oldest name. An older
+  # directory may still be what a reload in progress read.
   for old in "$LIVE"/*; do
-    [ -d "$old" ] && [ ! -L "$old" ] || continue
+    [ -d "$old" ] && [ ! -L "$old" ] && [ "$old" != "$dir" ] || continue
     printf '%s\n' "${old##*/}"
   done | sort -r | tail -n +4 | while read -r old; do
     rm -rf "${LIVE:?}/$old"
@@ -115,10 +140,8 @@ run_once() {
     -d "$DOMAIN" --http --http.webroot "$WEBROOT" --no-random-sleep "$@"
   [ -z "$EMAIL" ] || set -- "$@" --email "$EMAIL"
   [ -z "$PROFILE" ] || set -- "$@" --profile "$PROFILE"
-  if /lego "$@" && publish; then
-    return 0
-  fi
-  return 1
+  drop_broken_state
+  /lego "$@" && sync && publish
 }
 
 prepare() {

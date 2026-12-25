@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
+const { steadyMs } = require('../utils/steadyClock');
 const ServiceNames = require('./ServiceNames');
 
 const DEFAULT_ORG = 'org-default';
@@ -197,9 +198,10 @@ function refuse(status, code, message) {
 
 /**
  * Change services in one transaction: written, judged by the policy tests (ADR 0028) as the rules now stand, and
- * undone when one breaks. The version moves with it, so nodes hear of it at once.
+ * undone when one breaks. The version moves with it, so nodes hear of it at once. Not `judged` is what ends by itself:
+ * there is nobody to tell, and access would stay open for good.
  */
-async function change(organizationId, work, { opensOrCloses = true } = {}) {
+async function change(organizationId, work, { opensOrCloses = true, judged = true } = {}) {
   const AclEngine = require('./AclEngine');
   const AclPolicyGuard = require('./AclPolicyGuard');
   const run = () =>
@@ -209,12 +211,14 @@ async function change(organizationId, work, { opensOrCloses = true } = {}) {
         await client.query('BEGIN');
         const result = await work(client);
         if (opensOrCloses) {
-          const failures = await AclPolicyGuard.failingTests({
-            organizationId,
-            rules: await AclEngine.listRules(organizationId, client),
-            defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId),
-            client
-          });
+          const failures = judged
+            ? await AclPolicyGuard.failingTests({
+                organizationId,
+                rules: await AclEngine.listRules(organizationId, client),
+                defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId),
+                client
+              })
+            : [];
           if (failures.length > 0) throw AclPolicyGuard.refusal(failures);
           await AclEngine.bumpEpoch('acl', client);
         }
@@ -475,8 +479,21 @@ async function remove(organizationId, serviceId, { seesHidden }) {
   });
 }
 
-/** Let somebody in, or give who is already in another end. */
-async function writeGrant(client, service, { subject, id, minutes }, { actorId, seesHidden }) {
+/** The ids of the services that the caller may know of. */
+async function visibleOf(organizationId, seesHidden) {
+  const { rows } = await getPgPool().query(
+    `SELECT s.id FROM services s JOIN nodes n ON n.id = s.node_id
+      WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})`,
+    [organizationId, seesHidden]
+  );
+  return new Set(rows.map((s) => s.id));
+}
+
+/**
+ * Let somebody in, or give who is already in another end. With forSpace it is because of a file space: marked, so that it
+ * ends with the space (FileSpaces.settleAccess), and only if nobody let the person in meanwhile; then the answer is undefined.
+ */
+async function writeGrant(client, service, { subject, id, minutes, forSpace = false }, { actorId, seesHidden }) {
   if (subject === 'device') {
     await requireDevice(client, service.organization_id, id, seesHidden);
     if (id === service.node_id) throw refuse(400, 'own_device', 'the device of the service needs no access to it');
@@ -488,7 +505,7 @@ async function writeGrant(client, service, { subject, id, minutes }, { actorId, 
     `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by)
      VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7)
      ON CONFLICT (service_id, subject, user_id, node_id)
-     DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by
+     ${forSpace ? 'DO NOTHING' : 'DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by'}
      RETURNING *`,
     [
       newId('sgr'),
@@ -500,6 +517,12 @@ async function writeGrant(client, service, { subject, id, minutes }, { actorId, 
       actorId
     ]
   );
+  if (forSpace && rows[0]) await client.query('INSERT INTO space_grants VALUES ($1)', [rows[0].id]);
+  if (!forSpace && subject === 'user') {
+    // Given by hand, it is no longer the space's, and no longer kept from the person either.
+    await client.query('DELETE FROM space_grants WHERE grant_id = $1', [rows[0].id]);
+    await client.query('DELETE FROM space_grants_refused WHERE service_id = $1 AND user_id = $2', [service.id, id]);
+  }
   const count = await client.query('SELECT COUNT(*)::int AS n FROM service_grants WHERE service_id = $1', [service.id]);
   if (count.rows[0].n > MAX_GRANTS) throw refuse(409, 'too_many_grants', `at most ${MAX_GRANTS} for one service`);
   return rows[0];
@@ -515,16 +538,28 @@ async function grant(organizationId, serviceId, wanted, actor) {
   });
 }
 
-async function withdraw(organizationId, serviceId, grantId, { seesHidden }) {
-  return change(organizationId, async (client) => {
-    const service = await requireService(client, organizationId, serviceId, seesHidden);
-    const { rows } = await client.query('DELETE FROM service_grants WHERE id = $1 AND service_id = $2 RETURNING *', [
-      grantId,
-      serviceId
-    ]);
-    if (rows.length === 0) throw refuse(404, 'no_such_access', 'no such access');
-    return { service, grant: rows[0] };
-  });
+/** Taken away by hand from somebody, no file space gives it back. */
+async function withdraw(organizationId, serviceId, grantId, { seesHidden }, { byHand = true } = {}) {
+  return change(
+    organizationId,
+    async (client) => {
+      const service = await requireService(client, organizationId, serviceId, seesHidden);
+      const { rows } = await client.query('DELETE FROM service_grants WHERE id = $1 AND service_id = $2 RETURNING *', [
+        grantId,
+        serviceId
+      ]);
+      if (rows.length === 0) throw refuse(404, 'no_such_access', 'no such access');
+      if (byHand && rows[0].user_id) {
+        await client.query(
+          `INSERT INTO space_grants_refused (service_id, user_id)
+         SELECT DISTINCT service_id, $2::varchar FROM space_providers WHERE service_id = $1 ON CONFLICT DO NOTHING`,
+          [serviceId, rows[0].user_id]
+        );
+      }
+      return { service, grant: rows[0] };
+    },
+    { judged: byHand }
+  );
 }
 
 const settle = (client, serviceId, userId, status, actorId) =>
@@ -724,6 +759,8 @@ async function listFor(organizationId, userId) {
             BOOL_OR(COALESCE(g.subject = 'user', FALSE)) AS by_person,
             BOOL_OR(COALESCE(g.subject = 'everyone', FALSE)) AS by_everyone,
             ARRAY_REMOVE(ARRAY_AGG(g.node_id), NULL) AS by_device, MAX(g.expires_at) AS expires_at,
+            BOOL_AND(EXISTS (SELECT 1 FROM space_grants m WHERE m.grant_id = g.id)) AS by_space,
+            ARRAY(SELECT p.id FROM space_providers p WHERE p.service_id = s.id) AS file_servers,
             EXISTS (SELECT 1 FROM service_requests r WHERE r.service_id = s.id AND r.user_id = $2 AND r.status = 'pending') AS asked
        FROM services s
        JOIN nodes n ON n.id = s.node_id
@@ -769,7 +806,9 @@ async function listFor(organizationId, userId) {
           available: available(s),
           // A person's access opens the devices known to be theirs, and nothing when none is.
           needs_device: s.by_person && !s.by_everyone && own.length === 0,
-          expires_at: s.endless ? null : s.expires_at
+          expires_at: s.endless ? null : s.expires_at,
+          // It came with a space on these file servers and is only the way there (ADR 0071).
+          ...(s.by_space && { for_spaces: s.file_servers })
         };
       })
   };
@@ -856,7 +895,14 @@ async function endExpired() {
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `WITH gone AS (DELETE FROM service_grants WHERE expires_at <= NOW() RETURNING *)
+        // Only what an administrator gave has an end. An open space of the person must not give it back without one.
+        `WITH gone AS (DELETE FROM service_grants WHERE expires_at <= NOW() RETURNING *),
+         kept_out AS (
+           INSERT INTO space_grants_refused (service_id, user_id)
+           SELECT DISTINCT gone.service_id, gone.user_id
+             FROM gone JOIN space_providers p ON p.service_id = gone.service_id
+             JOIN spaces o ON o.provider_id = p.id AND o.user_id = gone.user_id AND o.status = 'open'
+           ON CONFLICT DO NOTHING)
          SELECT gone.*, s.name, s.organization_id FROM gone JOIN services s ON s.id = gone.service_id`
       );
       if (rows.length > 0) await require('./AclEngine').bumpEpoch('acl', client);
@@ -902,9 +948,18 @@ let timer = null;
 
 function startSweeper(intervalMs = 5000) {
   if (timer) return;
-  timer = setInterval(() => {
-    endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
-    takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
+  let running = false;
+  timer = setInterval(async () => {
+    // On a slow database the next look waits for this one, and does not take more connections.
+    if (running) return;
+    running = true;
+    await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+    // After a stop of the server every device looks gone until it has reported again: the first one to do so would take
+    // the networks of all others.
+    if (steadyMs() > require('./WholeNetwork').GONE_AFTER_MS) {
+      await takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
+    }
+    running = false;
   }, intervalMs);
   timer.unref();
 }
@@ -929,6 +984,8 @@ module.exports = {
   create,
   update,
   setPageKeys,
+  requireService,
+  visibleOf,
   remove,
   grant,
   withdraw,

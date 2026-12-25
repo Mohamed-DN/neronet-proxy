@@ -387,6 +387,37 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     expect(bundle).not.toHaveProperty('compliance_seal');
   });
 
+  it('writes every text of the CSV export as text', async () => {
+    eventsState = ['=1+1', '+1', '-1', '@a', 'say "hi"', 'plain = name'].map((name, i) => ({
+      ...(mockEvents[0] as AuditEvent),
+      id: `audit-${i}`,
+      actor_username: name,
+      target_id: name,
+      message: name
+    }));
+    vi.stubGlobal('fetch', setupFetchMock());
+    let parts: BlobPart[] = [];
+    vi.stubGlobal(
+      'Blob',
+      class extends Blob {
+        constructor(content: BlobPart[], options?: BlobPropertyBag) {
+          super(content, options);
+          parts = content;
+        }
+      }
+    );
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:audit-test') }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderAudit();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId('export-audit-button'));
+    await user.click(await screen.findByTestId('export-csv-button'));
+    const csv = String(parts[0]);
+    for (const cell of ["'=1+1", "'+1", "'-1", "'@a", 'say ""hi""', 'plain = name']) {
+      expect(csv).toContain(`"info","${cell}","${cell}","${cell}",`);
+    }
+  });
+
   it('keeps failed integrity checks in the danger state regardless of profile', async () => {
     verificationState = {
       ...mockVerification,

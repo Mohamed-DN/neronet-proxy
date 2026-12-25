@@ -368,22 +368,28 @@ class CompartmentService {
       throw httpError(404, 'Compartment not found');
     }
 
-    const pool = getPgPool();
     const peerId = `peer-${uuidv4().substring(0, 8)}`;
+    const pair = [srcCompartmentId, dstCompartmentId].sort().join('|');
 
-    await pool.query(
-      `DELETE FROM compartment_peerings
-        WHERE organization_id = $1
-          AND ((src_compartment_id = $2 AND dst_compartment_id = $3) OR (src_compartment_id = $3 AND dst_compartment_id = $2))`,
-      [organizationId, srcCompartmentId, dstCompartmentId]
-    );
-    const res = await pool.query(
-      `INSERT INTO compartment_peerings (id, organization_id, src_compartment_id, dst_compartment_id, policy, created_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())
-       RETURNING *`,
-      [peerId, organizationId, srcCompartmentId, dstCompartmentId, policy]
-    );
-    await AclEngine.bumpEpoch('acl');
+    const res = await inTransaction(async (client) => {
+      // One row per pair: the unique index knows one direction only, and AclEngine lets any
+      // "allow" row win over a "deny" beside it. Whoever saves the same pair waits here.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('compartment-peering'), hashtext($1))", [pair]);
+      await client.query(
+        `DELETE FROM compartment_peerings
+          WHERE organization_id = $1
+            AND ((src_compartment_id = $2 AND dst_compartment_id = $3) OR (src_compartment_id = $3 AND dst_compartment_id = $2))`,
+        [organizationId, srcCompartmentId, dstCompartmentId]
+      );
+      const inserted = await client.query(
+        `INSERT INTO compartment_peerings (id, organization_id, src_compartment_id, dst_compartment_id, policy, created_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())
+         RETURNING *`,
+        [peerId, organizationId, srcCompartmentId, dstCompartmentId, policy]
+      );
+      await AclEngine.bumpEpoch('acl', client);
+      return inserted;
+    });
 
     logAuditEvent({
       eventType: 'COMPARTMENT_PEER_CREATE',

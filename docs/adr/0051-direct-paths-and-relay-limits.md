@@ -111,10 +111,36 @@ The node reaches 3.1 Gbit/s where its engine alone reaches 5.9. A third of its t
 fifth system calls. The rest is mostly the copying between the engine and the interface and socket
 packages, and the packet filter; that is where more speed is to be found, not in another language.
 
+## Room in the UDP queues
+
+A gateway behind rootless Podman lost packets that the line had delivered. A published port is carried there by
+`rootlessport`, a program that takes a packet from one socket and gives it to another and asks for no queue size. It gets
+Linux's default, about 208 KiB, some 90 full packets, whatever the node asks for its own sockets. Raising only
+`net.core.rmem_max` therefore changed little on a real gateway (51 to 81 Mbit/s before, 79 to 89 with it); raising the
+defaults to 1 MiB too gave 183 to 209.
+
+In a lab, packets of 1400 bytes through rootless Podman 4.9.3 to a program that only counts them, five seconds each:
+
+| Sent | Lost with 208 KiB | Lost with 1 MiB |
+|---|---|---|
+| 200 Mbit/s, evenly | 0 | 0 |
+| 200 Mbit/s, 128 at once | 16.4 % | 0 |
+| 200 Mbit/s, 256 at once | 41.0 % | 0 |
+| 400 Mbit/s, 256 at once | 41.6 % | 0 |
+| 200 Mbit/s, 512 at once | 54.9 % | 0.6 % |
+
+These sizes belong to the host, and a container cannot change them. So the installer, the server guide (as root) and
+the gateway package raise them, `scripts/ops/udp-queues.sh` does it for everybody else, the health check reports them, and a
+node that gets too little says so in its log. Nothing is ever lowered. The default stays at 1 MiB: on the real gateway
+4 MiB gave 197 to 230 Mbit/s, but calls under load took 44 to 52 ms instead of 31 to 35. The node's second
+WireGuard port asked for no size either and now asks for 1 MiB.
+
 ## Limits
 
-- The rotating pre-shared key changes every two minutes by the clock. A handshake that falls on the change, or between two
-  devices whose clocks differ, can still fail and is repeated after 5 s; a session already open is not interrupted.
+- The rotating pre-shared key changes every two minutes by the clock. Since patch 6 of the
+  engine the end that starts a handshake also takes an answer made with the key of the epoch before or after. Where the
+  answering end had a neighbouring key, a tunnel started in 5.0 to 5.3 s before and in under 0.1 s after (two nodes in one
+  process). Clocks more than two minutes apart, or an older version at the end that starts, still fail as before.
 - While a device sends at its relay limit, its small calls share the connection with the transfer and wait for it. On a
   line where a call takes 43 ms, they took about 120 ms, at worst 130 to 250, where the system allows receive buffers of 1.3 MB
   (`net.core.rmem_max`), and 100 to 250 ms, at worst 400 to 650, elsewhere. Losing packets instead of reading more

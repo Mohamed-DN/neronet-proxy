@@ -19,7 +19,9 @@ export default function PasswordNote({ settings = false, className }: { settings
   const [own, setOwn] = useState('');
   const [chosen, setChosen] = useState('');
   const since = user?.password_set_by_other_at;
-  if (!user || Boolean(since) === settings) return null;
+  // The password this note was about is replaced, also while the account cannot be read again.
+  const [replaced, setReplaced] = useState<unknown>(null);
+  if (!user || Boolean(since) === settings || (since && since === replaced)) return null;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -33,7 +35,10 @@ export default function PasswordNote({ settings = false, className }: { settings
     notify(t('passwordNote.done'), { tone: 'success' });
     // The form goes, or its button is off: focus would fall to the page's body.
     document.getElementById('main-content')?.focus();
-    if (since) await refreshUser();
+    if (!since) return;
+    setReplaced(since);
+    // A failure here takes nothing back: the password is changed, and the next reading says so.
+    await refreshUser().catch(() => undefined);
   };
   const { code, status } = (change.error ?? {}) as { code?: string; status?: number };
   const unchanged = code === 'password_unchanged';

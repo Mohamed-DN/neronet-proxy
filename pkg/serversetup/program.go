@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/sovereign/proxy/v4/internal/durable"
 	"github.com/sovereign/proxy/v4/pkg/release"
 )
 
@@ -49,7 +50,7 @@ func replaceAt(ctx context.Context, from release.Source, m *release.Manifest, se
 	if err := os.Rename(self, old); err != nil {
 		return "", err
 	}
-	if err := os.Rename(fresh, self); err != nil {
+	if err := durable.Rename(fresh, self); err != nil {
 		return "", errors.Join(err, os.Rename(old, self))
 	}
 	return self, nil

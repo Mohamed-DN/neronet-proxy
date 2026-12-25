@@ -8,6 +8,8 @@
 const { describe, it, before, after, afterEach, mock } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const bcrypt = require('bcryptjs');
 const request = require('supertest');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
@@ -85,6 +87,123 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
     if (dbHelper) await dbHelper.cleanup();
   });
 
+  describe('an address belongs to one account, however it is written', () => {
+    const MIGRATION = fs.readFileSync(path.join(__dirname, '../db/migrations/119_users_email_once.sql'), 'utf8');
+    const hasIndex = async () =>
+      (await pool.query("SELECT 1 FROM pg_indexes WHERE indexname = 'users_email_once'")).rowCount === 1;
+    const tokenOf = (id, role = 'user') =>
+      issueConsoleTestToken({ sub: id, id, username: id, role, organization_id: ORG });
+    const change = async (id, body, as = id, role = 'user') =>
+      request(app)
+        .put(`/api/users/${id}`)
+        .set('Authorization', `Bearer ${await tokenOf(as, role)}`)
+        .send(body);
+    const emailOf = async (id) => (await pool.query('SELECT email FROM users WHERE id = $1', [id])).rows[0].email;
+
+    before(async () => {
+      await addAccount('usr-em-one', { email: 'one@example.com' });
+      await addAccount('usr-em-two', { email: 'two@example.com' });
+      await pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+         VALUES ('usr-em-super', 'usr-em-super', 'super@example.com', $1, 'super-admin', $2)`,
+        [hash, ORG]
+      );
+    });
+
+    it('refuses an address another account has, with and without the index', async () => {
+      const taken = async () => {
+        for (const email of ['one@example.com', 'ONE@Example.com', ' One@example.com ']) {
+          const own = await change('usr-em-two', { email, current_password: PASSWORD });
+          assert.deepStrictEqual([own.status, own.body.code], [409, 'email_taken'], email);
+          const other = await change('usr-em-two', { email }, 'usr-em-super', 'super-admin');
+          assert.deepStrictEqual([other.status, other.body.code], [409, 'email_taken'], email);
+          const created = await request(app)
+            .post('/api/users')
+            .set('Authorization', `Bearer ${await tokenOf('usr-em-super', 'super-admin')}`)
+            .send({ username: freshName(), password: PASSWORD, email });
+          assert.deepStrictEqual([created.status, created.body.code], [409, 'email_taken'], email);
+          const registered = await request(app)
+            .post('/api/auth/register')
+            .send({ username: freshName(), password: PASSWORD, email });
+          assert.deepStrictEqual([registered.status, registered.body.code], [409, 'email_taken'], email);
+        }
+        assert.strictEqual(await emailOf('usr-em-two'), 'two@example.com');
+        assert.strictEqual((await login('one@example.com')).status, 200);
+      };
+      assert.strictEqual(await hasIndex(), true);
+      await taken();
+      await pool.query('DROP INDEX IF EXISTS users_email_once');
+      await taken();
+      await pool.query(MIGRATION);
+      assert.strictEqual(await hasIndex(), true);
+    });
+
+    it('gives an address to one of two who ask at once', async () => {
+      await pool.query('DROP INDEX IF EXISTS users_email_once');
+      const answers = await Promise.all([
+        change('usr-em-one', { email: 'Both@example.com', current_password: PASSWORD }),
+        change('usr-em-two', { email: 'both@example.com', current_password: PASSWORD }),
+        request(app)
+          .post('/api/auth/register')
+          .send({ username: freshName(), password: PASSWORD, email: 'BOTH@example.com' })
+      ]);
+      await pool.query(MIGRATION);
+      assert.strictEqual(answers.filter((r) => r.status === 409).length, 2, answers.map((r) => r.status).join());
+      const { rows } = await pool.query("SELECT id FROM users WHERE lower(email) = 'both@example.com'");
+      assert.strictEqual(rows.length, 1);
+      await pool.query("DELETE FROM users WHERE lower(email) = 'both@example.com' AND id NOT LIKE 'usr-em-%'");
+      for (const n of ['one', 'two']) {
+        await pool.query('UPDATE users SET email = $2 WHERE id = $1', [`usr-em-${n}`, `${n}@example.com`]);
+      }
+    });
+
+    it('refuses what is not an address', async () => {
+      for (const email of ['two', 'a@b', 'two@@example.com', `${'a'.repeat(250)}@example.com`, 42, ['x@example.com']]) {
+        const res = await change('usr-em-two', { email, current_password: PASSWORD });
+        assert.deepStrictEqual([res.status, res.body.code], [400, 'invalid_email'], String(email).slice(0, 30));
+      }
+      const placeholder = await change('usr-em-two', { email: 'x@sovereign.local', current_password: PASSWORD });
+      assert.strictEqual(placeholder.status, 400);
+      assert.strictEqual(await emailOf('usr-em-two'), 'two@example.com');
+    });
+
+    it('asks for the own password before the own address changes, and not when it stays', async () => {
+      const without = await change('usr-em-two', { email: 'new.two@example.com' });
+      assert.deepStrictEqual([without.status, without.body.code], [400, 'own_password_needed']);
+      const wrong = await change('usr-em-two', { email: 'new.two@example.com', current_password: 'not this one' });
+      assert.deepStrictEqual([wrong.status, wrong.body.code], [400, 'own_password_wrong']);
+      assert.strictEqual(await emailOf('usr-em-two'), 'two@example.com');
+
+      assert.strictEqual((await change('usr-em-two', { email: 'two@example.com', bypass_apps: [] })).status, 200);
+      const done = await change('usr-em-two', { email: ' New.Two@example.com ', current_password: PASSWORD });
+      assert.strictEqual(done.status, 200, JSON.stringify(done.body));
+      assert.strictEqual(done.body.user.email, 'New.Two@example.com');
+      assert.strictEqual((await login('new.two@EXAMPLE.com')).status, 200);
+    });
+
+    it('usernames that differ only in case can both have the placeholder', async () => {
+      const name = freshName();
+      for (const username of [name, name.toUpperCase()]) {
+        const res = await request(app).post('/api/auth/register').send({ username, password: PASSWORD });
+        assert.strictEqual(res.status, 201, JSON.stringify(res.body));
+      }
+    });
+
+    it('the migration leaves accounts that already share an address alone', async () => {
+      await pool.query('DROP INDEX IF EXISTS users_email_once');
+      await addAccount('usr-em-s1', { email: 'Same@example.com' });
+      await addAccount('usr-em-s2', { email: 'same@example.com' });
+      await pool.query(MIGRATION);
+      assert.strictEqual(await hasIndex(), false);
+      assert.strictEqual(await emailOf('usr-em-s1'), 'Same@example.com');
+      assert.strictEqual(await emailOf('usr-em-s2'), 'same@example.com');
+
+      await pool.query("DELETE FROM users WHERE id IN ('usr-em-s1', 'usr-em-s2')");
+      await pool.query(MIGRATION);
+      assert.strictEqual(await hasIndex(), true);
+    });
+  });
+
   describe('migration', () => {
     it('invitations.email is nullable, lowercase, at most 255 characters and shaped like an address', async () => {
       const col = (
@@ -111,6 +230,36 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
         await assert.rejects(() => insert(bad), /check|too long/i, `rejects ${bad.slice(0, 20)}`);
       }
     });
+  });
+
+  describe('a new username with "@"', () => {
+    const PHRASE = 'Una frase lunga 7';
+    const create = async (path, body) => {
+      const req = request(app).post(path);
+      if (path === '/api/users') {
+        const admin = (await pool.query("SELECT id, username FROM users WHERE username = 'admin'")).rows[0];
+        req.set('Authorization', `Bearer ${await issueConsoleTestToken({ ...admin, role: 'super-admin' })}`);
+      }
+      return req.send({ password: PHRASE, ...body });
+    };
+    let n = 0;
+
+    for (const path of ['/api/auth/register', '/api/users']) {
+      it(`${path} accepts it only as the account's own address`, async () => {
+        const address = `own${++n}@example.com`;
+        for (const body of [
+          { username: 'someone@example.com' },
+          { username: 'someone@example.com', email: `other${n}@example.com` }
+        ]) {
+          const res = await create(path, body);
+          assert.strictEqual(res.status, 400, JSON.stringify(res.body));
+          assert.strictEqual(res.body.code, 'invalid_username');
+        }
+        const own = await create(path, { username: address, email: address.toUpperCase() });
+        assert.strictEqual(own.status, 201, JSON.stringify(own.body));
+        assert.strictEqual((await login(address, PHRASE)).status, 200);
+      });
+    }
   });
 
   describe('sign-in', () => {
@@ -148,6 +297,8 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
     });
 
     it('an email shared by several accounts, differing only in case, signs nobody in', async () => {
+      // As in a database where they were there before the index.
+      await pool.query('DROP INDEX IF EXISTS users_email_once');
       await addAccount('usr-em-d1', { username: 'dup-one', email: 'Twin@Example.com' });
       await addAccount('usr-em-d2', { username: 'dup-two', email: 'twin@example.com', password: otherHash });
       const compare = mock.method(bcrypt, 'compare');

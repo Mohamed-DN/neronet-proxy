@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const { v4: uuidv4 } = require('uuid');
-const { getPgPool } = require('../db/index');
+const { getPgPool, transaction } = require('../db/index');
 const config = require('../config/env');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
@@ -34,22 +34,13 @@ const SEAL_PREFIX = 'enc:v1:';
 const { LIFECYCLE_LOCK_ID: GOVERNANCE_LOCK_ID } = require('./EnrollmentService');
 
 async function governanceTransaction(operation) {
-  const client = await getPgPool().connect();
   const afterCommit = [];
-  let result;
-  try {
-    await client.query('BEGIN');
+  const result = await transaction(async (client) => {
     // A single order covers tenant/global requests and absent legal-hold rows.
     // The first owner of this lock decides before a competing hold or rejection.
     await client.query('SELECT pg_advisory_xact_lock($1)', [GOVERNANCE_LOCK_ID]);
-    result = await operation(client, afterCommit);
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+    return operation(client, afterCommit);
+  });
   // Notification failures cannot turn an already committed destruction into a
   // failed/pending request. Delivery is best effort, not exactly once.
   for (const notify of afterCommit) {
@@ -696,6 +687,8 @@ class CryptoShreddingService {
     await client.query('DELETE FROM compartments WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM organization_oidc_configs WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM door_certificates WHERE organization_id = $1', [orgId]);
+    // With the spaces, the reasons people wrote, and the tokens.
+    await client.query('DELETE FROM space_providers WHERE organization_id = $1', [orgId]);
     const users = await client.query(
       `UPDATE users SET status = 'revoked', totp_secret = NULL, totp_pending_secret = NULL,
                         oidc_refresh_token = NULL, updated_at = NOW()
@@ -765,6 +758,7 @@ class CryptoShreddingService {
     await client.query('DELETE FROM nodes');
     await client.query('DELETE FROM app_sessions');
     await client.query('DELETE FROM door_certificates');
+    await client.query('DELETE FROM space_providers');
     await client.query('DELETE FROM app_device_codes');
     await client.query('DELETE FROM app_key_bans');
     await client.query("DELETE FROM preauth_keys WHERE id <> 'pak_bootstrap_admin'");

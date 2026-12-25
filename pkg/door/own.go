@@ -19,6 +19,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
 // Request is what the door asks a certificate with. The key itself stays with the door: this is its public half, and a
@@ -248,7 +250,7 @@ func (o *ownCertificate) keep(name string, content []byte) error {
 	if err = errors.Join(err, made.Sync(), made.Close()); err != nil {
 		return err
 	}
-	return os.Rename(made.Name(), filepath.Join(o.dir, name))
+	return durable.Rename(made.Name(), filepath.Join(o.dir, name))
 }
 
 func pemOf(key *ecdsa.PrivateKey) ([]byte, error) {

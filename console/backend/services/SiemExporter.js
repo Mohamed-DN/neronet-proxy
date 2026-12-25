@@ -1,6 +1,7 @@
 const dgram = require('node:dgram');
 const net = require('node:net');
 const os = require('node:os');
+const tls = require('node:tls');
 const logger = require('../utils/logger');
 const { getPgPool } = require('../db/index');
 
@@ -10,6 +11,12 @@ const SEVERITY_MAP = {
   warn: 4,
   info: 6
 };
+
+// What a destination can be set to. The database holds the same lists (migration 023).
+const PROTOCOLS = ['udp', 'tcp', 'tls', 'webhook'];
+const FORMATS = ['rfc5424', 'json_nd', 'cef'];
+const TLS_PORT = 6514; // RFC 5425
+const TLS_LIMIT_MS = 5000;
 
 const oneLine = (value) => String(value).replace(/[\u0000-\u001f\u007f]+/g, ' ');
 const sdValue = (value) => oneLine(value).replace(/[\\"\]]/g, '\\$&');
@@ -44,6 +51,23 @@ function formatSyslogRFC5424(event, { hostname = os.hostname(), appName = 'neron
   return `<${pri}>1 ${timestamp} ${hostname} ${appName} ${procId} ${msgId} ${structuredData} ${message}`;
 }
 
+/** One line over TLS to a collector whose certificate checks out, the whole of it within the limit. */
+function sendTls(endpoint, syslogMsg) {
+  const [host, portStr] = endpoint.split(':');
+  const port = parseInt(portStr, 10) || TLS_PORT;
+
+  return new Promise((resolve, reject) => {
+    // A name is sent for the collector to pick its certificate by; an address has none to send.
+    const options = { host, port, servername: net.isIP(host) ? undefined : host };
+    const client = tls.connect(options, () => client.end(syslogMsg + '\n'));
+    const limit = setTimeout(() => client.destroy(new Error('TLS connection to SIEM timed out')), TLS_LIMIT_MS);
+    client.on('finish', resolve);
+    client.on('error', reject);
+    client.on('close', () => clearTimeout(limit));
+    client.resume(); // nothing is expected back, but the end of the connection has to be read
+  });
+}
+
 class SiemExporter {
   /**
    * Forward an event to all configured and enabled SIEM destinations.
@@ -73,7 +97,11 @@ class SiemExporter {
    * Send a syslog message to a specific destination endpoint.
    */
   static async sendToDestination(dest, syslogMsg, event) {
-    const { protocol, endpoint } = dest;
+    const { protocol, endpoint, format = 'rfc5424' } = dest;
+    if (!PROTOCOLS.includes(protocol)) throw new Error(`Unknown SIEM protocol '${protocol}'`);
+    if (!FORMATS.includes(format)) throw new Error(`Unknown SIEM format '${format}'`);
+
+    if (protocol === 'tls') return sendTls(endpoint, syslogMsg);
 
     if (protocol === 'udp') {
       const [host, portStr] = endpoint.split(':');
@@ -127,5 +155,7 @@ class SiemExporter {
 
 module.exports = {
   SiemExporter,
-  formatSyslogRFC5424
+  formatSyslogRFC5424,
+  PROTOCOLS,
+  FORMATS
 };

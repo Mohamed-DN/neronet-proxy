@@ -105,6 +105,11 @@ one until every node has it.
 Every handshake makes new X25519 and ML-KEM keys, about every two minutes while traffic flows. The
 pre-shared key stays an independent third input with its own rotation.
 
+That rotation goes by the clock, in epochs of two minutes. The end that started a handshake also takes an answer made
+with the key of the epoch before or after its own, because two clocks never change epoch together (patch 6 in
+`third_party/tailscale-wireguard-go/PATCHES.md`). This is about epochs only: the hybrid part is unchanged, and the
+static pre-shared key of a stock WireGuard client has no neighbours.
+
 ## Seeing it
 
 `sovereign_node_tunnel_sessions{key_exchange="hybrid|classical"}` counts live sessions by what the

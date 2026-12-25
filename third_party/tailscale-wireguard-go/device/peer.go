@@ -235,6 +235,18 @@ func (p *Peer) SetPresharedKey(psk NoisePresharedKey) {
 	p.handshake.mutex.Lock()
 	defer p.handshake.mutex.Unlock()
 	p.handshake.presharedKey = psk
+	p.handshake.neighbourPresharedKeys = nil
+}
+
+// SetNeighbourPresharedKeys sets the keys that the answer to our handshake may be made with besides the
+// peer's pre-shared key, for a key that both ends change by the clock: they never change it at the same
+// instant. Only for such a key, never for a secret somebody configured. Our own answers use the pre-shared key alone. Setting that key anew drops these.
+func (p *Peer) SetNeighbourPresharedKeys(psks ...NoisePresharedKey) {
+	p.handshake.mutex.Lock()
+	defer p.handshake.mutex.Unlock()
+	p.handshake.neighbourPresharedKeys = slices.DeleteFunc(slices.Clone(psks), func(k NoisePresharedKey) bool {
+		return k == NoisePresharedKey{} // the way to say "no key", which is never a neighbour
+	})
 }
 
 // SetHybridHandshake sets whether this peer should use hybrid post-quantum handshakes.

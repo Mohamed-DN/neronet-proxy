@@ -14,6 +14,8 @@ export interface DialogProps {
   /** Footer actions, end-aligned. The primary action goes last. */
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
+  /** False while the dialog shows something that cannot be shown again: then only the buttons in the footer close it. */
+  closable?: boolean;
   /** Where focus goes on closing, when what opened the dialog is gone by then. Null means back to the opener. */
   returnFocus?: () => HTMLElement | null | undefined;
   children?: React.ReactNode;
@@ -39,6 +41,7 @@ export function Dialog({
   description,
   footer,
   size = 'md',
+  closable = true,
   returnFocus,
   children,
   className
@@ -62,7 +65,7 @@ export function Dialog({
   wasOpen.current = open;
 
   return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+    <RadixDialog.Root open={open} onOpenChange={(next) => (next || closable) && onOpenChange(next)}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-overlay bg-scrim/60" />
         <RadixDialog.Content
@@ -92,12 +95,14 @@ export function Dialog({
                 <RadixDialog.Description className="sr-only">{title}</RadixDialog.Description>
               )}
             </div>
-            <RadixDialog.Close
-              aria-label={t('dialog.close')}
-              className="inline-flex items-center justify-center rounded-control p-1 text-muted transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-focus max-xl:h-11 max-xl:w-11"
-            >
-              <X aria-hidden="true" className="h-4 w-4" />
-            </RadixDialog.Close>
+            {closable && (
+              <RadixDialog.Close
+                aria-label={t('dialog.close')}
+                className="inline-flex items-center justify-center rounded-control p-1 text-muted transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-focus max-xl:h-11 max-xl:w-11"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </RadixDialog.Close>
+            )}
           </div>
 
           {children && <div className="p-5 max-md:flex-1">{children}</div>}

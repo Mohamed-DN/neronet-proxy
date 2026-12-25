@@ -49,6 +49,21 @@ un'altra cartella o da un altro utente il programma si rifiuta e dice quale cart
 dati ma nessuna cartella, cerca prima l'utente che ha installato il server. I dati di una cartella che non c'è davvero
 più si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
 
+### Spazio per i trasferimenti veloci
+
+Linux dà a un socket UDP circa 208 KiB, se non gli si dice altro. Un telefono che legge un file grande riceve di più in
+un colpo solo, e quello che non ci sta va perso. Alzano il limite l'installatore, la guida (da root) e il pacchetto del
+gateway; dove non possono, la guida mostra il comando e il nodo lo scrive nel suo log. Per un server dal repository:
+
+```
+sudo sh scripts/ops/udp-queues.sh apply
+```
+
+Alza ciò che è troppo piccolo, subito e dopo un riavvio, e non abbassa nulla. Serve soprattutto con Podman senza root: il
+programma che inoltra le sue porte prende il valore predefinito del sistema. In laboratorio, raffiche da 128 a 256
+pacchetti a 200 Mbit/s ne perdevano dal 16 al 41 % prima e nessuno dopo
+([ADR 0051](../adr/0051-direct-paths-and-relay-limits.md), in inglese).
+
 ## Nodi
 
 ### Iscrivere un nodo
@@ -480,6 +495,34 @@ dispositivo sempre acceso, e qualcosa che non ha davvero.
 - I tentativi si conservano per 90 giorni.
 
 I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una trappola.
+
+### Pubblicità, tracciatori e siti pericolosi
+
+**Impostazioni > Pubblicità, tracciatori e siti pericolosi** permette a un gateway di non aprire gli indirizzi che servono a
+mostrare pubblicità, a seguire le persone o a truffarle. Funziona per tutte le app di un telefono o di un computer che usa
+l'app WireGuard, mentre è collegato, e per chi esce su Internet da un dispositivo della rete. Sui dispositivi non cambia
+niente. È spento finché non scegli, per ogni gateway o uscita:
+
+- **Blocca con le liste di NeroNet.** Scegli che cosa: pubblicità e tracciatori, il tipo più severo, i siti pericolosi. Il
+  server scarica le liste una volta al giorno e i dispositivi le prendono dal server. Se un sito non si apre,
+  scrivi il suo nome in "Da non bloccare mai": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
+  funziona male, il nome bloccato è un altro che lei usa: togli "Più severo", oppure scegli per un momento "Non bloccare
+  niente" per capire se dipende dal filtro.
+- **Usa il filtro che ho già in casa**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
+  `192.168.1.5`, oppure `192.168.1.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
+  casa. Da quel momento decide solo il tuo filtro, e le liste di NeroNet non si usano. Il filtro vede tutti questi
+  dispositivi come uno solo, il gateway. Se è spento, passa tutto finché non torna, e la pagina lo dice.
+  **Togli il gateway dal suo limite di domande**, perché chiede per molte persone insieme: in AdGuard Home scrivi il suo
+  indirizzo in "Lista consensi per limitazione velocità", nelle impostazioni DNS; in Pi-hole metti `dns.rateLimit.count` e
+  `dns.rateLimit.interval` a 0. Oltre il limite i nomi passano senza filtro.
+
+I nomi dei tuoi servizi funzionano in tutti e due i casi, anche un nome tuo che apre da fuori qualcosa di casa.
+
+NeroNet non annota che cosa viene chiesto. Il tuo filtro forse sì: guarda nelle sue impostazioni.
+
+Non vale per un dispositivo con la VPN spenta, per le app di NeroNet quando non usano un'uscita, per un browser con un DNS
+sicuro scelto a mano e per il Relay privato di iCloud. Se un dispositivo esce da un'altra macchina, conta quello che hai
+scelto per quell'uscita.
 
 ### Avvisi sul telefono o sul computer
 

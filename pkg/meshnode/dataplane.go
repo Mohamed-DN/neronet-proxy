@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
@@ -324,6 +325,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			return nil, err
 		}
 		manager.decoys = watch
+		if opts.MeshDNS {
+			manager.filter = newNameFilter(filepath.Join(filepath.Dir(netmapPath), nameListDir), opts.Control.NameList)
+		}
 	}
 
 	if opts.ExternalTUN == nil {
@@ -390,6 +394,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	started = true
 
 	loopCtx, stopLoops := context.WithCancel(ctx)
+	if small := smallQueues(); small != "" {
+		log.Printf("[SOVEREIGN-NODE] %s", small)
+	}
 	if own := manager.port(); opts.WGAlsoPort != 0 && opts.WGAlsoPort != own {
 		if err := serveAlsoPort(loopCtx, opts.WGAlsoPort, own); err != nil {
 			log.Printf("[SOVEREIGN-NODE] UDP port %d is not taken as a second WireGuard port: %v", opts.WGAlsoPort, err)
@@ -398,12 +405,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		}
 	}
 	if opts.WhoisSocket != "" {
-		if err := serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup, opts.WhoisUID); err != nil {
-			// A service that cannot ask refuses everybody. The mesh itself goes on.
-			log.Printf("[SOVEREIGN-NODE] %v", err)
-		} else {
-			log.Printf("[SOVEREIGN-NODE] Telling local services who is calling on %s", opts.WhoisSocket)
-		}
+		// A service that cannot ask refuses everybody. The mesh itself goes on.
+		go untilOpen(loopCtx, socketRetry, "Telling local services who is calling on "+opts.WhoisSocket, func() error {
+			return serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup, opts.WhoisUID)
+		})
 	}
 	go manager.WatchStaleness(loopCtx, stalenessCheckInterval)
 	go manager.watchNetwork(loopCtx, opts.Control)
@@ -411,6 +416,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	go reportDrops(loopCtx, dev, dropReportInterval)
 	if manager.decoys != nil {
 		go manager.decoys.run(loopCtx)
+	}
+	if manager.filter != nil {
+		go manager.filter.run(loopCtx)
 	}
 	go manager.lan.run(loopCtx)
 	// Round trips to the profile devices this gateway serves, and the console's connection

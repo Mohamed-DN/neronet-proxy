@@ -30,7 +30,7 @@ the standard every current browser has, also with the console closed.
    it is added, and an alert ends when its reason does. The instance that writes a subject in
    `alerts_told` is the one that tells it, so several instances tell it once.
 5. **Only what somebody has to act on.** A decoy that was used and not one that was only
-   looked at (ADR 0055); a device or a request that waits; and silence of a device others go
+   looked at (ADR 0055); a device or a request that waits, also one for a file space (ADR 0071); and silence of a device others go
    through: a gateway, an exit, a subnet router. Laptops are switched off all day. A device
    that comes and goes rings once in an hour, and again after the hour if it is gone then. After a
    start of the server silence counts only when devices have had time to report. Added later: a new

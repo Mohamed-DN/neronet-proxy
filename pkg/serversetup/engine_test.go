@@ -18,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
 var ctx = context.Background()
@@ -269,7 +271,7 @@ func TestEnginePublicServer(t *testing.T) {
 			if res, err := client.Get("https://127.0.0.1:15000/roots/0"); err == nil {
 				b, _ := io.ReadAll(res.Body)
 				_ = res.Body.Close()
-				if res.StatusCode == http.StatusOK && writeFile(path("issuer/ca.crt"), b, 0o644) == nil {
+				if res.StatusCode == http.StatusOK && durable.Write(path("issuer/ca.crt"), b, 0o644) == nil {
 					return
 				}
 			}

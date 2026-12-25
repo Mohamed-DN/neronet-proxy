@@ -304,12 +304,14 @@ async function isLocalSession(sessionId) {
 }
 
 async function person(client, userId, { lock = false } = {}) {
+  // In a statement of its own: one that waits for the lock reads only the locked row again, not what is joined to it.
+  if (lock) await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
   const { rows } = await client.query(
     `SELECT u.*, c.strict, c.enabled, c.linked_use_password,
             EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.role = 'owner'
                        AND m.organization_id = c.organization_id) AS owns
        FROM users u LEFT JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id
-      WHERE u.id = $1 ${lock ? 'FOR UPDATE OF u' : ''}`,
+      WHERE u.id = $1`,
     [userId]
   );
   return rows[0];
@@ -332,11 +334,6 @@ async function ofAccount(userId, sessionId) {
     may_use_password: hasPassword(user) && !ProviderSessions.mustUseProvider(user),
     this_session_is_shared: !(await isLocalSession(sessionId))
   };
-}
-
-/** Whether a right password is not enough to come in: the account is connected, and its owner is not one who always may. */
-async function passwordIsClosed(userId) {
-  return ProviderSessions.mustUseProvider(await person(getPgPool(), userId));
 }
 
 /** The caller has just proved with their password who they are here; now they prove it there. */
@@ -436,16 +433,35 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
 }
 
 /**
+ * One's own account. Whoever may come in only through the shared sign-in leaves it with a yes from there at this moment:
+ * their password alone would undo a block.
+ */
+async function leave(user, sessionId, { ipAddress } = {}) {
+  if (await ProviderSessions.passwordIsClosed(getPgPool(), user.id)) {
+    const answer = await ProviderSessions.confirm(sessionId, user.id);
+    if (!answer.active) refuse(401, answer.reason, answer.code);
+  }
+  return disconnect(user.id, user, { ipAddress, ownSession: sessionId });
+}
+
+/**
  * Takes the connection of an account away, by the person or by an administrator for somebody who can no longer sign in
  * there. Sessions that came through it end, and takeBack says which role is left.
  */
-async function disconnect(userId, actor, { ipAddress } = {}) {
+async function disconnect(userId, actor, { ipAddress, ownSession = null } = {}) {
   const done = await Oidc.inTransaction(async (client) => {
     const user = await person(client, userId, { lock: true });
     if (!user) refuse(404, 'User not found', 'no_account');
     if (!isConnected(user) || !user.strict) refuse(409, 'This account is not connected', 'not_connected');
     if (!hasPassword(user))
       refuse(409, 'There is no other way into this account: it needs a password first', 'no_other_way');
+    if (
+      ownSession &&
+      ProviderSessions.mustUseProvider(user) &&
+      !(await ProviderSessions.justConfirmed(client, ownSession, user))
+    ) {
+      refuse(503, 'The sign-in service did not confirm this session', 'try_again');
+    }
     const row = (await client.query('SELECT * FROM organization_oidc_configs WHERE id = $1', [user.oidc_idp_id]))
       .rows[0];
     const sessions = await client.query(
@@ -480,8 +496,8 @@ module.exports = {
   remove,
   isLocalSession,
   ofAccount,
-  passwordIsClosed,
   startConnecting,
   finishConnecting,
+  leave,
   disconnect
 };

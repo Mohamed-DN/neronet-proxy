@@ -224,7 +224,15 @@ describe('sign-in errors in plain words', () => {
 });
 
 describe('language on the sign-in page', () => {
+  beforeEach(() => {
+    // No session: without an answer the page would wait for the server instead of showing the form.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ error: 'Missing token for refresh' }, 401))
+    );
+  });
   afterEach(async () => {
+    vi.unstubAllGlobals();
     await i18n.changeLanguage('en');
   });
 

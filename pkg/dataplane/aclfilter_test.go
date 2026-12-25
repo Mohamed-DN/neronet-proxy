@@ -382,3 +382,28 @@ func TestParsePacketReadsTheTCPFlags(t *testing.T) {
 		}
 	}
 }
+
+// A connection on which only the other side speaks is in use: a push channel, a long download that is acknowledged late.
+func TestACLFilterExitRepliesKeepTheFlow(t *testing.T) {
+	nf := acl.NewNetstackFilter()
+	nf.UpdatePolicy(policyAllowing("100.64.0.1", "100.64.0.2", 9999))
+	nf.SetExitRoute(true)
+	f := NewACLFilter(nf)
+	clock := time.Unix(1_000_000, 0)
+	f.now = func() time.Time { return clock }
+	out := Packet{Version: 4, Protocol: ProtoUDP, Src: mustAddr("100.64.0.1"), Dst: mustAddr("198.51.100.80"), SrcPort: 40000, DstPort: 443}
+	reply := Packet{Version: 4, Protocol: ProtoUDP, Src: mustAddr("198.51.100.80"), Dst: mustAddr("100.64.0.1"), SrcPort: 443, DstPort: 40000}
+	if err := f.Outbound(out); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 4 {
+		clock = clock.Add(exitFlowTTL * 3 / 4)
+		if err := f.Inbound(reply); err != nil {
+			t.Fatalf("reply %d was refused while the flow was in use: %v", i+1, err)
+		}
+	}
+	clock = clock.Add(exitFlowTTL + time.Second)
+	if f.Inbound(reply) == nil {
+		t.Fatal("a reply came in after the flow had been quiet for its whole time")
+	}
+}

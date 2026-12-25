@@ -49,6 +49,20 @@ account the program refuses, and names the folder it found. If it finds data but
 no folder, look for the account that installed the server first. Data whose folder is really gone can only be deleted,
 with `docker compose -p neronet-server down --volumes`.
 
+### Room for fast transfers
+
+Linux gives a UDP socket about 208 KiB unless told otherwise. A phone that reads a large file gets more than that at
+once, and what does not fit is lost. The installer, the guide (as root) and the gateway package raise the limit; where
+they may not, the guide shows the command and the node says so in its log. For a server from the repository:
+
+```
+sudo sh scripts/ops/udp-queues.sh apply
+```
+
+It raises what is too small, now and after a restart, and lowers nothing. Rootless Podman needs it most: the program
+that passes its ports on takes the system's default. In a lab, bursts of 128 to 256 packets through it at 200 Mbit/s
+lost 16 to 41 % before and none after ([ADR 0051](../adr/0051-direct-paths-and-relay-limits.md)).
+
 ## Nodes
 
 ### Enrolling a node
@@ -460,6 +474,31 @@ something it does not really have.
 - Attempts are kept for 90 days.
 
 Phones, and devices with an older NeroNet, cannot hold a decoy.
+
+### Ads, trackers and dangerous sites
+
+**Settings > Ads, trackers and dangerous sites** lets a gateway refuse the addresses that serve ads, follow people or cheat
+them. It works for every app on a phone or computer that uses the WireGuard app, while it is connected, and for whoever
+reaches the Internet through a device of the network. Nothing changes on the devices. It is off until you choose, for each
+gateway or exit:
+
+- **Block with NeroNet's lists.** Choose what: ads and trackers, the stricter kind, dangerous sites. The server fetches the
+  lists once a day, and the devices get them from the server. If a site does not open, write its name under "Never block":
+  if it is on a list, it opens again within a few minutes. If a page opens but works badly, the name on the list is another
+  one that it uses: untick "Stricter", or choose "Block nothing" for a moment to see whether it is the filter.
+- **Use the filter I have at home**, such as AdGuard Home or Pi-hole. Write its address, for example `192.168.1.5`, or
+  `192.168.1.5:5353` if it is not on the usual port. The device must be in the same home network. Your filter then decides
+  alone, and NeroNet's lists are not used. It sees all these devices as one, the gateway. If it is off, everything passes
+  until it is back, and the page says so. **Take the gateway out of its limit of questions**, because it asks for many
+  people at once: in AdGuard Home write its address under "Rate-limiting allowlist" in the DNS settings; in Pi-hole set
+  `dns.rateLimit.count` and `dns.rateLimit.interval` to 0. Over the limit names pass unfiltered.
+
+The names of your services keep working with either, also a name of your own that opens something at home from outside.
+
+NeroNet does not write down what is asked for. Your own filter may: look at its settings.
+
+It does not reach a device with the VPN off, NeroNet's own apps while they use no exit, a browser with a secure DNS that
+somebody chose by hand, or iCloud Private Relay. If a device goes out through an exit, what you chose for that exit counts.
 
 ### Alerts on your phone or computer
 

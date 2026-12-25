@@ -45,21 +45,27 @@ function initValkey() {
   try {
     const opts = {
       ...dbConfig.valkey,
-      retryStrategy(times) {
-        if (times > 3) {
-          logger.warn('Valkey connection retries exceeded. Operating with in-memory state bus.');
-          return null; // stop retrying
-        }
-        return Math.min(times * 100, 1000);
-      }
+      // For as long as the process lives. Giving up left it on the in-memory fallback after every restart of Valkey that
+      // took longer than a second, with nothing to say so but one line in the log.
+      retryStrategy: (times) => Math.min(times * 100, 5000)
     };
 
     const client = new Redis(dbConfig.valkey.url, opts);
     const subscriber = new Redis(dbConfig.valkey.url, opts);
 
+    let saidAway = false;
     client.on('connect', () => {
       isConnected = true;
+      saidAway = false;
       logger.info('Connected to Valkey 7 / Redis cluster.');
+    });
+
+    // Also when it goes without an error, as in an orderly stop.
+    client.on('close', () => {
+      isConnected = false;
+      if (saidAway || valkeyClient !== client) return;
+      saidAway = true;
+      logger.warn('Valkey is away. Operating with in-memory state bus until it is back.');
     });
 
     client.on('error', (err) => {
@@ -152,6 +158,52 @@ function subscribeTopologyEvents(handler) {
       }
     });
   }
+}
+
+// Answers of file servers on their way to whoever waits for them (ADR 0071). Only passed on, never stored: Valkey keeps
+// its keys on the disk, and a password may be among them.
+const ANSWER_CHANNEL = `${TOPOLOGY_CHANNEL}:answers`;
+
+async function publishAnswer(answer) {
+  const message = JSON.stringify(answer);
+  // Whoever waits takes the first one, so both ways are used: they may have begun to wait before Valkey was there.
+  inMemoryBus.emit(ANSWER_CHANNEL, message);
+  if (!valkeyClient || !isConnected) return;
+  await valkeyClient
+    .publish(ANSWER_CHANNEL, message)
+    .catch((err) => logger.warn(`Failed to pass an answer on through Valkey: ${err.message}`));
+}
+
+/**
+ * Calls handler for each answer until the function it returns is called. Ready when this resolves; while Valkey is still
+ * away, answers to this process arrive all the same, and those to others as soon as it is there.
+ */
+async function listenForAnswers(handler) {
+  initValkey();
+  const local = (message) => handler(JSON.parse(message));
+  const remote = (channel, message) => {
+    if (channel === ANSWER_CHANNEL) local(message);
+  };
+  const subscriber = valkeySubscriber;
+  const later = () =>
+    subscriber
+      .subscribe(ANSWER_CHANNEL)
+      .catch((err) => logger.warn(`Failed to listen for answers through Valkey: ${err.message}`));
+  const stop = () => {
+    inMemoryBus.off(ANSWER_CHANNEL, local);
+    subscriber?.off('message', remote);
+    subscriber?.off('connect', later);
+  };
+  inMemoryBus.on(ANSWER_CHANNEL, local);
+  subscriber?.on('message', remote);
+  try {
+    if (subscriber && isConnected) await subscriber.subscribe(ANSWER_CHANNEL);
+    else subscriber?.once('connect', later);
+  } catch (err) {
+    stop();
+    throw err;
+  }
+  return stop;
 }
 
 async function blacklistToken(token, ttlSeconds = 900) {
@@ -295,6 +347,8 @@ function getValkeyClient() {
 
 module.exports = {
   TOPOLOGY_CHANNEL,
+  publishAnswer,
+  listenForAnswers,
   reportValkeyState,
   NAMESPACE,
   getValkeyClient,

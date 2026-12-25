@@ -132,17 +132,19 @@ export default function AuditRoute() {
       'prev_hash',
       'ip_address'
     ];
+    // A spreadsheet takes a cell that begins like a formula for a formula.
+    const text = (v?: string | null) => `"${(v || '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
     const rows = filteredEvents.map((e) => [
       e.sequence_num ?? '',
-      `"${e.created_at}"`,
-      `"${e.event_type}"`,
-      `"${e.severity || 'info'}"`,
-      `"${e.actor_username || ''}"`,
-      `"${e.target_id || ''}"`,
-      `"${(e.message || '').replace(/"/g, '""')}"`,
-      `"${e.entry_hash || e.chain_hash || ''}"`,
-      `"${e.prev_hash || ''}"`,
-      `"${e.ip_address || ''}"`
+      text(e.created_at),
+      text(e.event_type),
+      text(e.severity || 'info'),
+      text(e.actor_username),
+      text(e.target_id),
+      text(e.message),
+      text(e.entry_hash || e.chain_hash),
+      text(e.prev_hash),
+      text(e.ip_address)
     ]);
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');

@@ -158,5 +158,47 @@
     "whole_domain": "Tutto {{ending}} nasconderebbe il suo sito e la sua posta ai dispositivi della rete. Usa una sua parte, per esempio casa.{{ending}}.",
     "ending_covers_server": "Ai dispositivi serve un indirizzo sotto {{ending}} per raggiungere NeroNet stesso. Usa un'altra parte, per esempio casa.{{ending}}.",
     "public_ending": "Un dominio pubblico come {{ending}} può sceglierlo solo chi gestisce questo NeroNet: potrebbe essere di qualcun altro. Usa un finale privato come casa.internal, oppure chiedi a chi lo gestisce."
+  },
+  "filter": {
+    "title": "Pubblicità, tracciatori e siti pericolosi",
+    "body": "Il gateway può non aprire gli indirizzi che servono a mostrare pubblicità, a seguire le persone o a truffarle. Vale per i telefoni e i computer che usano l'app WireGuard mentre sono collegati, e per chi esce su Internet da un dispositivo della rete. NeroNet non annota mai che cosa viene chiesto.",
+    "noDevice": "Prima serve un gateway, oppure un dispositivo da cui gli altri escono su Internet.",
+    "loadFailed": "Non è stato possibile leggere il filtro",
+    "modes": {
+      "none": "Non bloccare niente",
+      "lists": "Blocca con le liste di NeroNet",
+      "own": "Usa il filtro che ho già in casa"
+    },
+    "states": {
+      "on": "Attivo: {{names}} indirizzi bloccati",
+      "own_on": "Attivo: il tuo filtro risponde",
+      "loading": "Il dispositivo sta prendendo le liste",
+      "own_loading": "In attesa della prima risposta del tuo filtro",
+      "old": "Attivo con le liste di prima: quelle nuove non sono arrivate",
+      "failed": "Non ancora attivo: le liste non sono arrivate, il dispositivo riprova da solo",
+      "silent": "Il tuo filtro non risponde: per ora passa tutto, così Internet continua a funzionare",
+      "refused": "Il dispositivo non accetta questo indirizzo: serve uno della rete di casa"
+    },
+    "nothing": "Non si blocca niente: scegli qui sotto che cosa bloccare",
+    "offline": "Il dispositivo non è collegato",
+    "tooOld": "Aggiorna prima NeroNet su questo dispositivo.",
+    "address": "Indirizzo del filtro",
+    "addressHint": "Per esempio quello di AdGuard Home o Pi-hole. Deve essere nella stessa rete di casa di questo dispositivo. Le liste di NeroNet allora non si usano: decide solo il tuo filtro.",
+    "wrongAddress": "Scrivi un indirizzo della rete di casa, come 192.168.1.5.",
+    "use": "Usa questo filtro",
+    "what": "Che cosa bloccare",
+    "lists": {
+      "ads": "Pubblicità e tracciatori",
+      "ads_strict": "Più severo: blocca di più, ma qualche pagina può funzionare male",
+      "danger": "Siti pericolosi: truffe, virus, finte pagine di accesso"
+    },
+    "listsFailing": "L'ultima volta una lista non è arrivata. Il server riprova da solo e intanto vale quella che ha.",
+    "source": "Le liste sono di HaGeZi. Le scarica questo server una volta al giorno: chi le pubblica non vede i tuoi dispositivi, né che cosa aprono.",
+    "sourceLink": "Vedi le liste e la loro licenza",
+    "exceptions": "Da non bloccare mai",
+    "exceptionsHint": "Un sito per riga, per esempio shop.example.com. Vale anche per tutto quello che sta sotto. Riapre un sito che è lui stesso in una lista. Se una pagina funziona solo male, togli \"Più severo\", oppure scegli per un momento \"Non bloccare niente\" per capire se dipende dal filtro.",
+    "wrongName": "Una riga non è il nome di un sito. Scrivi per esempio shop.example.com.",
+    "saveExceptions": "Salva le eccezioni",
+    "limits": "Un browser con un DNS sicuro scelto a mano e il Relay privato di iCloud chiedono altrove: lì il filtro non arriva."
   }
 }

@@ -246,6 +246,8 @@ services:
       - SOVEREIGN_RELAY_ADMISSION_MAX_STALENESS_SECONDS=${NERONET_RELAY_ADMISSION_MAX_STALENESS_SECONDS:-60}
       # "off" stops device keys from expiring on this server (ADR 0045).
       - SOVEREIGN_DEVICE_KEY_EXPIRY=${SOVEREIGN_DEVICE_KEY_EXPIRY:-}
+      # Another place with the lists of names, over https (ADR 0072). Empty: where they are published.
+      - SOVEREIGN_NAME_LISTS=${SOVEREIGN_NAME_LISTS:-}
       - SOVEREIGN_DATA_DIR=/app/data
       - SOVEREIGN_CONTRACT_SCHEMA_DIR=/app/api/contract/v4
       - SOVEREIGN_FEATURE_CLOUD_PC=${SOVEREIGN_FEATURE_CLOUD_PC:-false}

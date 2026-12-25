@@ -9,7 +9,8 @@ const {
   loginAddressLimiter,
   oidcStartLimiter,
   registerLimiter,
-  mfaChallengeLimiter
+  mfaChallengeLimiter,
+  authenticatorSetupLimiter
 } = require('../middleware/rateLimit');
 const router = express.Router();
 const { getPgPool } = require('../db/index');
@@ -20,7 +21,6 @@ const { setAuthCookies, clearAuthCookies, setOidcCookie, takeOidcCookie } = requ
 const AlertService = require('../services/AlertService');
 const OidcService = require('../services/OidcService');
 const ProviderSessions = require('../services/ProviderSessions');
-const SharedSignIn = require('../services/SharedSignIn');
 const DuressService = require('../services/DuressService');
 const { revokeAccessTokenAndRefresh } = require('../services/AccessTokenRevocation');
 const logger = require('../utils/logger');
@@ -31,9 +31,10 @@ const { passwordProblem } = require('../utils/passwordRule');
 const { SessionAuthorityError, authenticateConsoleRequest } = require('../services/SessionAuthority');
 const { refuseOidc } = require('../utils/oidcAnswers');
 const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('../utils/browserCredentials');
-const { requireOwnPassword } = require('../middleware/ownPassword');
+const { requireOwnPassword, auditRejection } = require('../middleware/ownPassword');
 const jwt = require('jsonwebtoken');
-const { RESERVED_EMAIL } = require('../services/InvitationService');
+const AccountEmail = require('../services/AccountEmail');
+const EnrollmentService = require('../services/EnrollmentService');
 
 // Pre-computed constant-time dummy bcrypt hash to prevent timing side-channel attacks on non-existent usernames
 const DUMMY_BCRYPT_HASH = '$2a$10$wN3t8gX1ZkGkR0e2M8t0y.9gZ0n4p7s2e6u1v8w5x9y2z3a4b5c6d';
@@ -60,7 +61,7 @@ async function findUserForSignIn(pool, identifier) {
   if (!identifier.includes('@') || identifier.length > 255) return null;
   const byEmail = await pool.query('SELECT * FROM users WHERE lower(email) = lower($1) LIMIT 2', [identifier]);
   if (byEmail.rows.length !== 1) return null;
-  if (RESERVED_EMAIL.test(byEmail.rows[0].email.toLowerCase())) return null;
+  if (AccountEmail.isReserved(byEmail.rows[0].email)) return null;
   return byEmail.rows[0];
 }
 
@@ -86,7 +87,8 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 
     const userId = `usr-${uuidv4().substring(0, 8)}`;
     const userRole = 'user';
-    const userEmail = email || `${username}@sovereign.local`;
+    const userEmail = email ? AccountEmail.read(email) : `${username}@sovereign.local`;
+    AccountEmail.checkUsername(username, userEmail);
     const passwordHash = await bcrypt.hash(password, 10);
 
     const pool = getPgPool();
@@ -98,16 +100,19 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     // v2 intent before creating it, so a refused admission leaves no account.
     if (browser) await Browser.checkOperation(browser.proof, browser.operationId, ['register']);
 
-    const registration = await pool.query(
-      `
+    const registration = await EnrollmentService.transaction(async (client) => {
+      if (email) await AccountEmail.take(client, userEmail);
+      return client.query(
+        `
       INSERT INTO users (
         id, username, email, password_hash, role, status, bypass_apps
       ) VALUES (
         $1, $2, $3, $4, $5, 'active', '[]'::jsonb
       ) RETURNING *
     `,
-      [userId, username, userEmail, passwordHash, userRole]
-    );
+        [userId, username, userEmail, passwordHash, userRole]
+      );
+    });
 
     logAuditEvent({
       eventType: 'USER_REGISTER',
@@ -139,6 +144,9 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 
     return res.status(201).json({ token: session.token, user: session.user });
   } catch (err) {
+    if (err instanceof AccountEmail.EmailError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
     next(err);
   }
 });
@@ -213,7 +221,7 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
     }
 
     // After the duress passwords, which have to work, and only for somebody who knew the password.
-    if (await SharedSignIn.passwordIsClosed(user.id)) {
+    if (await ProviderSessions.passwordIsClosed(getPgPool(), user.id)) {
       return res.status(403).json({ error: 'Sign in with the shared sign-in', code: 'use_shared_sign_in' });
     }
 
@@ -283,8 +291,8 @@ async function resolveMfaCaller(req) {
 //
 // From the password step only for an account with no authenticator yet: that is how
 // an account the policy requires MFA of enrols before its first session. Replacing an
-// enrolled authenticator needs a full session and a current code from it, and a first
-// one from a full session needs the password of the account. Either way
+// enrolled authenticator needs a full session, the password and a current code from it;
+// a first one from a full session needs the password of the account. Either way
 // the new secret is held as pending; the one in use is untouched until /mfa/verify
 // confirms a code from the new one.
 async function identifyMfaCaller(req, res, next) {
@@ -304,20 +312,22 @@ async function identifyMfaCaller(req, res, next) {
   }
 }
 
-const needsPasswordToEnrol = (req) => !req.mfaCaller.passwordStepOnly && !req.mfaCaller.user.totp_enabled;
-const confirmFirstAuthenticator = requireOwnPassword({
+const fromSession = (req) => !req.mfaCaller.passwordStepOnly;
+const limitSetup = (req, res, next) => (fromSession(req) ? authenticatorSetupLimiter(req, res, next) : next());
+const confirmAuthenticator = requireOwnPassword({
   field: 'current_password',
   eventType: 'AUTH_MFA_SETUP_REJECTED',
   what: 'Authenticator not enrolled',
   freshSignIn: true,
-  when: needsPasswordToEnrol
+  when: fromSession
 });
 
-router.post('/mfa/setup', loginLimiter, identifyMfaCaller, confirmFirstAuthenticator, async (req, res, next) => {
+const startEnrolment = [loginLimiter, identifyMfaCaller, limitSetup, confirmAuthenticator];
+router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
   try {
     const { setup, auditUser: user } = await MfaSessionService.setup(req.mfaCaller, req.body && req.body.current_code, {
       returnAuditContext: true,
-      passwordConfirmed: needsPasswordToEnrol(req)
+      passwordConfirmed: fromSession(req)
     });
 
     logAuditEvent({
@@ -334,6 +344,9 @@ router.post('/mfa/setup', loginLimiter, identifyMfaCaller, confirmFirstAuthentic
 
     return res.status(200).json(setup);
   } catch (err) {
+    if (err.code === 'second_factor_invalid') {
+      await auditRejection(req, 'AUTH_MFA_SETUP_REJECTED', 'Authenticator not replaced: the code did not verify');
+    }
     next(err);
   }
 });

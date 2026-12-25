@@ -217,6 +217,26 @@ const scenarios = {
     return { backing: counterBacking(), codes };
   },
 
+  /** Five tries at another authenticator, then none. */
+  async authenticatorSetup() {
+    const app = await freshApp();
+    const { user, token } = await anAccount();
+    await dbHelper.pool.query(
+      "UPDATE users SET totp_enabled = TRUE, totp_secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' WHERE id = $1",
+      [user.id]
+    );
+    const codes = [];
+    for (let i = 0; i < 6; i++) {
+      const res = await request(app)
+        .post('/api/auth/mfa/setup')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Forwarded-For', `198.51.100.${i + 1}`)
+        .send({ username: `made-up-${i}`, current_password: OWN_PASSWORD, current_code: '000000' });
+      codes.push(res.status);
+    }
+    return { codes };
+  },
+
   /**
    * Ten gateway attempts for one domain from one address are allowed and the
    * eleventh is refused. The domain does not exist, which is the point: the limiter

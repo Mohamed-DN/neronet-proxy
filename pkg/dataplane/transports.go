@@ -25,7 +25,10 @@ func (d *Device) ReconfigureTransports(allowed []string, relays []transport.Rela
 	defer d.setMu.Unlock()
 	port := d.transportPort
 	if port == 0 {
-		port, _ = d.ListenPort()
+		var err error
+		if port, err = d.ListenPort(); err != nil {
+			return fmt.Errorf("dataplane: reading the port to keep: %w", err)
+		}
 		d.transportPort = port
 	}
 	d.mux.Reconfigure(func(cfg *transport.Config) { cfg.Relays = append([]transport.Relay(nil), relays...) })

@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -589,5 +590,48 @@ func TestCheck(t *testing.T) {
 	twin.ID = "b"
 	if err := l.SetServices([]Service{good, twin, {ID: "c"}}); err == nil || len(*l.pages.Load()) != 1 {
 		t.Errorf("%v, %d pages", err, len(*l.pages.Load()))
+	}
+}
+
+// passing is what the system answers when the program has too many files open.
+type passing struct{}
+
+func (passing) Error() string   { return "too many open files" }
+func (passing) Temporary() bool { return true }
+
+type stumbling struct {
+	net.Listener
+	falls atomic.Int32
+}
+
+func (s *stumbling) Accept() (net.Conn, error) {
+	if s.falls.Add(-1) >= 0 {
+		return nil, passing{}
+	}
+	return s.Listener.Accept()
+}
+
+func TestTheDoorOutlivesAMomentWithoutFiles(t *testing.T) {
+	from, err := net.Listen("unix", filepath.Join(t.TempDir(), "door"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &stumbling{Listener: from}
+	s.falls.Store(3)
+	d := New(Config{NodeUID: os.Getuid(), Logf: t.Logf})
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- d.Serve(ctx, s) }()
+	select {
+	case err := <-done:
+		t.Fatalf("the door closed for good: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if s.falls.Load() >= 0 {
+		t.Error("the door did not go back to its listener")
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

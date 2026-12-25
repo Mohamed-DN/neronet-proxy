@@ -32,6 +32,7 @@ const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 const DeviceAdmission = require('../services/DeviceAdmission');
 const KeyRotation = require('../services/KeyRotation');
+const ModuleLoader = require('../services/ModuleLoader');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
 // Organisation roles that decide what a node is for the rest of the mesh.
@@ -48,6 +49,13 @@ function canAdministerNodes(user, orgRole = user.org_role || user.role) {
 
 function refusePrivileged(res) {
   return res.status(403).json({ error: 'Forbidden: only an organisation administrator can change this' });
+}
+
+/** Answers the request and returns true when the organisation has the onion module off. */
+async function refuseOnion(organizationId, res) {
+  if (await ModuleLoader.isModuleEnabledForOrg(organizationId || 'org-default', 'onion')) return false;
+  res.status(403).json({ error: 'onion routing is disabled for this organization' });
+  return true;
 }
 
 router.use(authenticateToken);
@@ -344,6 +352,8 @@ router.post('/', async (req, res, next) => {
     const nodeIpClass = ip_class && VALID_IP_CLASSES.includes(ip_class) ? ip_class : 'UNKNOWN';
     const onionRouting = onion_routing_enabled !== undefined ? Boolean(onion_routing_enabled) : Number(onion_hops) > 0;
     const hops = onionRouting ? (Number(onion_hops) > 0 ? Number(onion_hops) : 3) : 0;
+    // Asked before the transaction: under its lock nothing may wait for a second connection.
+    if (onionRouting && (await refuseOnion(req.sessionAuthority.organizationIdAtIssue, res))) return;
     const killSwitch = Boolean(kill_switch_enabled);
     const endpointsArray = Array.isArray(endpoints) ? endpoints : [];
     const nodeId = `svrn-node-${crypto.randomBytes(4).toString('hex')}`;
@@ -665,6 +675,9 @@ router.put('/:id', async (req, res, next) => {
       }
     }
     const renamed = name !== null && name !== existing.name;
+
+    const { onion_routing_enabled: onion = Number(req.body.onion_hops) > 0 } = req.body;
+    if (onion && !existing.onion_routing_enabled && (await refuseOnion(existing.organization_id, res))) return;
 
     const updates = [];
     const params = [];
@@ -1184,14 +1197,7 @@ router.post('/:id/action', async (req, res, next) => {
       }
 
       const hops = newVal ? 3 : 0;
-      if (newVal) {
-        const ModuleLoader = require('../services/ModuleLoader');
-        const orgId = node.organization_id || 'org-default';
-        const isEnabled = await ModuleLoader.isModuleEnabledForOrg(orgId, 'onion');
-        if (!isEnabled) {
-          return res.status(403).json({ error: 'onion routing is disabled for this organization' });
-        }
-      }
+      if (newVal && (await refuseOnion(node.organization_id, res))) return;
 
       await pool.query(
         'UPDATE nodes SET onion_routing_enabled = $1, onion_hops = $2, updated_at = NOW() WHERE id = $3',

@@ -16,7 +16,7 @@ type recordingPSK struct {
 	keys map[string]int
 }
 
-func (r *recordingPSK) UpdatePeerPSK(peer, _ string) error {
+func (r *recordingPSK) UpdatePeerPSK(peer, _ string, _ ...string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.keys[peer]++
