@@ -284,6 +284,7 @@ type Handshake struct {
 	hash                      [blake2s.Size]byte         // hash value
 	chainKey                  [blake2s.Size]byte         // chain key
 	presharedKey              NoisePresharedKey          // psk
+	neighbourPresharedKeys    []NoisePresharedKey        // also tried on a response, see SetNeighbourPresharedKeys
 	hybridHandshake           bool                       // do a hybrid IKhfs+psk2 handshake
 	localEphemeral            NoisePrivateKey            // ephemeral secret key
 	localKEM                  *mlkem.DecapsulationKey768 // ephemeral KEM decapsulation key
@@ -791,27 +792,42 @@ func (device *Device) ConsumeMessageResponse(msg *MessageResponse) (peer *Peer, 
 		mixKey(&chainKey, &chainKey, ss[:])
 		setZero(ss[:])
 
-		// add preshared key (psk)
+		// add preshared key (psk) and authenticate transcript
 
-		var tau [blake2s.Size]byte
-		KDF3(
-			&chainKey,
-			&tau,
-			&key,
-			chainKey[:],
-			handshake.presharedKey[:],
-		)
-		mixHash(&hash, &hash, tau[:])
+		open := func(psk *NoisePresharedKey) bool {
+			// On copies: a key that does not fit must leave no trace in the state the next one starts from.
+			var tau, triedHash, triedChainKey [blake2s.Size]byte
+			defer func() {
+				setZero(tau[:])
+				setZero(triedHash[:])
+				setZero(triedChainKey[:])
+			}()
+			KDF3(
+				&triedChainKey,
+				&tau,
+				&key,
+				chainKey[:],
+				psk[:],
+			)
+			mixHash(&triedHash, &hash, tau[:])
 
-		// authenticate transcript
-
-		aead, _ := chacha20poly1305New(key[:])
-		_, err = aead.Open(nil, ZeroNonce[:], msg.Empty[:], hash[:])
-		if err != nil {
-			return false
+			aead, _ := chacha20poly1305New(key[:])
+			if _, err := aead.Open(nil, ZeroNonce[:], msg.Empty[:], triedHash[:]); err != nil {
+				return false
+			}
+			mixHash(&hash, &triedHash, msg.Empty[:])
+			chainKey = triedChainKey
+			return true
 		}
-		mixHash(&hash, &hash, msg.Empty[:])
-		return true
+		if open(&handshake.presharedKey) {
+			return true
+		}
+		for i := range handshake.neighbourPresharedKeys {
+			if open(&handshake.neighbourPresharedKeys[i]) {
+				return true
+			}
+		}
+		return false
 	}()
 
 	if !ok {

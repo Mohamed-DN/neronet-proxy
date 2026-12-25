@@ -334,6 +334,7 @@ func (device *Device) handlePeerLine(peer *ipcSetPeer, key, value string) error 
 
 		peer.handshake.mutex.Lock()
 		err := peer.handshake.presharedKey.FromHex(value)
+		peer.handshake.neighbourPresharedKeys = nil
 		peer.handshake.mutex.Unlock()
 
 		if err != nil {

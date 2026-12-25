@@ -44,6 +44,14 @@ package's behaviour; interfaces, sockets and the network stack stay on the origi
    second, unless a packet proved the session before. Measured with `TestHandshakesThatCrossDoNotDelayTheTunnel`:
    5.0 to 5.3 s without the patch, under 0.8 s with it. Nothing changes on the wire, so a stock WireGuard at the
    other end is served as before.
+6. `device/noise-protocol.go`, `device/peer.go`, `device/uapi.go`: `Peer.SetNeighbourPresharedKeys`. NeroNet changes a
+   pair's pre-shared key by the clock (`pkg/crypto/pskepoch`), and the two ends never do it at the same instant. An
+   answer made with the neighbouring key was refused, and the next try came after 5 seconds. Now the end that started
+   the handshake also tries the keys it was given here. That is for keys made from the epoch only: a phone's own
+   pre-shared key gets no neighbours, and setting any key drops those there were. The hybrid part of the handshake is as it
+   was. Nothing changes on the wire, and the answering end needs no
+   patch. Measured with `TestTunnelsStartWhileTheKeyChanges`: 5.1 to 5.3 s without the patch, a few milliseconds
+   with it.
 
 To update: copy the same directories from the new commit, delete the tests and the directories
 named above, re-apply the patches, compare `device/` with the previous copy, and run
