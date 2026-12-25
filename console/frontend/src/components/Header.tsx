@@ -82,7 +82,7 @@ function AccountMenu() {
       </Link>
       <Link to={ROUTES.glossary} className={MENU_ITEM}>
         <HelpCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
-        {t('header.glossary')}
+        {t('nav.items.glossary')}
       </Link>
       <hr className="my-1 border-rule" />
       {/* The console had no way to end a session short of destroying the account. */}

@@ -26,7 +26,6 @@ interface Options {
   size?: 'desktop' | 'tablet' | 'phone';
   path?: string;
   cloudPc?: boolean;
-  nukeArmed?: boolean;
   quarantined?: number;
   waiting?: number;
 }
@@ -40,14 +39,13 @@ function asUser(role: string) {
   };
 }
 
-function shell({ size = 'desktop', path = '/nodes', cloudPc = false, nukeArmed, quarantined, waiting }: Options) {
+function shell({ size = 'desktop', path = '/nodes', cloudPc = false, quarantined, waiting }: Options) {
   const props = {
     features: { cloud_pc: cloudPc },
     nodeCount: 3,
     reachableCount: 2,
     quarantinedCount: quarantined,
-    waitingCount: waiting,
-    nukeArmed
+    waitingCount: waiting
   };
   return (
     <QueryClientProvider client={createQueryClient()}>
@@ -177,27 +175,15 @@ describe('the status in the band', () => {
     }
   });
 
-  it('shows the armed erasure with its words and a button, and nothing when it is not armed', () => {
-    const armed = renderShell('super-admin', { nukeArmed: true });
-    expect(screen.getByText(label('status.erasureArmed'))).toBeInTheDocument();
-    // In the part that sticks, so it stays in sight when the page is scrolled.
-    expect(
-      screen.getByRole('button', { name: label('status.eraseNow') }).closest('[data-shell-topbar]')
-    ).not.toBeNull();
-    armed.unmount();
-    renderShell('super-admin');
-    expect(screen.queryByText(label('status.erasureArmed'))).toBeNull();
-  });
-
   it('uses no uppercase class and no tracked capitals', () => {
-    const { container } = renderShell('super-admin', { nukeArmed: true });
+    const { container } = renderShell('super-admin');
     expect(container.querySelectorAll('.uppercase, [class*="tracking-"]')).toHaveLength(0);
   });
 
   it.each(['desktop', 'phone'] as const)('has no accessibility violations in either theme on a %s', async (size) => {
     asUser('super-admin');
     stubLayout(size);
-    await expectAccessibleInBothThemes(shell({ size, nukeArmed: true, waiting: 1 }));
+    await expectAccessibleInBothThemes(shell({ size, waiting: 1 }));
   });
 });
 

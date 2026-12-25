@@ -10,7 +10,7 @@
   },
   "kind": {
     "web": "Web page",
-    "web_secure": "Web page with HTTPS",
+    "web_secure": "Web page that already has HTTPS",
     "files_smb": "Shared folder (Windows, SMB)",
     "files_nfs": "Shared folder (NFS)",
     "desktop": "Remote desktop",
@@ -59,12 +59,14 @@
     "opens": "The device opens only this one thing of the home network, and only for the people you choose.",
     "label": "Its name in the network",
     "labelHint": "People open it with {{host}}, in place of an address. If you remove the service, the name goes too.",
-    "page": "Open it over https, with no browser warning",
+    "page": "Open it with the padlock, without browser warnings",
     "pageHere": "The program gets its visits from this same computer. If it lets in without a password whoever is at the computer, it will let in everybody you choose.",
     "pageHome": "The stretch inside the home, from the device to the page, is not encrypted.",
     "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key.",
     "sameAddress": "Use the same name away from home too",
-    "sameAddressHint": "If you have a name of your own that leads to {{address}}, it opens by that name at home and away, from a phone and from a PC. Nothing changes on the devices with the WireGuard app."
+    "sameAddressHint": "If you have a name of your own that leads to {{address}}, it opens by that name at home and away, from a phone and from a PC. Nothing changes on the devices with the WireGuard app.",
+    "portHintOther": "The number given in the program’s guide.",
+    "missing": "The button works once the required fields are filled in."
   },
   "access": {
     "give": "Let someone in",
@@ -132,7 +134,7 @@
   },
   "remove": {
     "title": "Remove {{name}}?",
-    "body": "The program keeps running. Its list of people is gone, and from now on only your access rules decide who reaches it: on an open network, that is everyone.",
+    "body": "The program keeps running, but the list of who may use it goes: from then on only the access rules decide. If the network is open, anyone in it gets in.",
     "confirm": "Remove",
     "lanBody": "The thing keeps working at home. From outside nobody reaches it any more.",
     "networkBody": "At home nothing changes. From outside nobody reaches this network any more, also if they are using it now."
@@ -154,7 +156,7 @@
     "copied": "Address copied.",
     "until": "Until {{when}}",
     "unavailable": "It cannot be reached from your devices right now. Ask an administrator.",
-    "needsDevice": "We do not know which device is yours. Sign in with the NeroNet app on it, or ask an administrator to let that device in.",
+    "needsDevice": "We do not know which device is yours. In “My devices” mark the ones only you use, or ask an administrator to let you in.",
     "notYet": "You cannot use it yet.",
     "ask": "Ask to use it",
     "askNamed": "Ask to use {{name}}",
@@ -204,15 +206,15 @@
     "dns_name_in_use": "A device or another service already has this name in the network. Choose another.",
     "dns_name_resting": "This was the name of another service until a short time ago. It is free again 30 days after that one went, so nobody ends up in the wrong place. Choose another.",
     "not_a_page": "Only a web page opens over https.",
-    "no_door": "First choose which device opens pages over https.",
-    "door_elsewhere": "Another device opens the pages over https. Add the service there.",
+    "no_door": "First choose which device puts the padlock on the pages.",
+    "door_elsewhere": "Another device puts the padlock on. Add the service there.",
     "private_ending": "It takes a name inside a public domain. Choose how names end in Settings.",
     "not_a_door": "This device does not have the program that opens pages over https yet."
   },
   "home": {
     "title": "Homes and offices, whole",
     "body": "Choose for each device: only the device, or everything in the network it is in as well.",
-    "none": "A device can open the whole network it is in: the NAS, the printer, the router. None offers it yet, because whoever runs the device has to agree first: for your NeroNet server in the guide of the server, under “The whole network at home”; for another server when you add it, under Devices.",
+    "none": "A device can open the whole network it is in (NAS, printer, router), but whoever runs it has to agree first: for the NeroNet server in its guide, “The whole network at home”; for others when you add them in Devices.",
     "isOpen": "{{network}}, open as “{{name}}”",
     "isClosed": "{{network}}, only this device",
     "openWhole": "Open the whole network",
@@ -249,7 +251,7 @@
     "leave": "{{device}} no longer opens {{name}}"
   },
   "door": {
-    "title": "Pages over https",
+    "title": "Padlock for web pages",
     "body": "The web pages of your services open by their name and with the padlock, with no browser warning.",
     "open": "{{device}} opens them.",
     "away": "{{device}} used to open them, but the program is no longer there. They stay closed for now.",
@@ -258,8 +260,8 @@
     "none": "No device has the program that opens them yet.",
     "device": "Which device opens them?",
     "warning": "Whoever administers that computer can read what passes and act as the person who signed in. Choose one that is in your home, not a rented server.",
-    "choose": "Open pages over https",
-    "close": "Stop opening pages over https",
+    "choose": "Turn the padlock on",
+    "close": "Remove the padlock",
     "hidden": "A device that you may not see opens them. If you choose another, that one stops.",
     "nobody": "nobody known"
   },
@@ -287,7 +289,7 @@
     "title": "The certificate for the padlock",
     "off": "NeroNet can get it from {{authority}} and renew it by itself. If you gave the program on {{device}} a certificate of your own, you need nothing here.",
     "begin": "Get it by itself",
-    "account": "NeroNet has to prove that the names are yours. It writes the proof at deSEC, a free service run by a non-profit, so it never needs the password or a key of your own domain. Use an account for this alone: what NeroNet keeps can read the records of the account.",
+    "account": "NeroNet has to prove the names are yours. It does so at deSEC, a free service, so it never needs your domain’s password. Use an account for this alone.",
     "open": "Create an account at deSEC",
     "how": "There, under Token Management, create a token with “Can create domains” and “Can manage tokens”, and paste it here. NeroNet uses it once, makes one that can write only the proof, and ends yours.",
     "token": "Token of deSEC",
@@ -318,7 +320,7 @@
       "no_cname": "The first record is not there yet. After you add it, it can take a few minutes until it is seen.",
       "no_caa": "The second record is not there yet, or differs. After you add it, it can take a few minutes until it is seen.",
       "open_caa": "In the second record a part is missing. Copy the whole value.",
-      "other_caa": "Your records are right, but your domain has others that let somebody else get a certificate too. Cloudflare adds some by itself. If they are from your provider you can go on: there is a little less protection, because whoever took over the account at deSEC could get a certificate for these names.",
+      "other_caa": "Your records are right, but the domain has others that let somebody else get a certificate too (Cloudflare adds some itself). If they are your provider’s you can go on, with a little less protection.",
       "private_ending": "Your names are no longer in a public domain.",
       "dns_silent": "The name servers of your domain do not answer.",
       "door_waits": "{{device}} has not asked for the present names yet. If the program is running, it does so within a few minutes.",
@@ -351,7 +353,7 @@
     "later": "NeroNet tries again by itself after {{date}}.",
     "lists": {
       "title": "Certificates others got",
-      "off": "NeroNet can look in the public lists once a day whether somebody else got a certificate for your names, and alert you. It asks Cert Spotter, an outside service, which then sees the ending of your names and the address of this server.",
+      "off": "NeroNet can check the public lists daily for certificates others got for your names. It uses Cert Spotter, an outside service that then sees your name ending and this server.",
       "start": "Look every day",
       "stop": "Stop looking",
       "soon": "The first look comes once your pages have their certificate.",

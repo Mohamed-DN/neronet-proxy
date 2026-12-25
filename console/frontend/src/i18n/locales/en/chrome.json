@@ -14,12 +14,12 @@
       "subnets": "Sub-networks",
       "nodes": "Devices",
       "onion": "Three-stop routes",
-      "peering": "Federation",
+      "peering": "Other networks",
       "cloudpc": "Virtual computers",
       "risk": "Risk",
       "services": "Services",
       "decoys": "Decoys",
-      "acls": "Rules",
+      "acls": "Access rules",
       "audit": "Log",
       "privacy": "Privacy",
       "users": "People",
@@ -40,17 +40,13 @@
     "blockedShort_one": "{{count}} blocked",
     "blockedShort_other": "{{count}} blocked",
     "label": "Network status",
-    "inService": "{{reachable}} of {{total}} devices in service",
+    "inService": "{{reachable}} of {{total}} devices connected",
     "noDevices": "No devices",
     "blocked_one": "{{count}} device blocked",
     "blocked_other": "{{count}} devices blocked",
     "noneBlocked": "No device blocked",
     "highRisk_one": "{{count}} device at high risk",
     "highRisk_other": "{{count}} devices at high risk",
-    "erasureArmed": "Data erasure armed",
-    "erasureArmedInstant": "Armed, immediate",
-    "triggered": "Triggered",
-    "eraseNow": "Erase now",
     "waiting_one": "{{count}} device to approve",
     "waiting_other": "{{count}} devices to approve",
     "requests_one": "{{count}} access request",
@@ -63,14 +59,13 @@
     "rx": "Received",
     "tx": "Sent",
     "signOut": "Sign out of the console",
-    "accountMenu": "Account menu",
-    "glossary": "What do these words mean?"
+    "accountMenu": "Account menu"
   },
   "connection": {
     "degraded": "Live updates interrupted",
-    "offline": "Control plane unreachable",
-    "degradedBody": "Requests still get through, but the live channel is down. Figures change only when a page refreshes them.",
-    "offlineBody": "Nothing is getting through. What is on screen is the last answer this console received, not the state of the mesh.",
+    "offline": "The server is not answering",
+    "degradedBody": "The live channel has stopped. Values change only when you reload the page.",
+    "offlineBody": "You see the last answer received, not how things are now.",
     "retryIn": "Reconnecting in {{seconds}}s",
     "lastFailure": "Last failure"
   },
@@ -78,16 +73,16 @@
     "title": "This page could not be drawn",
     "body": "The console kept running. The rest of it is still usable, and the navigation at the top still works.",
     "appTitle": "The console could not be drawn",
-    "appBody": "The failure happened above every page, so there is nothing left to show but this.",
+    "appBody": "The error affects the whole console, so there is nothing else to show.",
     "retry": "Try this page again",
     "reload": "Reload the console",
     "overview": "Go to the overview",
     "errorId": "Error id",
-    "errorIdHint": "Quote this identifier when reporting the failure. The console prints the full error to the browser console and shows nothing more here."
+    "errorIdHint": "Quote this code when you report the error."
   },
   "notFound": {
     "title": "No such page",
-    "body": "This address does not belong to the console. It may have been renamed, or the link may be wrong.",
+    "body": "This page does not exist. It may have been renamed, or the address is wrong.",
     "back": "Go to the overview"
   },
   "page": {
@@ -103,15 +98,15 @@
     "working": "Signing in",
     "failed": "Sign-in failed. Check your username and password and try again. If it keeps happening, tell an administrator.",
     "mfa": {
-      "prompt": "Enter the 6-digit code shown by the verification app on your phone.",
-      "codeLabel": "Code from the verification app",
+      "prompt": "Type the 6-digit code from the app on your phone.",
+      "codeLabel": "App code",
       "submit": "Verify and sign in",
       "useRecovery": "No phone? Use a recovery code",
       "useCode": "Back to the app code",
       "recoveryPrompt": "Enter one of your recovery codes. Each code works only once.",
       "recoveryLabel": "Recovery code",
       "startOver": "Back to password",
-      "enrolIntro": "This account needs a second code. On your phone, open a verification app (for example Google Authenticator), scan the QR code below, then type the 6-digit code that the app shows.",
+      "enrolIntro": "A second code is needed. On your phone, open a code app (for example Google Authenticator), scan the QR code and type the 6 digits it shows.",
       "qrAlt": "QR code to scan with the verification app",
       "secretLabel": "If you cannot scan it, type this code into the app:",
       "recoveryIntro": "These are your recovery codes. Save them now somewhere safe: they will not be shown again. You need them if you lose your phone; each code works only once.",
@@ -129,12 +124,5 @@
   "away": {
     "title": "Cannot reach the server",
     "body": "Keep this page open. It tries again by itself and goes on when the server answers."
-  },
-  "wipe": {
-    "title": "Delete your account and its devices?",
-    "body": "Your account and every device registered to it are deleted now. This cannot be undone.",
-    "confirm": "Delete account now",
-    "done": "Account deleted.",
-    "failed": "Nothing was deleted."
-  }
+    }
 }

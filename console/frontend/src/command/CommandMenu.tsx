@@ -130,7 +130,7 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
         label: t(`chrome:nav.items.${id}`),
         run: () => navigate(ROUTES[id])
       }))
-      .filter((item) => matches(item.label));
+      .filter((item) => matches(item.key === 'page-glossary' ? `${item.label} ${t('keywords')}` : item.label));
 
     // Devices appear only once the person has typed something; the list is long.
     const devices: Item[] =
