@@ -7,7 +7,8 @@
     "navDrop": "Invia un file",
     "adminConsole": "Console di amministrazione",
     "signOut": "Esci",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "sheet": "Foglio per la famiglia"
   },
   "me": {
     "title": "I miei dispositivi",
@@ -27,8 +28,8 @@
     "blocked_other": "{{count}} dei tuoi dispositivi sono bloccati. Chiedi il motivo a un amministratore.",
     "row": {
       "reachableAs": "Raggiungibile come",
-      "rebuild": "Rifai l'accesso",
-      "rebuildLabel": "Rifai l'accesso di {{name}}",
+      "rebuild": "Rifai il collegamento",
+      "rebuildLabel": "Rifai il collegamento di {{name}}",
       "remove": "Togli",
       "removeLabel": "Togli {{name}}"
     },
@@ -39,7 +40,7 @@
       "lastSeen": "Non collegato, visto {{when}}",
       "never": "Mai collegato",
       "waiting": "In attesa che un amministratore lo approvi",
-      "expired": "Accesso scaduto: rifallo per usarlo ancora"
+      "expired": "Collegamento scaduto: rifallo per usarlo ancora"
     },
     "remove": {
       "title": "Togliere {{name}}?",
@@ -149,7 +150,7 @@
     "wait": {
       "title": "In attesa del tuo dispositivo…",
       "body": "Appena attivi il collegamento lo vediamo qui, senza che tu debba fare altro.",
-      "slow": "Non lo vediamo ancora. Controlla di aver attivato il collegamento nell'app WireGuard. Se non ci riesci, puoi rifare l'accesso dall'elenco dei dispositivi.",
+      "slow": "Non lo vediamo ancora. Controlla di aver attivato il collegamento nell'app WireGuard. Se non ci riesci, puoi rifare il collegamento dall'elenco dei dispositivi.",
       "connected": "Collegato",
       "connectedBody": "{{name}} ora è nella tua rete."
     },
@@ -306,9 +307,9 @@
       "byHand": "Se il profilo non si installa, scarica quello normale e importalo a mano."
     },
     "replace": {
-      "first": "Il vecchio accesso di {{name}} si toglie solo dopo aver creato il nuovo.",
-      "done": "Vecchio accesso di {{name}} tolto.",
-      "left": "Il vecchio accesso di {{name}} non è stato tolto.",
+      "first": "Il vecchio collegamento di {{name}} si toglie solo dopo aver creato il nuovo.",
+      "done": "Vecchio collegamento di {{name}} tolto.",
+      "left": "Il vecchio collegamento di {{name}} non è stato tolto.",
       "retry": "Riprova a toglierlo"
     }
   },

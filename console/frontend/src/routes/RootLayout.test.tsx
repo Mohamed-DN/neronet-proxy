@@ -184,7 +184,7 @@ describe('the status line when the list of devices cannot be read', () => {
   it('writes a dash and claims neither an empty network nor that none is blocked', async () => {
     renderConsole();
     const status = await screen.findByRole('group', { name: label('status.label') });
-    expect(status).toHaveTextContent('— of — devices in service');
+    expect(status).toHaveTextContent('— of — devices connected');
     expect(status).not.toHaveTextContent(label('status.noDevices'));
     expect(status).not.toHaveTextContent(label('status.noneBlocked'));
   });

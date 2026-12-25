@@ -77,6 +77,12 @@ function alertKindFor(error: unknown): AlertKind | null {
   return null;
 }
 
+/** An old access that could not be removed, and how to try again. */
+interface StillThere {
+  error: unknown;
+  retry: () => unknown;
+}
+
 /**
  * Adds a phone or computer, platform first: which device, a name, one button.
  * The keys are made here, in the browser; only the name and the two public
@@ -115,7 +121,7 @@ export default function AddDeviceRoute() {
   const [chosenMethod, setChosenMethod] = useState(old.method ?? null);
   const dropOld = useDeleteOwnDevice();
   // Undefined until the old access was dealt with; null when it is gone; else why it is still there, and how to retry.
-  const [kept, setKept] = useState<{ error: unknown; retry: () => Promise<void> } | null | undefined>(undefined);
+  const [kept, setKept] = useState<StillThere | null>();
   const [alert, setAlert] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AddResultData | null>(null);

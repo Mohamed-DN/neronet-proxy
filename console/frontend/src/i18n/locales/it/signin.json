@@ -58,7 +58,8 @@
       "connect": "L'account non è stato collegato.",
       "disconnect": "L'account è ancora collegato."
     },
-    "made": "Questo account è nato con NeroID."
+    "made": "Questo account è nato con NeroID.",
+    "keys": "Le tue chiavi, su NeroID"
   },
   "connection": {
     "title": "Accesso con NeroID",

@@ -124,15 +124,15 @@
   "passwordNote": {
     "title": "Qualcun altro ha scelto la tua password",
     "body": "È successo il {{date}}. Finché non ne scegli una tua, quella persona può entrare al posto tuo. Se non te lo aspettavi, avvisa chi gestisce questa rete.",
-    "own": "La tua password",
-    "ownBody": "Le altre sessioni del tuo account finiscono. Se entri con l'accesso della tua azienda, cambiala lì.",
     "now": "La tua password attuale",
     "chosen": "Nuova password",
     "hint": "Almeno 8 caratteri. Devi conoscerla solo tu.",
     "unchanged": "È quella attuale. Scegline un'altra.",
     "save": "Cambia la mia password",
     "done": "Password cambiata. Le altre tue sessioni sono finite.",
-    "failed": "La password non è stata cambiata."
+    "failed": "La password non è stata cambiata.",
+    "resetTitle": "La tua app dei codici è stata tolta",
+    "resetBody": "L'ha fatto {{who}} il {{date}}, e alla tua entrata ne hai collegata una nuova. Per sicurezza cambia anche la password. Se non l'avevi chiesto tu, avvisa subito chi gestisce questa rete."
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",

@@ -253,7 +253,15 @@ export default function AuditRoute() {
       {
         id: 'event_type',
         header: t('columns.eventType'),
-        cell: (e) => <span className="text-content">{what(e.event_type)}</span>
+        // The words say what kind of thing happened; which device or person, only the server's own sentence does.
+        cell: (e) => (
+          <span className="flex flex-col">
+            <span className="text-content">{what(e.event_type)}</span>
+            <span lang="en" className="break-words text-caption text-muted">
+              {e.message}
+            </span>
+          </span>
+        )
       },
       {
         id: 'severity',

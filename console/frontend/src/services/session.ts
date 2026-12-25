@@ -6,6 +6,7 @@ import {
   clearSession,
   isCurrentAuthority,
   readAccessToken,
+  storeAccessToken,
   storeActiveRole,
   storeSession
 } from './authToken';
@@ -17,6 +18,7 @@ import {
   ensureBrowserContext,
   expectedForIntent,
   forgetSelection,
+  rememberSelection,
   resyncBrowserContext,
   isLatestOperation,
   selectCandidate,
@@ -37,6 +39,10 @@ export interface ConsoleUser {
   role?: string;
   /** The user's role in their organisation, or null. The server authorises with this first. */
   org_role?: string | null;
+  totp_enabled?: boolean;
+  /** When somebody else took the authenticator of this account away, and who. */
+  authenticator_reset_at?: string | null;
+  authenticator_reset_by?: string | null;
   [key: string]: unknown;
 }
 
@@ -45,6 +51,8 @@ interface LoginResponse {
   refreshToken?: string;
   /** Browser-v2: a candidate issuance, adopted only by an explicit selection. */
   candidate?: Selection;
+  /** Browser-v2: the issuance that follows this session's, already selected by the server. */
+  selected?: Selection;
   user?: ConsoleUser;
   error?: string;
   mfa_required?: boolean;
@@ -193,6 +201,28 @@ export async function completeMfa(
   });
   if (!isCurrentAuthority(snapshot)) throw new DOMException('The console session changed during MFA', 'AbortError');
   return adoptSession(body);
+}
+
+export type AuthenticatorProof = { current_password: string; recovery_code?: string } | { current_code: string };
+
+/** The same for somebody who is signed in: a first authenticator, or a new one in place of the old. */
+export const startAuthenticator = (proof: AuthenticatorProof): Promise<MfaEnrolment> =>
+  apiRequest<MfaEnrolment>('/auth/mfa/setup', { method: 'POST', body: proof });
+
+/** A code of the new authenticator makes it count. The server answers with a new credential of this same session. */
+export async function confirmAuthenticator(code: string): Promise<void> {
+  const operation = BROWSER_PROTOCOL ? await beginWithCurrentExpectation('mfa') : null;
+  const body = await apiRequest<LoginResponse>('/auth/mfa/verify', {
+    method: 'POST',
+    body: { code, ...(operation ? { operation_id: operation.operation_id } : {}) }
+  });
+  if (!operation) {
+    adoptSession(body);
+    return;
+  }
+  if (!body?.selected) throw new Error('The control plane did not return a session');
+  await rememberSelection(body.selected);
+  storeAccessToken(body.selected.issuance_id);
 }
 
 export async function fetchCurrentUser(): Promise<ConsoleUser | null> {

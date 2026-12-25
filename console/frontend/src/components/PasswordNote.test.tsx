@@ -32,11 +32,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const open = (settings = false) =>
+const open = () =>
   renderUI(
     <QueryClientProvider client={createQueryClient()}>
       <main id="main-content" tabIndex={-1}>
-        <PasswordNote settings={settings} />
+        <PasswordNote />
       </main>
     </QueryClientProvider>
   );
@@ -93,16 +93,11 @@ describe('the note about a password somebody else chose', () => {
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
-  it('is a card in Settings then, and only one of the two is there', async () => {
-    const { unmount } = open(true);
-    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    unmount();
-    auth.user = { id: 'usr-1', username: 'anna', password_set_by_other_at: null };
-    open(true);
-    expect(screen.getByRole('heading', { name: 'Your password' })).toBeInTheDocument();
-    await fill();
-    await userEvent.click(save());
-    expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
-    expect(auth.refreshUser).not.toHaveBeenCalled();
+  it('says who took the code app away, when it was that', async () => {
+    const at = '2026-12-23T10:00:00Z';
+    auth.user = { ...auth.user, authenticator_reset_at: at, authenticator_reset_by: 'mohamed' };
+    open();
+    expect(screen.getByRole('heading', { name: 'Your code app was taken away' })).toBeInTheDocument();
+    expect(screen.getByText(/mohamed did it on/)).toBeInTheDocument();
   });
 });
