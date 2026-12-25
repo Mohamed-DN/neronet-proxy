@@ -18,7 +18,7 @@
   "status": {
     "making": "in preparazione",
     "closing": "in chiusura",
-    "closed": "chiuso, i file ci sono ancora",
+    "closed": "chiuso",
     "failed": "non creato",
     "resizing": "nuova grandezza in arrivo"
   },
@@ -87,7 +87,7 @@
   },
   "lost": {
     "title": "Serve una nuova password",
-    "body": "Si crea solo sul server di file, con questo comando. Dai la nuova password soltanto a chi la aspetta, poi premi Fatto.",
+    "body": "Creala sul server di file, dalla solo a chi la aspetta, poi premi Fatto.",
     "line": "{{who}} aspetta una nuova password per lo spazio {{name}} su {{server}}"
   },
   "mine": {
@@ -109,11 +109,15 @@
     "takeBack": "Ritira",
     "open": "Apri",
     "status": {
-      "waiting": "Aspetta il sì di un amministratore. Poi qui trovi Apri.",
-      "making": "È in preparazione.",
-      "closing": "È in chiusura.",
-      "closed": "Chiuso. I tuoi file sono ancora sul server.",
-      "denied": "Un amministratore ha detto di no."
+      "waiting": "In attesa",
+      "making": "In preparazione",
+      "closing": "In chiusura",
+      "closed": "Chiuso",
+      "denied": "Rifiutato"
+    },
+    "statusHint": {
+      "waiting": "Un amministratore deve dire di sì. Poi qui trovi Apri.",
+      "closed": "I tuoi file sono ancora sul server."
     }
   },
   "open": {
@@ -127,9 +131,9 @@
     "show": "Mostra la password",
     "making": "Il server di file la sta creando",
     "once": "Salva adesso questa password. Non si vedrà più.",
-    "given": "La password si vede una volta sola ed è già stata creata. Se non ce l'hai, chiedine una nuova.",
+    "given": "La password è già stata creata e si vede una volta sola.",
     "askNew": "Chiedi una nuova password",
-    "asked": "Hai chiesto una nuova password. Te la darà un amministratore.",
+    "asked": "Nuova password chiesta. Te la darà un amministratore.",
     "away": "Fuori casa NeroNet deve essere acceso.",
     "noDevice": "Per aprirlo fuori casa, prima aggiungi questo dispositivo in «I miei dispositivi».",
     "shut": "Fuori casa per ora non si apre. Dillo a un amministratore."
