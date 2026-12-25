@@ -366,6 +366,18 @@ describe('the certificate of the door', () => {
     await pool.query('UPDATE nodes SET admission_hold = NULL WHERE id = $1', [home.id]);
   });
 
+  it('does not wait for a turn that a clock set far ahead, only for a real pause', async () => {
+    await turnOn();
+    await asks(home, doorKey());
+    await change("next_try_at = NOW() + INTERVAL '7 days', problem = NULL");
+    await DoorCertificates.sweep();
+    assert.strictEqual((await row()).problem, null);
+    await change("next_try_at = NOW() + INTERVAL '3 months'");
+    await DoorCertificates.sweep();
+    assert.strictEqual((await row()).problem, 'no_cname');
+    assert.ok((await row()).next_try_at < new Date(Date.now() + 8 * 86_400_000));
+  });
+
   it('orders nothing before both records are as they should be', async () => {
     await turnOn();
     await asks(home, doorKey());
@@ -935,9 +947,12 @@ describe('the certificate of the door', () => {
       assert.deepStrictEqual(asked, ['casa.example.com']);
       await DoorCertificates.sweepLists();
       assert.strictEqual(asked.length, 1, 'once a day');
+      await change("lists_next_at = NOW() + INTERVAL '3 months'"); // by a clock that was ahead
+      await DoorCertificates.sweepLists();
+      assert.strictEqual(asked.length, 2);
       await set({ watch: false });
       await lookNow();
-      assert.strictEqual(asked.length, 1);
+      assert.strictEqual(asked.length, 2);
     });
 
     it('finds one that nobody here ordered, and rings until somebody knows it', async () => {
