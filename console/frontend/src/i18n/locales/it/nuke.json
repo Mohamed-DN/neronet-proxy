@@ -1,6 +1,6 @@
 {
   "title": "Cancellazione dei dati",
-  "description": "Cancella per sempre i dati di un’organizzazione. Servono due amministratori e non si torna indietro.",
+  "description": "Cancella per sempre i dati di un’organizzazione: servono due amministratori e non si torna indietro.",
   "refresh": "Aggiorna",
   "tabs": {
     "label": "Sezioni",

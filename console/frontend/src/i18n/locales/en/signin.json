@@ -58,7 +58,8 @@
       "connect": "The account was not connected.",
       "disconnect": "The account is still connected."
     },
-    "made": "This account was made by NeroID."
+    "made": "This account was made by NeroID.",
+    "keys": "Your keys, on NeroID"
   },
   "connection": {
     "title": "Sign-in with NeroID",

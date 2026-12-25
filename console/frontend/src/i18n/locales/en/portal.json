@@ -7,7 +7,8 @@
     "navDrop": "Send a file",
     "adminConsole": "Admin console",
     "signOut": "Sign out",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "sheet": "Sheet for the family"
   },
   "me": {
     "title": "My devices",
@@ -39,7 +40,7 @@
       "lastSeen": "Not connected, seen {{when}}",
       "never": "Never connected",
       "waiting": "Waiting for an administrator to approve it",
-      "expired": "Access ended: set it up again to keep using it"
+      "expired": "Connection ended: set it up again to keep using it"
     },
     "remove": {
       "title": "Remove {{name}}?",
@@ -149,7 +150,7 @@
     "wait": {
       "title": "Waiting for your device…",
       "body": "As soon as you turn the connection on, we see it here. You do not need to do anything else.",
-      "slow": "We do not see it yet. Check that you turned the connection on in the WireGuard app. If you cannot, you can set the access up again from your list of devices.",
+      "slow": "We do not see it yet. Check that you turned the connection on in the WireGuard app. If you cannot, you can set the connection up again from your list of devices.",
       "connected": "Connected",
       "connectedBody": "{{name}} is now on your network."
     },
@@ -306,9 +307,9 @@
       "byHand": "If the profile does not install, download the ordinary one and import it by hand."
     },
     "replace": {
-      "first": "The old access of {{name}} is removed only after you create the new one.",
-      "done": "Old access of {{name}} removed.",
-      "left": "The old access of {{name}} was not removed.",
+      "first": "The old connection of {{name}} is removed only after you create the new one.",
+      "done": "Old connection of {{name}} removed.",
+      "left": "The old connection of {{name}} was not removed.",
       "retry": "Try removing it again"
     }
   },
