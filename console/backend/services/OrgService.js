@@ -293,13 +293,15 @@ class OrgService {
   /**
    * List members of an organization
    */
-  static async listMembers(orgId) {
+  static async listMembers(orgId, { factors = false } = {}) {
     const pool = getPgPool();
     const res = await pool.query(
       `SELECT m.id AS membership_id, m.role, m.created_at AS joined_at,
               u.id AS user_id, u.username, u.email, u.status, u.role AS platform_role,
               -- Who comes in through the shared sign-in, and who has a password here beside it (ADR 0069).
-              c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password
+              c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password,
+              u.blocked_in_organization_id = $1 AS blocked_here
+              ${factors ? ', u.totp_enabled AS has_authenticator' : ''}
        FROM memberships m
        JOIN users u ON m.user_id = u.id
        LEFT JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id AND c.strict AND u.oidc_sub IS NOT NULL
@@ -308,6 +310,17 @@ class OrgService {
       [orgId]
     );
     return res.rows;
+  }
+
+  /** People removed from here who belong to no other organisation: they can be put back. */
+  static async listRemoved(orgId) {
+    const { rows } = await getPgPool().query(
+      `SELECT u.id AS user_id, u.username, u.email FROM users u
+        WHERE u.removed_from_organization_id = $1 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
+        ORDER BY u.username`,
+      [orgId]
+    );
+    return rows;
   }
 
   /**

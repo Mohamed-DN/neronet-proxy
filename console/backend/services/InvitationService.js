@@ -205,6 +205,14 @@ async function create({ actorId, orgId, body = {} }) {
   const email = readEmail(body);
   // The administrator can see the members anyway, so naming the clash here leaks nothing.
   if (email && (await AccountEmail.isTaken(pool, email))) {
+    const removed = await pool.query(
+      `SELECT 1 FROM users u WHERE lower(u.email) = $1 AND u.removed_from_organization_id = $2
+          AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)`,
+      [email, orgId]
+    );
+    if (removed.rows.length > 0) {
+      throw new InvitationError(409, 'removed_here', 'This person was removed from here: put them back instead');
+    }
     throw new InvitationError(409, 'email_taken', 'An account already uses that email address');
   }
 
