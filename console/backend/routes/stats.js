@@ -17,6 +17,7 @@ const ProfileHandshake = require('../services/ProfileHandshake');
 const PeerPaths = require('../services/PeerPaths');
 const ClientTransport = require('../services/ClientTransport');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
+const { PROTOCOLS, FORMATS } = require('../services/SiemExporter');
 
 // The compartment a node counts as being in, the same expression AclEngine compiles
 // with: a node enrolled without one is in its organisation's default compartment.
@@ -799,12 +800,21 @@ router.get('/siem', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
+/** Why a destination cannot be saved as asked, or null; what a change leaves out is not looked at. */
+function siemProblem({ protocol, format }) {
+  if (protocol !== undefined && !PROTOCOLS.includes(protocol)) return `protocol must be one of ${PROTOCOLS.join(', ')}`;
+  if (format !== undefined && !FORMATS.includes(format)) return `format must be one of ${FORMATS.join(', ')}`;
+  return null;
+}
+
 router.post('/siem', requireSuperAdmin, async (req, res, next) => {
   try {
     const { id, name, protocol, endpoint, format = 'rfc5424' } = req.body || {};
     if (!name || !protocol || !endpoint) {
       return res.status(400).json({ error: 'name, protocol, and endpoint are required' });
     }
+    const problem = siemProblem({ protocol, format });
+    if (problem) return res.status(400).json({ error: problem });
     const destId = id || `siem-${Date.now()}`;
     const pool = getPgPool();
     const qRes = await pool.query(
@@ -822,6 +832,8 @@ router.post('/siem', requireSuperAdmin, async (req, res, next) => {
 router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
   try {
     const { name, protocol, endpoint, format, enabled } = req.body || {};
+    const problem = siemProblem({ protocol, format });
+    if (problem) return res.status(400).json({ error: problem });
     const pool = getPgPool();
     const existing = await pool.query('SELECT * FROM audit_siem_destinations WHERE id = $1', [req.params.id]);
     if (existing.rows.length === 0) {
