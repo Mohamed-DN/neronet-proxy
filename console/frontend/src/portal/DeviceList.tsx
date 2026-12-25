@@ -17,7 +17,7 @@ export interface DeviceListProps {
   now: number;
   /** Asks to remove one device. The page owns the confirmation. */
   onRemove?: (node: MeshNode) => void;
-  /** Asks to make a new access for a phone or computer that uses the WireGuard app. The page owns the confirmation. */
+  /** Asks to make a new access for a phone or computer that uses the WireGuard app. */
   onRebuild?: (node: MeshNode) => void;
   /** Says whether only the person uses one device. */
   onOnlyMe?: (node: MeshNode, onlyMe: boolean) => void;
