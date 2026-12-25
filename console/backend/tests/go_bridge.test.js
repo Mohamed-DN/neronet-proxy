@@ -168,6 +168,23 @@ describe('Go data-plane bridge', () => {
       assert.ok(row.last_heartbeat, 'last_heartbeat was never written');
     });
 
+    it('counts at most a ceiling for one beat, and goes on when a counter is at its end', async () => {
+      const beat = () =>
+        request(app)
+          .post('/v4/control/heartbeat')
+          .send({ node_id: nodeId, tx_bytes_sec: Number.MAX_SAFE_INTEGER, rx_bytes_sec: 7 });
+      const counters = async () =>
+        (await dbHelper.pool.query('SELECT tx_bytes, rx_bytes FROM nodes WHERE id = $1', [nodeId])).rows[0];
+      await dbHelper.pool.query('UPDATE nodes SET tx_bytes = 0, rx_bytes = 0 WHERE id = $1', [nodeId]);
+      assert.strictEqual((await beat()).status, 200);
+      assert.deepStrictEqual(await counters(), { tx_bytes: '100000000000', rx_bytes: '7' });
+
+      await dbHelper.pool.query('UPDATE nodes SET tx_bytes = 9223372036854775800 WHERE id = $1', [nodeId]);
+      assert.strictEqual((await beat()).status, 200);
+      assert.strictEqual((await counters()).tx_bytes, '9223372036854775807');
+      await dbHelper.pool.query('UPDATE nodes SET tx_bytes = 0, rx_bytes = 0 WHERE id = $1', [nodeId]);
+    });
+
     it('does not invent a latency figure', async () => {
       await dbHelper.pool.query('UPDATE nodes SET latency_ms = 0 WHERE id = $1', [nodeId]);
 

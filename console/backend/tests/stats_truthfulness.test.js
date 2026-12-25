@@ -115,4 +115,15 @@ describe('statistics report the fleet, not constants', () => {
     assert.strictEqual(Number(row.total_bandwidth_tx), 24);
     assert.strictEqual(row.network_health_score, 100);
   });
+
+  it('takes a sample although the counters add up to more than its columns hold', async () => {
+    const end = '9223372036854775807';
+    const { rowCount } = await dbHelper.pool.query('UPDATE nodes SET rx_bytes = $1, tx_bytes = $1', [end]);
+    assert.ok(rowCount > 0);
+    await MetricsCollector.collectOnce();
+    const { rows } = await dbHelper.pool.query(
+      'SELECT total_bandwidth_rx, total_bandwidth_tx FROM system_metrics ORDER BY timestamp DESC LIMIT 1'
+    );
+    assert.deepStrictEqual(rows, [{ total_bandwidth_rx: end, total_bandwidth_tx: end }]);
+  });
 });

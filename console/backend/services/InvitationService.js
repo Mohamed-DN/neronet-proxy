@@ -24,6 +24,7 @@ const { promisify } = require('util');
 const bcrypt = require('bcryptjs');
 const { getPgPool } = require('../db/index');
 const { passwordProblem } = require('../utils/passwordRule');
+const AccountEmail = require('./AccountEmail');
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -41,12 +42,6 @@ const MAX_HINT_LENGTH = 128;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE_PATTERN = /^[0-9A-HJKMNP-TV-Z]{12}$/;
-const MAX_EMAIL_LENGTH = 255;
-// Deliberately simple: one @, no spaces, a dot in the domain. Mail is not delivered from here.
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-// Addresses no person owns: the placeholder every invitation-less account gets, and the
-// reserved TLD that single sign-on uses for accounts without one.
-const RESERVED_EMAIL = /@sovereign\.local$|\.invalid$/;
 const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/;
 
 const CODE_LABEL = 'neronet-invitation-code-v1';
@@ -188,16 +183,10 @@ function readEmail(body) {
   if (raw === undefined || raw === null) return null;
   const bad = () =>
     new InvitationError(400, 'invalid_email', 'email must be a valid address of at most 255 characters');
-  if (typeof raw !== 'string') throw bad();
-  const email = raw.trim().toLowerCase();
-  if (email === '') return null;
-  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email) || RESERVED_EMAIL.test(email)) throw bad();
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const email = AccountEmail.parse(raw)?.toLowerCase();
+  if (!email || AccountEmail.isReserved(email)) throw bad();
   return email;
-}
-
-async function emailInUse(client, email) {
-  const res = await client.query('SELECT 1 FROM users WHERE lower(email) = $1 LIMIT 1', [email]);
-  return res.rows.length > 0;
 }
 
 async function create({ actorId, orgId, body = {} }) {
@@ -215,7 +204,7 @@ async function create({ actorId, orgId, body = {} }) {
   const hint = readHint(body);
   const email = readEmail(body);
   // The administrator can see the members anyway, so naming the clash here leaks nothing.
-  if (email && (await emailInUse(pool, email))) {
+  if (email && (await AccountEmail.isTaken(pool, email))) {
     throw new InvitationError(409, 'email_taken', 'An account already uses that email address');
   }
 
@@ -351,7 +340,7 @@ async function accept(body) {
 
     // The address was fixed by the administrator. If someone has taken it since, the
     // invitation cannot be completed as issued; it is not spent, and nothing names the address.
-    if (invitation.email && (await emailInUse(client, invitation.email))) {
+    if (invitation.email && (await AccountEmail.isTaken(client, invitation.email))) {
       await client.query('ROLLBACK');
       throw unavailable();
     }
@@ -398,7 +387,6 @@ module.exports = {
   InvitationError,
   INVALID,
   INVITABLE_ROLES,
-  RESERVED_EMAIL,
   USERNAME_PATTERN,
   // Exposed for tests.
   deriveCode,

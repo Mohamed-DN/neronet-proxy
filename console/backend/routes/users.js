@@ -9,6 +9,7 @@ const { logAuditEvent, recordAuditEvent, forwardAuditEvent } = require('../utils
 const { revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
+const AccountEmail = require('../services/AccountEmail');
 const { RemovalError } = require('../services/MemberRemoval');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { passwordProblem } = require('../utils/passwordRule');
@@ -78,7 +79,7 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
 
     const userId = `usr-${uuidv4().substring(0, 8)}`;
     const userRole = role === 'super-admin' ? 'super-admin' : 'user';
-    const userEmail = email || `${username}@sovereign.local`;
+    const userEmail = email ? AccountEmail.read(email) : `${username}@sovereign.local`;
     const passwordHash = await bcrypt.hash(password, 10);
     const bypassAppsJson = JSON.stringify(Array.isArray(bypass_apps) ? bypass_apps : []);
 
@@ -88,16 +89,19 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
       return res.status(409).json({ error: 'Username already exists' });
     }
 
-    await pool.query(
-      `
+    await EnrollmentService.transaction(async (client) => {
+      if (email) await AccountEmail.take(client, userEmail);
+      await client.query(
+        `
       INSERT INTO users (
         id, username, email, password_hash, role, status, bypass_apps, password_set_by_other_at
       ) VALUES (
         $1, $2, $3, $4, $5, 'active', $6::jsonb, NOW()
       )
     `,
-      [userId, username, userEmail, passwordHash, userRole, bypassAppsJson]
-    );
+        [userId, username, userEmail, passwordHash, userRole, bypassAppsJson]
+      );
+    });
 
     const createdRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
     const createdUser = formatUser(createdRes.rows[0]);
@@ -117,6 +121,9 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
 
     return res.status(201).json({ user: createdUser });
   } catch (err) {
+    if (err instanceof AccountEmail.EmailError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
     next(err);
   }
 });
@@ -146,7 +153,20 @@ const confirmNewPassword = requireOwnPassword({
   severity: 'warn',
   when: (req) => Boolean(req.body?.password)
 });
-router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next) => {
+// People sign in with their address, and it says who they are. Asked once when the password changes too.
+const confirmNewEmail = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_EMAIL_CHANGE_REJECTED',
+  what: 'E-mail address not changed',
+  severity: 'warn',
+  freshSignIn: true,
+  when: async (req) => {
+    if (!req.body?.email || req.body.password || req.user.id !== req.params.id) return false;
+    const { rows } = await getPgPool().query('SELECT email FROM users WHERE id = $1', [req.params.id]);
+    return rows[0]?.email !== req.body.email;
+  }
+});
+router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, async (req, res, next) => {
   try {
     if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({ error: 'Missing update body' });
@@ -162,9 +182,14 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
     const params = [];
     let pIdx = 1;
 
-    if (req.body.email) {
+    let newEmail = null;
+    if (req.body.email && req.body.email !== existingRes.rows[0].email) {
+      newEmail = AccountEmail.read(req.body.email);
+      if (AccountEmail.isReserved(newEmail)) {
+        return res.status(400).json({ error: 'This address is a placeholder', code: 'invalid_email' });
+      }
       updates.push(`email = $${pIdx++}`);
-      params.push(req.body.email);
+      params.push(newEmail);
     }
     if (req.body.status && req.user.role === 'super-admin') {
       updates.push(`status = $${pIdx++}`);
@@ -199,6 +224,7 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
       params.push(req.params.id);
       const record = await retryDeadlock(() =>
         EnrollmentService.transaction(async (client) => {
+          if (newEmail) await AccountEmail.take(client, newEmail, req.params.id);
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
@@ -229,7 +255,9 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
     const updatedRes = await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id]);
     return res.status(200).json({ user: formatUser(updatedRes.rows[0]) });
   } catch (err) {
-    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
+    if (err instanceof RemovalError || err instanceof AccountEmail.EmailError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
     next(err);
   }
 });

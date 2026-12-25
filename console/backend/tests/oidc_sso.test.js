@@ -425,6 +425,33 @@ describe('OIDC sign-in', () => {
     assert.strictEqual((await signIn(claims)).status, 200);
   });
 
+  it('an owner decides about the deleted people of their own organisation only', async () => {
+    const claims = { sub: 'idp-sub-gone', email: 'gone@enterprise.test', groups: ['idp-general'] };
+    assert.strictEqual((await signIn(claims)).status, 200);
+    const { id } = (await pool.query('SELECT id FROM users WHERE oidc_sub = $1', [claims.sub])).rows[0];
+    await AccountRemoval.deleteAccount(id, { id: null, username: 'an administrator' });
+
+    await pool.query("INSERT INTO organizations (id, name, slug) VALUES ('org-next', 'Next', 'next')");
+    await pool.query(
+      `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+       VALUES ('usr-next', 'usr-next', 'next@enterprise.test', 'x', 'user', 'org-next')`
+    );
+    await pool.query(
+      "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-next', 'usr-next', 'org-next', 'owner')"
+    );
+    const token = await issueConsoleTestToken({
+      id: 'usr-next',
+      username: 'usr-next',
+      role: 'user',
+      organization_id: 'org-next'
+    });
+    const forget = (org) =>
+      request(app).delete(`/api/organizations/${org}/removed-sign-ins`).set('Authorization', `Bearer ${token}`);
+    assert.strictEqual((await forget(orgId)).status, 404);
+    assert.strictEqual((await signIn(claims)).status, 401);
+    assert.deepStrictEqual((await forget('org-next')).body, { forgotten: 0 });
+  });
+
   it('leaves an owner the owner, whatever the groups say', async () => {
     const claims = { sub: 'idp-sub-owner', email: 'owner@enterprise.test', groups: ['idp-general'] };
     assert.strictEqual((await signIn(claims)).status, 200);
@@ -452,6 +479,17 @@ describe('OIDC sign-in', () => {
     assert.strictEqual(row.organization_id, 'org-default');
     assert.strictEqual(row.role, 'super-admin');
     assert.strictEqual(row.oidc_sub, null);
+  });
+
+  it('gives a new account a placeholder when the provider sends no usable address', async () => {
+    for (const [sub, email] of [
+      ['idp-sub-odd-1', 'not an address'],
+      ['idp-sub-odd-2', 'somebody@sovereign.local']
+    ]) {
+      assert.strictEqual((await signIn({ sub, email, groups: [] })).status, 200);
+      const { rows } = await pool.query('SELECT email FROM users WHERE oidc_sub = $1', [sub]);
+      assert.match(rows[0].email, /^oidc-[0-9a-f]+@sso\.invalid$/);
+    }
   });
 
   it('ends the session, and only that, when the provider has deactivated the user', async () => {

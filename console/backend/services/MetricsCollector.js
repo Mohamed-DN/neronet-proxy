@@ -1,6 +1,7 @@
 const { isPostgres, getPgPool, getDatabase } = require('../db/index');
 const { derivePostureStatus, emptyPostureCounts } = require('../utils/posture');
 const { nodeVisibility } = require('./FleetVisibility');
+const { MAX_COUNTER } = require('./HeartbeatBuffer');
 
 // Nodes report every 15 seconds. A node is counted as live if it has been heard
 // from within four of those intervals, which absorbs one lost datagram and a slow
@@ -183,7 +184,7 @@ async function writeSample(state) {
       INSERT INTO system_metrics
         (active_nodes, active_users, total_bandwidth_rx, total_bandwidth_tx,
          cpu_usage_pct, memory_usage_mb, active_circuits, network_health_score)
-      VALUES ($1, $2, $3, $4, $5, $6, 0, $7)`,
+      VALUES ($1, $2, LEAST($3::numeric, ${MAX_COUNTER}), LEAST($4::numeric, ${MAX_COUNTER}), $5, $6, 0, $7)`,
       params
     );
     await pool.query(`DELETE FROM system_metrics WHERE timestamp < now() - make_interval(hours => $1)`, [

@@ -1,28 +1,27 @@
 const express = require('express');
-const { requireNodeOwnership } = require('../middleware/ownership');
 const router = express.Router();
 const RiskEngine = require('../services/RiskEngine');
 const { authenticateToken } = require('../middleware/auth');
-const { resolveUserOrg } = require('../middleware/rbac');
-const { isPostgres, getPgPool, getDatabase } = require('../db/index');
+const { getPgPool } = require('../db/index');
+const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readPostureCounts } = require('../services/MetricsCollector');
 
 router.use(authenticateToken);
-// A token issued without an organisation claim must not fall back to the default
-// organisation: the organisation comes from the user's record.
-router.use(resolveUserOrg);
 
-// Node names, owners and scores are tenant data. These overviews listed every node on
-// the platform to any signed-in user; they now cover the caller's organisation, and
-// the whole platform for the platform super-admin only.
-function scopeOf(req) {
-  return req.user.role === 'super-admin' ? undefined : req.user.organization_id || 'org-default';
+// Names, owners and scores belong to whoever may see the device: the same devices as GET /api/nodes, in every list and
+// every count. The organisation and the role come from the account's record, not from the token.
+async function viewOf(req) {
+  return {
+    tier: req.user.compartment_access || req.user.access_tier || 'standard',
+    scope: await resolveMetricsScope(req.user, req.query.org_id)
+  };
 }
 
 // 2. List All Node Risk Scores
 router.get('/scores', async (req, res, next) => {
   try {
-    const risk_scores = await RiskEngine.getAllRiskScores(scopeOf(req));
+    const { tier, scope } = await viewOf(req);
+    const risk_scores = await RiskEngine.getAllRiskScores(tier, scope);
     return res.status(200).json({ risk_scores });
   } catch (err) {
     next(err);
@@ -32,7 +31,8 @@ router.get('/scores', async (req, res, next) => {
 // 3. Behavioral Risk Dashboard Summary
 router.get('/dashboard', async (req, res, next) => {
   try {
-    const dashboard = await RiskEngine.getRiskDashboard(scopeOf(req));
+    const { tier, scope } = await viewOf(req);
+    const dashboard = await RiskEngine.getRiskDashboard(tier, scope);
     return res.status(200).json(dashboard);
   } catch (err) {
     next(err);
@@ -48,14 +48,14 @@ router.get('/dashboard', async (req, res, next) => {
 // backs /dashboard.
 router.get('/summary', async (req, res, next) => {
   try {
-    const d = await RiskEngine.getRiskDashboard(scopeOf(req));
-    const anomalies = await countRecentAnomalies(scopeOf(req));
+    const { tier, scope } = await viewOf(req);
+    const d = await RiskEngine.getRiskDashboard(tier, scope);
+    const anomalies = (await recentRiskEvents(500, tier, scope)).length;
 
     // Risk and posture are separate facts. A low risk score says nothing was seen
     // going wrong; it is not evidence that the host is hardened, and the dashboard
     // labelled its low-risk count "Fully compliant posture" on that basis.
-    const accessTier = req.user.compartment_access || 'standard';
-    const posture = await readPostureCounts(accessTier, scopeOf(req));
+    const posture = await readPostureCounts(tier, scope.organizationId, scope.userId);
 
     return res.status(200).json({
       distribution: {
@@ -77,7 +77,8 @@ router.get('/summary', async (req, res, next) => {
 router.get('/events', async (req, res, next) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 100, 500);
-    const events = await recentRiskEvents(limit, scopeOf(req));
+    const { tier, scope } = await viewOf(req);
+    const events = await recentRiskEvents(limit, tier, scope);
     return res.status(200).json({ events });
   } catch (err) {
     next(err);
@@ -89,7 +90,8 @@ router.get('/events', async (req, res, next) => {
 router.get('/leaderboard', async (req, res, next) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 10, 100);
-    const d = await RiskEngine.getRiskDashboard(scopeOf(req));
+    const { tier, scope } = await viewOf(req);
+    const d = await RiskEngine.getRiskDashboard(tier, scope);
 
     const ranked = d.nodes
       .filter((n) => Number(n.risk_score) > 0)
@@ -122,26 +124,19 @@ const RISK_EVENT_TYPES = [
   'RISK_ATTESTATION'
 ];
 
-async function recentRiskEvents(limit, organizationId) {
-  // Audit events carry no organisation; a risk event names its node as target, so an
-  // organisation's view is the events about its nodes.
-  const scoped = organizationId !== undefined;
-  const rows = await runRiskQuery(
+async function recentRiskEvents(limit, tier, scope) {
+  const visible = nodeVisibility(tier, scope, 2);
+  // A risk event names its node as target. Whoever sees every node also reads those of nodes that are gone.
+  const everything = visible.where === 'TRUE';
+  const { rows } = await getPgPool().query(
     `SELECT id, event_type, actor_username, target_id, severity, message, created_at
        FROM audit_events
       WHERE event_type = ANY($1)
         AND created_at > now() - interval '24 hours'
-        ${scoped ? "AND target_id IN (SELECT id FROM nodes WHERE COALESCE(organization_id, 'org-default') = $3)" : ''}
+        ${everything ? '' : `AND target_id IN (SELECT n.id FROM nodes n ${visible.join} WHERE ${visible.where})`}
       ORDER BY created_at DESC
       LIMIT $2`,
-    scoped ? [RISK_EVENT_TYPES, limit, organizationId] : [RISK_EVENT_TYPES, limit],
-    `SELECT id, event_type, actor_username, target_id, severity, message, created_at
-       FROM audit_events
-      WHERE event_type IN (${RISK_EVENT_TYPES.map(() => '?').join(',')})
-        AND created_at > datetime('now', '-24 hours')
-      ORDER BY created_at DESC
-      LIMIT ?`,
-    [...RISK_EVENT_TYPES, limit]
+    [RISK_EVENT_TYPES, limit, ...visible.params]
   );
 
   return rows.map((r) => ({
@@ -155,25 +150,16 @@ async function recentRiskEvents(limit, organizationId) {
   }));
 }
 
-async function countRecentAnomalies(organizationId) {
-  const rows = await recentRiskEvents(500, organizationId);
-  return rows.length;
-}
-
-async function runRiskQuery(pgSql, pgParams, sqliteSql, sqliteParams) {
-  if (isPostgres()) {
-    const result = await getPgPool().query(pgSql, pgParams);
-    return result.rows;
-  }
-  return getDatabase()
-    .prepare(sqliteSql)
-    .all(...sqliteParams);
-}
-
 // 5. Get Risk Details for Specific Node
 async function handleGetNodeRisk(req, res, next) {
   try {
-    const node = await RiskEngine.getNodeById(req.params.id);
+    const { tier, scope } = await viewOf(req);
+    const visible = nodeVisibility(tier, scope, 1);
+    const found = await getPgPool().query(
+      `SELECT n.* FROM nodes n ${visible.join} WHERE n.id = $1 AND ${visible.where}`,
+      [req.params.id, ...visible.params]
+    );
+    const node = found.rows[0];
     if (!node) {
       return res.status(404).json({ error: 'Node not found' });
     }
@@ -193,9 +179,7 @@ async function handleGetNodeRisk(req, res, next) {
   }
 }
 
-// Risk score, name and quarantine reason are tenant data: without this any
-// authenticated user could read them for any node in the system.
-router.get('/:id/risk', requireNodeOwnership, handleGetNodeRisk);
-router.get('/:id', requireNodeOwnership, handleGetNodeRisk);
+router.get('/:id/risk', handleGetNodeRisk);
+router.get('/:id', handleGetNodeRisk);
 
 module.exports = router;

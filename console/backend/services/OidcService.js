@@ -28,6 +28,7 @@ const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
+const AccountEmail = require('./AccountEmail');
 const Protocol = require('./OidcProtocol');
 
 const { OidcError } = Protocol;
@@ -427,9 +428,9 @@ async function provision(client, { config, claims, organizationId, mappedRole })
     throw new OidcError('This account was deleted; an administrator of the organization can let it back in', 'deleted');
   }
 
-  const email = claims.email || fallbackEmail(config.id, claims.sub);
-  const clash = await client.query('SELECT id FROM users WHERE lower(email) = lower($1)', [email]);
-  if (clash.rows.length > 0) {
+  const given = AccountEmail.parse(claims.email);
+  const email = given && !AccountEmail.isReserved(given) ? given : fallbackEmail(config.id, claims.sub);
+  if (await AccountEmail.isTaken(client, email)) {
     // Linking here would let any organisation's provider take over the account
     // that owns this address, in whichever organisation it lives.
     throw new OidcError(

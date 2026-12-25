@@ -31,6 +31,11 @@ const nodeKey = (nodeId) => `${prefix}hb:node:${nodeId}`;
 const ENTRY_TTL_SECONDS = 600;
 const FLUSH_BATCH = 500;
 
+// What one beat can add to a counter: more than a 40 Gbit/s link carries between two beats.
+const MAX_BEAT_BYTES = 1e11;
+// The end of a BIGINT, where a counter stays.
+const MAX_COUNTER = '9223372036854775807';
+
 let flushTimer = null;
 let flushing = null;
 
@@ -256,8 +261,8 @@ async function persistTogether(updates) {
       for (const { nodeId, metrics } of updates) {
         await client.query(
           `UPDATE nodes SET
-             tx_bytes = tx_bytes + $1,
-             rx_bytes = rx_bytes + $2,
+             tx_bytes = LEAST(tx_bytes + $1::numeric, ${MAX_COUNTER}),
+             rx_bytes = LEAST(rx_bytes + $2::numeric, ${MAX_COUNTER}),
              cpu_usage_pct = $3,
              memory_usage_pct = $4,
              battery_pct = $5,
@@ -377,5 +382,7 @@ module.exports = {
   flush,
   startFlusher,
   stopFlusher,
-  PENDING_SET
+  PENDING_SET,
+  MAX_BEAT_BYTES,
+  MAX_COUNTER
 };

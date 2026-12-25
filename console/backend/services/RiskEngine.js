@@ -20,6 +20,7 @@ const RevocationEngine = require('./RevocationEngine');
 const logger = require('../utils/logger');
 const { AUTO_QUARANTINE_REASON } = require('../utils/quarantine');
 const { heldOnly } = require('./DeviceAdmission');
+const { nodeVisibility } = require('./FleetVisibility');
 
 const EARTH_RADIUS_KM = 6371.0;
 
@@ -348,36 +349,15 @@ async function ingestTelemetry(nodeId, telemetry) {
 }
 
 /**
- * Lists risk scores for all nodes.
+ * Risk scores of the nodes a caller may see: `accessTier` and `scope` are those of FleetVisibility.
  */
-/**
- * Risk scores, for one organisation's nodes or, without one, for every node (the
- * platform super-admin's view).
- */
-async function getAllRiskScores(organizationId) {
-  let rows = [];
-  if (isPostgres()) {
-    const pool = getPgPool();
-    const res =
-      organizationId === undefined
-        ? await pool.query(
-            'SELECT id, name, user_id, risk_score, is_quarantined, is_healthy, latency_ms FROM nodes ORDER BY risk_score DESC'
-          )
-        : await pool.query(
-            `SELECT id, name, user_id, risk_score, is_quarantined, is_healthy, latency_ms FROM nodes
-              WHERE COALESCE(organization_id, 'org-default') = $1 ORDER BY risk_score DESC`,
-            [organizationId]
-          );
-    rows = res.rows;
-  } else {
-    const db = getDatabase();
-    ensureTelemetrySchema(db);
-    rows = db
-      .prepare(
-        'SELECT id, name, user_id, risk_score, is_quarantined, is_healthy, latency_ms FROM nodes ORDER BY risk_score DESC'
-      )
-      .all();
-  }
+async function getAllRiskScores(accessTier, scope) {
+  const visible = nodeVisibility(accessTier, scope);
+  const { rows } = await getPgPool().query(
+    `SELECT n.id, n.name, n.user_id, n.risk_score, n.is_quarantined, n.is_healthy, n.latency_ms
+       FROM nodes n ${visible.join} WHERE ${visible.where} ORDER BY n.risk_score DESC`,
+    visible.params
+  );
 
   return rows.map((n) => {
     const score = Number(n.risk_score) || 0;
@@ -400,8 +380,8 @@ async function getAllRiskScores(organizationId) {
 /**
  * Gets aggregated behavioral risk dashboard data.
  */
-async function getRiskDashboard(organizationId) {
-  const scores = await getAllRiskScores(organizationId);
+async function getRiskDashboard(accessTier, scope) {
+  const scores = await getAllRiskScores(accessTier, scope);
   const total = scores.length;
   const lowRisk = scores.filter((s) => s.risk_score < 40).length;
   const mediumRisk = scores.filter((s) => s.risk_score >= 40 && s.risk_score <= 75).length;

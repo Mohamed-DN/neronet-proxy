@@ -868,6 +868,12 @@ router.delete('/siem/:id', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
+/** A cell a spreadsheet shows as text: it takes one that begins like a formula for a formula. */
+const csvText = (value) =>
+  `"${String(value ?? '')
+    .replace(/^[=+\-@\t\r]/, "'$&")
+    .replace(/"/g, '""')}"`;
+
 // WP-408: Compliance Export Endpoint
 router.get('/export', requireSuperAdmin, async (req, res, next) => {
   try {
@@ -898,15 +904,17 @@ router.get('/export', requireSuperAdmin, async (req, res, next) => {
         lines.push(
           [
             e.sequence_num,
-            `"${e.created_at}"`,
-            `"${e.event_type}"`,
-            `"${e.severity}"`,
-            `"${e.actor_username || ''}"`,
-            `"${e.target_id || ''}"`,
-            `"${(e.message || '').replace(/"/g, '""')}"`,
-            `"${e.entry_hash}"`,
-            `"${e.prev_hash}"`,
-            `"${e.ip_address || ''}"`
+            ...[
+              e.created_at,
+              e.event_type,
+              e.severity,
+              e.actor_username,
+              e.target_id,
+              e.message,
+              e.entry_hash,
+              e.prev_hash,
+              e.ip_address
+            ].map(csvText)
           ].join(',')
         );
       }
@@ -927,7 +935,7 @@ router.get('/export', requireSuperAdmin, async (req, res, next) => {
 });
 
 // WP-306: Disaster Recovery Backup Proof Endpoints
-router.get('/recovery-proof/latest', async (req, res, next) => {
+router.get('/recovery-proof/latest', requireSuperAdmin, async (req, res, next) => {
   try {
     const { BackupRecoveryProofService } = require('../services/BackupRecoveryProofService');
     const pool = getPgPool();

@@ -123,6 +123,20 @@ describe('PostgreSQL and Valkey away and back', () => {
     assert.deepStrictEqual(await HeartbeatBuffer.flush(), { flushed: 0 });
   });
 
+  it('goes on storing beats of a device whose counters are at their end', async () => {
+    const end = '9223372036854775807';
+    await pool.query(
+      "UPDATE nodes SET tx_bytes = $1, rx_bytes = $1::bigint - 5, last_heartbeat = NULL WHERE id = 'node-away-a'",
+      [end]
+    );
+    await beat('a');
+    await HeartbeatBuffer.flush();
+    const { tx_bytes, rx_bytes, last_heartbeat } = await row('a');
+    assert.deepStrictEqual([tx_bytes, rx_bytes], [end, end]);
+    assert.ok(last_heartbeat);
+    await pool.query("UPDATE nodes SET tx_bytes = 0, rx_bytes = 0 WHERE id = 'node-away-a'");
+  });
+
   it('announces new endpoints although the database was away at that moment', async () => {
     const NetmapService = require('../services/NetmapService');
     const at = (host) => [{ ip_address: host, port: 51820, protocol: 'udp' }];
