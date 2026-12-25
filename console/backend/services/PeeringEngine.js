@@ -79,7 +79,13 @@ function getLocalEd25519KeyPair() {
   const pem = generated.privateKey.export({ type: 'pkcs8', format: 'pem' });
 
   // The private half of this mesh's federation identity.
-  keepFile(keyPath, pem);
+  try {
+    keepFile(keyPath, pem, { once: true });
+  } catch (err) {
+    // Another process created it first: both must show the same one.
+    if (err.code === 'EEXIST') return getLocalEd25519KeyPair();
+    throw err;
+  }
 
   logger.info(`Generated a new peering identity at ${keyPath}.`);
 
@@ -679,6 +685,7 @@ async function getPeeringAgreementById(peeringId) {
 
 module.exports = {
   verifyPeeringTokenSignature,
+  getLocalEd25519KeyPair,
   publicKeyFingerprint,
   createPeeringRequest,
   acceptPeeringAgreement,
