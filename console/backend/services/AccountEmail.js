@@ -29,11 +29,14 @@ function parse(raw) {
   return email.length <= MAX_LENGTH && PATTERN.test(email) ? email : null;
 }
 
-/** Whether another account than `exceptUserId` has the address. Nobody else can take it until the transaction ends. */
+/**
+ * Whether another account than `exceptUserId` has the address, also as its username: sign-in takes that first. Nobody
+ * else can take it until the transaction ends.
+ */
 async function isTaken(client, email, exceptUserId = null) {
   await client.query('SELECT pg_advisory_xact_lock($1, hashtext(lower($2)))', [LOCK, email]);
   const { rowCount } = await client.query(
-    'SELECT 1 FROM users WHERE lower(email) = lower($1) AND id IS DISTINCT FROM $2 LIMIT 1',
+    'SELECT 1 FROM users WHERE lower($1) IN (lower(email), lower(username)) AND id IS DISTINCT FROM $2 LIMIT 1',
     [email, exceptUserId]
   );
   return rowCount > 0;
