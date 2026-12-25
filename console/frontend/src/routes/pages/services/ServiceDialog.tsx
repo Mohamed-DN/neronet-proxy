@@ -48,6 +48,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [behind, setBehind] = useState(Boolean(service?.lan_host));
   const [address, setAddress] = useState(service?.lan_host ?? '');
   const [sameAddress, setSameAddress] = useState(service?.home_address ?? false);
+  const [wake, setWake] = useState(service?.wake !== undefined && service.wake !== 'off');
   const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol === 'UDP' ? 'UDP' : 'TCP');
   const [requestable, setRequestable] = useState(service?.requestable ?? false);
   const [access, setAccess] = useState(NO_ACCESS);
@@ -56,6 +57,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
 
   const networks = nodes.find((n) => n.id === host)?.lan_networks ?? [];
   const lan = service ? Boolean(service.lan_host) : behind && networks.length > 0;
+  const mayWake = lan && (Boolean(nodes.find((n) => n.id === host)?.lan_wakes) || wake);
   const seldomOnDevice = kind === 'printer' || kind === 'camera';
 
   // neronet-desk runs on a device of the network; a computer beside it shows its screen the way Windows does.
@@ -98,7 +100,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       ...(offered || service?.page ? { page } : {}),
       ...(writtenLabel ? { dns_label: writtenLabel } : {}),
       ...(lan
-        ? { lan_host: address.trim(), lan_port: Number(port), home_address: sameAddress }
+        ? { lan_host: address.trim(), lan_port: Number(port), home_address: sameAddress, ...(mayWake ? { wake } : {}) }
         : { port: Number(port) })
     };
     try {
@@ -195,6 +197,12 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             checked={sameAddress}
             onChange={(e) => setSameAddress(e.target.checked)}
           />
+        )}
+        {mayWake && (
+          <div className="space-y-1">
+            <Checkbox label={t('form.wake')} checked={wake} onChange={(e) => setWake(e.target.checked)} />
+            {wake && <p className="text-body text-ink-muted">{t(page ? 'form.wakePage' : 'form.wakeHint')}</p>}
+          </div>
         )}
         <FormField label={t('form.name')} required>
           <Input

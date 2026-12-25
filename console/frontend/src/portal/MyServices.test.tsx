@@ -157,4 +157,9 @@ describe('the address of a service', () => {
     expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 3389 })).toBeNull();
     expect(pageOf({ ...PHOTOS, kind: 'desktop', port: 7610, at_home: true })).toBeNull();
   });
+
+  it('says that opening a computer that sleeps wakes it', async () => {
+    renderWith([{ ...PHOTOS, kind: 'files_smb', at_home: true, wakes: true }]);
+    expect(await screen.findByText(/If it is asleep, opening it wakes it/)).toBeInTheDocument();
+  });
 });

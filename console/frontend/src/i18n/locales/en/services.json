@@ -64,6 +64,9 @@
     "pageHome": "The stretch inside the home, from the device to the page, is not encrypted.",
     "pageKey": "The program has a certificate of its own: after saving we ask you to accept its key.",
     "sameAddress": "Use the same name away from home too",
+    "wake": "Wake it when somebody opens it",
+    "wakeHint": "For a computer that goes to sleep. Whoever may open it wakes it by opening it, which can take a minute. Allow Wake-on-LAN in the computer's settings first, and connect it by cable.",
+    "wakePage": "A page opened over https does not wake it. Opened at its address and port, it does.",
     "sameAddressHint": "A name of your own that leads to {{address}} then opens it at home and away, with nothing to change on the devices.",
     "portHintOther": "The number given in the program’s guide.",
     "missing": "The button works once the required fields are filled in."
@@ -101,6 +104,11 @@
     },
     "nameWaits": "Phones and PCs with the WireGuard app do not know this name yet: update NeroNet on {{devices}}. Until then the address works.",
     "sameAddressWaits": "It does not work away from home yet: update NeroNet on {{devices}} first.",
+    "sleeps": "It does not answer now. It is woken when somebody opens it.",
+    "wake": {
+      "unknown": "It cannot be woken yet: turn it on once and wait a few minutes. If this stays, {{device}} is not in the same network or runs in a container of its own.",
+      "unable": "It cannot be woken: update NeroNet on {{device}}, which has to run on Linux."
+    },
     "signAgain": "The list of devices signed by whoever runs the network does not have this home address: it has to be signed again.",
     "signAfterUpdate": "The list of devices signed by whoever runs the network does not have this home address: update NeroNet on {{devices}}, then it has to be signed again."
   },
@@ -158,6 +166,7 @@
     "until": "Until {{when}}",
     "unavailable": "Not reachable now",
     "needsDevice": "Say which device is yours",
+    "wakes": "If it is asleep, opening it wakes it. Wait a minute, then try again.",
     "ask": "Ask to use it",
     "askNamed": "Ask to use {{name}}",
     "asked": "Request sent",

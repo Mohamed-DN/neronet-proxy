@@ -99,6 +99,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
   /** Phones may open it at its home address from outside too (ADR 0067), and the gateways that cannot do that yet. */
   home_address?: boolean;
   home_address_waits?: string[];
+  /** Whether it is woken when somebody opens it (ADR 0073). `unknown` until its device has seen it on. */
+  wake?: 'off' | 'unable' | 'unknown' | 'ready';
   /** The owner's signed list does not have it as it is now; `waits` are the devices to update before signing again. */
   sign_again?: { waits: string[] };
   /** What the device last said of it; null until it has said something. */
@@ -172,7 +174,7 @@ export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind'
 } & (
     | { port: number }
     // The server chooses the port of the device.
-    | { lan_host: string; lan_port: number; home_address: boolean }
+    | { lan_host: string; lan_port: number; home_address: boolean; wake?: boolean }
   );
 
 /** What can be said of a whole network when it is opened, and changed later. */
@@ -200,6 +202,8 @@ export type MyService = {
       device_name: string;
       /** The device only leads to it: what answers is beside it, in the home network. */
       at_home?: boolean;
+      /** Opening it wakes it when it sleeps. */
+      wakes?: boolean;
       /** Set for a whole network. */
       home?: {
         network: string;

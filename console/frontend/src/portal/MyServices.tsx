@@ -96,9 +96,12 @@ function Granted({ service }: { service: GrantedService }) {
         <Heading service={service} />
         <Where service={service} />
         {service.available ? (
-          <p className="mt-1 min-w-0 break-all">
-            <CodeText>{address}</CodeText>
-          </p>
+          <>
+            <p className="mt-1 min-w-0 break-all">
+              <CodeText>{address}</CodeText>
+            </p>
+            {service.wakes && !page && <p className="mt-1 text-caption text-muted">{t('mine.wakes')}</p>}
+          </>
         ) : (
           <Unavailable service={service} />
         )}

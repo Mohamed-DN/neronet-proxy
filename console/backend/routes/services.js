@@ -95,6 +95,8 @@ const CHECKS = {
   requestable: (value) => yesOrNo(value, 'requestable'),
   // Phones may open it at the address it has at home (ADR 0067).
   home_address: (value) => yesOrNo(value, 'home_address'),
+  // Woken when somebody opens it and it sleeps (ADR 0073).
+  wake: (value) => yesOrNo(value, 'wake'),
   // Opened over https by the door of the device (ADR 0064).
   page: (value) => yesOrNo(value, 'page'),
   other_origins: (value) => yesOrNo(value, 'other_origins')
@@ -148,7 +150,8 @@ const serviceState = ({
   page,
   other_origins,
   page_keys,
-  home_address
+  home_address,
+  wake
 }) => ({
   id,
   node_id,
@@ -160,7 +163,7 @@ const serviceState = ({
   requestable,
   ...(dns_label ? { dns_label } : {}),
   ...(page ? { page, other_origins, page_keys } : {}),
-  ...(lan_host ? { lan_host, lan_port, home_address } : {}),
+  ...(lan_host ? { lan_host, lan_port, home_address, wake } : {}),
   ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
 
@@ -247,11 +250,12 @@ router.post(
       ...(body.kind === ServiceAccess.NETWORK
         ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
         : body.lan_host === undefined
-          ? checked({ home_address: false, ...body }, ['port', 'home_address'])
-          : checked({ home_address: false, ...body }, [
+          ? checked({ home_address: false, wake: false, ...body }, ['port', 'home_address', 'wake'])
+          : checked({ home_address: false, wake: false, ...body }, [
               'lan_host',
               'lan_port',
               'home_address',
+              'wake',
               ...(body.port === undefined ? [] : ['port'])
             ])),
       // Made from the name when it is left out.

@@ -64,6 +64,9 @@
     "pageHome": "Il tratto dentro casa, dal dispositivo alla pagina, non è cifrato.",
     "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave.",
     "sameAddress": "Usa lo stesso nome anche fuori casa",
+    "wake": "Sveglialo quando qualcuno lo apre",
+    "wakeHint": "Per un computer che va a dormire. Chi può aprirlo lo sveglia aprendolo, e può volerci un minuto. Prima consenti il Wake-on-LAN nelle impostazioni del computer, e collegalo con il cavo.",
+    "wakePage": "Una pagina aperta in https non lo sveglia. Aperta con il suo indirizzo e la porta, sì.",
     "sameAddressHint": "Un tuo nome che porta a {{address}} lo apre così a casa e fuori, senza cambiare nulla sui dispositivi.",
     "portHintOther": "Il numero indicato nella guida del programma.",
     "missing": "Il pulsante si attiva quando i campi obbligatori sono compilati."
@@ -101,6 +104,11 @@
     },
     "nameWaits": "I telefoni e i PC con l'app WireGuard non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo.",
     "sameAddressWaits": "Fuori casa non funziona ancora: prima aggiorna NeroNet su {{devices}}.",
+    "sleeps": "Ora non risponde. Si sveglia quando qualcuno lo apre.",
+    "wake": {
+      "unknown": "Non si può ancora svegliare: accendilo una volta e aspetta qualche minuto. Se resta così, {{device}} non è nella stessa rete o gira in un contenitore separato.",
+      "unable": "Non si può svegliare: aggiorna NeroNet su {{device}}, che deve girare su Linux."
+    },
     "signAgain": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: va firmata di nuovo.",
     "signAfterUpdate": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: aggiorna NeroNet su {{devices}}, poi va firmata di nuovo."
   },
@@ -158,6 +166,7 @@
     "until": "Fino al {{when}}",
     "unavailable": "Ora non si raggiunge",
     "needsDevice": "Indica qual è il tuo dispositivo",
+    "wakes": "Se dorme, aprirlo lo sveglia. Aspetta un minuto, poi riprova.",
     "ask": "Chiedi di usarlo",
     "askNamed": "Chiedi di usare {{name}}",
     "asked": "Richiesta inviata",

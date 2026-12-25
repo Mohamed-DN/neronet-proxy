@@ -13,7 +13,7 @@ import ServicesRoute from './ServicesRoute';
 const NODES = [
   { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2', dns_name: 'nas.casa.neronet' },
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
-  { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'] }
+  { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'], lan_wakes: true }
 ];
 const seenAt = (address: string) => [{ ip_address: address, port: 51820, is_stun_discovered: true }];
 /** Three devices that agreed to open their whole network. The first two are in one place, all three have the same addresses. */
@@ -228,6 +228,7 @@ describe('ServicesRoute', () => {
       lan_host: '192.168.1.50',
       lan_port: 631,
       home_address: false,
+      wake: false,
       access: []
     });
   });
@@ -289,6 +290,28 @@ describe('ServicesRoute', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'PUT', body: { lan_host: '192.168.1.51', lan_port: 631 } });
     expect(sent[0]?.body).not.toHaveProperty('port');
+  });
+
+  it('has a sleeping computer of the home woken, and says how that stands', async () => {
+    const pc = { ...PHOTOS, name: 'PC', node_id: 'n-home', lan_host: '192.168.1.20', lan_port: 3389 };
+    services = [{ ...pc, wake: 'off' as const, lan_state: 'no_answer' as const }];
+    const { container } = renderPage();
+    expect(await screen.findByText(/It does not answer. Is it on/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change PC' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Wake it when somebody opens it' }));
+    expect(screen.getByText(/Allow Wake-on-LAN in the computer's settings/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    services = [{ ...pc, wake: 'ready' as const, lan_state: 'no_answer' as const }];
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.20', wake: true }));
+    expect(await screen.findByText(/It is woken when somebody opens it/)).toBeInTheDocument();
+    expect(screen.queryByText(/It does not answer. Is it on/)).not.toBeInTheDocument();
+  });
+
+  it.each(['unknown', 'unable'] as const)('says why a computer cannot be woken: %s', async (wake) => {
+    services = [{ ...PHOTOS, lan_host: '192.168.1.20', lan_port: 3389, wake }];
+    renderPage();
+    expect(await screen.findByText(/It cannot be woken/)).toBeInTheDocument();
   });
 
   it('lets a thing of the home network keep its name away from home, and says how to open it', async () => {

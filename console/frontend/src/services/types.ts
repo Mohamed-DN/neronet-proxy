@@ -77,6 +77,8 @@ export interface MeshNode {
   lan_networks?: string[];
   /** Whoever runs it agreed that a whole one of those networks may be opened (ADR 0061). */
   lan_whole?: boolean;
+  /** It can wake a computer of those networks (ADR 0073). */
+  lan_wakes?: boolean;
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
   only_me?: boolean | null;

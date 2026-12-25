@@ -78,12 +78,23 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
         {service.requestable && <span>{t('card.requestable')}</span>}
       </p>
       {isHome(service) && <HomeDetails home={service} mayDecide={mayDecide} />}
-      {service.lan_state && service.lan_state !== 'answers' && (
+      {service.lan_state === 'no_answer' && service.wake === 'ready' && (
+        <p className="mt-2 text-body text-ink-muted">{t('card.sleeps')}</p>
+      )}
+      {(service.wake === 'unknown' || service.wake === 'unable') && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
-          {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
+          {t(`card.wake.${service.wake}`, { device: service.device_name })}
         </p>
       )}
+      {service.lan_state &&
+        service.lan_state !== 'answers' &&
+        !(service.lan_state === 'no_answer' && service.wake === 'ready') && (
+          <p className="mt-2 flex items-center gap-2 text-body text-warning">
+            <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
+          </p>
+        )}
       {service.host && Boolean(service.outdated?.length) && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />

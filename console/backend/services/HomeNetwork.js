@@ -9,6 +9,8 @@ const { getPgPool, isPostgres } = require('../db/index');
 
 /** What a device that can open its network reports at registration. */
 const CAPABILITY = 'lan-share-v1';
+/** What a device reports that can also wake a computer there (ADR 0073). */
+const WAKE_CAPABILITY = 'lan-wake-v1';
 const MAX_PER_DEVICE = 64; // the node opens no more
 const MAX_NETWORKS = 16;
 const STATES = ['answers', 'no_answer', 'port_in_use', 'not_offered'];
@@ -82,11 +84,12 @@ async function sharesOf(node) {
     return [];
   }
   const { rows } = await getPgPool().query(
-    `SELECT port, lan_host AS host, lan_port AS host_port FROM services
+    `SELECT port, lan_host AS host, lan_port AS host_port, wake FROM services
       WHERE node_id = $1 AND lan_host IS NOT NULL ORDER BY port LIMIT ${MAX_PER_DEVICE}`,
     [node.id]
   );
-  return rows;
+  const wakes = node.node_capabilities.includes(WAKE_CAPABILITY);
+  return rows.map(({ wake, ...share }) => ({ ...share, ...(wake && wakes ? { wake } : {}) }));
 }
 
 /** Keeps what a device says about the things it opens. Believed only about its own. */
@@ -94,11 +97,12 @@ async function record(nodeId, states) {
   const known = states.filter((s) => STATES.includes(s.state));
   if (known.length === 0) return;
   await getPgPool().query(
-    `UPDATE services s SET lan_state = said.state
-       FROM unnest($2::int[], $3::text[]) AS said(port, state)
-      WHERE s.node_id = $1 AND s.lan_host IS NOT NULL AND s.port = said.port AND s.lan_state IS DISTINCT FROM said.state`,
-    [nodeId, known.map((s) => s.port), known.map((s) => s.state)]
+    `UPDATE services s SET lan_state = said.state, lan_wakes = said.wakes
+       FROM unnest($2::int[], $3::text[], $4::boolean[]) AS said(port, state, wakes)
+      WHERE s.node_id = $1 AND s.lan_host IS NOT NULL AND s.port = said.port
+        AND (s.lan_state, s.lan_wakes) IS DISTINCT FROM (said.state, said.wakes)`,
+    [nodeId, known.map((s) => s.port), known.map((s) => s.state), known.map((s) => s.wakes === true)]
   );
 }
 
-module.exports = { CAPABILITY, hasPlaceFor, networksOf, place, sharesOf, record };
+module.exports = { CAPABILITY, WAKE_CAPABILITY, hasPlaceFor, networksOf, place, sharesOf, record };
