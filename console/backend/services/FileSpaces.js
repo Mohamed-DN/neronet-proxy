@@ -303,6 +303,21 @@ async function close(organizationId, spaceId, { actorId, userId }) {
   });
 }
 
+/** Closes the spaces of somebody who is blocked or removed, in the caller's transaction. Returns their names. */
+async function closeOf(client, organizationId, userId, actorId) {
+  const { rows } = await client.query(
+    `SELECT s.id, s.name, s.status FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+      WHERE s.user_id = $1 AND p.organization_id = $2 AND s.status IN ('waiting', 'open') ORDER BY s.id FOR UPDATE OF s`,
+    [userId, organizationId]
+  );
+  const open = rows.filter((s) => s.status === 'open');
+  for (const { id } of open) await orderClosing(client, id, actorId);
+  await client.query("UPDATE spaces SET status = 'withdrawn' WHERE id = ANY($1) AND status = 'waiting'", [
+    rows.map((s) => s.id)
+  ]);
+  return open.map((s) => s.name);
+}
+
 async function orderClosing(client, spaceId, actorId = null) {
   await client.query("UPDATE spaces SET status = 'closing', password_asked_at = NULL WHERE id = $1", [spaceId]);
   await client.query("UPDATE space_orders SET status = 'expired' WHERE space_id = $1 AND status = 'waiting'", [
@@ -665,6 +680,7 @@ function startSweeper(intervalMs = 15000) {
 
 module.exports = {
   CODE,
+  closeOf,
   addProvider,
   changeProvider,
   replaceToken,

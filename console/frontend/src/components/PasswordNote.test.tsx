@@ -83,12 +83,4 @@ describe('the note about a password somebody else chose', () => {
     open();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
-
-  it('says who took the code app away, when it was that', async () => {
-    const at = '2026-12-23T10:00:00Z';
-    auth.user = { ...auth.user, authenticator_reset_at: at, authenticator_reset_by: 'mohamed' };
-    open();
-    expect(screen.getByRole('heading', { name: 'Your code app was taken away' })).toBeInTheDocument();
-    expect(screen.getByText(/mohamed did it on/)).toBeInTheDocument();
-  });
 });

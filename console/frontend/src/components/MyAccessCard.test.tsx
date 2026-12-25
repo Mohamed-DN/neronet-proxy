@@ -77,15 +77,15 @@ describe('one’s own access', () => {
     expect(auth.refreshUser).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for a code of the old app while there is one, and for the password for a first one', async () => {
+  it('asks for the password, and for a code of the old app while there is one', async () => {
     const { unmount } = show();
     await press('Change app or phone');
-    expect(screen.queryByLabelText(/Your password/)).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Your password/), 'mine');
     await userEvent.type(screen.getByLabelText(/Code the app shows now/), '654321');
     answers = [{ status: 200, body: ENROLMENT }];
     await press('Continue');
     expect(await screen.findByText('two-2')).toBeInTheDocument();
-    expect(sent).toEqual([['/auth/mfa/setup', { current_code: '654321' }]]);
+    expect(sent).toEqual([['/auth/mfa/setup', { current_password: 'mine', current_code: '654321' }]]);
     unmount();
 
     auth.user = { ...auth.user, totp_enabled: false };
