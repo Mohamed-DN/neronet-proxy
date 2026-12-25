@@ -24,11 +24,17 @@ const sdValue = (value) => oneLine(value).replace(/[\\"\]]/g, '\\$&');
  * Format an audit event into an RFC 5424 compliant Syslog message.
  * Reference: RFC 5424 - The Syslog Protocol
  */
+/** RFC 5424 allows 32 printable characters without a space in this field. */
+const msgId = (event) =>
+  eventName(event)
+    .replace(/[^\x21-\x7e]/g, '_')
+    .slice(0, 32);
+
 function syslogHeader(event, { hostname = os.hostname(), appName = 'neronet', procId = process.pid } = {}) {
   const facility = 1; // User-level messages
   const severity = SEVERITY_MAP[event.severity] || 6;
   const pri = facility * 8 + severity;
-  return `<${pri}>1 ${timeOf(event).toISOString()} ${hostname} ${appName} ${procId} ${event.event_type || 'AUDIT'}`;
+  return `<${pri}>1 ${timeOf(event).toISOString()} ${hostname} ${appName} ${procId} ${msgId(event)}`;
 }
 
 function formatSyslogRFC5424(event, sender) {
