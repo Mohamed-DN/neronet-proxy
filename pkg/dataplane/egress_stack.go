@@ -71,6 +71,10 @@ const (
 	egressMaxInFlight             = 1024
 )
 
+// egressTCPIdle is how long a connection may be quiet before its client is asked whether it is still there. A variable so
+// that tests need not wait.
+var egressTCPIdle = 4 * time.Minute
+
 // newEgressStack builds the exit stack. out hands a packet the stack sends (a reply
 // to a client) back towards wireguard-go and reports whether it was queued.
 func newEgressStack(mtu int, dnsUpstream netip.AddrPort, out func([]byte) bool) (*egressStack, error) {
@@ -208,29 +212,42 @@ func (e *egressStack) handleTCP(r *tcp.ForwarderRequest) {
 		return
 	}
 	r.Complete(false)
+	// A client that goes away without a word is noticed, and the connection to the internet it left behind ends.
+	idle, every := tcpip.KeepaliveIdleOption(egressTCPIdle), tcpip.KeepaliveIntervalOption(egressTCPIdle/4)
+	_ = ep.SetSockOpt(&idle)
+	_ = ep.SetSockOpt(&every)
+	ep.SocketOptions().SetKeepAlive(true)
 	client := gonet.NewTCPConn(&wq, ep)
 	go pipeTCP(client, host)
 }
 
-// pipeTCP copies both ways and half-closes each side when the other finishes sending.
+// pipeTCP copies both ways and half-closes each side when the other finishes sending. A side that breaks ends both: what
+// the other still sends has nowhere to go.
 func pipeTCP(client *gonet.TCPConn, host net.Conn) {
 	done := make(chan struct{}, 2)
+	stop := func() {
+		_ = client.Close()
+		_ = host.Close()
+	}
 	go func() {
-		_, _ = io.Copy(host, client)
-		if hc, ok := host.(interface{ CloseWrite() error }); ok {
+		if _, err := io.Copy(host, client); err != nil {
+			stop()
+		} else if hc, ok := host.(interface{ CloseWrite() error }); ok {
 			_ = hc.CloseWrite()
 		}
 		done <- struct{}{}
 	}()
 	go func() {
-		_, _ = io.Copy(client, host)
-		_ = client.CloseWrite()
+		if _, err := io.Copy(client, host); err != nil {
+			stop()
+		} else {
+			_ = client.CloseWrite()
+		}
 		done <- struct{}{}
 	}()
 	<-done
 	<-done
-	_ = client.Close()
-	_ = host.Close()
+	stop()
 }
 
 func (e *egressStack) handleUDP(r *udp.ForwarderRequest) bool {
@@ -272,7 +289,7 @@ func (e *egressStack) handleUDP(r *udp.ForwarderRequest) bool {
 }
 
 // pipeUDP relays datagrams both ways until neither side has sent anything for idle.
-func pipeUDP(client *gonet.UDPConn, host net.Conn, idle time.Duration) {
+func pipeUDP(client, host net.Conn, idle time.Duration) {
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
@@ -281,12 +298,28 @@ func pipeUDP(client *gonet.UDPConn, host net.Conn, idle time.Duration) {
 		})
 	}
 	defer stop()
+	var last atomic.Int64 // when a datagram last went either way
+	last.Store(time.Now().UnixNano())
+	// read waits for a datagram on one side for as long as the other side is in use.
+	read := func(c net.Conn, buf []byte) (int, error) {
+		for {
+			_ = c.SetReadDeadline(time.Unix(0, last.Load()).Add(idle))
+			n, err := c.Read(buf)
+			if err == nil {
+				last.Store(time.Now().UnixNano())
+				return n, nil
+			}
+			var late net.Error
+			if !errors.As(err, &late) || !late.Timeout() || time.Since(time.Unix(0, last.Load())) >= idle {
+				return 0, err
+			}
+		}
+	}
 	go func() {
 		defer stop()
 		buf := make([]byte, 65535)
 		for {
-			_ = host.SetReadDeadline(time.Now().Add(idle))
-			n, err := host.Read(buf)
+			n, err := read(host, buf)
 			if err != nil {
 				return
 			}
@@ -297,8 +330,7 @@ func pipeUDP(client *gonet.UDPConn, host net.Conn, idle time.Duration) {
 	}()
 	buf := make([]byte, 65535)
 	for {
-		_ = client.SetReadDeadline(time.Now().Add(idle))
-		n, err := client.Read(buf)
+		n, err := read(client, buf)
 		if err != nil {
 			return
 		}

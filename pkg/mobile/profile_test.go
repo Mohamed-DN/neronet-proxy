@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
+	netstack "github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 )

@@ -335,6 +335,7 @@ func (e *egressStack) serveMeshTCP(r *tcp.ForwarderRequest) {
 			out := make([]byte, 2+len(reply))
 			binary.BigEndian.PutUint16(out, uint16(len(reply)))
 			copy(out[2:], reply)
+			_ = conn.SetWriteDeadline(time.Now().Add(meshDNSIdle))
 			if _, err := conn.Write(out); err != nil {
 				return
 			}

@@ -10,6 +10,7 @@ COPY third_party/amneziawg-go ./third_party/amneziawg-go
 COPY third_party/tailscale-wireguard-go ./third_party/tailscale-wireguard-go
 RUN go mod download
 
+COPY third_party/wireguard-netstack ./third_party/wireguard-netstack
 COPY internal ./internal
 COPY pkg ./pkg
 COPY cmd ./cmd
