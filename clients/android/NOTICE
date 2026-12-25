@@ -26,6 +26,8 @@ Go standard library, inside the Go library
 
 gVisor network stack, inside the NeroNet node
   Licence: Apache License 2.0. Licence text: apache-2.0.txt.
+  Copyright: The gVisor Authors. Its TCP is changed by NeroNet: third_party/gvisor-tcp/PATCHES.md in the
+  repository says how.
   The NeroNet node (pkg/mobile, built with gomobile by clients/android/build-aar.sh) is a Go library inside the
   app. This entry and the next two cover its largest third-party parts; the other Go modules it links are
   listed by clients/android/gomobile/go.mod and go.sum and are not yet each given their own entry.

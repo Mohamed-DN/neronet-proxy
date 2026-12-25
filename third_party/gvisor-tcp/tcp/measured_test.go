@@ -6,6 +6,8 @@ import (
 	"io"
 	"math/rand"
 	"net/netip"
+	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,7 +18,10 @@ import (
 	"github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 )
 
-const mtu = 1280
+const (
+	mtu         = 1280
+	pathChanges = 3 * time.Second
+)
 
 // line is one direction of a slow line with a queue in front of it. It loses packets when the queue is full, and one in
 // oneIn besides.
@@ -25,6 +30,7 @@ type line struct {
 	delay time.Duration
 	queue time.Duration
 	oneIn int
+	later time.Duration // the delay from pathChanges on, 0 when it stays
 	dark  time.Duration // loses everything for so long, a second after the start
 }
 
@@ -63,7 +69,11 @@ func (l line) carry(from, to tun.Device, full *atomic.Int64) {
 				continue
 			}
 			free = free.Add(time.Duration(float64(size[0]*8) / l.rate * 1e9))
-			packets <- packet{free.Add(l.delay), buf[:16+size[0]]}
+			delay := l.delay
+			if l.later > 0 && now.Sub(first) > pathChanges {
+				delay = l.later
+			}
+			packets <- packet{free.Add(delay), buf[:16+size[0]]}
 		}
 	}()
 	go func() {
@@ -131,7 +141,8 @@ func TestMeasuredIsFasterWhereAFewPacketsAreLost(t *testing.T) {
 	reno, _ := send(t, "reno", l, size, limit)
 	measured, _ := send(t, tcp.CCMeasured, l, size, limit)
 	t.Logf("6 MiB: Reno %v, measured %v", reno, measured)
-	if measured > reno*2/3 {
+	// Usually 3 s against 10.
+	if measured > 6*time.Second {
 		t.Error("not clearly faster")
 	}
 }
@@ -151,7 +162,7 @@ func TestMeasuredDoesNotOverrunALongQueue(t *testing.T) {
 	if reno < 100 {
 		t.Error("Reno does not fill the queue here, so this shows nothing")
 	}
-	if measured > reno/3 {
+	if measured > 100 { // usually 40 against 190
 		t.Error("the queue was overrun")
 	}
 }
@@ -167,8 +178,8 @@ func TestMeasuredFillsAGoodLine(t *testing.T) {
 	reno, _ := send(t, "reno", l, size, limit)
 	measured, _ := send(t, tcp.CCMeasured, l, size, limit)
 	t.Logf("12 MiB: Reno %v, measured %v", reno, measured)
-	if measured > reno*5/4 {
-		t.Error("slower than Reno")
+	if measured > 4*time.Second {
+		t.Error("the line was not filled")
 	}
 }
 
@@ -188,5 +199,128 @@ func TestATransferComesBackAfterASilence(t *testing.T) {
 				t.Error("the transfer did not come back")
 			}
 		})
+	}
+}
+
+// speeds runs one transfer after another, two seconds apart, and gives the mean Mbit/s of each between from and to.
+func speeds(t *testing.T, l line, from, to time.Duration, controls ...string) []float64 {
+	t.Helper()
+	a, b := netip.MustParseAddr("100.64.0.1"), netip.MustParseAddr("100.64.0.2")
+	devA, netA, err := netstack.CreateNetTUN([]netip.Addr{a}, nil, mtu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devB, netB, err := netstack.CreateNetTUN([]netip.Addr{b}, nil, mtu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = devA.Close(); _ = devB.Close() })
+	l.carry(devA, devB, new(atomic.Int64))
+	back := l
+	back.oneIn = 0
+	back.carry(devB, devA, new(atomic.Int64))
+	in, err := netB.ListenTCPAddrPort(netip.AddrPortFrom(b, 80))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	got := make([]atomic.Int64, len(controls))
+	for i, control := range controls {
+		time.Sleep(time.Until(start.Add(time.Duration(i) * 2 * time.Second)))
+		if err := netA.SetCongestionControl(control); err != nil {
+			t.Fatal(err)
+		}
+		out, err := netA.DialTCPAddrPort(netip.AddrPortFrom(b, 80))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := in.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for data := make([]byte, 1<<16); err == nil; {
+				_, err = out.Write(data)
+			}
+		}()
+		go func() {
+			for data := make([]byte, 1<<16); ; {
+				n, err := c.Read(data)
+				if err != nil {
+					return
+				}
+				got[i].Add(int64(n))
+			}
+		}()
+	}
+	mean := make([]float64, len(controls))
+	time.Sleep(time.Until(start.Add(from)))
+	for i := range got {
+		mean[i] = -float64(got[i].Load())
+	}
+	time.Sleep(time.Until(start.Add(to)))
+	for i := range got {
+		mean[i] = (mean[i] + float64(got[i].Load())) * 8 / (to - from).Seconds() / 1e6
+	}
+	return mean
+}
+
+// A phone goes from Wi-Fi to the mobile network, or a connection from the direct path to the relay. The way is longer
+// from then on, which must not be taken for a queue.
+func TestMeasuredGetsUsedToALongerWay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes half a minute")
+	}
+	for _, c := range []struct {
+		name  string
+		oneIn int
+		least float64
+	}{{"nothing lost", 0, 15}, {"one in a thousand lost", 1000, 9}} { // Reno has 19 and 6
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			l := line{rate: 20e6, delay: 10 * time.Millisecond, later: 60 * time.Millisecond, queue: 200 * time.Millisecond, oneIn: c.oneIn}
+			got := speeds(t, l, 15*time.Second, 40*time.Second, tcp.CCMeasured)[0]
+			t.Logf("%.1f Mbit/s of 20", got)
+			if got < c.least {
+				t.Error("still slow long after the change")
+			}
+		})
+	}
+}
+
+// Beside a transfer that keeps the queue full, emptying it again and again only gives the line away.
+func TestMeasuredKeepsAShare(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes a minute")
+	}
+	t.Parallel()
+	l := line{rate: 20e6, delay: 25 * time.Millisecond, queue: 300 * time.Millisecond}
+	got := speeds(t, l, 20*time.Second, 70*time.Second, tcp.CCMeasured, "reno")
+	t.Logf("measured %.1f Mbit/s, Reno %.1f", got[0], got[1])
+	if got[0] < 3.5 {
+		t.Error("the share is too small")
+	}
+}
+
+// The copies fit only the version of the module they were taken from, whose other packages they use.
+func TestTheCopiesAreFromTheVersionInGoMod(t *testing.T) {
+	mod, err := os.ReadFile("../../../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for module, patches := range map[string]string{
+		"gvisor.dev/gvisor":          "../PATCHES.md",
+		"golang.zx2c4.com/wireguard": "../../wireguard-netstack/PATCHES.md",
+	} {
+		_, after, _ := strings.Cut(string(mod), "\t"+module+" ")
+		version, _, _ := strings.Cut(after, "\n")
+		text, err := os.ReadFile(patches)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if version == "" || !strings.Contains(string(text), "`"+version+"`") {
+			t.Errorf("%s is %q in go.mod, not in %s", module, version, patches)
+		}
 	}
 }

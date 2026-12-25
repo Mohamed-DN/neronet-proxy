@@ -13,6 +13,9 @@
 // limitations under the License.
 
 // Package gonet provides a Go net package compatible wrapper for a tcpip stack.
+
+// Changed by NeroNet, see ../PATCHES.md.
+
 package gonet
 
 import (

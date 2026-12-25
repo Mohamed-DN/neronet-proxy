@@ -19,6 +19,8 @@ const (
 	measuredEnding = 5
 	// measuredStanding is for how long a queue may stand.
 	measuredStanding = 3 * time.Second
+	// measuredJudged is after how many rounds a smaller window must have made round trips shorter.
+	measuredJudged = 5
 	// measuredMinRound keeps a round long enough to measure a rate on a line with hardly any delay.
 	measuredMinRound = 10 * time.Millisecond
 )
@@ -28,8 +30,9 @@ const (
 // than a tenth of a fast line. This one measures the rate at which data arrives and the shortest round trip, as
 // Westwood and BBR do, and after a loss goes back to what those two say the line holds.
 //
-// In all other ways it is Reno, and never reduces the window more than Reno does. While too much is lost it is Reno
-// alone. It also ends the first doubling when a queue begins to grow. While round trips stay short, so that nothing waits in a queue, it grows faster than Reno.
+// It never goes below what Reno would keep, and while too much is lost it is Reno. It differs from Reno in three more
+// ways: it ends the first doubling when a queue begins to grow, it grows faster while nothing waits in a queue, and it
+// empties a queue that has stood for some seconds.
 type measuredState struct {
 	renoState
 
@@ -49,10 +52,13 @@ type measuredState struct {
 	again [measuredRounds]int64   // bytes sent again
 
 	last   time.Duration       // the shortest round trip of the last round
-	min    time.Duration       // and of the connection, since its last timeout
+	min    time.Duration       // and of the connection, until a timeout or judge says otherwise
 	calm   int                 // rounds since a loss
 	queued tcpip.MonotonicTime // since when a queue has stood without a loss
 	ending int                 // rounds since a queue began to grow during the first doubling
+	before time.Duration       // the round trip when the window was last cut, 0 once that was judged
+	least  time.Duration       // the shortest one since
+	since  int                 // the round in which it was cut
 	credit int                 // acknowledged packets that growth has not counted yet
 }
 
@@ -121,6 +127,7 @@ func (m *measuredState) acknowledged(rtt time.Duration) {
 //
 // +checklocks:m.s.ep.mu
 func (m *measuredState) drain(now tcpip.MonotonicTime) {
+	m.judge()
 	if m.noQueue() || m.queued == (tcpip.MonotonicTime{}) {
 		m.queued = now
 	}
@@ -129,8 +136,35 @@ func (m *measuredState) drain(now tcpip.MonotonicTime) {
 	}
 	m.queued = now
 	if holds := max(m.s.SndCwnd/2, m.window()); holds < m.s.SndCwnd && !m.s.FastRecovery.Active {
+		m.cut(holds)
 		m.s.SndCwnd, m.s.Ssthresh = holds, holds
 	}
+}
+
+// cut remembers the round trip before the window goes down to holds, for judge.
+func (m *measuredState) cut(holds int) {
+	if m.before == 0 && holds <= m.s.SndCwnd*3/4 && !m.noQueue() {
+		m.before, m.least, m.since = m.last, m.last, m.round
+	}
+}
+
+// judge looks whether round trips became clearly shorter after the window was cut. If not, no queue of ours made them
+// long: the way is longer now, as when a phone changes networks, or the queue is somebody else's. Then they are as
+// short as they get.
+func (m *measuredState) judge() {
+	if m.before == 0 {
+		return
+	}
+	if m.last > 0 {
+		m.least = min(m.least, m.last)
+	}
+	if m.round-m.since < measuredJudged {
+		return
+	}
+	if m.least > m.before-(m.before-m.min)/4 {
+		m.min = m.least
+	}
+	m.before = 0
 }
 
 // noQueue says whether round trips are as short as they get, so that no packets of ours wait anywhere.
@@ -199,6 +233,7 @@ func (m *measuredState) HandleLossDetected() {
 	if !m.full() {
 		m.s.Ssthresh = max(m.s.Ssthresh, min(m.s.SndCwnd, m.window()))
 	}
+	m.cut(m.s.Ssthresh)
 }
 
 // HandleRTOExpired implements congestionControl.HandleRTOExpired.
@@ -212,5 +247,5 @@ func (m *measuredState) HandleRTOExpired() {
 	m.s.SndCwnd = 1
 	// Silence can mean that the device changed networks. With one packet on its way no queue of ours is left, so the
 	// next round trips are honest.
-	m.min = 0
+	m.min, m.before = 0, 0
 }

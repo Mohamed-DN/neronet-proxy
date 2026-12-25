@@ -13,6 +13,9 @@
 // limitations under the License.
 
 // Package tcp contains the implementation of the TCP transport protocol.
+
+// Changed by NeroNet, see ../PATCHES.md.
+
 package tcp
 
 import (
