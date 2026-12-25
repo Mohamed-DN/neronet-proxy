@@ -1,14 +1,11 @@
 {
-  "title": "Network map",
+  "title": "Map",
   "description": "Pick a device to see what it reaches, and by which way.",
   "searchPlaceholder": "Search by name, ID or network address…",
   "columns": {
     "node": "Device",
     "role": "Type",
     "status": "Status"
-  },
-  "stats": {
-    "nodes": "Devices shown"
   },
   "vault": {
     "unlockedBadge": "Hidden groups: shown",
@@ -21,8 +18,6 @@
     "passwordPlaceholder": "Enter the unlock password",
     "confirmUnlock": "Show hidden groups",
     "cancel": "Cancel",
-    "unlockSuccess": "Hidden groups are now shown.",
-    "lockSuccess": "Hidden groups are hidden again.",
     "unlockFailed": "Wrong password. Try again."
   },
   "view": {
@@ -74,14 +69,12 @@
     "action": "Connect a device"
   },
   "radial": {
-    "summary": "Visible network",
     "allowedPairs": "Allowed connections",
     "loading": "Loading the network map",
     "transport": "How data travels",
     "allNodes": "All devices",
     "closeDetails": "Close details",
-    "openPolicy": "Open rules",
-    "blockedPairs": "Blocked connections"
+    "openPolicy": "Open rules"
   },
   "graph": {
     "scopedCounts": "Counts include only the devices your account can see.",
@@ -92,14 +85,14 @@
     "body": "Connect another one to see how your devices reach each other."
   },
   "kind": {
-    "device": "Device",
-    "profile": "Profile device",
+    "device": "Device with NeroNet",
+    "profile": "With the WireGuard app",
     "gateway": "Gateway or exit"
   },
   "nodeState": {
-    "online": "In service",
-    "degraded": "Interrupted",
-    "offline": "Interrupted",
+    "online": "Connected",
+    "degraded": "Not connected",
+    "offline": "Not connected",
     "quarantined": "Blocked",
     "unmeasured": "Not measured"
   },
@@ -108,7 +101,7 @@
     "direct": "Direct",
     "relayed": "Through a relay",
     "offline": "A device is switched off",
-    "quarantined": "A device is isolated",
+    "quarantined": "A device is blocked",
     "blocked": "Blocked by a rule"
   },
   "legend": {
@@ -116,8 +109,8 @@
     "notMeasured": "Direct and relayed paths are not measured yet. They will appear with the first measurements.",
     "states": "Device status",
     "station": {
-      "service": "In service",
-      "interrupted": "Interrupted",
+      "service": "Connected",
+      "interrupted": "Not connected",
       "unmeasured": "Not measured",
       "blocked": "Blocked"
     },
@@ -142,7 +135,7 @@
     "lastHandshake": "Last handshake",
     "path": "Path",
     "pathGateway": "Through the gateway {{name}}",
-    "pathGatewayUnknown": "Through the profile gateway",
+    "pathGatewayUnknown": "Through the gateway",
     "pathMeasured": "Direct: {{direct}}, through a relay: {{relayed}}",
     "openConnection": "Connection details",
     "show": "Show details"

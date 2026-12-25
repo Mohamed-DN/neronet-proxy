@@ -1,7 +1,7 @@
 {
   "open": "Cerca pagine e dispositivi",
   "trigger": "Cerca",
-  "hint": "Usa le frecce per scegliere, Invio per aprire ed Esc per chiudere.",
+  "hint": "Scrivi e scegli dall’elenco. Con la tastiera: frecce, Invio, Esc.",
   "placeholder": "Scrivi il nome di una pagina o di un dispositivo",
   "groups": {
     "pages": "Pagine",
@@ -11,5 +11,6 @@
   "actions": {
     "addDevice": "Aggiungi dispositivo"
   },
-  "noResults": "Nessuna pagina o dispositivo corrisponde a “{{q}}”."
+  "noResults": "Nessuna pagina o dispositivo corrisponde a “{{q}}”.",
+  "keywords": "aiuto parole significato"
 }

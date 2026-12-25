@@ -151,7 +151,7 @@ describe('ConnectionOrderEditor', () => {
     const { onSave } = setup({ onPreview });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
     await u.click(screen.getByRole('button', { name: 'Save' }));
-    const dialog = await screen.findByRole('dialog', { name: '1 device must download its profile again' });
+    const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
     expect(dialog).toHaveTextContent('Bruno laptop');
     expect(onSave).not.toHaveBeenCalled();
     await u.click(within(dialog).getByRole('button', { name: 'Save anyway' }));

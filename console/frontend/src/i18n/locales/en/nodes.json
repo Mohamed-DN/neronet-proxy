@@ -5,24 +5,17 @@
   "searchPlaceholder": "Search by name, address or type…",
   "filter": {
     "all": "All devices",
-    "reachable": "Reachable",
+    "reachable": "Connected",
     "blocked": "Blocked",
-    "unverified": "Checks not confirmed",
+    "unverified": "Checks not received",
     "highRisk": "High risk",
     "label": "Filter devices"
-  },
-  "counts": {
-    "total": "Registered devices",
-    "reachable": "Reachable now",
-    "blocked": "Blocked",
-    "unverified": "Checks not confirmed"
   },
   "columns": {
     "device": "Device",
     "address": "Network address",
     "type": "Type",
     "checks": "Security checks",
-    "reachability": "Reachability",
     "risk": "Risk",
     "actions": "Actions",
     "location": "Location",
@@ -32,22 +25,22 @@
     "openDetails": "Open details"
   },
   "posture": {
-    "allUnverified": "No device has reported its security checks yet, so all of them show as unverified.",
+    "allUnverified": "No device has sent its security checks yet, so all show as not received.",
     "passed": "Checks passed, as reported by the device",
     "failed": "Checks failed",
-    "unverified": "Not confirmed"
+    "unverified": "Not received"
   },
   "reachability": {
-    "online": "In service",
-    "offline": "Interrupted",
+    "online": "Connected",
+    "offline": "Not connected",
     "blocked": "Blocked",
     "lastConnected": "Last connected {{when}}",
     "notMeasured": "Not measured"
   },
   "kind": {
     "profile": "Phone or computer with the WireGuard app",
-    "mesh": "Enrolled device",
-    "gateway": "Gateway for WireGuard profiles"
+    "mesh": "Device with NeroNet",
+    "gateway": "Gateway"
   },
   "empty": {
     "title": "No devices found",
@@ -65,42 +58,41 @@
   "detail": {
     "pick": "Choose a device to see its details here.",
     "list": "Devices",
-    "gatewayLocked": "This device is a gateway for WireGuard profiles. Revoking it would disconnect the devices it serves. Move them to another gateway and remove this one from the gateways in Settings first.",
-    "description": "Details for one device: security checks, addresses, a connection test, and actions to block it or disconnect it.",
+    "gatewayLocked": "Phones and computers go through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.",
+    "description": "Security checks, addresses, connection test, blocking and removal of one device.",
     "alert": "This device is blocked and cannot communicate with any other device on the network.",
     "reason": "Reason for the block",
     "securityChecks": "Device security checks",
     "diskEncrypted": "Disk encrypted",
     "firewall": "Firewall on",
     "os": "Operating system",
-    "rootless": "Runs without administrator rights",
+    "rootless": "NeroNet runs without administrator rights",
     "yes": "Yes",
     "no": "No",
     "on": "On",
     "off": "Off",
-    "runsAsAdmin": "No, runs as administrator",
+    "runsAsAdmin": "No",
     "notReported": "Not reported yet",
     "kind": "Kind of device",
     "publicKey": "Device public key",
     "address": "Network address",
     "subnet": "Sub-network",
-    "defaultSubnet": "Default network",
-    "connectionTest": "Connection test",
+    "defaultSubnet": "Main sub-network",
     "testButton": "Test connection",
     "testing": "Testing…",
     "testFailed": "Test failed: the device did not respond. Try again.",
     "actions": "Device actions",
     "block": "Block device",
-    "unblock": "Remove block",
-    "revoke": "Disconnect and revoke key",
+    "unblock": "Unblock device",
+    "revoke": "Remove from the network",
     "blockTitle": "Block this device?",
-    "blockBody": "The device cannot communicate with the network until the block is removed. Nothing is deleted. Enter a reason (optional):",
+    "blockBody": "The device does not talk to the network until you unblock it. It is not deleted. Write the reason (optional):",
     "blockReason": "Reason (optional)",
     "blockDefaultReason": "Manual block",
-    "revokeTitle": "Revoke the key of {{name}}?",
-    "revokeBody": "The device is disconnected immediately. Its key will no longer be accepted by other devices on the network. This cannot be undone.",
-    "revokeConfirm": "Revoke key",
-    "revokeDefaultReason": "Key revoked by an administrator",
+    "revokeTitle": "Remove {{name}} from the network?",
+    "revokeBody": "The device leaves the network at once and its key stops working. This cannot be undone.",
+    "revokeConfirm": "Remove from the network",
+    "revokeDefaultReason": "Removed by an administrator",
     "close": "Close",
     "loadFailed": "The device could not be loaded",
     "title": "Device details",
@@ -219,14 +211,14 @@
         "3": "Try from another network, such as mobile data: some networks block VPNs."
       },
       "agentNever": {
-        "1": "On the server, run: sudo docker logs neronet-node",
-        "2": "Check that the server can open the address of this console.",
-        "3": "Check that the server's date and time are right."
+        "1": "On a server with Docker, read what it says: sudo docker logs neronet-node. On a laptop, check that NeroNet is running.",
+        "2": "Check that the device can open the address of this console.",
+        "3": "Check that the date and time of the device are right."
       },
       "agentStopped": {
-        "1": "Check that the server is on and can open a website.",
-        "2": "If it runs with Docker, start it again: sudo docker start neronet-node",
-        "3": "Read what it says: sudo docker logs --tail 50 neronet-node"
+        "1": "Check that the device is on and can open a website.",
+        "2": "Restart NeroNet. With Docker: sudo docker start neronet-node",
+        "3": "With Docker, read what it says: sudo docker logs --tail 50 neronet-node"
       }
     }
   },
@@ -240,11 +232,12 @@
       "rejected": "Refused"
     },
     "state": "Not let in",
-    "fingerprint": "Key fingerprint: it must match the one the device prints when it starts",
+    "fingerprint": "Key fingerprint. The device writes it when it starts, on the “Key fingerprint” line (with Docker: sudo docker logs neronet-node). They must match.",
     "approve": "Approve",
     "reject": "Refuse",
     "askAdmin": "An administrator has to decide.",
-    "alreadyDecided": "Somebody has already decided about this device. The page now shows the outcome."
+    "alreadyDecided": "Somebody has already decided about this device. The page now shows the outcome.",
+    "fingerprintApp": "Key fingerprint. The WireGuard app does not show it: check that the name and the person are the ones you expect."
   },
   "key": {
     "title": "Device key",

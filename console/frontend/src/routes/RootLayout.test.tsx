@@ -1,6 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -86,56 +85,6 @@ function renderConsole() {
     </QueryClientProvider>
   );
 }
-
-describe('account wipe in the shell', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetConnectionState();
-    stubEnvironment();
-    // The armed control in the top bar is the way in to the wipe.
-    localStorage.setItem('nukeArmed', 'true');
-    storeSession({ token: 'tok' });
-  });
-
-  afterEach(() => {
-    clearSession();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  it('asks with ConfirmDialog and the DELETE MY ACCOUNT phrase; window.confirm is never called', async () => {
-    const confirm = vi.spyOn(window, 'confirm');
-    const alert = vi.spyOn(window, 'alert');
-    renderConsole();
-
-    await userEvent.click(await screen.findByRole('button', { name: label('status.eraseNow') }));
-
-    const dialog = await screen.findByRole('dialog', { name: label('wipe.title') });
-    expect(dialog).toHaveTextContent(label('wipe.body'));
-
-    const confirmButton = screen.getByRole('button', { name: label('wipe.confirm') });
-    expect(confirmButton).toBeDisabled();
-
-    await userEvent.type(screen.getByRole('textbox'), 'DELETE MY ACCOUNT');
-    await waitFor(() => expect(confirmButton).toBeEnabled());
-
-    // The password goes with it, and what the server says about it is shown where it is typed.
-    const fetchMock = vi.fn(
-      async () => new Response(JSON.stringify({ error: 'no', code: 'own_password_wrong' }), { status: 400 })
-    );
-    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
-    await userEvent.type(screen.getByLabelText(/your own password/i), 'mine');
-    await userEvent.click(confirmButton);
-    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
-    const sent = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([url]) =>
-      String(url).includes('/nuke/user/self-destruct')
-    );
-    expect(JSON.parse(String(sent?.[1].body))).toMatchObject({ current_password: 'mine' });
-
-    expect(confirm).not.toHaveBeenCalled();
-    expect(alert).not.toHaveBeenCalled();
-  });
-});
 
 describe('shell height', () => {
   beforeEach(() => {

@@ -525,7 +525,7 @@ describe('map editor: a line menu', () => {
     const user = await startEditing('owner');
     const dialog = await openLine(user, 'Main sub-network');
     expect(within(dialog).queryByRole('button', { name: 'Delete…' })).not.toBeInTheDocument();
-    expect(within(dialog).getByText('The default line cannot be deleted.')).toBeVisible();
+    expect(within(dialog).getByText('The main line cannot be deleted.')).toBeVisible();
   });
 });
 

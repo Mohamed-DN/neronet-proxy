@@ -8,7 +8,7 @@
     "no_access": "NeroID ti conosce, ma non hai ancora un ruolo in NeroNet. Chiedilo a chi gestisce NeroID, poi riprova.",
     "address_taken": "Qui c'è già un account con il tuo indirizzo email. Entra come sempre, con la password, e collega NeroID dalla pagina I miei dispositivi.",
     "deleted": "Il tuo account in NeroNet è stato eliminato. Se pensi che sia un errore, chiedi a un amministratore.",
-    "suspended": "Il tuo account in NeroNet è sospeso. Chiedi a un amministratore di riattivarlo.",
+    "suspended": "Il tuo account in NeroNet è bloccato. Chiedi a un amministratore di sbloccarlo.",
     "removed": "Il collegamento tra il tuo account e NeroID è stato tolto. Entra con la password, o chiedi a un amministratore.",
     "new_key": "NeroID ha una chiave nuova che NeroNet non conosce, quindi per sicurezza da lì non entra nessuno. Avvisa chi gestisce il server: deve controllarla.",
     "client_refused": "NeroID non riconosce più questo NeroNet. Avvisa chi gestisce il server: deve inserire il segreto nuovo.",
@@ -31,7 +31,7 @@
     "bad_return_address": "Hai aperto la console da un indirizzo che il server non conosce come suo. Aprila dal suo indirizzo pubblico e riprova.",
     "keys_changed": "Le chiavi di NeroID sono cambiate mentre le confrontavi. Leggile e confrontale di nuovo.",
     "no_usable_key": "NeroID ha risposto, ma senza una chiave che NeroNet possa usare. Controlla l'indirizzo.",
-    "already_set_up": "C'è già un altro collegamento. Rimuovilo prima di farne uno nuovo.",
+    "already_set_up": "C’è già un altro collegamento. Toglilo prima di farne uno nuovo.",
     "other_provider": "L'organizzazione ha già un suo servizio di accesso. Toglilo prima: chi entra da lì resterebbe fuori.",
     "people_without_password": "Nel frattempo qualcuno è rimasto senza un'altra strada per entrare. Chiudi e riapri questa finestra per vedere quante persone."
   },
@@ -89,7 +89,7 @@
     "allow": "Permetti anche la password",
     "forbid": "Solo NeroID, senza password",
     "secret": "Cambia il segreto",
-    "remove": "Rimuovi il collegamento"
+    "remove": "Togli il collegamento"
   },
   "step": {
     "issuer": "Indirizzo di NeroID per NeroNet",
@@ -154,10 +154,10 @@
       "done": "Ora le persone collegate entrano solo con NeroID."
     },
     "remove": {
-      "title": "Rimuovere il collegamento con NeroID?",
+      "title": "Togliere il collegamento con NeroID?",
       "body": "Nessuno entra più da NeroID e tutti gli account vengono scollegati. Gli account restano, e chi aveva ricevuto da NeroID un ruolo più alto torna a quello di prima. Per rimetterlo servono di nuovo la chiave e il segreto.",
-      "go": "Rimuovi",
-      "done": "Collegamento rimosso."
+      "go": "Togli",
+      "done": "Collegamento tolto."
     }
   },
   "person": {

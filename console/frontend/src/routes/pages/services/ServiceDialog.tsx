@@ -84,6 +84,8 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
     if (access.who === `device:${next}`) setAccess(NO_ACCESS);
   };
 
+  const incomplete = !host || !kind || !name.trim() || !port || (lan && !address.trim());
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving || !kind || !host) return;
@@ -128,7 +130,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             variant="primary"
             loading={saving}
             loadingLabel={t('form.saving')}
-            disabled={!host || !kind || !name.trim() || !port || (lan && !address.trim())}
+            disabled={incomplete}
           >
             {service ? t('form.save') : t('form.add')}
           </Button>
@@ -247,7 +249,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
               {t('form.port', { port })}
             </summary>
             <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
-              <FormField label={t('form.portNumber')} hint={t('form.portHint')} required>
+              <FormField label={t('form.portNumber')} hint={t(usual ? 'form.portHint' : 'form.portHintOther')} required>
                 <Input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(e.target.value)} />
               </FormField>
               {kind === 'other' && !lan && (
@@ -279,6 +281,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             {t(lan ? 'form.opens' : 'form.closes')}
           </p>
         )}
+        {incomplete && <p className="text-caption text-ink-muted">{t('form.missing')}</p>}
         <Refusal error={create.error ?? update.error} />
       </form>
     </Dialog>

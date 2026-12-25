@@ -1,5 +1,5 @@
 {
-  "title": "Activity log, protected from changes",
+  "title": "Log",
   "description": "A record of what happened on the network and in the console, with each entry linked to the one before so changes can be detected.",
   "captionEntries": "Activity log entries",
   "actions": {
@@ -8,7 +8,6 @@
     "siemTargets": "Send events to an external system",
     "exportLog": "Download the log",
     "inspect": "Show details",
-    "copyHash": "Copy the fingerprint",
     "close": "Close"
   },
   "stats": {
@@ -28,13 +27,13 @@
     "eventsHint": "Changes can be detected: each entry is linked to the one before",
     "checkpointsHint": "Signed with the system key",
     "siemHint": "Systems receiving events",
-    "adminOnlyHint": "Verification available to the super-admin only",
+    "adminOnlyHint": "Verification available to the platform administrator only",
     "checkingHint": "Checking...",
     "brokenAtHint": "Altered at entry no. {{sequence}}"
   },
   "filters": {
-    "searchPlaceholder": "Search by text, event type, user, IP address...",
-    "severityAll": "All Severities",
+    "searchPlaceholder": "Search by text, code, person, IP address…",
+    "severityAll": "All severities",
     "severityInfo": "Info",
     "severityWarn": "Warning",
     "severityCritical": "Critical",
@@ -44,11 +43,9 @@
   "columns": {
     "seq": "No.",
     "timestamp": "Date and time",
-    "eventType": "Event type",
+    "eventType": "What happened",
     "severity": "Severity",
     "actor": "Who",
-    "target": "Object",
-    "message": "Message",
     "chainHash": "Entry fingerprint",
     "actions": "Actions"
   },
@@ -85,7 +82,6 @@
     "cancelAction": "Cancel",
     "listTitle": "Recent snapshots",
     "signature": "Signature (system key)",
-    "publicKey": "Key to verify the signature",
     "empty": "No snapshots saved yet."
   },
   "siemModal": {
@@ -122,7 +118,8 @@
     "ipAddress": "From which IP address",
     "userAgent": "Program used",
     "metadata": "Technical event data (JSON)",
-    "titleUnnumbered": "Details of event {{type}}, {{time}}"
+    "titleUnnumbered": "Details of event {{type}}, {{time}}",
+    "technical": "Server text"
   },
   "empty": {
     "title": "No events recorded",
@@ -143,5 +140,46 @@
     "copyHash": "Copy the fingerprint",
     "removeTarget": "Remove destination {{name}}",
     "inspectUnnumbered": "Show details of event {{type}}, {{time}}"
+  },
+  "system": "system",
+  "events": {
+    "OTHER": "Another operation",
+    "AUTH_LOGIN": "Somebody signed in",
+    "AUTH_SSO_LOGIN_SUCCESS": "Signed in with the work account",
+    "AUTH_LOGOUT": "Somebody signed out",
+    "AUTH_REFRESH_REPLAY_DETECTED": "Session possibly stolen: closed",
+    "USER_REGISTER": "New account",
+    "USER_CREATE": "New account",
+    "USER_DELETE": "Account deleted",
+    "USER_PASSWORD_CHANGE": "Password changed",
+    "USER_REVOKE_SESSIONS": "Person signed out everywhere",
+    "ORG_UPDATE": "Settings changed",
+    "ORG_MEMBER_ADD": "Person added",
+    "ORG_MEMBER_REMOVE": "Person removed",
+    "ORG_MEMBER_ROLE_CHANGE": "Role changed",
+    "INVITATION_CREATE": "Invitation created",
+    "INVITATION_ACCEPT": "Invitation accepted",
+    "NODE_CREATE": "Device added",
+    "PROFILE_DEVICE_CREATED": "Device added",
+    "NODE_AWAITS_APPROVAL": "Device waiting for approval",
+    "NODE_APPROVE": "Device approved",
+    "NODE_QUARANTINE": "Device blocked",
+    "NODE_QUARANTINED": "Device blocked",
+    "NODE_LIFT_QUARANTINE": "Device unblocked",
+    "NODE_REVOKE": "Device removed",
+    "NODE_RENAMED": "Device renamed",
+    "ACL_RULE_CREATED": "Access rule created",
+    "ACL_RULE_UPDATED": "Access rule changed",
+    "ACL_RULE_DELETED": "Access rule deleted",
+    "ACL_DEFAULT_POLICY_CHANGED": "Traffic with no rule changed",
+    "SERVICE_CREATED": "Service added",
+    "SERVICE_UPDATED": "Service changed",
+    "SERVICE_DELETED": "Service removed",
+    "SERVICE_ACCESS_ASKED": "Access to a service asked for",
+    "SERVICE_ACCESS_GRANTED": "Access to a service given",
+    "SERVICE_ACCESS_DENIED": "Access to a service refused",
+    "SERVICE_ACCESS_WITHDRAWN": "Access to a service withdrawn",
+    "SERVICE_ACCESS_ENDED": "Access to a service ended",
+    "DECOY_TOUCHED": "Somebody touched a decoy"
   }
 }
