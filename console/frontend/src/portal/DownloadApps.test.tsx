@@ -71,11 +71,9 @@ describe('DownloadApps', () => {
 
     renderApps();
 
-    await waitFor(() =>
-      expect(
-        screen.getByText('NeroNet for Windows is not published yet. Use the WireGuard app for now.')
-      ).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    expect(screen.queryByText(/not published|Windows$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Download apps' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Download for Android' })).toBeNull();
   });
 
@@ -84,11 +82,9 @@ describe('DownloadApps', () => {
 
     renderApps();
 
-    await waitFor(() =>
-      expect(
-        screen.getByText('NeroNet for macOS is not published yet. Use the WireGuard app for now.')
-      ).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    expect(screen.queryByText(/not published|Windows$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Download apps' })).not.toBeInTheDocument();
     const appStore = screen.getByRole('link', { name: /WireGuard on the App Store/ });
     expect(appStore).toHaveAttribute('href', 'https://apps.apple.com/app/wireguard/id1441195209');
     expect(appStore).toHaveAttribute('rel', 'noopener noreferrer');
