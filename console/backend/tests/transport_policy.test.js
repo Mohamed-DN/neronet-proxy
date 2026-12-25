@@ -213,6 +213,45 @@ describe('Transport policy authority', () => {
       await assert.rejects(setTo('yes'), { status: 400 });
     });
 
+    it('are not made the only ones before somebody has seen who would be left out', async () => {
+      const pool = db.pool;
+      await pool.query(`INSERT INTO users (id, username, email, password_hash, role, status, organization_id)
+        VALUES ('usr-hyb', 'hyb', 'hyb@example.org', 'x', 'super-admin', 'active', 'org-default')`);
+      const account = { id: 'usr-hyb', username: 'hyb', role: 'super-admin', organization_id: 'org-default' };
+      const tokens = {};
+      for (const tier of ['root', 'standard'])
+        tokens[tier] = await issueConsoleTestToken({ ...account, compartment_access: tier });
+      const ask = (method, path, tier = 'root') =>
+        request(app)[method](`/api/organizations/org-default${path}`).set('Authorization', `Bearer ${tokens[tier]}`);
+      // More devices than one page of the list holds, and one that this account may not know of.
+      await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, node_capabilities)
+        SELECT 'hyb-' || i, 'usr-hyb', 'hyb-' || i, '100.99.0.' || i, 'fd99::' || i, 'hyb-' || i, 'org-default', 'mesh', CASE WHEN i < 130 THEN '{hybrid-kex-v1}'::text[] ELSE '{}' END
+          FROM generate_series(1, 130) i`);
+      await pool.query(`INSERT INTO compartments (id, organization_id, name, slug, is_hidden)
+        VALUES ('cmp-hyb', 'org-default', 'hyb', 'hyb', TRUE)`);
+      await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, compartment_id)
+        VALUES ('hyb-secret', 'usr-hyb', 'hyb-secret', '100.99.1.1', 'fd99::1:1', 'hyb-secret', 'org-default', 'mesh', 'cmp-hyb')`);
+      try {
+        const names = (list) => list.map((d) => d.name);
+        const { body } = await ask('get', '/post-quantum');
+        assert.ok(names(body.without).includes('hyb-130') && names(body.without).includes('hyb-secret'));
+        assert.ok(!names(body.without).includes('hyb-1') && body.devices > 130);
+        const below = (await ask('get', '/post-quantum', 'standard')).body;
+        assert.ok(!names(below.without).includes('hyb-secret'));
+        assert.strictEqual(below.devices, body.devices - 1);
+
+        const refused = await ask('put', '').send({ require_hybrid: true });
+        assert.deepStrictEqual([refused.status, refused.body.code], [409, 'devices_left_out']);
+        assert.deepStrictEqual(refused.body.without, body.without);
+        assert.strictEqual((await OrgService.getOrganization('org-default')).require_hybrid, false);
+        assert.strictEqual((await ask('put', '').send({ require_hybrid: true, leave_out: true })).status, 200);
+        assert.strictEqual((await ask('put', '').send({ require_hybrid: false })).status, 200);
+      } finally {
+        await pool.query("DELETE FROM nodes WHERE id LIKE 'hyb-%'");
+        await pool.query("DELETE FROM compartments WHERE id = 'cmp-hyb'");
+      }
+    });
+
     it('stop on both ends when one node goes back to an older binary, and the version moves', async () => {
       const before = await netmap(app, one.id);
       const again = await register(

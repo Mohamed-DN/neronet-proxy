@@ -2,43 +2,60 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { because } from '../../services/because';
-import { useNodes } from '../../services/queries/nodes';
-import { useUpdateOrganizationSettings } from '../../services/queries/users';
+import { ApiError } from '../../services/apiClient';
+import { useHybridDevices, useUpdateOrganizationSettings } from '../../services/queries/users';
 import type { Organization } from '../../services/types';
 import { Card, CardHeader, ConfirmDialog, ErrorState, FormField, Skeleton, Switch } from '../../ui';
+
+/** As many names as one line of a question can hold. */
+const SHOWN = 12;
 
 /** Which devices can combine X25519 with ML-KEM, and whether those that cannot stay out (ADR 0050). */
 export function QuantumCard({ organization }: { organization: Organization }) {
   const { t } = useTranslation('settings');
-  const nodes = useNodes();
+  const devices = useHybridDevices(organization.id, organization.require_hybrid !== undefined);
   const update = useUpdateOrganizationSettings(organization.id);
   const [asking, setAsking] = useState(false);
 
   // An older control plane has no such setting.
   if (organization.require_hybrid === undefined) return null;
   const on = organization.require_hybrid;
-  // Store apps speak plain WireGuard, whatever is chosen here.
-  const ours = (nodes.data ?? []).filter(
-    (n) => n.device_kind !== 'profile' && (!n.organization_id || n.organization_id === organization.id)
-  );
-  const without = ours.filter((n) => !n.hybrid_handshake).map((n) => n.name || n.id);
-  const names = without.join(', ');
+  const without = devices.data?.without ?? [];
+  const list = (all: typeof without) =>
+    all.length > SHOWN
+      ? t('quantum.more', {
+          names: all
+            .slice(0, SHOWN)
+            .map((d) => d.name)
+            .join(', '),
+          count: all.length - SHOWN
+        })
+      : all.map((d) => d.name).join(', ');
+  const names = list(without);
+  const gateways = without.filter((d) => d.phones);
+  const phones = gateways.length > 0 ? t('quantum.phones', { names: list(gateways) }) : null;
+  // A device may have come since the list was read: the server refuses, and the question comes with the new list.
+  const refused = (error: unknown) => {
+    if (error instanceof ApiError && error.code === 'devices_left_out') devices.refetch().then(() => setAsking(true));
+  };
 
   return (
     <Card>
       <CardHeader as="h2" title={t('quantum.title')} hint={t('quantum.body')} />
-      {nodes.isLoading ? (
+      {devices.isLoading ? (
         <Skeleton lines={2} />
-      ) : nodes.isError ? (
-        <ErrorState title={t('quantum.loadError')} error={nodes.error} onRetry={() => nodes.refetch()} />
+      ) : devices.isError ? (
+        <ErrorState title={t('quantum.loadError')} error={devices.error} onRetry={() => devices.refetch()} />
       ) : (
         <div className="space-y-4">
           {without.length > 0 ? (
             <p className="rounded-control bg-warning-subtle p-3 text-body text-content">
-              {t(on ? 'quantum.out' : 'quantum.without', { names })}
+              {t(on ? 'quantum.out' : 'quantum.without', { names })} {on && phones}
             </p>
           ) : (
-            <p className="text-body text-content">{t(ours.length > 0 ? 'quantum.all' : 'quantum.none')}</p>
+            <p className="text-body text-content">
+              {t((devices.data?.devices ?? 0) > 0 ? 'quantum.all' : 'quantum.none')}
+            </p>
           )}
           <FormField label={t('quantum.only')}>
             <Switch
@@ -46,11 +63,11 @@ export function QuantumCard({ organization }: { organization: Organization }) {
               disabled={update.isPending}
               onCheckedChange={(next) => {
                 if (next && without.length > 0) setAsking(true);
-                else update.mutate({ require_hybrid: next });
+                else update.mutate({ require_hybrid: next }, { onError: refused });
               }}
             />
           </FormField>
-          {update.isError && (
+          {update.isError && !asking && (
             <p role="alert" className="text-body text-danger">
               {because(t('failed'), update.error)}
             </p>
@@ -61,11 +78,13 @@ export function QuantumCard({ organization }: { organization: Organization }) {
         open={asking}
         onOpenChange={setAsking}
         title={t('quantum.askTitle')}
-        description={t('quantum.askBody', { names })}
+        description={[t('quantum.askBody', { names }), phones].filter(Boolean).join(' ')}
         confirmLabel={t('quantum.askYes')}
         tone="danger"
         busy={update.isPending}
-        onConfirm={() => update.mutate({ require_hybrid: true }, { onSettled: () => setAsking(false) })}
+        onConfirm={() =>
+          update.mutate({ require_hybrid: true, leave_out: true }, { onSettled: () => setAsking(false) })
+        }
       />
     </Card>
   );

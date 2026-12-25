@@ -231,7 +231,7 @@
   },
   "quantum": {
     "title": "Protection from quantum computers",
-    "body": "Somebody who records your traffic today should not read it one day with a quantum computer. Two devices with the NeroNet program do this by themselves once both are up to date. A phone with a store app has an extra secret key instead, and its gateway decrypts its data and encrypts it again on the way to the destination.",
+    "body": "Somebody who records your traffic today should not read it one day with a quantum computer. Two devices with the NeroNet program do this by themselves once both are up to date. A phone with a store app has an extra secret key instead, and its gateway decrypts its data and encrypts it again on the way to the destination. Devices in hidden sub-networks are named here only to people who can see those.",
     "all": "All your devices with the NeroNet program have it.",
     "none": "No device with the NeroNet program yet.",
     "without": "These do not have it yet: {{names}}. Update NeroNet on them.",
@@ -240,6 +240,8 @@
     "askTitle": "Leave these devices out?",
     "askBody": "{{names}} will no longer reach your other devices until you update NeroNet on them.",
     "askYes": "Leave them out",
+    "phones": "Phones that go through {{names}} lose the other devices too.",
+    "more": "{{names}} and {{count}} more",
     "loadError": "Could not load the devices"
   }
 }

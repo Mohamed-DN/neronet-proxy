@@ -655,6 +655,14 @@ export interface OrganizationSettingsUpdate {
   device_key_rotation_days?: number | null;
   /** ADR 0050: only tunnels that combine X25519 with ML-KEM, between devices with our own program. */
   require_hybrid?: boolean;
+  /** Said by somebody who has seen which devices that leaves out. */
+  leave_out?: boolean;
+}
+
+/** A device that cannot do the hybrid handshake; `phones` when phones with a store app go through it. */
+export interface DeviceWithoutHybrid {
+  name: string;
+  phones: boolean;
 }
 
 export interface QrOnboardingData {

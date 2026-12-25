@@ -64,6 +64,21 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
+/** Below the root tier hidden compartments stay unknown. */
+const tierOf = (user) => user.compartment_access || user.access_tier || 'standard';
+
+// Which devices "only post-quantum" would leave out (ADR 0050).
+router.get('/:id/post-quantum', requireOrgRole('owner', 'admin'), async (req, res, next) => {
+  try {
+    if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
+      return res.status(404).json({ error: 'Organization not found' });
+    }
+    return res.status(200).json(await OrgService.hybridDevices(req.params.id, tierOf(req.user)));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // 4. Update Organization (super-admin or org owner/admin)
 router.put('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
   try {
@@ -71,7 +86,18 @@ router.put('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
       return res.status(404).json({ error: 'Organization not found' });
     }
 
-    const updated = await OrgService.updateOrganization(req.params.id, req.body || {}, req.user);
+    const { leave_out: leaveOut, ...wanted } = req.body || {};
+    if (wanted.require_hybrid === true && leaveOut !== true) {
+      const { without } = await OrgService.hybridDevices(req.params.id, tierOf(req.user));
+      if (without.length > 0) {
+        return res.status(409).json({
+          error: 'Some devices would no longer reach the others. Confirm with leave_out.',
+          code: 'devices_left_out',
+          without
+        });
+      }
+    }
+    const updated = await OrgService.updateOrganization(req.params.id, wanted, req.user);
     if (!updated) {
       return res.status(404).json({ error: 'Organization not found' });
     }

@@ -231,7 +231,7 @@
   },
   "quantum": {
     "title": "Protezione dai computer quantistici",
-    "body": "Chi registra oggi il tuo traffico non deve poterlo leggere un domani con un computer quantistico. Due dispositivi con il programma di NeroNet lo fanno da soli, quando sono aggiornati tutti e due. Un telefono con un'app dello store ha invece una chiave segreta in più, e il suo gateway decifra i dati e li cifra di nuovo verso la destinazione.",
+    "body": "Chi registra oggi il tuo traffico non deve poterlo leggere un domani con un computer quantistico. Due dispositivi con il programma di NeroNet lo fanno da soli, quando sono aggiornati tutti e due. Un telefono con un'app dello store ha invece una chiave segreta in più, e il suo gateway decifra i dati e li cifra di nuovo verso la destinazione. I dispositivi delle sotto-reti nascoste sono nominati qui solo a chi può vederle.",
     "all": "Tutti i tuoi dispositivi con il programma di NeroNet ce l'hanno.",
     "none": "Ancora nessun dispositivo con il programma di NeroNet.",
     "without": "Questi non ce l'hanno ancora: {{names}}. Aggiorna NeroNet su di loro.",
@@ -240,6 +240,8 @@
     "askTitle": "Lasciare fuori questi dispositivi?",
     "askBody": "{{names}}: non raggiungeranno più gli altri tuoi dispositivi finché non aggiorni NeroNet su di loro.",
     "askYes": "Lasciali fuori",
+    "phones": "Anche i telefoni che passano da {{names}} perdono gli altri dispositivi.",
+    "more": "{{names}} e altri {{count}}",
     "loadError": "Impossibile caricare i dispositivi"
   }
 }

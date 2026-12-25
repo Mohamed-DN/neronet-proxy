@@ -4,6 +4,7 @@ import { apiRequest } from '../apiClient';
 import type {
   CreateOrgPayload,
   CreateUserPayload,
+  DeviceWithoutHybrid,
   Organization,
   OrganizationModule,
   OrganizationSettingsUpdate,
@@ -221,6 +222,18 @@ export function useOrganizationModules(orgId: string | null | undefined): UseQue
 /**
  * Change the settings the control plane applies to the organization's nodes.
  */
+/** Which devices "only post-quantum" would leave out: worked out by the server, which knows them all. */
+export function useHybridDevices(orgId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...queryKeys.organization(orgId), 'post-quantum'],
+    queryFn: () =>
+      apiRequest<{ devices: number; without: DeviceWithoutHybrid[] }>(
+        `/organizations/${encodeURIComponent(orgId)}/post-quantum`
+      ),
+    enabled
+  });
+}
+
 export function useUpdateOrganizationSettings(orgId: string) {
   const queryClient = useQueryClient();
   return useMutation({

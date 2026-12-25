@@ -138,6 +138,25 @@ class OrgService {
   /**
    * Update an organization
    */
+  /**
+   * Which devices with the NeroNet program cannot do the hybrid handshake (ADR 0050), and how many there are with it. Who may
+   * not know that a compartment exists is not told of its devices either, not even how many: they come with the root tier.
+   */
+  static async hybridDevices(orgId, accessTier) {
+    const { rows } = await getPgPool().query(
+      `SELECT COALESCE(n.name, n.id) AS name, COALESCE(n.is_default_profile_gateway, FALSE) AS phones,
+              'hybrid-kex-v1' = ANY(n.node_capabilities) AS hybrid
+         FROM nodes n
+         LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
+        WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.device_kind IS DISTINCT FROM 'profile'
+          AND ($2 = 'root' OR c.is_hidden IS NOT TRUE)
+        ORDER BY phones DESC, name`,
+      [orgId, accessTier]
+    );
+    const without = rows.filter((r) => !r.hybrid).map(({ name, phones }) => ({ name, phones }));
+    return { devices: rows.length, without };
+  }
+
   static async updateOrganization(
     orgId,
     {
