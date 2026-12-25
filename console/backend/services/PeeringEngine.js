@@ -18,6 +18,7 @@ const { publishTopologyEvent } = require('../db/valkey');
 const { broadcastNodeEvent } = require('./TopologySync');
 const config = require('../config/env');
 const logger = require('../utils/logger');
+const { keepFile } = require('../utils/keepFile');
 
 /**
  * This mesh's Ed25519 identity, used to sign peering tokens we issue.
@@ -77,9 +78,8 @@ function getLocalEd25519KeyPair() {
   const generated = crypto.generateKeyPairSync('ed25519');
   const pem = generated.privateKey.export({ type: 'pkcs8', format: 'pem' });
 
-  fs.mkdirSync(path.dirname(keyPath), { recursive: true });
-  // 0600: the private half of this mesh's federation identity.
-  fs.writeFileSync(keyPath, pem, { mode: 0o600 });
+  // The private half of this mesh's federation identity.
+  keepFile(keyPath, pem);
 
   logger.info(`Generated a new peering identity at ${keyPath}.`);
 
