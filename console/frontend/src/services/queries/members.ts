@@ -18,6 +18,19 @@ export interface Member {
   shared_sign_in?: boolean;
   /** Has a password here, also beside NeroID. */
   has_password?: boolean;
+  /** Blocked by this organisation, which can therefore lift it. */
+  blocked_here?: boolean | null;
+  /** Told to owners only. */
+  has_authenticator?: boolean;
+}
+
+/** Somebody who was removed and belongs nowhere else. */
+export type Removed = Pick<Member, 'user_id' | 'username' | 'email'>;
+
+/** What lifting a block leaves to do: devices that wait for a yes, and spaces to open on the file server. */
+export interface Unblocked {
+  waiting: number;
+  spaces: string[];
 }
 
 /** What became of somebody's devices and account when they were removed; the lists hold device ids. */
@@ -41,6 +54,18 @@ export function useMembers(orgId: string | null): UseQueryResult<Member[], Error
   });
 }
 
+export const useRemovedMembers = (orgId: string | null): UseQueryResult<Removed[], Error> =>
+  useQuery({
+    queryKey: [...membersKey(orgId ?? ''), 'removed'],
+    enabled: Boolean(orgId),
+    queryFn: async ({ signal }) =>
+      (
+        await apiRequest<{ removed: Removed[] }>(`/organizations/${encodeURIComponent(orgId ?? '')}/removed-members`, {
+          signal
+        })
+      ).removed
+  });
+
 export interface Person {
   id: string;
   username: string;
@@ -57,14 +82,22 @@ export function usePeople(user: { role?: string; organization_id?: string | null
 type Change =
   | { kind: 'role'; userId: string; role: MemberRole }
   | { kind: 'add'; userId: string; role: MemberRole }
-  | { kind: 'remove'; userId: string };
+  | { kind: 'remove'; userId: string }
+  | { kind: 'block'; userId: string }
+  | { kind: 'unblock'; userId: string };
 
-/** Changes who belongs to an organisation. Only a removal answers with a Removal. */
+/**
+ * Changes who belongs to an organisation and who may come in. A removal and a block answer with a Removal, lifting a
+ * block with an Unblocked.
+ */
 export function useChangeMember(orgId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (change: Change) => {
       if (change.kind === 'remove') return apiRequest<Removal>(path(orgId, change.userId), { method: 'DELETE' });
+      if (change.kind === 'block' || change.kind === 'unblock') {
+        return apiRequest<unknown>(`${path(orgId, change.userId)}/${change.kind}`, { method: 'POST' });
+      }
       return change.kind === 'add'
         ? apiRequest<unknown>(path(orgId), { method: 'POST', body: { user_id: change.userId, role: change.role } })
         : apiRequest<unknown>(path(orgId, change.userId), { method: 'PUT', body: { role: change.role } });
@@ -75,5 +108,14 @@ export function useChangeMember(orgId: string) {
         void queryClient.invalidateQueries({ queryKey });
       }
     }
+  });
+}
+
+export function useResetAuthenticator(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, ...body }: { userId: string; current_password: string; code: string }) =>
+      apiRequest(`${path(orgId, userId)}/reset-authenticator`, { method: 'POST', body }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: membersKey(orgId) })
   });
 }

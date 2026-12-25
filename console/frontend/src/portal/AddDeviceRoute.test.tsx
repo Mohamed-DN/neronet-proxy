@@ -1059,7 +1059,7 @@ describe('AddDeviceRoute, making an access again', () => {
   async function createAgain() {
     renderAdd('light', OLD);
     await userEvent.click(screen.getByRole('radio', { name: /Windows/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Create the access' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create the connection' }));
   }
 
   it('makes the new access first, then removes the old one and takes its names', async () => {
@@ -1070,8 +1070,8 @@ describe('AddDeviceRoute, making an access again', () => {
     expect(screen.getByRole('radio', { name: /^Only me/ })).toBeChecked();
     expect(changes(fetchMock)).toEqual([]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create the access' }));
-    expect(await screen.findByText('Old access of Work phone removed.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Create the connection' }));
+    expect(await screen.findByText('Old connection of Work phone removed.')).toBeInTheDocument();
     expect(changes(fetchMock)).toEqual([
       'POST /devices/profile',
       'DELETE /nodes/old-1',
@@ -1088,7 +1088,7 @@ describe('AddDeviceRoute, making an access again', () => {
       revokeObjectURL: () => {}
     });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    await userEvent.click(screen.getByRole('button', { name: 'Download the profile' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Download the file' }));
     const text = await readBlob(saved!);
     expect(text).toContain('work-phone.acme.example.com');
     expect(text).not.toContain('Work phone 2');
@@ -1102,7 +1102,7 @@ describe('AddDeviceRoute, making an access again', () => {
       registerBody: { code: 'no_profile_gateway', error: 'no_profile_gateway' }
     });
     await createAgain();
-    await alertWith(/not ready to add devices/);
+    await alertWith(/cannot be added yet/);
     expect(changes(fetchMock)).toEqual(['POST /devices/profile']);
   });
 
@@ -1113,10 +1113,10 @@ describe('AddDeviceRoute, making an access again', () => {
     await createAgain();
     const alert = await alertWith(/was not removed/);
     // The new access is there all the same.
-    expect(screen.getByRole('button', { name: 'Download the profile' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download the file' })).toBeInTheDocument();
     fail = false;
     await userEvent.click(within(alert).getByRole('button', { name: 'Try removing it again' }));
-    expect(await screen.findByText('Old access of Work phone removed.')).toBeInTheDocument();
+    expect(await screen.findByText('Old connection of Work phone removed.')).toBeInTheDocument();
     expect(changes(fetchMock).filter((c) => c.startsWith('DELETE'))).toHaveLength(2);
     expect(changes(fetchMock)).toContain('PUT /nodes/dev-1');
   });
@@ -1135,7 +1135,7 @@ describe('AddDeviceRoute, making an access again', () => {
     await screen.findByRole('radio', { name: /AmneziaWG/ });
     expect(screen.getByRole('radio', { name: /AmneziaWG/ })).toBeChecked();
     await screen.findByRole('switch');
-    await userEvent.click(screen.getByRole('button', { name: 'Create the access' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create the connection' }));
     await waitFor(() => expect(writes(fetchMock).length).toBeGreaterThan(0));
     const [, init] = writes(fetchMock)[0]!;
     expect(JSON.parse(String(init?.body))).toMatchObject({ access_method: 'amneziawg', exit_node_id: 'node-fr' });
