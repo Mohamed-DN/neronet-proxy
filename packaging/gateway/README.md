@@ -193,7 +193,7 @@ gateway and for devices that are direct clients of this exit.
 | | |
 |---|---|
 | Opens | The node's WireGuard port, UDP 51820 (the port the netmap names), on every address, for direct clients and mesh peers. The package opens nothing in the firewall: until you allow that port the exit is reached only through peers that can already reach the node. AmneziaWG stays off (`SOVEREIGN_AWG_LISTEN` is unset). |
-| Kernel | No IP forwarding, no masquerading, no capability: the exit is the userspace netstack. Nothing to undo in `sysctl` or `nftables`. |
+| Kernel | No IP forwarding, no masquerading, no capability: the exit is the userspace netstack. `/usr/lib/sysctl.d/10-neronet-gateway.conf` lets UDP sockets have 7 MiB queues (`net.core.rmem_max`, `wmem_max`); it goes with the package. Nothing to undo in `nftables`. |
 | Refused | Loopback, link-local (169.254.169.254 included), multicast, fragments and anything but TCP and UDP, always. Private ranges unless an administrator allowed them for that device. The unit also sets `IPAddressDeny=169.254.0.0/16 fe80::/10`, which systemd enforces with cgroup BPF where the kernel supports it (our test VM does not, so only the setting is verified there; the userspace refusal is the tested one). |
 | Limits | The node's: 384 MiB, 150 % CPU, low CPU weight, idle IO class. A busy exit is throttled before the host's other services are. |
 | The host sees | The destinations and the volume of the devices that exit here (it is the exit), and your provider sees the traffic leave. Devices' traffic to the mesh is WireGuard-encrypted until the node. |

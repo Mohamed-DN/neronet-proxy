@@ -83,6 +83,16 @@ ENVEOF
   info "Admin user: admin. Its password is SOVEREIGN_ADMIN_PASS in that file; it is not printed."
 }
 
+# Fast transfers lose packets with the queues a Linux system starts with (scripts/ops/udp-queues.sh). Only raises them.
+# Inside a container or on a locked-down host this is not allowed; the server works all the same.
+raise_queues() {
+  if sh "${SRC_DIR}/scripts/ops/udp-queues.sh" apply 2>/dev/null; then
+    success "UDP queues are large enough"
+  else
+    warn "Could not raise the UDP queues of this system: fast transfers may be slower. See docs/en/admin-guide.md, \"Room for fast transfers\""
+  fi
+}
+
 install_systemd() {
   cat > "/etc/systemd/system/${SYSTEMD_UNIT}" <<SVCEOF
 [Unit]
@@ -145,6 +155,7 @@ main() {
   mkdir -p "${INSTALL_DIR}" "${DATA_DIR}"
 
   generate_env
+  raise_queues
 
   if command -v systemctl &>/dev/null; then
     install_systemd
