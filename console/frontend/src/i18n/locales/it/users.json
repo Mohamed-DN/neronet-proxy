@@ -126,7 +126,7 @@
     "seeDevices": "Vedi i dispositivi",
     "goneKept_one": "{{count}} dispositivo da cui altri dipendono è passato a un proprietario.",
     "goneKept_other": "{{count}} dispositivi da cui altri dipendono sono passati a un proprietario.",
-    "goneSuspended": "Il suo account è fermo, perché non faceva parte di nessun'altra organizzazione. Lo ritrovi più sotto, in \"Persone tolte\".",
+    "goneSuspended": "Il suo account è fermo, perché non faceva parte di nessun'altra organizzazione. Puoi rimettere questa persona anche più avanti, da \"Persone tolte\" in fondo a questa pagina.",
     "putBack": "Rimetti",
     "isBack": "{{name}} è di nuovo nella rete. I suoi dispositivi aspettano ancora l'approvazione.",
     "failed": "Non è cambiato nulla.",
@@ -163,7 +163,7 @@
     "byPlatform": "L'ha bloccato un amministratore della piattaforma: può sbloccarlo solo lui.",
     "lastAdministrator": "È l'unico amministratore della piattaforma che può entrare.",
     "lostPhone": "Telefono perso",
-    "lostPhoneLabel": "Togli l'app dei codici di {{name}}, che ha perso il telefono",
+    "lostPhoneLabel": "Telefono perso: togli l'app dei codici di {{name}}",
     "removedTitle": "Persone tolte",
     "removedBody": "Non possono entrare. Se le rimetti, tornano come membri con il loro nome e la loro password, e i loro dispositivi aspettano la tua approvazione.",
     "putBackLabel": "Rimetti {{name}} nella rete"
