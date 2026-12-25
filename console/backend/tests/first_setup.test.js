@@ -9,6 +9,7 @@ const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const { bootstrapPostgresAdmin } = require('../db/seed');
 const { run } = require('../scripts/first-setup');
+const { exitCandidates } = require('../services/ExitService');
 
 const PASSWORD = 'a long enough "pass$word"';
 const login = (app, username, password) => request(app).post('/api/auth/login').send({ username, password });
@@ -69,5 +70,37 @@ describe('first setup', () => {
     await settleAuditWrites();
     const trail = await pool.query("SELECT 1 FROM audit_events WHERE audit_events::text LIKE '%long enough%'");
     assert.strictEqual(trail.rowCount, 0);
+  });
+
+  it('lets devices leave through the gateway for phones, and no longer', async () => {
+    const node = async () => (await pool.query('SELECT id, role FROM nodes WHERE is_default_profile_gateway')).rows[0];
+    const role = async () => (await node()).role;
+    const { id } = await node();
+    assert.deepStrictEqual(await setup({ exit: { node_id: 'node-none', on: true } }), { exit: 'waiting' });
+    assert.deepStrictEqual(await setup({ exit: { node_id: id, on: true } }), { exit: 'set' });
+    assert.strictEqual(await role(), 'EXIT_BRIDGE');
+    assert.strictEqual((await exitCandidates('org-default')).length, 1);
+    assert.deepStrictEqual(await setup({ exit: { node_id: id, on: false } }), { exit: 'set' });
+    assert.strictEqual(await role(), 'CLIENT_ORIGIN');
+    assert.strictEqual((await exitCandidates('org-default')).length, 0);
+    await assert.rejects(setup({ exit: { node_id: id } }), /exit/);
+  });
+
+  it('allows the ways for strict networks, and says when somebody came in through them', async () => {
+    const AccessMethods = require('../services/AccessMethodService');
+    const allowed = async () => (await AccessMethods.getSettings('org-default')).amneziawg;
+    assert.deepStrictEqual(await setup({ strict: true }), { strict: 'on' });
+    assert.strictEqual(await allowed(), true);
+    assert.deepStrictEqual(await setup({ ways: true }), { ways: {} });
+    const at = new Date('2026-12-20T10:00:00Z');
+    await pool.query(
+      `INSERT INTO nodes (id, user_id, name, public_key, overlay_ipv4, overlay_ipv6, device_kind, access_method, organization_id, last_handshake_at)
+       VALUES ('prof-hidden', 'usr-admin', 'laptop', $1, '100.64.9.9', 'fd7a:115c:a1e0::99', 'profile', 'amneziawg', 'org-default', $2)`,
+      [nodeKey(), at]
+    );
+    assert.deepStrictEqual(await setup({ ways: true }), { ways: { amneziawg: { devices: 1, last: at } } });
+    assert.deepStrictEqual(await setup({ strict: false }), { strict: 'off' });
+    assert.strictEqual(await allowed(), false);
+    await assert.rejects(setup({ strict: 1 }), /strict/);
   });
 });

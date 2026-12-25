@@ -42,6 +42,16 @@ Riapri il programma per:
   recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo. Usa un programma
   almeno recente quanto quello del vecchio server: uno più vecchio non se ne accorge e userebbe dati che non conosce.
 
+Ci sono altri due pulsanti, spenti finché non li premi ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md), in inglese):
+
+- **Uscire su Internet da questo computer.** Poi, quando aggiungi un dispositivo, spunta «Fai passare tutto il traffico
+  dalla rete». Chi lo fa compare su Internet con l'indirizzo della tua linea. Se lo spegni, quei dispositivi restano
+  senza Internet finché non li aggiungi di nuovo.
+- **Reti che bloccano le VPN** apre altri due ingressi, per uffici, alberghi e Paesi che fermano le VPN. Uno passa dalla
+  porta TCP 443 del sito e non chiede niente al router. L'altro vuole la porta UDP 51821 inoltrata al computer. La guida
+  dice quando qualcuno è entrato l'ultima volta da ognuno: è l'unica prova che funziona, quindi provalo da una rete così
+  o da un telefono con i dati mobili. Un server solo per la casa non ha questo pulsante.
+
 **Un server che hai avviato a mano** dal repository compare quando si apre la guida: con "Gestiscilo da qui"
 aggiornamenti, backup, rete di casa e pagine https diventano pulsanti
 ([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md), in inglese). Apri il programma con l'utente che ha

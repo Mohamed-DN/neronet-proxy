@@ -66,8 +66,8 @@ const (
 // here. The others need images that no release has, or certificates that somebody else renews. A file of the person's
 // own goes along under a name that begins with ownPrefix.
 var keptFiles = []string{
-	"docker-compose.acme.yml", "docker-compose.proxy.yml", "docker-compose.gateway.yml", "docker-compose.gateway-awg.yml",
-	"docker-compose.wss.yml", "docker-compose.downloads.yml",
+	"docker-compose.acme.yml", "docker-compose.proxy.yml", "docker-compose.gateway.yml", awgFile,
+	wssFile, "docker-compose.downloads.yml",
 }
 
 const ownPrefix = "own-"
@@ -531,7 +531,7 @@ func trialFor(s Settings) string {
 
 func servicesOf(s Settings) []string {
 	has := map[string]bool{
-		"acme": slices.Contains(s.Kept, "docker-compose.acme.yml"), "wstunnel": slices.Contains(s.Kept, "docker-compose.wss.yml"),
+		"acme": slices.Contains(s.Kept, "docker-compose.acme.yml"), "wstunnel": s.Strict || slices.Contains(s.Kept, wssFile),
 		"door": s.Door, "waker": s.Waker,
 	}
 	return slices.DeleteFunc(slices.Clone(inOrder), func(name string) bool { there, asked := has[name]; return asked && !there })

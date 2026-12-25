@@ -46,6 +46,9 @@ type Settings struct {
 	Door bool `json:"door,omitempty"`
 	// Waker is what wakes computers of the home for the gateway (ADR 0073). It comes and goes with the home network.
 	Waker bool `json:"waker,omitempty"`
+	// Strict opens the ways in for networks that block VPNs: AmneziaWG on a port of its own, and WireGuard inside the
+	// https of the site. SetStrict changes it.
+	Strict bool `json:"strict,omitempty"`
 	// Kept are the Compose files of a server that was taken over, besides the main one and those of Door and Waker, and
 	// Secrets the certificates and keys that stayed where they were (ADR 0076).
 	Kept    []string          `json:"kept,omitempty"`
@@ -254,6 +257,13 @@ func composeFiles(s Settings) []string {
 	} else {
 		files = append(files, "docker-compose.gateway.yml")
 	}
+	if s.Strict {
+		for _, name := range strictFiles {
+			if !slices.Contains(files, name) {
+				files = append(files, name)
+			}
+		}
+	}
 	if s.Door {
 		files = append(files, "docker-compose.gateway-door.yml")
 	}
@@ -263,6 +273,17 @@ func composeFiles(s Settings) []string {
 	return append(files, overlay)
 }
 
+const (
+	wssFile = "docker-compose.wss.yml"
+	awgFile = "docker-compose.gateway-awg.yml"
+)
+
+var strictFiles = []string{awgFile, wssFile}
+
+// ownRoute says whether WireGuard inside https goes through the console. A server that was taken over with a proxy for it
+// keeps that one.
+func (s Settings) ownRoute() bool { return s.Strict && !slices.Contains(s.Kept, wssFile) }
+
 // overlayFor is what an installation changes in the files the tests start: finished images in place of a build, the
 // ports of a real server, and the address the server gives to devices.
 func overlayFor(s Settings, img Images) string {
@@ -271,10 +292,16 @@ func overlayFor(s Settings, img Images) string {
 	image := func(service, ref string) {
 		fmt.Fprintf(&b, "  %s:\n    image: %q\n    build: !reset null\n    pull_policy: missing\n", service, ref)
 	}
+	route := func() {
+		if s.ownRoute() {
+			b.WriteString("    environment:\n      NERONET_WSS_ROUTE: \"on\"\n      NERONET_WSS_PATH_PREFIX: ${NERONET_WSS_PATH_PREFIX}\n")
+		}
+	}
 	image("backend", img.Backend)
 	if s.Reach == Kept {
 		// The images only: every way in is as the person made it.
 		image("frontend", img.Frontend)
+		route()
 		if slices.Contains(s.Kept, "docker-compose.acme.yml") {
 			image("acme", img.ACME)
 		}
@@ -289,6 +316,7 @@ func overlayFor(s Settings, img Images) string {
 	fmt.Fprintf(&b, "    ports: !reset []\n    environment:\n      CORS_ORIGIN: %q\n      SOVEREIGN_CONTROL_PLANE_URL: %q\n",
 		s.URL(), s.URL()+"/v4/control")
 	image("frontend", img.Frontend)
+	route()
 	if s.Reach == Anywhere {
 		b.WriteString("    ports: !override [\"80:80\", \"443:8443\"]\n")
 		image("acme", img.ACME)
@@ -309,6 +337,10 @@ func overlayFor(s Settings, img Images) string {
 
 // besides are the services that are the same for every server.
 func besides(b *strings.Builder, s Settings, img Images, image func(service, ref string)) {
+	if s.ownRoute() {
+		// Through the console's own https: no port more, and none for this service on the machine.
+		b.WriteString("  wstunnel:\n    ports: !reset []\n")
+	}
 	if s.Door {
 		fmt.Fprintf(b, "  door:\n    image: %q\n    pull_policy: missing\n", img.Node)
 	}

@@ -76,7 +76,7 @@ en: {
   haveBackup: "I have a backup of another server", restore: "Bring your server here", restoreBody: "This computer takes the place of the old one: same accounts, same devices, same rules. Switch the old one off first.",
   copyFile: "The backup", copyFileHelp: "The file that ends in .tar.", sheetFile: "The recovery sheet", sheetFileHelp: "The file neronet-recovery.txt.", bring: "Bring it here", uploading: "Reading the backup…", replace: "Delete it and continue",
   sameName: "Use the same name or address as before, or phones that use the WireGuard app will need a new profile.",
-  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home", takeover:"Taking over your server", settle:"Putting things in order" },
+  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home", exit:"Changing the way out", strict:"Changing the ways in", takeover:"Taking over your server", settle:"Putting things in order" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
   lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
   lanWhich: "This computer is in the network {d}. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
@@ -85,6 +85,9 @@ en: {
   wholeTitle: "The whole network at home", wholeBody: "NAS, router, computers, cameras: everything in {d}, reachable from outside by the people you choose. In the site, under Services, you then open it and say for whom.",
   wholeKeeps: "Also what has no password can then be reached. This computer itself stays closed. Give it a fixed address in the router, or it may lose that protection.", wholeOn: "Allowed for the network {d}.", wholeMoved: "This computer has an address that is not closed yet.", wholeAgain: "Close it",
   doorTitle: "Web pages at home with the padlock", doorBody: "Photos, NAS, router: their pages open by name, without a browser warning, for the people you choose. You need a domain of your own. After you switch this on, the site guides you: Access, Services, \"Pages over https\".", doorOn: "Switched on. Nothing is open to the Internet.",
+  exitTitle: "Go out to the Internet through this computer", exitBody: "Your phone in a hotel then surfs as if it were here, and the hotel sees nothing. Everybody who does it appears on the Internet with the address of this line.", exitOn: "Switched on. When you add a device in the site, tick \"Send all traffic through the network\".", exitOff: "If you switch it off, devices that go out here have no Internet until they are added again.",
+  strictTitle: "Networks that block VPNs", strictBody: "Offices, hotels, schools and some countries. Your devices get two more ways in: one looks like a visit to your site, the other hides that it is a VPN.",
+  strictOn: "Switched on. In the router, forward UDP port {d} to this computer. Then add a device in the site and choose the network that blocks VPNs.", strictNever: "Nobody has come in this way yet.", strictLast: "Last used: {d}.", strictNames: { "wireguard-wss":"Like a visit to the site", amneziawg:"Hidden VPN" },
   updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
   still: "Go back", info: "What is this?",
@@ -166,7 +169,7 @@ it: {
   haveBackup: "Ho il backup di un altro server", restore: "Porta qui il tuo server", restoreBody: "Questo computer prende il posto del vecchio: stessi account, stessi dispositivi, stesse regole. Prima spegni il vecchio.",
   copyFile: "Il backup", copyFileHelp: "Il file che finisce con .tar.", sheetFile: "Il foglio di recupero", sheetFileHelp: "Il file neronet-recovery.txt.", bring: "Portalo qui", uploading: "Leggo il backup…", replace: "Cancellalo e continua",
   sameName: "Usa lo stesso nome o indirizzo di prima, altrimenti i telefoni che usano l'app WireGuard avranno bisogno di un nuovo profilo.",
-  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa", takeover:"Prendo in carico il tuo server", settle:"Rimetto in ordine" },
+  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa", exit:"Cambio l'uscita su Internet", strict:"Cambio le vie d'ingresso", takeover:"Prendo in carico il tuo server", settle:"Rimetto in ordine" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
   lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
   lanWhich: "Questo computer è nella rete {d}. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
@@ -175,6 +178,9 @@ it: {
   wholeTitle: "Tutta la rete di casa", wholeBody: "NAS, router, computer, telecamere: tutto quello che c'è in {d}, raggiungibile da fuori dalle persone che scegli. Poi nel sito, alla voce Servizi, la apri e dici per chi.",
   wholeKeeps: "Si raggiunge anche quello che non ha una password. Questo computer invece resta chiuso. Dagli un indirizzo fisso nel router, altrimenti può perdere questa protezione.", wholeOn: "Permessa per la rete {d}.", wholeMoved: "Questo computer ha un indirizzo che non è ancora chiuso.", wholeAgain: "Chiudilo",
   doorTitle: "Pagine web di casa con il lucchetto", doorBody: "Foto, NAS, router: le loro pagine si aprono con il nome, senza avvisi del browser, per le persone che scegli. Ti serve un dominio tuo. Dopo averlo attivato ti guida il sito: Accesso, Servizi, «Pagine con https».", doorOn: "Attivo. Verso Internet non è aperto niente.",
+  exitTitle: "Uscire su Internet da questo computer", exitBody: "In albergo il telefono naviga come se fosse qui, e l'albergo non vede niente. Chi lo fa compare su Internet con l'indirizzo di questa linea.", exitOn: "Attivo. Quando aggiungi un dispositivo nel sito, spunta «Fai passare tutto il traffico dalla rete».", exitOff: "Se lo disattivi, i dispositivi che escono da qui restano senza Internet finché non li aggiungi di nuovo.",
+  strictTitle: "Reti che bloccano le VPN", strictBody: "Uffici, alberghi, scuole e alcuni Paesi. I tuoi dispositivi hanno due ingressi in più: uno sembra una visita al tuo sito, l'altro nasconde che è una VPN.",
+  strictOn: "Attivo. Nel router inoltra a questo computer la porta UDP {d}. Poi aggiungi un dispositivo nel sito e scegli la rete che blocca le VPN.", strictNever: "Nessuno è ancora entrato da qui.", strictLast: "Usato l'ultima volta: {d}.", strictNames: { "wireguard-wss":"Come una visita al sito", amneziawg:"VPN nascosta" },
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
   still: "Torna indietro", info: "Che cos'è?",
@@ -245,7 +251,7 @@ document.documentElement.lang = LANG;
 const T = TEXT[LANG];
 const KEY = location.hash.slice(1);
 const view = document.getElementById("view");
-const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"], takeover: ["files","download","compare","stop","carry","start","backup","switch"], settle: ["settle"] };
+const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"], exit: ["start"], strict: ["download","start"], takeover: ["files","download","compare","stop","carry","start","backup","switch"], settle: ["settle"] };
 const choice = { restore: false, copy: null, sheet: null, reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
 
 // el builds an element; text always goes in as text.
@@ -398,7 +404,7 @@ async function newer(box) {
 // The home network, only where there is one to open or to close.
 async function homeNetwork(box, door) {
   try {
-    const { network, open, whole, wholeFits, moved, programs } = await call("GET", "/api/suggest");
+    const { network, open, whole, wholeFits, moved, programs, ways } = await call("GET", "/api/suggest");
     const own = el("input", { type: "text", value: programs.join(", "), autocomplete: "off", inputMode: "numeric" });
     const bad = el("div", { role: "alert" });
     const set = (open, whole) => () => {
@@ -406,7 +412,19 @@ async function homeNetwork(box, door) {
       if (open && (ports.length > 16 || ports.some((p) => !/^\d{1,5}$/.test(p) || Number(p) < 1 || Number(p) > 65535))) { bad.replaceChildren(el("div", { className: "note warn" }, T.lanOwnBad)); own.focus(); return; }
       run("/api/home-network", { open, whole, programs: open ? [...new Set(ports.map(Number))] : [] });
     };
-    if (network || open) box.replaceChildren(el("div", { className: "plate" }, info(T.lanTitle, T.lanBody), open ? el("p", {}, T.lanOn.replace("{d}", open)) : el("p", {}, T.lanWhich.replace("{d}", network)),
+    const used = el("div", { role: "status" });
+    const out = [
+      el("div", { className: "plate" }, info(T.exitTitle, T.exitBody), ways.exit && [el("p", {}, T.exitOn), el("p", { className: "muted" }, T.exitOff)],
+        el("div", { className: "row" }, el("button", { onclick: () => run("/api/exit", { open: !ways.exit }) }, ways.exit ? T.lanTurnOff : T.lanTurnOn))),
+      ways.can && el("div", { className: "plate" }, info(T.strictTitle, T.strictBody), ways.strict && [el("p", {}, T.strictOn.replace("{d}", ways.port)), used],
+        el("div", { className: "row" }, el("button", { onclick: () => run("/api/strict", { open: !ways.strict }) }, ways.strict ? T.lanTurnOff : T.lanTurnOn))),
+    ].filter(Boolean);
+    if (ways.strict) call("GET", "/api/used").then((all) => used.replaceChildren(...Object.entries(T.strictNames).map(([way, name]) => {
+      const last = all.ways && all.ways[way] && all.ways[way].last;
+      return el("p", {}, name + ": " + (last ? T.strictLast.replace("{d}", new Date(last).toLocaleString(LANG)) : T.strictNever));
+    })), () => {});
+    box.replaceChildren(...out);
+    if (network || open) box.replaceChildren(...out, el("div", { className: "plate" }, info(T.lanTitle, T.lanBody), open ? el("p", {}, T.lanOn.replace("{d}", open)) : el("p", {}, T.lanWhich.replace("{d}", network)),
       !open && Number(network.split("/")[1]) < 22 && el("div", { className: "note warn" }, T.lanWide),
       el("label", { className: "field" }, T.lanOwn, own, el("small", {}, T.lanOwnHelp)), bad,
       open && moved && el("div", { className: "note warn" }, T.wholeMoved),

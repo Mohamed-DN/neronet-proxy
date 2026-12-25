@@ -50,6 +50,8 @@ var Steps = map[string][]string{
 	"copy":    {"copy"},
 	"network": {"start"},
 	"door":    {"start"},
+	"exit":    {"start"},
+	"strict":  {"download", "start"},
 	// Until "stop" the old server runs; from "start" on the new one does.
 	"takeover": {"files", "download", "compare", "stop", "carry", "start", "backup", "switch"},
 	"settle":   {"settle"},
@@ -102,6 +104,12 @@ func Open(dir, version string, img Images, engine Engine) (*Installer, error) {
 	if rec != nil && rec.Ready {
 		i.status.Phase, i.status.URL = "ready", rec.URL()
 		i.status.Update = semver.Compare(version, rec.Version) > 0
+		if version == rec.Version {
+			// The files and what is remembered are written one after the other, and the power can go in between.
+			if err := writeCompose(dir, rec.Settings, img); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return i, nil
 }
@@ -194,7 +202,7 @@ func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
 	if err != nil {
 		return err
 	}
-	s.Door, s.Waker = false, false // they need the home network, which is off
+	s.Door, s.Waker, s.Strict = false, false, false // buttons for later
 	if err := a.check(); err != nil {
 		return err
 	}
@@ -432,6 +440,8 @@ func (i *Installer) watchCertificate(ctx context.Context, s Settings) {
 type setupAnswer struct {
 	Account string `json:"account"`
 	Gateway string `json:"gateway"`
+	Exit    string `json:"exit"`
+	Ways    Ways   `json:"ways"`
 }
 
 // firstSetup hands something to the server on standard input: nothing of it is in a file or a process list.
@@ -458,18 +468,27 @@ func (i *Installer) firstSetup(ctx context.Context, s Settings, what map[string]
 
 var nodeIDRE = regexp.MustCompile(`Node ID: ([A-Za-z0-9_-]+)`)
 
+// gatewayID is the device that the server runs itself, as it says when it starts. Nothing yet when it has not started.
+func (i *Installer) gatewayID(ctx context.Context, s Settings) (id, log string, err error) {
+	log, err = i.compose(ctx, s, "logs", "--no-log-prefix", "gateway")
+	if all := nodeIDRE.FindAllStringSubmatch(log, -1); len(all) > 0 {
+		id = all[len(all)-1][1]
+	}
+	return id, log, err
+}
+
 // nameGateway tells the server which device phones connect through: the one it runs itself.
 func (i *Installer) nameGateway(ctx context.Context, s Settings) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	for {
-		log, err := i.compose(ctx, s, "logs", "--no-log-prefix", "gateway")
+		id, log, err := i.gatewayID(ctx, s)
 		if err != nil {
 			return err
 		}
-		if all := nodeIDRE.FindAllStringSubmatch(log, -1); len(all) > 0 {
+		if id != "" {
 			answer, err := i.firstSetup(ctx, s, map[string]any{"gateway": map[string]string{
-				"node_id": all[len(all)-1][1], "endpoint": net.JoinHostPort(s.Address, "51820"),
+				"node_id": id, "endpoint": net.JoinHostPort(s.Address, "51820"),
 			}})
 			if err != nil {
 				return err

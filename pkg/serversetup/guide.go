@@ -72,7 +72,8 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, struct {
 			Home string `json:"home"`
 			HomeState
-		}{HomeAddress(), g.installer.HomeNetwork()})
+			Ways WaysState `json:"ways"`
+		}{HomeAddress(), g.installer.HomeNetwork(), g.installer.Ways()})
 	case "POST /api/look":
 		var s Settings
 		if !read(w, r, &s) {
@@ -152,6 +153,25 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]bool{"started": true}, g.installer.SetDoor(r.Context(), in.Open))
+	case "POST /api/exit":
+		var in struct {
+			Open bool `json:"open"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.SetExit(r.Context(), in.Open))
+	case "POST /api/strict":
+		var in struct {
+			Open bool `json:"open"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.SetStrict(r.Context(), in.Open))
+	case "GET /api/used":
+		used, err := g.installer.Used(r.Context())
+		reply(w, map[string]any{"ways": used}, err)
 	case "POST /api/newer":
 		g.newer(w, r)
 	case "GET /api/recovery":

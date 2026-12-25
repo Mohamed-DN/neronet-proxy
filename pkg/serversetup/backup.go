@@ -142,7 +142,7 @@ func (i *Installer) Restore(ctx context.Context, s Settings, sheet string, repla
 	if err != nil {
 		return err
 	}
-	s.Door, s.Waker = false, false // they need the home network, which is off
+	s.Door, s.Waker, s.Strict = false, false, false // buttons for later
 	given, err := readSheet(sheet)
 	if err != nil {
 		return err

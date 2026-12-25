@@ -42,6 +42,16 @@ Open the program again to:
   recovery sheet. Switch the old server off first. With the same name, phones keep their profiles. Use a program at
   least as new as the old server's: an older one does not notice that it is, and would run on data it does not know.
 
+Two more buttons, both off until you press them ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md)):
+
+- **Go out to the Internet through this computer.** Then tick "Send all traffic through the network" when you add a
+  device. Everybody who does it appears on the Internet with the address of your line. Switched off, those devices have
+  no Internet until they are added again.
+- **Networks that block VPNs** opens two more ways in, for offices, hotels and countries that stop VPNs. One goes over
+  the site's own TCP 443 and needs nothing in the router. The other needs UDP 51821 forwarded to the computer. The guide
+  shows when somebody last came in through each: that is the only proof that it works, so try it from such a network, or
+  from a phone on mobile data. A server that is only for the home does not have this button.
+
 **A server that you started by hand** from the repository shows up when the guide opens: "Look after it from here" and it
 has updates, backups, the home network and https pages as buttons ([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md)).
 Open the program with the account that started the server. The guide works on a copy: if something fails, or the power

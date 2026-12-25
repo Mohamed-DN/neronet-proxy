@@ -103,6 +103,9 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 		return "x Node ID: pk_0123\n", nil
 	case strings.HasPrefix(line, "exec"):
 		f.stdin = append(f.stdin, stdin)
+		if strings.Contains(stdin, `"exit"`) {
+			return "NERONET-SETUP {\"exit\":\"set\"}\n", nil
+		}
 		if strings.Contains(stdin, "gateway") {
 			if f.early > 0 {
 				f.early--
@@ -944,6 +947,106 @@ func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
 	turn(func() error { return i.SetHomeNetwork(context.Background(), false, false, nil) }, false)
 	if e.at("rm --stop --force door") < 0 {
 		t.Errorf("commands %q", e.calls)
+	}
+}
+
+func TestTheWaysInAndOutAreButtons(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	if got := code(open(t, dir, &fakeEngine{}).SetExit(ctx, true)); got != "no_server" {
+		t.Errorf("without a server: %q", got)
+	}
+	with := public
+	with.Strict = true
+	i := open(t, dir, &fakeEngine{})
+	if err := i.Install(ctx, with, me); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" || s.Record.Strict {
+		t.Fatalf("an installation cannot begin with it: %+v", s)
+	}
+	e := &fakeEngine{}
+	i = open(t, dir, e)
+	turn := func(do func() error, want string, exit, strict bool) {
+		t.Helper()
+		e.calls, e.stdin = nil, nil
+		if err := do(); err != nil {
+			t.Fatal(err)
+		}
+		if s, w := finish(t, i), i.Ways(); s.Phase != "ready" || w != (WaysState{Exit: exit, Strict: strict, Port: awgPort, Can: true}) {
+			t.Fatalf("status %+v, ways %+v", s, w)
+		}
+		if len(e.stdin) != 1 || e.stdin[0] != want {
+			t.Errorf("the server was told %q, not %q", e.stdin, want)
+		}
+	}
+	written := func(want bool) {
+		t.Helper()
+		text, _ := os.ReadFile(filepath.Join(dir, overlay))
+		rec, err := loadRecord(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := composeFiles(rec.Settings)
+		if slices.Contains(files, awgFile) != want || slices.Contains(files, wssFile) != want ||
+			strings.Contains(string(text), "wstunnel:\n    ports: !reset []") != want || strings.Contains(string(text), `NERONET_WSS_ROUTE: "on"`) != want {
+			t.Errorf("files %q with\n%s", files, text)
+		}
+	}
+	turn(func() error { return i.SetExit(ctx, true) }, `{"exit":{"node_id":"pk_0123","on":true}}`, true, false)
+	if e.at("up --detach --no-build --no-deps gateway") < 0 {
+		t.Errorf("commands %q", e.calls)
+	}
+	turn(func() error { return i.SetStrict(ctx, true) }, `{"strict":true}`, true, true)
+	written(true)
+	turn(func() error { return i.SetExit(ctx, false) }, `{"exit":{"node_id":"pk_0123","on":false}}`, false, true)
+	written(true)
+	turn(func() error { return i.SetStrict(ctx, false) }, `{"strict":false}`, false, false)
+	written(false)
+	if off := e.at("rm --stop --force wstunnel"); off < 0 || off > e.at("up --detach") || e.at("--volumes") >= 0 {
+		t.Errorf("commands %q", e.calls)
+	}
+	// What cannot be downloaded leaves the server as it was.
+	e.fail = "pull"
+	if err := i.SetStrict(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "failed" || i.Ways().Strict {
+		t.Fatalf("status %+v", s)
+	}
+	written(false)
+	// A port that is taken is told, and the ways can be closed again.
+	e.fail = "up --detach"
+	if err := i.SetStrict(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "failed" || !i.Ways().Strict {
+		t.Fatalf("status %+v", s)
+	}
+	e.fail = ""
+	turn(func() error { return i.SetStrict(ctx, false) }, `{"strict":false}`, false, false)
+}
+
+func TestAServerForTheHomeOpensNoWayIn(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	i := open(t, dir, &fakeEngine{})
+	if err := i.Install(ctx, Settings{Reach: Home, Address: "192.168.1.20"}, me); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, i)
+	if got := code(i.SetStrict(ctx, true)); got != "bad_choice" || i.Ways().Can {
+		t.Errorf("%q, %+v", got, i.Ways())
+	}
+}
+
+// Whoever had set these ways up by hand, with a proxy of their own in front, keeps them as they are.
+func TestAServerTakenOverKeepsItsWays(t *testing.T) {
+	kept := Settings{Reach: Kept, Kept: []string{awgFile, wssFile}}
+	if kept.ownRoute() || !kept.strict() {
+		t.Errorf("own route %v, strict %v", kept.ownRoute(), kept.strict())
+	}
+	kept.Strict = true
+	if files := composeFiles(kept); kept.ownRoute() || len(files) != len(slices.Compact(slices.Sorted(slices.Values(files)))) {
+		t.Errorf("own route %v, files %q", kept.ownRoute(), files)
 	}
 }
 

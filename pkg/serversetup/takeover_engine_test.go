@@ -259,6 +259,40 @@ func TestEngineTakeOver(t *testing.T) {
 	newer := realAt(t, "v1.0.1", dir, newProject, images)
 	settle(t, "an update", newer, s, newer.Update(ctx))
 	signIn(t, url, ca, nil)
+
+	role := func() string {
+		return docker(t, "exec", newProject+"-postgres-1", "psql", "-U", "neronet", "-d", "neronet_db", "-Atc", "SELECT role FROM nodes")
+	}
+	settle(t, "the way out", newer, s, newer.SetExit(ctx, true))
+	if got := role(); got != "EXIT_BRIDGE" {
+		t.Errorf("the gateway is %s", got)
+	}
+	secret, err := readEnv(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The console answers a path it does not know with its own page, and the tunnel anything but that.
+	tunnel := func() bool {
+		out, _ := exec.Command("docker", "exec", newProject+"-frontend-1", "wget", "-q", "-O", "-", "--no-check-certificate", "https://127.0.0.1:8443/"+secret["NERONET_WSS_PATH_PREFIX"]+"/events").CombinedOutput()
+		return !strings.Contains(string(out), "<html")
+	}
+	if tunnel() {
+		t.Error("the way in is there before anybody opened it")
+	}
+	settle(t, "the ways in", newer, s, newer.SetStrict(ctx, true))
+	if used, err := newer.Used(ctx); err != nil || len(used) != 0 {
+		t.Errorf("used %v, %v", used, err)
+	}
+	if !tunnel() || !slices.Contains(up(t, newProject), "wstunnel") {
+		t.Errorf("no tunnel behind the console; %v run", up(t, newProject))
+	}
+	signIn(t, url, ca, nil)
+	settle(t, "no ways in", newer, s, newer.SetStrict(ctx, false))
+	settle(t, "no way out", newer, s, newer.SetExit(ctx, false))
+	if tunnel() || slices.Contains(up(t, newProject), "wstunnel") || role() != "CLIENT_ORIGIN" {
+		t.Errorf("still open; %v run, the gateway is %s", up(t, newProject), role())
+	}
+	signIn(t, url, ca, nil)
 }
 
 var home0 = Settings{Reach: Kept, Kept: []string{"docker-compose.gateway.yml"}}
