@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 
 import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
+import type { Trouble } from './serviceCheck';
 
 /** What a service is, in the words of whoever uses it. The server knows the same list (ADR 0053). */
 export const SERVICE_KINDS = [
@@ -119,6 +120,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
   };
   access: ServiceAccess[];
   requests: ServiceRequest[];
+  /** Absent from an older control plane. */
+  troubles?: Trouble[];
 }
 
 /** The device that opens the pages of the network over https, and those that could. */

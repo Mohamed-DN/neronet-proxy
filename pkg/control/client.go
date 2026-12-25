@@ -790,6 +790,23 @@ func (c *Client) SendProbeResult(ctx context.Context, result ProbeResult) error 
 	return nil
 }
 
+// SendServiceCheck reports whether a service that somebody cannot open answers.
+func (c *Client) SendServiceCheck(ctx context.Context, result ServiceCheckResult) error {
+	req, err := c.newRequest(ctx, "/v4/control/service-check", result)
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return errorFromResponse("service check refused", resp)
+	}
+	return nil
+}
+
 // ReportDecoys tells the control plane how the decoys of this node are and who tried them.
 func (c *Client) ReportDecoys(ctx context.Context, report DecoyReport) error {
 	req, err := c.newRequest(ctx, "/v4/control/decoys", report)

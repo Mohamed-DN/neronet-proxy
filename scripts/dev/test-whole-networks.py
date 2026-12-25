@@ -503,6 +503,8 @@ def woken(lab):
           and not there_at_home(lab))
     lab.api('PUT', f"/services/{made['id']}", {'wake': True})
     until(lambda: state() == 'ready', 60)
+    got = why(lab, made)
+    check('asking why it does not open says so and wakes nothing', got[2] == 'silent' and not there_at_home(lab), got)
     begun = time.time()
     got = lab.ask('phone', gateway, port, patience=60)
     check('one connection from the phone wakes it and gets its answer', got == 'nas1 hello', f'{got!r} after {time.time() - begun:.0f} s')
@@ -551,6 +553,19 @@ def names_filtered(lab, at):
     lab.api('PUT', mine, {'mode': 'none'})
 
 
+def why(lab, service):
+    """What whoever cannot open a service is told of its program (ADR 0079)."""
+    admin = next(u['id'] for u in lab.api('GET', '/users')['users'] if u['username'] == 'admin')
+    path = f"/services/{service['id']}"
+    own = lab.api('POST', f'{path}/access', {'subject': 'user', 'id': admin, 'minutes': 15})['access']['id']
+    found = lab.api('POST', f'{path}/checks')
+    asked = found['program']
+    begun = time.time()
+    until(lambda: (found.update(lab.api('GET', f"{path}/checks/{found['id']}")), found['program'] != 'asked')[1], 30)
+    lab.api('DELETE', f'{path}/access/{own}')
+    return asked, found['computer']['on'], found['program'], round(time.time() - begun)
+
+
 def service_names(lab, node):
     """Two services on one device, of which the phone may open one."""
     files, other = (lab.api('POST', '/services', {
@@ -565,6 +580,8 @@ def service_names(lab, node):
     check(f'once it may, {name} leads to an address of its own (ADR 0065)', waited is not None, at())
     address = at()
     check('which opens it', (got := lab.ask('phone', address, OWN)) == 'laptop hello', got)
+    check('the computer says that the program of a service answers', (got := why(lab, files))[:3] == ('asked', True, 'answers'), got)
+    check('and that another has stopped', (got := why(lab, other))[:3] == ('asked', True, 'silent'), got)
     lab.start('caller', inside('laptop', sys.executable, '-c', CALLER, OWN + 1))
     lab.api('POST', f"/services/{other['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
     second = f"{other['dns_label']}.{lab.search}"

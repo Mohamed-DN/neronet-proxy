@@ -18,6 +18,7 @@ import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
 import { detectPlatform } from './platform';
 import { HowToOpen } from './HowToOpen';
+import NotOpening from './NotOpening';
 import { addressOf, pageOf } from './serviceAddress';
 import { Hint } from '../ui/Hint';
 
@@ -81,6 +82,7 @@ function Granted({ service }: { service: GrantedService }) {
   const { notify } = useToast();
   const page = pageOf(service);
   const [open, setOpen] = useState(false);
+  const [stuck, setStuck] = useState(false);
   const files = service.kind === 'files_smb' && service.port === 445;
   const address = page ?? addressOf(service, detectPlatform());
 
@@ -108,6 +110,15 @@ function Granted({ service }: { service: GrantedService }) {
         ) : (
           <Unavailable service={service} />
         )}
+        <Button
+          variant="ghost"
+          className="-ml-3 mt-1"
+          onClick={() => setStuck(true)}
+          aria-label={t('check.askNamed', { name: service.name })}
+        >
+          {t('check.ask')}
+        </Button>
+        {stuck && <NotOpening service={service} onClose={() => setStuck(false)} />}
       </div>
       {service.available &&
         (page ? (

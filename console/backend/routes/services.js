@@ -6,6 +6,7 @@ const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
+const ServiceCheck = require('../services/ServiceCheck');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
 const DoorCertificates = require('../services/DoorCertificates');
@@ -227,6 +228,30 @@ router.delete(
   })
 );
 
+// Why a service of theirs does not open (ADR 0079), and to tell an administrator.
+router.post(
+  '/:id/checks',
+  route(async (req, res) => {
+    res.status(201).json(await ServiceCheck.start(orgOf(req), req.params.id, req.user.id));
+  })
+);
+
+router.get(
+  '/:id/checks/:check',
+  route(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await ServiceCheck.read(orgOf(req), req.params.id, req.params.check, req.user.id));
+  })
+);
+
+router.post(
+  '/:id/checks/:check/tell',
+  route(async (req, res) => {
+    await ServiceCheck.tell(orgOf(req), req.params.id, req.params.check, req.user.id);
+    res.json({ ok: true });
+  })
+);
+
 // --- Whoever runs the network --------------------------------------------------
 
 router.get(
@@ -283,6 +308,17 @@ router.post(
       access
     });
     res.status(201).json({ service: serviceState(service) });
+  })
+);
+
+router.delete(
+  '/:id/troubles/:check',
+  requireAdministrator,
+  route(async (req, res) => {
+    const seen = await ServiceAccess.visibleOf(orgOf(req), actorOf(req).seesHidden);
+    if (!seen.has(req.params.id)) throw Object.assign(bad('no such service', 'no_such_service'), { status: 404 });
+    await ServiceCheck.settle(req.params.id, req.params.check);
+    res.json({ ok: true });
   })
 );
 

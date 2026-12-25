@@ -44,6 +44,7 @@ const ALERTS = {
     decoy: ['Somebody touched a decoy', 'Open NeroNet to see which device it was.'],
     device: ['A device is waiting for you', 'Approve it or refuse it in NeroNet.'],
     request: ['Somebody asks for access', 'Answer in NeroNet.'],
+    trouble: ['Somebody cannot open a service', 'Open NeroNet to see what is wrong.'],
     space: ['A request about a space for files', 'Answer in NeroNet.'],
     silent: ['An important device is silent', 'It has not answered for 10 minutes. Is it on, and connected?'],
     'server-disk': ['The disk of your NeroNet server is filling up', 'Open NeroNet to see what to do before it stops.'],
@@ -79,6 +80,7 @@ const ALERTS = {
     decoy: ['Qualcuno ha toccato una trappola', 'Apri NeroNet per vedere quale dispositivo è stato.'],
     device: ['Un dispositivo ti aspetta', 'Approvalo o rifiutalo in NeroNet.'],
     request: ['Qualcuno chiede un accesso', 'Rispondi in NeroNet.'],
+    trouble: ['Qualcuno non riesce ad aprire un servizio', 'Apri NeroNet per vedere che cosa non va.'],
     space: ['Una richiesta per uno spazio dei file', 'Rispondi in NeroNet.'],
     silent: ['Un dispositivo importante non risponde', 'Non dà notizie da 10 minuti. È acceso e collegato?'],
     'server-disk': [
@@ -122,6 +124,7 @@ const PAGES = {
   device: '/nodes',
   request: '/services',
   space: '/services',
+  trouble: '/services',
   silent: '/nodes',
   storage: '/',
   'server-disk': '/',

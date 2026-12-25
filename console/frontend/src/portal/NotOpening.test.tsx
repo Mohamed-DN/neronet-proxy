@@ -1,0 +1,87 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { Troubles } from '../routes/pages/services/Troubles';
+import type { ServiceCheck } from '../services/queries/serviceCheck';
+import type { NetworkService } from '../services/queries/services';
+import { expectNoAxeViolations, renderUI } from '../test/harness';
+import NotOpening from './NotOpening';
+
+const FOUND: ServiceCheck = {
+  id: 'chk-1',
+  device: 'connected',
+  allowed: true,
+  computer: { name: 'nas', on: true },
+  program: 'asked'
+};
+const calls: string[] = [];
+
+function show(ui: React.ReactElement, first: unknown, later: unknown = first) {
+  calls.length = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url.replace(/^.*\/api/, '')}`);
+      return new Response(JSON.stringify(url.endsWith('/checks') ? first : later), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    })
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderUI(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+const dialog = <NotOpening service={{ id: 'svc-1', name: 'Photos' }} onClose={() => {}} />;
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('why a service does not open', () => {
+  it('waits for the computer, says what it found and sends it', async () => {
+    const user = userEvent.setup();
+    show(dialog, FOUND, { ...FOUND, program: 'silent' });
+    expect(await screen.findByText(/The program does not answer/)).toBeInTheDocument();
+    await expectNoAxeViolations(document.body);
+    await user.click(screen.getByRole('button', { name: 'Tell an administrator' }));
+    expect(await screen.findByText('Sent.')).toBeInTheDocument();
+    expect(calls.at(0)).toBe('POST /services/svc-1/checks');
+    expect(calls.at(-1)).toBe('POST /services/svc-1/checks/chk-1/tell');
+  });
+
+  it('says nothing of the program of a computer that is off, and does not ask again', async () => {
+    const since = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    show(dialog, { ...FOUND, device: 'away', computer: { name: 'nas', on: false, since }, program: 'unknown' });
+    expect(await screen.findByText(/nas does not answer.*2 hours ago/)).toBeInTheDocument();
+    expect(screen.getByText(/No device of yours is connected/)).toBeInTheDocument();
+    expect(screen.queryByText(/program/)).not.toBeInTheDocument();
+    expect(calls).toEqual(['POST /services/svc-1/checks']);
+  });
+
+  it('sends nothing while the computer is still looking', async () => {
+    show(dialog, FOUND);
+    expect(await screen.findByText(/Asking nas whether the program answers/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tell an administrator' })).toBeDisabled();
+  });
+
+  it('says what to try when all is well', async () => {
+    show(dialog, { ...FOUND, program: 'answers' });
+    expect(await screen.findByText(/All is well here/)).toBeInTheDocument();
+  });
+
+  it('shows an administrator who could not open what, until it is settled', async () => {
+    const user = userEvent.setup();
+    const services = [
+      {
+        id: 'svc-1',
+        name: 'Photos',
+        troubles: [{ ...FOUND, program: 'silent', username: 'anna', told_at: new Date().toISOString() }]
+      }
+    ] as unknown as NetworkService[];
+    show(<Troubles services={services} mayDecide />, {});
+    expect(screen.getByText('anna cannot open Photos')).toBeInTheDocument();
+    expect(screen.getByText('A device of anna is connected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Photos is settled for anna' }));
+    await waitFor(() => expect(calls).toContain('DELETE /services/svc-1/troubles/chk-1'));
+  });
+});

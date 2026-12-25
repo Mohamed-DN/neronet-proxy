@@ -374,6 +374,10 @@ aprirlo. Per una cartella condivisa il pulsante mostra l'indirizzo e i passi per
 della cartella sul server dei file, per esempio `NeroFS`, in «Cartella condivisa» del servizio: l'indirizzo apre subito
 quella.
 
+Sotto ogni servizio c'è **Non si apre?**. Dice in quattro righe se un loro dispositivo è collegato, se hanno il permesso, se il
+computer è acceso e se il programma risponde ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). Con un pulsante lo
+mandano a te: lo trovi in cima a **Servizi**, finché premi «Fatto».
+
 **Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
 un indirizzo: `smb://nerofs.casa.neronet` nell'app File di un iPhone, per esempio. Nasce dal nome
 che dai al servizio, e puoi scriverne un altro.

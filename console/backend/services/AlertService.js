@@ -72,6 +72,11 @@ const OPEN = `
     FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
    WHERE r.status = 'pending' AND ${visible}
   UNION ALL
+  -- Somebody cannot open a service and says so (ADR 0079).
+  SELECT 'trouble:' || c.id, 'trouble', s.organization_id, 'troubles-of:' || md5(c.user_id), NULL, FALSE
+    FROM service_checks c JOIN services s ON s.id = c.service_id JOIN nodes n ON n.id = s.node_id
+   WHERE c.told_at IS NOT NULL AND ${visible}
+  UNION ALL
   -- Somebody asks for a file space, or for a new password of theirs (ADR 0071).
   SELECT CASE s.status WHEN 'waiting' THEN 'space:' ELSE 'space-password:' END || s.id, 'space', p.organization_id, NULL, NULL,
          FALSE

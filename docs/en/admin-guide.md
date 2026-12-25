@@ -360,6 +360,10 @@ People find what they may use under **My devices**, with a button that opens it.
 and the steps for each kind of device. Write the name of the folder on the file server, such as `NeroFS`, under "Shared
 folder" of the service: the address then opens it at once.
 
+Under each service is **Does not open?**. Four lines say whether a device of theirs is connected, whether they may use it,
+whether the computer is on and whether the program answers ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). A button
+sends it to you: it waits at the top of **Services** until you press "Done".
+
 **Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
 place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It
 is made from the name you give the service, and you can write another.

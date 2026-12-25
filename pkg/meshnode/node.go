@@ -534,7 +534,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		}
 	}
 	if mode != dataplane.ModeOff {
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability)
 		if p.DoorSocket != "" {
 			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
 		}
@@ -708,6 +708,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					if !hbResp.Acknowledged {
 						log.Printf("[SOVEREIGN-NODE] WARNING: control plane did not acknowledge heartbeat for %s", nodeID)
 					}
+
+					netmaps.checkServices(ctx, ctrlClient, hbResp.ServiceChecks)
 
 					// Asked for a new key. On success the node starts again with it, so this loop ends; on
 					// failure it is asked again at the next beat.

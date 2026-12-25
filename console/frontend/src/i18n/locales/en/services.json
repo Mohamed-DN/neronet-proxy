@@ -381,5 +381,42 @@
       "more": "There may be more: they show once you say that you know these.",
       "failing": "The last look did not work. NeroNet tries again by itself."
     }
+  },
+  "check": {
+    "ask": "Does not open?",
+    "askNamed": "{{name}} does not open?",
+    "title": "Why {{name}} does not open",
+    "close": "Close",
+    "again": "Look again",
+    "tell": "Tell an administrator",
+    "told": "Sent.",
+    "failed": "This could not be looked at.",
+    "device": {
+      "connected": "A device of yours is connected",
+      "connected_theirs": "A device of {{who}} is connected",
+      "away": "No device of yours is connected. Switch on NeroNet, or the WireGuard app, on the one you use",
+      "away_theirs": "No device of {{who}} is connected",
+      "unknown": "No device is known to be yours",
+      "unknown_theirs": "No device is known to belong to {{who}}"
+    },
+    "allowed": "You may use it",
+    "allowed_theirs": "{{who}} may use it",
+    "closed": "It is closed to your devices. Only an administrator can open it",
+    "closed_theirs": "It is closed to the devices of {{who}}",
+    "on": "{{name}} is on",
+    "off": "{{name}} does not answer: it is off or has no Internet",
+    "offSince": "{{name}} does not answer: it is off or has no Internet. Last heard of {{ago}}",
+    "program": {
+      "asked": "Asking {{name}} whether the program answers. It takes up to 25 seconds",
+      "answers": "The program answers",
+      "silent": "The program does not answer: it has stopped, or its computer sleeps",
+      "unknown": "Whether the program answers cannot be seen from here"
+    },
+    "well": "All is well here. Close the page or the app where it did not open and try again. If that does not help, switch NeroNet off and on again on your device.",
+    "sentTitle_one": "{{count}} service does not open",
+    "sentTitle_other": "{{count}} services do not open",
+    "sent": "{{who}} cannot open {{name}}",
+    "settle": "Done",
+    "settleNamed": "{{name}} is settled for {{who}}"
   }
 }

@@ -445,6 +445,22 @@ type HeartbeatResponse struct {
 	// RotateKey asks the node to replace its key now (RotateKey, ADR 0046). Only a node that
 	// announced RotationCapability is asked.
 	RotateKey bool `json:"rotate_key,omitempty"`
+
+	// ServiceChecks asks the node to look whether these ports answer (ADR 0079).
+	ServiceChecks []ServiceCheck `json:"service_checks,omitempty" jsonschema:"maxItems=8"`
+}
+
+// ServiceCheck is a port of the node behind which somebody expects a service. The answer goes to
+// POST /v4/control/service-check.
+type ServiceCheck struct {
+	ID   string `json:"id"`
+	Port uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
+}
+
+// ServiceCheckResult says whether something takes connections there.
+type ServiceCheckResult struct {
+	ID      string `json:"id"`
+	Answers bool   `json:"answers"`
 }
 
 // RotateKeyRequest replaces the key of the node its credential names. OldProof is made with the key in use over

@@ -21,6 +21,7 @@ import { NetworkDialog } from './services/NetworkDialog';
 import { Refusal } from './services/Refusal';
 import { ServiceCard, accessName } from './services/ServiceCard';
 import { ServiceDialog } from './services/ServiceDialog';
+import { Troubles } from './services/Troubles';
 import { WaitingRequests } from './services/WaitingRequests';
 import { isHome, type Offer } from './services/homeModel';
 
@@ -96,6 +97,7 @@ export default function ServicesRoute() {
       ) : (
         <div className="space-y-4">
           <WaitingRequests services={list} mayDecide={mayDecide} />
+          <Troubles services={list} mayDecide={mayDecide} />
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {list.map((service) => (
               <ServiceCard

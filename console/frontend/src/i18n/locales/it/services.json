@@ -381,5 +381,42 @@
       "more": "Possono essercene altri: li vedi dopo aver detto che conosci questi.",
       "failing": "L'ultimo controllo non è riuscito. NeroNet riprova da solo."
     }
+  },
+  "check": {
+    "ask": "Non si apre?",
+    "askNamed": "{{name}} non si apre?",
+    "title": "Perché {{name}} non si apre",
+    "close": "Chiudi",
+    "again": "Riprova",
+    "tell": "Avvisa un amministratore",
+    "told": "Inviato.",
+    "failed": "Non è stato possibile controllare.",
+    "device": {
+      "connected": "Un tuo dispositivo è collegato",
+      "connected_theirs": "Un dispositivo di {{who}} è collegato",
+      "away": "Nessun tuo dispositivo è collegato. Accendi NeroNet, o l'app WireGuard, su quello che usi",
+      "away_theirs": "Nessun dispositivo di {{who}} è collegato",
+      "unknown": "Non sappiamo quale dispositivo sia tuo",
+      "unknown_theirs": "Non si sa quale dispositivo sia di {{who}}"
+    },
+    "allowed": "Hai il permesso",
+    "allowed_theirs": "{{who}} ha il permesso",
+    "closed": "Dai tuoi dispositivi è chiuso. Può aprirlo solo un amministratore",
+    "closed_theirs": "Dai dispositivi di {{who}} è chiuso",
+    "on": "{{name}} è acceso",
+    "off": "{{name}} non risponde: è spento o senza Internet",
+    "offSince": "{{name}} non risponde: è spento o senza Internet. Ultime notizie {{ago}}",
+    "program": {
+      "asked": "Chiedo a {{name}} se il programma risponde. Ci vogliono al massimo 25 secondi",
+      "answers": "Il programma risponde",
+      "silent": "Il programma non risponde: si è fermato, oppure il suo computer dorme",
+      "unknown": "Da qui non si vede se il programma risponde"
+    },
+    "well": "Qui va tutto bene. Chiudi la pagina o l'app dove non si apriva e riprova. Se non basta, spegni e riaccendi NeroNet sul tuo dispositivo.",
+    "sentTitle_one": "{{count}} servizio non si apre",
+    "sentTitle_other": "{{count}} servizi non si aprono",
+    "sent": "{{who}} non riesce ad aprire {{name}}",
+    "settle": "Fatto",
+    "settleNamed": "{{name}}: risolto per {{who}}"
   }
 }

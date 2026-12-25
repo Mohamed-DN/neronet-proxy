@@ -641,6 +641,7 @@ async function list(organizationId, { seesHidden }) {
   const outdated = known(await ServiceNames.waitingFor(organizationId));
   const notHome = known(await ServiceNames.waitingFor(organizationId, ServiceNames.HOME_CAPABILITY));
   const signed = await require('./SignedDeviceList').homesOnList(organizationId);
+  const troubles = await require('./ServiceCheck').toldAbout(ids);
   return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...row }) => {
     const { page, other_origins, page_keys, page_state, page_seen_key, mesh_address, door_node_id, ...rest } = row;
     const { device_capabilities, device_networks, wake, lan_wakes, ...service } = rest;
@@ -666,6 +667,7 @@ async function list(organizationId, { seesHidden }) {
       access: grants.rows
         .filter((g) => g.service_id === service.id)
         .map(({ service_id, ...g }) => ({ ...g, ...reach(service, g) })),
+      troubles: troubles.filter((c) => c.service_id === service.id).map(({ service_id, ...c }) => c),
       requests: requests.rows
         .filter((r) => r.service_id === service.id)
         .map(({ service_id, ...r }) => ({
@@ -1020,6 +1022,9 @@ function startSweeper(intervalMs = 5000) {
     if (running) return;
     running = true;
     await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+    await require('./ServiceCheck')
+      .forget()
+      .catch((err) => logger.warn(`[SERVICES] forgetting old checks failed: ${err.message}`));
     // After a stop of the server every device looks gone until it has reported again: the first one to do so would take
     // the networks of all others.
     if (steadyMs() > require('./WholeNetwork').GONE_AFTER_MS) {

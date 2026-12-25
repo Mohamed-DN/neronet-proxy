@@ -37,6 +37,7 @@ const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // signed-home-addresses-v2: and the home addresses of services (ADR 0067).
 // decoy-v1: the node can hold decoys and report who tries them (ADR 0055).
 // lan-share-v1: the node opens things of its own network (ADR 0058).
+// service-check-v1: and says whether a service of its own answers (ADR 0079).
 // lan-wake-v1: and wakes a computer there that sleeps (ADR 0073).
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
@@ -50,6 +51,7 @@ const KNOWN_CAPABILITIES = [
   'signed-pages-v1',
   'signed-home-addresses-v2',
   'decoy-v1',
+  'service-check-v1',
   HomeNetwork.CAPABILITY,
   HomeNetwork.WAKE_CAPABILITY,
   WholeNetwork.CAPABILITY,
