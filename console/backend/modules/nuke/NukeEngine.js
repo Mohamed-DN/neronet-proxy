@@ -771,10 +771,18 @@ async function eraseEverything(client) {
 
 /**
  * Executes a full cascading wipe of the entire NeroNet database and in-memory stores.
+ *
+ * requestedBy is the administrator who asked. An erasure takes that account with it, so a second request that waited
+ * here for the first, or comes after it, finds the account gone and erases nothing.
  */
-async function executeOwnerGlobalCascadingWipe() {
+async function executeOwnerGlobalCascadingWipe(requestedBy) {
   await ensureTables();
-  return withPlatformSwitch(eraseEverything);
+  return withPlatformSwitch(async (client) => {
+    if (requestedBy && (await client.query('SELECT 1 FROM users WHERE id = $1', [requestedBy])).rowCount === 0) {
+      throw refusal(409, 'The erasure has already run');
+    }
+    return eraseEverything(client);
+  });
 }
 
 /**

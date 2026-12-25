@@ -342,7 +342,7 @@ router.post(
         ipAddress: req.ip
       });
 
-      const result = await NukeEngine.executeOwnerGlobalCascadingWipe();
+      const result = await NukeEngine.executeOwnerGlobalCascadingWipe(req.user.id);
       return res.status(200).json(result);
     } catch (err) {
       next(err);
