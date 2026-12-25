@@ -461,6 +461,19 @@ describe('Devices page', () => {
     expect(text).toContain('Attivo');
   });
 
+  it('writes dashes, not zeros, on the filters when the list cannot be read', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({}, 500))
+    );
+    renderNodes(['/nodes']);
+
+    await screen.findByRole('button', { name: /try again|retry/i });
+    const filters = screen.getByRole('radiogroup', { name: 'Filter devices' });
+    expect(filters).not.toHaveTextContent('0');
+    expect(filters).toHaveTextContent('—');
+  });
+
   it('empty fleet offers Add device', async () => {
     vi.stubGlobal('fetch', fleetFetch([]));
 

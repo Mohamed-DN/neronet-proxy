@@ -465,7 +465,8 @@ export default function NodesRoute() {
             value: key,
             label: (
               <>
-                {filterLabels[key]} <span className="ml-1 tabular-nums">{filterCounts[key]}</span>
+                {filterLabels[key]}{' '}
+                <span className="ml-1 tabular-nums">{nodesQuery.data ? filterCounts[key] : '—'}</span>
               </>
             )
           }))}

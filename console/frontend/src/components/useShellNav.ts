@@ -10,7 +10,7 @@ import type { Features } from '../services/types';
 
 export interface ShellNavInput {
   features: Features;
-  nodeCount: number;
+  nodeCount: number | null;
   quarantinedCount: number;
   highRiskCount: number;
 }
@@ -40,9 +40,11 @@ export function useShellNav({ features, nodeCount, quarantinedCount, highRiskCou
   const servers = useFileServers(decides, false);
   const waiting =
     (services.data ?? []).reduce((n, service) => n + (service.requests?.length ?? 0), 0) +
-    (servers.data ?? []).flatMap((server) => server.spaces).filter((space) => space.status === 'waiting').length;
+    (servers.data ?? [])
+      .flatMap((server) => server.spaces)
+      .filter((space) => space.status === 'waiting' || space.password_asked_at).length;
 
-  const counts: Partial<Record<RouteId, number>> = { nodes: nodeCount };
+  const counts: Partial<Record<RouteId, number>> = nodeCount === null ? {} : { nodes: nodeCount };
   const alerts: Partial<Record<RouteId, number>> = {
     risk: highRiskCount,
     audit: quarantinedCount,
