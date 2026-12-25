@@ -3,6 +3,7 @@ package pskepoch
 import (
 	"context"
 	"encoding/hex"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -13,11 +14,13 @@ import (
 type mockPSKUpdater struct {
 	mu      sync.Mutex
 	updates map[string]string // peerPubHex -> pskHex
+	beside  []string
 }
 
-func (m *mockPSKUpdater) UpdatePeerPSK(peerPubHex string, pskHex string) error {
+func (m *mockPSKUpdater) UpdatePeerPSK(peerPubHex string, pskHex string, beside ...string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.beside = beside
 	m.updates[peerPubHex] = pskHex
 	return nil
 }
@@ -106,5 +109,28 @@ func TestManager_RotationLifecycle(t *testing.T) {
 	}
 	if rotatedPSK == initialPSK {
 		t.Fatal("PSK did not rotate after interval elapsed!")
+	}
+}
+
+func TestTheEpochsBesideComeWithTheKey(t *testing.T) {
+	alice, _ := crypto.GenerateKeypair()
+	bob, _ := crypto.GenerateKeypair()
+	updater := &mockPSKUpdater{updates: make(map[string]string)}
+	mgr := NewManager(updater, alice, 0)
+	pub := hex.EncodeToString(bob.PublicKey[:])
+	mgr.SetPeers([]string{pub})
+
+	at := func(epoch uint64) string {
+		psk, err := DeriveEpochPSK(bob.PrivateKey, alice.PublicKey, epoch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hex.EncodeToString(psk[:])
+	}
+	if got := updater.getPSK(pub); got != at(mgr.lastEpoch) {
+		t.Fatal("the key is not that of the epoch")
+	}
+	if want := []string{at(mgr.lastEpoch - 1), at(mgr.lastEpoch + 1)}; !slices.Equal(updater.beside, want) {
+		t.Fatalf("beside it came %d keys, not those of the epochs before and after", len(updater.beside))
 	}
 }

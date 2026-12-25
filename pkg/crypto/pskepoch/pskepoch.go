@@ -39,7 +39,8 @@ const (
 
 // PSKUpdater updates the WireGuard PSK on the underlying tunnel device.
 type PSKUpdater interface {
-	UpdatePeerPSK(peerPubHex string, pskHex string) error
+	// neighbours are the keys of the epochs beside this one, which the other end may still or already have.
+	UpdatePeerPSK(peerPubHex string, pskHex string, neighbours ...string) error
 }
 
 // DeriveEpochPSK derives the 256-bit pre-shared key for a peer at an epoch. Both sides
@@ -57,6 +58,20 @@ func DeriveEpochPSK(localPriv, peerPub [32]byte, epoch uint64) ([32]byte, error)
 
 	info := []byte(PSKDomainSeparator)
 	return crypto.DeriveKey(dh[:], salt[:], info)
+}
+
+// around is the hex key of an epoch, then those of the one before and the one after. The two ends change epoch when
+// their own clocks say so, so for a moment, or as long as a clock is wrong by less than an epoch, they differ by one.
+func around(localPriv, peerPub [32]byte, epoch uint64) ([]string, error) {
+	keys := make([]string, 0, 3)
+	for _, e := range []uint64{epoch, epoch - 1, epoch + 1} {
+		psk, err := DeriveEpochPSK(localPriv, peerPub, e)
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, hex.EncodeToString(psk[:]))
+	}
+	return keys, nil
 }
 
 // Manager rotates the pre-shared key of every peer on the WireGuard tunnel.
@@ -147,9 +162,11 @@ func (m *Manager) Stop() {
 
 func (m *Manager) loop(ctx context.Context) {
 	// The epoch changes at the same wall-clock instant on every node, but each node
-	// notices only at its next poll. Until both ends of a pair have switched, their
-	// keys differ and handshakes fail: polling every 10 seconds left a window of up to
-	// 10 seconds at every boundary. A poll is a comparison of two integers.
+	// notices only at its next poll. Until both ends of a pair have switched, their keys
+	// differ. The engine then also takes an answer made with a neighbouring key, but an
+	// older version at the other end does not: polling every 10 seconds left it without
+	// handshakes for up to 10 seconds at every boundary. A poll is a comparison of two
+	// integers.
 	pollInterval := m.interval / 4
 	if pollInterval > time.Second {
 		pollInterval = time.Second
@@ -183,13 +200,12 @@ func (m *Manager) rotateLocked(t time.Time) {
 	m.lastEpoch = epoch
 
 	for pubHex, peerPub := range m.peers {
-		psk, err := DeriveEpochPSK(m.localKP.PrivateKey, peerPub, epoch)
+		psks, err := around(m.localKP.PrivateKey, peerPub, epoch)
 		if err != nil {
 			log.Printf("[PSK-EPOCH] Failed to derive PSK for peer %.8s: %v", pubHex, err)
 			continue
 		}
-		pskHex := hex.EncodeToString(psk[:])
-		if err := m.updater.UpdatePeerPSK(pubHex, pskHex); err != nil {
+		if err := m.updater.UpdatePeerPSK(pubHex, psks[0], psks[1:]...); err != nil {
 			log.Printf("[PSK-EPOCH] Failed to install PSK for peer %.8s: %v", pubHex, err)
 		} else {
 			log.Printf("[PSK-EPOCH] Rotated PSK for peer %.8s (epoch %d)", pubHex, epoch)
