@@ -23,6 +23,7 @@ import { formatBytes, formatDateTime } from '../i18n/format';
 import { ApiError, apiPut } from '../services/apiClient';
 import { because } from '../services/because';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { cn } from '../ui/cn';
 import { PageHeader } from '../ui/PageHeader';
 import { Select } from '../ui/Select';
@@ -671,18 +672,29 @@ function receiveFailure(error: unknown, t: (key: string) => string): string {
 function AdminSwitch({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation('drop');
   const client = useQueryClient();
+  const [asking, setAsking] = useState(false);
   const save = useMutation({
     mutationFn: (value: boolean) => apiPut('/drop/policy', { enabled: value }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['drop', 'config'] })
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['drop', 'config'] }),
+    onSettled: () => setAsking(false)
   });
   return (
     <div className="mt-8 rounded-card border border-border-subtle p-4">
       <Switch
         checked={enabled}
-        onCheckedChange={(value) => save.mutate(value)}
+        onCheckedChange={(value) => (value ? save.mutate(true) : setAsking(true))}
         label={t('admin.label')}
-        hint={t('admin.description')}
         disabled={save.isPending}
+      />
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('admin.confirmTitle')}
+        description={t('admin.description')}
+        confirmLabel={t('admin.confirm')}
+        tone="danger"
+        busy={save.isPending}
+        onConfirm={() => save.mutate(false)}
       />
       {save.isError && (
         <p role="alert" className="mt-2 text-caption text-danger">

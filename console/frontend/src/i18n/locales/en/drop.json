@@ -88,8 +88,10 @@
   },
   "admin": {
     "label": "Allow NeroDrop in this organisation",
-    "description": "When off, nobody can send files and files already sent can no longer be downloaded.",
-    "failed": "The setting was not saved."
+    "description": "Nobody can send files any more, and files already sent can no longer be downloaded.",
+    "failed": "The setting was not saved.",
+    "confirmTitle": "Turn off NeroDrop?",
+    "confirm": "Turn off"
   },
   "privacy": {
     "summary": "How your file is protected",

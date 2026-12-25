@@ -37,7 +37,7 @@ describe('DeviceAdmissionCard', () => {
     expect(screen.getByText(/reaches nothing until an administrator approves it/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await user.click(screen.getByRole('switch', { name: /Approve new devices/ }));
-    expect(screen.getByText(/enters at once/)).toBeInTheDocument();
+    expect(screen.getByText(/enters at once/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(sent).toEqual([{ require_device_approval: false, device_key_lifetime_days: 180 }]));
   });

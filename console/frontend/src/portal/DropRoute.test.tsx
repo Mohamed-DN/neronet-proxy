@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -179,6 +179,24 @@ describe('DropRoute: send', () => {
     renderDrop();
     expect(await screen.findByText('NeroDrop is not set up yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Encrypt and send' })).toBeNull();
+  });
+
+  it('says what is lost before it turns off, and turns on at once', async () => {
+    const user = userEvent.setup();
+    const config = { ...CONFIG, can_manage: true };
+    const calls = stubFetch(({ method }) => (method === 'PUT' ? json(200, {}) : undefined), { config });
+    renderDrop();
+    const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)));
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    expect(await screen.findByText(/files already sent can no longer be downloaded/)).toBeVisible();
+    expect(puts()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(puts()).toEqual([{ enabled: false }]));
+    config.enabled = false;
+    cleanup();
+    renderDrop();
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    await waitFor(() => expect(puts()).toEqual([{ enabled: false }, { enabled: true }]));
   });
 
   it('says when an administrator turned it off', async () => {

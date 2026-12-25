@@ -142,7 +142,7 @@
     "title": "Nuovi dispositivi",
     "description": "Come un dispositivo entra nella rete e quando va approvato di nuovo.",
     "approval": "Approva i nuovi dispositivi",
-    "approvalOn": "Un nuovo dispositivo non raggiunge niente finché un amministratore non lo approva.",
+    "approvalOn": "Se è acceso, un nuovo dispositivo non raggiunge niente finché un amministratore non lo approva.",
     "approvalOff": "Chi ha una chiave di registrazione valida entra subito.",
     "lifetime": "Un dispositivo in silenzio scade dopo",
     "lifetimeHint": "Un dispositivo in uso non scade mai. Gateway e uscite non scadono da soli.",

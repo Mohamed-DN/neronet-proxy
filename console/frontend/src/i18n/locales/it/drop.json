@@ -88,8 +88,10 @@
   },
   "admin": {
     "label": "Consenti NeroDrop in questa organizzazione",
-    "description": "Se è spento, nessuno può inviare file e i file già inviati non si possono più scaricare.",
-    "failed": "L'impostazione non è stata salvata."
+    "description": "Nessuno può più inviare file, e quelli già inviati non si possono più scaricare.",
+    "failed": "L'impostazione non è stata salvata.",
+    "confirmTitle": "Spegnere NeroDrop?",
+    "confirm": "Spegni"
   },
   "privacy": {
     "summary": "Come è protetto il tuo file",
