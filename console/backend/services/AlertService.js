@@ -11,6 +11,7 @@ const { EXIT_ROLES } = require('./ExitService');
 const StorageAlerts = require('./StorageAlerts');
 const WebPush = require('./WebPush');
 const logger = require('../utils/logger');
+const { steadyMs } = require('../utils/steadyClock');
 
 const DEFAULT_ORG = 'org-default';
 const LANGUAGES = ['en', 'it'];
@@ -389,14 +390,13 @@ let timer = null;
 
 function startSweeper(intervalMs = 10_000) {
   if (timer || !isPostgres()) return;
-  const began = Date.now();
   let running = false;
   timer = setInterval(async () => {
     if (running) return;
     running = true;
     try {
       // After a stop of the server every device looks silent until it has reported again.
-      await sweep({ settled: Date.now() - began > SILENT_MINUTES * 60_000 });
+      await sweep({ settled: steadyMs() > SILENT_MINUTES * 60_000 });
     } catch (err) {
       logger.warn(`[ALERTS] looking for what to tell failed: ${err.message}`);
     } finally {

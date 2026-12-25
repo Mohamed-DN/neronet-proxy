@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
+const { steadyMs } = require('../utils/steadyClock');
 const ServiceNames = require('./ServiceNames');
 
 const DEFAULT_ORG = 'org-default';
@@ -953,7 +954,11 @@ function startSweeper(intervalMs = 5000) {
     if (running) return;
     running = true;
     await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
-    await takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
+    // After a stop of the server every device looks gone until it has reported again: the first one to do so would take
+    // the networks of all others.
+    if (steadyMs() > require('./WholeNetwork').GONE_AFTER_MS) {
+      await takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
+    }
     running = false;
   }, intervalMs);
   timer.unref();
