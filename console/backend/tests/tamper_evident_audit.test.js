@@ -1,7 +1,12 @@
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
+const { execFileSync } = require('node:child_process');
 const dgram = require('node:dgram');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const tls = require('node:tls');
 const request = require('supertest');
 
 const { setupTestDatabase } = require('./helpers/db');
@@ -9,7 +14,7 @@ const { createApp } = require('../server');
 const config = require('../config/env');
 const { logAuditEvent } = require('../utils/audit');
 const { AuditChainService, GENESIS_HASH } = require('../services/AuditChainService');
-const { formatSyslogRFC5424, SiemExporter } = require('../services/SiemExporter');
+const { FORMATS, formatSyslogRFC5424, SiemExporter } = require('../services/SiemExporter');
 
 describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
   let dbHelper;
@@ -202,6 +207,68 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
     server.close();
 
     assert.ok(receivedMsg.includes('Rogue node keys revoked'));
+  });
+
+  it('5b. speaks every format and transport the page offers', async () => {
+    const event = {
+      sequence_num: 7,
+      event_type: 'USER_LOGIN',
+      severity: 'warn',
+      actor_username: 'a=b|c^d\nx',
+      ip_address: '10.0.0.9',
+      message: 'one = two',
+      created_at: new Date(0)
+    };
+    const cef = FORMATS.cef(event);
+    assert.match(cef, /^<12>1 1970-01-01T00:00:00.000Z \S+ neronet \d+ USER_LOGIN - CEF:0\|NeroNet\|Console\|4\|/);
+    assert.ok(
+      cef.endsWith('|USER_LOGIN|USER_LOGIN|6|rt=0 externalId=7 suser=a\\=b|c^d x src=10.0.0.9 msg=one \\= two')
+    );
+    const leef = FORMATS.leef(event);
+    assert.ok(
+      leef.includes(' - LEEF:2.0|NeroNet|Console|4|USER_LOGIN|^|devTime=0^devTimeFormat=epoch^sev=6^usrName=a=b c d x^')
+    );
+    assert.strictEqual(JSON.parse(FORMATS.json_nd(event)).sequence_num, 7);
+
+    const add = (body) =>
+      request(app)
+        .post('/api/audit/siem')
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({
+          name: 'x',
+          endpoint: '127.0.0.1:1',
+          ...body
+        });
+    for (const format of Object.keys(FORMATS)) assert.strictEqual((await add({ protocol: 'tls', format })).status, 201);
+    assert.strictEqual((await add({ protocol: 'tls', format: 'json' })).status, 400);
+    await pool.query('DELETE FROM audit_siem_destinations');
+
+    // TLS used to send nothing and say nothing. A receiver with a certificate nobody vouches for is refused.
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'siem-'));
+    const files = ['-keyout', 'key.pem', '-out', 'cert.pem', '-addext', 'subjectAltName=IP:127.0.0.1'];
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=siem', ...files], {
+      cwd: folder,
+      stdio: 'ignore'
+    });
+    const [key, cert] = ['key.pem', 'cert.pem'].map((name) => fs.readFileSync(path.join(folder, name), 'utf8'));
+    fs.rmSync(folder, { recursive: true });
+    let arrived;
+    const got = new Promise((done) => (arrived = done));
+    const receiver = tls.createServer({ key, cert }, (socket) => socket.on('data', (d) => arrived(String(d))));
+    receiver.on('tlsClientError', () => {});
+    await new Promise((done) => receiver.listen(0, '127.0.0.1', done));
+    const send = () =>
+      SiemExporter.sendToDestination({ protocol: 'tls', endpoint: `127.0.0.1:${receiver.address().port}` }, cef, event);
+    const known = tls.getCACertificates('default');
+    try {
+      await assert.rejects(send, { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
+      tls.setDefaultCACertificates([...known, cert]);
+      await send();
+      assert.strictEqual(await got, `${cef}\n`);
+    } finally {
+      tls.setDefaultCACertificates(known);
+      receiver.close();
+    }
   });
 
   it('6. exposes audit verification and SIEM management API endpoints', async () => {

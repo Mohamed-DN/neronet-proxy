@@ -654,7 +654,7 @@ export default function AuditRoute() {
                     { value: 'rfc5424', label: t('siemModal.formatRfc5424') },
                     { value: 'cef', label: t('siemModal.formatCef') },
                     { value: 'leef', label: t('siemModal.formatLeef') },
-                    { value: 'json', label: t('siemModal.formatJson') }
+                    { value: 'json_nd', label: t('siemModal.formatJson') }
                   ]}
                 />
               </FormField>
