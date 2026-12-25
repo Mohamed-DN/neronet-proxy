@@ -630,6 +630,13 @@ jobs:
       - name: Install, update, back up and move a server
         run: go test -tags engine -count=1 -timeout 20m -v -run TestEngine ./pkg/serversetup
 
+      # A runner has had port 443 taken by something that no log of the test names.
+      - name: Who has the web ports
+        if: failure()
+        run: |
+          sudo ss -tanp '( sport = :443 or sport = :80 )'
+          docker ps --all
+
   # The package for a rented server, built and run as such a server runs it: real systemd, real sandbox, both processors.
   server-package:
     name: server-package (${{ matrix.os }})
