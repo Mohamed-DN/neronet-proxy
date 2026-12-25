@@ -64,7 +64,7 @@ export function HomeScreenHint() {
 
   return (
     <Card className="mt-8" data-testid="home-screen-hint">
-      <CardHeader as="h2" title={t('homeScreen.title')} description={t('homeScreen.body')} />
+      <CardHeader as="h2" title={t('homeScreen.title')} hint={t('homeScreen.body')} />
       {!offer && <p className="text-body font-semibold text-ink">{t(`homeScreen.${platform}`)}</p>}
       <div className="mt-4 flex flex-wrap gap-3">
         {offer && (

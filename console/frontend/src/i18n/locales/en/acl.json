@@ -1,7 +1,7 @@
 {
   "pickRule": "Choose a rule to read or change it here.",
   "ruleList": "Rules",
-  "title": "Access rules between devices",
+  "title": "Access rules",
   "description": "Decide which devices may reach each other, and for what.",
   "addRule": "Add access rule",
   "previewSimulate": "Preview and packet test",
@@ -9,7 +9,7 @@
   "filterActionAccept": "Only allow rules",
   "filterActionDrop": "Only block rules",
   "filterProtoAll": "All traffic types",
-  "searchPlaceholder": "Search by device, address, description or order number...",
+  "searchPlaceholder": "Search by device, address, description or priority…",
   "ariaSearch": "Search rules",
   "ariaFilterAction": "Filter by decision",
   "ariaFilterProto": "Filter by traffic type",
@@ -32,7 +32,7 @@
     "enforcedTitle": "Rules active on devices"
   },
   "columns": {
-    "priority": "Order",
+    "priority": "Priority",
     "sourceCidr": "From",
     "destCidr": "To",
     "protoPorts": "What for",
@@ -57,8 +57,8 @@
     "createTitle": "New access rule",
     "editTitle": "Edit access rule",
     "subtitle": "Say who may reach whom, and for what. Below you see what would change before you save.",
-    "priorityLabel": "Check order (1 to 65535)",
-    "priorityHint": "Lower numbers are checked first: 10 comes before 100.",
+    "priorityLabel": "Priority (1 to 65535)",
+    "priorityHint": "The lowest number wins: 10 comes before 100.",
     "protoLabel": "Traffic type",
     "portStartLabel": "From port",
     "portEndLabel": "To port",
@@ -76,7 +76,7 @@
     "from": "From",
     "to": "To",
     "serviceLabel": "What for",
-    "more": "More options: order and on or off",
+    "more": "More options: priority and on/off",
     "cutAction_one": "Save and cut {{count}} connection",
     "cutAction_other": "Save and cut {{count}} connections",
     "deleteAction": "Delete",
@@ -96,7 +96,7 @@
     "selectNode": "Choose the device to inspect",
     "noNodes": "No devices to inspect yet",
     "nodeVip": "Device address: {{ip}}",
-    "version": "Policy version {{epoch}}",
+    "version": "Version of the rules {{epoch}}",
     "inboundTitle": "Incoming traffic (from the other device)",
     "outboundTitle": "Outgoing traffic (to the other device)",
     "noRulesCompiled": "No rules reach this device in this direction.",
@@ -109,10 +109,17 @@
     "verdictTitle": "Test result",
     "verdictAccept": "The packet gets through",
     "verdictDrop": "The packet is blocked",
-    "matchedRule": "Decided by rule no. {{priority}} ({{id}})",
+    "matchedRule": "Decided by the rule with priority {{priority}}: {{action}} from {{from}} to {{to}}, {{what}}.",
     "emptyTitle": "No rules have been sent to this device yet",
     "emptyBody": "Choose another device to see its rules.",
-    "close": "Close"
+    "close": "Close",
+    "noRuleOpen": "No rule mentions it, and traffic with no rule is allowed.",
+    "noRuleDrop": "No rule allows it, so it is blocked.",
+    "apart": "The two devices are in sub-networks that are not linked.",
+    "serviceOnly": "A service answers only at its own port.",
+    "homeYes": "This device may use that home network.",
+    "homeNo": "That home network cannot be reached from this device.",
+    "badPort": "The port is a number from 1 to 65535."
   },
   "empty": {
     "title": "No rules yet",
@@ -129,11 +136,12 @@
     "saveTest": "The check was not saved.",
     "ends": "Choose where the traffic comes from and where it goes.",
     "address": "An address is not valid. Write it like 100.64.1.5 or 100.64.1.0/24.",
-    "order": "The order must be a whole number from 1 to 65535.",
-    "protect": "Nothing was saved."
+    "order": "Priority is a whole number from 1 to 65535.",
+    "protect": "Nothing was saved.",
+    "same": "The start and the destination are the same device: this rule would do nothing."
   },
   "policyTests": {
-    "title": "Policy checks",
+    "title": "Checks on the rules",
     "description": "Things the network must always allow or block. Every new rule is checked: if it would break one, it is not saved.",
     "empty": "No checks yet.",
     "emptyBody": "Run the packet test and save a result as a check.",
@@ -215,7 +223,7 @@
     "what": "What may they use?",
     "noService": "Choose at least one service.",
     "outgoing": "This is about who may reach it: {{target}} goes on reaching the other devices as it does now.",
-    "noRoom": "There is no order number left before your first rule or after your last one. Change that rule's number, then try again.",
+    "noRoom": "There is no free priority before your first rule or after the last. Change that rule’s priority, then try again.",
     "save": "Protect this device",
     "rule": {
       "allow": "{{from}} may reach {{target}}",
@@ -228,5 +236,5 @@
   "rest": "Everything else",
   "appliedBy_one": "Applied by {{count}} device",
   "appliedBy_other": "Applied by {{count}} devices",
-  "version": "Version {{version}}, goes up with every change"
+  "version": "Version {{version}}"
 }

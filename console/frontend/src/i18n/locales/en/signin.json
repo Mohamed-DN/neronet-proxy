@@ -8,7 +8,7 @@
     "no_access": "NeroID knows you, but you have no role in NeroNet yet. Ask whoever runs NeroID for one, then try again.",
     "address_taken": "There is already an account here with your email address. Sign in as always, with your password, and connect NeroID on the My devices page.",
     "deleted": "Your NeroNet account was deleted. If you think that is a mistake, ask an administrator.",
-    "suspended": "Your NeroNet account is suspended. Ask an administrator to restore it.",
+    "suspended": "Your NeroNet account is blocked. Ask an administrator to unblock it.",
     "removed": "Your account is no longer connected to NeroID. Sign in with your password, or ask an administrator.",
     "new_key": "NeroID has a new key that NeroNet does not know, so to be safe nobody comes in from there. Tell whoever runs the server: they have to check it.",
     "client_refused": "NeroID no longer recognises this NeroNet. Tell whoever runs the server: they have to enter the new secret.",
@@ -58,14 +58,15 @@
       "connect": "The account was not connected.",
       "disconnect": "The account is still connected."
     },
-    "made": "This account was made by NeroID."
+    "made": "This account was made by NeroID.",
+    "keys": "Your keys, on NeroID"
   },
   "connection": {
     "title": "Sign-in with NeroID",
     "on": "On",
     "off": "Off",
-    "body": "People of {{org}} sign in to NeroNet with the key they use for the other Nero products. Who may come in, and in which role, is decided in NeroID.",
-    "limits": "A block in NeroID closes the console to that person within 15 minutes. Their devices stay in the network: to stop them, remove the person in NeroNet too. Owners can always sign in with their own password as well.",
+    "body": "People of {{org}} sign in with the key they use for the other Nero products. Who may come in, and in which role, is decided in NeroID.",
+    "limits": "A block in NeroID closes the console within 15 minutes, but the devices stay in the network: remove the person here too.",
     "loadError": "The connection with NeroID could not be read.",
     "local": "You signed in with NeroID. To change this connection, sign out and come back with your NeroNet password.",
     "issuer": "Address",

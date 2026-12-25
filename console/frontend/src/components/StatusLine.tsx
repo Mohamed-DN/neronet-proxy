@@ -11,7 +11,8 @@ import { mayDecideAccess } from '../services/roles';
 import { StationSymbol, cn } from '../ui';
 
 export interface StatusLineProps {
-  nodeCount: number;
+  /** null while the list of devices has not arrived. */
+  nodeCount: number | null;
   reachableCount: number;
   quarantinedCount: number;
   /** Devices an administrator still has to let in. */
@@ -117,7 +118,7 @@ export function StatusLine({
         <StationSymbol kind="service" size={14} />
         {nodeCount === 0
           ? t('status.noDevices')
-          : t('status.inService', { reachable: reachableCount, total: nodeCount })}
+          : t('status.inService', { reachable: nodeCount === null ? '—' : reachableCount, total: nodeCount ?? '—' })}
       </span>
 
       <DecoysTouched />
@@ -142,7 +143,7 @@ export function StatusLine({
           {t(condensed ? 'status.blockedShort' : 'status.blocked', { count: quarantinedCount })}
         </Link>
       ) : (
-        !condensed && <span className="hidden 2xl:inline">{t('status.noneBlocked')}</span>
+        !condensed && nodeCount !== null && <span className="hidden 2xl:inline">{t('status.noneBlocked')}</span>
       )}
 
       {highRiskCount > 0 && canSeeRisk && !(condensed && quarantinedCount + waitingCount > 0) && (

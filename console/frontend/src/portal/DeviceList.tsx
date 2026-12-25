@@ -9,6 +9,7 @@ import { RowList } from '../ui/RowList';
 import { StationStatus, type StationKind } from '../ui/StationSymbol';
 import { Switch } from '../ui/Switch';
 import { deviceStatus, seenAt, type DeviceStatus } from './deviceStatus';
+import { Hint } from '../ui/Hint';
 
 export interface DeviceListProps {
   /** Only the signed-in person's own devices. The caller filters; this list never looks at anyone else's. */
@@ -17,7 +18,7 @@ export interface DeviceListProps {
   now: number;
   /** Asks to remove one device. The page owns the confirmation. */
   onRemove?: (node: MeshNode) => void;
-  /** Asks to make a new access for a phone or computer that uses the WireGuard app. The page owns the confirmation. */
+  /** Asks to make a new access for a phone or computer that uses the WireGuard app. */
   onRebuild?: (node: MeshNode) => void;
   /** Says whether only the person uses one device. */
   onOnlyMe?: (node: MeshNode, onlyMe: boolean) => void;
@@ -35,6 +36,9 @@ const STATION: Record<DeviceStatus, StationKind> = {
   profile: 'unmeasured',
   never: 'unmeasured'
 };
+
+/** The states whose two words leave a question open. */
+const EXPLAINED = new Set<string>(['blocked', 'waiting', 'expired']);
 
 /**
  * The person's devices as hairline rows: a station symbol and one word for how
@@ -56,8 +60,11 @@ export function DeviceList({ devices, now, onRemove, onRebuild, onOnlyMe, saving
           <li key={node.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="break-words text-lead font-bold text-content">{name}</p>
-              <p className="mt-1">
+              <p className="mt-1 flex items-center gap-1">
                 <StationStatus kind={STATION[status]}>{t(`me.status.${status}`, { when: when ?? '' })}</StationStatus>
+                {EXPLAINED.has(status) && (
+                  <Hint about={t(`me.status.${status}`, { when: when ?? '' })}>{t(`me.why.${status}`)}</Hint>
+                )}
               </p>
               {node.dns_name && (
                 <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted">
@@ -74,7 +81,12 @@ export function DeviceList({ devices, now, onRemove, onRebuild, onOnlyMe, saving
                     label={t('me.onlyMe.label', { name })}
                     className="mt-0.5"
                   />
-                  <p className="text-body text-muted">{t(node.only_me ? 'me.onlyMe.yes' : 'me.onlyMe.no')}</p>
+                  <span className="flex items-center gap-1 text-body text-content">
+                    {t('me.onlyMe.short')}
+                    <Hint about={t('me.onlyMe.label', { name })}>
+                      {t(node.only_me ? 'me.onlyMe.yes' : 'me.onlyMe.no')}
+                    </Hint>
+                  </span>
                 </div>
               )}
             </div>

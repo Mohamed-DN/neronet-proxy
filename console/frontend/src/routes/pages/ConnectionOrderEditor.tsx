@@ -12,6 +12,7 @@ import type {
   OrderChange
 } from '../../services/queries/connectionOrder';
 import { Button, ConfirmDialog, IconButton, Segmented, Switch, cn } from '../../ui';
+import { Hint } from '../../ui/Hint';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
 
@@ -215,17 +216,30 @@ export function ConnectionOrderEditor({
       />
 
       {mode === 'inherit' ? (
-        <p className="text-caption text-subtle">
-          {t('inherit.gives', {
-            order: orderSentence(tt, inherited.order, false),
-            origin: originLabel(tt, inherited.origin)
-          })}
-        </p>
+        // Without an own order this is what the card already says above.
+        own.order && (
+          <p className="text-caption text-subtle">
+            {t('inherit.gives', {
+              order: orderSentence(tt, inherited.order, false),
+              origin: originLabel(tt, inherited.origin)
+            })}
+          </p>
+        )
       ) : (
         <div className="space-y-3">
-          <p id={`${idPrefix}-help`} className="text-caption text-subtle">
-            {t('list.help')}
-          </p>
+          <div className="flex items-center gap-1 text-label font-semibold text-content">
+            {t('list.title')}
+            <Hint about={t('list.title')}>
+              <span id={`${idPrefix}-help`} className="block">
+                {t('list.help')}
+              </span>
+              {items.map(({ id }) => (
+                <span key={id} className="mt-1.5 block">
+                  <span className="font-bold">{t(`method.${id}.short`)}:</span> {t(`method.${id}.hint`)}
+                </span>
+              ))}
+            </Hint>
+          </div>
           <ol aria-label={t('list.label')} aria-describedby={`${idPrefix}-help`} className="space-y-2">
             {items.map((item, index) => {
               const position = item.enabled ? index + 1 : null;
@@ -261,10 +275,7 @@ export function ConnectionOrderEditor({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-body font-medium">{labelOf(item.id)}</p>
-                    <p className="text-caption text-subtle">
-                      {t(`method.${item.id}.hint`)}
-                      {notRunning && ` ${t('list.notRunning')}`}
-                    </p>
+                    {notRunning && <p className="text-caption text-subtle">{t('list.notRunning')}</p>}
                   </div>
                   <IconPair
                     disabledUp={!editable || !item.enabled || index === 0}
@@ -292,7 +303,8 @@ export function ConnectionOrderEditor({
             disabled={!editable || order.length === 0}
             onCheckedChange={setForced}
             label={t('forced.label')}
-            description={firstOn ? t('forced.hint', { method: t(`method.${firstOn}.short`) }) : t('forced.none')}
+            hint={firstOn && t('forced.hint', { method: t(`method.${firstOn}.short`) })}
+            description={firstOn ? undefined : t('forced.none')}
           />
         </div>
       )}

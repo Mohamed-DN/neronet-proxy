@@ -122,7 +122,10 @@ async function persistPair(client, user, family, ipAddress, root = false) {
     user: {
       ...visibleUser,
       org_role: membership.rows[0]?.role || null,
-      password_set_by_other_at: user.password_set_by_other_at
+      totp_enabled: Boolean(user.totp_enabled),
+      password_set_by_other_at: user.password_set_by_other_at,
+      authenticator_reset_at: user.authenticator_reset_at,
+      authenticator_reset_by: user.authenticator_reset_by
     }
   };
 }

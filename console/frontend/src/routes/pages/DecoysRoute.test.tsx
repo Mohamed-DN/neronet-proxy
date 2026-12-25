@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
 import type { DecoysData, DecoyTouch } from '../../services/queries/decoys';
-import { expectNoAxeViolations, renderUI } from '../../test/harness';
+import { actionButtons, expectNoAxeViolations, renderUI } from '../../test/harness';
 import DecoysRoute from './DecoysRoute';
 
 const touch = (extra: Partial<DecoyTouch>): DecoyTouch => ({
@@ -132,6 +132,12 @@ describe('DecoysRoute', () => {
     expect(screen.queryByRole('button', { name: 'Place a decoy' })).toBeNull();
   });
 
+  it('leads to the devices when none can hold a decoy', async () => {
+    data = { ...data, decoys: [], devices: data.devices.slice(1) };
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'Go to Devices' })).toHaveAttribute('href', '/nodes');
+  });
+
   it('tells a device that tried to use a decoy from one that looked, and blocks it on request', async () => {
     data.touches = [
       touch({}),
@@ -194,6 +200,6 @@ describe('DecoysRoute', () => {
     data.touches = [touch({})];
     renderPage('auditor');
     await screen.findByTestId('decoy-attempts');
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(actionButtons()).toEqual([]);
   });
 });

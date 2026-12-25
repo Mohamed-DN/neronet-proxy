@@ -297,6 +297,7 @@ sh scripts/dev/stack.sh status
 | `SOVEREIGN_REGISTRATION_TOKEN` | Unset in production: nodes enrol only with a pre-auth key. It authorises enrolling new keys, nothing else: nodes still prove possession of their key, and use their own credential afterwards |
 | `SOVEREIGN_VALKEY_NAMESPACE` | Unset with a shared Valkey: deployments cross-talk. `{pid}` is substituted |
 | `SOVEREIGN_DATA_DIR` | Wrong: the control plane key and the federation identity land outside the volume. Without the first one the backend does not start again once nodes have enrolled |
+| `SOVEREIGN_NAME_LISTS` | Another place with the same files of names, for a server without the Internet ([ADR 0072](adr/0072-names-that-are-not-answered.md)). Use https: with plain http, anybody on the way can change them |
 | `SOVEREIGN_FEATURE_CLOUD_PC` | Off by default. Turning it on exposes a feature that cannot stream and is not supported |
 | `PGSSL_INSECURE` | Refused in production |
 

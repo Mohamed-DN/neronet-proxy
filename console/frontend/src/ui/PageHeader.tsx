@@ -1,10 +1,13 @@
 import { cn } from './cn';
+import { Hint } from './Hint';
 import { StickyActionBar } from './StickyActionBar';
 import { useLayoutSize } from './useLayoutSize';
 
 export interface PageHeaderProps {
   title: string;
-  /** One sentence on what the page shows and where the numbers come from. */
+  /** One sentence on what the page shows and where the numbers come from, behind the small "i". */
+  hint?: string;
+  /** A sentence that is read every time, because it says how things are now. */
   description?: React.ReactNode;
   /** Secondary page actions, end-aligned before the primary action. */
   actions?: React.ReactNode;
@@ -16,7 +19,7 @@ export interface PageHeaderProps {
 }
 
 /** The h1 of a page. One per view, so the document has one heading level 1. */
-export function PageHeader({ title, description, actions, primaryAction, meta, className }: PageHeaderProps) {
+export function PageHeader({ title, hint, description, actions, primaryAction, meta, className }: PageHeaderProps) {
   // On a phone the page's one primary action leaves the header for a bar above the tab bar.
   const phone = useLayoutSize() === 'phone';
 
@@ -26,6 +29,7 @@ export function PageHeader({ title, description, actions, primaryAction, meta, c
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-balance break-words text-display font-extrabold text-content">{title}</h1>
+            {hint && <Hint about={title}>{hint}</Hint>}
             {meta}
           </div>
           {description && <p className="mt-2 max-w-[65ch] text-lead text-muted">{description}</p>}

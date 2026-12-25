@@ -170,7 +170,7 @@ describe('Devices page: rows then a full-screen detail on a phone', () => {
   it('goes straight to the detail when the address names a device', async () => {
     renderNodes('phone', '/nodes/n-berlin');
     const detail = await screen.findByRole('region', { name: 'Berlin Relay Bravo' });
-    expect(within(detail).getByRole('button', { name: 'Remove block' })).toBeInTheDocument();
+    expect(within(detail).getByRole('button', { name: 'Unblock device' })).toBeInTheDocument();
   });
 
   it('puts the primary action in a bar fixed above the tab bar', async () => {

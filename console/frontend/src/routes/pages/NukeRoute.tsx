@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import AuthContext from '../../context/AuthContext';
 import { because, refusedSecret } from '../../services/because';
 import {
   useApproveDualAuthDestruction,
@@ -36,6 +37,7 @@ import {
   Tabs
 } from '../../ui';
 import { PageFrame } from '../PageFrame';
+import { WithHint } from '../../ui/Hint';
 
 /** What the backend's /owner-dms/trigger compares; the UI shows a translated phrase and sends this one. */
 const SERVER_PURGE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
@@ -74,6 +76,8 @@ export default function NukeRoute() {
         return t('stats.unknown');
     }
   };
+
+  const orgId = useContext(AuthContext)?.user?.organization_id as string | undefined;
 
   // Queries
   const { data: overview, refetch: refetchOverview } = useNukeOverview();
@@ -482,7 +486,7 @@ export default function NukeRoute() {
         {/* Page Header */}
         <PageHeader
           title={t('title')}
-          description={t('description')}
+          hint={t('description')}
           meta={
             <Badge tone={overview?.keys_status === 'destroyed' ? 'danger' : 'accent'}>
               {keysLabel(overview?.keys_status)}
@@ -530,12 +534,12 @@ export default function NukeRoute() {
           <Stat
             label={t('stats.legalHolds')}
             value={overview?.active_legal_holds ?? legalHolds.filter((h) => h.active).length}
-            hint={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : t('stats.noHolds')}
+            note={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : t('stats.noHolds')}
           />
           <Stat
             label={t('stats.dualAuthGate')}
             value={overview?.pending_authorizations ?? dualAuthRequests.filter((r) => r.status === 'pending').length}
-            hint={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : t('stats.allClear')}
+            note={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : t('stats.allClear')}
           />
           <Stat
             label={t('stats.deadManSwitch')}
@@ -565,8 +569,9 @@ export default function NukeRoute() {
                     <div className="flex items-start gap-3">
                       <Lock className="h-5 w-5 text-warning shrink-0 mt-0.5" />
                       <div>
-                        <h2 className="text-body font-semibold text-content">{t('dualAuth.bannerTitle')}</h2>
-                        <p className="mt-0.5 text-caption text-muted">{t('dualAuth.bannerText')}</p>
+                        <WithHint about={t('dualAuth.bannerTitle')} hint={t('dualAuth.bannerText')}>
+                          <h2 className="text-body font-semibold text-content">{t('dualAuth.bannerTitle')}</h2>
+                        </WithHint>
                       </div>
                     </div>
                   </Card>
@@ -623,8 +628,9 @@ export default function NukeRoute() {
                     <div className="flex items-start gap-3">
                       <ShieldAlert className="h-5 w-5 text-danger shrink-0 mt-0.5" />
                       <div>
-                        <h2 className="text-body font-semibold text-content">{t('legalHolds.bannerTitle')}</h2>
-                        <p className="mt-0.5 text-caption text-muted">{t('legalHolds.bannerText')}</p>
+                        <WithHint about={t('legalHolds.bannerTitle')} hint={t('legalHolds.bannerText')}>
+                          <h2 className="text-body font-semibold text-content">{t('legalHolds.bannerTitle')}</h2>
+                        </WithHint>
                       </div>
                     </div>
                   </Card>
@@ -672,7 +678,7 @@ export default function NukeRoute() {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Owner DMS Heartbeat */}
                     <Card>
-                      <CardHeader title={t('dms.heartbeatReset')} description={t('dms.heartbeatDesc')} />
+                      <CardHeader title={t('dms.heartbeatReset')} hint={t('dms.heartbeatDesc')} />
                       {ownerSwitch?.set_by && (
                         <p className="mb-4 text-caption text-muted">
                           {t('dms.setBy', {
@@ -750,7 +756,7 @@ export default function NukeRoute() {
           open={requestModalOpen}
           onOpenChange={setRequestModalOpen}
           title={t('dualAuth.requestModal.title')}
-          description={t('dualAuth.requestModal.description')}
+          hint={t('dualAuth.requestModal.description')}
           footer={
             <div className="flex items-center gap-2">
               <Button variant="ghost" onClick={() => setRequestModalOpen(false)}>
@@ -779,7 +785,11 @@ export default function NukeRoute() {
               />
             </FormField>
 
-            <FormField label={t('dualAuth.requestModal.targetId')} required>
+            <FormField
+              label={t('dualAuth.requestModal.targetId')}
+              hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
+              required
+            >
               <Input
                 placeholder={t('dualAuth.requestModal.targetIdPlaceholder')}
                 value={reqTargetId}
@@ -973,7 +983,11 @@ export default function NukeRoute() {
           }
         >
           <form onSubmit={handleImposeSubmit} className="flex flex-col gap-4 py-2">
-            <FormField label={t('legalHolds.imposeModal.organizationId')} required>
+            <FormField
+              label={t('legalHolds.imposeModal.organizationId')}
+              hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
+              required
+            >
               <Input
                 placeholder={t('legalHolds.imposeModal.organizationIdPlaceholder')}
                 value={imposeOrgId}

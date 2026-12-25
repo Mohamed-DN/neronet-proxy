@@ -7,17 +7,17 @@
   },
   "unavailable": {
     "title": "NeroDrop non è ancora attivo",
-    "body": "Un amministratore deve avviare la casella dei file sul gateway dell'organizzazione. Fino ad allora non si possono inviare file."
+    "body": "Un amministratore deve avviare la casella dei file sul gateway."
   },
   "disabled": {
     "title": "NeroDrop è spento per la tua organizzazione",
-    "body": "L'ha spento un amministratore. Chiedi a lui se devi inviare file."
+    "body": "È stato spento per tutta l’organizzazione. Lo riaccende chi la amministra, con l’interruttore in fondo a questa pagina."
   },
   "readOnly": "Con il tuo ruolo puoi ricevere file ma non inviarli.",
   "send": {
     "heading": "Invia",
     "file": "File",
-    "fileHint": "Fino a {{size}}. I file più grandi e la ripresa di un invio interrotto arriveranno in una versione successiva.",
+    "fileHint": "Fino a {{size}}.",
     "chosen": "{{name}}, {{size}}",
     "recipient": "Invia a",
     "recipientPlaceholder": "Scegli una persona",
@@ -61,7 +61,6 @@
     "error": {
       "title": "Impossibile caricare i file ricevuti"
     },
-    "needsLink": "Per aprirlo incolla qui sotto il link di chi te l'ha inviato. La chiave è solo in quel link.",
     "from": "Da {{name}}",
     "code": "Codice",
     "details": "{{size}} cifrati, fino al {{date}}",
@@ -94,9 +93,8 @@
   },
   "privacy": {
     "summary": "Come è protetto il tuo file",
-    "encrypted": "Il file e il suo nome vengono cifrati in questo browser con una chiave nuova per ogni invio (AES-256-GCM). La chiave sta solo nel link, dopo il segno #, che i browser non mandano mai a un server.",
-    "path": "Il file cifrato passa dal server web della console e resta sul gateway della tua organizzazione finché non viene scaricato o scade. Entrambi vedono solo dati cifrati, la loro dimensione, chi lo manda a chi e quando scade. Nessuno dei due può leggere il file o il suo nome.",
-    "link": "Per scaricarlo, il destinatario deve aver fatto l'accesso con il proprio account e avere il link.",
-    "later": "I file grandi e la ripresa di un invio interrotto arriveranno in una versione successiva."
+    "encrypted": "Il file e il suo nome vengono cifrati in questo browser. La chiave sta solo nel link, dopo il segno #, che non arriva mai al server.",
+    "path": "Il file cifrato passa dal server e resta sul gateway finché viene scaricato o scade. Lì si vede quanto è grande, chi lo manda a chi e quando scade, non il contenuto né il nome.",
+    "link": "Per scaricarlo, il destinatario deve essere entrato con il proprio account e avere il link."
   }
 }

@@ -1,12 +1,12 @@
 {
-  "title": "Permanent data erasure",
-  "description": "Permanently erase an organisation's data; every erasure needs two administrators and cannot be undone.",
+  "title": "Data erasure",
+  "description": "Erases an organisation’s data for good, which takes two administrators and cannot be undone.",
   "refresh": "Refresh",
   "tabs": {
-    "label": "Erasure and governance sections",
+    "label": "Sections",
     "dualAuth": "Requests to approve",
     "legalHolds": "Legal holds",
-    "deadManSwitch": "Presence check and signals"
+    "deadManSwitch": "Countdown"
   },
   "stats": {
     "keysStatus": "Data status",
@@ -22,7 +22,7 @@
     "dualAuthGate": "Pending requests",
     "pendingAuth": "Waiting for the second administrator",
     "allClear": "Nothing needs action",
-    "deadManSwitch": "Emergency switch",
+    "deadManSwitch": "Countdown",
     "dmsHint": "Network owner check",
     "armed": "Active and monitored",
     "disarmed": "Inactive"
@@ -77,11 +77,12 @@
       "phrase": "CONFIRM DESTRUCTION",
       "confirmationHint": "Type exactly as shown: {{phrase}}",
       "cancel": "Cancel",
-      "submit": "Send the erasure request"
+      "submit": "Send the erasure request",
+      "targetIdHint": "Your organisation is {{id}}."
     },
     "approveModal": {
       "title": "Approve and erase the data for good",
-      "warning": "Warning: this organisation's devices, rules, keys and groups are deleted, its sealed secrets become unreadable here, and its people are locked out. Audit records stay. Earlier backups keep this data until they expire or the installation's master key is replaced. This cannot be undone.",
+      "warning": "Warning: this organisation’s devices, rules, keys and groups are deleted and its people can no longer sign in. The log stays. Backups already made keep this data until they expire or you change the main key. There is no way back.",
       "holdBlocked": "Blocked: an active legal hold applies to this organisation. Remove it first.",
       "initiatorLabel": "Requested by",
       "targetLabel": "What to erase",
@@ -93,7 +94,7 @@
     },
     "inspect": {
       "title": "Erasure request details",
-      "id": "Authorisation ID",
+      "id": "Request number",
       "target": "What to erase",
       "initiator": "Requested by",
       "initiatorComment": "Reason for request",
@@ -111,7 +112,7 @@
   },
   "legalHolds": {
     "bannerTitle": "Legal holds: data cannot be erased",
-    "bannerText": "A legal hold prevents any erasure of the organisation's data, including automatic erasure. Only authorised compliance staff can remove it.",
+    "bannerText": "A legal hold stops any erasure of the data, automatic ones too. Only those authorised remove it.",
     "imposeBtn": "Apply a legal hold",
     "searchPlaceholder": "Search by organisation, reason, hold number...",
     "caption": "Legal holds",
@@ -133,7 +134,7 @@
     },
     "imposeModal": {
       "title": "Apply a legal hold",
-      "description": "From now on no erasure of the organisation's data will be possible, automatic or manual, until the hold is removed.",
+      "description": "Until you remove the hold, the organisation’s data cannot be erased in any way.",
       "organizationId": "Organisation ID",
       "organizationIdPlaceholder": "For example org-123",
       "reason": "Legal reason or order number",
@@ -159,19 +160,19 @@
     "ranOut": "The countdown ran out but erased nothing. It is now off.",
     "passphraseLabel": "Owner's main password",
     "passphrasePlaceholder": "Owner's main password",
-    "heartbeatDone": "Heartbeat confirmed. The countdown has restarted.",
+    "heartbeatDone": "Done: the countdown has started again.",
     "resetBtn": "Restart the countdown",
     "emergencyTitle": "Immediate erasure of the whole network",
-    "emergencyDesc": "Deletes all organisations' data from the live databases and caches, right away. Existing backups are not erased. This cannot be undone.",
+    "emergencyDesc": "Deletes the data of every organisation at once. Backups already made remain. This cannot be undone.",
     "emergencyBtn": "Erase all data now",
     "emergencyModal": {
       "title": "Erase all network data?",
-      "warning": "All organisations' data will be deleted from the live databases. Existing backups are not erased. This cannot be undone.",
+      "warning": "The data of every organisation will be deleted. Backups already made remain. This cannot be undone.",
       "phrasePrompt": "Type exactly {{phrase}} to confirm:",
       "phrase": "DESTROY EVERYTHING PERMANENTLY",
       "phraseHint": "Type exactly as shown: {{phrase}}",
-      "passwordPrompt": "Super-admin password:",
-      "passwordPlaceholder": "Super-admin password...",
+      "passwordPrompt": "Platform administrator’s password:",
+      "passwordPlaceholder": "Password…",
       "cancel": "Close without erasing",
       "confirm": "Erase everything now"
     }
@@ -179,7 +180,7 @@
   "purge": {
     "done": "Global erasure started.",
     "phraseMismatch": "Type exactly {{phrase}} to confirm.",
-    "passwordRequired": "Enter the super-admin password."
+    "passwordRequired": "Enter the platform administrator’s password."
   },
   "errors": {
     "request": "The request was not sent.",

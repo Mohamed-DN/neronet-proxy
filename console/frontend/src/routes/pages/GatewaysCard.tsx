@@ -202,7 +202,7 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('gateway.title')} description={t('gateway.body')} />
+      <CardHeader as="h2" title={t('gateway.title')} hint={t('gateway.body')} />
 
       {gateways.isLoading ? (
         <Skeleton lines={3} />

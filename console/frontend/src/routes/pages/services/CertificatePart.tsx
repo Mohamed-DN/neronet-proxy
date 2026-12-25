@@ -16,6 +16,7 @@ import {
 } from '../../../services/queries/services';
 import { Button, Checkbox, CodeText, FormField, Input, OwnPasswordField } from '../../../ui';
 import { isAboutPassword } from './Refusal';
+import { Hint, WithHint } from '../../../ui/Hint';
 
 type Running = Extract<DoorCertificate, { on: true }>;
 
@@ -125,9 +126,11 @@ export function CertificatePart({ device }: { device: string }) {
               )}
             </>
           ) : (
-            <p className="text-body text-ink-muted">{t('certificate.off', { authority: data.authority, device })}</p>
+            <WithHint about={t('certificate.begin')} hint={t('certificate.off', { authority: data.authority, device })}>
+              <Button onClick={() => setAsking(true)}>{t('certificate.begin')}</Button>
+            </WithHint>
           )}
-          <Button onClick={() => setAsking(true)}>{t('certificate.begin')}</Button>
+          {left && <Button onClick={() => setAsking(true)}>{t('certificate.begin')}</Button>}
         </>
       )}
     </section>
@@ -153,7 +156,7 @@ function Beginning({ start, onCancel }: { start: ReturnType<typeof useStartCerti
       <a className={link} href="https://desec.io/signup" target="_blank" rel="noopener noreferrer">
         {t('certificate.open')}
       </a>
-      <FormField label={t('certificate.token')} hint={t('certificate.how')} required>
+      <FormField label={t('certificate.token')} note={t('certificate.how')} required>
         <Input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} />
       </FormField>
       {terms.data && (
@@ -246,13 +249,15 @@ function State({ certificate, device }: { certificate: Running; device: string }
       )}
       {(problem || !until) && (
         <>
-          <p className="text-body text-content">{t('certificate.records')}</p>
+          <p className="text-body text-content">
+            {t('certificate.records')}{' '}
+            <Hint about={certificate.name}>
+              {t('certificate.public', { ending: certificate.name.replace(/^\*\./, '') })}
+            </Hint>
+          </p>
           <Records records={certificate.records} />
           <p className="text-body text-content">
             {t('certificate.below', { ending: certificate.name.replace(/^\*\./, '') })}
-          </p>
-          <p className="text-caption text-ink-muted">
-            {t('certificate.public', { ending: certificate.name.replace(/^\*\./, '') })}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" loading={check.isPending} onClick={() => check.mutate({})}>
@@ -278,7 +283,9 @@ function Lists({ lists }: { lists: NonNullable<Running['lists']> }) {
   const found = on && strange.length > 0;
   return (
     <div className="space-y-2 text-body text-content" data-testid="certificate-lists">
-      <h4 className="font-semibold">{t('certificate.lists.title')}</h4>
+      <WithHint about={t('certificate.lists.title')} hint={t('certificate.lists.off')}>
+        <h4 className="font-semibold">{t('certificate.lists.title')}</h4>
+      </WithHint>
       {found ? (
         <>
           <p role="alert" className="text-danger">
@@ -296,13 +303,13 @@ function Lists({ lists }: { lists: NonNullable<Running['lists']> }) {
           <p>{t('certificate.lists.what')}</p>
         </>
       ) : (
-        <p className="text-ink-muted">
-          {!on
-            ? t('certificate.lists.off')
-            : seen
+        on && (
+          <p className="text-ink-muted">
+            {seen
               ? t('certificate.lists.none', { date: formatDateTime(i18n.language, seen) })
               : t('certificate.lists.soon')}
-        </p>
+          </p>
+        )
       )}
       {on && lists.failing && <p>{t('certificate.lists.failing')}</p>}
       {(asking || found) && <OwnPasswordField optional value={password} onChange={setPassword} error={change.error} />}

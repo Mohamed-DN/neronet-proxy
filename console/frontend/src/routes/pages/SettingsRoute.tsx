@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import SharedAccountCard from '../../components/SharedAccountCard';
-import PasswordNote from '../../components/PasswordNote';
+import MyAccessCard from '../../components/MyAccessCard';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
-import { useSharedAccount } from '../../services/queries/sharedSignIn';
 import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
 import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
 import { AlertsCard } from './AlertsCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { EndingCard } from './EndingCard';
+import { NameFilterCard } from './NameFilterCard';
 import { GatewaysCard } from './GatewaysCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
 import { SectionLine } from './settings/SectionLine';
@@ -53,7 +53,6 @@ export default function SettingsRoute() {
   const orgId = (user?.organization_id as string | undefined) || null;
 
   const org = useOrganization(orgId);
-  const shared = useSharedAccount();
   const modules = useOrganizationModules(orgId);
   const update = useUpdateOrganizationSettings(orgId ?? '');
 
@@ -118,7 +117,7 @@ export default function SettingsRoute() {
             <Skeleton lines={6} />
           ) : (
             <Card>
-              <CardHeader as="h2" title={t('sectionPolicy')} description={t('sectionPolicyDesc')} />
+              <CardHeader as="h2" title={t('sectionPolicy')} hint={t('sectionPolicyDesc')} />
               <form onSubmit={save} className="space-y-4">
                 <FormField label={t('fieldPolicy')}>
                   <Select
@@ -160,14 +159,15 @@ export default function SettingsRoute() {
 
           <AlertsCard />
 
-          {/* An account that came from NeroID has none. */}
-          {shared.data?.has_password !== false && <PasswordNote settings />}
+          <MyAccessCard />
 
           <SharedAccountCard />
 
           {effectiveRole(user) === 'super-admin' && <SharedConnectionCard orgId={orgId} />}
 
           <GatewaysCard user={user} />
+
+          <NameFilterCard user={user} />
 
           <AccessMethodsCard orgId={orgId} user={user} />
 
@@ -179,15 +179,13 @@ export default function SettingsRoute() {
                 <CardHeader
                   as="h2"
                   title={t('sectionProfile')}
+                  hint={regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
                   actions={
                     <Badge tone={regulated ? 'warning' : 'neutral'}>
                       {regulated ? t('profileRegulated') : t('profileStandard')}
                     </Badge>
                   }
                 />
-                <p className="text-body text-muted">
-                  {regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
-                </p>
               </Card>
 
               <Card>
@@ -213,8 +211,8 @@ export default function SettingsRoute() {
               </Card>
 
               <Card>
-                <CardHeader as="h2" title={t('sectionTransport')} />
-                <p className="text-body text-muted">{t('transportBody')}</p>
+                <CardHeader as="h2" title={t('sectionTransport')} hint={t('transportBody')} />
+                <p className="text-body text-content">{t('transportState')}</p>
               </Card>
             </>
           )}

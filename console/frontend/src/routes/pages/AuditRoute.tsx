@@ -38,7 +38,7 @@ import {
 const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
 
 export default function AuditRoute() {
-  const { t } = useTranslation(['audit', 'ui']);
+  const { t, i18n } = useTranslation(['audit', 'ui']);
 
   // Verification, checkpoints, SIEM sinks and global export remain platform-only.
   // The server filters event listings by signed organization and admitted role.
@@ -91,6 +91,9 @@ export default function AuditRoute() {
           ? 'partial'
           : 'unknown';
 
+  // The event in words; its code stays in the details and in the exports.
+  const what = useCallback((code: string) => t([`events.${code}`, 'events.OTHER']), [t]);
+
   // Filtered events
   const filteredEvents = useMemo(() => {
     return events.filter((e) => {
@@ -106,6 +109,7 @@ export default function AuditRoute() {
         const target = (e.target_id || '').toLowerCase();
         const seq = String(e.sequence_num ?? '');
         return (
+          what(e.event_type).toLowerCase().includes(q) ||
           msg.includes(q) ||
           type.includes(q) ||
           actor.includes(q) ||
@@ -116,7 +120,7 @@ export default function AuditRoute() {
       }
       return true;
     });
-  }, [events, searchTerm, severityFilter]);
+  }, [events, searchTerm, severityFilter, what]);
 
   // Handle Export CSV
   const handleExportCsv = () => {
@@ -217,9 +221,9 @@ export default function AuditRoute() {
   const nameOf = useCallback(
     (key: 'aria.inspect' | 'detailModal.title', e: AuditEvent) =>
       e.sequence_num == null
-        ? t(`${key}Unnumbered`, { type: e.event_type, time: new Date(e.created_at).toLocaleString() })
+        ? t(`${key}Unnumbered`, { type: what(e.event_type), time: new Date(e.created_at).toLocaleString() })
         : t(key, { seq: e.sequence_num }),
-    [t]
+    [t, what]
   );
   const numbered = events.some((e) => e.sequence_num != null);
 
@@ -247,10 +251,17 @@ export default function AuditRoute() {
       {
         id: 'event_type',
         header: t('columns.eventType'),
+        // The words say what kind of thing happened; which device or person, only the server's own sentence does. One
+        // without words of its own is told by that sentence alone.
         cell: (e) => (
-          <Badge tone="neutral" className="font-mono text-caption">
-            {e.event_type}
-          </Badge>
+          <span className="flex flex-col">
+            {(i18n.exists(`audit:events.${e.event_type}`) || !e.message) && (
+              <span className="text-content">{what(e.event_type)}</span>
+            )}
+            <span lang="en" className="break-words text-caption text-muted">
+              {e.message}
+            </span>
+          </span>
         )
       },
       {
@@ -259,7 +270,7 @@ export default function AuditRoute() {
         cell: (e) => {
           const sev = (e.severity || 'info').toLowerCase();
           const tone = sev === 'critical' || sev === 'error' ? 'danger' : sev === 'warn' ? 'warning' : 'info';
-          return <Badge tone={tone}>{sev.toUpperCase()}</Badge>;
+          return <Badge tone={tone}>{t(`filters.severity${sev.charAt(0).toUpperCase()}${sev.slice(1)}`)}</Badge>;
         },
         width: '100px'
       },
@@ -267,13 +278,8 @@ export default function AuditRoute() {
         id: 'actor',
         header: t('columns.actor'),
         cell: (e) => (
-          <span className="font-mono text-caption font-semibold text-content">{e.actor_username || 'system'}</span>
+          <span className="font-mono text-caption font-semibold text-content">{e.actor_username || t('system')}</span>
         )
-      },
-      {
-        id: 'message',
-        header: t('columns.message'),
-        cell: (e) => <span className="text-caption text-muted line-clamp-1">{e.message}</span>
       },
       {
         id: 'chain_hash',
@@ -304,7 +310,7 @@ export default function AuditRoute() {
       }
     ];
     return numbered ? all : all.filter((column) => column.id !== 'sequence' && column.id !== 'chain_hash');
-  }, [t, nameOf, numbered]);
+  }, [t, what, nameOf, numbered]);
 
   if (isLoading && events.length === 0) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -327,7 +333,7 @@ export default function AuditRoute() {
       {/* Header */}
       <PageHeader
         title={t('title')}
-        description={t('description')}
+        hint={t('description')}
         actions={
           isPlatformAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -419,8 +425,7 @@ export default function AuditRoute() {
               value={severityFilter}
               onValueChange={setSeverityFilter}
               options={severityOptions}
-              label="Filter by severity"
-              aria-label={t('aria.severity')}
+              label={t('aria.severity')}
             />
           </div>
         </div>
@@ -454,7 +459,7 @@ export default function AuditRoute() {
         open={verifyModalOpen}
         onOpenChange={setVerifyModalOpen}
         title={t('verifyModal.title')}
-        description={t('verifyModal.subtitle')}
+        hint={t('verifyModal.subtitle')}
         size="md"
         footer={
           <Button variant="secondary" onClick={() => setVerifyModalOpen(false)}>
@@ -544,7 +549,7 @@ export default function AuditRoute() {
         open={checkpointModalOpen}
         onOpenChange={setCheckpointModalOpen}
         title={t('checkpointModal.title')}
-        description={t('checkpointModal.description')}
+        hint={t('checkpointModal.description')}
         size="lg"
         footer={
           <div className="flex items-center justify-end space-x-3">
@@ -596,7 +601,7 @@ export default function AuditRoute() {
         open={siemModalOpen}
         onOpenChange={setSiemModalOpen}
         title={t('siemModal.title')}
-        description={t('siemModal.subtitle')}
+        hint={t('siemModal.subtitle')}
         size="lg"
         footer={
           <Button variant="secondary" onClick={() => setSiemModalOpen(false)}>
@@ -647,7 +652,7 @@ export default function AuditRoute() {
                     { value: 'rfc5424', label: t('siemModal.formatRfc5424') },
                     { value: 'cef', label: t('siemModal.formatCef') },
                     { value: 'leef', label: t('siemModal.formatLeef') },
-                    { value: 'json', label: t('siemModal.formatJson') }
+                    { value: 'json_nd', label: t('siemModal.formatJson') }
                   ]}
                 />
               </FormField>
@@ -705,7 +710,7 @@ export default function AuditRoute() {
         open={exportModalOpen}
         onOpenChange={setExportModalOpen}
         title={t('exportModal.title')}
-        description={t('exportModal.description')}
+        hint={t('exportModal.description')}
         size="md"
         footer={
           <Button variant="secondary" onClick={() => setExportModalOpen(false)}>
@@ -761,12 +766,13 @@ export default function AuditRoute() {
               </div>
               <div>
                 <span className="text-muted block text-caption">{t('columns.eventType')}</span>
+                <p className="text-content">{what(detailEvent.event_type)}</p>
                 <Badge tone="neutral">{detailEvent.event_type}</Badge>
               </div>
             </div>
 
             <div>
-              <span className="text-muted block text-caption">{t('columns.message')}</span>
+              <span className="text-muted block text-caption">{t('detailModal.technical')}</span>
               <p className="mt-0.5 text-body text-ink">{detailEvent.message}</p>
             </div>
 

@@ -32,10 +32,16 @@ const json = (body: unknown, status = 200) =>
 /** How many answers, with their passwords and tokens, are still in memory. */
 let held: () => number;
 
-function renderWith(providers: SpaceOffer[], spaces: MySpace[], answer = () => json({ status: 'waiting' }, 201)) {
-  const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
-    init?.method && init.method !== 'GET' ? answer() : json({ providers, spaces })
-  );
+function renderWith(
+  providers: SpaceOffer[],
+  spaces: MySpace[],
+  answer = () => json({ status: 'waiting' }, 201),
+  services: unknown[] = []
+) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method && init.method !== 'GET') return answer();
+    return json(String(input).includes('/services/') ? { services } : { providers, spaces });
+  });
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   held = () => client.getMutationCache().getAll().length;
@@ -48,7 +54,7 @@ function renderWith(providers: SpaceOffer[], spaces: MySpace[], answer = () => j
     const [path, init] = fetchMock.mock.calls.find(([, i]) => i?.method && i.method !== 'GET')!;
     return { path: String(path), body: JSON.parse(String(init?.body)) as unknown };
   };
-  return { ...view, sent };
+  return { ...view, sent, fetchMock };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -90,7 +96,7 @@ describe('MySpaces', () => {
     expect(screen.getByText(/Connect to Server/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: 'Windows' }));
     expect(screen.getByText('\\\\fs.example.org\\anna')).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText(/password/i), 'mine');
+    await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.click(screen.getByRole('button', { name: 'Show the password' }));
     expect(await screen.findByText(PASSWORD)).toBeInTheDocument();
     expect(sent()).toEqual({
@@ -116,11 +122,42 @@ describe('MySpaces', () => {
         { ...ANNA, id: 'spc-3', name: 'old', status: 'closed' }
       ]
     );
-    expect(await screen.findByText('Waiting for an administrator.')).toBeInTheDocument();
+    expect(await screen.findByText(/Waiting for an administrator to say yes/)).toBeInTheDocument();
     expect(screen.getByText(/This name is in use on the file server/)).toBeInTheDocument();
     expect(screen.getByText(/Your files are still on the server/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Take it back' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/spaces/spc-2/request'),
+      expect.objectContaining({ method: 'DELETE' })
+    );
+  });
+
+  it('lets somebody without the password ask for a new one, and take that back', async () => {
+    const given: MySpace = { ...ANNA, password: 'given' };
+    const { fetchMock, unmount } = renderWith([HOME], [given]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open anna' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask for a new password' }));
+    const newPassword = expect.stringContaining('/spaces/spc-1/new-password') as string;
+    expect(fetchMock).toHaveBeenCalledWith(newPassword, expect.objectContaining({ method: 'POST' }));
+    unmount();
+    const { fetchMock: again } = renderWith([HOME], [{ ...given, password_asked_at: '2026-12-25T10:00:00Z' }]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open anna' }));
+    expect(screen.getByText(/An administrator will give it to you/)).toBeInTheDocument();
+    await expectNoAxeViolations(document.body);
+    await userEvent.click(screen.getByRole('button', { name: 'Take it back' }));
+    expect(again).toHaveBeenCalledWith(newPassword, expect.objectContaining({ method: 'DELETE' }));
+  });
+
+  it.each([
+    [{ available: true }, 'Away from home NeroNet has to be on.'],
+    [{ available: false, needs_device: true }, /first add this device/],
+    [{ available: false }, /Away from home it does not open for now/]
+  ])('says whether it opens away from home: %j', async (way, words) => {
+    renderWith([HOME], [ANNA], undefined, [{ id: 'svc-1', granted: true, for_spaces: ['spp-1'], ...way }]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open anna' }));
+    expect(await screen.findByText(words)).toBeInTheDocument();
   });
 
   it('writes the address as each computer takes it', () => {

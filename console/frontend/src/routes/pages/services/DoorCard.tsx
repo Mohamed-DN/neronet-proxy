@@ -7,6 +7,7 @@ import { useChooseDoor, useDoor } from '../../../services/queries/services';
 import { Button, Card, CardHeader, FormField, OwnPasswordField, Select } from '../../../ui';
 import { CertificatePart } from './CertificatePart';
 import { Refusal, isAboutPassword } from './Refusal';
+import { Hint } from '../../../ui/Hint';
 
 /** Which device opens the pages of the network over https (ADR 0064), and what has to be there before one can. */
 export function DoorCard() {
@@ -21,7 +22,7 @@ export function DoorCard() {
 
   return (
     <Card data-testid="door">
-      <CardHeader as="h2" title={t('door.title')} description={t('door.body')} />
+      <CardHeader as="h2" title={t('door.title')} hint={t('door.body')} />
       {door.node_id && (
         <p className="flex items-center gap-2 text-body text-content">
           <LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -32,6 +33,7 @@ export function DoorCard() {
       {waits && (
         <p className="text-body text-ink-muted">
           {t(waits, { ending: door.ending })}{' '}
+          {!door.ending_public && <Hint about={door.ending}>{t('door.privateBody')}</Hint>}{' '}
           {!door.ending_public && (
             <Link className="underline" to="/settings">
               {t('door.settings')}

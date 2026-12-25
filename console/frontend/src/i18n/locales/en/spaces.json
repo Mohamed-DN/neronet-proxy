@@ -8,7 +8,9 @@
   "closeSpace": "Close the space",
   "closeNamed": "Close the space {{name}}",
   "closeTitle": "Close the space {{name}}?",
-  "closeBody": "Nobody can open it any more. The files stay on the file server. Only whoever looks after that server can open the space again.",
+  "closeBody": "Nobody can open it any more. The files stay on the file server, and the name and the size stay taken. Only whoever looks after that server can open the space again.",
+  "putAway": "Remove from the list",
+  "reopen": "How to open it again, on the file server",
   "sizeLabel": "Size in GB",
   "used": "{{used}} of {{size}} used",
   "spacesOf": "Spaces on {{name}}",
@@ -83,6 +85,11 @@
     "denyNamed": "Deny the space {{name}} for {{who}}",
     "approveNamed": "Approve the space {{name}} for {{who}}"
   },
+  "lost": {
+    "title": "A new password is needed",
+    "body": "It is made only on the file server, with this command. Give it to nobody but the person who waits for it, then press “I have done it”.",
+    "line": "{{who}} waits for a new password for the space {{name}} on {{server}}"
+  },
   "mine": {
     "title": "Your spaces for files",
     "ask": "Ask for a space",
@@ -102,7 +109,7 @@
     "takeBack": "Take it back",
     "open": "Open",
     "status": {
-      "waiting": "Waiting for an administrator.",
+      "waiting": "Waiting for an administrator to say yes. Then you find Open here.",
       "making": "It is being made.",
       "closing": "It is being closed.",
       "closed": "Closed. Your files are still on the server.",
@@ -120,8 +127,12 @@
     "show": "Show the password",
     "making": "The file server is making it",
     "once": "Save this password now. It is not shown again.",
-    "given": "You already had the password. If it is lost, ask whoever looks after the file server for a new one.",
-    "away": "Away from home NeroNet has to be on."
+    "given": "The password is shown once, and it was already made. If you do not have it, ask for a new one.",
+    "askNew": "Ask for a new password",
+    "asked": "You asked for a new password. An administrator will give it to you.",
+    "away": "Away from home NeroNet has to be on.",
+    "noDevice": "To open it away from home, first add this device under My devices.",
+    "shut": "Away from home it does not open for now. Tell an administrator."
   },
   "steps": {
     "ios": {
@@ -167,7 +178,7 @@
     "person_gone": "This person is no longer in the network.",
     "invalid_host": "Write the name in small letters, without smb:// and without a slash.",
     "no_such_service": "This service is no longer there.",
-    "password_used": "The password was already given. Ask whoever looks after the file server for a new one.",
+    "password_used": "The password was already made and cannot be shown again. Ask for a new one above.",
     "password_no_answer": "The file server did not answer. Try again in a moment.",
     "password_failed": "The file server gave no password. Try again, or tell an administrator."
   }

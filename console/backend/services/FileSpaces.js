@@ -245,11 +245,13 @@ async function ask(organizationId, providerId, { userId, isAdministrator, name, 
   });
 }
 
-async function takeBack(organizationId, spaceId, userId) {
+/** Takes a request back, or puts away one that came to nothing. An administrator can do the second for others. */
+async function takeBack(organizationId, spaceId, { userId, isAdministrator }) {
   return transaction(async (client) => {
     const space = await lockSpace(client, organizationId, spaceId);
-    if (space.user_id !== userId) throw refuse(404, 'no_such_space', 'no such space');
-    if (space.status !== 'waiting') throw refuse(409, 'already_answered', 'this request was answered already');
+    const over = space.status === 'failed' || space.status === 'denied';
+    if (space.user_id !== userId && !(isAdministrator && over)) throw refuse(404, 'no_such_space', 'no such space');
+    if (space.status !== 'waiting' && !over) throw refuse(409, 'already_answered', 'this request was answered already');
     await client.query("UPDATE spaces SET status = 'withdrawn' WHERE id = $1", [spaceId]);
     return space;
   });
@@ -301,8 +303,23 @@ async function close(organizationId, spaceId, { actorId, userId }) {
   });
 }
 
+/** Closes the spaces of somebody who is blocked or removed, in the caller's transaction. Returns their names. */
+async function closeOf(client, organizationId, userId, actorId) {
+  const { rows } = await client.query(
+    `SELECT s.id, s.name, s.status FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+      WHERE s.user_id = $1 AND p.organization_id = $2 AND s.status IN ('waiting', 'open') ORDER BY s.id FOR UPDATE OF s`,
+    [userId, organizationId]
+  );
+  const open = rows.filter((s) => s.status === 'open');
+  for (const { id } of open) await orderClosing(client, id, actorId);
+  await client.query("UPDATE spaces SET status = 'withdrawn' WHERE id = ANY($1) AND status = 'waiting'", [
+    rows.map((s) => s.id)
+  ]);
+  return open.map((s) => s.name);
+}
+
 async function orderClosing(client, spaceId, actorId = null) {
-  await client.query("UPDATE spaces SET status = 'closing' WHERE id = $1", [spaceId]);
+  await client.query("UPDATE spaces SET status = 'closing', password_asked_at = NULL WHERE id = $1", [spaceId]);
   await client.query("UPDATE space_orders SET status = 'expired' WHERE space_id = $1 AND status = 'waiting'", [
     spaceId
   ]);
@@ -359,6 +376,25 @@ const endOrder = (orderId) =>
     [orderId]
   );
 
+/**
+ * Somebody without the password of their space asks for a new one (`wanted`), or has it. The owner of the file server
+ * makes it there and hands it over: this only says who waits. An administrator can say that it is done.
+ */
+async function newPassword(organizationId, spaceId, wanted, { userId, isAdministrator }) {
+  return transaction(async (client) => {
+    const space = await lockSpace(client, organizationId, spaceId);
+    if (space.user_id !== userId && (wanted || !isAdministrator)) throw refuse(404, 'no_such_space', 'no such space');
+    if (space.status !== 'open') throw refuse(409, 'not_open', 'this space is not open');
+    if (wanted && !space.password_at) throw refuse(409, 'password_ready', 'the first password was not asked for yet');
+    if (wanted === Boolean(space.password_asked_at)) return null;
+    await client.query('UPDATE spaces SET password_asked_at = CASE WHEN $2::boolean THEN NOW() END WHERE id = $1', [
+      spaceId,
+      wanted
+    ]);
+    return space;
+  });
+}
+
 // --- What each side sees ---------------------------------------------------------------------
 
 const spaceState = (s) => ({
@@ -369,7 +405,8 @@ const spaceState = (s) => ({
   status: s.status,
   failure: s.failure,
   used_bytes: s.used_bytes === null ? null : Number(s.used_bytes),
-  created_at: s.created_at
+  created_at: s.created_at,
+  ...(s.status === 'open' && s.password_asked_at && { password_asked_at: s.password_asked_at })
 });
 
 /** For somebody who may ask: the file servers and their own spaces there. */
@@ -643,6 +680,7 @@ function startSweeper(intervalMs = 15000) {
 
 module.exports = {
   CODE,
+  closeOf,
   addProvider,
   changeProvider,
   replaceToken,
@@ -654,6 +692,7 @@ module.exports = {
   resize,
   close,
   firstPassword,
+  newPassword,
   mine,
   list,
   providerOf,

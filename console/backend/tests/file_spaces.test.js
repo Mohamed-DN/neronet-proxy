@@ -244,6 +244,55 @@ describe('file spaces', () => {
     }
   });
 
+  it('somebody without a password asks for a new one, and an administrator says when it is there', async () => {
+    await allow('anna');
+    await allow('bruno');
+    const own = (await ask('anna', 'anna').expect(201)).body.id;
+    await call('anna', 'post', `/${own}/new-password`).expect(409);
+    await call('admin', 'post', `/${own}/decision`, { approve: true }).expect(204);
+    await answer((await orders())[0], { done: true, number: 1900000001 }).expect(204);
+    const early = await call('anna', 'post', `/${own}/new-password`).expect(409);
+    assert.strictEqual(early.body.code, 'password_ready', 'the first one is still to be had');
+    await pool.query('UPDATE spaces SET password_at = NOW()');
+    for (const who of ['bruno', 'auditor', 'stranger', 'admin']) {
+      await call(who, 'post', `/${own}/new-password`).expect(404);
+    }
+    const waits = async (who) => {
+      const { body } = await call(who, 'get', who === 'admin' ? '/' : '/mine').expect(200);
+      return Boolean((body.providers[0]?.spaces ?? body.spaces)[0].password_asked_at);
+    };
+    await call('anna', 'post', `/${own}/new-password`).expect(204);
+    await call('anna', 'post', `/${own}/new-password`).expect(204);
+    assert.deepStrictEqual([await waits('anna'), await waits('admin')], [true, true]);
+    assert.deepStrictEqual(await orders(), [], 'the file server is not asked: its owner makes it there');
+    for (const who of ['bruno', 'auditor', 'stranger']) {
+      await call(who, 'delete', `/${own}/new-password`).expect(404);
+    }
+    await call('admin', 'delete', `/${own}/new-password`).expect(204);
+    assert.deepStrictEqual([await waits('anna'), await waits('admin')], [false, false]);
+    await call('anna', 'post', `/${own}/new-password`).expect(204);
+    await call('anna', 'post', `/${own}/close`).expect(204);
+    assert.strictEqual((await space('anna')).password_asked_at, null);
+    await call('anna', 'post', `/${own}/new-password`).expect(409);
+  });
+
+  it('what came to nothing can be put away by its person, or by an administrator', async () => {
+    await allow('anna');
+    await allow('bruno');
+    const denied = (await ask('anna', 'anna').expect(201)).body.id;
+    await call('admin', 'delete', `/${denied}/request`).expect(404);
+    await call('admin', 'post', `/${denied}/decision`, { approve: false }).expect(204);
+    await call('bruno', 'delete', `/${denied}/request`).expect(404);
+    await call('anna', 'delete', `/${denied}/request`).expect(204);
+    assert.deepStrictEqual((await call('anna', 'get', '/mine').expect(200)).body.spaces, []);
+    const failed = (await ask('anna', 'anna').expect(201)).body.id;
+    await call('admin', 'post', `/${failed}/decision`, { approve: true }).expect(204);
+    await call('anna', 'delete', `/${failed}/request`).expect(409);
+    await answer((await orders())[0], { done: false, refusal: 'total_reached' }).expect(204);
+    await call('admin', 'delete', `/${failed}/request`).expect(204);
+    assert.deepStrictEqual((await call('admin', 'get', '/').expect(200)).body.providers[0].spaces, []);
+  });
+
   it('what an answer says changes its own order only, once, and is never an address', async () => {
     await ask('admin', 'mohamed').expect(201);
     const [order] = await orders();
@@ -371,6 +420,16 @@ describe('file spaces', () => {
       assert.deepStrictEqual(await grants(), [[service, id('anna')]]);
       await closed('anna', spaces[1]);
       assert.deepStrictEqual(await grants(), []);
+    });
+
+    it('is told apart from one that was given by hand', async () => {
+      await made('anna', 'one', 1900000001);
+      const seen = async () =>
+        (await request(app).get('/api/services/mine').set(as.anna).expect(200)).body.services.map((s) => s.for_spaces);
+      assert.deepStrictEqual(await seen(), [[provider]]);
+      const byHand = { subject: 'user', id: id('anna'), minutes: null };
+      await request(app).post(`/api/services/${service}/access`).set(as.admin).send(byHand).expect(201);
+      assert.deepStrictEqual(await seen(), [undefined]);
     });
 
     it('goes with the file server, and moves with its service', async () => {

@@ -55,6 +55,12 @@ describe('MyServices', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('leaves out what only leads to a space of the person', async () => {
+    renderWith([PHOTOS, { ...PHOTOS, id: 'svc-2', name: 'Files at home', for_spaces: ['spp-1'] }]);
+    expect(await screen.findByText('Photos')).toBeInTheDocument();
+    expect(screen.queryByText('Files at home')).toBeNull();
+  });
+
   it('says how to write the addresses of a whole home, and those that have a name', async () => {
     const { container } = renderWith([
       {
@@ -81,7 +87,7 @@ describe('MyServices', () => {
 
   it('says what is missing instead of offering a link that cannot work', async () => {
     renderWith([{ ...PHOTOS, available: false, needs_device: true }]);
-    expect(await screen.findByText(/We do not know which device is yours/)).toBeInTheDocument();
+    expect(await screen.findByText('Say which device is yours')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -96,6 +102,38 @@ describe('MyServices', () => {
     const [path, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
     expect(String(path)).toContain('/services/svc-2/requests');
     expect(JSON.parse(String(init?.body))).toEqual({ minutes: 1440, reason: 'Movie night' });
+  });
+
+  it('shows a waiting request, and takes it back', async () => {
+    const { fetchMock } = renderWith([
+      { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: true }
+    ]);
+    expect(await screen.findByText('Request sent')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask to use Films' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Take back the request' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(true));
+    const [path] = fetchMock.mock.calls.find(([, i]) => i?.method === 'DELETE')!;
+    expect(String(path)).toMatch(/\/services\/svc-2\/requests$/);
+  });
+
+  it('says that a request was refused, and lets the person ask again', async () => {
+    renderWith([
+      { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: false, refused: true }
+    ]);
+    expect(await screen.findByText('Your request was turned down.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask to use Films' }));
+    expect(screen.getByRole('dialog', { name: 'Ask to use Films' })).toBeInTheDocument();
+  });
+
+  it('tells an administrator that nobody has to answer, and asks them no reason', async () => {
+    renderWith([
+      { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: false, at_once: true }
+    ]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask to use Films' }));
+    expect(screen.getByText('You are an administrator: you get in at once.')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Why/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Come in' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('is not there when nothing is offered, and says so when it cannot tell', async () => {

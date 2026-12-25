@@ -173,11 +173,15 @@ router.post(
   })
 );
 
+const whoAsks = (req) => ({ userId: req.user.id, isAdministrator: administers(req.user) });
+
 router.delete(
   '/:id/request',
   route(async (req, res) => {
-    const space = await FileSpaces.takeBack(orgOf(req), req.params.id, req.user.id);
-    await audit(req, 'SPACE_REQUEST_WITHDRAWN', space.id, `${req.user.username} no longer asks for ${space.name}`);
+    const space = await FileSpaces.takeBack(orgOf(req), req.params.id, whoAsks(req));
+    await audit(req, 'SPACE_REQUEST_WITHDRAWN', space.id, `The request for the space ${space.name} was put away`, {
+      before: space.status
+    });
     res.status(204).end();
   })
 );
@@ -202,6 +206,24 @@ router.post(
     res.json({ name: space.name, password });
   })
 );
+
+for (const [method, wanted] of [
+  ['post', true],
+  ['delete', false]
+]) {
+  router[method](
+    '/:id/new-password',
+    route(async (req, res) => {
+      const space = await FileSpaces.newPassword(orgOf(req), req.params.id, wanted, whoAsks(req));
+      if (space) {
+        const says = wanted ? 'asked for a new password' : 'no longer waits for a new password';
+        const about = `${wanted ? req.user.username : 'Somebody'} ${says} of the space ${space.name}`;
+        await audit(req, wanted ? 'SPACE_NEW_PASSWORD_ASKED' : 'SPACE_NEW_PASSWORD_SETTLED', space.id, about);
+      }
+      res.status(204).end();
+    })
+  );
+}
 
 router.post(
   '/:id/close',

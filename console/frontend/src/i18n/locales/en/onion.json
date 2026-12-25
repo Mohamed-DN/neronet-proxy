@@ -1,9 +1,8 @@
 {
   "title": "Three-stop routes",
-  "description": "Choose which devices should use three-stop routes; the choice is saved, but no traffic uses these routes yet.",
   "banner": {
-    "title": "Setting saved, traffic not routed yet",
-    "body": "Turning a device on here saves the preference. Devices do not use three-stop routes yet, so their traffic still goes directly."
+    "title": "No traffic uses the three-stop routes yet",
+    "body": "Turning a device on here only saves the choice: for now its traffic goes as usual."
   },
   "stats": {
     "set": "Devices set to three stops",
@@ -36,6 +35,6 @@
   "error": {
     "load": "The devices could not be loaded",
     "save": "Setting not saved.",
-    "moduleOff": "Three-stop routes are switched off for this organisation. An administrator can switch them on in Settings."
+    "moduleOff": "Three-stop routes are switched off for this organisation. They cannot be turned on from the console: ask whoever runs the server."
   }
 }

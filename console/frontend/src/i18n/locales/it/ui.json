@@ -2,6 +2,9 @@
   "common": {
     "refresh": "Aggiorna"
   },
+  "hint": {
+    "label": "Spiegazione: {{about}}"
+  },
   "state": {
     "ok": "Rilevato",
     "loading": "Caricamento",
@@ -24,32 +27,30 @@
   "error": {
     "title": "Impossibile caricare questa vista",
     "retry": "Riprova",
-    "detail": "Dettagli",
     "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina"
+  },
+  "featureOff": {
+    "title": "Questa funzione è spenta",
+    "body": "Su questo server i computer virtuali in cloud non sono attivi."
   },
   "notImplemented": {
     "title": "Non implementato",
-    "body": "Questa parte della console non e ancora realizzata. Dietro non viene misurato nulla."
+    "body": "Questa parte non è ancora pronta: non mostra dati veri."
   },
   "loading": {
     "label": "Caricamento"
   },
   "notMeasured": {
-    "explain": "Il piano di controllo non ha mai ricevuto un valore per questo dato."
+    "explain": "Questo dato non è mai arrivato."
   },
   "table": {
-    "sortAscending": "Ordina in modo crescente",
-    "sortDescending": "Ordina in modo decrescente",
     "sortedAscending": "ordinata in modo crescente",
     "sortedDescending": "ordinata in modo decrescente",
     "notSorted": "non ordinata",
     "selectRow": "Seleziona la riga",
     "selectAll": "Seleziona tutte le righe",
     "selectedCount_one": "{{count}} riga selezionata",
-    "selectedCount_other": "{{count}} righe selezionate",
-    "density": "Densita delle righe",
-    "comfortable": "Comoda",
-    "compact": "Compatta"
+    "selectedCount_other": "{{count}} righe selezionate"
   },
   "detail": {
     "back": "Indietro"
@@ -60,7 +61,7 @@
     "confirm": "Conferma"
   },
   "confirm": {
-    "prompt": "L'operazione non e reversibile. Digita <1>{{phrase}}</1> per confermare.",
+    "prompt": "Non si può annullare. Scrivi <1>{{phrase}}</1> per confermare.",
     "label": "Frase di conferma",
     "mismatch": "La frase non corrisponde ancora."
   },
@@ -68,10 +69,6 @@
     "copy": "Copia",
     "copied": "Copiato",
     "copyFailed": "Copia non riuscita"
-  },
-  "field": {
-    "optional": "facoltativo",
-    "required": "obbligatorio"
   },
   "skipToContent": "Vai al contenuto",
   "theme": {
@@ -123,15 +120,13 @@
     "hint": "Se entri con l'accesso della tua azienda, lasciala vuota.",
     "own_password_needed": "Scrivi la tua password.",
     "own_password_wrong": "La tua password non è giusta.",
-    "sign_in_again": "Esci, accedi di nuovo e ripeti entro 5 minuti.",
+    "sign_in_again": "Esci, entra di nuovo e ripeti entro 5 minuti.",
     "authority_too_recent": "Entrambe le persone devono essere amministratori, con la stessa password, da almeno 24 ore prima della richiesta.",
     "too_many": "Troppi tentativi. Aspetta 15 minuti."
   },
   "passwordNote": {
     "title": "Qualcun altro ha scelto la tua password",
     "body": "È successo il {{date}}. Finché non ne scegli una tua, quella persona può entrare al posto tuo. Se non te lo aspettavi, avvisa chi gestisce questa rete.",
-    "own": "La tua password",
-    "ownBody": "Le altre sessioni del tuo account finiscono. Se entri con l'accesso della tua azienda, cambiala lì.",
     "now": "La tua password attuale",
     "chosen": "Nuova password",
     "hint": "Almeno 8 caratteri. Devi conoscerla solo tu.",
@@ -142,7 +137,7 @@
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
-    "session": "La tua sessione è finita. Accedi di nuovo.",
+    "session": "La tua sessione è finita. Entra di nuovo.",
     "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.",
     "gone": "Non c'è più, oppure il tuo ruolo non te lo mostra. Ricarica la pagina.",
     "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di rifarlo.",
@@ -150,5 +145,6 @@
     "many": "Ci sono stati troppi tentativi. Aspetta qualche minuto, poi riprova.",
     "fault": "Il server ha un guasto. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
     "page": "Il browser non ci è riuscito. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
-  }
+  },
+  "acceptNoSignIn": "Il tuo account è creato, ma non sono riuscito a farti entrare."
 }

@@ -29,6 +29,7 @@ import { Select } from '../ui/Select';
 import { EmptyState, ErrorState, Skeleton } from '../ui/States';
 import { Switch } from '../ui/Switch';
 import { useToast } from '../ui/Toast';
+import { ChoicesHint, Hint, WithHint } from '../ui/Hint';
 
 const FIELD =
   'block w-full rounded-control border border-border-strong bg-surface-raised px-3 text-body text-content focus-visible:outline-focus';
@@ -65,7 +66,7 @@ export default function DropRoute() {
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} className="mb-7" />
+      <PageHeader title={t('title')} hint={t('description')} className="mb-7" />
 
       {opened && (
         <ReceivePanel
@@ -113,7 +114,6 @@ export default function DropRoute() {
           <p>{t('privacy.encrypted')}</p>
           <p>{t('privacy.path')}</p>
           <p>{t('privacy.link')}</p>
-          <p>{t('privacy.later')}</p>
         </div>
       </details>
 
@@ -260,7 +260,16 @@ function SendSection({ maxBytes }: { maxBytes: number }) {
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-label font-medium text-content">{t('send.keep')}</legend>
+          <legend className="flex items-center gap-1 text-label font-medium text-content">
+            {t('send.keep')}
+            <ChoicesHint
+              about={t('send.keep')}
+              choices={[
+                { title: t('send.once'), body: t('send.onceHint') },
+                { title: t('send.day'), body: t('send.dayHint') }
+              ]}
+            />
+          </legend>
           <KeepOption
             id={`${ids}-once`}
             name={`${ids}-keep`}
@@ -342,7 +351,7 @@ function KeepOption({
         <label htmlFor={id} className="block min-h-6 cursor-pointer text-body text-content">
           {label}
         </label>
-        <p id={`${id}-hint`} className="text-caption text-muted">
+        <p id={`${id}-hint`} className="sr-only">
           {hint}
         </p>
       </div>
@@ -402,11 +411,13 @@ function SendResultView({
           <QrCode value={result.link} label={t('result.qr', { name: result.recipient })} size={192} />
         </div>
         <div>
-          <p className="text-label font-medium text-content">{t('result.code')}</p>
+          <p className="flex items-center gap-1 text-label font-medium text-content">
+            {t('result.code')}
+            <Hint about={t('result.code')}>{t('result.codeHint', { name: result.recipient })}</Hint>
+          </p>
           <p className="mt-1 font-mono text-display font-semibold tabular-nums tracking-wider text-content">
             {result.shortCode}
           </p>
-          <p className="mt-1 text-caption text-muted">{t('result.codeHint', { name: result.recipient })}</p>
         </div>
       </div>
 
@@ -496,8 +507,6 @@ function InboxSection({
                     })}
                     {item.status === 'received' && <> {t('inbox.received')}</>}
                   </p>
-                  {/* The key lives only in the sender's link (ADR 0033), so the server cannot open the file. */}
-                  {item.status !== 'received' && <p className="text-caption text-muted">{t('inbox.needsLink')}</p>}
                 </div>
                 <p className="text-caption text-muted">
                   <span className="sr-only">{t('inbox.code')} </span>
@@ -510,12 +519,15 @@ function InboxSection({
       </div>
 
       <form onSubmit={open} noValidate className="mt-6 flex flex-col gap-1.5">
-        <label htmlFor={`${ids}-paste`} className="text-label font-medium text-content">
-          {t('inbox.paste')}
-        </label>
-        <p id={`${ids}-paste-hint`} className="text-caption text-subtle">
-          {t('inbox.pasteHint')}
-        </p>
+        <div className="flex items-center gap-1">
+          <label htmlFor={`${ids}-paste`} className="text-label font-medium text-content">
+            {t('inbox.paste')}
+          </label>
+          {/* The key lives only in the sender's link (ADR 0033), so the server cannot open the file. */}
+          <Hint id={`${ids}-paste-hint`} about={t('inbox.paste')}>
+            {t('inbox.pasteHint')}
+          </Hint>
+        </div>
         <div className="flex gap-2">
           <input
             id={`${ids}-paste`}
@@ -591,11 +603,12 @@ function ReceivePanel({
       aria-labelledby={`${ids}-heading`}
       className="mb-10 rounded-card border-2 border-accent bg-surface-raised p-4 text-content"
     >
-      <h2 id={`${ids}-heading`} className="text-heading font-medium">
-        {name ? t('receive.heading', { name }) : t('receive.headingUnknown')}
-      </h2>
+      <WithHint about={t('receive.headingUnknown')} hint={t('receive.body')}>
+        <h2 id={`${ids}-heading`} className="text-heading font-medium">
+          {name ? t('receive.heading', { name }) : t('receive.headingUnknown')}
+        </h2>
+      </WithHint>
       {item && <p className="mt-1 font-mono text-caption tabular-nums text-muted">{item.short_code}</p>}
-      <p className="mt-2 text-body text-muted">{t('receive.body')}</p>
 
       {done ? (
         <div className="mt-4 space-y-3">
@@ -668,7 +681,7 @@ function AdminSwitch({ enabled }: { enabled: boolean }) {
         checked={enabled}
         onCheckedChange={(value) => save.mutate(value)}
         label={t('admin.label')}
-        description={t('admin.description')}
+        hint={t('admin.description')}
         disabled={save.isPending}
       />
       {save.isError && (

@@ -19,7 +19,12 @@ export function HomeNetworks({ nodes, services, onOpen }: HomeNetworksProps) {
   const offers = offersOf(nodes, services);
   return (
     <Card data-testid="home-networks">
-      <CardHeader as="h2" title={t('home.title')} description={t(offers.length > 0 ? 'home.body' : 'home.none')} />
+      <CardHeader
+        as="h2"
+        title={t('home.title')}
+        hint={t(offers.length > 0 ? 'home.body' : 'home.none')}
+        description={offers.length > 0 ? undefined : t('home.noneYet')}
+      />
       {offers.length > 0 && (
         <ul className="divide-y divide-border-subtle">
           {offers.map((offer) => (

@@ -166,7 +166,7 @@ describe('Devices page', () => {
     expect(screen.getByRole('heading', { name: 'Devices', level: 1 })).toBeInTheDocument();
     await within(await screen.findByRole('table')).findByText('Rome Gateway Alpha');
     expect(screen.getByText('Checks passed, as reported by the device')).toBeInTheDocument();
-    expect(screen.getByText('Not confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Not received')).toBeInTheDocument();
     expect(screen.getByText('Checks failed')).toBeInTheDocument();
     const berlin = within(listTable()).getByText('Berlin Relay Bravo').closest('tr') as HTMLElement;
     // The risk and the response-time cells both read em dash for a device that has none.
@@ -212,8 +212,8 @@ describe('Devices page', () => {
     ) as HTMLElement;
     const phoneRow = within(listTable()).getByText('Owner iPhone').closest('tr') as HTMLElement;
     expect(within(gwRow).getByText('Gateway')).toBeInTheDocument();
-    expect(within(phoneRow).getByText('WireGuard profile')).toBeInTheDocument();
-    expect(within(listTable()).queryByText('User device')).toBeNull();
+    expect(within(phoneRow).getByText('With the WireGuard app')).toBeInTheDocument();
+    expect(within(listTable()).queryByText('A person’s device')).toBeNull();
   });
 
   it('judges a WireGuard-app device by the handshake its gateway reported', async () => {
@@ -237,10 +237,10 @@ describe('Devices page', () => {
 
     const row = async (name: string) =>
       (await within(await screen.findByRole('table')).findByText(name)).closest('tr') as HTMLElement;
-    expect(within(await row('Fresh Phone')).getByText('In service')).toBeInTheDocument();
+    expect(within(await row('Fresh Phone')).getByText('Connected')).toBeInTheDocument();
     expect(within(await row('Stale Phone')).getByText('Last connected 10 minutes ago')).toBeInTheDocument();
     expect(within(await row('Never Phone')).getAllByText('Not measured').length).toBeGreaterThanOrEqual(1);
-    expect(within(listTable()).queryByText('Interrupted')).toBeNull();
+    expect(within(listTable()).queryByText('Not connected')).toBeNull();
   });
 
   it('labels the gateway and profile devices in Italian', async () => {
@@ -252,7 +252,7 @@ describe('Devices page', () => {
     renderNodes();
 
     const phoneRow = (await within(await screen.findByRole('table')).findByText('iPhone')).closest('tr') as HTMLElement;
-    expect(within(phoneRow).getByText('Profilo WireGuard')).toBeInTheDocument();
+    expect(within(phoneRow).getByText('Con l’app WireGuard')).toBeInTheDocument();
     // Reachability and the new response-time column both say not measured for a device never pinged.
     expect(within(phoneRow).getAllByText('Non misurato').length).toBeGreaterThanOrEqual(1);
     const gwRow = within(listTable()).getByText('Gateway Ufficio').closest('tr') as HTMLElement;
@@ -312,11 +312,11 @@ describe('Devices page', () => {
     renderNodes(['/nodes/svrn-node-rome']);
 
     const page = await screen.findByTestId('device-page');
-    const revoke = await within(page).findByRole('button', { name: 'Disconnect and revoke key' });
+    const revoke = await within(page).findByRole('button', { name: 'Remove from the network' });
     expect(revoke).toBeDisabled();
     expect(
       within(page).getByText(
-        'This device is a gateway for WireGuard profiles. Revoking it would disconnect the devices it serves. Move them to another gateway and remove this one from the gateways in Settings first.'
+        'Phones and computers go through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.'
       )
     ).toBeInTheDocument();
   });
@@ -329,7 +329,7 @@ describe('Devices page', () => {
     const row = within(table).getByText('Rome Gateway Alpha').closest('tr') as HTMLElement;
     const firstCell = row.querySelector('td') as HTMLElement;
     expect(firstCell.firstElementChild?.firstElementChild).toHaveAttribute('data-station', 'service');
-    expect(within(firstCell).getByText('In service')).toBeInTheDocument();
+    expect(within(firstCell).getByText('Connected')).toBeInTheDocument();
     expect(row).toHaveClass('h-[60px]');
     // 15 is a plain number, with its band beside it and no coloured box around either.
     const risk = within(row).getByText('15');
@@ -425,16 +425,16 @@ describe('Devices page', () => {
     renderNodes(['/nodes/svrn-node-rome']);
 
     const page = await screen.findByTestId('device-page');
-    await user.click(await within(page).findByRole('button', { name: 'Disconnect and revoke key' }));
+    await user.click(await within(page).findByRole('button', { name: 'Remove from the network' }));
 
-    const confirm = await screen.findByRole('dialog', { name: 'Revoke the key of Rome Gateway Alpha?' });
+    const confirm = await screen.findByRole('dialog', { name: 'Remove Rome Gateway Alpha from the network?' });
     await user.type(within(confirm).getByRole('textbox'), 'Rome Gateway Alpha');
-    await user.click(within(confirm).getByRole('button', { name: 'Revoke key' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Remove from the network' }));
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
         expect.stringContaining('/nodes/svrn-node-rome/revoke'),
-        expect.objectContaining({ body: expect.stringContaining('Key revoked by an administrator') })
+        expect.objectContaining({ body: expect.stringContaining('Removed by an administrator') })
       );
     });
   });
@@ -458,7 +458,33 @@ describe('Devices page', () => {
     for (const english of ['Encrypted', 'Plaintext', 'Active', 'Inactive', 'Yes', 'Rootless']) {
       expect(text).not.toContain(english);
     }
-    expect(text).toContain('Attivo');
+    expect(text).toContain('Collegato');
+  });
+
+  it('writes dashes, not zeros, on the filters when the list cannot be read', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({}, 500))
+    );
+    renderNodes(['/nodes']);
+
+    await screen.findByRole('button', { name: /try again|retry/i });
+    const filters = screen.getByRole('radiogroup', { name: 'Filter devices' });
+    expect(filters).not.toHaveTextContent('0');
+    expect(filters).toHaveTextContent('—');
+  });
+
+  it('does not head the page of a device that cannot be read with its bare id', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/nodes' ? jsonResponse({ nodes: [] }) : jsonResponse({ code: 'not_found' }, 404)
+      )
+    );
+    renderNodes(['/nodes/svrn-node-gone']);
+
+    await screen.findByText('The device could not be loaded');
+    expect(screen.queryByText('svrn-node-gone')).toBeNull();
   });
 
   it('empty fleet offers Add device', async () => {

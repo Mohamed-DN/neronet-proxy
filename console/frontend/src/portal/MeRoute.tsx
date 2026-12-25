@@ -9,6 +9,7 @@ import { because } from '../services/because';
 import { useSetOnlyMe } from '../services/queries/devices';
 import { isProfileGateway, useDeleteOwnDevice, useNodes } from '../services/queries/nodes';
 import type { MeshNode } from '../services/types';
+import type { Replaced } from './AddDeviceRoute';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { cn } from '../ui/cn';
 import { PageHeader } from '../ui/PageHeader';
@@ -21,6 +22,7 @@ import { HomeScreenHint } from './HomeScreenHint';
 import SignedInApps from './SignedInApps';
 
 // Its own piece: most people never connect one.
+const MyAccessCard = lazy(() => import('../components/MyAccessCard'));
 const SharedAccountCard = lazy(() => import('../components/SharedAccountCard'));
 
 // Drawn after the devices, so it does not weigh on the first load of a phone.
@@ -45,11 +47,8 @@ export default function MeRoute() {
   const removeDevice = useDeleteOwnDevice();
   const setOnlyMe = useSetOnlyMe();
   const navigate = useNavigate();
-  // The same confirmation serves both actions: removing a device, and making its access again.
-  const [removing, setRemoving] = useState<{ node: MeshNode; rebuild: boolean } | null>(null);
+  const [removingNode, setRemoving] = useState<MeshNode | null>(null);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
-  const removingNode = removing?.node ?? null;
-  const rebuild = removing?.rebuild === true;
   const removingName = removingNode ? (removingNode.name ?? removingNode.hostname ?? t('me.unnamed')) : '';
 
   const confirmRemove = () => {
@@ -59,10 +58,7 @@ export default function MeRoute() {
     removeDevice.mutate(removingNode.id, {
       onSuccess: () => {
         setRemoving(null);
-        // There is no way to issue a new access for an existing device yet, so making it again
-        // is removing it and adding it with the same name and answer; the old access is gone either way.
-        if (rebuild) navigate('/me/add', { state: { name, onlyMe: removingNode.only_me } });
-        else notify(t('me.remove.done', { name }), { tone: 'success' });
+        notify(t('me.remove.done', { name }), { tone: 'success' });
       },
       onError: (error) =>
         setRemoveFailed(
@@ -108,7 +104,7 @@ export default function MeRoute() {
 
   return (
     <>
-      <PageHeader title={t('me.title')} description={t('me.description')} className="mb-7" />
+      <PageHeader title={t('me.title')} hint={t('me.description')} className="mb-7" />
 
       {nodes.isPending ? (
         <div className="space-y-3">
@@ -140,24 +136,34 @@ export default function MeRoute() {
             savingId={setOnlyMe.isPending ? setOnlyMe.variables.id : null}
             onRemove={(node) => {
               setRemoveFailed(null);
-              setRemoving({ node, rebuild: false });
+              setRemoving(node);
             }}
-            onRebuild={(node) => {
-              setRemoveFailed(null);
-              setRemoving({ node, rebuild: true });
-            }}
+            // There is no way to issue a new access for an existing device, so the Add page makes a new one with the
+            // old one's answers and removes the old one only after that.
+            onRebuild={(node) =>
+              navigate('/me/add', {
+                state: {
+                  replaces: node.id,
+                  name: node.name,
+                  onlyMe: node.only_me,
+                  method: node.access_method,
+                  exit: node.exit_node_id,
+                  dnsName: node.dns_name
+                } satisfies Replaced
+              })
+            }
           />
         </>
       )}
 
       <ConfirmDialog
-        open={removing !== null}
+        open={removingNode !== null}
         onOpenChange={(open) => {
           if (!open && !removeDevice.isPending) setRemoving(null);
         }}
-        title={t(rebuild ? 'me.rebuild.title' : 'me.remove.title', { name: removingName })}
-        description={t(rebuild ? 'me.rebuild.body' : 'me.remove.body', { name: removingName })}
-        confirmLabel={t(rebuild ? 'me.rebuild.confirm' : 'me.remove.confirm')}
+        title={t('me.remove.title', { name: removingName })}
+        description={t('me.remove.body', { name: removingName })}
+        confirmLabel={t('me.remove.confirm')}
         tone="danger"
         busy={removeDevice.isPending}
         onConfirm={confirmRemove}
@@ -177,6 +183,7 @@ export default function MeRoute() {
       <SignedInApps />
 
       <Suspense fallback={null}>
+        <MyAccessCard className="mt-10" />
         <SharedAccountCard className="mt-10" />
       </Suspense>
 

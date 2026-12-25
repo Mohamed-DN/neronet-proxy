@@ -32,11 +32,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const open = (settings = false) =>
+const open = () =>
   renderUI(
     <QueryClientProvider client={createQueryClient()}>
       <main id="main-content" tabIndex={-1}>
-        <PasswordNote settings={settings} />
+        <PasswordNote />
       </main>
     </QueryClientProvider>
   );
@@ -82,18 +82,5 @@ describe('the note about a password somebody else chose', () => {
     auth.user = { id: 'usr-1', username: 'anna', password_set_by_other_at: null };
     open();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-  });
-
-  it('is a card in Settings then, and only one of the two is there', async () => {
-    const { unmount } = open(true);
-    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    unmount();
-    auth.user = { id: 'usr-1', username: 'anna', password_set_by_other_at: null };
-    open(true);
-    expect(screen.getByRole('heading', { name: 'Your password' })).toBeInTheDocument();
-    await fill();
-    await userEvent.click(save());
-    expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
-    expect(auth.refreshUser).not.toHaveBeenCalled();
   });
 });

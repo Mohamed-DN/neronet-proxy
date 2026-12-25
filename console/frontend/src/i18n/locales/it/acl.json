@@ -1,7 +1,7 @@
 {
   "pickRule": "Scegli una regola per leggerla o modificarla qui.",
   "ruleList": "Regole",
-  "title": "Regole di accesso tra dispositivi",
+  "title": "Regole di accesso",
   "description": "Decidi quali dispositivi possono raggiungersi, e per fare cosa.",
   "addRule": "Aggiungi regola di accesso",
   "previewSimulate": "Anteprima e prova di un pacchetto",
@@ -9,7 +9,7 @@
   "filterActionAccept": "Solo quelle che permettono",
   "filterActionDrop": "Solo quelle che bloccano",
   "filterProtoAll": "Tutti i tipi di traffico",
-  "searchPlaceholder": "Cerca per dispositivo, indirizzo, descrizione o numero d'ordine...",
+  "searchPlaceholder": "Cerca per dispositivo, indirizzo, descrizione o priorità…",
   "ariaSearch": "Cerca regole",
   "ariaFilterAction": "Filtra per decisione",
   "ariaFilterProto": "Filtra per tipo di traffico",
@@ -32,7 +32,7 @@
     "enforcedTitle": "Regole attive sui dispositivi"
   },
   "columns": {
-    "priority": "Ordine",
+    "priority": "Priorità",
     "sourceCidr": "Da",
     "destCidr": "A",
     "protoPorts": "Per cosa",
@@ -57,8 +57,8 @@
     "createTitle": "Nuova regola di accesso",
     "editTitle": "Modifica regola di accesso",
     "subtitle": "Scegli chi può raggiungere chi, e per cosa. Sotto vedi che cosa cambierebbe, prima di salvare.",
-    "priorityLabel": "Ordine di controllo (da 1 a 65535)",
-    "priorityHint": "Numeri più bassi si controllano prima: 10 viene prima di 100.",
+    "priorityLabel": "Priorità (da 1 a 65535)",
+    "priorityHint": "Vince il numero più basso: 10 viene prima di 100.",
     "protoLabel": "Tipo di traffico",
     "portStartLabel": "Dalla porta",
     "portEndLabel": "Alla porta",
@@ -76,7 +76,7 @@
     "from": "Da",
     "to": "A",
     "serviceLabel": "Per cosa",
-    "more": "Altre opzioni: ordine e attivazione",
+    "more": "Altre opzioni: priorità e attivazione",
     "cutAction_one": "Salva e chiudi {{count}} collegamento",
     "cutAction_other": "Salva e chiudi {{count}} collegamenti",
     "deleteAction": "Elimina",
@@ -96,7 +96,7 @@
     "selectNode": "Scegli il dispositivo da controllare",
     "noNodes": "Nessun dispositivo da controllare",
     "nodeVip": "Indirizzo del dispositivo: {{ip}}",
-    "version": "Versione della policy {{epoch}}",
+    "version": "Versione delle regole {{epoch}}",
     "inboundTitle": "Traffico in ingresso (dall'altro dispositivo)",
     "outboundTitle": "Traffico in uscita (verso l'altro dispositivo)",
     "noRulesCompiled": "Nessuna regola raggiunge questo dispositivo in questa direzione.",
@@ -109,10 +109,17 @@
     "verdictTitle": "Esito della prova",
     "verdictAccept": "Il pacchetto passa",
     "verdictDrop": "Il pacchetto viene bloccato",
-    "matchedRule": "Deciso dalla regola n. {{priority}} ({{id}})",
+    "matchedRule": "Deciso dalla regola con priorità {{priority}}: {{action}} da {{from}} a {{to}}, {{what}}.",
     "emptyTitle": "A questo dispositivo non è ancora arrivata nessuna regola",
     "emptyBody": "Scegli un altro dispositivo per vedere le sue regole.",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "noRuleOpen": "Nessuna regola ne parla, e il traffico senza regola è consentito.",
+    "noRuleDrop": "Nessuna regola lo permette, quindi è bloccato.",
+    "apart": "I due dispositivi sono in sotto-reti non collegate.",
+    "serviceOnly": "Un servizio risponde solo alla sua porta.",
+    "homeYes": "Questo dispositivo può usare quella rete di casa.",
+    "homeNo": "Da questo dispositivo quella rete di casa non si raggiunge.",
+    "badPort": "La porta è un numero da 1 a 65535."
   },
   "empty": {
     "title": "Nessuna regola ancora",
@@ -129,11 +136,12 @@
     "saveTest": "La verifica non è stata salvata.",
     "ends": "Scegli da dove parte il traffico e dove arriva.",
     "address": "Un indirizzo non è valido. Scrivilo come 100.64.1.5 o 100.64.1.0/24.",
-    "order": "L'ordine deve essere un numero intero da 1 a 65535.",
-    "protect": "Non è stato salvato nulla."
+    "order": "La priorità è un numero intero da 1 a 65535.",
+    "protect": "Non è stato salvato nulla.",
+    "same": "Partenza e arrivo sono lo stesso dispositivo: questa regola non farebbe niente."
   },
   "policyTests": {
-    "title": "Verifiche della policy",
+    "title": "Controlli sulle regole",
     "description": "Cose che la rete deve sempre permettere o bloccare. Ogni nuova regola viene controllata: se ne violerebbe una, non viene salvata.",
     "empty": "Nessuna verifica ancora.",
     "emptyBody": "Esegui la prova di un pacchetto e salva un risultato come verifica.",
@@ -215,7 +223,7 @@
     "what": "Che cosa possono usare?",
     "noService": "Scegli almeno un servizio.",
     "outgoing": "Vale per chi vuole raggiungerlo: {{target}} continua a raggiungere gli altri dispositivi come adesso.",
-    "noRoom": "Non c'è un numero d'ordine libero prima della tua prima regola o dopo l'ultima. Cambia il numero di quella regola, poi riprova.",
+    "noRoom": "Non c’è una priorità libera prima della tua prima regola o dopo l’ultima. Cambia la priorità di quella regola, poi riprova.",
     "save": "Proteggi il dispositivo",
     "rule": {
       "allow": "{{from}} può raggiungere {{target}}",
@@ -228,5 +236,5 @@
   "rest": "Tutto il resto",
   "appliedBy_one": "Applicate da {{count}} dispositivo",
   "appliedBy_other": "Applicate da {{count}} dispositivi",
-  "version": "Versione {{version}}, sale a ogni modifica"
+  "version": "Versione {{version}}"
 }

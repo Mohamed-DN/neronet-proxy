@@ -6,6 +6,7 @@ import { useDecideAdmission } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
 import { Button, CodeText } from '../../../ui';
 import { holdOf } from '../../../services/admission';
+import { Hint } from '../../../ui/Hint';
 
 /** The key's fingerprint to compare, and the two answers. A refused device can still be let in. */
 export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayDecide: boolean }) {
@@ -19,7 +20,12 @@ export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayD
     <div className="space-y-3">
       {device.key_fingerprint && (
         <div>
-          <p className="text-caption text-ink-muted">{t('admission.fingerprint')}</p>
+          <p className="flex items-center gap-1 text-caption text-ink-muted">
+            {t('admission.fingerprintTitle')}
+            <Hint about={t('admission.fingerprintTitle')}>
+              {t(device.device_kind === 'profile' ? 'admission.fingerprintApp' : 'admission.fingerprint')}
+            </Hint>
+          </p>
           <CodeText copyable>{device.key_fingerprint}</CodeText>
         </div>
       )}

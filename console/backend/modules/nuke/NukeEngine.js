@@ -833,19 +833,20 @@ async function checkExpiredDeadManSwitches() {
     logger.error(`Dead man's switch sweep (owner): ${err.message}`);
   }
 
-  // 2. Personal switches
+  // 2. Personal switches. Whoever is blocked cannot check in: theirs wait, and start anew when the account opens again
+  // (migration 123). The same holds for the deletions below.
   try {
     const due = await pool.query(
-      `SELECT user_id FROM dead_man_switch
-        WHERE switch_tier = 'personal_user' AND status = 'active' AND next_deadline_at < NOW()`
+      `SELECT d.user_id FROM dead_man_switch d JOIN users u ON u.id = d.user_id AND u.status = 'active'
+        WHERE d.switch_tier = 'personal_user' AND d.status = 'active' AND d.next_deadline_at < NOW()`
     );
     for (const { user_id: uid } of due.rows) {
       logger.info(`Personal Dead Man Switch expired for user ${uid}. Silently wiping account...`);
       await destroyIfDue(uid, 'dms_timer', (client) =>
         client.query(
-          `SELECT 1 FROM dead_man_switch
-            WHERE user_id = $1 AND switch_tier = 'personal_user' AND status = 'active' AND next_deadline_at < NOW()
-              FOR UPDATE`,
+          `SELECT 1 FROM dead_man_switch d JOIN users u ON u.id = d.user_id AND u.status = 'active'
+            WHERE d.user_id = $1 AND d.switch_tier = 'personal_user' AND d.status = 'active'
+              AND d.next_deadline_at < NOW() FOR UPDATE`,
           [uid]
         )
       );
@@ -856,11 +857,14 @@ async function checkExpiredDeadManSwitches() {
 
   // 3. Scheduled deletions
   try {
-    const due = await pool.query('SELECT id FROM users WHERE scheduled_deletion_at <= NOW()');
+    const due = await pool.query("SELECT id FROM users WHERE scheduled_deletion_at <= NOW() AND status = 'active'");
     for (const { id: uid } of due.rows) {
       logger.info(`Scheduled deletion deadline reached for user ${uid}. Executing wipe...`);
       await destroyIfDue(uid, 'scheduled_timer', (client) =>
-        client.query('SELECT 1 FROM users WHERE id = $1 AND scheduled_deletion_at <= NOW() FOR UPDATE', [uid])
+        client.query(
+          "SELECT 1 FROM users WHERE id = $1 AND scheduled_deletion_at <= NOW() AND status = 'active' FOR UPDATE",
+          [uid]
+        )
       );
     }
   } catch (err) {

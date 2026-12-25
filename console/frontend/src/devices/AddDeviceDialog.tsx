@@ -75,7 +75,7 @@ export default function AddDeviceDialog({ open, onOpenChange }: AddDeviceDialogP
       open={open}
       onOpenChange={onOpenChange}
       title={t('devices.title')}
-      description={t('devices.description')}
+      hint={t('devices.description')}
       size="lg"
     >
       <div role="radiogroup" aria-label={t('devices.title')} className="space-y-2">
