@@ -27,6 +27,10 @@
     "detail": "Dettagli",
     "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina"
   },
+  "featureOff": {
+    "title": "Questa funzione è spenta",
+    "body": "Su questo server i computer virtuali in cloud non sono attivi."
+  },
   "notImplemented": {
     "title": "Non implementato",
     "body": "Questa parte della console non e ancora realizzata. Dietro non viene misurato nulla."

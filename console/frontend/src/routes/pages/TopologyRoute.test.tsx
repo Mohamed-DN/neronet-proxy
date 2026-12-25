@@ -316,6 +316,19 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect(clear()).toHaveLength(9);
   });
 
+  it('counts devices, not connections, beside "a device is switched off"', async () => {
+    const off = { last_seen_at: '2020-01-01T00:00:00Z' };
+    const nodes = [device('a', 'Laptop'), device('b', 'NAS', off), device('c', 'Camera', off)];
+    serveTopology(nodes, [
+      { source: 'a', target: 'b' },
+      { source: 'a', target: 'c' },
+      { source: 'b', target: 'c' }
+    ]);
+    const { container } = renderTopology();
+    await station('Laptop');
+    expect(container.querySelector('[data-link-count="offline"]')).toHaveTextContent('A device is switched off 2');
+  });
+
   it('highlights the devices in one state, and goes back to all of them', async () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
