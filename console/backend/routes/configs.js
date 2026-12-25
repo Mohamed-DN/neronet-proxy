@@ -19,6 +19,8 @@ const EnrollmentService = require('../services/EnrollmentService');
 const { bumpNetmap } = require('../services/AclEngine');
 const TransportPolicyService = require('../services/TransportPolicyService');
 const NodeLocation = require('../services/NodeLocation');
+const ModuleLoader = require('../services/ModuleLoader');
+const { isAdministrator } = require('../utils/quarantine');
 
 // The error handler drops `code` on 5xx, and clients map these two to a message.
 function sendHonestFailure(res, err) {
@@ -71,6 +73,13 @@ router.post('/generate', async (req, res, next) => {
     const onionEnabled = Boolean(onion_routing_enabled || (onion_hops !== undefined && Number(onion_hops) > 0));
     const hops = onionEnabled ? (onion_hops !== undefined && Number(onion_hops) > 0 ? Number(onion_hops) : 3) : 0;
     const killSwitch = Boolean(kill_switch_enabled);
+    // Asked before the transaction: under its lock nothing may wait for a second connection.
+    if (
+      onionEnabled &&
+      !(await ModuleLoader.isModuleEnabledForOrg(req.sessionAuthority.organizationIdAtIssue, 'onion'))
+    ) {
+      return res.status(403).json({ error: 'onion routing is disabled for this organization' });
+    }
 
     let overlayIpv4, overlayIpv6, wgConf, jsonProfile, qrCodeDataUrl;
 
@@ -81,6 +90,9 @@ router.post('/generate', async (req, res, next) => {
         req.sessionAuthority.organizationIdAtIssue
       );
       const organizationId = actor.organization_id;
+      if (nodeRole !== 'CLIENT_ORIGIN' && !isAdministrator(actor)) {
+        throw EnrollmentService.denied(403, 'Forbidden: only an organisation administrator can change this');
+      }
       if (nodeCountry && !NodeLocation.canDeclare(actor)) {
         throw EnrollmentService.denied(403, 'Forbidden: only an organisation administrator can state a location');
       }

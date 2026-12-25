@@ -644,8 +644,9 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     const memMb = clampNumber(req.body.memory_usage_mb, 0, Number.MAX_SAFE_INTEGER, 0);
     // A node without a battery sensor sends no figure: store none rather than 100 %.
     const batteryPct = clampNumber(req.body.battery_level_pct, 0, 100, null);
-    const txBytes = clampNumber(req.body.tx_bytes_sec, 0, Number.MAX_SAFE_INTEGER, 0);
-    const rxBytes = clampNumber(req.body.rx_bytes_sec, 0, Number.MAX_SAFE_INTEGER, 0);
+    // Limited, never refused: a node that is refused gets no policy and no revocations either.
+    const txBytes = clampNumber(req.body.tx_bytes_sec, 0, HeartbeatBuffer.MAX_BEAT_BYTES, 0);
+    const rxBytes = clampNumber(req.body.rx_bytes_sec, 0, HeartbeatBuffer.MAX_BEAT_BYTES, 0);
     // Capped at a minute: a larger value is a broken clock or a forged body, not a
     // round trip, and it would drag every average that reads this column.
     const rttMs = clampNumber(req.body.rtt_ms, 0, 60000, 0);
@@ -739,8 +740,8 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
 
       await runQuery(
         `UPDATE nodes SET
-         tx_bytes = tx_bytes + $1,
-         rx_bytes = rx_bytes + $2,
+         tx_bytes = LEAST(tx_bytes + $1::numeric, ${HeartbeatBuffer.MAX_COUNTER}),
+         rx_bytes = LEAST(rx_bytes + $2::numeric, ${HeartbeatBuffer.MAX_COUNTER}),
          cpu_usage_pct = $3,
          memory_usage_pct = $4,
          battery_pct = $5,

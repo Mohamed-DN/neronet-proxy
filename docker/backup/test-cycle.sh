@@ -137,4 +137,19 @@ for id in $good; do
 done
 echo 'PASS: a lock left by a killed restic does not spoil the next copy'
 echo 'PASS: a success clears the failed set and keeps the good copies'
+# A restore over a database reads the dump first: one that cannot be read drops nothing.
+psql -X -q -v ON_ERROR_STOP=1 -c 'CREATE DATABASE restore_target'
+psql -X -q -v ON_ERROR_STOP=1 -d restore_target -c 'CREATE TABLE kept (id int)'
+for damage in start end; do
+  echo "$damage" >"$work/damage"
+  NERONET_BACKUP_PROJECT=drill "$command" restore-db --database restore_target --replace >"$work/log" 2>&1 &&
+    fail "a dump damaged at its $damage was restored"
+  [ "$(psql -X -At -d restore_target -c "SELECT to_regclass('kept')")" = kept ] ||
+    fail "the database was dropped for a dump damaged at its $damage"
+done
+rm "$work/damage"
+NERONET_BACKUP_PROJECT=drill "$command" restore-db --database restore_target --replace >"$work/log" 2>&1 ||
+  fail 'a good dump was not restored over a database'
+[ "$(psql -X -At -d restore_target -c 'SELECT count(*) FROM nodes')" -eq 4000 ] || fail 'the restore is not whole'
+echo 'PASS: a restore over a database drops it only for a dump that can be read'
 echo 'backup cycle checks passed'

@@ -10,7 +10,8 @@
 Checks: console `/api/health` (status, database, valkey), project containers
 (running, none unhealthy), gateway running, UDP 51820 published, optional public
 `/api/health` HTTP 200 and TLS certificate valid for more than 14 days (only when
-`NERONET_PUBLIC_URL` is set), disk free on `/` above 10%, memory available above 5%.
+`NERONET_PUBLIC_URL` is set), disk free on `/` above 10%, memory available above 5%,
+UDP queues large enough for fast transfers (`udp-queues.sh`).
 Exit code 0 when all checks pass, 1 otherwise. No secrets or env values are printed.
 
 ## Install

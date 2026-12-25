@@ -120,5 +120,9 @@
       "failed": "Il codice non funziona. Controlla le sei cifre e riprova."
     },
     "unreachable": "Impossibile raggiungere il server. Controlla la connessione e riprova."
+  },
+  "away": {
+    "title": "Il server non è raggiungibile",
+    "body": "Tieni aperta questa pagina: riprova da sola e va avanti quando il server risponde."
   }
 }

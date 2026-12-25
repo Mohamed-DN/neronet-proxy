@@ -771,10 +771,18 @@ async function eraseEverything(client) {
 
 /**
  * Executes a full cascading wipe of the entire NeroNet database and in-memory stores.
+ *
+ * requestedBy is the administrator who asked. An erasure takes that account with it, so a second request that waited
+ * here for the first, or comes after it, finds the account gone and erases nothing.
  */
-async function executeOwnerGlobalCascadingWipe() {
+async function executeOwnerGlobalCascadingWipe(requestedBy) {
   await ensureTables();
-  return withPlatformSwitch(eraseEverything);
+  return withPlatformSwitch(async (client) => {
+    if (requestedBy && (await client.query('SELECT 1 FROM users WHERE id = $1', [requestedBy])).rowCount === 0) {
+      throw refusal(409, 'The erasure has already run');
+    }
+    return eraseEverything(client);
+  });
 }
 
 /**
@@ -811,9 +819,26 @@ async function destroyIfDue(userId, timer, stillDue) {
 }
 
 /**
- * Checks all active Dead Man's Switches and scheduled deletions for expiration.
+ * Gives a switch back the time in which nobody could check in, because the server was off. The sweep looks at each one
+ * every minute, so a longer pause was one. Also when only the clock jumped: a machine without a battery starts with a
+ * wrong one, and what it adds is taken off again when the time is put right. Never more than the whole time.
  */
-async function checkExpiredDeadManSwitches() {
+function giveBackTimeAway(pool) {
+  return pool.query(
+    `UPDATE dead_man_switch
+        SET next_deadline_at = CASE WHEN NOW() - updated_at BETWEEN INTERVAL '-5 minutes' AND INTERVAL '5 minutes'
+              THEN next_deadline_at
+              ELSE LEAST(next_deadline_at + (NOW() - updated_at), NOW() + heartbeat_interval_seconds * INTERVAL '1 second') END,
+            updated_at = NOW()
+      WHERE status = 'active'`
+  );
+}
+
+/**
+ * Checks all active Dead Man's Switches and scheduled deletions for expiration. `dates` is false while the clock may still
+ * be wrong: an account to be deleted on a day must not go before it.
+ */
+async function checkExpiredDeadManSwitches({ dates = true } = {}) {
   await ensureTables();
 
   // The switch of the platform is acted on by one caller at a time, see eraseIfDue. A person's timer is looked at
@@ -825,6 +850,14 @@ async function checkExpiredDeadManSwitches() {
   // indistinguishable from "nothing expired".
   if (!isPostgres()) return;
   const pool = getPgPool();
+
+  try {
+    await giveBackTimeAway(pool);
+  } catch (err) {
+    // Without it a server that was off would erase what somebody could not keep.
+    logger.error(`Dead man's switch sweep: ${err.message}`);
+    return;
+  }
 
   // 1. Owner global switch
   try {
@@ -856,6 +889,7 @@ async function checkExpiredDeadManSwitches() {
   }
 
   // 3. Scheduled deletions
+  if (!dates) return;
   try {
     const due = await pool.query("SELECT id FROM users WHERE scheduled_deletion_at <= NOW() AND status = 'active'");
     for (const { id: uid } of due.rows) {

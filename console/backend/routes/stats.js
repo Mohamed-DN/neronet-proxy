@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { publishTopologyEvent } = require('../services/TopologySync');
 const express = require('express');
 const router = express.Router();
-const { getPgPool } = require('../db/index');
+const { getPgPool, transaction } = require('../db/index');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
 const { readFleetState, readPostureCounts, LIVENESS_WINDOW_SECONDS } = require('../services/MetricsCollector');
@@ -17,6 +17,7 @@ const ProfileHandshake = require('../services/ProfileHandshake');
 const PeerPaths = require('../services/PeerPaths');
 const ClientTransport = require('../services/ClientTransport');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
+const { PROTOCOLS, FORMATS } = require('../services/SiemExporter');
 
 // The compartment a node counts as being in, the same expression AclEngine compiles
 // with: a node enrolled without one is in its organisation's default compartment.
@@ -546,18 +547,10 @@ async function setIsolation(aVip, bVip, { organizationId, cut, platformWide }) {
       // Null reaches every organisation, as a rule of the whole platform does.
       organizationId: old.rows.some((r) => r.organization_id === null) ? null : organizationId
     });
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
+    await transaction(async (client) => {
       await client.query('DELETE FROM acl_rules WHERE id = ANY($1::varchar[])', [removedIds]);
       for (const rule of rules) await AclEngine.createRule(rule, { organizationId, client, bump: false });
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
     return true;
   });
 }
@@ -797,10 +790,6 @@ router.get('/checkpoints', requireSuperAdmin, async (req, res, next) => {
 });
 
 // WP-301 & WP-408: SIEM Destinations
-const { FORMATS, PROTOCOLS } = require('../services/SiemExporter');
-const UNKNOWN_WAY = `protocol is one of ${PROTOCOLS.join(', ')}; format is one of ${Object.keys(FORMATS).join(', ')}`;
-const knownWay = (protocol, format) => PROTOCOLS.includes(protocol) && Object.hasOwn(FORMATS, format);
-
 router.get('/siem', requireSuperAdmin, async (req, res, next) => {
   try {
     const pool = getPgPool();
@@ -811,13 +800,22 @@ router.get('/siem', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
+/** Why a destination cannot be saved as asked, or null; what a change leaves out is not looked at. */
+function siemProblem({ protocol, format }) {
+  if (protocol !== undefined && !PROTOCOLS.includes(protocol)) return `protocol must be one of ${PROTOCOLS.join(', ')}`;
+  if (format !== undefined && !Object.hasOwn(FORMATS, format))
+    return `format must be one of ${Object.keys(FORMATS).join(', ')}`;
+  return null;
+}
+
 router.post('/siem', requireSuperAdmin, async (req, res, next) => {
   try {
     const { id, name, protocol, endpoint, format = 'rfc5424' } = req.body || {};
     if (!name || !protocol || !endpoint) {
       return res.status(400).json({ error: 'name, protocol, and endpoint are required' });
     }
-    if (!knownWay(protocol, format)) return res.status(400).json({ error: UNKNOWN_WAY });
+    const problem = siemProblem({ protocol, format });
+    if (problem) return res.status(400).json({ error: problem });
     const destId = id || `siem-${Date.now()}`;
     const pool = getPgPool();
     const qRes = await pool.query(
@@ -835,6 +833,8 @@ router.post('/siem', requireSuperAdmin, async (req, res, next) => {
 router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
   try {
     const { name, protocol, endpoint, format, enabled } = req.body || {};
+    const problem = siemProblem({ protocol, format });
+    if (problem) return res.status(400).json({ error: problem });
     const pool = getPgPool();
     const existing = await pool.query('SELECT * FROM audit_siem_destinations WHERE id = $1', [req.params.id]);
     if (existing.rows.length === 0) {
@@ -845,7 +845,6 @@ router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
     const newProto = protocol !== undefined ? protocol : cur.protocol;
     const newEndpoint = endpoint !== undefined ? endpoint : cur.endpoint;
     const newFormat = format !== undefined ? format : cur.format;
-    if (!knownWay(newProto, newFormat)) return res.status(400).json({ error: UNKNOWN_WAY });
     const newEnabled = enabled !== undefined ? Boolean(enabled) : cur.enabled;
 
     const qRes = await pool.query(
@@ -873,6 +872,12 @@ router.delete('/siem/:id', requireSuperAdmin, async (req, res, next) => {
     next(err);
   }
 });
+
+/** A cell a spreadsheet shows as text: it takes one that begins like a formula for a formula. */
+const csvText = (value) =>
+  `"${String(value ?? '')
+    .replace(/^[=+\-@\t\r]/, "'$&")
+    .replace(/"/g, '""')}"`;
 
 // WP-408: Compliance Export Endpoint
 router.get('/export', requireSuperAdmin, async (req, res, next) => {
@@ -904,15 +909,17 @@ router.get('/export', requireSuperAdmin, async (req, res, next) => {
         lines.push(
           [
             e.sequence_num,
-            `"${e.created_at}"`,
-            `"${e.event_type}"`,
-            `"${e.severity}"`,
-            `"${e.actor_username || ''}"`,
-            `"${e.target_id || ''}"`,
-            `"${(e.message || '').replace(/"/g, '""')}"`,
-            `"${e.entry_hash}"`,
-            `"${e.prev_hash}"`,
-            `"${e.ip_address || ''}"`
+            ...[
+              e.created_at,
+              e.event_type,
+              e.severity,
+              e.actor_username,
+              e.target_id,
+              e.message,
+              e.entry_hash,
+              e.prev_hash,
+              e.ip_address
+            ].map(csvText)
           ].join(',')
         );
       }
@@ -933,7 +940,7 @@ router.get('/export', requireSuperAdmin, async (req, res, next) => {
 });
 
 // WP-306: Disaster Recovery Backup Proof Endpoints
-router.get('/recovery-proof/latest', async (req, res, next) => {
+router.get('/recovery-proof/latest', requireSuperAdmin, async (req, res, next) => {
   try {
     const { BackupRecoveryProofService } = require('../services/BackupRecoveryProofService');
     const pool = getPgPool();

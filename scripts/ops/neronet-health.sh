@@ -16,6 +16,7 @@
 #   NERONET_DNS_NAMES     space-separated public names; enables the DNS check (each A
 #                         record must equal this line's public IPv4, asked of two sources)
 #   NERONET_MEMINFO       meminfo file (default /proc/meminfo; for tests)
+#   NERONET_SYSCTL_DIR    folder with the UDP queue sizes (default /proc/sys/net/core; for tests)
 set -u
 
 PROJECT=${COMPOSE_PROJECT_NAME:-neronet-gw}
@@ -196,6 +197,15 @@ check_memory() {
   fi
 }
 
+# 8. Room in the UDP queues: too little loses packets of fast transfers.
+check_queues() {
+  if small=$(sh "$(dirname "$0")/udp-queues.sh" check); then
+    ok udp-queues
+  else
+    fail udp-queues "$(printf '%s' "$small" | tr '\n' ';'); run: sudo sh scripts/ops/udp-queues.sh apply"
+  fi
+}
+
 CONTAINERS=$(podman ps --all --filter "label=com.docker.compose.project=${PROJECT}" \
   --format '{{.Names}}|{{.State}}|{{.Status}}' 2>/dev/null)
 
@@ -214,6 +224,7 @@ fi
 
 check_disk
 check_memory
+check_queues
 
 if [ "$FAILS" -eq 0 ]; then
   exit 0

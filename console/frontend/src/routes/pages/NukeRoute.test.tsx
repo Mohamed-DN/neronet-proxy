@@ -609,4 +609,85 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     expectNoUpperCaseStatusWords(container);
     await expectNoAxeViolations(container, 'dark');
   });
+
+  it.each(['purge', 'approve', 'request', 'release', 'impose'] as const)(
+    '%s: a second press while the first runs sends nothing',
+    async (what) => {
+      const user = userEvent.setup();
+      let posted = 0;
+      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+        const url = String(input);
+        if ((init?.method ?? 'GET') !== 'GET') {
+          posted++;
+          return new Promise<Response>(() => undefined); // still running
+        }
+        if (url.includes('/nuke/status')) return jsonResponse(mockOverview);
+        if (url.includes('/nuke/legal-hold')) return jsonResponse({ legal_holds: [mockLegalHolds[1], holdsState[0]] });
+        if (url.includes('/nuke/dual-auth')) return jsonResponse({ authorizations: authState });
+        return jsonResponse({});
+      });
+      renderNuke();
+      await screen.findByText('org-shred-target');
+
+      let press: HTMLElement;
+      if (what === 'purge') {
+        await user.click(screen.getByRole('tab', { name: i18n.t('nuke:tabs.deadManSwitch') }));
+        await user.click(screen.getByRole('button', { name: i18n.t('nuke:dms.emergencyBtn') }));
+        const phrase = i18n.t('nuke:dms.emergencyModal.phrase');
+        await user.type(screen.getByPlaceholderText(phrase), phrase);
+        await user.type(screen.getByPlaceholderText(i18n.t('nuke:dms.emergencyModal.passwordPlaceholder')), 'mine');
+        press = screen.getByRole('button', { name: i18n.t('nuke:dms.emergencyModal.confirm') });
+      } else if (what === 'approve') {
+        await user.click(screen.getByRole('button', { name: /Approve and erase the data/i }));
+        await user.click(screen.getByRole('checkbox'));
+        press = screen.getByRole('button', { name: /Erase the data for good/i });
+      } else if (what === 'request') {
+        await user.click(screen.getByRole('button', { name: /request erasure/i }));
+        await user.type(screen.getByPlaceholderText('For example org-123'), 'org-1');
+        await user.type(screen.getByPlaceholderText('CONFIRM DESTRUCTION'), 'CONFIRM DESTRUCTION');
+        press = screen.getByRole('button', { name: /Send the erasure request/i });
+      } else if (what === 'release') {
+        await user.click(screen.getByRole('tab', { name: new RegExp(i18n.t('nuke:tabs.legalHolds'), 'i') }));
+        await user.click(await screen.findByRole('button', { name: i18n.t('nuke:legalHolds.actions.release') }));
+        press = screen.getByRole('button', { name: i18n.t('nuke:legalHolds.releaseModal.confirm') });
+      } else {
+        await user.click(screen.getByRole('button', { name: i18n.t('nuke:legalHolds.imposeBtn') }));
+        await user.type(
+          screen.getByPlaceholderText(i18n.t('nuke:legalHolds.imposeModal.organizationIdPlaceholder')),
+          'o'
+        );
+        await user.type(screen.getByPlaceholderText(i18n.t('nuke:legalHolds.imposeModal.reasonPlaceholder')), 'r');
+        press = screen.getByRole('button', { name: i18n.t('nuke:legalHolds.imposeModal.submit') });
+      }
+      await user.click(press);
+      await waitFor(() => expect(posted).toBe(1));
+      await user.click(press);
+      await user.click(press);
+      expect(posted).toBe(1);
+      expect(press).toHaveAttribute('aria-busy', 'true');
+    }
+  );
+
+  it('closing and reopening the erasure request does not let it be sent again while it runs', async () => {
+    const user = userEvent.setup();
+    let posted = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      if ((init?.method ?? 'GET') !== 'GET') {
+        posted++;
+        return new Promise<Response>(() => undefined);
+      }
+      return jsonResponse(String(input).includes('/nuke/dual-auth') ? { authorizations: authState } : {});
+    });
+    renderNuke();
+    await screen.findByText('org-shred-target');
+    await user.click(screen.getByRole('button', { name: /request erasure/i }));
+    await user.type(screen.getByPlaceholderText('For example org-123'), 'org-1');
+    await user.type(screen.getByPlaceholderText('CONFIRM DESTRUCTION'), 'CONFIRM DESTRUCTION');
+    await user.click(screen.getByRole('button', { name: /Send the erasure request/i }));
+    await waitFor(() => expect(posted).toBe(1));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: /request erasure/i }));
+    await user.click(screen.getByRole('button', { name: /Send the erasure request/i }));
+    expect(posted).toBe(1);
+  });
 });

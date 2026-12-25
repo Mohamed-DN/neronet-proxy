@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 )
@@ -151,5 +152,34 @@ func TestFactory(t *testing.T) {
 	}
 	if !bytes.Equal(loaded, testKey) {
 		t.Errorf("loaded key does not match")
+	}
+}
+
+// A power loss at the first start can leave the salt empty. With no key yet it is made again; with keys it is left alone.
+func TestASaltCutShortIsMadeAgainOnlyWithoutKeys(t *testing.T) {
+	dir := t.TempDir()
+	salt := filepath.Join(dir, saltFileName)
+	if err := os.WriteFile(salt, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewFileKeyStoreWithSecret(dir, []byte("a secret for the test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, _ := os.ReadFile(salt)
+	if len(made) != saltSize {
+		t.Fatalf("the salt has %d bytes, want %d", len(made), saltSize)
+	}
+	if err := store.StoreKey("node", []byte("key")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(salt, made[:5], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewFileKeyStoreWithSecret(dir, []byte("a secret for the test")); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadFile(salt); len(left) != 5 {
+		t.Fatal("the salt of a store that holds keys was replaced")
 	}
 }

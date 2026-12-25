@@ -56,6 +56,13 @@ chmod +x "$STUBS"/curl "$STUBS"/podman "$STUBS"/openssl "$STUBS"/df
 MEMINFO="$WORK/meminfo"
 printf 'MemTotal:       1000 kB\nMemAvailable:    500 kB\n' >"$MEMINFO"
 
+# udp-queues.sh reads these. Case 5 makes one too small.
+export NERONET_SYSCTL_DIR="$WORK/core" NERONET_SYSCTL_CONF="$WORK/60-neronet.conf"
+mkdir "$NERONET_SYSCTL_DIR"
+for v in "rmem_max 67108864" "wmem_max 7340032" "rmem_default 1048576" "wmem_default 1048576"; do
+  echo "${v#* }" >"$NERONET_SYSCTL_DIR/${v% *}"
+done
+
 status=0
 
 # Case 1: everything healthy, public checks enabled -> exit 0, no FAIL lines.
@@ -128,6 +135,24 @@ elif ! grep -q -- '-servername neronet.example.test -connect 10.0.0.5:443' "$WOR
   echo "FAIL case 4: TLS check did not connect to the LAN proxy with the public name" >&2; status=1
 else
   echo "PASS case 4: public checks go to the LAN proxy with the public name"
+fi
+
+# Case 5: a queue as small as Linux makes it -> FAIL udp-queues; "apply" raises that one and lowers none.
+echo 212992 >"$NERONET_SYSCTL_DIR/rmem_default"
+out5="$WORK/queues.out"
+set +e
+PATH="$STUBS:$PATH" NERONET_MEMINFO="$MEMINFO" COMPOSE_PROJECT_NAME=neronet-gw sh "$CHECK" >"$out5" 2>&1
+rc5=$?
+set -e
+sh "$HERE/udp-queues.sh" apply
+if [ "$rc5" -ne 1 ] || ! grep -q ' FAIL udp-queues net.core.rmem_default is 212992, needs 1048576; run: sudo sh ' "$out5"; then
+  echo "FAIL case 5: a small queue was not reported" >&2; cat "$out5"; status=1
+elif ! sh "$HERE/udp-queues.sh" check; then
+  echo "FAIL case 5: still small after apply" >&2; status=1
+elif [ "$(cat "$NERONET_SYSCTL_DIR/rmem_max")" != 67108864 ] || ! grep -qx 'net.core.rmem_max = 67108864' "$NERONET_SYSCTL_CONF"; then
+  echo "FAIL case 5: a larger value was lowered" >&2; status=1
+else
+  echo "PASS case 5: small UDP queue reported and raised, a larger one kept"
 fi
 
 exit "$status"

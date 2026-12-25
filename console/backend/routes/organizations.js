@@ -366,7 +366,7 @@ router.get(
 );
 
 // People whose account was deleted may sign in through the organisation's provider again
-router.delete('/:id/removed-sign-ins', requireOrgRole('owner'), async (req, res, next) => {
+router.delete('/:id/removed-sign-ins', requireOrgRole('owner'), requireOwnOrganization, async (req, res, next) => {
   try {
     const forgotten = await OidcService.forgetRemovedSignIns(req.params.id, req.user, { ipAddress: req.ip });
     return res.status(200).json({ forgotten });

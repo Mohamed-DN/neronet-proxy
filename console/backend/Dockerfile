@@ -1,5 +1,5 @@
 # Dockerfile for NeroNet Enterprise Management Console Backend API
-FROM node:22-slim
+FROM node:22.24.0-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 WORKDIR /app
 
 # Install dependencies as root, before dropping privileges.

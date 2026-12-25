@@ -172,6 +172,7 @@ type fakeDesk struct {
 	asked  chan string
 	end    chan struct{}
 	told   chan string
+	window error // the window of a visit cannot be opened
 }
 
 func (d *fakeDesk) Ask(ctx context.Context, name, device string, _ bool) (Answer, error) {
@@ -184,6 +185,9 @@ func (d *fakeDesk) Ask(ctx context.Context, name, device string, _ bool) (Answer
 }
 
 func (d *fakeDesk) Show(ctx context.Context, _ string, _ bool) error {
+	if d.window != nil {
+		return d.window
+	}
 	select {
 	case <-ctx.Done():
 	case <-d.end:
@@ -339,6 +343,26 @@ func ending(ws *websocket.Conn) string {
 }
 
 var typedA = be(4, 1, 0, 0, uint32('a'))
+
+func TestAWindowThatCannotOpenIsNotSomebodyEndingTheVisit(t *testing.T) {
+	l := start(t, nil)
+	l.desk.window = errors.New("no display")
+	ws, _, _, refused := l.visit()
+	if refused != "" {
+		t.Fatal(refused)
+	}
+	if why := ending(ws); why != "no-window" {
+		t.Errorf("ended as %q", why)
+	}
+	l.until("the reason is in the record", func() bool { return strings.Contains(l.recorded(), `"reason":"no-window"`) })
+	page, err := os.ReadFile("web/desk.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(page), "'no-window':"); n != 2 {
+		t.Errorf("the page has words for it in %d languages", n)
+	}
+}
 
 func TestVisitWithAYes(t *testing.T) {
 	l := start(t, nil)

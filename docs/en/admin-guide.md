@@ -49,6 +49,20 @@ account the program refuses, and names the folder it found. If it finds data but
 no folder, look for the account that installed the server first. Data whose folder is really gone can only be deleted,
 with `docker compose -p neronet-server down --volumes`.
 
+### Room for fast transfers
+
+Linux gives a UDP socket about 208 KiB unless told otherwise. A phone that reads a large file gets more than that at
+once, and what does not fit is lost. The installer, the guide (as root) and the gateway package raise the limit; where
+they may not, the guide shows the command and the node says so in its log. For a server from the repository:
+
+```
+sudo sh scripts/ops/udp-queues.sh apply
+```
+
+It raises what is too small, now and after a restart, and lowers nothing. Rootless Podman needs it most: the program
+that passes its ports on takes the system's default. In a lab, bursts of 128 to 256 packets through it at 200 Mbit/s
+lost 16 to 41 % before and none after ([ADR 0051](../adr/0051-direct-paths-and-relay-limits.md)).
+
 ## Nodes
 
 ### Enrolling a node

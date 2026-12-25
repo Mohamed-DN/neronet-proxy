@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { getPgPool } = require('../db');
+const { getPgPool, transaction } = require('../db');
 const { LIFECYCLE_LOCK_ID } = require('./EnrollmentService');
 const { nodeVisibility } = require('./FleetVisibility');
 
@@ -62,9 +62,7 @@ async function record(nodeId, credentialId, body) {
   if (!credentialId) throw denied(401, 'Native telemetry requires an authenticated node credential');
   const snapshot = normalize(body);
   const hash = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  const client = await getPgPool().connect();
-  try {
-    await client.query('BEGIN');
+  return transaction(async (client) => {
     // Destruction and registration take the exclusive lifecycle lock. Concurrent
     // heartbeats share it, then serialize only their own observation watermark.
     await client.query('SELECT pg_advisory_xact_lock_shared($1)', [LIFECYCLE_LOCK_ID]);
@@ -102,7 +100,6 @@ async function record(nodeId, credentialId, body) {
     if (prior.sequence !== null) {
       const order = BigInt(snapshot.sequence) - BigInt(prior.sequence);
       if (order === 0n && prior.payload_hash === hash) {
-        await client.query('COMMIT');
         return { duplicate: true };
       }
       if (order <= 0n) throw denied(409, 'Telemetry sequence already consumed');
@@ -133,14 +130,8 @@ async function record(nodeId, credentialId, body) {
         hash
       ]
     );
-    await client.query('COMMIT');
     return { duplicate: false };
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 async function read(accessTier, scope) {

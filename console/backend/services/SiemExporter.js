@@ -12,6 +12,11 @@ const SEVERITY_MAP = {
   info: 6
 };
 
+// What a destination can be set to, with FORMATS below. The database holds the same lists (migration 125).
+const PROTOCOLS = ['udp', 'tcp', 'tls', 'webhook'];
+const TLS_PORT = 6514; // RFC 5425
+const TLS_LIMIT_MS = 5000;
+
 const oneLine = (value) => String(value).replace(/[\u0000-\u001f\u007f]+/g, ' ');
 const sdValue = (value) => oneLine(value).replace(/[\\"\]]/g, '\\$&');
 
@@ -102,7 +107,6 @@ const FORMATS = {
   leef: formatLeef,
   json_nd: (event) => JSON.stringify(event)
 };
-const PROTOCOLS = ['udp', 'tcp', 'tls', 'webhook'];
 
 /** host:port, or [address]:port. */
 function addressOf(endpoint) {
@@ -110,6 +114,22 @@ function addressOf(endpoint) {
   const host = bracketed || plain;
   if (!host) throw new Error('not an address of the form host:port');
   return { host, port: Number(port) || undefined };
+}
+
+/** One line over TLS to a collector whose certificate checks out, the whole of it within the limit. */
+function sendTls(endpoint, syslogMsg) {
+  const { host, port = TLS_PORT } = addressOf(endpoint);
+
+  return new Promise((resolve, reject) => {
+    // A name is sent for the collector to pick its certificate by; an address has none to send.
+    const options = { host, port, servername: net.isIP(host) ? undefined : host };
+    const client = tls.connect(options, () => client.end(syslogMsg + '\n'));
+    const limit = setTimeout(() => client.destroy(new Error('TLS connection to SIEM timed out')), TLS_LIMIT_MS);
+    client.on('finish', resolve);
+    client.on('error', reject);
+    client.on('close', () => clearTimeout(limit));
+    client.resume(); // nothing is expected back, but the end of the connection has to be read
+  });
 }
 
 class SiemExporter {
@@ -139,7 +159,11 @@ class SiemExporter {
    * Send one formatted line to a specific destination endpoint.
    */
   static async sendToDestination(dest, line, event) {
-    const { protocol, endpoint } = dest;
+    const { protocol, endpoint, format = 'rfc5424' } = dest;
+    if (!PROTOCOLS.includes(protocol)) throw new Error(`Unknown SIEM protocol '${protocol}'`);
+    if (!Object.hasOwn(FORMATS, format)) throw new Error(`Unknown SIEM format '${format}'`);
+
+    if (protocol === 'tls') return sendTls(endpoint, line);
 
     if (protocol === 'udp') {
       const { host, port = 514 } = addressOf(endpoint);
@@ -155,15 +179,10 @@ class SiemExporter {
       });
     }
 
-    if (protocol === 'tcp' || protocol === 'tls') {
-      const { host, port = protocol === 'tls' ? 6514 : 514 } = addressOf(endpoint);
+    if (protocol === 'tcp') {
+      const { host, port = 514 } = addressOf(endpoint);
       return new Promise((resolve, reject) => {
-        const send = () => client.end(line + '\n');
-        // The certificate must be good for the name: whoever reads this log learns who does what here.
-        const client =
-          protocol === 'tls'
-            ? tls.connect({ host, port, timeout: 3000, servername: net.isIP(host) ? undefined : host }, send)
-            : net.createConnection({ host, port, timeout: 3000 }, send);
+        const client = net.createConnection({ host, port, timeout: 3000 }, () => client.end(line + '\n'));
         client.on('finish', () => resolve());
         client.on('error', (err) => reject(err));
         client.on('timeout', () => {

@@ -94,3 +94,19 @@ func TestProcessAlive(t *testing.T) {
 		}
 	}
 }
+
+// After a crash another program may get the number the instance had. `neronet down` must not stop that one.
+func TestAnotherProcessWithTheSameNumberIsNotTheInstance(t *testing.T) {
+	st := newState(mustParse(t, sampleProfileText("10.99.0.2/32", "10.99.0.0/24")), os.Getpid(), time.Now())
+	if st.PIDStart == 0 || !st.running() {
+		t.Fatalf("this process, started at %d, does not count as running", st.PIDStart)
+	}
+	st.PIDStart--
+	if st.running() {
+		t.Error("a process that started at another moment was taken for the instance")
+	}
+	st.PIDStart = 0 // written by an older version
+	if !st.running() {
+		t.Error("a state without the moment counts as stopped")
+	}
+}

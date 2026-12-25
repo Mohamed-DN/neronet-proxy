@@ -17,7 +17,7 @@
 #
 # apply: (1) preflight: nginx accepts the rendered router configuration, both backends answer
 # a TLS handshake on loopback, the other service answers on the public address now.
-# (2) RELEASE_CMD, then ROUTER_START_CMD, back to back; the time 443 had no listener is
+# (2) ROUTER_KEEP_CMD, then RELEASE_CMD and ROUTER_START_CMD, back to back; the time 443 had no listener is
 # measured and printed. (3) probe 443 on the public address with both names and with a name
 # nobody owns; every answer must come from the backend it should. If a probe still fails at
 # PROBE_DEADLINE seconds, the swap is rolled back by itself and the exit status is 2.
@@ -40,8 +40,9 @@
 #   ROUTER_PID            nginx pid file   default /run/neronet-443-router/nginx.pid
 #   ROUTER_START_CMD      default "systemctl restart neronet-443-router.service" (restart: an apply
 #                         while swapped must load the new configuration, not find the router running)
-#   ROUTER_KEEP_CMD       run once the swap is good, so that the router comes back after a reboot; default
-#                         "systemctl enable neronet-443-router.service", nothing when ROUTER_START_CMD is your own
+#   ROUTER_KEEP_CMD       run before RELEASE_CMD, so that the router comes back after a reboot, also when the power
+#                         goes during the swap; default "systemctl enable neronet-443-router.service", nothing
+#                         when ROUTER_START_CMD is your own. An own ROUTER_STOP_CMD has to undo it
 #   ROUTER_STOP_CMD       default "systemctl disable --now neronet-443-router.service"
 #   PROBE_DEADLINE        seconds, default 20
 #   STATE_FILE            default /run/neronet-443-swap.state
@@ -283,7 +284,7 @@ describe() {
 	[ "$NERONET_PROXY_PROTOCOL" = yes ] && via="$NERONET_BACKEND with PROXY protocol"
 	say "apply would:"
 	say "  1. write $ROUTER_CONF (SNI $NERONET_SNI -> $via; everything else -> $OTHER_BACKEND)"
-	say "  2. run RELEASE_CMD, then ROUTER_START_CMD, back to back (443 has no listener in between; the gap is measured)"
+	say "  2. run ROUTER_KEEP_CMD, then RELEASE_CMD and ROUTER_START_CMD, back to back (443 has no listener in between; the gap is measured)"
 	say "  3. probe $PUBLIC_ADDR:$PUBLIC_PORT with $NERONET_SNI, $OTHER_SNI and an unowned name, up to ${PROBE_DEADLINE}s"
 	say "  4. roll back by itself (ROUTER_STOP_CMD, RESTORE_CMD) if a probe fails by then"
 }
@@ -339,6 +340,7 @@ do_rollback() {
 		say "  the other service answers on $PUBLIC_ADDR:$PUBLIC_PORT again ($(($(now_ms) - t0)) ms)"
 	fi
 	printf 'rolled-back %s\n' "$(date -u +%FT%TZ)" >"$STATE_FILE" 2>/dev/null || true
+	sync
 	return $rc
 }
 
@@ -364,6 +366,12 @@ apply)
 	render_conf >"$ROUTER_CONF.new" || die "cannot write $ROUTER_CONF"
 	mv "$ROUTER_CONF.new" "$ROUTER_CONF" || die "cannot write $ROUTER_CONF"
 	say "swapping:"
+	# From RELEASE_CMD on, nobody but the router would take 443 at the next boot.
+	if [ -n "$ROUTER_KEEP_CMD" ] && ! run_cmd ROUTER_KEEP_CMD "$ROUTER_KEEP_CMD"; then
+		say "apply: ROUTER_KEEP_CMD failed, $PUBLIC_PORT was not touched"
+		exit 1
+	fi
+	sync
 	t_release=$(now_ms)
 	if ! run_cmd RELEASE_CMD "$RELEASE_CMD"; then
 		say "  RELEASE_CMD failed"
@@ -392,9 +400,7 @@ apply)
 		sleep 0.3
 	done
 	printf 'swapped %s\n' "$(date -u +%FT%TZ)" >"$STATE_FILE" 2>/dev/null || true
-	if [ -n "$ROUTER_KEEP_CMD" ] && ! run_cmd ROUTER_KEEP_CMD "$ROUTER_KEEP_CMD"; then
-		say "  ROUTER_KEEP_CMD failed: both names answer now, but after a reboot nothing would listen on $PUBLIC_PORT"
-	fi
+	sync
 	say "swapped: $NERONET_SNI and $OTHER_SNI both answer on $PUBLIC_ADDR:$PUBLIC_PORT"
 	;;
 rollback)

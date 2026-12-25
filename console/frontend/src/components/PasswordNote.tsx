@@ -30,7 +30,8 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
     // The form goes, or its button is off: focus would fall to the page's body.
     if (onDone) onDone();
     else document.getElementById('main-content')?.focus();
-    if (user.password_set_by_other_at) await refreshUser();
+    // A failure here takes nothing back: the password is changed, and the next reading says so.
+    if (user.password_set_by_other_at) await refreshUser().catch(() => undefined);
   };
   const { code, status } = (change.error ?? {}) as { code?: string; status?: number };
   const unchanged = code === 'password_unchanged';
@@ -71,7 +72,9 @@ export default function PasswordNote({ className }: { className?: string }) {
   const { t, i18n } = useTranslation('ui');
   const { user } = useAuth();
   const since = user?.password_set_by_other_at as string | null | undefined;
-  if (!user || !since) return null;
+  // The password this note was about is replaced, also while the account cannot be read again.
+  const [replaced, setReplaced] = useState<string | null>(null);
+  if (!user || !since || since === replaced) return null;
 
   return (
     <Card className={className}>
@@ -80,7 +83,12 @@ export default function PasswordNote({ className }: { className?: string }) {
         title={t('passwordNote.title')}
         description={t('passwordNote.body', { date: formatDate(i18n.language, since) })}
       />
-      <PasswordForm />
+      <PasswordForm
+        onDone={() => {
+          setReplaced(since);
+          document.getElementById('main-content')?.focus();
+        }}
+      />
     </Card>
   );
 }

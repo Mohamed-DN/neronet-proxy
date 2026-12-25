@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
 const (
@@ -80,6 +82,18 @@ func NewServer(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	for _, e := range entries {
+		if blob, serving := strings.CutSuffix(e.Name(), blobSuffix+servingTag); serving {
+			// The server stopped while it was handing this one over: as after a connection that broke, it can be asked for again.
+			if err := os.Rename(s.path(blob, blobSuffix+servingTag), s.path(blob, blobSuffix)); err != nil {
+				return nil, err
+			}
+		}
+		if strings.HasSuffix(e.Name(), partSuffix) {
+			// Nobody is sending it any more, and it would keep the file from being sent again.
+			if err := os.Remove(filepath.Join(cfg.Dir, e.Name())); err != nil {
+				return nil, err
+			}
+		}
 		if m, ok := s.readMeta(strings.TrimSuffix(e.Name(), metaSuffix)); ok && strings.HasSuffix(e.Name(), metaSuffix) {
 			s.used += m.Size
 		}
@@ -225,12 +239,13 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, id string) {
 		deleteAt = limit
 	}
 	raw, _ := json.Marshal(meta{Size: n, DeleteAt: deleteAt, Once: tk.Once})
-	if err := os.WriteFile(s.path(id, metaSuffix), raw, 0o600); err != nil {
+	// The description last: until it is there, the file can be sent again.
+	if err := os.Rename(partPath, s.path(id, blobSuffix)); err != nil {
 		abort(http.StatusInternalServerError)
 		return
 	}
-	if err := os.Rename(partPath, s.path(id, blobSuffix)); err != nil {
-		_ = os.Remove(s.path(id, metaSuffix))
+	if err := durable.Write(s.path(id, metaSuffix), raw, 0o600); err != nil {
+		_ = os.Remove(s.path(id, blobSuffix))
 		abort(http.StatusInternalServerError)
 		return
 	}

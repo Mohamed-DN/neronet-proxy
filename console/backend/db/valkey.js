@@ -45,21 +45,27 @@ function initValkey() {
   try {
     const opts = {
       ...dbConfig.valkey,
-      retryStrategy(times) {
-        if (times > 3) {
-          logger.warn('Valkey connection retries exceeded. Operating with in-memory state bus.');
-          return null; // stop retrying
-        }
-        return Math.min(times * 100, 1000);
-      }
+      // For as long as the process lives. Giving up left it on the in-memory fallback after every restart of Valkey that
+      // took longer than a second, with nothing to say so but one line in the log.
+      retryStrategy: (times) => Math.min(times * 100, 5000)
     };
 
     const client = new Redis(dbConfig.valkey.url, opts);
     const subscriber = new Redis(dbConfig.valkey.url, opts);
 
+    let saidAway = false;
     client.on('connect', () => {
       isConnected = true;
+      saidAway = false;
       logger.info('Connected to Valkey 7 / Redis cluster.');
+    });
+
+    // Also when it goes without an error, as in an orderly stop.
+    client.on('close', () => {
+      isConnected = false;
+      if (saidAway || valkeyClient !== client) return;
+      saidAway = true;
+      logger.warn('Valkey is away. Operating with in-memory state bus until it is back.');
     });
 
     client.on('error', (err) => {

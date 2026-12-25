@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
+const { steadyMs } = require('../utils/steadyClock');
 const ServiceNames = require('./ServiceNames');
 
 const DEFAULT_ORG = 'org-default';
@@ -199,9 +200,10 @@ function refuse(status, code, message) {
 
 /**
  * Change services in one transaction: written, judged by the policy tests (ADR 0028) as the rules now stand, and
- * undone when one breaks. The version moves with it, so nodes hear of it at once.
+ * undone when one breaks. The version moves with it, so nodes hear of it at once. Not `judged` is what ends by itself:
+ * there is nobody to tell, and access would stay open for good.
  */
-async function change(organizationId, work, { opensOrCloses = true } = {}) {
+async function change(organizationId, work, { opensOrCloses = true, judged = true } = {}) {
   const AclEngine = require('./AclEngine');
   const AclPolicyGuard = require('./AclPolicyGuard');
   const run = () =>
@@ -211,12 +213,14 @@ async function change(organizationId, work, { opensOrCloses = true } = {}) {
         await client.query('BEGIN');
         const result = await work(client);
         if (opensOrCloses) {
-          const failures = await AclPolicyGuard.failingTests({
-            organizationId,
-            rules: await AclEngine.listRules(organizationId, client),
-            defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId),
-            client
-          });
+          const failures = judged
+            ? await AclPolicyGuard.failingTests({
+                organizationId,
+                rules: await AclEngine.listRules(organizationId, client),
+                defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId),
+                client
+              })
+            : [];
           if (failures.length > 0) throw AclPolicyGuard.refusal(failures);
           await AclEngine.bumpEpoch('acl', client);
         }
@@ -544,22 +548,26 @@ async function grant(organizationId, serviceId, wanted, actor) {
 
 /** Taken away by hand from somebody, no file space gives it back. */
 async function withdraw(organizationId, serviceId, grantId, { seesHidden }, { byHand = true } = {}) {
-  return change(organizationId, async (client) => {
-    const service = await requireService(client, organizationId, serviceId, seesHidden);
-    const { rows } = await client.query('DELETE FROM service_grants WHERE id = $1 AND service_id = $2 RETURNING *', [
-      grantId,
-      serviceId
-    ]);
-    if (rows.length === 0) throw refuse(404, 'no_such_access', 'no such access');
-    if (byHand && rows[0].user_id) {
-      await client.query(
-        `INSERT INTO space_grants_refused (service_id, user_id)
+  return change(
+    organizationId,
+    async (client) => {
+      const service = await requireService(client, organizationId, serviceId, seesHidden);
+      const { rows } = await client.query('DELETE FROM service_grants WHERE id = $1 AND service_id = $2 RETURNING *', [
+        grantId,
+        serviceId
+      ]);
+      if (rows.length === 0) throw refuse(404, 'no_such_access', 'no such access');
+      if (byHand && rows[0].user_id) {
+        await client.query(
+          `INSERT INTO space_grants_refused (service_id, user_id)
          SELECT DISTINCT service_id, $2::varchar FROM space_providers WHERE service_id = $1 ON CONFLICT DO NOTHING`,
-        [serviceId, rows[0].user_id]
-      );
-    }
-    return { service, grant: rows[0] };
-  });
+          [serviceId, rows[0].user_id]
+        );
+      }
+      return { service, grant: rows[0] };
+    },
+    { judged: byHand }
+  );
 }
 
 const settle = (client, serviceId, userId, status, actorId) =>
@@ -980,9 +988,18 @@ let timer = null;
 
 function startSweeper(intervalMs = 5000) {
   if (timer) return;
-  timer = setInterval(() => {
-    endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
-    takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
+  let running = false;
+  timer = setInterval(async () => {
+    // On a slow database the next look waits for this one, and does not take more connections.
+    if (running) return;
+    running = true;
+    await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+    // After a stop of the server every device looks gone until it has reported again: the first one to do so would take
+    // the networks of all others.
+    if (steadyMs() > require('./WholeNetwork').GONE_AFTER_MS) {
+      await takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
+    }
+    running = false;
   }, intervalMs);
   timer.unref();
 }

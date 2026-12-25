@@ -62,6 +62,15 @@ describe('the note about a password somebody else chose', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
+  it('says the password is changed when reading the account again fails', async () => {
+    auth.refreshUser.mockRejectedValueOnce(new Error('HTTP error 503'));
+    open();
+    await fill();
+    await userEvent.click(save());
+    expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Somebody else chose your password' })).not.toBeInTheDocument();
+  });
+
   it('says what went wrong', async () => {
     open();
     await fill();

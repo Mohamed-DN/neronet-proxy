@@ -33,7 +33,8 @@ const { refuseOidc } = require('../utils/oidcAnswers');
 const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('../utils/browserCredentials');
 const { requireOwnPassword, auditRejection } = require('../middleware/ownPassword');
 const jwt = require('jsonwebtoken');
-const { RESERVED_EMAIL } = require('../services/InvitationService');
+const AccountEmail = require('../services/AccountEmail');
+const EnrollmentService = require('../services/EnrollmentService');
 
 // Pre-computed constant-time dummy bcrypt hash to prevent timing side-channel attacks on non-existent usernames
 const DUMMY_BCRYPT_HASH = '$2a$10$wN3t8gX1ZkGkR0e2M8t0y.9gZ0n4p7s2e6u1v8w5x9y2z3a4b5c6d';
@@ -60,7 +61,7 @@ async function findUserForSignIn(pool, identifier) {
   if (!identifier.includes('@') || identifier.length > 255) return null;
   const byEmail = await pool.query('SELECT * FROM users WHERE lower(email) = lower($1) LIMIT 2', [identifier]);
   if (byEmail.rows.length !== 1) return null;
-  if (RESERVED_EMAIL.test(byEmail.rows[0].email.toLowerCase())) return null;
+  if (AccountEmail.isReserved(byEmail.rows[0].email)) return null;
   return byEmail.rows[0];
 }
 
@@ -86,7 +87,8 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 
     const userId = `usr-${uuidv4().substring(0, 8)}`;
     const userRole = 'user';
-    const userEmail = email || `${username}@sovereign.local`;
+    const userEmail = email ? AccountEmail.read(email) : `${username}@sovereign.local`;
+    AccountEmail.checkUsername(username, userEmail);
     const passwordHash = await bcrypt.hash(password, 10);
 
     const pool = getPgPool();
@@ -98,16 +100,19 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     // v2 intent before creating it, so a refused admission leaves no account.
     if (browser) await Browser.checkOperation(browser.proof, browser.operationId, ['register']);
 
-    const registration = await pool.query(
-      `
+    const registration = await EnrollmentService.transaction(async (client) => {
+      if (email) await AccountEmail.take(client, userEmail);
+      return client.query(
+        `
       INSERT INTO users (
         id, username, email, password_hash, role, status, bypass_apps
       ) VALUES (
         $1, $2, $3, $4, $5, 'active', '[]'::jsonb
       ) RETURNING *
     `,
-      [userId, username, userEmail, passwordHash, userRole]
-    );
+        [userId, username, userEmail, passwordHash, userRole]
+      );
+    });
 
     logAuditEvent({
       eventType: 'USER_REGISTER',
@@ -139,6 +144,9 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 
     return res.status(201).json({ token: session.token, user: session.user });
   } catch (err) {
+    if (err instanceof AccountEmail.EmailError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
     next(err);
   }
 });

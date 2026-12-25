@@ -6,6 +6,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { NAMESPACE, initValkey, closeValkey, blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const { settleAuditWrites } = require('../utils/audit');
 const NukeEngine = require('../modules/nuke/NukeEngine');
+const nukeModule = require('../modules/nuke');
 const AclEngine = require('../services/AclEngine');
 const EnrollmentService = require('../services/EnrollmentService');
 const { checkInReminder } = require('../scripts/unlock-administrator');
@@ -288,6 +289,9 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 172_800 };
     await addUserWithSwitch('usr-dms-away', { expired: true });
     await NukeEngine.setupOwnerDMS('usr-root-old', setting);
+    await pool.query(
+      "UPDATE dead_man_switch SET updated_at = NOW() - INTERVAL '1 year' WHERE user_id = 'usr-dms-away'"
+    );
     const settle = () => pool.query(fs.readFileSync(SETTLE, { encoding: 'utf8' }));
     // Overdue in the backup, or caught by it while everything was being erased.
     for (const change of ["status = 'active'", "status = 'triggered', erase_started_at = NOW()"]) {
@@ -305,6 +309,55 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     await pool.query('ALTER TABLE dead_man_switch DROP COLUMN erase_started_at');
     await settle();
     await pool.query('ALTER TABLE dead_man_switch ADD COLUMN erase_started_at TIMESTAMPTZ');
+  });
+
+  it('gives back the time in which the server was off, and takes back what a wrong clock gave', async () => {
+    await addUserWithSwitch('usr-dms-off', { expired: false });
+    const left = async () => (await NukeEngine.getPersonalDMSStatus('usr-dms-off')).seconds_remaining;
+    const about = async (seconds, when) => {
+      await NukeEngine.checkExpiredDeadManSwitches({ dates: false });
+      const is = await left();
+      assert.ok(Math.abs(is - seconds) < 20, `${when}: ${is} instead of ${seconds}`);
+    };
+    // What the database looks like when it was last looked at `away` seconds ago, with `rest` left at that time.
+    const stopped = (away, rest) =>
+      pool.query(
+        `UPDATE dead_man_switch SET updated_at = NOW() - $1::int * INTERVAL '1 second',
+                next_deadline_at = NOW() + ($2::int - $1::int) * INTERVAL '1 second' WHERE user_id = 'usr-dms-off'`,
+        [away, rest]
+      );
+    await stopped(86_400, 600);
+    await about(600, 'off for a day');
+    // A second look right after it changes nothing: a server that stops again and again does not put it off for ever.
+    await about(600, 'looked at again');
+    await stopped(120, 600);
+    await about(480, 'started again within minutes');
+    // The clock was a day ahead, and is put right.
+    await stopped(-86_400, 600);
+    await about(600, 'clock set back');
+    await stopped(120, 60);
+    await NukeEngine.checkExpiredDeadManSwitches({ dates: false });
+    assert.strictEqual(
+      (await pool.query("SELECT 1 FROM users WHERE id = 'usr-dms-off'")).rowCount,
+      0,
+      'it still runs out'
+    );
+  });
+
+  it('deletes no account by its date while the clock may be wrong', async () => {
+    await addUserWithSwitch('usr-sched-clock', { expired: false });
+    await pool.query("UPDATE users SET scheduled_deletion_at = NOW() - INTERVAL '1 day' WHERE id = 'usr-sched-clock'");
+    let sweep;
+    nukeModule.register({
+      logger: { info() {}, error: (text) => assert.fail(text) },
+      routes: { mount() {} },
+      scheduler: { every: (_ms, run) => (sweep = run) }
+    });
+    const there = async () => (await pool.query("SELECT 1 FROM users WHERE id = 'usr-sched-clock'")).rowCount;
+    await sweep();
+    assert.strictEqual(await there(), 1, 'a minute after the start');
+    await NukeEngine.checkExpiredDeadManSwitches();
+    assert.strictEqual(await there(), 0);
   });
 
   // Last: it erases the database of these tests.

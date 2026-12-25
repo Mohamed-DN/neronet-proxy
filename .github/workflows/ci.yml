@@ -565,6 +565,46 @@ jobs:
           sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_door" \
             python3 scripts/dev/test-door.py --node sovereign-node --neronet ./neronet --door ./neronet-door --pebble ./pebble
 
+  # On a disk that forgets what was not synced: single files, the server scripts, then all of it while it is busy.
+  power-cut:
+    name: power-cut
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: console/backend/package-lock.json
+
+      - name: PostgreSQL and Valkey
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq postgresql redis-server
+
+      - name: Files of the Go programs
+        run: |
+          sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" GOFLAGS=-buildvcs=false NERONET_POWERCUT=required \
+            go test -count=1 -run PowerCut $(grep -rl --include='*_test.go' 'powercut\.New' cmd pkg internal | xargs -n1 dirname | sort -u | sed 's|^|./|')
+
+      - name: Scripts of the server
+        run: sudo python3 scripts/dev/test-power-cut-scripts.py
+
+      - name: Control plane dependencies
+        working-directory: console/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: A busy server
+        run: |
+          go build -o . ./cmd/sovereign-node
+          sudo env "PATH=$PATH" python3 scripts/dev/test-power-cut.py --node ./sovereign-node --cuts 30
+
   backup-drill:
     name: backup-drill
     runs-on: ubuntu-latest
@@ -629,6 +669,13 @@ jobs:
 
       - name: Install, update, back up and move a server
         run: go test -tags engine -count=1 -timeout 20m -v -run TestEngine ./pkg/serversetup
+
+      # A runner has had port 443 taken by something that no log of the test names.
+      - name: Who has the web ports
+        if: failure()
+        run: |
+          sudo ss -tanp '( sport = :443 or sport = :80 )'
+          docker ps --all
 
   # The package for a rented server, built and run as such a server runs it: real systemd, real sandbox, both processors.
   server-package:

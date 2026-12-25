@@ -120,5 +120,9 @@
       "failed": "That code did not work. Check the six digits and try again."
     },
     "unreachable": "Cannot reach the server. Check your connection and try again."
+  },
+  "away": {
+    "title": "Cannot reach the server",
+    "body": "Keep this page open. It tries again by itself and goes on when the server answers."
   }
 }

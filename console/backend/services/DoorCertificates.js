@@ -33,6 +33,11 @@ const PROOF_PATIENCE_MS = 150_000;
 const LONGEST_WISH_SECONDS = 7 * 24 * 3600;
 /** How many networks are served at a time. One can take minutes, when name servers do not answer. */
 const AT_ONCE = 4;
+/**
+ * A turn is due when its time has come, and also when it is further away than any pause: it was set by a clock that was
+ * ahead, and the certificate would run out before it comes.
+ */
+const isDue = (column) => `(${column} <= NOW() OR ${column} > NOW() + INTERVAL '8 days')`;
 /** After this long, what the door should have done is overdue (AlertService). */
 const LATE_MS = 3 * 24 * 3600 * 1000;
 /** Problems that only the person can end. */
@@ -305,7 +310,7 @@ async function attempt(row) {
   const claimed = await pool.query(
     `UPDATE door_certificates SET attempts = attempts + 1, next_try_at = NOW() + $2::int * INTERVAL '1 minute',
             known_keys = CASE WHEN $3 = ANY(known_keys) THEN known_keys ELSE known_keys || $3::text END
-      WHERE organization_id = $1 AND next_try_at <= NOW()`,
+      WHERE organization_id = $1 AND ${isDue('next_try_at')}`,
     [org, pause, CertificateLists.nameOfKey(row.request_key)]
   );
   // Another server has begun with it.
@@ -343,7 +348,7 @@ async function attempt(row) {
 
 /** Orders what is due. Networks that share a place for the proof take turns, or one would write over the other's. */
 async function sweep() {
-  const { rows } = await getPgPool().query(`${READ} WHERE c.next_try_at <= NOW() ORDER BY c.next_try_at`);
+  const { rows } = await getPgPool().query(`${READ} WHERE ${isDue('c.next_try_at')} ORDER BY c.next_try_at`);
   const due = rows.filter((row) => isServed(row) && needsOne(row));
   const places = [...new Set(due.map((row) => row.proof_domain))];
   let made = 0;
@@ -364,7 +369,7 @@ async function sweep() {
 
 /** Looks in the public lists for the networks that want it. Before our own certificate is there, nobody outside is asked. */
 async function sweepLists() {
-  const { rows } = await getPgPool().query(`${READ} WHERE c.watch_lists AND c.lists_next_at <= NOW()`);
+  const { rows } = await getPgPool().query(`${READ} WHERE c.watch_lists AND ${isDue('c.lists_next_at')}`);
   for (const row of rows) {
     if (!isPublicEnding(endingOf(row)) || !row.chain || row.name !== nameOf(row)) {
       // Nobody is asked, so nothing fails.

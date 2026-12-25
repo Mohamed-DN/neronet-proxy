@@ -221,26 +221,31 @@ backup_database() {
   )
 }
 
-# Read the dump back and list it. A snapshot that cannot be restored is worse than no
-# snapshot, because it is believed.
-check_dump() {
-  _id=$(snapshot_of primary "$SET" db) || return 1
+# Read a dump back to its end and print what it lists. Fails when it cannot all be read.
+read_dump() { # repository snapshot
   _fifo=$(mktemp -u /tmp/dump.XXXXXX)
   mkfifo "$_fifo"
-  primary dump "$_id" "/$DUMP" >"$_fifo" &
+  repo "$1" dump "$2" "/$DUMP" >"$_fifo" &
   _pid=$!
   _rc=0
   # The list is at the start of the dump. The rest has to be read as well: restic, stopped by a closed pipe, would
   # report a good dump as a broken one, and only at the end does it say whether all of it could be read.
-  _toc=$({
+  (
     _r=0
     pg_restore --list || _r=$?
     cat >/dev/null
     exit "$_r"
-  } <"$_fifo") || _rc=$?
+  ) <"$_fifo" || _rc=$?
   wait "$_pid" || _rc=$?
   rm -f "$_fifo"
-  [ "$_rc" -eq 0 ] || {
+  return "$_rc"
+}
+
+# Read the dump back and list it. A snapshot that cannot be restored is worse than no
+# snapshot, because it is believed.
+check_dump() {
+  _id=$(snapshot_of primary "$SET" db) || return 1
+  _toc=$(read_dump primary "$_id") || {
     err "the dump in snapshot $_id cannot be read back"
     return 1
   }
@@ -599,6 +604,9 @@ cmd_restore_db() {
     if [ "$_tables" -gt 0 ]; then
       [ "$OPT_REPLACE" = true ] ||
         die "database $_db already holds $_tables tables. A restore into it would destroy them: stop what uses it and pass --replace if that is what you want"
+      # Nothing is dropped for a dump that cannot take its place.
+      read_dump "$OPT_REPO" "$_snap" >/dev/null ||
+        die "the dump in snapshot $_snap cannot be read back: database $_db is left as it was"
       warn "dropping database $_db ($_tables tables) as requested by --replace"
     fi
     psql_admin -c "DROP DATABASE \"$_db\" WITH (FORCE)"

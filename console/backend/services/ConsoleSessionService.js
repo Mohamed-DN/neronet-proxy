@@ -12,20 +12,28 @@ const PROVIDER_SESSION_MS = 24 * 60 * 60 * 1000;
 const validSessionId = (id) =>
   typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
-async function transaction(work) {
-  let client;
+async function once(work) {
+  const client = await getPgPool().connect();
   try {
-    client = await getPgPool().connect();
     await client.query('BEGIN');
     const result = await work(client);
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    if (client) await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Cutting a person off, above all, must not fail because somebody was editing one of their devices: a deadlock is run again. */
+async function transaction(work) {
+  try {
+    return await retryDeadlock(() => once(work));
+  } catch (error) {
     if (error instanceof SessionAuthorityError) throw error;
     throw new SessionAuthorityError(503, 'Session authority unavailable');
-  } finally {
-    client?.release();
   }
 }
 
@@ -291,14 +299,11 @@ async function changeRootGrantWithClient(
 }
 
 async function revokeUserSessions(userId, { returnAuditContext = false } = {}) {
-  // Cutting a person off must not fail because somebody was editing one of their devices.
-  const { revokedCount, organizationId } = await retryDeadlock(() =>
-    transaction(async (client) => {
-      // The lifecycle lock first, as every writer that touches nodes and app sessions takes it.
-      await client.query('SELECT pg_advisory_xact_lock($1)', [require('./EnrollmentService').LIFECYCLE_LOCK_ID]);
-      return revokeUserSessionsWithClient(client, userId);
-    })
-  );
+  const { revokedCount, organizationId } = await transaction(async (client) => {
+    // The lifecycle lock first, as every writer that touches nodes and app sessions takes it.
+    await client.query('SELECT pg_advisory_xact_lock($1)', [require('./EnrollmentService').LIFECYCLE_LOCK_ID]);
+    return revokeUserSessionsWithClient(client, userId);
+  });
   return returnAuditContext ? { revokedCount, organizationId } : revokedCount;
 }
 

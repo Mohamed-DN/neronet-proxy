@@ -136,6 +136,17 @@ describe('Current authority on real topology WebSocket connections', () => {
     connection.socket.terminate();
   });
 
+  it('drops a message of the stream that is not an event, and goes on', async () => {
+    const user = await login('super-admin');
+    const connection = await connect(user.token);
+    assert.equal(connection.status, 101);
+    for (const bad of ['not json', 'null', '7']) await broadcastTopologyMessage(bad);
+    await broadcastTopologyMessage(event('AFTER_BAD', 'org-ws-authority-a'));
+    await flush(connection);
+    assert.ok(delivered(connection, 'AFTER_BAD'));
+    connection.socket.terminate();
+  });
+
   it('does not deliver foreign events after a connected administrator is demoted', async () => {
     const user = await login('super-admin');
     const connection = await connect(user.token);

@@ -219,4 +219,52 @@ describe('WP-206: Onion Routing End-to-End & Per-Org Controls', () => {
       assert.strictEqual(res.body.onion_hops, 0);
     });
   });
+
+  describe('Creating and updating a node follow the same per-org rule', () => {
+    const send = async (method, path, org, body) => {
+      const token = await issueConsoleTestToken({
+        sub: 'user-admin-onion',
+        id: 'user-admin-onion',
+        username: 'admin_onion',
+        role: 'super-admin',
+        organization_id: org
+      });
+      return request(app)[method](path).set('Authorization', `Bearer ${token}`).send(body);
+    };
+    const ON = [{ onion_routing_enabled: true }, { onion_hops: 3 }];
+
+    for (const [path, created] of [
+      ['/api/nodes', 201],
+      ['/api/configs/generate', 200]
+    ]) {
+      it(`POST ${path}`, async () => {
+        for (const body of ON) {
+          for (const org of [disabledOrgId, regulatedOrgId]) {
+            const res = await send('post', path, org, { name: 'onion-new', ...body });
+            assert.strictEqual(res.status, 403, `${org} ${JSON.stringify(body)}`);
+            assert.ok(res.body.error.includes('disabled for this organization'));
+          }
+          assert.strictEqual((await send('post', path, standardOrgId, { name: 'onion-new', ...body })).status, created);
+        }
+        assert.strictEqual((await send('post', path, disabledOrgId, { name: 'onion-none' })).status, created);
+      });
+    }
+
+    it('PUT /api/nodes/:id refuses switching on, and nothing else', async () => {
+      const put = (id, body) => send('put', `/api/nodes/${id}`, standardOrgId, body);
+      const isOn = async (id) =>
+        (await pool.query('SELECT onion_routing_enabled AS yes FROM nodes WHERE id = $1', [id])).rows[0].yes;
+      for (const id of [disabledNodeId, regulatedNodeId]) {
+        for (const body of ON) assert.strictEqual((await put(id, body)).status, 403);
+        assert.strictEqual(await isOn(id), false);
+      }
+      assert.strictEqual((await put(standardNodeId, ON[0])).status, 200);
+
+      // One that was on before the module was switched off can still be edited, and switched off.
+      await pool.query('UPDATE nodes SET onion_routing_enabled = TRUE, onion_hops = 3 WHERE id = $1', [disabledNodeId]);
+      assert.strictEqual((await put(disabledNodeId, { ...ON[0], kill_switch_enabled: true })).status, 200);
+      assert.strictEqual((await put(disabledNodeId, { onion_routing_enabled: false })).status, 200);
+      assert.strictEqual(await isOn(disabledNodeId), false);
+    });
+  });
 });

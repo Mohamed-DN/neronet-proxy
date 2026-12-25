@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 
-import { resumeSession } from '../services/apiClient';
+import { ApiError, resumeSession } from '../services/apiClient';
 import {
   captureSession,
   clearSession,
@@ -35,6 +35,8 @@ export interface AuthValue {
   /** Present so existing pages that read it keep working. Prefer isAuthenticated. */
   token: string | null;
   loading: boolean;
+  /** The server did not say whether there is a session: undecided (`loading` stays true) and asked again. */
+  away?: boolean;
   isAuthenticated: boolean;
   switchRole: (role: string) => void;
   /** Throws MfaChallenge when the account needs a TOTP code; finish with completeMfaSignIn. */
@@ -44,6 +46,15 @@ export interface AuthValue {
   completeMfaSignIn: (mfaToken: string, proof: { code: string } | { recovery_code: string }) => Promise<ConsoleUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+}
+
+/** Only the server saying no ends a session; no answer, or a failing one, does not. */
+const isRefusal = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 403);
+
+/** No answer, a failing server or "not now": nothing is known about the session yet. */
+function isAway(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  return error.status === 0 || error.status >= 500 || error.status === 408 || error.status === 429;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -77,6 +88,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionGeneration, setSessionGeneration] = useState(0);
   const admissionTicket = useRef(0);
   const readTicket = useRef(0);
+  const [away, setAway] = useState(false);
+  const retry = useRef<{ timer?: number; pause: number }>({ pause: 1000 });
+
+  // Whatever decides the session ends the asking.
+  const stopAsking = useCallback(() => {
+    window.clearTimeout(retry.current.timer);
+    retry.current = { pause: 1000 };
+    setAway(false);
+  }, []);
 
   const forget = useCallback((clearCredential = true) => {
     if (clearCredential) clearSession();
@@ -92,10 +112,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (current !== null) return;
         admissionTicket.current++;
         readTicket.current++;
+        stopAsking();
         forget(false);
         setLoading(false);
       }),
-    [forget]
+    [forget, stopAsking]
   );
 
   const verifySession = useCallback(async () => {
@@ -105,18 +126,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const intent = admissionTicket.current;
     const currentRead = () => ticket === readTicket.current && intent === admissionTicket.current;
     let scope = captureSession();
+    let undecided = false;
+    const askAgain = () => {
+      undecided = true;
+      const { pause } = retry.current;
+      retry.current = { pause: Math.min(pause * 2, 15_000), timer: window.setTimeout(verifySession, pause) };
+    };
     try {
       setLoading(true);
       const saved = scope.token ?? (await resumeSession());
       if (!currentRead()) return;
       if (!saved) {
-        if (!readAccessToken()) forget();
+        // A token held all the same was rotated under this read: read again.
+        if (readAccessToken()) askAgain();
+        else forget();
         return;
       }
       scope = captureSession();
-      if (scope.token !== saved) return;
+      if (scope.token !== saved) return askAgain();
       const verified = await fetchCurrentUser();
-      if (!currentRead() || !isCurrentCredential(scope)) return;
+      if (!currentRead()) return;
+      if (!isCurrentCredential(scope)) return askAgain();
       if (verified?.id) {
         setUser(verified);
         setRole(verified.role ?? 'user');
@@ -126,37 +156,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         forget();
       }
-    } catch {
+    } catch (error) {
+      if (!currentRead()) return;
+      // A read overtaken by another tab says nothing about the server.
+      if ((error as { name?: string }).name === 'AbortError') return askAgain();
+      if (isAway(error)) {
+        setAway(true);
+        return askAgain();
+      }
       // A stored token the server will not accept is not a session. The
-      // request layer has already cleared it if the refresh failed too.
-      if (currentRead() && isCurrentCredential(scope)) forget();
+      // request layer has already cleared it if the refresh was refused too.
+      if (isCurrentCredential(scope)) forget();
     } finally {
-      if (currentRead()) setLoading(false);
+      if (currentRead() && !undecided) {
+        stopAsking();
+        setLoading(false);
+      }
     }
-  }, [forget]);
+  }, [forget, stopAsking]);
 
   useEffect(() => {
     void verifySession();
     return () => {
       admissionTicket.current++;
       readTicket.current++;
+      window.clearTimeout(retry.current.timer);
     };
   }, [verifySession]);
 
-  const admit = useCallback(async (attempt: () => Promise<ConsoleUser>) => {
-    const ticket = ++admissionTicket.current;
-    try {
-      const signedIn = await attempt();
-      if (ticket !== admissionTicket.current) throw new DOMException('The sign-in was superseded', 'AbortError');
-      setUser(signedIn);
-      setRole(signedIn.role ?? 'user');
-      setToken(readAccessToken());
-      setSessionGeneration((generation) => generation + 1);
-      return signedIn;
-    } finally {
-      if (ticket === admissionTicket.current) setLoading(false);
-    }
-  }, []);
+  const admit = useCallback(
+    async (attempt: () => Promise<ConsoleUser>) => {
+      const ticket = ++admissionTicket.current;
+      stopAsking();
+      try {
+        const signedIn = await attempt();
+        if (ticket !== admissionTicket.current) throw new DOMException('The sign-in was superseded', 'AbortError');
+        setUser(signedIn);
+        setRole(signedIn.role ?? 'user');
+        setToken(readAccessToken());
+        setSessionGeneration((generation) => generation + 1);
+        return signedIn;
+      } finally {
+        if (ticket === admissionTicket.current) setLoading(false);
+      }
+    },
+    [stopAsking]
+  );
 
   const value = useMemo<AuthValue>(
     () => ({
@@ -164,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       role,
       token,
       loading,
+      away,
       isAuthenticated: Boolean(token && user),
       switchRole(next: string) {
         if (next === role) return;
@@ -177,6 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       async logout() {
         admissionTicket.current++;
         const ending = signOut();
+        stopAsking();
         forget(false);
         setLoading(false);
         await ending;
@@ -200,14 +247,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         } catch (error) {
           if (!currentRead() || !isCurrentCredential(scope)) return;
-          forget();
+          if (isRefusal(error)) forget();
           throw error;
         } finally {
           if (currentRead()) setLoading(false);
         }
       }
     }),
-    [user, role, token, loading, forget, admit]
+    [user, role, token, loading, away, forget, admit, stopAsking]
   );
 
   return (

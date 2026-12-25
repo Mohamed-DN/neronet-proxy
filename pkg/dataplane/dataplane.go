@@ -621,12 +621,13 @@ func (d *Device) SetPeers(peers []Peer) error {
 	return nil
 }
 
-// UpdatePeerPSK installs or rotates the WireGuard pre-shared key for a specific peer.
+// UpdatePeerPSK installs or rotates the WireGuard pre-shared key for a specific peer. An answer to this
+// device's handshake may also be made with one of the neighbours.
 // It refuses a peer the device does not have (ErrUnknownPeer).
 // This is called by the pre-shared key rotation (pkg/crypto/pskepoch) every rotation
 // interval (2 minutes). It is classical; the post-quantum part of the key is in the
 // handshake itself (Peer.Hybrid, ADR 0050).
-func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
+func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string, neighbours ...string) error {
 	d.mu.Lock()
 	closed := d.closed
 	d.mu.Unlock()
@@ -635,8 +636,17 @@ func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 	}
 
 	pubKey := strings.ToLower(strings.TrimSpace(peerPubHex))
-	if _, err := decodeKey(pubKey); err != nil {
+	pub, err := decodeKey(pubKey)
+	if err != nil {
 		return fmt.Errorf("dataplane: invalid peer public key: %w", err)
+	}
+	others := make([]device.NoisePresharedKey, len(neighbours))
+	for i, n := range neighbours {
+		raw, err := decodeKey(n)
+		if err != nil {
+			return fmt.Errorf("dataplane: invalid neighbouring preshared key: %w", err)
+		}
+		others[i] = device.NoisePresharedKey(raw)
 	}
 
 	psk := strings.ToLower(strings.TrimSpace(pskHex))
@@ -660,6 +670,11 @@ func (d *Device) UpdatePeerPSK(peerPubHex string, pskHex string) error {
 	uapi := fmt.Sprintf("public_key=%s\nupdate_only=true\npreshared_key=%s\n", pubKey, psk)
 	if err := d.applyUAPI(uapi); err != nil {
 		return fmt.Errorf("dataplane: updating peer %.8s PSK: %w", pubKey, err)
+	}
+	if len(others) > 0 {
+		if peer := d.wg.LookupPeer(device.NoisePublicKey(pub)); peer != nil {
+			peer.SetNeighbourPresharedKeys(others...)
+		}
 	}
 	return nil
 }

@@ -1,4 +1,4 @@
-const { getPgPool } = require('../db/index');
+const { getPgPool, transaction: inTransaction } = require('../db/index');
 const logger = require('../utils/logger');
 
 // Shared with destruction governance. Keep this in the core: enrollment must not
@@ -10,22 +10,13 @@ function denied(status, message) {
 }
 
 async function transaction(operation) {
-  const client = await getPgPool().connect();
   const afterCommit = [];
-  let result;
-  try {
-    await client.query('BEGIN');
+  const result = await inTransaction(async (client) => {
     // Exclusive also serializes concurrent registrations of the same identity:
     // both must return the address actually stored by the first enrollment.
     await client.query('SELECT pg_advisory_xact_lock($1)', [LIFECYCLE_LOCK_ID]);
-    result = await operation(client, afterCommit);
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+    return operation(client, afterCommit);
+  });
   for (const notify of afterCommit) {
     try {
       await notify();

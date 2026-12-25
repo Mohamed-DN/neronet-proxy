@@ -9,10 +9,42 @@ set -eu
 : "${RENEWED_LINEAGE:?run by certbot}"
 dir=/etc/neronet-gateway/relay
 install -d -o root -g neronet-relay -m 0750 "$dir"
-install -o root -g neronet-relay -m 0644 "$RENEWED_LINEAGE/fullchain.pem" "$dir/tls.crt.new"
-install -o root -g neronet-relay -m 0640 "$RENEWED_LINEAGE/privkey.pem" "$dir/tls.key.new"
-mv "$dir/tls.crt.new" "$dir/tls.crt"
-mv "$dir/tls.key.new" "$dir/tls.key"
+
+# The relay does not start with the certificate of one renewal and the key of another. So a pair has
+# a directory of its own, and one rename of the link "current" switches to it, once it is on the disk.
+use() { # certificate, key
+	pair=$(mktemp -d "$dir/pair.XXXXXX")
+	install -d -o root -g neronet-relay -m 0750 "$pair"
+	install -o root -g neronet-relay -m 0644 "$1" "$pair/tls.crt"
+	install -o root -g neronet-relay -m 0640 "$2" "$pair/tls.key"
+	sync
+	ln -sfn "${pair##*/}" "$dir/current.new"
+	mv -fT "$dir/current.new" "$dir/current"
+	sync
+}
+
+link() { # file name
+	[ -L "$dir/$1" ] || {
+		ln -sfn "current/$1" "$dir/$1.new"
+		mv -fT "$dir/$1.new" "$dir/$1"
+	}
+}
+
+# Files put there by hand, or by an earlier version: the links replace them while both still lead to the same pair.
+if [ -s "$dir/tls.crt" ] && [ -s "$dir/tls.key" ] && { [ ! -L "$dir/tls.crt" ] || [ ! -L "$dir/tls.key" ]; }; then
+	use "$dir/tls.crt" "$dir/tls.key"
+	link tls.crt
+	link tls.key
+	sync
+fi
+use "$RENEWED_LINEAGE/fullchain.pem" "$RENEWED_LINEAGE/privkey.pem"
+link tls.crt
+link tls.key
+sync
+
+for old in "$dir"/pair.*; do
+	[ "$old" = "$pair" ] || rm -rf "$old"
+done
 if systemctl is-enabled --quiet neronet-gateway-relay.service 2>/dev/null; then
 	systemctl restart neronet-gateway-relay.service
 fi

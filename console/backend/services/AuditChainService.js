@@ -29,6 +29,7 @@ const crypto = require('node:crypto');
 const { getPgPool } = require('../db/index');
 const config = require('../config/env');
 const logger = require('../utils/logger');
+const { keepFile } = require('../utils/keepFile');
 
 const GENESIS_HASH = '0'.repeat(64);
 const DEFAULT_HMAC_SECRET = config.AUDIT_HMAC_SECRET;
@@ -82,6 +83,15 @@ function getCheckpointKeyPair() {
   }
 
   const keyPath = path.join(config.DATA_DIR, 'audit_checkpoint_ed25519.pem');
+  // Earlier versions could lose the content to a power cut. Nothing brings it back, and without a key no checkpoint is
+  // signed or verified any more.
+  if (fs.statSync(keyPath, { throwIfNoEntry: false })?.size === 0) {
+    logger.error(
+      `The audit checkpoint key at ${keyPath} is empty and is made anew. Checkpoints signed before do not verify with ` +
+        'it: put the file back from a backup of the data volume if there is one.'
+    );
+    fs.rmSync(keyPath);
+  }
   if (fs.existsSync(keyPath)) {
     checkpointKeyPair = keyPairFromPrivate(crypto.createPrivateKey(fs.readFileSync(keyPath, 'utf8')));
     return checkpointKeyPair;
@@ -89,8 +99,7 @@ function getCheckpointKeyPair() {
 
   const { privateKey } = crypto.generateKeyPairSync('ed25519');
   try {
-    fs.mkdirSync(config.DATA_DIR, { recursive: true });
-    fs.writeFileSync(keyPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' });
+    keepFile(keyPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), { once: true });
   } catch (err) {
     if (err.code === 'EEXIST') {
       // Another process created it first; use theirs so both sign with one key.

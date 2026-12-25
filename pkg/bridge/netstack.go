@@ -3,7 +3,6 @@ package bridge
 import (
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"strconv"
 	"sync"
@@ -155,7 +154,7 @@ func (b *NetstackBridge) Dial(ctx context.Context, targetHost string, targetPort
 	return conn, nil
 }
 
-// Pipe copies between clientConn and outboundConn until one direction finishes,
+// Pipe copies between clientConn and outboundConn until both directions have finished,
 // then closes outboundConn. The caller owns clientConn.
 func (b *NetstackBridge) Pipe(ctx context.Context, clientConn, outboundConn net.Conn) error {
 	defer outboundConn.Close()
@@ -163,30 +162,13 @@ func (b *NetstackBridge) Pipe(ctx context.Context, clientConn, outboundConn net.
 	b.activeStreams.Add(1)
 	defer b.activeStreams.Add(-1)
 
-	errCh := make(chan error, 2)
-
-	go func() {
-		n, err := io.Copy(outboundConn, clientConn)
-		b.bytesSent.Add(uint64(n))
-		b.guardian.RecordTransfer(uint64(n))
-		errCh <- err
-	}()
-
-	go func() {
-		n, err := io.Copy(clientConn, outboundConn)
-		b.bytesRecv.Add(uint64(n))
-		b.guardian.RecordTransfer(uint64(n))
-		errCh <- err
-	}()
-
-	// Wait for one stream direction to complete or error
-	select {
-	case <-errCh:
-	case <-ctx.Done():
-		return ctx.Err()
+	count := func(total *atomic.Uint64) func(int64) {
+		return func(n int64) {
+			total.Add(uint64(n))
+			b.guardian.RecordTransfer(uint64(n))
+		}
 	}
-
-	return nil
+	return copyBoth(ctx, clientConn, outboundConn, halfClosedIdle, count(&b.bytesSent), count(&b.bytesRecv))
 }
 
 // Stats returns stream counts and byte metrics

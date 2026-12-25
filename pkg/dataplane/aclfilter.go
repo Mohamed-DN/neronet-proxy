@@ -158,19 +158,25 @@ func (f *ACLFilter) sweepLocked(now time.Time) {
 	}
 }
 
-// exitAnswer says whether a packet that arrived is the reply to a flow this node sent to the internet.
+// exitAnswer says whether a packet that arrived is the reply to a flow this node sent to the internet. A reply keeps the
+// flow, so that a connection on which only the other side speaks (a push channel, a download) stays open.
 func (f *ACLFilter) exitAnswer(p Packet) bool {
 	if p.Fragment {
 		return false
 	}
 	f.xm.Lock()
 	defer f.xm.Unlock()
-	exp, ok := f.xflow[exitFlow{p.Dst.Unmap(), p.Src.Unmap(), p.DstPort, p.SrcPort, p.Protocol}]
+	key := exitFlow{p.Dst.Unmap(), p.Src.Unmap(), p.DstPort, p.SrcPort, p.Protocol}
+	exp, ok := f.xflow[key]
 	now := time.Now()
 	if f.now != nil {
 		now = f.now()
 	}
-	return ok && now.Before(exp)
+	if !ok || !now.Before(exp) {
+		return false
+	}
+	f.xflow[key] = now.Add(exitFlowTTL)
+	return true
 }
 
 func toNetIP(a netip.Addr) net.IP {
