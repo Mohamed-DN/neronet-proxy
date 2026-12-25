@@ -27,6 +27,7 @@ type house struct {
 	boxes   []*box
 	volumes map[string]string // what is in them
 	marks   map[string]string // the file "closed" in the backend's
+	ids     map[string]string // the file "update" there
 	unit    string
 	started int
 	starts  map[string]string // when each container last started
@@ -40,14 +41,17 @@ type house struct {
 	said    []string
 	wrong   string // the first thing that must never be
 	pages   error
-	loses   bool // the new version loses something
-	dies    bool // the new backend ends after a while
-	away    int  // how many backups were made while the second place does not answer; -1 is that it does
+	loses   bool              // the new version loses something
+	dies    bool              // the new backend ends after a while
+	stays   string            // "closed": version 1.1.0 of the backend does not start when it is open; "opened": it ends after it was
+	hook    func(line string) // before each command
+	moved   map[string]string // volumes that are a place somebody gave them
+	away    int               // how many backups were made while the second place does not answer; -1 is that it does
 	onStop  func()
 }
 
 func newHouse(podman bool) *house {
-	h := &house{podman: podman, volumes: map[string]string{}, marks: map[string]string{}, starts: map[string]string{}, open: map[string]bool{}, left: -1, at: -1, away: -1}
+	h := &house{podman: podman, volumes: map[string]string{}, marks: map[string]string{}, ids: map[string]string{}, starts: map[string]string{}, open: map[string]bool{}, left: -1, at: -1, away: -1}
 	h.volumes["somebody_elses"] = "not ours"
 	return h
 }
@@ -68,6 +72,12 @@ func (h *house) launch(b *box) {
 	if b.service == "backend" {
 		data := b.volumes["/app/data"]
 		h.open[b.id] = h.marks[data] != "closed"
+		if h.open[b.id] && b.version == "v1.1.0" && h.stays != "" {
+			h.open[b.id] = false
+			if h.stays == "closed" {
+				return
+			}
+		}
 		if h.marks[data] == "checked" {
 			delete(h.marks, data)
 		}
@@ -163,6 +173,9 @@ func (h *house) does(line string, what func() (string, error)) (string, error) {
 		return "", errPower
 	}
 	h.said = append(h.said, line)
+	if h.hook != nil {
+		h.hook(line)
+	}
 	if h.at == len(h.said) && h.engine != "" {
 		h.again(false, h.engine == "live")
 		h.used("while the engine started again")
@@ -243,11 +256,16 @@ func (h *house) run(line string, args []string) (string, error) {
 	case "inspect":
 		all := []map[string]any{}
 		err := each(args[3:], func(b *box) {
-			if h.dies && b.project == second && b.service == "backend" && slices.ContainsFunc(h.said, func(s string) bool { return strings.Contains(s, "check-update") }) {
+			if h.dies && b.project == second && b.service == "backend" && slices.ContainsFunc(h.said, func(s string) bool { return strings.HasSuffix(s, "check-update.js all") }) {
 				h.halt(b)
 			}
 			c := b.inspected()
-			c["State"] = map[string]any{"Running": b.running, "StartedAt": h.starts[b.id], "Health": map[string]string{"Status": "healthy"}}
+			health := "healthy"
+			if h.stays != "" && b.version == "v1.1.0" && b.service == "backend" && b.running && !h.open[b.id] && h.marks[b.volumes["/app/data"]] != "closed" {
+				h.started++ // it ends, and the engine starts it again
+				h.starts[b.id], health = fmt.Sprint(h.started), "starting"
+			}
+			c["State"] = map[string]any{"Running": b.running, "StartedAt": h.starts[b.id], "Health": map[string]string{"Status": health}}
 			all = append(all, c)
 		})
 		b, _ := json.Marshal(all)
@@ -272,6 +290,9 @@ func (h *house) run(line string, args []string) (string, error) {
 			h.boxes = slices.DeleteFunc(h.boxes, func(o *box) bool { return o == b })
 		})
 	case "volume":
+		if args[1] == "inspect" {
+			return volumesInspected(args[2:], h.moved)
+		}
 		if args[1] == "ls" {
 			return strings.Join(slices.Collect(maps.Keys(h.volumes)), "\n"), nil
 		}
@@ -286,6 +307,7 @@ func (h *house) run(line string, args []string) (string, error) {
 			}
 			delete(h.volumes, name)
 			delete(h.marks, name)
+			delete(h.ids, name)
 		}
 		return "", nil
 	case "network":
@@ -296,7 +318,9 @@ func (h *house) run(line string, args []string) (string, error) {
 			return "", errors.New("the container does not run")
 		}
 		switch {
-		case strings.Contains(line, "check-update"):
+		case strings.HasSuffix(line, "migrated"):
+			return `NERONET-CHECK {"migrations":3}`, nil
+		case strings.Contains(line, "check-update.js all"):
 			return `NERONET-CHECK {"migrations":3}`, nil
 		case strings.Contains(line, "_migrations"):
 			return "001_a.sql", nil
@@ -330,7 +354,17 @@ func (h *house) run(line string, args []string) (string, error) {
 		}
 		h.volumes[vols["/new"]] = h.volumes[vols["/old:ro"]]
 		h.marks[vols["/new"]] = h.marks[vols["/old:ro"]]
+		h.ids[vols["/new"]] = h.ids[vols["/old:ro"]]
+	case strings.Contains(line, "echo lost"):
+		switch at := vols["/data:ro"]; {
+		case !strings.Contains(line, `!= "`+h.ids[at]+`"`):
+			return "lost\n", nil
+		case h.marks[at] != "":
+			return "closed\n", nil
+		}
+		return "opened\n", nil
 	case strings.Contains(line, "echo closed"):
+		h.ids[vols["/data"]] = regexp.MustCompile(`echo (\w+) > /data/update`).FindStringSubmatch(line)[1]
 		h.marks[vols["/data"]] = "closed"
 	case strings.Contains(line, "echo checked"):
 		if h.marks[vols["/data"]] != "" {
@@ -382,12 +416,22 @@ func (h houseAs) Compose(_ context.Context, dir string, files []string, pipes Pi
 			args = args[2:]
 		}
 		named := slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return !slices.Contains(inOrder, a) })
+		version := ""
+		if m := regexp.MustCompile(`image: "b:(\S+)"`).FindSubmatch(over); m != nil {
+			version = string(m[1])
+		}
+		for _, b := range slices.Clone(h.boxes) { // another image: the container is made anew
+			if args[0] == "up" && mine(b) && b.service == "backend" && b.version != version {
+				h.halt(b)
+				h.boxes = slices.DeleteFunc(h.boxes, func(o *box) bool { return o == b })
+			}
+		}
 		create := func() {
 			for _, service := range []string{"postgres", "valkey", "backend", "frontend", "gateway", "backup"} {
 				if len(named) > 0 && !slices.Contains(named, service) || slices.ContainsFunc(h.boxes, func(b *box) bool { return mine(b) && b.service == service }) {
 					continue
 				}
-				b := &box{id: id(1000*len(h.said) + slices.Index(inOrder, service)), service: service, project: h.project, policy: policy, volumes: map[string]string{}}
+				b := &box{id: id(1000*len(h.said) + slices.Index(inOrder, service)), service: service, project: h.project, policy: policy, version: version, volumes: map[string]string{}}
 				if service == "frontend" {
 					b.ports = map[string][]binding{"8443/tcp": {{"192.168.1.10", "8443"}}}
 				}
@@ -567,9 +611,9 @@ func TestAnUpdateRunsOnACopyAndTheNextOneGoesBackToTheFirstName(t *testing.T) {
 // The power goes, or the engine starts again alone, around every single command, forward and on the way back. What
 // somebody saved is always in the server that is there in the end.
 func TestACutAtEveryStepOfAnUpdate(t *testing.T) {
-	type way struct{ engine, refuse string }
-	for _, w := range []way{{}, {engine: "alone"}, {engine: "live"}, {refuse: "check-update"}, {refuse: "echo checked"}} {
-		t.Run(w.engine+w.refuse, func(t *testing.T) {
+	type way struct{ engine, refuse, stays string }
+	for _, w := range []way{{}, {engine: "alone"}, {engine: "live"}, {refuse: "check-update.js all"}, {refuse: "echo checked"}, {stays: "closed"}, {engine: "alone", stays: "closed"}, {engine: "live", stays: "closed"}} {
+		t.Run(w.engine+w.refuse+w.stays, func(t *testing.T) {
 			t.Parallel()
 			both(t, func(t *testing.T, podman bool) {
 				if podman && w.engine != "" {
@@ -582,7 +626,7 @@ func TestACutAtEveryStepOfAnUpdate(t *testing.T) {
 					}
 					h, dir := livedIn(t, podman)
 					i := at(t, dir, "v1.1.0", h)
-					h.refuse = w.refuse
+					h.refuse, h.stays = w.refuse, w.stays
 					saved := []string{"first"}
 					if w.engine == "" {
 						h.left = cut
@@ -597,7 +641,7 @@ func TestACutAtEveryStepOfAnUpdate(t *testing.T) {
 					}
 					if w.engine != "" && len(h.said) < h.at || w.engine == "" && !h.off {
 						t.Logf("%d places to cut, in %d nothing started by itself, %d went back", cut, neither, back)
-						if neither > 14 {
+						if neither > 14 && w.stays == "" { // a version that does not start is there until the guide looks
 							t.Error("too many moments without a server")
 						}
 						return
@@ -648,7 +692,7 @@ func TestACutAtEveryStepOfAnUpdate(t *testing.T) {
 						}
 					}
 					// And then it works.
-					h.engine, h.refuse = "", ""
+					h.engine, h.refuse, h.stays = "", "", ""
 					if s.Record.Version != "v1.1.0" {
 						if s = update(t, i); s.Phase != "ready" {
 							fail("the next try: %+v %+v", s, s.Problem)
@@ -671,10 +715,21 @@ func TestAnUpdateThatFailsGoesBackAndSaysWhy(t *testing.T) {
 		"failed_carry":    func(h *house) { h.refuse = "diff -r" },
 		"failed_start":    func(h *house) { h.refuse = "backend frontend" },
 		"update_lost":     func(h *house) { h.loses = true },
-		"update_check":    func(h *house) { h.refuse = "check-update" },
+		"update_check":    func(h *house) { h.refuse = "check-update.js all" },
+		"update_check ":   func(h *house) { h.refuse = "check-update.js" },
 		"update_pages":    func(h *house) { h.pages = errors.New("refused") },
 		"update_ended":    func(h *house) { h.dies = true },
+		"update_ended ":   func(h *house) { h.stays = "closed" },
+		"update_no_fit":   func(h *house) { h.moved = map[string]string{Project + "_postgres_data": "/srv/pg"} },
+		"update_no_fit ": func(h *house) {
+			for _, b := range h.boxes {
+				if b.service == "backend" {
+					b.binds = map[string]string{"/app/data/keys": "/srv/keys"}
+				}
+			}
+		},
 	} {
+		want = strings.TrimSpace(want)
 		both(t, func(t *testing.T, podman bool) {
 			h, dir := livedIn(t, podman)
 			change(h)
@@ -690,6 +745,32 @@ func TestAnUpdateThatFailsGoesBackAndSaysWhy(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Once the new version has begun to act there is no way back, whatever happens to it: somebody may have used it.
+func TestAVersionThatHasOpenedIsNotGivenUp(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.stays = "opened"
+		i := at(t, dir, "v1.1.0", h)
+		s := update(t, i)
+		for range 2 {
+			if s.Phase != "failed" || s.Problem.Code != "update_open" || s.Record.Next == nil || !s.Record.Next.Passed || h.wrong != "" {
+				t.Fatalf("%+v %+v %+v; %s", s, s.Problem, s.Record, h.wrong)
+			}
+			h.again(true, false)
+			i = at(t, dir, "v1.1.0", h)
+			_ = i.Settle(ctxOf(t))
+			s = finish(t, i)
+		}
+		h.stays = ""
+		if err := i.Settle(ctxOf(t)); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); s.Phase != "ready" || h.serves() != second || h.content() != "new first" && h.content() != "first" {
+			t.Errorf("%+v %+v, %q", s, s.Problem, h.content())
+		}
+	})
 }
 
 // The place for the second copy is a disk that is unplugged or a NAS that is off. The backup here is good, so the server
@@ -769,7 +850,7 @@ func TestTheOldDataWaitsForABackup(t *testing.T) {
 // A phone that was stolen a minute ago must not keep its way because the server is being updated.
 func TestAccessIsClosedInTheMiddleOfAnUpdate(t *testing.T) {
 	both(t, func(t *testing.T, podman bool) {
-		for _, refuse := range []string{"", "check-update"} {
+		for _, refuse := range []string{"", "check-update.js all"} {
 			h, dir := livedIn(t, podman)
 			i := at(t, dir, "v1.1.0", h)
 			gateways := func() bool {
@@ -905,7 +986,7 @@ func TestNoSecretIsInWhatThePageShows(t *testing.T) {
 	}
 	_, _ = f.WriteString("AWS_SECRET_ACCESS_KEY=\"abcdefgh12345678\"\n")
 	_ = f.Close()
-	h.refuse, h.reason = "check-update", "url postgres://neronet:"+password+"@postgres, abcdefgh12345678 "+strings.Repeat("x", 3950)
+	h.refuse, h.reason = "check-update.js all", "url postgres://neronet:"+password+"@postgres, abcdefgh12345678 "+strings.Repeat("x", 3950)
 	s := update(t, at(t, dir, "v1.1.0", h))
 	if s.Problem == nil || !strings.Contains(s.Log, "xxxx") || strings.Contains(s.Log, password[len(password)-6:]) || strings.Contains(s.Log, "12345678") {
 		t.Errorf("%+v: %.200s", s.Problem, s.Log)

@@ -79,8 +79,10 @@ over. If something is wrong, or the power goes, the old version starts again as 
 - Devices that are connected stay connected. Those that go through a relay lose the connection about a minute after the
   site is gone, and get it back with it.
 - Nobody can be removed, and an access that ends in that time goes on until the site is back. If a device was stolen just
-  now, press **Close all access now** in the guide: nobody gets in any more, you included, until you press "Let the
-  devices in again".
+  now, press **Close all access now** in the guide: nobody gets in through this server any more, you included, until you
+  press "Let the devices in again". Remove the stolen device on the site before you do. Devices that already reach each
+  other directly are not cut off by this.
+- Opening the program a second time leads to the page that is open already.
 - The data of the old version is deleted when the new one has made its first backup. Without a backup it is emptied after
   seven days. Deleted data can still be found on the disk by somebody who takes the disk out, so encrypt it if that
   matters to you.
@@ -674,7 +676,8 @@ The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared ke
 each pair rotates every two minutes; that rotation is classical cryptography. The handshake
 between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. **Settings >
 Protection from quantum computers** names the devices that cannot yet, and one switch there leaves them out until they are
-updated. To hold a node to it whatever the console says, set `SOVEREIGN_POST_QUANTUM=required` on it: it then refuses tunnels
+updated. Phones that go through such a gateway lose the other devices with it. Over the API `require_hybrid: true` is
+refused with 409 and the list, until `leave_out: true` comes with it. To hold a node to it whatever the console says, set `SOVEREIGN_POST_QUANTUM=required` on it: it then refuses tunnels
 without it, and a console or relay whose TLS cannot do the same (the console's own nginx can). Update
 the console before the nodes, or restart them after it. With `required` a gateway also refuses
 stock WireGuard devices, whose handshake is classical with a pre-shared key: to serve them set

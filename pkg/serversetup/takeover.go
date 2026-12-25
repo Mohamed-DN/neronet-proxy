@@ -101,7 +101,10 @@ type container struct {
 
 type binding struct{ HostIP, HostPort string }
 
-type mount struct{ Type, Name, Source, Destination string }
+type mount struct {
+	Type, Name, Source, Destination string
+	RW                              bool
+}
 
 // sameNumber is what the container has published under the number it listens on, where the files leave the number open.
 func (c container) sameNumber(kind string) []binding {
@@ -379,11 +382,11 @@ func (o *oldServer) readSettings() error {
 			if !ok || m.Type != "bind" {
 				continue
 			}
-			real, err := filepath.EvalSymlinks(m.Source)
-			if err != nil {
+			if _, err := os.Stat(m.Source); err != nil {
 				return &Problem{Code: "old_unreadable", Detail: m.Source}
 			}
-			o.settings.Secrets[name] = real
+			// The path as it was given: certbot renews by turning a link to a new file.
+			o.settings.Secrets[name] = m.Source
 		}
 	}
 	for _, name := range []string{"console_tls_cert", "console_tls_key", "control_plane_ca"} {
@@ -565,6 +568,7 @@ func (i *Installer) compare(ctx context.Context, o *oldServer) ([]pair, error) {
 	}
 	var pairs []pair
 	differ := map[string]bool{}
+	places := dataPlaces()
 	for _, service := range inOrder {
 		was, ok := o.containers[service]
 		if !ok {
@@ -576,6 +580,9 @@ func (i *Installer) compare(ctx context.Context, o *oldServer) ([]pair, error) {
 		}
 		if a, b := published(was), published(is); !slices.Equal(a, b) {
 			return nil, &Problem{Code: "old_other_ports", Detail: service + ": " + strings.Join(a, " ") + " / " + strings.Join(b, " ")}
+		}
+		if at := dataInAFolder(was, places); at != "" {
+			return nil, &Problem{Code: "old_own_files", Detail: service + ": " + at}
 		}
 		for _, m := range was.Mounts {
 			if m.Type == "bind" && !slices.ContainsFunc(is.Mounts, func(n mount) bool {
@@ -613,10 +620,80 @@ func (i *Installer) compare(ctx context.Context, o *oldServer) ([]pair, error) {
 		slices.Sort(names)
 		log.Printf("Settings that are not the same in the new server: %s", strings.Join(names, ", "))
 	}
+	if name, err := i.elsewhere(ctx, pairs); err != nil || name != "" {
+		return nil, errors.Join(&Problem{Code: "old_own_files", Detail: name}, err)
+	}
 	if err := i.notNewer(ctx, o.containers["postgres"].ID); err != nil {
 		return nil, err
 	}
 	return pairs, i.room(ctx, pairs)
+}
+
+// elsewhere is a volume of the pairs that is not the engine's own: a folder, a disk or a network place that somebody gave
+// it. The volume of the new server would get the same place, and copying one into the other would delete the data.
+func (i *Installer) elsewhere(ctx context.Context, pairs []pair) (string, error) {
+	args := []string{"volume", "inspect"}
+	for _, p := range pairs {
+		args = append(args, p.from, p.to)
+	}
+	if len(pairs) == 0 {
+		return "", nil
+	}
+	out, err := i.engine(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	var all []struct {
+		Name, Driver string
+		Options      map[string]string
+	}
+	if err := json.Unmarshal([]byte(out), &all); err != nil || len(all) != 2*len(pairs) {
+		return "", errors.Join(errNoAnswer, err)
+	}
+	for _, v := range all {
+		if v.Driver != "local" || len(v.Options) > 0 {
+			return v.Name, nil
+		}
+	}
+	return "", nil
+}
+
+var (
+	serviceRE = regexp.MustCompile(`^  ([a-z][a-z0-9-]*):`)
+	placeRE   = regexp.MustCompile(`^      - [a-z][a-z0-9_-]*:(/[^:\s]+)`)
+)
+
+// dataPlaces are the paths where the files of this program put a volume, for each service.
+func dataPlaces() map[string][]string {
+	places := map[string][]string{}
+	for _, name := range append([]string{mainFile, doorFile, wakeFile}, keptFiles...) {
+		text, err := proxy.ServerFiles.ReadFile(name)
+		if err != nil {
+			panic(err) // it is part of this program
+		}
+		service := ""
+		for line := range strings.Lines(string(text)) {
+			if m := serviceRE.FindStringSubmatch(line); m != nil {
+				service = m[1]
+			} else if m := placeRE.FindStringSubmatch(line); m != nil {
+				places[service] = append(places[service], m[1])
+			}
+		}
+	}
+	return places
+}
+
+// dataInAFolder is where a container keeps data in a folder of the machine and not in a volume. The two servers would have
+// that folder in common, and the new one would change the only data there is.
+func dataInAFolder(c container, places map[string][]string) string {
+	for _, m := range c.Mounts {
+		if m.Type == "bind" && m.RW && slices.ContainsFunc(places[c.service()], func(at string) bool {
+			return m.Destination == at || strings.HasPrefix(m.Destination, at+"/") || strings.HasPrefix(at, strings.TrimSuffix(m.Destination, "/")+"/")
+		}) {
+			return m.Destination
+		}
+	}
+	return ""
 }
 
 var idRE = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
@@ -768,6 +845,9 @@ func (i *Installer) oldAsItWas(ctx context.Context, o Old) error {
 }
 
 func (i *Installer) policy(ctx context.Context, name string, ids ...string) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	_, err := i.engine(ctx, append([]string{"update", "--restart=" + name}, ids...)...)
 	return err
 }
@@ -787,12 +867,16 @@ func (i *Installer) startsWithMachine(ctx context.Context) error {
 	return i.boot.Set(ctx, i.unit(), i.project())
 }
 
+// copyScript looks once more that it does not have one folder twice before it deletes anything.
+const copyScript = `[ "$(stat -c %d:%i /old)" != "$(stat -c %d:%i /new)" ] || { echo "These two are one folder." >&2; exit 1; }
+find /new -mindepth 1 -delete; cp -a /old/. /new/; diff -r /old /new; sync`
+
 // carry copies the data, compares every byte, and waits until it is on the disk.
 func (i *Installer) carry(ctx context.Context, pairs []pair) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Hour)
 	defer cancel()
 	for _, p := range pairs {
-		if _, err := i.helper(ctx, "find /new -mindepth 1 -delete; cp -a /old/. /new/; diff -r /old /new; sync", p.from+":/old:ro", p.to+":/new"); err != nil {
+		if _, err := i.helper(ctx, copyScript, p.from+":/old:ro", p.to+":/new"); err != nil {
 			return err
 		}
 	}
@@ -863,7 +947,7 @@ func (i *Installer) settleNew(ctx context.Context, rec Record, containers []stri
 		return err
 	}
 	rec.Ready = true
-	rec.Old = &Old{Project: rec.Old.Project, Folder: rec.Old.Folder}
+	rec.Old = &Old{Project: rec.Old.Project, Folder: rec.Old.Folder, Units: rec.Old.Units}
 	if err := i.remember(rec); err != nil {
 		return err
 	}
@@ -913,7 +997,11 @@ func (i *Installer) Unsettled() bool {
 // last steps were missing, the new one.
 func (i *Installer) Settle(ctx context.Context) error {
 	if !i.Unsettled() {
-		return nil
+		if !i.closed() {
+			return nil
+		}
+		// A cut can have come between the word and the deed.
+		return i.run(ctx, "settle", func(context.Context) error { i.step("settle"); return nil })
 	}
 	rec := *i.Status().Record
 	err := i.run(ctx, "settle", func(ctx context.Context) error {

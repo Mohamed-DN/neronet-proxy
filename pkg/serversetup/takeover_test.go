@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -31,6 +32,7 @@ type machine struct {
 	said       []string
 	both       bool // two servers have run together
 	folder     string
+	elsewhere  map[string]string // volumes that are a place somebody gave them
 }
 
 type box struct {
@@ -43,6 +45,8 @@ type box struct {
 	folder                       string
 	ports                        map[string][]binding
 	binds                        map[string]string
+	readOnly                     bool // the binds
+	version                      string
 }
 
 var errPower = errors.New("the power is gone")
@@ -156,6 +160,8 @@ func (m *machine) run(line string, args []string) (string, error) {
 	case "start":
 		c := m.find(args[1])
 		c.running, c.stopped = true, false
+	case "volume":
+		return volumesInspected(args[2:], m.elsewhere)
 	case "exec":
 		return "001_a.sql\n002_b.sql\n", nil
 	case "run":
@@ -178,13 +184,26 @@ func (m *machine) run(line string, args []string) (string, error) {
 	return "", nil
 }
 
+func volumesInspected(names []string, elsewhere map[string]string) (string, error) {
+	var all []map[string]any
+	for _, name := range names {
+		v := map[string]any{"Name": name, "Driver": "local", "Options": nil}
+		if at := elsewhere[name]; at != "" {
+			v["Options"] = map[string]string{"type": "none", "o": "bind", "device": at}
+		}
+		all = append(all, v)
+	}
+	b, err := json.Marshal(all)
+	return string(b), err
+}
+
 func (c *box) inspected() map[string]any {
 	mounts := []mount{}
 	for at, name := range c.volumes {
-		mounts = append(mounts, mount{"volume", name, "/var/lib/" + name, at})
+		mounts = append(mounts, mount{"volume", name, "/var/lib/" + name, at, true})
 	}
 	for at, from := range c.binds {
-		mounts = append(mounts, mount{"bind", "", from, at})
+		mounts = append(mounts, mount{"bind", "", from, at, !c.readOnly})
 	}
 	return map[string]any{
 		"Id": c.id, "State": map[string]any{"Running": c.running}, "Mounts": mounts,
@@ -538,6 +557,97 @@ func TestWhatCannotBeTakenOverIsLeftAlone(t *testing.T) {
 	}
 }
 
+// Data in a place that somebody chose would be one and the same for both servers: copying would delete it, and the new
+// version would change the only one there is.
+func TestDataInAPlaceOfItsOwnIsNeverCopied(t *testing.T) {
+	get := func(m *machine, service string) *box {
+		return m.containers[slices.IndexFunc(m.containers, func(c *box) bool { return c.service == service })]
+	}
+	for name, c := range map[string]struct {
+		change func(*machine)
+		taken  bool
+	}{
+		"a volume with a place": {change: func(m *machine) {
+			m.elsewhere = map[string]string{"home_postgres_data": "/srv/pg", Project + "_postgres_data": "/srv/pg"}
+		}},
+		"only the old one": {change: func(m *machine) { m.elsewhere = map[string]string{"home_backend_data": "/srv/data"} }},
+		"a folder": {change: func(m *machine) {
+			b := get(m, "postgres")
+			b.volumes, b.binds = nil, map[string]string{"/var/lib/postgresql": "/srv/pg"}
+		}},
+		"a folder in the volume": {change: func(m *machine) {
+			get(m, "postgres").binds = map[string]string{"/var/lib/postgresql/18/docker": "/srv/pg"}
+		}},
+		"a folder around it": {change: func(m *machine) { get(m, "gateway").binds["/var/lib"] = "/srv/lib" }},
+		"a file to read": {taken: true, change: func(m *machine) {
+			b := get(m, "backend")
+			b.readOnly, b.binds = true, map[string]string{"/app/data/mine.txt": m.folder + "/.env"}
+		}},
+	} {
+		both(t, func(t *testing.T, podman bool) {
+			m := oldMachine(t, podman)
+			c.change(m)
+			i := openOn(t, t.TempDir(), m)
+			if err := i.TakeOver(ctxOf(t), "home"); err != nil {
+				t.Fatal(err)
+			}
+			s := finish(t, i)
+			if c.taken {
+				if s.Phase != "ready" {
+					t.Errorf("%s: %+v %+v", name, s, s.Problem)
+				}
+				return
+			}
+			if s.Problem == nil || s.Problem.Code != "old_own_files" || !m.serves("home") {
+				t.Errorf("%s: %+v %+v", name, s, s.Problem)
+			}
+			for _, line := range m.said {
+				if strings.HasPrefix(line, "stop") || strings.Contains(line, "-delete") {
+					t.Errorf("%s: %s", name, line)
+				}
+			}
+		})
+	}
+}
+
+// The script that copies looks once more itself, on real folders.
+func TestCopyingAFolderOntoItselfDeletesNothing(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "from"), filepath.Join(dir, "to")
+	if err := errors.Join(os.Mkdir(from, 0o700), os.Mkdir(to, 0o700), os.WriteFile(filepath.Join(from, "data"), []byte("all"), 0o600), os.WriteFile(filepath.Join(to, "rest"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	copied := func(from, to string) error {
+		script := strings.NewReplacer("/old", from, "/new", to).Replace(copyScript)
+		return exec.Command("sh", "-ec", script).Run()
+	}
+	if err := copied(from, to); err != nil {
+		t.Skip("this machine has other tools than the image: ", err)
+	}
+	if err := copied(from, from); err == nil {
+		t.Error("it went ahead")
+	}
+	for _, at := range []string{from, to} {
+		if b, _ := os.ReadFile(filepath.Join(at, "data")); string(b) != "all" {
+			t.Errorf("%s: %q", at, b)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(to, "rest")); err == nil {
+		t.Error("what was there before is still there")
+	}
+}
+
+func TestTheFilesOfTheServerSayWhereItsDataIs(t *testing.T) {
+	places := dataPlaces()
+	for service, at := range map[string]string{
+		"postgres": "/var/lib/postgresql", "valkey": "/data", "backend": "/app/data", "gateway": "/var/lib/neronet", "acme": "/var/lib/acme", "backup": "/cache",
+	} {
+		if !slices.Contains(places[service], at) {
+			t.Errorf("%s: %q", service, places[service])
+		}
+	}
+}
+
 func TestClosingTheProgramGivesTheOldServerBack(t *testing.T) {
 	m := oldMachine(t, false)
 	i := openOn(t, t.TempDir(), m)
@@ -575,12 +685,14 @@ func TestTheUnitThatStartsAServerIsFound(t *testing.T) {
 	}
 	names := namesOf("home-net", filepath.Join(home, "neronet"), home)
 	for unit, want := range map[string]bool{
-		"[Service]\nExecStart=%h/boot.sh\n":                                true,
-		"[Service]\nExecStart=/bin/sh " + script + "\n":                    true,
-		"[Service]\nExecStart=/bin/podman compose -p home-net up -d\n":     true,
-		"[Service]\nWorkingDirectory=%h/neronet\n":                         true,
-		"[Service]\nExecStart=/bin/podman compose -p home-net-2 up -d\n":   false,
-		"[Service]\nExecStart=/usr/bin/other --folder %h/neronet-photos\n": false,
+		"[Service]\nExecStart=%h/boot.sh\n":                                               true,
+		"[Service]\nExecStart=/bin/sh " + script + "\n":                                   true,
+		"[Service]\nExecStart=/bin/podman compose -p home-net up -d\n":                    true,
+		"[Service]\nWorkingDirectory=%h/neronet\nExecStart=/usr/bin/docker compose up\n":  true,
+		"[Service]\nWorkingDirectory=%h/neronet\nExecStart=/usr/bin/rsync . /backup\n":    false,
+		"[Service]\nExecStart=/usr/bin/home-net up /etc/home-net/%i.conf --kill-switch\n": false,
+		"[Service]\nExecStart=/bin/podman compose -p home-net-2 up -d\n":                  false,
+		"[Service]\nExecStart=/usr/bin/other --folder %h/neronet-photos\n":                false,
 	} {
 		if got := startsIt(unit, home, names); got != want {
 			t.Errorf("%q: %v", unit, got)

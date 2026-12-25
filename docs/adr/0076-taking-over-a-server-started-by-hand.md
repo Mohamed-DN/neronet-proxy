@@ -23,8 +23,8 @@ People have servers at home, where the power goes. A change of this kind must no
      new ones "unless-stopped". Between those two commands nothing starts by itself: both starting would be worse. The
      guide, opened again, finishes the step.
    - Podman starts nothing by itself. One systemd unit starts the containers of one project, and the last step replaces
-     that one file. Units that somebody made for the old server are found by the project or the folder they name,
-     switched off for the time, and switched on again when the old server comes back.
+     that one file. Units that start containers and name the project or the folder of the old server are
+     switched off, and switched on again when the old server comes back. The guide goes on showing their names.
 3. **Whatever fails gives the old server back**, with the restart policies and units it had. The same happens when the
    program is closed. After a cut the guide does it as soon as it is opened.
 4. **The containers say how the server was started.** Settings can come from `.env`, the shell or a script, so they are
@@ -33,7 +33,8 @@ People have servers at home, where the power goes. A change of this kind must no
    person's own go along.
 5. **It looks before it stops anything.** The new containers are made but not started, and compared with the old ones:
    services, published ports, mounted folders. The database must not be newer than the program, and the disk needs room.
-   What the guide cannot keep, it names, and changes nothing.
+   What the guide cannot keep, it names, and changes nothing. That includes data in a volume with a place of its own or in
+   a folder of the machine (point 11 of [ADR 0078](0078-an-update-that-goes-back.md)).
 6. **Certificates and keys are not copied.** The new server reads them where they are, so whoever renews them goes on
    doing it there, and there is no second copy of a key.
 

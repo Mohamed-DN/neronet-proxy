@@ -81,8 +81,10 @@ al massimo 45.
 - I dispositivi collegati restano collegati. Quelli che passano da un ripetitore perdono il collegamento circa un minuto
   dopo il sito, e lo riprendono con lui.
 - Non si può togliere l'accesso a nessuno, e un accesso che scade in quel momento dura finché il sito non torna. Se ti
-  hanno appena rubato un dispositivo, premi **Chiudi subito tutti gli accessi** nella guida: non entra più nessuno,
-  nemmeno tu, finché non premi «Fai rientrare i dispositivi».
+  hanno appena rubato un dispositivo, premi **Chiudi subito tutti gli accessi** nella guida: da questo server non
+  entra più nessuno, nemmeno tu, finché non premi «Fai rientrare i dispositivi». Prima di farlo togli nel sito il
+  dispositivo rubato. I dispositivi che si raggiungono già direttamente non vengono staccati.
+- Se apri il programma una seconda volta, ti riporta alla pagina già aperta.
 - I dati della vecchia versione vengono cancellati quando la nuova ha fatto il suo primo backup. Senza backup vengono
   svuotati dopo sette giorni. Chi smonta il disco può ancora trovarci dati cancellati: se per te conta, cifra il disco.
 - I contenitori si chiamano a turno `neronet-server` e `neronet-server-2`. Alcuni volumi, come i backup e l'identità del
@@ -699,7 +701,8 @@ L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-co
 ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
 due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano.
 **Impostazioni > Protezione dai computer quantistici** dice quali dispositivi non possono ancora, e lì un interruttore li
-lascia fuori finché non sono aggiornati. Perché un nodo lo pretenda qualunque cosa dica la console, imposta su di lui
+lascia fuori finché non sono aggiornati. Con un gateway lasciato fuori perdono gli altri dispositivi anche i telefoni che
+passano da lui. Perché un nodo lo pretenda qualunque cosa dica la console, imposta su di lui
 `SOVEREIGN_POST_QUANTUM=required`: rifiuta allora i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il
 nginx della console la offre). Aggiorna la console prima dei nodi, oppure riavviali
 dopo. Con `required` un gateway rifiuta anche i dispositivi con WireGuard standard, il cui

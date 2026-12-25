@@ -1,0 +1,314 @@
+package serversetup
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func gatewaysOf(h *house) []string {
+	var all []string
+	for _, b := range h.boxes {
+		if b.service == "gateway" && b.running {
+			all = append(all, b.project)
+		}
+	}
+	return all
+}
+
+// Whoever closed the page of the guide opens the program again. The second one must do nothing to an update of the first.
+func TestOnlyOneProgramLooksAfterAFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "server")
+	first, err := Take(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Tell("http://127.0.0.1:1/#key"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Take(dir); !errors.Is(err, ErrOpenAlready) {
+		t.Fatalf("a second one: %v", err)
+	}
+	if at := OpenAt(dir); at != "http://127.0.0.1:1/#key" {
+		t.Errorf("it is open at %q", at)
+	}
+	first.Release()
+	if at := OpenAt(dir); at != "" {
+		t.Errorf("the address stays: %q", at)
+	}
+	second, err := Take(dir)
+	if err != nil {
+		t.Fatalf("after the first: %v", err)
+	}
+	second.Release()
+	i := &Installer{}
+	if err := i.Rest(); err != nil {
+		t.Fatal(err)
+	}
+	if code(i.begin("update")) != "busy" || code(i.Rest()) != "busy" {
+		t.Error("a program that gave the folder away still works in it")
+	}
+}
+
+// The power goes after the new version has opened and before that is written down. Somebody uses it, and then starts the old
+// containers by hand: what was saved in the new one must not go, nor what was saved in the old one since.
+func TestWhatWasSavedAfterTheOpeningStays(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.hook = func(line string) {
+			if strings.Contains(line, second+" --profile backup up") {
+				h.left = 0
+			}
+		}
+		update(t, at(t, dir, "v1.1.0", h))
+		h.hook = nil
+		h.again(true, false)
+		if h.serves() != second || !h.used("in the new one") {
+			t.Fatalf("%q serves", h.serves())
+		}
+		for _, b := range h.boxes {
+			if b.project == Project && slices.Contains(core, b.service) {
+				h.launch(b)
+			}
+		}
+		h.volumes[Project+"_postgres_data"] += " in the old one"
+		i := at(t, dir, "v1.1.0", h)
+		for range 2 {
+			if err := i.Settle(ctxOf(t)); err != nil {
+				t.Fatal(err)
+			}
+			s := finish(t, i)
+			if s.Phase != "ready" || s.Record.Version != "v1.1.0" || s.Note == nil || s.Note.Code != "old_used_too" {
+				t.Fatalf("%+v %+v %+v", s, s.Problem, s.Note)
+			}
+			if h.serves() != second || !strings.Contains(h.content(), "in the new one") || !strings.Contains(h.volumes[Project+"_postgres_data"], "in the old one") {
+				t.Fatalf("%q serves with %q, the old one has %q", h.serves(), h.content(), h.volumes[Project+"_postgres_data"])
+			}
+			if err := i.Copy(ctxOf(t)); err != nil {
+				t.Fatal(err)
+			}
+			finish(t, i)
+			i = at(t, dir, "v1.1.0", h)
+		}
+		// The next update needs the names.
+		i = at(t, dir, "v1.2.0", h)
+		if s := update(t, i); s.Phase != "ready" || s.Record.Version != "v1.2.0" {
+			t.Errorf("the next one: %+v %+v", s, s.Problem)
+		}
+	})
+}
+
+// A version that opened and then stopped working is put right by a newer one, on its data, after a backup.
+func TestANewerProgramRepairsAVersionThatOpened(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.stays = "opened"
+		if s := update(t, at(t, dir, "v1.1.0", h)); s.Problem == nil || s.Problem.Code != "update_open" {
+			t.Fatalf("%+v %+v", s, s.Problem)
+		}
+		from := len(h.said)
+		i := at(t, dir, "v1.1.1", h)
+		if err := i.Settle(ctxOf(t)); err != nil {
+			t.Fatal(err)
+		}
+		s := finish(t, i)
+		if s.Phase != "ready" || s.Record.Version != "v1.1.1" || h.serves() != second || !strings.Contains(h.content(), "first") || h.wrong != "" {
+			t.Fatalf("%+v %+v, %q serves with %q; %s\n%s", s, s.Problem, h.serves(), h.content(), h.wrong, tale(h.said))
+		}
+		saved := slices.IndexFunc(h.said[from:], func(l string) bool { return strings.HasSuffix(l, "neronet-backup once") })
+		anew := slices.IndexFunc(h.said[from:], func(l string) bool { return strings.HasPrefix(l, second+" up ") })
+		if saved < 0 || saved > anew {
+			t.Error("its data was not saved first")
+		}
+	})
+}
+
+// The program of before lies beside the new one, and somebody opens it in the middle.
+func TestAnOlderProgramLeavesAnUpdateAlone(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.hook = func(line string) {
+			if strings.Contains(line, "echo checked") {
+				h.left = 1
+			}
+		}
+		update(t, at(t, dir, "v1.1.0", h))
+		h.hook = nil
+		h.again(true, false)
+		before, _ := os.ReadFile(filepath.Join(dir, overlay))
+		older := at(t, dir, "v1.0.0", h)
+		_ = older.Settle(ctxOf(t))
+		if s := finish(t, older); s.Problem == nil || s.Problem.Code != "older_program" {
+			t.Fatalf("%+v %+v", s, s.Problem)
+		}
+		if after, _ := os.ReadFile(filepath.Join(dir, overlay)); string(after) != string(before) {
+			t.Error("it wrote its own files")
+		}
+		i := at(t, dir, "v1.1.0", h)
+		_ = i.Settle(ctxOf(t))
+		if s := finish(t, i); s.Phase != "ready" || (s.Record.Version == "v1.1.0") != (h.serves() == second) || h.serves() == "" || h.wrong != "" {
+			t.Fatalf("%+v %+v; %s", s, s.Problem, h.wrong)
+		}
+		if podman { // there the old server came back with the machine, and stays
+			return
+		}
+		older = at(t, dir, "v1.0.0", h)
+		if got := code(older.SetExit(ctxOf(t), true)); got != "older_program" {
+			t.Errorf("then it changes the server: %q", got)
+		}
+	})
+}
+
+// Many machines clean up their containers every week, and those of the old server are stopped during an update.
+func TestTheOldServerComesBackWithoutItsContainers(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		for _, closed := range []bool{false, true} {
+			h, dir := livedIn(t, podman)
+			i := at(t, dir, "v1.1.0", h)
+			h.refuse = "check-update.js all"
+			h.hook = func(line string) {
+				if strings.Contains(line, "check-update.js all") {
+					h.hook = nil
+					h.boxes = slices.DeleteFunc(h.boxes, func(b *box) bool { return !b.running && b.project == Project })
+					if closed {
+						if err := i.CloseAccess(ctxOf(t)); err != nil {
+							t.Error(err)
+						}
+					}
+				}
+			}
+			s := update(t, i)
+			if s.Problem == nil || s.Problem.Code != "update_check" || h.serves() != Project || h.content() != "new first" || closed == (len(gatewaysOf(h)) > 0) || h.wrong != "" {
+				t.Fatalf("closed %v: %+v %+v, %q serves with %q; %s\n%s", closed, s, s.Problem, h.serves(), h.content(), h.wrong, tale(h.said))
+			}
+			h.again(true, false)
+			if h.serves() != Project {
+				t.Error("and it does not start with the machine")
+			}
+		}
+	})
+}
+
+// An owner who is away comes in through the gateway, also to look after a cut.
+func TestTheWayInComesBackAfterACut(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		var without []string
+		for cut := 0; ; cut++ {
+			h, dir := livedIn(t, podman)
+			h.left = cut
+			update(t, at(t, dir, "v1.1.0", h))
+			if !h.off {
+				break
+			}
+			last := h.said[len(h.said)-1]
+			if h.again(true, false); len(gatewaysOf(h)) == 0 {
+				without = append(without, last)
+			}
+		}
+		if len(without) > 6 {
+			t.Errorf("no gateway after a cut at %d moments:\n%s", len(without), tale(without))
+		}
+	})
+}
+
+// "All access is closed" has to be true: whenever it was said, whatever ran, and wherever the power went.
+func TestClosedStaysClosed(t *testing.T) {
+	reopened := func(t *testing.T, h *house, dir, version string) *Installer {
+		t.Helper()
+		h.hook, h.refuse = nil, ""
+		h.again(true, false)
+		i := at(t, dir, version, h)
+		if !i.Status().Closing {
+			t.Error("the page says that it is closed before anybody looked")
+		}
+		if err := i.Settle(ctxOf(t)); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); s.Phase != "ready" || s.Closing || !s.Record.Closed || len(gatewaysOf(h)) > 0 || h.serves() == "" {
+			t.Fatalf("%+v %+v, gateways %v, %q serves", s, s.Problem, gatewaysOf(h), h.serves())
+		}
+		return i
+	}
+	both(t, func(t *testing.T, podman bool) {
+		// A cut at each moment of closing.
+		for cut := range 12 {
+			h, dir := livedIn(t, podman)
+			i := at(t, dir, "v1.0.0", h)
+			h.left = cut
+			err := i.CloseAccess(ctxOf(t))
+			if (err == nil) == i.Status().Closing {
+				t.Fatalf("cut %d: %v, and the page says closing %v", cut, err, i.Status().Closing)
+			}
+			reopened(t, h, dir, "v1.0.0")
+		}
+		// Closed once more while it is being opened.
+		h, dir := livedIn(t, podman)
+		i := at(t, dir, "v1.0.0", h)
+		if err := i.CloseAccess(ctxOf(t)); err != nil {
+			t.Fatal(err)
+		}
+		h.hook = func(line string) {
+			if strings.HasPrefix(line, Project+" logs") {
+				h.hook = nil
+				if err := i.CloseAccess(ctxOf(t)); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		if err := i.OpenAccess(ctxOf(t)); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); !s.Record.Closed || len(gatewaysOf(h)) > 0 {
+			t.Fatalf("%+v, gateways %v", s, gatewaysOf(h))
+		}
+		// Closed while an update starts the gateway, and then something fails or the power goes.
+		for _, refuse := range []string{second + " --profile backup up", ""} {
+			for cut := range 8 {
+				h, dir := livedIn(t, podman)
+				h.volumes[Project+"_drop-gateway"] = "files that wait"
+				i := at(t, dir, "v1.1.0", h)
+				ups := 0
+				h.hook = func(line string) {
+					if strings.HasPrefix(line, second+" up ") {
+						if ups++; ups == 2 {
+							h.hook = nil
+							if err := i.CloseAccess(ctxOf(t)); err != nil {
+								t.Error(err)
+							}
+							if h.refuse = refuse; refuse == "" {
+								h.left = cut
+							}
+						}
+					}
+				}
+				if s := update(t, i); refuse != "" && len(gatewaysOf(h)) > 0 {
+					t.Fatalf("a later step failed, and gateways run: %+v", s)
+				}
+				i = reopened(t, h, dir, "v1.1.0")
+				// A fault while it is opened leaves it closed, with its button.
+				h.refuse = second + " up "
+				if err := i.OpenAccess(ctxOf(t)); err != nil {
+					t.Fatal(err)
+				}
+				if s := finish(t, i); s.Phase != "failed" || !s.Record.Closed || len(gatewaysOf(h)) > 0 {
+					t.Fatalf("%+v, gateways %v", s, gatewaysOf(h))
+				}
+				h.refuse = ""
+				if err := i.OpenAccess(ctxOf(t)); err != nil {
+					t.Fatal(err)
+				}
+				if s := finish(t, i); s.Phase != "ready" || s.Record.Closed || len(gatewaysOf(h)) != 1 || h.wrong != "" {
+					t.Fatalf("%+v, gateways %v; %s", s, gatewaysOf(h), h.wrong)
+				}
+				for _, b := range h.boxes {
+					if b.service == "gateway" && (b.volumes["/var/lib/neronet"] != Project+"_identity-gateway" || h.volumes[b.volumes["/var/lib/neronet-drop"]] != "files that wait") {
+						t.Fatalf("the gateway lost what is its own: %v", b.volumes)
+					}
+				}
+			}
+		}
+	})
+}

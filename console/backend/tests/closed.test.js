@@ -64,17 +64,45 @@ describe('a new version before its checks', () => {
     }
   };
   const stop = (child) => new Promise((resolve) => (child.on('exit', resolve), child.kill('SIGTERM')));
-  const check = (more = {}) => {
-    const { stdout, status } = spawnSync(process.execPath, ['scripts/check-update.js'], {
+  const ask = (what, more = {}) =>
+    spawnSync(process.execPath, ['scripts/check-update.js', what], {
       cwd: root,
       env: { ...env, ...more },
       encoding: 'utf8'
     });
+  const migrated = async () => {
+    for (let i = 0; ask('migrated').status !== 0; i++) assert.ok(i < 100, 'the migrations do not end');
+  };
+  const check = (more = {}) => {
+    const { stdout, status } = ask('all', more);
     return { status, ...JSON.parse(stdout.match(/^NERONET-CHECK (.*)$/m)[1]) };
   };
 
+  // A file loaded before the program: it breaks one of its modules, or whatever else is asked.
+  const shim = (inKeys, first = '') => {
+    const at = path.join(folder, `shim-${crypto.randomUUID()}.js`);
+    const broken = `const { Module } = require('module'); const load = Module._load;
+      Module._load = function (name, ...rest) { if (/ControlPlaneKeyService$/.test(name)) { ${inKeys} } return load.call(this, name, ...rest); };`;
+    fs.writeFileSync(at, first + (inKeys ? broken : ''));
+    return at;
+  };
+
   it('brings the database to its version, refuses everybody, and stays closed whatever the file says but "checked"', async () => {
+    assert.strictEqual(check().failed, 'open');
+    fs.writeFileSync(file(), 'closed');
     assert.strictEqual(check().failed, 'migrations');
+    const early = ask('migrated');
+    assert.deepStrictEqual([early.status, early.stdout], [1, 'NERONET-WAIT\n'], 'the guide would go on before the end');
+    // A long migration: whoever asks meanwhile is answered.
+    const slow = await pool.connect();
+    await slow.query('SELECT pg_advisory_lock(7429100)');
+    const waits = await start();
+    assert.strictEqual((await waits.ask('GET', '/')).status, 503);
+    assert.strictEqual(ask('migrated').status, 1);
+    await slow.query('SELECT pg_advisory_unlock(7429100)');
+    slow.release();
+    await migrated();
+    await stop(waits.child);
     for (const text of ['closed', '', 'checked?']) {
       fs.writeFileSync(file(), text);
       const { ask, child } = await start();
@@ -119,17 +147,59 @@ describe('a new version before its checks', () => {
     );
   });
 
-  it('is checked without a change, and says codes and counts only', async () => {
+  it('is checked on the copy only, and says codes and counts only', async () => {
     const content = (table) => `SELECT md5(string_agg(t::text, '' ORDER BY t::text)) AS "${table}" FROM ${table} t`;
     const changes = async () =>
       Promise.all(['nodes', 'organization_keys', 'mesh_epochs'].map(async (t) => (await pool.query(content(t))).rows));
     const was = await changes();
+    for (const text of ['checked', null]) {
+      if (text) fs.writeFileSync(file(), text);
+      else fs.rmSync(file());
+      assert.deepStrictEqual([check().failed, check().status], ['open', 1], 'not on a server that people use');
+    }
+    fs.writeFileSync(file(), 'closed');
+    const { failed, status } = check({ SOVEREIGN_SHRED_KEK_SECRET: 'another-secret-another-secret-another-secret' });
+    assert.deepStrictEqual([failed, status], ['secrets', 1]);
+    assert.deepStrictEqual(await changes(), was, 'what only reads has changed something');
     const good = check();
     assert.strictEqual(good.status, 0);
     assert.ok(good.migrations > 100 && good.organizations >= 1 && good.devices >= 1, JSON.stringify(good));
-    assert.deepStrictEqual(await changes(), was);
-    const { failed, status } = check({ SOVEREIGN_SHRED_KEK_SECRET: 'another-secret-another-secret-another-secret' });
-    assert.deepStrictEqual([failed, status], ['secrets', 1]);
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'closed');
+  });
+
+  it('tries what the open start does, and says only a code when that fails', async () => {
+    const { stdout, stderr } = spawnSync(
+      process.execPath,
+      ['-r', shim("throw new Error('postgres://user:word@host')"), 'scripts/check-update.js', 'all'],
+      {
+        cwd: root,
+        env,
+        encoding: 'utf8'
+      }
+    );
+    assert.match(stdout, /^NERONET-CHECK \{"failed":"start"[^\n]*\n$/);
+    assert.strictEqual(stderr, '');
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'closed');
+  });
+
+  it('does nothing by itself, and may still be given up, while the file is there', async () => {
+    const seen = async () => (await pool.query('SELECT seen_at::text FROM server_alive')).rows;
+    fs.writeFileSync(file(), 'checked');
+    const was = await seen();
+    // The last thing before it opens fails.
+    const { status } = spawnSync(
+      process.execPath,
+      ['-r', shim(null, "require('fs').rmSync = () => { throw new Error('no'); }"), 'start.js'],
+      {
+        cwd: root,
+        env: { ...env, PORT: '0' },
+        stdio: 'ignore',
+        timeout: 60_000
+      }
+    );
+    assert.strictEqual(status, 1);
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'checked');
+    assert.deepStrictEqual(await seen(), was, 'something began to work by itself');
   });
 
   it('opens at the start after its checks, and does not call the update a time off', async () => {

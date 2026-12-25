@@ -2,6 +2,7 @@ package serversetup
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -36,6 +38,8 @@ type Next struct {
 	// have used it since it was stopped.
 	Containers []oldContainer `json:"containers,omitempty"`
 	Started    string         `json:"started,omitempty"`
+	// ID is written into the copy as well, so that nothing else is ever taken for it.
+	ID string `json:"id,omitempty"`
 	// Passed says that the checks have passed: from here on it goes forward, if nobody has used the old server.
 	Passed bool `json:"passed,omitempty"`
 }
@@ -53,6 +57,8 @@ type Leaving struct {
 	Project string    `json:"project"`
 	Volumes []string  `json:"volumes"`
 	Until   time.Time `json:"until"` // then they are emptied, also when nobody opens the guide
+	// Used says that the old server ran once more after the new version had opened. Then a backup does not delete its data.
+	Used bool `json:"used,omitempty"`
 }
 
 const (
@@ -112,7 +118,7 @@ func (i *Installer) Update(ctx context.Context) error {
 		if err := i.backupNow(stoppable, rec.Settings); err != nil {
 			return err
 		}
-		if err := i.tidy(stoppable); err != nil { // the names of the copies must be free
+		if err := i.tidy(stoppable, true); err != nil { // the names of the copies must be free
 			return err
 		}
 		if err := i.tryNext(stoppable, *rec); err != nil {
@@ -131,8 +137,11 @@ func (i *Installer) tryNext(ctx context.Context, rec Record) error {
 	if err != nil {
 		return err
 	}
+	if i.podman && i.boot.Restarts(ctx) {
+		return &Problem{Code: "old_podman_restart"}
+	}
 	base := i.Engine.Project()
-	next := &Next{Project: base + secondly, Version: i.Version, Settings: rec.Settings}
+	next := &Next{Project: base + secondly, Version: i.Version, Settings: rec.Settings, ID: rand.Text()}
 	if i.project() != base {
 		next.Project = base
 	}
@@ -199,7 +208,7 @@ func (i *Installer) tryNext(ctx context.Context, rec Record) error {
 		return err
 	}
 	data := next.Project + "_backend_data"
-	if _, err := i.helper(ctx, "echo closed > /data/closed; sync", data+":/data"); err != nil {
+	if _, err := i.helper(ctx, "echo "+next.ID+" > /data/update; echo closed > /data/closed; sync", data+":/data"); err != nil {
 		return err
 	}
 	if err := i.start(ctx, next.Settings, core...); err != nil {
@@ -265,22 +274,18 @@ func (i *Installer) common(ctx context.Context, names map[string]string, was []c
 	if name := i.project() + "_" + doorKeys; all[doorKeys] == "" && slices.Contains(strings.Fields(there), name) {
 		all[doorKeys] = name
 	}
+	// Also of a service that is not there just now, such as the gateway of a server whose access was closed.
+	for key, name := range names {
+		if slices.Contains(strings.Fields(there), name) && !slices.Contains(copiedVolumes, key) && !slices.Contains(socketVolumes, key) {
+			all[key] = name
+		}
+	}
 	for _, c := range was {
 		for _, m := range c.Mounts {
 			if m.Type != "volume" || idRE.MatchString(m.Name) { // those without a name hold nothing that is kept
 				continue
 			}
-			known := false
-			for key, name := range names {
-				if name != m.Name {
-					continue
-				}
-				known = true
-				if !slices.Contains(copiedVolumes, key) && !slices.Contains(socketVolumes, key) {
-					all[key] = name
-				}
-			}
-			if !known {
+			if !slices.Contains(slices.Collect(maps.Values(names)), m.Name) {
 				return nil, &Problem{Code: "update_no_fit", Detail: c.service() + ": " + m.Destination}
 			}
 		}
@@ -352,7 +357,11 @@ func (i *Installer) fits(ctx context.Context, old map[string]container, names ma
 	for _, name := range next.Settings.Volumes {
 		takes[name] = name
 	}
+	places := dataPlaces()
 	for service, was := range old {
+		if at := dataInAFolder(was, places); at != "" {
+			return nil, &Problem{Code: "update_no_fit", Detail: service + ": " + at}
+		}
 		at := slices.IndexFunc(made, func(c container) bool { return c.service() == service })
 		if at < 0 {
 			return nil, &Problem{Code: "update_no_fit", Detail: service}
@@ -371,6 +380,9 @@ func (i *Installer) fits(ctx context.Context, old map[string]container, names ma
 				return nil, &Problem{Code: "update_no_fit", Detail: service + ": " + port}
 			}
 		}
+	}
+	if name, err := i.elsewhere(ctx, pairs); err != nil || name != "" {
+		return nil, errors.Join(&Problem{Code: "update_no_fit", Detail: name}, err)
 	}
 	return pairs, nil
 }
@@ -447,6 +459,9 @@ func (i *Installer) check(ctx context.Context, next *Next, counted string) error
 	for _, c := range made {
 		is[c.service()] = c
 	}
+	if err := i.migrated(ctx, is["backend"].ID); err != nil {
+		return err
+	}
 	now, err := i.count(ctx, is["postgres"].ID)
 	if err != nil {
 		return err
@@ -454,7 +469,7 @@ func (i *Installer) check(ctx context.Context, next *Next, counted string) error
 	if now != counted {
 		return &Problem{Code: "update_lost"}
 	}
-	out, err := i.engine(ctx, "exec", is["backend"].ID, "node", "scripts/check-update.js")
+	out, err := i.engine(ctx, "exec", is["backend"].ID, "node", "scripts/check-update.js", "all")
 	if err != nil {
 		return errors.Join(&Problem{Code: "update_check"}, err)
 	}
@@ -478,6 +493,42 @@ func (i *Installer) check(ctx context.Context, next *Next, counted string) error
 		return &Problem{Code: "update_ended"}
 	}
 	return nil
+}
+
+// migrated waits until the new version has brought its database up to date. With a long history on a small computer that
+// can take many minutes, and only the time for the whole update ends it. One that cannot even say that it works is given up.
+func (i *Installer) migrated(ctx context.Context, backend string) error {
+	started, starts, silent := "", 0, 0
+	for {
+		now, err := i.inspect(ctx, backend)
+		if err != nil {
+			return err
+		}
+		if len(now) != 1 || !now[0].State.Running {
+			return &Problem{Code: "update_ended"}
+		}
+		if at := now[0].State.StartedAt; at != started {
+			if started, starts = at, starts+1; starts > 3 {
+				return &Problem{Code: "update_ended"}
+			}
+		}
+		// While it starts anew there is nothing to ask, so an error is no answer yet.
+		out, err := i.engine(ctx, "exec", backend, "node", "scripts/check-update.js", "migrated")
+		if strings.Contains(out, "NERONET-CHECK {") {
+			return nil
+		}
+		if silent++; strings.Contains(out, "NERONET-WAIT") {
+			silent = 0
+		}
+		if silent > 60 {
+			return errors.Join(&Problem{Code: "update_check"}, err)
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(&Problem{Code: "update_check"}, ctx.Err())
+		case <-time.After(i.wait):
+		}
+	}
 }
 
 // visitPages opens the new version's pages the way a browser does, on the port of the machine. The certificate is the
@@ -518,19 +569,47 @@ func visitPages(ctx context.Context, frontend container, s Settings) error {
 }
 
 // unused says whether nobody can have changed anything in the old server since it was stopped: its backend is the only way,
-// and an engine that starts again would have started it.
+// and an engine that starts again would have started it. One that is gone, because somebody cleaned up, did not run.
 func (i *Installer) unused(ctx context.Context, next *Next) (bool, error) {
-	for _, c := range next.Containers {
-		if c.Service != "backend" {
-			continue
-		}
-		now, err := i.inspect(ctx, c.ID)
-		if err != nil {
-			return false, err
-		}
-		return len(now) == 1 && !now[0].State.Running && now[0].State.StartedAt == next.Started, nil
+	now, err := i.containers(ctx, projectLabel+"="+i.before(i.Status().Record))
+	if err != nil {
+		return false, err
 	}
-	return false, nil
+	for _, c := range now {
+		if c.service() == "backend" && (c.State.Running || c.State.StartedAt != next.Started) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// What became of the copy that an update made.
+const (
+	copyClosed = "closed" // the new version has not acted yet: there is a way back
+	copyOpened = "opened" // it has, and somebody may have used it: there is none
+	copyLost   = "lost"   // what is there is not the copy that was checked, or not all of it
+)
+
+func (i *Installer) copyState(ctx context.Context, next *Next) (string, error) {
+	there, err := i.engine(ctx, "volume", "ls", "--quiet")
+	if err != nil {
+		return "", err
+	}
+	for _, key := range copiedVolumes {
+		if !slices.Contains(strings.Fields(there), next.Project+"_"+key) {
+			return copyLost, nil // and naming it to the engine would make a new one
+		}
+	}
+	said, err := i.helper(ctx, `if [ "$(cat /data/update)" != "`+next.ID+`" ]; then echo lost; elif [ -e /data/closed ]; then echo closed; else echo opened; fi`,
+		next.Project+"_backend_data:/data:ro")
+	if err != nil {
+		return "", err
+	}
+	switch said = strings.TrimSpace(said); said {
+	case copyClosed, copyOpened, copyLost:
+		return said, nil
+	}
+	return "", errNoAnswer
 }
 
 // handOver makes the new version the server. Every part of it can be done again after a cut.
@@ -541,13 +620,23 @@ func (i *Installer) unused(ctx context.Context, next *Next) (bool, error) {
 func (i *Installer) handOver(ctx context.Context) error {
 	i.step("switch")
 	next := i.Status().Record.Next
+	if semver.Compare(i.Version, next.Version) < 0 {
+		return &Problem{Code: "older_program", Detail: next.Version}
+	}
 	i.turnTo(next.Project)
 	defer i.turnTo("")
 	i.trying = !i.podman
 	defer func() { i.trying = false }()
-	made, err := i.containers(ctx, projectLabel+"="+next.Project)
+	state, err := i.copyState(ctx, next)
 	if err != nil {
 		return i.openFailed(err)
+	}
+	made, err := i.madeFor(ctx, next, state == copyOpened)
+	if err != nil {
+		return i.openFailed(err)
+	}
+	if state == copyLost || made == nil {
+		return i.goBack(ctx, &Problem{Code: "update_lost"})
 	}
 	starts := func(name string, ids ...string) error {
 		if i.podman {
@@ -570,9 +659,13 @@ func (i *Installer) handOver(ctx context.Context) error {
 		}
 		return ids
 	}
+	old, err := i.left(ctx, next)
+	if err != nil {
+		return i.openFailed(err)
+	}
 	was := func(services ...string) (ids []string) {
 		for _, service := range services {
-			for _, c := range next.Containers {
+			for _, c := range old {
 				if c.Service == service {
 					ids = append(ids, c.ID)
 				}
@@ -580,26 +673,34 @@ func (i *Installer) handOver(ctx context.Context) error {
 		}
 		return ids
 	}
-	if err := starts("unless-stopped", is("postgres", "valkey")...); err != nil {
+	// "always" until it has come up: a cut in the middle of a restart can look as if somebody had stopped it by hand.
+	if err := starts("always", is("postgres", "valkey")...); err != nil {
 		return i.openFailed(err)
 	}
 	if err := starts("no", was("backend", "frontend")...); err != nil {
 		return i.openFailed(err)
 	}
 	// From here on only a person can start the old backend. If something did before, somebody may have changed something
-	// there, and going forward would lose it.
-	switch still, err := i.unused(ctx, next); {
-	case err != nil:
-		return i.openFailed(err)
-	case !still:
-		return i.goBack(ctx, &Problem{Code: "old_came_back", Detail: "backend"})
-	}
-	// The mark is written now and not before: with it the new version opens at its next start, whoever starts it.
-	if _, err := i.helper(ctx, "[ ! -e /data/closed ] || { echo checked > /data/.closed; sync; mv /data/.closed /data/closed; sync; }",
-		next.Project+"_backend_data:/data"); err != nil {
+	// there, and going forward would lose it. Unless the new version has been open: then that is where people are.
+	still, err := i.unused(ctx, next)
+	if err != nil {
 		return i.openFailed(err)
 	}
-	if err := starts("unless-stopped", is("frontend", "backend")...); err != nil {
+	if state == copyClosed {
+		if !still {
+			code := "old_came_back"
+			if i.within == "settle" {
+				code = "update_cut" // the machine began again before the switch, and what started the old server was that
+			}
+			return i.goBack(ctx, &Problem{Code: code, Detail: "backend"})
+		}
+		// The mark is written now and not before: with it the new version opens at its next start, whoever starts it.
+		if _, err := i.helper(ctx, "[ ! -e /data/closed ] || { echo checked > /data/.closed; sync; mv /data/.closed /data/closed; sync; }",
+			next.Project+"_backend_data:/data"); err != nil {
+			return i.openFailed(err)
+		}
+	}
+	if err := starts("always", is("frontend", "backend")...); err != nil {
 		return i.openFailed(err)
 	}
 	if i.podman {
@@ -608,7 +709,7 @@ func (i *Installer) handOver(ctx context.Context) error {
 		}
 	}
 	var others []string
-	for _, c := range next.Containers {
+	for _, c := range old {
 		if c.Running && !slices.Contains(ways, c.Service) {
 			others = append(others, c.ID)
 		}
@@ -616,18 +717,140 @@ func (i *Installer) handOver(ctx context.Context) error {
 	if err := starts("no", others...); err != nil {
 		return i.openFailed(err)
 	}
-	now, err := i.inspect(ctx, others...)
-	if err != nil {
-		return i.openFailed(err)
-	}
-	for _, c := range now {
-		if c.State.Running { // after a cut some of them do, and hold the ports
-			if _, err := i.engine(ctx, "stop", "--time", "60", c.ID); err != nil {
-				return i.openFailed(err)
+	if len(others) > 0 {
+		now, err := i.inspect(ctx, others...)
+		if err != nil {
+			return i.openFailed(err)
+		}
+		for _, c := range now {
+			if c.State.Running { // after a cut some of them do, and hold the ports
+				if _, err := i.engine(ctx, "stop", "--time", "60", c.ID); err != nil {
+					return i.openFailed(err)
+				}
 			}
 		}
 	}
-	return i.openFailed(i.open(ctx, next, made))
+	if err := i.wake(ctx, made); err != nil {
+		opened, e := i.hasOpened(ctx, next, made)
+		if e == nil && !opened {
+			return i.goBack(ctx, errors.Join(&Problem{Code: "update_ended"}, err))
+		}
+		if e != nil || semver.Compare(i.Version, next.Version) <= 0 {
+			return i.openFailed(errors.Join(err, e))
+		}
+		if err := i.repair(ctx, next); err != nil {
+			return i.openFailed(err)
+		}
+	}
+	// Nothing of the old server is given up for data that is not the copy.
+	if state, err = i.copyState(ctx, next); err != nil || state != copyOpened {
+		return i.openFailed(errors.Join(fmt.Errorf("the data of the new version is %q", state), err))
+	}
+	return i.openFailed(i.open(ctx, next, !still))
+}
+
+// left are the containers of the old server that are still there. Somebody who cleans up the engine deletes the stopped ones.
+func (i *Installer) left(ctx context.Context, next *Next) ([]oldContainer, error) {
+	now, err := i.containers(ctx, projectLabel+"="+i.before(i.Status().Record))
+	return slices.DeleteFunc(slices.Clone(next.Containers), func(c oldContainer) bool {
+		return !slices.ContainsFunc(now, func(n container) bool { return n.ID == c.ID })
+	}), err
+}
+
+// madeFor are the containers of the new version, or none when some of those it needs are gone. again makes them anew: their
+// data is there, and people have used it.
+func (i *Installer) madeFor(ctx context.Context, next *Next, again bool) ([]container, error) {
+	for {
+		made, err := i.containers(ctx, projectLabel+"="+next.Project)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(core, func(name string) bool {
+			return !slices.ContainsFunc(made, func(c container) bool { return c.service() == name })
+		}) {
+			return made, nil
+		}
+		if !again {
+			return nil, nil
+		}
+		again = false
+		if _, err := i.compose(ctx, next.Settings, append([]string{"create", "--no-build"}, core...)...); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// wake starts the new version again, open this time, and waits until it answers.
+func (i *Installer) wake(ctx context.Context, made []container) error {
+	if i.within == "" {
+		i.whole("open")
+	}
+	for _, service := range core {
+		for _, c := range made {
+			if c.service() != service {
+				continue
+			}
+			do := []string{"start", c.ID} // after a cut
+			if service == "backend" {
+				do = []string{"restart", "--time", "60", c.ID}
+			}
+			if _, err := i.engine(ctx, do...); err != nil {
+				return err
+			}
+			if service == "frontend" {
+				continue // the backend is what can fail, and only it leaves a mark
+			}
+			if err := i.healthy(ctx, c.ID, 6); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// hasOpened stops the new backend, which did not come up, and says whether it has acted. The file that kept it closed tells:
+// the backend removes it before it does anything that somebody could notice. While it is there nobody can have changed
+// anything, and the update may still go back. That is written down here, so that a cut does not send it forward again.
+func (i *Installer) hasOpened(ctx context.Context, next *Next, made []container) (bool, error) {
+	var backend string
+	for _, c := range made {
+		if c.service() == "backend" {
+			backend = c.ID
+		}
+	}
+	if _, err := i.engine(ctx, "stop", "--time", "60", backend); err != nil {
+		return false, err
+	}
+	switch state, err := i.copyState(ctx, next); {
+	case err != nil:
+		return false, err
+	case state == copyClosed:
+		return false, i.change(func(r *Record) { r.Next.Passed = false })
+	}
+	_, err := i.engine(ctx, "start", backend)
+	return true, err
+}
+
+// repair puts the version of this program in the place of a newer one that opened and then stopped working. There is no
+// copy to go back to any more, so a backup comes first.
+func (i *Installer) repair(ctx context.Context, next *Next) error {
+	if err := i.backups(ctx, next.Settings); err != nil {
+		return err
+	}
+	if err := i.backupNow(ctx, next.Settings); err != nil {
+		return err
+	}
+	if err := writeFiles(i.Dir, next.Settings, i.Images, nil); err != nil {
+		return err
+	}
+	if err := i.download(ctx, next.Settings); err != nil {
+		return err
+	}
+	if err := i.start(ctx, next.Settings, core...); err != nil {
+		return err
+	}
+	next.Version = i.Version
+	return i.change(func(r *Record) { r.Next.Version = next.Version })
 }
 
 // openFailed is a fault after the point where the old server could still come back.
@@ -638,37 +861,24 @@ func (i *Installer) openFailed(err error) error {
 	return errors.Join(&Problem{Code: "update_open"}, err)
 }
 
-// open lets people and devices in, and then takes the old server away.
-func (i *Installer) open(ctx context.Context, next *Next, made []container) error {
-	if i.within == "" {
-		i.whole("open")
-	}
-	for _, c := range made {
-		if c.service() == "postgres" || c.service() == "valkey" {
-			if _, err := i.engine(ctx, "start", c.ID); err != nil { // after a cut
-				return err
-			}
-		}
-	}
-	for _, c := range made {
-		if c.service() == "backend" {
-			if _, err := i.engine(ctx, "restart", "--time", "60", c.ID); err != nil {
-				return err
-			}
-			if err := i.healthy(ctx, c.ID); err != nil {
-				return err
-			}
-		}
-	}
+// open lets the devices in, and then takes the old server away. used says that somebody may have saved something there
+// after the new version had opened.
+func (i *Installer) open(ctx context.Context, next *Next, used bool) error {
 	// The gateways have one identity: the new one starts when the old one has stopped, and is made before that.
 	if _, err := i.compose(ctx, next.Settings, append([]string{"--profile", "backup", "create", "--no-build"}, i.allowed(next.Settings)...)...); err != nil {
 		return err
 	}
-	if err := i.stopWays(ctx, next.Containers); err != nil {
+	if err := i.switchWays(ctx, next); err != nil && !i.closed() {
 		return err
 	}
 	if err := i.start(ctx, next.Settings, i.allowed(next.Settings)...); err != nil {
 		return err
+	}
+	// Somebody may have closed all access while they started. What comes next can fail, and the way would stay open.
+	if i.closed() {
+		if err := i.shutWays(ctx); err != nil {
+			return err
+		}
 	}
 	if err := i.backups(ctx, next.Settings); err != nil {
 		return err
@@ -678,17 +888,16 @@ func (i *Installer) open(ctx context.Context, next *Next, made []container) erro
 		if err != nil {
 			return err
 		}
-		if err := i.policy(ctx, "unless-stopped", ids...); err != nil {
-			return err
+		for _, id := range ids {
+			if err := i.policy(ctx, "unless-stopped", id); err != nil && !i.closed() {
+				return err
+			}
 		}
 	}
 	if err := i.change(func(r *Record) {
-		was := r.Project
-		if was == "" {
-			was = i.Engine.Project()
-		}
+		was := i.before(r)
 		*r = Record{Settings: next.Settings, Version: next.Version, Ready: true, Old: r.Old, Project: next.Project, Closed: r.Closed}
-		r.Leaving = &Leaving{Project: was, Until: time.Now().Add(keepFor).UTC().Truncate(time.Second)}
+		r.Leaving = &Leaving{Project: was, Until: time.Now().Add(keepFor).UTC().Truncate(time.Second), Used: used}
 		for _, key := range slices.Concat(copiedVolumes, socketVolumes) {
 			r.Leaving.Volumes = append(r.Leaving.Volumes, was+"_"+key)
 		}
@@ -698,15 +907,24 @@ func (i *Installer) open(ctx context.Context, next *Next, made []container) erro
 	i.turnTo("")
 	i.trying = false
 	if i.closed() {
-		return errors.Join(i.removeWays(ctx), i.leave(ctx))
+		return i.leave(ctx)
 	}
 	return errors.Join(i.gatewayUp(ctx, next.Settings), i.leave(ctx))
 }
 
-// healthy waits until a container says of itself that it is.
-func (i *Installer) healthy(ctx context.Context, id string) error {
+// before is the project of the server that an update started from.
+func (i *Installer) before(r *Record) string {
+	if r.Project != "" {
+		return r.Project
+	}
+	return i.Engine.Project()
+}
+
+// healthy waits until a container says of itself that it is. One that has to start more often than most does not come up.
+func (i *Installer) healthy(ctx context.Context, id string, most int) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
+	started, starts := "", 0
 	for {
 		now, err := i.inspect(ctx, id)
 		if err != nil {
@@ -718,6 +936,12 @@ func (i *Installer) healthy(ctx context.Context, id string) error {
 		if now[0].State.Health.Status == "healthy" {
 			return nil
 		}
+		if now[0].State.StartedAt != started {
+			started = now[0].State.StartedAt
+			if starts++; starts > most {
+				return &Problem{Code: "update_ended"}
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -726,25 +950,66 @@ func (i *Installer) healthy(ctx context.Context, id string) error {
 	}
 }
 
-func (i *Installer) stopWays(ctx context.Context, all []oldContainer) error {
-	for _, c := range slices.Backward(all) {
-		if !slices.Contains(ways, c.Service) || !c.Running {
-			continue
+// switchWays stops what carries the devices to the old server and starts it for the new one. An owner who is away reaches the
+// guide through it, so after a cut the machine starts one of the two, but for a few quick commands in between.
+func (i *Installer) switchWays(ctx context.Context, next *Next) error {
+	old, err := i.left(ctx, next)
+	if err != nil {
+		return err
+	}
+	var stop, start []string
+	for _, c := range slices.Backward(old) {
+		if c.Running && slices.Contains(ways, c.Service) {
+			stop = append(stop, c.ID)
 		}
-		if !i.podman {
-			if err := i.policy(ctx, "no", c.ID); err != nil && !i.closed() {
+	}
+	made, err := i.containers(ctx, projectLabel+"="+next.Project)
+	if err != nil {
+		return err
+	}
+	for _, service := range ways {
+		for _, c := range made {
+			if c.service() == service {
+				start = append(start, c.ID)
+			}
+		}
+	}
+	stopAll := func() error {
+		for _, id := range stop {
+			if _, err := i.engine(ctx, "stop", "--time", "20", id); err != nil {
 				return err
 			}
 		}
-		if _, err := i.engine(ctx, "stop", "--time", "20", c.ID); err != nil && !i.closed() {
+		return nil
+	}
+	// The old ones start with the machine also when they have been stopped, until the new ones do. An engine that began
+	// again in between has started them once more, so they are stopped twice: two of them must never run.
+	if !i.podman {
+		if err := errors.Join(i.policy(ctx, "always", stop...), stopAll(), i.policy(ctx, "no", stop...)); err != nil {
 			return err
+		}
+	}
+	if err := stopAll(); err != nil {
+		return err
+	}
+	if !i.podman {
+		if err := i.policy(ctx, "always", start...); err != nil {
+			return err
+		}
+	}
+	for _, id := range start {
+		if _, err := i.engine(ctx, "start", id); err != nil {
+			log.Printf("A way for the devices is started once more: %v", err) // by start, which makes it anew
 		}
 	}
 	return nil
 }
 
-// closed says whether somebody has closed all access. What carries the devices is not there any more then.
-func (i *Installer) closed() bool { return i.Status().Record.Closed }
+// closed says whether somebody has closed all access. What carries the devices has to be gone then.
+func (i *Installer) closed() bool {
+	rec := i.Status().Record
+	return rec != nil && rec.Closed
+}
 
 // goBack starts the old server again and takes the copy away. why is the reason, which it returns.
 func (i *Installer) goBack(ctx context.Context, why error) error {
@@ -771,24 +1036,24 @@ func (i *Installer) goBack(ctx context.Context, why error) error {
 	}
 	_ = os.Remove(filepath.Join(i.Dir, trial))
 	_ = os.RemoveAll(filepath.Join(i.Dir, beforeDir))
-	if i.closed() {
-		return errors.Join(why, i.removeWays(ctx))
-	}
 	return why
 }
 
 func (i *Installer) back(ctx context.Context, next *Next) error {
-	// The old one starts with the machine again before anything else is done. The new one never did.
-	var stopped []string
-	for _, c := range next.Containers {
-		if c.Running && !slices.Contains(ways, c.Service) {
-			stopped = append(stopped, c.ID)
-		}
+	// The new one stops starting with the machine, if it did already, and then the old one starts with it again.
+	if err := i.notWithMachine(ctx, next.Project); err != nil {
+		return err
+	}
+	old, err := i.left(ctx, next)
+	if err != nil {
+		return err
 	}
 	if !i.podman {
-		for _, id := range stopped {
-			if err := i.policy(ctx, "always", id); err != nil {
-				return err
+		for _, c := range old {
+			if c.Running && !slices.Contains(ways, c.Service) {
+				if err := i.policy(ctx, "always", c.ID); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -808,7 +1073,15 @@ func (i *Installer) back(ctx context.Context, next *Next) error {
 			return err
 		}
 	}
-	for _, c := range next.Containers {
+	if err := i.putBackFiles(); err != nil {
+		return err
+	}
+	i.trying = false
+	i.turnTo("")
+	if err := i.makeAgain(ctx, next, old); err != nil {
+		return err
+	}
+	for _, c := range old {
 		way := slices.Contains(ways, c.Service)
 		if !c.Running || (way && i.closed()) {
 			continue
@@ -817,9 +1090,9 @@ func (i *Installer) back(ctx context.Context, next *Next) error {
 			return err
 		}
 	}
-	for _, c := range next.Containers {
+	for _, c := range old {
 		if c.Service == "backend" {
-			if err := i.healthy(ctx, c.ID); err != nil {
+			if err := i.healthy(ctx, c.ID, math.MaxInt); err != nil {
 				return err
 			}
 		}
@@ -829,7 +1102,45 @@ func (i *Installer) back(ctx context.Context, next *Next) error {
 			}
 		}
 	}
-	return i.putBackFiles()
+	return nil
+}
+
+// makeAgain makes the containers of the old server that somebody has cleaned away. Their data and their files are there.
+func (i *Installer) makeAgain(ctx context.Context, next *Next, there []oldContainer) error {
+	var gone []string
+	for _, c := range next.Containers {
+		shut := slices.Contains(ways, c.Service) && i.closed()
+		if c.Running && !shut && !slices.ContainsFunc(there, func(o oldContainer) bool { return o.ID == c.ID }) {
+			gone = append(gone, c.Service)
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	_, err := i.compose(ctx, i.Status().Record.Settings, append([]string{"--profile", "backup", "up", "--detach", "--no-build", "--wait", "--wait-timeout", "600"}, gone...)...)
+	return err
+}
+
+func (i *Installer) notWithMachine(ctx context.Context, project string) error {
+	if i.podman {
+		if now, err := i.boot.Project(i.unit()); err != nil || now != project {
+			return err
+		}
+		i.turnTo("")
+		return i.startsWithMachine(ctx)
+	}
+	all, err := i.containers(ctx, projectLabel+"="+project)
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		if p := c.HostConfig.RestartPolicy.Name; p != "no" && p != "" {
+			if err := i.policy(ctx, "no", c.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // removeVolumes deletes the volumes that belong to one of the two projects alone, by name. What the two have in common is
@@ -887,18 +1198,26 @@ func (i *Installer) leave(ctx context.Context) error {
 	if err := i.forgetLater(ctx, l); err != nil {
 		return err
 	}
+	if l.Used {
+		if time.Now().After(l.Until) {
+			return i.tidy(ctx, true)
+		}
+		i.set(func(s *Status) { s.Note = &Problem{Code: "old_used_too", Detail: l.Until.Format(time.DateOnly)} })
+		return nil
+	}
 	if err := i.backupNow(ctx, rec.Settings); err != nil {
 		log.Printf("The first backup of the new version was not made: %v", err)
 		i.set(func(s *Status) { s.Note = &Problem{Code: "old_copy_kept", Detail: l.Until.Format(time.DateOnly)} })
 		return nil
 	}
-	return i.tidy(ctx)
+	return i.tidy(ctx, false)
 }
 
-// tidy deletes the data of the server before the last update.
-func (i *Installer) tidy(ctx context.Context) error {
+// tidy deletes the data of the server before the last update. What somebody may have saved there afterwards goes only
+// when all of it has to.
+func (i *Installer) tidy(ctx context.Context, all bool) error {
 	rec := i.Status().Record
-	if rec == nil || rec.Leaving == nil {
+	if rec == nil || rec.Leaving == nil || (rec.Leaving.Used && !all) {
 		return nil
 	}
 	if err := i.stopForgetting(ctx); err != nil {
@@ -946,49 +1265,72 @@ func (i *Installer) forgetLater(ctx context.Context, l Leaving) error {
 	return err
 }
 
-// CloseAccess stops what carries the devices, at once and also while an update runs: until the new version is open nobody
-// can take a device's access away, and this is the way to cut off a stolen phone.
+// CloseAccess takes away what carries the devices, at once and also while an update runs: until the new version is open
+// nobody can take a device's access away, and this is the way to cut off a stolen phone.
 func (i *Installer) CloseAccess(ctx context.Context) error {
 	rec := i.Status().Record
 	if rec == nil || !rec.Ready {
 		return &Problem{Code: "no_server"}
 	}
+	i.set(func(s *Status) { s.Closing, i.reshut = true, true })
 	if err := i.change(func(r *Record) { r.Closed = true }); err != nil {
 		return err
 	}
-	for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
-		all, err := i.containers(ctx, projectLabel+"="+project)
-		if err != nil {
-			return err
-		}
-		for _, c := range all {
-			// Removed and not only stopped: a stopped one can start again with the machine.
-			if slices.Contains(ways, c.service()) {
+	return i.shutWays(context.WithoutCancel(ctx)) // whoever asked may have closed the page
+}
+
+// shutWays removes every container that carries devices, of both projects, and looks until none is left: something can be
+// starting them just now. Removed and not only stopped, because a stopped one can start again with the machine. It is also
+// what ends every task while access is closed.
+func (i *Installer) shutWays(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	for range 10 {
+		found := false
+		for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
+			all, err := i.containers(ctx, projectLabel+"="+project)
+			if err != nil {
+				return err
+			}
+			for _, c := range all {
+				if !slices.Contains(ways, c.service()) {
+					continue
+				}
+				found = true
 				if _, err := i.engine(ctx, "rm", "--force", c.ID); err != nil {
 					return err
 				}
 			}
 		}
+		if !found {
+			i.set(func(s *Status) { s.Closing = false })
+			return nil
+		}
 	}
-	return nil
+	return &Problem{Code: "still_open"}
 }
 
-// OpenAccess lets the devices in again.
+// OpenAccess lets the devices in again. Until they are, access counts as closed, and a cut or a fault leaves it so.
 func (i *Installer) OpenAccess(ctx context.Context) error {
 	rec := i.Status().Record
 	if rec == nil || !rec.Ready || !rec.Closed {
 		return &Problem{Code: "no_server"}
 	}
 	return i.run(ctx, "access", func(ctx context.Context) error {
-		if err := i.change(func(r *Record) { r.Closed = false }); err != nil {
-			return err
-		}
+		i.set(func(*Status) { i.reshut = false })
 		i.step("start")
 		args := []string{"up", "--detach", "--no-build", "--no-deps", "--wait", "--wait-timeout", "300"}
 		if _, err := i.up(ctx, rec.Settings, args, waysOf(rec.Settings)...); err != nil {
 			return err
 		}
-		return i.gatewayUp(ctx, rec.Settings)
+		if err := i.gatewayUp(ctx, rec.Settings); err != nil {
+			return err
+		}
+		return i.change(func(r *Record) {
+			i.mu.Lock()
+			defer i.mu.Unlock()
+			r.Closed = i.reshut
+		})
 	})
 }
 
@@ -998,13 +1340,6 @@ func (i *Installer) allowed(s Settings) []string {
 		return nil
 	}
 	return slices.DeleteFunc(servicesOf(s), func(name string) bool { return slices.Contains(ways, name) || name == "backup" })
-}
-
-// removeWays takes the containers away that carry devices, so that nothing starts them until OpenAccess.
-func (i *Installer) removeWays(ctx context.Context) error {
-	s := i.Status().Record.Settings
-	_, err := i.compose(ctx, s, append([]string{"rm", "--stop", "--force"}, waysOf(s)...)...)
-	return err
 }
 
 func waysOf(s Settings) []string {
@@ -1017,15 +1352,13 @@ func (i *Installer) settleUpdate(ctx context.Context) error {
 	if next == nil {
 		return i.leave(ctx)
 	}
-	forward := next.Passed
-	if forward {
-		var err error
-		if forward, err = i.unused(ctx, next); err != nil {
-			return err
+	if next.Passed { // it may have been open: handOver finds out, and whether there still is a way back
+		err := i.handOver(ctx)
+		if rec := i.Status().Record; err != nil && rec.Next == nil && rec.WentBack != nil {
+			log.Printf("The new version was given up: %v", err)
+			return nil // the server runs as before, and the page says why
 		}
-	}
-	if forward {
-		return i.handOver(ctx)
+		return err
 	}
 	if err := i.back(ctx, next); err != nil {
 		return errors.Join(&Problem{Code: "old_not_back", Detail: i.Dir}, err)
@@ -1037,9 +1370,6 @@ func (i *Installer) settleUpdate(ctx context.Context) error {
 	}
 	_ = os.Remove(filepath.Join(i.Dir, trial))
 	_ = os.RemoveAll(filepath.Join(i.Dir, beforeDir))
-	if i.closed() {
-		return i.removeWays(ctx)
-	}
 	return nil
 }
 

@@ -21,6 +21,17 @@ function answer(req, res) {
 }
 
 async function start() {
+  // It answers before the migrations: with a long history they take longer than the engine waits for an answer, and the
+  // guide asks for their end by itself.
+  // Nothing listens for upgrades: a request for a WebSocket is answered like any other.
+  const server = http.createServer(answer);
+  const stop = () => {
+    server.close(() => closeDatabase().then(() => process.exit(0)));
+    server.closeAllConnections();
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  server.listen(config.PORT, config.HOST, () => logger.info('Closed until this version has been checked.'));
   try {
     config.assertProductionSecrets();
     await runMigrations(getPgPool());
@@ -35,15 +46,6 @@ async function start() {
       .catch(() => {});
   await alive();
   setInterval(alive, 60_000).unref();
-  // Nothing listens for upgrades: a request for a WebSocket is answered like any other.
-  const server = http.createServer(answer);
-  const stop = () => {
-    server.close(() => closeDatabase().then(() => process.exit(0)));
-    server.closeAllConnections();
-  };
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
-  server.listen(config.PORT, config.HOST, () => logger.info('Closed until this version has been checked.'));
 }
 
 module.exports = { start };

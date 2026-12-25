@@ -543,7 +543,7 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 		"old_not_running", "old_has_more", "old_own_files", "old_no_https", "old_unreadable", "old_odd_setting", "old_other_ports", "old_is_newer",
 		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "old_unsettled", "install_begun", "no_room",
 		"update_no_fit", "update_lost", "update_check", "update_pages", "update_ended", "update_open", "update_cut", "access_closed", "old_copy_kept",
-		"not_owner_key", "no_signed_list", "signed_with_another", "sign_again"} {
+		"older_program", "old_used_too", "still_open", "update_first", "not_newer", "not_owner_key", "no_signed_list", "signed_with_another", "sign_again"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)
 		}

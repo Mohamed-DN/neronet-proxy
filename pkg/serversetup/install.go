@@ -76,6 +76,8 @@ type Status struct {
 	Update  bool     `json:"update"` // this program is newer than the server
 	// GivenBack says that a takeover was cut in the middle and the old server runs again.
 	GivenBack bool `json:"givenBack,omitempty"`
+	// Closing says that access is to be closed, and that it is not certain yet that it is.
+	Closing bool `json:"closing,omitempty"`
 }
 
 // Installer looks after the server in one folder.
@@ -98,6 +100,7 @@ type Installer struct {
 	within string // the step to show, when others are parts of it
 	on     string // the project that Compose commands are about, where it is not the one of the record
 	saving sync.Mutex
+	reshut bool // somebody closed all access while it was being opened
 	visit  func(ctx context.Context, frontend container, s Settings) error
 }
 
@@ -112,7 +115,8 @@ func Open(dir, version string, img Images, engine Engine) (*Installer, error) {
 	if rec != nil && rec.Ready {
 		i.status.Phase, i.status.URL = "ready", rec.URL()
 		i.status.Update = semver.Compare(version, rec.Version) > 0
-		if version == rec.Version {
+		i.status.Closing = rec.Closed
+		if version == rec.Version && rec.Next == nil {
 			// The files and what is remembered are written one after the other, and the power can go in between.
 			if err := writeCompose(dir, rec.Settings, img); err != nil {
 				return nil, err
@@ -284,6 +288,8 @@ func (i *Installer) run(ctx context.Context, task string, do func(context.Contex
 	}
 	if rec := i.Status().Record; rec != nil && task != "settle" {
 		switch {
+		case rec.Ready && semver.Compare(i.Version, rec.Version) < 0 && task != "access" && task != "copy":
+			return &Problem{Code: "older_program", Detail: rec.Version} // it would bring its own old files
 		case rec.Next != nil:
 			return &Problem{Code: "old_unsettled"}
 		case rec.Closed && task != "access" && task != "copy":
@@ -298,7 +304,14 @@ func (i *Installer) run(ctx context.Context, task string, do func(context.Contex
 		return err
 	}
 	i.podman = podman
-	go func() { i.end(do(context.WithoutCancel(ctx))) }()
+	go func() {
+		ctx := context.WithoutCancel(ctx)
+		err := do(ctx)
+		if i.closed() { // whatever the task started, and also when it failed
+			err = errors.Join(err, i.shutWays(ctx))
+		}
+		i.end(err)
+	}()
 	return nil
 }
 
@@ -416,8 +429,8 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		go func() { defer close(watching); i.watchCertificate(watch, s) }()
 		defer func() { stop(); <-watching }()
 	}
-	args := append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)
-	out, err := i.up(up, s, args)
+	args := []string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}
+	out, err := i.up(up, s, args, more...)
 	// A port that was free a moment ago: something that has just ended can hold it for a few seconds more.
 	for range 2 {
 		if err == nil || portTaken(out) == "" {
@@ -428,7 +441,7 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 			return err
 		case <-time.After(5 * i.wait):
 		}
-		out, err = i.up(up, s, args)
+		out, err = i.up(up, s, args, more...)
 	}
 	if port := portTaken(out); err != nil && port != "" {
 		return errors.Join(&Problem{Code: "port_taken", Detail: port}, err)

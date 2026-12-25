@@ -225,7 +225,9 @@ func namesOf(project, folder, home string) []string {
 	return names
 }
 
-// startsIt says whether a unit, or a script that it runs, names the server.
+var startsContainersRE = regexp.MustCompile(`podman|docker|compose|stack\.sh`)
+
+// startsIt says whether a unit, or a script that it runs, names the server and does something with containers.
 func startsIt(unit, home string, names []string) bool {
 	texts := []string{unit}
 	for line := range strings.Lines(unit) {
@@ -241,6 +243,10 @@ func startsIt(unit, home string, names []string) bool {
 				texts = append(texts, string(b))
 			}
 		}
+	}
+	// The name alone says little: "neronet" is a program of its own too, with units that have to stay.
+	if !slices.ContainsFunc(texts, startsContainersRE.MatchString) {
+		return false
 	}
 	return slices.ContainsFunc(names, func(name string) bool {
 		whole := regexp.MustCompile(`(^|[^A-Za-z0-9_-])` + regexp.QuoteMeta(name) + `([^A-Za-z0-9_-]|$)`)

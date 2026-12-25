@@ -17,15 +17,16 @@ the middle.
    it again. Nothing is copied back, so there is no half-restored state.
 2. **The new version is closed until it has been checked.** The guide writes a file `closed` into the copy. A backend
    that finds it does not load the server at all: it migrates the copy and answers 503 to everything, before a body, a
-   cookie or a WebSocket is looked at. No request, signal or port opens it. The guide writes `checked` when the old
-   server can no longer start, and the next start of the backend is an open one. An open backend is so always a fresh
-   process, and nothing in it has counted the time before.
+   cookie or a WebSocket is looked at. It answers so while it migrates, however long that takes. No request, signal or
+   port opens it. The guide writes `checked` when the old server can no longer start, and the next start of the backend is
+   an open one. An open backend is so always a fresh process, and nothing in it has counted the time before.
 3. **What is checked**: every migration is there; the numbers of people, blocked accounts, second factors, administrators,
    devices, held and quarantined devices, rules, services, keys and revocations, and the end of the audit trail, are what
    they were when the old backend had stopped; the secrets of every organisation open, and the network of its devices can
-   be worked out, in a session that cannot write; the pages open through the server's own TLS; the backend is still the
-   same process after a minute. The answers are numbers and codes. A failure or 45 minutes without the site mean going
-   back, and the guide says which check it was.
+   be worked out, in a session that cannot write; after that, the server prepares the copy as an open start does and
+   answers one question to the check alone; the pages open through the server's own TLS; the backend is still the same
+   process after a minute. The answers are numbers and codes. A failure or 45 minutes without the site mean going back,
+   and the guide says which check it was.
 4. **Two names in turn.** The two versions are two Compose projects, `neronet-server` and `neronet-server-2`. In one
    project the containers are replaced one by one, and a cut in that half minute leaves a mixture that nothing starts.
    The gateway's identity, the keys of the door, the certificates and the backups are never copied: both projects name the
@@ -42,14 +43,26 @@ the middle.
 8. **The old data has an end.** The old containers go as soon as the new version is open. The old volumes go when its
    first backup was made and read back. If there is none, a container that does nothing else empties them after seven days:
    they hold what people delete from now on, and they are not encrypted.
-9. **Never in a loop.** Only a person starts an update. The record keeps why the last one went back, as a code.
+9. **The file `closed` decides which data counts.** The open start takes it away for good before it does anything that
+   somebody could notice: before it listens, and before anything that works by itself. If it cannot, it ends. While the
+   file is there the new version has not acted, and the guide goes back also after the check. Once it is gone the guide
+   never goes back, whatever the containers look like, and a start of the old server by hand changes nothing about that.
+   If both have been used, nothing is deleted for seven days and the guide says so. An update that did not open to the
+   end can be finished by the same program or a newer one, and an older program leaves it alone.
+10. **One guide at a time.** The program holds a lock on its folder as long as it runs. A second start leads to the page
+    of the first. Without it, the second would take the running update of the first for one that was cut, and undo it.
+11. **Only data that this program can copy.** A volume with a driver or a place of its own, or a folder of the machine
+    where the server keeps its data, is refused before anything is stopped, here and in a takeover. Two names could mean
+    one folder there, and the copy begins by emptying its target.
+12. **Never in a loop.** Only a person starts an update. The record keeps why the last one went back, as a code.
 
 What is started is what the owner signed: the program is checked before it replaces the old one, and it names every image
 by digest ([ADR 0054](0054-a-server-without-a-terminal.md), point 3).
 
 ## Consequences
 
-- A fault that shows after the opening is not undone. That is the backup, by a person.
+- A fault that shows after the opening is not undone by itself. A newer version of the program repairs it, after a backup,
+  or a person restores the backup.
 - An update needs room for a second copy of the data and takes the site away for some minutes, the time of the copy and a
   minute of watching.
 - Devices that reach each other through a relay lose that way about a minute after the site: the relay may not go on

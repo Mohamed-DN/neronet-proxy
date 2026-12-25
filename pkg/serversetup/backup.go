@@ -55,7 +55,7 @@ func (i *Installer) Copy(ctx context.Context) error {
 		if err := i.backupNow(ctx, rec.Settings); err != nil {
 			return err
 		}
-		return i.tidy(ctx) // the data from before an update was only kept for want of this backup
+		return i.tidy(ctx, false) // the data from before an update was only kept for want of this backup
 	})
 }
 
@@ -225,7 +225,7 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 	}
 	// As scripts/ops/restore.sh does: devices know higher version numbers than the backup, and nobody could check in to a
 	// dead man's switch meanwhile.
-	if _, err := tool(Pipes{}, "backup-restore", "settle-db"); err != nil {
+	if _, err := tool(Pipes{}, "backup-restore", "settle-db", "--restored"); err != nil {
 		return err
 	}
 	if err := i.start(ctx, s); err != nil {

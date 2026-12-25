@@ -97,7 +97,7 @@ func TestEngineUpdate(t *testing.T) {
 	bad := images
 	bad.Backend = updated + "-bad:1"
 	refuses := filepath.Join(t.TempDir(), "check-update.js")
-	if err := os.WriteFile(refuses, []byte("process.exit(1);\n"), 0o644); err != nil {
+	if err := os.WriteFile(refuses, []byte("if (process.argv[2] !== 'migrated') process.exit(1);\nconsole.log('NERONET-CHECK {}');\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	docker(t, "create", "--name", updated+"-bad", images.Backend)

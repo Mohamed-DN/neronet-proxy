@@ -149,27 +149,61 @@ function createApp() {
   return app;
 }
 
+/**
+ * All that a start does to the data, and nothing that anybody outside could notice. A new version is tried with it on a
+ * copy (scripts/check-update.js, ADR 0078), so whatever works by itself belongs in initDatabase, after it.
+ */
+async function prepareData() {
+  config.assertProductionSecrets();
+  const pool = getPgPool();
+  await runMigrations(pool);
+  await bootstrapPostgresAdmin(pool);
+
+  // A ceiling naming an unknown transport stops the process here rather than at the
+  // first netmap. A ceiling different from the one the netmap was last built under
+  // moves the version, or nodes holding it would be told "unchanged".
+  await require('./services/TransportPolicyService').reconcileCeiling();
+
+  // Organisation secrets stored before they were sealed with the organisation's
+  // data key are sealed now, and data keys wrapped with a retiring KEK re-wrapped.
+  const { CryptoShreddingService } = require('./services/CryptoShreddingService');
+  if (config.SHRED_KEK_PREVIOUS) {
+    await CryptoShreddingService.rewrapAllDataKeys();
+    // Seals this server's name towards the push services with the new one too.
+    await require('./services/AlertService').openIdentity();
+  }
+  await CryptoShreddingService.sealLegacySecrets();
+
+  await require('./services/ControlPlaneKeyService').prepareControlPlaneKey(pool);
+
+  const { ensureBootstrapKey, retireBootstrapKey } = require('./services/PreAuthKeyService');
+  if (!process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY) {
+    await retireBootstrapKey();
+  } else {
+    const adminRes = await pool.query(
+      "SELECT id FROM users WHERE role = 'super-admin' ORDER BY (status = 'active') DESC, created_at, id LIMIT 1"
+    );
+    if (adminRes.rows.length > 0) {
+      await ensureBootstrapKey(process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY, adminRes.rows[0].id);
+    }
+  }
+}
+
 async function initDatabase() {
   try {
-    config.assertProductionSecrets();
     initValkey();
     // Give the connection a moment, then say plainly whether it came up. Without
     // this the in-memory fallback is indistinguishable from a working cache.
     await new Promise((resolve) => setTimeout(resolve, 500));
     await reportValkeyState();
+
+    await prepareData();
+    // From here on this version acts, and an update does not go back any more.
+    require('./services/Closed').opened();
+
     HeartbeatBuffer.startFlusher();
     initTopologySync();
-
-    const pool = getPgPool();
-    await runMigrations(pool);
-    await bootstrapPostgresAdmin(pool);
-
-    // A ceiling naming an unknown transport stops the process here rather than at the
-    // first netmap. A ceiling different from the one the netmap was last built under
-    // moves the version, or nodes holding it would be told "unchanged".
-    const TransportPolicyService = require('./services/TransportPolicyService');
-    await TransportPolicyService.reconcileCeiling();
-    TransportPolicyService.startSweeper();
+    require('./services/TransportPolicyService').startSweeper();
     // Apps whose account no longer stands lose their nodes even when they ask for nothing (ADR 0040).
     require('./services/AppAuthService').startSweeper();
     require('./services/ServiceAccess').startSweeper();
@@ -184,16 +218,6 @@ async function initDatabase() {
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission').startSweeper();
 
-    // Organisation secrets stored before they were sealed with the organisation's
-    // data key are sealed now, and data keys wrapped with a retiring KEK re-wrapped.
-    const { CryptoShreddingService } = require('./services/CryptoShreddingService');
-    if (config.SHRED_KEK_PREVIOUS) {
-      await CryptoShreddingService.rewrapAllDataKeys();
-      // Seals this server's name towards the push services with the new one too.
-      await require('./services/AlertService').openIdentity();
-    }
-    await CryptoShreddingService.sealLegacySecrets();
-
     // Leader election among control plane instances (ADR 0001). Periodic jobs that
     // must run once per fleet, not once per instance, run only on the leader: the
     // dead man's switch and scheduled destruction checks, and metrics sampling. The
@@ -201,20 +225,6 @@ async function initDatabase() {
     await getDistributedLeaderService().start({
       heartbeatIntervalMs: Number(process.env.SOVEREIGN_LEADER_HEARTBEAT_MS || 5000)
     });
-
-    await require('./services/ControlPlaneKeyService').prepareControlPlaneKey(pool);
-
-    const { ensureBootstrapKey, retireBootstrapKey } = require('./services/PreAuthKeyService');
-    if (!process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY) {
-      await retireBootstrapKey();
-    } else {
-      const adminRes = await pool.query(
-        "SELECT id FROM users WHERE role = 'super-admin' ORDER BY (status = 'active') DESC, created_at, id LIMIT 1"
-      );
-      if (adminRes.rows.length > 0) {
-        await ensureBootstrapKey(process.env.SOVEREIGN_BOOTSTRAP_PREAUTH_KEY, adminRes.rows[0].id);
-      }
-    }
 
     // After migrations: the collector writes to system_metrics, which the
     // migrations create.
@@ -290,4 +300,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { app, createApp, initDatabase, start };
+module.exports = { app, createApp, prepareData, initDatabase, start };

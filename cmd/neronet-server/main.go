@@ -62,6 +62,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	hold, err := serversetup.Take(*dir)
+	if errors.Is(err, serversetup.ErrOpenAlready) {
+		return showAgain(serversetup.OpenAt(*dir), *remote || *noBrowser)
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { hold.Release() }()
 	installer, err := serversetup.Open(*dir, version, img, serversetup.FindEngine(*project))
 	if err != nil {
 		return err
@@ -82,6 +90,10 @@ func run() error {
 	defer stop()
 	var next *exec.Cmd
 	guide.Reopen = func(path string) error {
+		if err := installer.Rest(); err != nil {
+			return err
+		}
+		hold.Release()
 		args := os.Args[1:]
 		if *remote {
 			args = append(slices.Clone(args), "-from-another-computer", "-no-browser") // answered already
@@ -89,7 +101,12 @@ func run() error {
 		c := exec.Command(path, args...)
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := c.Start(); err != nil {
-			return err
+			again, e := serversetup.Take(*dir)
+			if e == nil {
+				hold = again
+				installer.Resume()
+			}
+			return errors.Join(err, e)
 		}
 		next = c
 		// This page gets its answer first; the new program opens a page of its own.
@@ -102,6 +119,9 @@ func run() error {
 		return err
 	}
 	address += guide.Fragment()
+	if err := hold.Tell(address); err != nil {
+		log.Printf("Opened a second time, this program will not find its page: %v", err)
+	}
 	fmt.Printf("\nThe guide is open at\n\n  %s\n\nKeep this window open until you are done. Give the address to nobody.\n", address)
 	if !*noBrowser {
 		done, err := openBrowser(address)
@@ -127,6 +147,26 @@ func run() error {
 	if installer.Status().Phase == "working" {
 		fmt.Println("The installation was stopped halfway. Open the program again and it goes on from there.")
 	}
+	return nil
+}
+
+// showAgain is for somebody who closed the page of the guide and opens the program once more: the first one goes on, and
+// its page comes back.
+func showAgain(address string, printed bool) error {
+	switch {
+	case address == "":
+		return errors.New("this program is open already, in another window or for another person of this computer")
+	case printed || !hasDesktop():
+		fmt.Printf("\nThe guide is open already, at\n\n  %s\n\nGive the address to nobody.\n", address)
+		return nil
+	}
+	done, err := openBrowser(address)
+	if err != nil {
+		done()
+		return showAgain(address, true)
+	}
+	time.Sleep(10 * time.Second) // the browser reads the page that leads there
+	done()
 	return nil
 }
 

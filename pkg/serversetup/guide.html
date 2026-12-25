@@ -49,14 +49,14 @@ en: {
   signedTitle: "Only devices that you signed", signedBody: "Even somebody who breaks into this server cannot add a device: this computer refuses it.", signedFirst: "First sign the list in the site: Settings, \"Signed list of devices\". Then give the public half of your key here (owner-public.json).", signedOn: "Switched on. After every new device sign again in the site, or it stays out.",
   updateTitle: "Version {d} is ready to install", updateBody: "A backup is made first. Then the new version starts on a copy of your data and is tried before anybody uses it. If something is wrong, or the power goes, the version of today starts again by itself, as it was.", updateAway: "The site is away for some minutes. Leave this computer on until it is done.",
   updateBack: "The version you had is on again, as it was.", wentBack: "The last try, with version {d}, did not go through",
-  closeTitle: "Until the site is back, nobody can be removed", closeWhy: "An access that ends today goes on until then. Devices that are connected stay connected, but those that go through a relay lose the connection until then.", closeNow: "Close all access now", closeWarn: "Then nobody gets in, not even you, until you let them in again from here.",
-  closed: "All access is closed", closedBody: "No device gets in. The site opens as always.", openAgain: "Let the devices in again", update: "Update now",
+  closeTitle: "Until the site is back, nobody can be removed", closeWhy: "An access that ends today goes on until then. Devices that are connected stay connected, but those that go through a relay lose the connection until then.", closeNow: "Close all access now", closeWarn: "Then nobody gets in through this server, not even you, until you let them in again from here.",
+  closed: "All access is closed", closedBody: "No device gets in through this server. The site opens as always.", closedFirst: "Is a device lost or stolen? Remove it on the site first.", notClosed: "The access is not closed yet", openAgain: "Let the devices in again", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
   still: "Go back", info: "What is this?",
   oldTitle: "There is a NeroNet server here already", oldBody: "It was started by hand from {d}. The guide can look after it from now on: updates, backups, home network, https pages. People, devices and addresses stay the same.",
   oldSafe: "The site is away for a few minutes. The guide works on a copy: if something goes wrong, or the power goes, the old server starts again as it was.", oldTake: "Look after it from here", oldElse: "Install a new server instead",
   oldBack: "The old server is on again, as it was.", oldCut: "The change was cut in the middle. The old server is on again, as it was. You can start over.",
-  oldKept: "The old server is switched off", oldKeptBody: "Its data is still on this computer, as it was on the day of the change. Leave the folder {d} where it is: your certificates are there.",
+  oldKept: "The old server is switched off", oldKeptBody: "Its data is still on this computer, as it was on the day of the change. Leave the folder {d} where it is: your certificates are there.", oldUnits: "These no longer start it with the computer: {d}.",
   failed: "Something went wrong", failedBody: "What was done is kept. Put it right and try again.", retry: "Try again", unknown: "Try again. If it stops here a second time, the technical details say why.", details: "Technical details",
   ready: "Your server is ready", readyBody: "Sign in with your account, then add your devices from the site.", open: "Open NeroNet",
   homeCert: "At first the browser will warn about the certificate: your server made it itself. Continue only on this address.",
@@ -107,7 +107,11 @@ en: {
     update_check:["The new version could not work with your data","It was not used."],
     update_pages:["The pages of the new version did not open","It was not used."],
     update_ended:["The new version stopped by itself","It was not used."],
-    update_open:["The new version is good, but it did not open to the end","Your data is whole. Try again: it goes on from here."],
+    update_open:["The new version did not open to the end","It may already have changed your data, so the old one does not come back by itself. Try again: it goes on from here."],
+    update_first:["Update the server first","The version in use does not know this setting yet."], not_newer:["This version is in use already",""],
+    older_program:["This program is older than your server","Your server uses {d}. Open the newer program, or download it again."],
+    old_used_too:["The old and the new server have both been in use","Nothing was deleted. What was done on the old one meanwhile is missing here. Its data is emptied on {d}."],
+    still_open:["The access is not closed yet","Something keeps it open. Try again, or switch this computer off."],
     update_cut:["The update was cut in the middle","The power went, or this program was closed. You can start over."],
     access_closed:["All access is closed","Let the devices in again first."],
     old_copy_kept:["The data from before the update is still on this computer","The new version could not make its first backup. Save a backup below, and the old data is deleted. Otherwise it is emptied on {d}."],
@@ -157,14 +161,14 @@ it: {
   signedTitle: "Solo dispositivi firmati da te", signedBody: "Nemmeno chi entra di nascosto in questo server può aggiungere un dispositivo: questo computer lo rifiuta.", signedFirst: "Prima firma l'elenco nel sito: Impostazioni, «Elenco firmato dei dispositivi». Poi dai qui la metà pubblica della tua chiave (owner-public.json).", signedOn: "Attivo. Dopo ogni dispositivo nuovo firma di nuovo nel sito, altrimenti resta fuori.",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Prima viene fatto un backup. Poi la nuova versione parte su una copia dei tuoi dati e viene provata prima che qualcuno la usi. Se qualcosa non va, o se manca la corrente, riparte da sola la versione di oggi, com'era.", updateAway: "Il sito manca per qualche minuto. Lascia acceso questo computer finché non ha finito.",
   updateBack: "La versione che avevi è di nuovo accesa, com'era.", wentBack: "L'ultimo tentativo, con la versione {d}, non è riuscito",
-  closeTitle: "Finché il sito non torna, non si può togliere l'accesso a nessuno", closeWhy: "Un accesso che scade oggi dura fino ad allora. I dispositivi collegati restano collegati, ma quelli che passano da un ripetitore restano senza fino ad allora.", closeNow: "Chiudi subito tutti gli accessi", closeWarn: "Poi non entra più nessuno, nemmeno tu, finché non li fai rientrare da qui.",
-  closed: "Tutti gli accessi sono chiusi", closedBody: "Non entra nessun dispositivo. Il sito si apre come sempre.", openAgain: "Fai rientrare i dispositivi", update: "Aggiorna ora",
+  closeTitle: "Finché il sito non torna, non si può togliere l'accesso a nessuno", closeWhy: "Un accesso che scade oggi dura fino ad allora. I dispositivi collegati restano collegati, ma quelli che passano da un ripetitore restano senza fino ad allora.", closeNow: "Chiudi subito tutti gli accessi", closeWarn: "Poi da questo server non entra più nessuno, nemmeno tu, finché non li fai rientrare da qui.",
+  closed: "Tutti gli accessi sono chiusi", closedBody: "Da questo server non entra nessun dispositivo. Il sito si apre come sempre.", closedFirst: "Un dispositivo è perso o rubato? Prima toglilo nel sito.", notClosed: "Gli accessi non sono ancora chiusi", openAgain: "Fai rientrare i dispositivi", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
   still: "Torna indietro", info: "Che cos'è?",
   oldTitle: "Qui c'è già un server NeroNet", oldBody: "È stato avviato a mano da {d}. Da ora può occuparsene la guida: aggiornamenti, backup, rete di casa, pagine https. Persone, dispositivi e indirizzi restano gli stessi.",
   oldSafe: "Il sito manca per qualche minuto. La guida lavora su una copia: se qualcosa va storto, o se va via la corrente, riparte il vecchio server com'era.", oldTake: "Gestiscilo da qui", oldElse: "Installa invece un server nuovo",
   oldBack: "Il vecchio server è di nuovo acceso, com'era.", oldCut: "Il passaggio si è interrotto a metà. Il vecchio server è di nuovo acceso, com'era. Puoi ricominciare.",
-  oldKept: "Il vecchio server è spento", oldKeptBody: "I suoi dati sono ancora su questo computer, com'erano il giorno del passaggio. Lascia la cartella {d} dov'è: lì ci sono i tuoi certificati.",
+  oldKept: "Il vecchio server è spento", oldKeptBody: "I suoi dati sono ancora su questo computer, com'erano il giorno del passaggio. Lascia la cartella {d} dov'è: lì ci sono i tuoi certificati.", oldUnits: "Questi non lo avviano più insieme al computer: {d}.",
   failed: "Qualcosa è andato storto", failedBody: "Quello che è stato fatto resta. Sistema il problema e riprova.", retry: "Riprova", unknown: "Riprova. Se si ferma di nuovo qui, i dettagli tecnici dicono perché.", details: "Dettagli tecnici",
   ready: "Il tuo server è pronto", readyBody: "Entra con il tuo account, poi aggiungi i tuoi dispositivi dal sito.", open: "Apri NeroNet",
   homeCert: "All'inizio il browser avviserà del certificato: l'ha creato il tuo server. Continua solo su questo indirizzo.",
@@ -215,7 +219,11 @@ it: {
     update_check:["La nuova versione non riusciva a lavorare con i tuoi dati","Non è stata usata."],
     update_pages:["Le pagine della nuova versione non si aprivano","Non è stata usata."],
     update_ended:["La nuova versione si è fermata da sola","Non è stata usata."],
-    update_open:["La nuova versione va bene, ma non si è aperta fino in fondo","I tuoi dati sono interi. Riprova: riprende da qui."],
+    update_open:["La nuova versione non si è aperta fino in fondo","Forse ha già cambiato i tuoi dati, perciò quella vecchia non torna da sola. Riprova: riprende da qui."],
+    update_first:["Prima aggiorna il server","La versione in uso non conosce ancora questa impostazione."], not_newer:["Questa versione è già in uso",""],
+    older_program:["Questo programma è più vecchio del tuo server","Il tuo server usa la {d}. Apri il programma più nuovo, o scaricalo di nuovo."],
+    old_used_too:["Il vecchio e il nuovo server sono stati usati tutti e due","Non è stato cancellato niente. Quello che è stato fatto intanto sul vecchio qui manca. I suoi dati vengono svuotati il {d}."],
+    still_open:["Gli accessi non sono ancora chiusi","Qualcosa li tiene aperti. Riprova, o spegni questo computer."],
     update_cut:["L'aggiornamento si è interrotto a metà","È mancata la corrente, o questo programma è stato chiuso. Puoi ricominciare."],
     access_closed:["Tutti gli accessi sono chiusi","Prima fai rientrare i dispositivi."],
     old_copy_kept:["I dati di prima dell'aggiornamento sono ancora su questo computer","La nuova versione non è riuscita a fare il suo primo backup. Salva un backup qui sotto e i vecchi dati vengono cancellati. Altrimenti vengono svuotati il {d}."],
@@ -331,16 +339,16 @@ function stops(status) {
 // away is the part of an update without a site: nobody can take an access away there, so the way to do it is here.
 const away = (s) => s.server && s.server.next && ((s.task === "update" && STEPS.update.indexOf(s.step) > 3) || s.phase === "failed");
 function access(s) {
-  if (s.server.closed) return el("div", { className: "plate" }, el("div", { className: "note warn", role: "status" }, el("b", {}, T.closed)));
+  if (s.server.closed && !s.closing) return el("div", { className: "plate" }, el("div", { className: "note warn", role: "status" }, el("b", {}, T.closed)));
   const bad = el("div", { role: "alert" });
   const close = async () => { try { await call("POST", "/api/close-access"); if (s.phase === "failed") follow(); } catch (err) { typeof err.code === "string" ? bad.replaceChildren(note(err)) : lost(); } };
-  return el("div", { className: "plate" }, info(T.closeTitle, T.closeWhy), el("p", { className: "muted" }, T.closeWarn), bad, el("div", { className: "row" }, el("button", { onclick: close }, T.closeNow)));
+  return el("div", { className: "plate" }, info(T.closeTitle, T.closeWhy), el("p", { className: "muted" }, T.closeWarn), s.closing && el("div", { className: "note bad", role: "status" }, el("b", {}, T.notClosed)), bad, el("div", { className: "row" }, el("button", { onclick: close }, T.closeNow)));
 }
 let shown = "", saving = false;
 async function follow() {
   let s;
   try { s = await call("GET", "/api/status"); } catch (e) { return lost(e); }
-  const now = s.phase + s.step + (s.waiting ? s.waiting.code : "") + (s.server && s.server.closed);
+  const now = s.phase + s.step + (s.waiting ? s.waiting.code : "") + (s.server && s.server.closed) + s.closing;
   if (now !== shown) {
     shown = now;
     if (s.phase === "working") show(el("h1", {}, T.titles[s.task]), s.task !== "copy" && s.task !== "network" && el("p", { className: "muted" }, T.workingBody), el("div", { className: "plate" }, stops(s), s.waiting && note(s.waiting, false)), away(s) && access(s));
@@ -425,7 +433,8 @@ function ready(s) {
   const { closed, wentBack } = s.server;
   choice.password = choice.again = "";
   show(el("h1", {}, T.ready), el("p", { className: "muted" }, T.readyBody),
-    closed && el("div", { className: "plate" }, el("div", { className: "note warn", role: "status" }, el("b", {}, T.closed), T.closedBody),
+    closed && s.closing && access(s),
+    closed && !s.closing && el("div", { className: "plate" }, el("div", { className: "note warn", role: "status" }, el("b", {}, T.closed), T.closedBody), el("p", {}, T.closedFirst),
       el("div", { className: "row" }, el("button", { className: "main", onclick: () => run("/api/open-access") }, T.openAgain))),
     s.note && el("div", { className: "plate" }, note(s.note, false)),
     el("div", { className: "plate" }, el("p", {}, el("b", {}, s.url)), s.server.reach === "home" && el("p", { className: "muted" }, T.homeCert),
@@ -440,7 +449,8 @@ function ready(s) {
       el("div", { className: "row" }, el("button", { onclick: saveSheet }, T.save))),
     !s.update && el("div", { className: "plate" }, info(T.newer, T.newerBody), box,
       el("div", { className: "row" }, el("button", { onclick: () => newer(box) }, T.newer))),
-    s.server.old && el("div", { className: "plate" }, el("b", {}, T.oldKept), el("p", { className: "muted" }, T.oldKeptBody.replace("{d}", s.server.old.folder))),
+    s.server.old && el("div", { className: "plate" }, el("b", {}, T.oldKept), el("p", { className: "muted" }, T.oldKeptBody.replace("{d}", s.server.old.folder)),
+      s.server.old.units && el("p", { className: "muted" }, T.oldUnits.replace("{d}", s.server.old.units.join(", ")))),
     el("p", { className: "muted" }, T.close));
   if (!s.update && !closed) homeNetwork(lan, !!s.server.door);
 }
