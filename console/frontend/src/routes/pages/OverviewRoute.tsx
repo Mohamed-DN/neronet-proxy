@@ -8,6 +8,7 @@ import AuthContext from '../../context/AuthContext';
 import { canSee, effectiveRole } from '../../services/roles';
 import { PageFrame } from '../PageFrame';
 import { FirstSteps } from './overview/FirstSteps';
+import { TakeCare } from './overview/TakeCare';
 import { StorageCard } from './overview/StorageCard';
 import { ROUTES, nodePath, type RouteId } from '../paths';
 import { useShell } from '../shell';
@@ -211,6 +212,8 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
             ) : undefined
           }
         />
+
+        {runsNetwork && <TakeCare />}
 
         {runsNetwork && <FirstSteps />}
 

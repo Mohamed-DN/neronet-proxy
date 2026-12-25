@@ -538,7 +538,8 @@ gateway or exit:
 
 The names of your services keep working with either, also a name of your own that opens something at home from outside.
 
-NeroNet does not write down what is asked for. Your own filter may: look at its settings.
+NeroNet does not write down what is asked for. Your own filter may: look at its settings. People whose devices use it
+read on **My devices** that whoever runs it can see the names of the sites they open.
 
 It does not reach a device with the VPN off, NeroNet's own apps while they use no exit, a browser with a secure DNS that
 somebody chose by hand, or iCloud Private Relay. If a device goes out through an exit, what you chose for that exit counts.
@@ -547,11 +548,17 @@ somebody chose by hand, or iCloud Private Relay. If a device goes out through an
 
 **Settings > Alerts on this phone or computer** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
-gateway, an exit or a device that opens another network has not answered for 10 minutes. It
+gateway, an exit, a device that opens another network or the computer with NeroFS has not answered
+for 10 minutes. Problems of NeroFS ring too: a disk that is full or gives errors, a backup that is late. Whoever runs
+the platform hears when little room is left on the disk of the server itself: when that is full nobody
+can sign in and no device can join. The **Overview** then says what to do. It
 also tells you that somebody else became an owner or administrator or was given a new password, and
 that somebody else changed yours. Whoever runs the platform hears of new owners and administrators
 in every organisation. These come at most every ten minutes, with the number of people. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
+
+While nobody has alerts turned on, the **Overview** says so. Nothing is lost: what is still wrong is told to the
+first browser that turns them on, and an alert that reached nobody is tried again every hour.
 
 - On an iPhone or iPad first put the console on the Home Screen (Share, Add to Home Screen)
   and open it from there. Apple allows alerts only that way.

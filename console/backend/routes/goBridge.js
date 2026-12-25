@@ -56,6 +56,7 @@ const ProbeService = require('../services/ProbeService');
 const NodeLive = require('../services/NodeLive');
 const NodeLocation = require('../services/NodeLocation');
 const TransportPolicyService = require('../services/TransportPolicyService');
+const { nameListLimiter } = require('../middleware/rateLimit');
 const logger = require('../utils/logger');
 const { logAuditEvent } = require('../utils/audit');
 const { checkNodeAuth, checkEnrolmentToken } = require('../middleware/nodeAuth');
@@ -1086,7 +1087,7 @@ router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, 
 // POST /v4/control/name-list
 //
 // A list of names that is not answered, by its hash (ADR 0072): the same for every node.
-router.post('/name-list', requireNode, validateRequest('NameListRequest'), async (req, res) => {
+router.post('/name-list', requireNode, nameListLimiter, validateRequest('NameListRequest'), async (req, res) => {
   try {
     const packed = await NameLists.packed(req.body.sha256);
     if (!packed) return res.status(404).json({ error: 'there is no such list' });

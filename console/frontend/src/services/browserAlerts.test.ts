@@ -38,7 +38,7 @@ describe('an alert as it is shown', () => {
     await fire('push', message({ kind: 'silent-files', count: 1, language: 'en' }));
     expect(shown.map(([title, options]) => [title, options.data])).toEqual([
       ['Qualcuno ha toccato una trappola (2)', '/decoys'],
-      ['A device others go through is silent', '/nodes'],
+      ['An important device is silent', '/nodes'],
       ["L'archivio non risponde", '/'],
       ['Un amministratore è nuovo o ha una password nuova', '/users'],
       ['Nothing is heard from the file server', '/']

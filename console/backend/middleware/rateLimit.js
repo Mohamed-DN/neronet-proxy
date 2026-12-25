@@ -368,6 +368,16 @@ const nodeTrafficLimiter = rateLimit({
   keyFn: nodeIdentity
 });
 
+// A list of names is megabytes from the database (ADR 0072). A node asks once for each of a few lists a day and keeps it.
+const nameListLimiter = rateLimit({
+  name: 'name-list',
+  limit: 12,
+  windowMs: 3_600_000,
+  failClosed: true,
+  message: 'too many lists of names for this node',
+  keyFn: nodeIdentity
+});
+
 // A coarse ceiling per address across all node traffic, so a flood of forged
 // credentials from one host is still bounded. It is deliberately generous: many real
 // nodes can sit behind one NAT, each beating four times a minute.
@@ -500,6 +510,7 @@ function mountNodeControlLimits(app, prefix = '/v4/control') {
 module.exports = {
   mountNodeControlLimits,
   nodeTrafficLimiter,
+  nameListLimiter,
   nodeAddressCeiling,
   nodeIdentity,
   rateLimit,

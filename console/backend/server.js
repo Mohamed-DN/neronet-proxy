@@ -176,6 +176,7 @@ async function initDatabase() {
     require('./services/FileSpaces').startSweeper();
     require('./services/DecoyService').startSweeper();
     require('./services/PrivacyService').startSweeper();
+    require('./services/ServerDisk').start();
     require('./services/AlertService').startSweeper();
     require('./services/DoorCertificates').startSweeper();
     require('./services/NameFilter').startSweeper();

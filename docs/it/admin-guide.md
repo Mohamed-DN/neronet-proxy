@@ -562,7 +562,8 @@ niente. È spento finché non scegli, per ogni gateway o uscita:
 
 I nomi dei tuoi servizi funzionano in tutti e due i casi, anche un nome tuo che apre da fuori qualcosa di casa.
 
-NeroNet non annota che cosa viene chiesto. Il tuo filtro forse sì: guarda nelle sue impostazioni.
+NeroNet non annota che cosa viene chiesto. Il tuo filtro forse sì: guarda nelle sue impostazioni. Chi ha un
+dispositivo che lo usa legge in **I miei dispositivi** che chi gestisce il filtro può vedere i nomi dei siti che apre.
 
 Non vale per un dispositivo con la VPN spenta, per le app di NeroNet quando non usano un'uscita, per un browser con un DNS
 sicuro scelto a mano e per il Relay privato di iCloud. Se un dispositivo esce da un'altra macchina, conta quello che hai
@@ -572,12 +573,17 @@ scelto per quell'uscita.
 
 **Impostazioni > Avvisi su questo telefono o computer** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
-aspetta, o quando un gateway, un'uscita o un dispositivo che apre un'altra rete non risponde
-da 10 minuti. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
+aspetta, o quando un gateway, un'uscita, un dispositivo che apre un'altra rete o il computer con NeroFS non risponde
+da 10 minuti. Suonano anche i problemi di NeroFS: un disco pieno o che dà errori, una copia di sicurezza in ritardo.
+Chi gestisce la piattaforma viene avvisato quando resta poco spazio sul disco del server stesso: quando è pieno
+nessuno può entrare e nessun dispositivo può aggiungersi. La **Panoramica** dice allora che cosa fare. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
 una password nuova, e quando qualcun altro cambia la tua. Chi gestisce la piattaforma lo sa per
 gli owner e gli amministratori nuovi di ogni organizzazione. Questi avvisi arrivano al massimo ogni
 dieci minuti, con il numero delle persone. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
 essere avvisato.
+
+Finché nessuno ha attivato gli avvisi, la **Panoramica** lo dice. Non si perde niente: quello che non va ancora viene
+detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno viene ritentato ogni ora.
 
 - Su iPhone o iPad metti prima la console sulla schermata Home (Condividi, Aggiungi alla
   schermata Home) e aprila da lì. Apple permette gli avvisi solo così.

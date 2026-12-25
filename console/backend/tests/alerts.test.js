@@ -10,6 +10,7 @@ const { settleAuditWrites } = require('../utils/audit');
 const config = require('../config/env');
 const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
+const ServerDisk = require('../services/ServerDisk');
 const WebPush = require('../services/WebPush');
 
 const ORG = 'org-alr';
@@ -133,6 +134,9 @@ describe('alerts', () => {
     const res = await call(who, 'put', '/browser', { subscription, label: 'Firefox', language: 'it' });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     return res.body.id;
+  };
+  const until = async (what) => {
+    for (let i = 0; i < 100 && !(await what()); i++) await new Promise((resolve) => setTimeout(resolve, 20));
   };
   /** What each browser heard in a sweep, as 'browser: kind count'. */
   const told = async (options) => {
@@ -605,6 +609,99 @@ describe('alerts', () => {
       assert.deepStrictEqual(await told(), ['owner: administrator 1']);
       await pool.query("DELETE FROM users WHERE id = 'alr-else'");
     });
+  });
+
+  it('loses nothing while nobody listens: the first browser hears what is still open', async () => {
+    assert.strictEqual((await call('admin', 'get', '')).body.anybody_hears, false);
+    await touch('t1');
+    assert.deepStrictEqual(await told(), []);
+    assert.deepStrictEqual(await told(), []);
+    heard = [];
+    await turnOn('admin');
+    await until(() => heard.length > 0);
+    assert.deepStrictEqual(heard, [['admin', { kind: 'decoy', count: 1, language: 'it' }]]);
+    assert.strictEqual((await call('admin', 'get', '')).body.anybody_hears, true);
+    await until(async () => (await pool.query('SELECT 1 FROM alerts_told WHERE reached')).rowCount === 1);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '2 hours'");
+    assert.deepStrictEqual(await told(), [], 'once is enough');
+  });
+
+  it('tries again after an hour when an alert reached nobody', async () => {
+    const id = await turnOn('admin');
+    outcome = 'failed';
+    await touch('t1');
+    AlertService.setRetries([0]);
+    try {
+      await AlertService.sweep();
+      assert.strictEqual((await call('admin', 'get', '')).body.anybody_hears, false, 'the last one did not arrive');
+      outcome = 'sent';
+      assert.deepStrictEqual(await told(), []);
+      await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '2 hours'");
+      assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+      assert.ok(id);
+    } finally {
+      AlertService.setRetries(null);
+    }
+  });
+
+  it('tells when the computer with the storage server goes dark, and gives one that said it stops its time', async () => {
+    await turnOn('admin');
+    const storage = (heardAt, stopped) =>
+      pool.query(
+        `INSERT INTO storage_servers (node_id, server, heard_at, open, stopped) VALUES ('alr-nas', 's1', NOW() - $1::interval, '[]', $2)
+         ON CONFLICT (node_id, server) DO UPDATE SET heard_at = EXCLUDED.heard_at, stopped = EXCLUDED.stopped`,
+        [heardAt, stopped]
+      );
+    try {
+      await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '11 minutes' WHERE id = 'alr-nas'");
+      await storage('11 minutes', true);
+      assert.deepStrictEqual(await told(), []);
+      await storage('11 minutes', false);
+      assert.deepStrictEqual(await told(), ['admin: silent 1']);
+      await pool.query('DELETE FROM alerts_told');
+      await storage('3 hours', true);
+      assert.deepStrictEqual(await told(), ['admin: silent 1']);
+    } finally {
+      await pool.query('DELETE FROM storage_servers');
+    }
+  });
+
+  it('tells who runs the platform, and nobody else, that the disk of the server fills up', async () => {
+    const GIB = 2 ** 30;
+    const free = (gib) =>
+      ServerDisk.setMeasure(async () => ({ bavail: Math.round(gib * GIB), blocks: 100 * GIB, bsize: 1 })) ||
+      ServerDisk.look();
+    const seen = async (who) =>
+      (await request(app).get('/api/storage').set('Authorization', `Bearer ${as[who]}`)).body.server_disk;
+    await turnOn('admin');
+    await turnOn('owner');
+    try {
+      await free(50);
+      assert.deepStrictEqual(await told(), []);
+      assert.strictEqual(await seen('owner'), null);
+      await free(2.9);
+      assert.deepStrictEqual(await told(), ['owner: server-disk 1']);
+      assert.deepStrictEqual(await seen('owner'), {
+        level: 'low',
+        free_bytes: Math.round(2.9 * GIB),
+        total_bytes: 100 * GIB
+      });
+      assert.strictEqual(await seen('admin'), undefined);
+      await free(3.1);
+      assert.strictEqual((await seen('owner')).level, 'low', 'a little above the limit is not fine yet');
+      await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '11 minutes'");
+      await free(0.5);
+      assert.deepStrictEqual(await told(), ['owner: server-disk 1'], 'full is news again');
+      await free(4);
+      assert.strictEqual(await seen('owner'), null);
+    } finally {
+      await pool.query('DELETE FROM server_disk');
+    }
+    assert.strictEqual(
+      ServerDisk.levelOf(1.9 * GIB, 8 * GIB, 'fine'),
+      'fine',
+      'a small disk is not full from the first day'
+    );
   });
 
   it('forgets a browser that is gone, and remembers one that could not be reached', async () => {

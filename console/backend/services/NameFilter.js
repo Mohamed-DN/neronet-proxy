@@ -121,6 +121,21 @@ async function overview(organizationId, { seesHidden }) {
   };
 }
 
+/** The devices of a person whose names are answered by the filter of a home, whose owner can see them there. */
+async function seenBy(organizationId, userId) {
+  const people = await require('./DevicePersonService').peopleOf(organizationId);
+  const own = [...people].filter(([, p]) => p.person_id === userId).map(([id]) => id);
+  const { rows } = await getPgPool().query(
+    `SELECT d.name FROM nodes d JOIN name_filters f ON f.mode = 'own' AND f.node_id = COALESCE(d.exit_node_id,
+            CASE WHEN d.device_kind = 'profile' THEN COALESCE(d.gateway_node_id, (SELECT g.id FROM nodes g
+              WHERE g.organization_id = d.organization_id AND g.is_default_profile_gateway LIMIT 1)) END)
+      WHERE COALESCE(d.organization_id, '${DEFAULT_ORG}') = $3 AND (d.user_id = $2 OR d.id = ANY($1))
+      ORDER BY LOWER(d.name), d.id`,
+    [own, userId, organizationId]
+  );
+  return { devices: rows.map((r) => r.name) };
+}
+
 /** What one device filters with: `none`, `lists`, or `own` with the address of the filter. */
 async function choose(organizationId, nodeId, { mode, resolver }, actor) {
   const device = (await overview(organizationId, actor)).devices.find((d) => d.id === nodeId);
@@ -168,4 +183,4 @@ function startSweeper(intervalMs = 15_000) {
   timer.unref();
 }
 
-module.exports = { CAPABILITY, forNode, record, overview, choose, settle, startSweeper };
+module.exports = { CAPABILITY, forNode, record, overview, seenBy, choose, settle, startSweeper };

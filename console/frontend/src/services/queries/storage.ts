@@ -28,14 +28,29 @@ export interface StorageServer {
   open: StorageProblem[];
 }
 
-export function useStorageServers() {
+/** The disk of the NeroNet server itself, while little room is left. Only who runs the platform is told. */
+export interface ServerDisk {
+  level: 'low' | 'full';
+  free_bytes: number;
+  total_bytes: number;
+}
+
+interface Answer {
+  servers?: StorageServer[];
+  server_disk?: ServerDisk | null;
+}
+
+function useStorage<T>(select: (answer: Answer) => T) {
   return useQuery({
     queryKey: queryKeys.storage,
-    queryFn: async ({ signal }) => {
-      const res = await apiRequest<{ servers?: StorageServer[] } | null>('/storage', { signal });
-      return res?.servers ?? [];
-    },
+    queryFn: async ({ signal }) => (await apiRequest<Answer | null>('/storage', { signal })) ?? {},
     staleTime: 10_000,
-    refetchInterval: 30_000
+    refetchInterval: 30_000,
+    select
   });
 }
+
+const servers = (answer: Answer) => answer.servers ?? [];
+const serverDisk = (answer: Answer) => answer.server_disk ?? null;
+export const useStorageServers = () => useStorage(servers);
+export const useServerDisk = () => useStorage(serverDisk);

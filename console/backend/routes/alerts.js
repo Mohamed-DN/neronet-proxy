@@ -8,6 +8,7 @@ const AlertService = require('../services/AlertService');
 const WebPush = require('../services/WebPush');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg } = require('../middleware/rbac');
+const logger = require('../utils/logger');
 const { logAuditEvent } = require('../utils/audit');
 
 router.use(authenticateToken);
@@ -33,7 +34,12 @@ const audit = (req, eventType, targetId, message) =>
 
 router.get('/', async (req, res, next) => {
   try {
-    res.json({ ...(await AlertService.overview(req.user.id)), may_turn_on: isTold(req) });
+    const told = isTold(req);
+    res.json({
+      ...(await AlertService.overview(req.user.id)),
+      may_turn_on: told,
+      ...(told && { anybody_hears: await AlertService.anybodyHears(orgOf(req)) })
+    });
   } catch (err) {
     next(err);
   }
@@ -60,10 +66,14 @@ router.put('/browser', requireTold, async (req, res, next) => {
     if (!(await AlertService.mayHear(req.user.id, orgOf(req)))) {
       return res.status(403).json({ error: 'only a member of the organisation is told', code: 'not_a_member' });
     }
-    const id = await AlertService.addBrowser(req.user.id, orgOf(req), parsed, { label, language });
-    if (!id) return res.status(409).json({ error: 'too many browsers', code: 'too_many_browsers' });
+    const added = await AlertService.addBrowser(req.user.id, orgOf(req), parsed, { label, language });
+    if (!added) return res.status(409).json({ error: 'too many browsers', code: 'too_many_browsers' });
+    const { id } = added;
     await audit(req, 'ALERTS_TURNED_ON', id, `${req.user.username} turned on alerts in ${label}`);
     res.json({ id });
+    if (added.untold) {
+      AlertService.catchUp(id).catch((err) => logger.warn(`[ALERTS] ${id} was not told what is open: ${err.message}`));
+    }
   } catch (err) {
     next(err);
   }
