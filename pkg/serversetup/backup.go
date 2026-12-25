@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
 // Recovery is what opens the server's data on another machine. It is every secret there is.
@@ -123,13 +125,13 @@ func (i *Installer) TakeCopy(r io.Reader) error {
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
 	n, err := io.Copy(f, r)
-	if err = errors.Join(err, f.Close()); err != nil {
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
 	if n == 0 {
 		return &Problem{Code: "bad_copy"}
 	}
-	return os.Rename(f.Name(), filepath.Join(i.Dir, copyFile))
+	return durable.Rename(f.Name(), filepath.Join(i.Dir, copyFile))
 }
 
 // Restore makes this machine the server that a copy was taken from. TakeCopy comes first. An installation that was begun

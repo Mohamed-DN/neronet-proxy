@@ -78,7 +78,7 @@ func (d *DPAPIKeyStore) StoreKey(alias string, key []byte) error {
 
 	encrypted := unsafe.Slice(outBlob.pbData, outBlob.cbData)
 	target := d.keyPath(alias)
-	return os.WriteFile(target, encrypted, 0o600)
+	return atomicWrite(target, encrypted)
 }
 
 func (d *DPAPIKeyStore) LoadKey(alias string) ([]byte, error) {

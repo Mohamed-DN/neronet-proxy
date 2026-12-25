@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sovereign/proxy/v4/internal/durable"
 	"github.com/sovereign/proxy/v4/pkg/killswitch"
 	"github.com/sovereign/proxy/v4/pkg/sockmark"
 )
@@ -100,11 +101,7 @@ func (k *ksController) SetMode(m KillSwitchMode) error {
 	if err := os.MkdirAll(filepath.Dir(k.file), 0o700); err != nil {
 		return err
 	}
-	tmp := k.file + ".tmp"
-	if err := os.WriteFile(tmp, []byte(m), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, k.file)
+	return durable.Write(k.file, []byte(m), 0o600)
 }
 
 // SetTunnel tells the controller whether the tunnel is up and whether it carries all traffic (a
