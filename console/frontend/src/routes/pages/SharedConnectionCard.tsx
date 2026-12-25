@@ -54,12 +54,8 @@ export function SharedConnectionCard({ orgId }: { orgId: string }) {
         <CardHeader
           as="h2"
           title={t('connection.title')}
-          hint={
-            <>
-              <span className="block">{t('connection.body', { org: orgName })}</span>
-              <span className="mt-1.5 block">{t('connection.limits')}</span>
-            </>
-          }
+          hint={t('connection.body', { org: orgName })}
+          description={now.configured && now.enabled ? t('connection.limits') : undefined}
           actions={
             now.configured ? (
               <Badge tone={now.enabled ? 'success' : 'neutral'}>

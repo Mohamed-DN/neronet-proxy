@@ -27,6 +27,11 @@ export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayD
             </Hint>
           </p>
           <CodeText copyable>{device.key_fingerprint}</CodeText>
+          {mayDecide && (
+            <p className="mt-1 text-caption text-content">
+              {t(device.device_kind === 'profile' ? 'admission.checkApp' : 'admission.check')}
+            </p>
+          )}
         </div>
       )}
       {mayDecide ? (

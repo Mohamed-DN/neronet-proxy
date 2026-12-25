@@ -763,7 +763,7 @@ export default function NukeRoute() {
           open={requestModalOpen}
           onOpenChange={setRequestModalOpen}
           title={t('dualAuth.requestModal.title')}
-          hint={t('dualAuth.requestModal.description')}
+          description={t('dualAuth.requestModal.description')}
           footer={
             <div className="flex items-center gap-2">
               <Button variant="ghost" onClick={() => setRequestModalOpen(false)}>

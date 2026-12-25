@@ -53,7 +53,8 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
             setApproval(next);
             update.reset();
           }}
-          hint={t(approval ? 'admission.approvalOn' : 'admission.approvalOff')}
+          hint={t('admission.approvalOn')}
+          description={approval ? undefined : t('admission.approvalOff')}
         />
         <FormField label={t('admission.lifetime')} hint={t('admission.lifetimeHint')}>
           <Select

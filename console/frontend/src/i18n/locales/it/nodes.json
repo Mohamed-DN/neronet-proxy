@@ -232,13 +232,15 @@
       "rejected": "Rifiutato"
     },
     "state": "Non ammesso",
-    "fingerprint": "Deve essere uguale a quella che il dispositivo scrive all’avvio, riga «Key fingerprint». Con Docker: sudo docker logs neronet-node.",
+    "fingerprint": "Il dispositivo la scrive all’avvio, riga «Key fingerprint». Con Docker: sudo docker logs neronet-node.",
     "approve": "Approva",
     "reject": "Rifiuta",
     "askAdmin": "Deve decidere un amministratore.",
     "alreadyDecided": "Qualcuno ha già deciso per questo dispositivo. Ora la pagina mostra l'esito.",
-    "fingerprintApp": "L’app WireGuard non la mostra: controlla che nome e persona siano quelli che aspetti.",
-    "fingerprintTitle": "Impronta della chiave"
+    "fingerprintApp": "L’app WireGuard non la mostra: nome e persona devono essere quelli che aspetti.",
+    "fingerprintTitle": "Impronta della chiave",
+    "check": "Confrontala con quella sul dispositivo.",
+    "checkApp": "Controlla il nome e la persona."
   },
   "key": {
     "title": "Chiave del dispositivo",
