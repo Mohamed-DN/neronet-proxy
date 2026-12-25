@@ -90,7 +90,7 @@
     "addTitle": "Add a destination",
     "nameLabel": "Name",
     "protoLabel": "Transport",
-    "endpointLabel": "Receiver address (host:port)",
+    "endpointLabel": "Receiver address",
     "formatLabel": "Message format",
     "formatRfc5424": "Standard (RFC 5424)",
     "formatCef": "ArcSight CEF",
@@ -130,6 +130,7 @@
   "errors": {
     "checkpoint": "The snapshot was not created.",
     "siem": "The destination was not added.",
+    "siemAddress": "This address cannot be used. Examples: 10.0.0.50:514, [fd00::5]:514, or https://… for a webhook.",
     "siemRequired": "Write a name and an address.",
     "siemRemove": "The destination was not removed."
   },

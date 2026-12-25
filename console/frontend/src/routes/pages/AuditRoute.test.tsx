@@ -498,6 +498,22 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     });
   });
 
+  it('5c. Says how to write an address the server cannot read', async () => {
+    const answer = setupFetchMock();
+    vi.stubGlobal('fetch', (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).includes('/api/audit/siem') && init?.method === 'POST'
+        ? Promise.resolve(jsonResponse({ error: 'no', code: 'unreadable_address' }, 400))
+        : (answer as typeof fetch)(url, init)
+    );
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByTestId('siem-button'));
+    await user.type(screen.getByLabelText(/^name/i), 'Elastic');
+    await user.type(screen.getByLabelText(/receiver address/i), 'fd00::5:514');
+    await user.click(screen.getByTestId('add-siem-submit'));
+    expect(await screen.findByText(/This address cannot be used/)).toBeInTheDocument();
+  });
+
   it('6. Inspects individual audit event details including full HMAC hashes and metadata', async () => {
     vi.stubGlobal('fetch', setupFetchMock());
     const user = userEvent.setup();

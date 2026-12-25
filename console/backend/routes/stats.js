@@ -17,7 +17,7 @@ const ProfileHandshake = require('../services/ProfileHandshake');
 const PeerPaths = require('../services/PeerPaths');
 const ClientTransport = require('../services/ClientTransport');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
-const { PROTOCOLS, FORMATS } = require('../services/SiemExporter');
+const { PROTOCOLS, FORMATS, canReach } = require('../services/SiemExporter');
 
 // The compartment a node counts as being in, the same expression AclEngine compiles
 // with: a node enrolled without one is in its organisation's default compartment.
@@ -808,6 +808,11 @@ function siemProblem({ protocol, format }) {
   return null;
 }
 
+const UNREADABLE_ADDRESS = {
+  error: 'endpoint must be host:port, [IPv6 address]:port, or a web address for a webhook',
+  code: 'unreadable_address'
+};
+
 router.post('/siem', requireSuperAdmin, async (req, res, next) => {
   try {
     const { id, name, protocol, endpoint, format = 'rfc5424' } = req.body || {};
@@ -816,6 +821,7 @@ router.post('/siem', requireSuperAdmin, async (req, res, next) => {
     }
     const problem = siemProblem({ protocol, format });
     if (problem) return res.status(400).json({ error: problem });
+    if (!canReach(protocol, endpoint)) return res.status(400).json(UNREADABLE_ADDRESS);
     const destId = id || `siem-${Date.now()}`;
     const pool = getPgPool();
     const qRes = await pool.query(
@@ -845,6 +851,10 @@ router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
     const newProto = protocol !== undefined ? protocol : cur.protocol;
     const newEndpoint = endpoint !== undefined ? endpoint : cur.endpoint;
     const newFormat = format !== undefined ? format : cur.format;
+    // One saved before addresses were looked at can still be renamed or switched off.
+    if ((protocol !== undefined || endpoint !== undefined) && !canReach(newProto, newEndpoint)) {
+      return res.status(400).json(UNREADABLE_ADDRESS);
+    }
     const newEnabled = enabled !== undefined ? Boolean(enabled) : cur.enabled;
 
     const qRes = await pool.query(
