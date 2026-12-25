@@ -1,9 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
 import { canSee, effectiveRole, landingPath, roleTier, type PageId, type RoleFeatures } from '../services/roles';
-import { ErrorState } from '../ui/States';
+import { ErrorState, NotImplementedState } from '../ui/States';
 import { PageFrame } from './PageFrame';
 
 interface RequireRoleProps {
@@ -21,9 +22,19 @@ interface RequireRoleProps {
 export function RequireRole({ page, features, children }: RequireRoleProps) {
   const { user } = useAuth();
   const role = effectiveRole(user);
+  const { t } = useTranslation('ui');
 
   if (canSee(page, role, features)) return <>{children}</>;
   if (roleTier(role) === 'self') return <Navigate to="/me" replace />;
+
+  // The role may open it but the server has the function switched off: that is what to say.
+  if (features?.cloud_pc === false && canSee(page, role, { cloud_pc: true })) {
+    return (
+      <PageFrame>
+        <NotImplementedState title={t('featureOff.title')} body={t('featureOff.body')} />
+      </PageFrame>
+    );
+  }
 
   return (
     <PageFrame>

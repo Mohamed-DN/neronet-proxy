@@ -285,8 +285,19 @@ export function TopologyRoute() {
     linkState(link, nodeById.get(link.source), nodeById.get(link.target), now);
   const linkCounts = useMemo(() => {
     const counts = Object.fromEntries(LINK_STATES.map((state) => [state, 0])) as Record<LinkState, number>;
-    for (const link of links) counts[linkState(link, nodeById.get(link.source), nodeById.get(link.target), now)] += 1;
-    return counts;
+    // "Off" and "isolated" are said of a device: the number beside them counts devices, not pairs.
+    const off = new Set<string>();
+    const isolated = new Set<string>();
+    for (const link of links) {
+      const state = linkState(link, nodeById.get(link.source), nodeById.get(link.target), now);
+      counts[state] += 1;
+      for (const id of [link.source, link.target]) {
+        const node = nodeById.get(id);
+        if (state === 'offline' && node && nodeState(node, now) === 'offline') off.add(id);
+        if (state === 'quarantined' && node?.is_quarantined) isolated.add(id);
+      }
+    }
+    return { ...counts, offline: off.size, quarantined: isolated.size };
   }, [links, nodeById, now]);
   const measured = links.some((link) => typeof link.transport === 'string' && link.transport !== '');
 
