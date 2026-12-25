@@ -1,6 +1,5 @@
 {
   "title": "Three-stop routes",
-  "description": "Choose which devices should use three-stop routes; the choice is saved, but no traffic uses these routes yet.",
   "banner": {
     "title": "No traffic uses the three-stop routes yet",
     "body": "Turning a device on here only saves the choice: for now its traffic goes as usual."

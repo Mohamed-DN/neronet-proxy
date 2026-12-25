@@ -92,7 +92,7 @@ export default function CommandMenu({ onAddDevice }: CommandMenuProps) {
         </kbd>
       </button>
 
-      <Dialog open={open} onOpenChange={setOpen} title={t('open')} description={t('hint')} size="md">
+      <Dialog open={open} onOpenChange={setOpen} title={t('open')} hint={t('hint')} size="md">
         <CommandPanel onDone={() => setOpen(false)} onAddDevice={onAddDevice} />
       </Dialog>
     </>

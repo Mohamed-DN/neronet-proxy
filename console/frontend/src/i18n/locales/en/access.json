@@ -8,8 +8,8 @@
   },
   "app": {
     "title": "Code app",
-    "on": "On: after the password you type the six digits the app shows on your phone.",
-    "off": "Off: the password is enough to come in. With the app, whoever learns your password stays out.",
+    "on": "On",
+    "off": "Off",
     "reset": "{{who}} took the earlier one away on {{date}}. If you had not asked for it, tell whoever runs this network.",
     "turnOn": "Turn on",
     "change": "Change app or phone",
@@ -28,7 +28,8 @@
     "newCodeHint": "Until you confirm it, the earlier one still counts.",
     "finish": "Confirm",
     "failed": "Nothing changed.",
-    "done": "The code app is connected. In other places you will have to come in again."
+    "done": "The code app is connected. In other places you will have to come in again.",
+    "what": "After the password you type the six digits the app shows on your phone. Whoever learns your password stays out."
   },
   "leave": {
     "title": "Sign out everywhere",

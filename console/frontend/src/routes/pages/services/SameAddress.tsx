@@ -12,12 +12,12 @@ export function SameAddress({ service }: { service: NetworkService }) {
   const name = t('same.example');
   return (
     <div className="mt-2 text-body text-ink-muted">
-      <p>{t('same.lead', { address })}</p>
       <details className="group">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 hover:text-ink xl:min-h-8">
           <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
           {t('same.how')}
         </summary>
+        <p>{t('same.lead', { address })}</p>
         <ul className="mt-1 list-disc space-y-1 pl-5">
           <li>{t('same.away')}</li>
           <li>

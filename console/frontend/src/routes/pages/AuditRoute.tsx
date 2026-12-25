@@ -335,7 +335,7 @@ export default function AuditRoute() {
       {/* Header */}
       <PageHeader
         title={t('title')}
-        description={t('description')}
+        hint={t('description')}
         actions={
           isPlatformAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -461,7 +461,7 @@ export default function AuditRoute() {
         open={verifyModalOpen}
         onOpenChange={setVerifyModalOpen}
         title={t('verifyModal.title')}
-        description={t('verifyModal.subtitle')}
+        hint={t('verifyModal.subtitle')}
         size="md"
         footer={
           <Button variant="secondary" onClick={() => setVerifyModalOpen(false)}>
@@ -551,7 +551,7 @@ export default function AuditRoute() {
         open={checkpointModalOpen}
         onOpenChange={setCheckpointModalOpen}
         title={t('checkpointModal.title')}
-        description={t('checkpointModal.description')}
+        hint={t('checkpointModal.description')}
         size="lg"
         footer={
           <div className="flex items-center justify-end space-x-3">
@@ -603,7 +603,7 @@ export default function AuditRoute() {
         open={siemModalOpen}
         onOpenChange={setSiemModalOpen}
         title={t('siemModal.title')}
-        description={t('siemModal.subtitle')}
+        hint={t('siemModal.subtitle')}
         size="lg"
         footer={
           <Button variant="secondary" onClick={() => setSiemModalOpen(false)}>
@@ -712,7 +712,7 @@ export default function AuditRoute() {
         open={exportModalOpen}
         onOpenChange={setExportModalOpen}
         title={t('exportModal.title')}
-        description={t('exportModal.description')}
+        hint={t('exportModal.description')}
         size="md"
         footer={
           <Button variant="secondary" onClick={() => setExportModalOpen(false)}>

@@ -2,11 +2,11 @@
   "description": "Le regole valide per tutti i dispositivi della tua organizzazione; i dispositivi ricevono una modifica al prossimo controllo.",
   "title": "Impostazioni",
   "sectionPolicy": "Traffico senza regola",
-  "sectionPolicyDesc": "Che cosa succede quando nessuna regola parla di un collegamento. Consentito: i dispositivi si raggiungono. Bloccato: non si raggiungono finché una regola non lo permette. Se una regola permette già qualcosa, tutto il resto è bloccato comunque.",
+  "sectionPolicyDesc": "Che cosa succede a un collegamento di cui nessuna regola parla. Se una regola permette già qualcosa, tutto il resto è bloccato comunque.",
   "fieldPolicy": "Scelta",
   "policyOpen": "Consentito",
   "policyDeny": "Bloccato",
-  "fieldStaleness": "Quanto resta valida la lista dei dispositivi se la rete non risponde (secondi)",
+  "fieldStaleness": "La lista dei dispositivi vale per (secondi)",
   "fieldStalenessHint": "Se un dispositivo non riesce a contattare la rete, usa per questo tempo l'ultima lista. Poi si scollega da tutti gli altri dispositivi.",
   "stalenessInvalid": "Inserisci un numero di secondi, almeno 60.",
   "btnSave": "Salva le impostazioni",
@@ -22,20 +22,20 @@
   "moduleNames": {
     "deniability": "Modalità discreta",
     "nuke": "Cancellazione dei dati",
-    "onion": "Percorsi a tre tappe (il traffico non li usa ancora)"
+    "onion": "Percorsi a tre tappe (non ancora in uso)"
   },
   "moduleOn": "Disponibile",
   "moduleOff": "Non disponibile",
   "sectionTransport": "Come viaggiano i dati",
-  "transportBody": "I dati viaggiano cifrati (WireGuard) e la chiave tra due dispositivi cambia ogni due minuti. Due limiti: un futuro computer quantistico potrebbe leggere dati registrati oggi, e chi osserva la rete vede quando e quanto trasmetti. Con l’app WireGuard il gateway decifra i dati e li cifra di nuovo verso la destinazione.",
+  "transportBody": "Chi osserva la rete vede quando e quanto trasmetti, e un futuro computer quantistico potrebbe leggere dati registrati oggi. Con l’app WireGuard il gateway decifra i dati e li cifra di nuovo.",
   "noOrganization": "La tua sessione non è collegata a un’organizzazione. Esci ed entra di nuovo, oppure chiedi a un amministratore.",
   "modulesError": "Impossibile caricare le funzioni",
   "loadError": "Impossibile caricare le impostazioni",
   "failed": "Le impostazioni non sono state salvate.",
   "gateway": {
     "title": "Gateway per telefoni e computer",
-    "body": "I dispositivi aggiunti con l'app WireGuard si collegano attraverso uno di questi dispositivi. I nuovi usano quello predefinito. Per spostare un dispositivo, aprilo in Dispositivi.",
-    "none": "Nessun gateway. Non si possono aggiungere telefoni e computer finché non ne aggiungi uno.",
+    "body": "I dispositivi con l'app WireGuard si collegano attraverso uno di questi. I nuovi usano quello predefinito; per spostarne uno, aprilo in Dispositivi.",
+    "none": "Nessun gateway: aggiungine uno per collegare telefoni e computer.",
     "caption": "Gateway",
     "columns": {
       "name": "Nome",
@@ -112,7 +112,7 @@
   },
   "alerts": {
     "title": "Avvisi su questo telefono o computer",
-    "description": "Ti avvisa di trappole toccate, dispositivi e richieste in attesa, gateway o uscite che non rispondono, nuovi amministratori e password cambiate da altri. Anche a pagina chiusa.",
+    "description": "Trappole toccate, dispositivi e richieste in attesa, gateway che non rispondono, nuovi amministratori. Arrivano anche con la pagina chiusa.",
     "leftOver": "Non sei più amministratore, quindi a questi browser non arriva niente. Disattivali, altrimenti riprendono se torni a esserlo.",
     "turnOn": "Attiva gli avvisi qui",
     "on": "Qui gli avvisi sono attivi.",
@@ -131,7 +131,12 @@
     "others": "I tuoi altri browser",
     "since": "Attivi dal {{date}}",
     "lastFailed": "L'ultimo avviso non è arrivato",
-    "privacy": "Un avviso dice che cosa è successo, mai nomi o indirizzi. Passa cifrato da chi fa il browser, che vede il server e l’ora, non il testo. Se esci, qui gli avvisi si spengono."
+    "privacy": "Nessun avviso contiene nomi o indirizzi. Chi fa il browser vede che ne è partito uno, non il testo.",
+    "short": {
+      "unsupported": "Questo browser non può mostrarli",
+      "blocked": "Il browser li blocca",
+      "install": "Prima metti la pagina sulla schermata Home"
+    }
   },
   "admission": {
     "title": "Nuovi dispositivi",
@@ -152,7 +157,7 @@
     "title": "Nomi nella rete",
     "body": "Ogni dispositivo e ogni servizio ha un nome da aprire al posto di un indirizzo. Tu scegli come finiscono questi nomi.",
     "field": "Finale",
-    "hint": "Per esempio {{example}}. Usa un finale privato come casa.internal, o una parte di un dominio tuo che non usi per altro. Se svuoti il campo si usa {{usual}}.",
+    "hint": "Per esempio {{example}}: una finale privata, o una parte del tuo dominio che non usi per altro. Il campo vuoto vale {{usual}}.",
     "change": "I nomi vecchi funzionano ancora per 30 giorni. Chi ne ha salvato uno può scrivere intanto quello nuovo.",
     "invalid_ending": "Scrivi un dominio come casa.internal. I finali in .local non funzionano: telefoni e computer li tengono per sé.",
     "whole_domain": "Tutto {{ending}} nasconderebbe il suo sito e la sua posta ai dispositivi della rete. Usa una sua parte, per esempio casa.{{ending}}.",
@@ -161,7 +166,7 @@
   },
   "filter": {
     "title": "Pubblicità, tracciatori e siti pericolosi",
-    "body": "Il gateway può non aprire gli indirizzi che servono a mostrare pubblicità, a seguire le persone o a truffarle. Vale per i telefoni e i computer che usano l'app WireGuard mentre sono collegati, e per chi esce su Internet da un dispositivo della rete. NeroNet non annota mai che cosa viene chiesto.",
+    "body": "Un gateway si rifiuta di aprire gli indirizzi che servono pubblicità, seguono le persone o le ingannano. NeroNet non scrive mai che cosa viene chiesto.",
     "noDevice": "Prima serve un gateway, oppure un dispositivo da cui gli altri escono su Internet.",
     "loadFailed": "Non è stato possibile leggere il filtro",
     "modes": {
@@ -181,9 +186,9 @@
     },
     "nothing": "Non si blocca niente: scegli qui sotto che cosa bloccare",
     "offline": "Il dispositivo non è collegato",
-    "tooOld": "Aggiorna prima NeroNet su questo dispositivo.",
+    "tooOld": "Prima aggiorna NeroNet qui.",
     "address": "Indirizzo del filtro",
-    "addressHint": "Per esempio quello di AdGuard Home o Pi-hole. Deve essere nella stessa rete di casa di questo dispositivo. Le liste di NeroNet allora non si usano: decide solo il tuo filtro.",
+    "addressHint": "Per esempio quello di AdGuard Home o Pi-hole, nella stessa rete di casa di questo dispositivo. Le liste di NeroNet allora non si usano.",
     "wrongAddress": "Scrivi un indirizzo della rete di casa, come 192.168.1.5.",
     "use": "Usa questo filtro",
     "what": "Che cosa bloccare",
@@ -193,12 +198,13 @@
       "danger": "Siti pericolosi: truffe, virus, finte pagine di accesso"
     },
     "listsFailing": "L'ultima volta una lista non è arrivata. Il server riprova da solo e intanto vale quella che ha.",
-    "source": "Le liste sono di HaGeZi. Le scarica questo server una volta al giorno: chi le pubblica non vede i tuoi dispositivi, né che cosa aprono.",
+    "source": "Le liste sono fatte da HaGeZi e le scarica questo server una volta al giorno. Chi le fa non vede né i tuoi dispositivi né che cosa aprono.",
     "sourceLink": "Vedi le liste e la loro licenza",
     "exceptions": "Da non bloccare mai",
-    "exceptionsHint": "Un sito per riga, per esempio shop.example.com. Vale anche per tutto quello che sta sotto. Riapre un sito che è lui stesso in una lista. Se una pagina funziona solo male, togli \"Più severo\", oppure scegli per un momento \"Non bloccare niente\" per capire se dipende dal filtro.",
+    "exceptionsHint": "Un sito per riga, per esempio negozio.example.com, con tutto ciò che contiene. Se una pagina funziona solo male, prima togli «Più severo».",
     "wrongName": "Una riga non è il nome di un sito. Scrivi per esempio shop.example.com.",
     "saveExceptions": "Salva le eccezioni",
-    "limits": "Un browser con un DNS sicuro scelto a mano e il Relay privato di iCloud chiedono altrove: lì il filtro non arriva."
-  }
+    "limits": "Un browser con un suo DNS sicuro e il Relay privato di iCloud chiedono altrove: lì il filtro non arriva."
+  },
+  "transportState": "Cifrati con WireGuard"
 }

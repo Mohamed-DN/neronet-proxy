@@ -6,6 +6,7 @@ import { useAnswerRequest, type NetworkService } from '../../../services/queries
 import { Button, Card, CardHeader } from '../../../ui';
 import { Refusal } from './Refusal';
 import { lengthOf } from './serviceModel';
+import { Hint } from '../../../ui/Hint';
 
 function lengthWords(t: TFunction<'services'>, language: string, minutes: number): string {
   const known = lengthOf(minutes);
@@ -33,7 +34,12 @@ export function WaitingRequests({ services, mayDecide }: { services: readonly Ne
                 </p>
                 {request.reason && <p className="break-words text-body text-ink-muted">«{request.reason}»</p>}
                 <p className="text-caption text-ink-muted">{formatRelativeTime(i18n.language, request.created_at)}</p>
-                {request.devices === 0 && <p className="text-caption text-warning">{t('trouble.noDevice')}</p>}
+                {request.devices === 0 && (
+                  <p className="flex items-center gap-1 text-caption text-warning">
+                    {t('trouble.noDevice')}
+                    <Hint about={t('trouble.noDevice')}>{t('trouble.noDeviceBody')}</Hint>
+                  </p>
+                )}
               </div>
               {mayDecide && (
                 <div className="flex gap-2">

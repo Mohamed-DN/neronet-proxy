@@ -96,7 +96,7 @@ describe('MySpaces', () => {
     expect(screen.getByText(/Connect to Server/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: 'Windows' }));
     expect(screen.getByText('\\\\fs.example.org\\anna')).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText(/password/i), 'mine');
+    await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.click(screen.getByRole('button', { name: 'Show the password' }));
     expect(await screen.findByText(PASSWORD)).toBeInTheDocument();
     expect(sent()).toEqual({

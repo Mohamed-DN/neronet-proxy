@@ -392,7 +392,9 @@ describe('AddDeviceRoute, a phone after the first connection', () => {
     stubApi();
     const phone = renderAdd();
     await createFor(null);
-    expect(await screen.findByLabelText(/Where should it stay off/)).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText(/Where should it stay off/, { selector: 'input, textarea, select' })
+    ).toBeInTheDocument();
     expect(screen.queryByText('If you like, let it connect by itself')).toBeNull();
     phone.unmount();
 
@@ -424,7 +426,10 @@ describe('AddDeviceRoute, a phone after the first connection', () => {
     });
     renderAdd();
     const user = await createFor(null);
-    await user.type(await screen.findByLabelText(/Where should it stay off/), 'Casa Rossi{Enter}Casa Rossi 5G');
+    await user.type(
+      await screen.findByLabelText(/Where should it stay off/, { selector: 'input, textarea, select' }),
+      'Casa Rossi{Enter}Casa Rossi 5G'
+    );
     await user.click(screen.getByRole('button', { name: 'Download the file' }));
 
     expect(files.map((f) => [f.name, f.blob.type])).toEqual([
@@ -807,7 +812,7 @@ describe('AddDeviceRoute, access methods', () => {
     expect(screen.getByRole('radio', { name: /^Normal/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Network that blocks VPNs \(port 443\)/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Network that recognises VPNs.*AmneziaWG/ })).toBeInTheDocument();
-    expect(screen.getByText(/Fine almost everywhere/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Fine almost everywhere/ })).toBeInTheDocument();
   });
 
   it('does not offer the port 443 way on a phone, which cannot run its program', async () => {
@@ -956,7 +961,7 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     await screen.findByText('How do you connect?');
     const radio = screen.getByRole('radio', { name: /Heavily censored network.*VLESS \+ REALITY/ });
     expect(radio).toHaveAttribute('value', 'vless-reality');
-    expect(screen.getByText(/looks like ordinary web traffic/)).toBeInTheDocument();
+    expect(radio).toHaveAccessibleName(/looks like ordinary web traffic/);
   });
 
   it('on the same phone: copies the link, names the app from its official page, offers no file', async () => {

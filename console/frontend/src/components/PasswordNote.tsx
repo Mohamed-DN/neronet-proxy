@@ -41,7 +41,7 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
       <OwnPasswordField label={t('passwordNote.now')} value={own} onChange={setOwn} error={change.error} />
       <FormField
         label={t('passwordNote.chosen')}
-        hint={t('passwordNote.hint')}
+        note={t('passwordNote.hint')}
         error={unchanged ? t('passwordNote.unchanged') : null}
         required
       >

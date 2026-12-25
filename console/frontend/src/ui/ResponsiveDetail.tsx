@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { cn } from './cn';
 import { Dialog, type DialogProps } from './Dialog';
+import { Hint } from './Hint';
 import { IconButton } from './IconButton';
 import { StickyActionBar } from './StickyActionBar';
 import { useLayoutSize } from './useLayoutSize';
@@ -16,7 +17,8 @@ export interface ResponsiveDetailProps {
   onClose: () => void;
   /** The selected item's name. */
   title: string;
-  description?: string;
+  /** What the detail is for, behind the small "i" beside its title. */
+  hint?: string;
   /** The list or table. It stays on screen on a desktop and a tablet. */
   list: React.ReactNode;
   /** Above the list (counts, filters): hidden on a phone while a detail is open. */
@@ -57,7 +59,7 @@ export function ResponsiveDetail({
   open,
   onClose,
   title,
-  description,
+  hint,
   list,
   lead,
   footer,
@@ -93,7 +95,7 @@ export function ResponsiveDetail({
             if (!next) onClose();
           }}
           title={title}
-          description={description}
+          hint={hint}
           size={dialogSize}
           footer={footer}
         >
@@ -114,7 +116,7 @@ export function ResponsiveDetail({
       >
         {title}
       </Heading>
-      {description && <span className="sr-only">{description}</span>}
+      {hint && <Hint about={title}>{hint}</Hint>}
     </>
   );
 

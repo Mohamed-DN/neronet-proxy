@@ -64,7 +64,7 @@
     "pageHome": "Il tratto dentro casa, dal dispositivo alla pagina, non è cifrato.",
     "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave.",
     "sameAddress": "Usa lo stesso nome anche fuori casa",
-    "sameAddressHint": "Se hai un tuo nome che porta a {{address}}, si apre con quel nome a casa e fuori, da telefono e da PC. Sui dispositivi con l'app WireGuard non devi cambiare nulla.",
+    "sameAddressHint": "Un tuo nome che porta a {{address}} lo apre così a casa e fuori, senza cambiare nulla sui dispositivi.",
     "portHintOther": "Il numero indicato nella guida del programma.",
     "missing": "Il pulsante si attiva quando i campi obbligatori sono compilati."
   },
@@ -105,7 +105,7 @@
     "signAfterUpdate": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: aggiorna NeroNet su {{devices}}, poi va firmata di nuovo."
   },
   "same": {
-    "lead": "{{address}} è l'indirizzo che questo servizio ha in casa. Un tuo nome che porta lì funziona a casa e fuori, da telefono e da PC, senza cambiare nulla sui dispositivi.",
+    "lead": "Un tuo nome che porta a {{address}} apre questo servizio a casa e fuori.",
     "how": "Come si apre da iPhone e da PC",
     "away": "Fuori casa serve l'app WireGuard accesa, con il collegamento a questa rete. A casa puoi spegnerla.",
     "files": "Scrivi {{apple}} nell'app File dell'iPhone o su Mac, e {{windows}} in Esplora file su un PC Windows.",
@@ -115,13 +115,14 @@
     "node": "Un computer con il programma NeroNet al posto di WireGuard usa il nome NeroNet scritto qui sopra."
   },
   "trouble": {
-    "noDevice": "Non sappiamo quale dispositivo sia suo, quindi per ora non si apre nulla. Fai entrare direttamente il suo dispositivo.",
+    "noDevice": "Dispositivo sconosciuto",
     "noOther": "Nella rete non c'è ancora nessun altro dispositivo.",
     "namedRule": "Resta fuori per la regola «{{rule}}».",
     "rule": "Resta fuori per una regola di accesso.",
     "subnet": "Resta fuori perché il dispositivo è in un'altra sotto-rete.",
     "blocked": "Resta fuori perché il dispositivo è bloccato.",
-    "outdated": "Prima aggiorna NeroNet su {{devices}}: quella versione non conosce ancora le reti intere."
+    "outdated": "Prima aggiorna NeroNet su {{devices}}: quella versione non conosce ancora le reti intere.",
+    "noDeviceBody": "Per ora non si apre nulla. Fai entrare direttamente il suo dispositivo."
   },
   "requests": {
     "title_one": "{{count}} persona chiede di entrare",
@@ -155,12 +156,11 @@
     "copyNamed": "Copia l'indirizzo di {{name}}",
     "copied": "Indirizzo copiato.",
     "until": "Fino al {{when}}",
-    "unavailable": "In questo momento non si raggiunge dai tuoi dispositivi. Chiedi a un amministratore.",
-    "needsDevice": "Non sappiamo quale dispositivo sia tuo. In «I miei dispositivi» segna quali usi solo tu, oppure chiedi a un amministratore di farti entrare.",
-    "notYet": "Non puoi ancora usarlo.",
+    "unavailable": "Ora non si raggiunge",
+    "needsDevice": "Indica qual è il tuo dispositivo",
     "ask": "Chiedi di usarlo",
     "askNamed": "Chiedi di usare {{name}}",
-    "asked": "Richiesta inviata. Deve rispondere un amministratore.",
+    "asked": "Richiesta inviata",
     "refused": "La richiesta è stata rifiutata.",
     "takeBack": "Ritira la richiesta",
     "askTitle": "Chiedi di usare {{name}}",
@@ -170,7 +170,9 @@
     "sent": "Richiesta inviata.",
     "home": "Da fuori {{network}} diventa {{mapped}}.",
     "atOnce": "Sei amministratore: entri subito.",
-    "enter": "Entra"
+    "enter": "Entra",
+    "needsDeviceBody": "In «I miei dispositivi» segna quali usi solo tu, oppure chiedi a un amministratore di farti entrare.",
+    "unavailableBody": "In questo momento non si raggiunge dai tuoi dispositivi. Chiedi a un amministratore."
   },
   "errors": {
     "failed": "Non è cambiato nulla.",
@@ -214,7 +216,7 @@
   "home": {
     "title": "Case e uffici, tutto intero",
     "body": "Scegli per ogni dispositivo: solo lui, oppure anche tutto quello che c'è nella sua rete.",
-    "none": "Un dispositivo può aprire tutta la rete in cui si trova (NAS, stampante, router), ma prima deve dire di sì chi lo gestisce: per il server NeroNet nella sua guida, «Tutta la rete di casa»; per gli altri quando li aggiungi in Dispositivi.",
+    "none": "Un dispositivo può aprire tutta la sua rete (NAS, stampante, router) quando chi lo gestisce dice di sì. Per il server NeroNet si fa nella sua guida, per gli altri quando li aggiungi in Dispositivi.",
     "isOpen": "{{network}}, aperta come «{{name}}»",
     "isClosed": "{{network}}, solo questo dispositivo",
     "openWhole": "Apri tutta la rete",
@@ -248,14 +250,15 @@
       "elsewhere": "{{device}} non subentra: non sembra essere nello stesso posto.",
       "notOffered": "{{device}} non permette più di aprire la sua rete. Riattivalo lì."
     },
-    "leave": "{{device}} non apre più {{name}}"
+    "leave": "{{device}} non apre più {{name}}",
+    "noneYet": "Ancora nessuna rete"
   },
   "door": {
     "title": "Lucchetto per le pagine web",
     "body": "Le pagine web dei tuoi servizi si aprono con il loro nome e con il lucchetto, senza avvisi del browser.",
     "open": "Le apre {{device}}.",
     "away": "Le apriva {{device}}, ma lì il programma non c'è più. Per ora restano chiuse.",
-    "private": "I tuoi nomi finiscono in {{ending}}, che esiste solo nella tua rete, e un browser si fida solo di un dominio pubblico.",
+    "private": "{{ending}} esiste solo nella tua rete.",
     "settings": "Cambia la parte finale dei nomi",
     "none": "Nessun dispositivo ha ancora il programma che le apre.",
     "device": "Quale dispositivo le apre?",
@@ -263,7 +266,8 @@
     "choose": "Attiva il lucchetto",
     "close": "Togli il lucchetto",
     "hidden": "Le apre un dispositivo che tu non puoi vedere. Se ne scegli un altro, quello smette.",
-    "nobody": "non si sa di chi"
+    "nobody": "non si sa di chi",
+    "privateBody": "I tuoi nomi finiscono così, e un browser si fida solo di un dominio pubblico."
   },
   "page": {
     "closed": "Per ora non si apre con https: manca il dispositivo che apre le pagine, oppure i nomi non sono più in un dominio pubblico.",

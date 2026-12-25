@@ -54,8 +54,8 @@ describe('one’s own access', () => {
     const { container } = show();
     await press('Change app or phone');
     await press('I no longer have the phone');
-    await userEvent.type(screen.getByLabelText(/Your password/), 'mine');
-    await userEvent.type(screen.getByLabelText(/Recovery code/), ' old-1 ');
+    await userEvent.type(screen.getByLabelText(/Your password/, { selector: 'input, textarea, select' }), 'mine');
+    await userEvent.type(screen.getByLabelText(/Recovery code/, { selector: 'input, textarea, select' }), ' old-1 ');
     answers = [refused, { status: 200, body: ENROLMENT }];
     await press('Continue');
     expect(await screen.findByText(/recovery code is not right/)).toBeInTheDocument();
@@ -64,7 +64,10 @@ describe('one’s own access', () => {
     expect(sent[1]).toEqual(['/auth/mfa/setup', { current_password: 'mine', recovery_code: 'old-1' }]);
     await expectNoAxeViolations(container);
 
-    await userEvent.type(screen.getByLabelText(/Code of the new app/), '123 456');
+    await userEvent.type(
+      screen.getByLabelText(/Code of the new app/, { selector: 'input, textarea, select' }),
+      '123 456'
+    );
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await userEvent.click(screen.getByRole('checkbox'));
     answers = [refused, { status: 200, body: { token: 't2', user: { id: 'usr-1', role: 'user' } } }];
@@ -80,8 +83,11 @@ describe('one’s own access', () => {
   it('asks for the password, and for a code of the old app while there is one', async () => {
     const { unmount } = show();
     await press('Change app or phone');
-    await userEvent.type(screen.getByLabelText(/Your password/), 'mine');
-    await userEvent.type(screen.getByLabelText(/Code the app shows now/), '654321');
+    await userEvent.type(screen.getByLabelText(/Your password/, { selector: 'input, textarea, select' }), 'mine');
+    await userEvent.type(
+      screen.getByLabelText(/Code the app shows now/, { selector: 'input, textarea, select' }),
+      '654321'
+    );
     answers = [{ status: 200, body: ENROLMENT }];
     await press('Continue');
     expect(await screen.findByText('two-2')).toBeInTheDocument();
@@ -91,7 +97,7 @@ describe('one’s own access', () => {
     auth.user = { ...auth.user, totp_enabled: false };
     show();
     await press('Turn on');
-    await userEvent.type(screen.getByLabelText(/Your password/), 'mine');
+    await userEvent.type(screen.getByLabelText(/Your password/, { selector: 'input, textarea, select' }), 'mine');
     answers = [{ status: 400, body: { error: 'no', code: 'own_password_wrong' } }];
     await press('Continue');
     expect(sent[1]).toEqual(['/auth/mfa/setup', { current_password: 'mine' }]);
@@ -102,7 +108,7 @@ describe('one’s own access', () => {
   it('changes the password, but offers it to nobody who has none', async () => {
     const { unmount } = show();
     await press('Change the password');
-    expect(screen.getByLabelText(/New password/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/New password/, { selector: 'input, textarea, select' })).toBeInTheDocument();
     unmount();
     hasPassword = false;
     show();

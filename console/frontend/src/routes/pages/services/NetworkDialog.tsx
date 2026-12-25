@@ -15,6 +15,7 @@ import { deviceName } from '../acl/ruleModel';
 import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
 import { Refusal } from './Refusal';
 import { alikeHomes, lookLikeOnePlace, writtenNames, type Home, type Offer } from './homeModel';
+import { Hint } from '../../../ui/Hint';
 
 const ANOTHER = 'another';
 
@@ -152,8 +153,10 @@ export function NetworkDialog({ offer, home, people, nodes, services, onClose, o
               />
             )}
             <fieldset className="space-y-2">
-              <legend className="text-label font-medium text-content">{t('home.things')}</legend>
-              <p className="text-caption text-ink-muted">{t('home.thingsHint')}</p>
+              <legend className="flex items-center gap-1 text-label font-medium text-content">
+                {t('home.things')}
+                <Hint about={t('home.things')}>{t('home.thingsHint')}</Hint>
+              </legend>
               {things.map((thing, index) => (
                 // The lines have nothing of their own to tell them apart, and are only added at the end.
                 <div key={index} className="flex items-center gap-2">

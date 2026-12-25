@@ -2,6 +2,7 @@ import { createContext, useContext, useId } from 'react';
 import { AlertCircle } from 'lucide-react';
 
 import { cn } from './cn';
+import { Hint } from './Hint';
 
 interface FieldContextValue {
   /** id the control must carry, so the label points at it. */
@@ -25,8 +26,10 @@ export function useField(): FieldContextValue | null {
 
 export interface FormFieldProps {
   label: string;
-  /** Explains the format or the consequence, before the operator types. */
+  /** Explains the field, behind the small "i". */
   hint?: string;
+  /** What somebody has to know to fill it in at all: the only format that works, where the code comes from. */
+  note?: string;
   /** Present means the field is invalid; the text is announced. */
   error?: string | null;
   required?: boolean;
@@ -40,27 +43,35 @@ export interface FormFieldProps {
  * The error is a live region: it is announced when it appears after a failed
  * submission, without moving focus away from what the operator was doing.
  */
-export function FormField({ label, hint, error, required = false, className, children }: FormFieldProps) {
+export function FormField({ label, hint, note, error, required = false, className, children }: FormFieldProps) {
   const base = useId();
   const controlId = `${base}-control`;
   const hintId = hint ? `${base}-hint` : undefined;
+  const noteId = note ? `${base}-note` : undefined;
   const errorId = error ? `${base}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
+  const describedBy = [hintId, noteId, errorId].filter(Boolean).join(' ') || undefined;
 
   return (
     <FieldContext.Provider value={{ controlId, describedBy, invalid: Boolean(error), required }}>
       <div className={cn('flex flex-col gap-1.5', className)}>
-        <label htmlFor={controlId} className="text-label font-semibold text-content">
-          {label}
-          {required && (
-            <span aria-hidden="true" className="ml-1 text-danger">
-              *
-            </span>
+        <div className="flex items-center gap-1">
+          <label htmlFor={controlId} className="text-label font-semibold text-content">
+            {label}
+            {required && (
+              <span aria-hidden="true" className="ml-1 text-danger">
+                *
+              </span>
+            )}
+          </label>
+          {hint && (
+            <Hint id={hintId} about={label} className="-my-1">
+              {hint}
+            </Hint>
           )}
-        </label>
-        {hint && (
-          <p id={hintId} className="text-caption text-muted">
-            {hint}
+        </div>
+        {note && (
+          <p id={noteId} className="text-caption text-muted">
+            {note}
           </p>
         )}
         {children}

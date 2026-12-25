@@ -18,6 +18,7 @@ import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
 import { detectPlatform } from './platform';
 import { addressOf, pageOf } from './serviceAddress';
+import { Hint } from '../ui/Hint';
 
 const OPEN_LINK =
   'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface-raised px-4 text-body font-medium text-content hover:bg-surface-hover focus-visible:outline-focus';
@@ -65,8 +66,11 @@ function Where({ service }: { service: GrantedService }) {
 function Unavailable({ service }: { service: GrantedService }) {
   const { t } = useTranslation('services');
   return (
-    <p className="mt-1 text-caption text-warning">
+    <p className="mt-1 flex items-center gap-1 text-caption text-warning">
       {t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}
+      <Hint about={t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}>
+        {t(service.needs_device ? 'mine.needsDeviceBody' : 'mine.unavailableBody')}
+      </Hint>
     </p>
   );
 }
@@ -237,9 +241,9 @@ export default function MyServices() {
                 <>
                   <div className="min-w-0" id={`of-${service.id}`}>
                     <Heading service={service} />
-                    <p className="mt-1 text-caption text-muted">
-                      {t(service.asked ? 'mine.asked' : service.refused ? 'mine.refused' : 'mine.notYet')}
-                    </p>
+                    {(service.asked || service.refused) && (
+                      <p className="mt-1 text-caption text-muted">{t(service.asked ? 'mine.asked' : 'mine.refused')}</p>
+                    )}
                   </div>
                   <Button
                     size="lg"

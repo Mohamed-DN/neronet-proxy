@@ -6,6 +6,7 @@ import { because } from '../../../services/because';
 import { useRotateKey, useSetKeyExpiry } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
 import { Button, Card, CardHeader, CodeText, ConfirmDialog, FormField, Select } from '../../../ui';
+import { Hint, WithHint } from '../../../ui/Hint';
 
 const LIFETIMES = [30, 90, 180, 365] as const;
 const NEVER = 'never';
@@ -49,8 +50,11 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
         </p>
         {device.key_fingerprint && (
           <div>
-            <p className="text-caption text-ink-muted">
-              {t(device.device_kind === 'profile' ? 'admission.fingerprintApp' : 'admission.fingerprint')}
+            <p className="flex items-center gap-1 text-caption text-ink-muted">
+              {t('admission.fingerprintTitle')}
+              <Hint about={t('admission.fingerprintTitle')}>
+                {t(device.device_kind === 'profile' ? 'admission.fingerprintApp' : 'admission.fingerprint')}
+              </Hint>
             </p>
             <CodeText copyable className="flex-wrap">
               {device.key_fingerprint}
@@ -105,12 +109,11 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
                 {t('key.asked')}
               </p>
             ) : (
-              <>
-                <p className="text-ink-muted">{t('key.replaceHint')}</p>
+              <WithHint about={t('key.replace')} hint={t('key.replaceHint')}>
                 <Button loading={rotate.isPending} onClick={() => rotate.mutate({ id: device.id })}>
                   {t('key.replace')}
                 </Button>
-              </>
+              </WithHint>
             )}
             {rotate.isError && !signed && (
               <p role="alert" className="text-danger">

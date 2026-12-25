@@ -60,6 +60,7 @@ import {
   type TabItem,
   useLayoutSize
 } from '../../ui';
+import { WithHint } from '../../ui/Hint';
 
 const PRESET_BYPASS_APPS = [
   'com.spotify.client',
@@ -546,8 +547,9 @@ export default function UsersRoute() {
         <Card className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-prose space-y-1">
-              <h2 className="text-title font-bold text-ink">{t('organizations.title')}</h2>
-              <p className="text-body text-ink-muted">{t('organizations.subtitle')}</p>
+              <WithHint about={t('organizations.title')} hint={t('organizations.subtitle')}>
+                <h2 className="text-title font-bold text-ink">{t('organizations.title')}</h2>
+              </WithHint>
             </div>
             <Button
               variant="secondary"
@@ -586,8 +588,9 @@ export default function UsersRoute() {
       content: (
         <Card className="space-y-4">
           <div className="max-w-prose space-y-1">
-            <h2 className="text-title font-bold text-ink">{t('sso.title')}</h2>
-            <p className="text-body text-ink-muted">{t('sso.body')}</p>
+            <WithHint about={t('sso.title')} hint={t('sso.body')}>
+              <h2 className="text-title font-bold text-ink">{t('sso.title')}</h2>
+            </WithHint>
           </div>
           <dl className="grid gap-6 border-t border-border-subtle pt-4 md:grid-cols-2">
             <div className="space-y-1">
@@ -621,7 +624,7 @@ export default function UsersRoute() {
           {/* Header */}
           <PageHeader
             title={t('title')}
-            description={t('description')}
+            hint={t('description')}
             actions={
               <div className="flex flex-wrap items-center gap-3 max-md:flex-row-reverse max-md:justify-end">
                 <IconButton
@@ -705,7 +708,7 @@ export default function UsersRoute() {
         open={isProvisionOpen}
         onOpenChange={setIsProvisionOpen}
         title={t('provisionDialog.title')}
-        description={t('provisionDialog.desc')}
+        hint={t('provisionDialog.desc')}
       >
         <form onSubmit={handleCreateUserSubmit} className="space-y-4 pt-2">
           <FormField label={t('provisionDialog.username')} required>
@@ -918,7 +921,7 @@ export default function UsersRoute() {
         open={isCreateOrgOpen}
         onOpenChange={setIsCreateOrgOpen}
         title={t('organizations.createDialog.title')}
-        description={t('organizations.createDialog.desc')}
+        hint={t('organizations.createDialog.desc')}
       >
         <form onSubmit={handleCreateOrgSubmit} className="space-y-4 pt-2">
           <FormField label={t('organizations.createDialog.name')} required>

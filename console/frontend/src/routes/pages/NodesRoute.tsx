@@ -60,6 +60,7 @@ import {
   countryOptions,
   useNow
 } from './liveValues';
+import { Hint } from '../../ui/Hint';
 
 export type FilterKey = 'ALL' | 'ACTIVE' | 'QUARANTINED' | 'UNVERIFIED' | 'HIGH_RISK';
 
@@ -486,7 +487,7 @@ export default function NodesRoute() {
       {allUnverified && (
         <p data-testid="all-unverified-note" className="flex items-center gap-1 text-caption text-muted">
           {t('posture.allUnverified')}
-          <GlossaryHint term="posture" />
+          <Hint about={t('posture.allUnverified')}>{t('glossary:terms.notReported.body')}</Hint>
         </p>
       )}
     </>
@@ -697,7 +698,6 @@ export default function NodesRoute() {
                   withSource
                 />
               </p>
-              <p className="text-muted">{t('detail.location.notice')}</p>
               {mayDeclare && (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                   <div className="sm:min-w-[16rem]">
@@ -747,11 +747,13 @@ export default function NodesRoute() {
             <div className="flex flex-col gap-3 mt-3 text-body">
               {selectedNode.device_kind === 'profile' ? (
                 <div>
-                  <span className="text-muted block text-caption">{t('detail.response.deviceAnswer')}</span>
+                  <span className="flex items-center gap-1 text-caption text-muted">
+                    {t('detail.response.deviceAnswer')}
+                    <Hint about={t('detail.response.deviceAnswer')}>{t('detail.response.deviceAnswerHelp')}</Hint>
+                  </span>
                   <span className="font-medium">
                     <ResponseValue rttMs={selectedNode.rtt_ms} measuredAt={selectedNode.rtt_measured_at} now={now} />
                   </span>
-                  <p className="text-muted mt-1">{t('detail.response.deviceAnswerHelp')}</p>
                 </div>
               ) : (
                 <div>
@@ -763,7 +765,10 @@ export default function NodesRoute() {
               )}
               {selectedNode.device_kind !== 'profile' && (
                 <div>
-                  <span className="text-muted block text-caption">{t('detail.response.consoleLink')}</span>
+                  <span className="flex items-center gap-1 text-caption text-muted">
+                    {t('detail.response.consoleLink')}
+                    <Hint about={t('detail.response.consoleLink')}>{t('detail.response.consoleLinkHelp')}</Hint>
+                  </span>
                   <span className="font-medium">
                     {typeof selectedNode.console_link_ms === 'number' ? (
                       t('detail.response.consoleLinkValue', {
@@ -774,7 +779,6 @@ export default function NodesRoute() {
                       <span className="text-muted">{t('detail.response.notMeasured')}</span>
                     )}
                   </span>
-                  <p className="text-muted mt-1">{t('detail.response.consoleLinkHelp')}</p>
                 </div>
               )}
             </div>
@@ -782,7 +786,14 @@ export default function NodesRoute() {
 
           {selectedNode.client_transport && (
             <Card data-testid="app-connection">
-              <CardHeader as="h2" title={t('detail.appConnection.title')} />
+              <CardHeader
+                as="h2"
+                title={t('detail.appConnection.title')}
+                hint={t('detail.appConnection.note', {
+                  when:
+                    formatRelativeTime(i18n.language, selectedNode.client_transport.reported_at, new Date(now)) ?? '—'
+                })}
+              />
               <div className="flex flex-col gap-3 mt-3 text-body">
                 <div>
                   <span className="text-muted block text-caption">{t('detail.appConnection.method')}</span>
@@ -798,12 +809,6 @@ export default function NodesRoute() {
                     </span>
                   </div>
                 )}
-                <p className="text-muted">
-                  {t('detail.appConnection.note', {
-                    when:
-                      formatRelativeTime(i18n.language, selectedNode.client_transport.reported_at, new Date(now)) ?? '—'
-                  })}
-                </p>
               </div>
             </Card>
           )}
@@ -858,7 +863,7 @@ export default function NodesRoute() {
           title={
             selectedNode?.name || selectedNode?.hostname || (selectedNodeQuery.isError ? '' : id) || t('detail.title')
           }
-          description={t('detail.description')}
+          hint={t('detail.description')}
           desktop="page"
           testId="device-page"
           backLabel={t('title')}

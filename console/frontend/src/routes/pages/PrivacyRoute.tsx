@@ -16,6 +16,7 @@ import {
   Switch,
   useToast
 } from '../../ui';
+import { Hint } from '../../ui/Hint';
 
 const TERMS = { d30: 30, d90: 90, d365: 365, forever: null } as const satisfies Record<string, HistoryDays>;
 type Term = keyof typeof TERMS;
@@ -27,10 +28,21 @@ function Kept({ what, detail, term }: { what: string; detail?: string; term: str
   return (
     <li className="flex flex-col gap-x-6 py-2 sm:flex-row sm:items-baseline sm:justify-between">
       <div className="min-w-0">
-        <p className="text-body text-content">{what}</p>
-        {detail && <p className="text-caption text-ink-muted">{detail}</p>}
+        <p className="flex items-center gap-1 text-body text-content">
+          {what}
+          {detail && <Hint about={what}>{detail}</Hint>}
+        </p>
       </div>
       <p className="shrink-0 text-body text-ink-muted">{term}</p>
+    </li>
+  );
+}
+
+function Line({ what, detail }: { what: string; detail?: string }) {
+  return (
+    <li className="flex items-center gap-1">
+      {what}
+      {detail && <Hint about={what}>{detail}</Hint>}
     </li>
   );
 }
@@ -78,7 +90,7 @@ function LogSettings({ data, readOnly }: { data: PrivacyData; readOnly: boolean 
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('history.title')} description={t('history.body')} />
+      <CardHeader as="h2" title={t('history.title')} hint={t('history.body')} />
       {data.may_change && !readOnly ? (
         <div className="space-y-4">
           <div className="space-y-2">
@@ -103,7 +115,7 @@ function LogSettings({ data, readOnly }: { data: PrivacyData; readOnly: boolean 
           </div>
           <Switch
             label={t('history.addresses')}
-            description={t('history.addressesBody')}
+            hint={t('history.addressesBody')}
             checked={data.record_addresses}
             disabled={change.isPending}
             onCheckedChange={(on) => save({ record_addresses: on })}
@@ -137,7 +149,7 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader title={t('title')} hint={t('description')} />
       {query.isPending ? (
         <Skeleton lines={6} />
       ) : query.isError ? (
@@ -149,8 +161,8 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
           <Card>
             <CardHeader as="h2" title={t('keeps.title')} />
             <ul className="divide-y divide-border-subtle">
-              <Kept what={t('keeps.person')} detail={t('keeps.personBody')} term={t('keeps.personTerm')} />
-              <Kept what={t('keeps.device')} detail={t('keeps.deviceBody')} term={t('keeps.deviceTerm')} />
+              <Kept what={t('keeps.person')} detail={t('keeps.personBody')} term={t('keeps.whileThere')} />
+              <Kept what={t('keeps.device')} detail={t('keeps.deviceBody')} term={t('keeps.whileThere')} />
               <Kept
                 what={t('keeps.traffic')}
                 detail={t('keeps.trafficBody')}
@@ -158,12 +170,14 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
               />
               <Kept
                 what={t('keeps.session')}
-                term={t('keeps.sessionTerm', { count: query.data.keeps.sessions_days })}
+                detail={t('keeps.sessionBody')}
+                term={days(query.data.keeps.sessions_days)}
               />
-              <Kept what={t('keeps.apps')} detail={t('keeps.appsBody')} term={t('keeps.appsTerm')} />
+              <Kept what={t('keeps.apps')} detail={t('keeps.appsBody')} term={days(90)} />
               <Kept
                 what={t('keeps.requests')}
-                term={t('keeps.requestsTerm', { count: query.data.keeps.requests_days })}
+                detail={t('keeps.requestsBody')}
+                term={days(query.data.keeps.requests_days)}
               />
               <Kept what={t('keeps.decoys')} term={days(query.data.keeps.decoys_days)} />
               <Kept
@@ -174,15 +188,15 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
             </ul>
           </Card>
           <Lines title={t('never.title')}>
-            <li>{t('never.content')}</li>
-            <li>{t('never.authors')}</li>
+            <Line what={t('never.content')} />
+            <Line what={t('never.authors')} />
           </Lines>
           <Lines title={t('outside.title')}>
-            <li>{t('outside.backup')}</li>
-            <li>{t('outside.alerts')}</li>
-            <li>{t('outside.exported')}</li>
-            <li>{t('outside.names')}</li>
-            {!!query.data.history?.copies && <li>{t('outside.copies', { count: query.data.history.copies })}</li>}
+            <Line what={t('outside.backup')} detail={t('outside.backupBody')} />
+            <Line what={t('outside.alerts')} detail={t('outside.alertsBody')} />
+            <Line what={t('outside.exported')} detail={t('outside.exportedBody')} />
+            <Line what={t('outside.names')} detail={t('outside.namesBody')} />
+            {!!query.data.history?.copies && <Line what={t('outside.copies', { count: query.data.history.copies })} />}
           </Lines>
         </div>
       )}

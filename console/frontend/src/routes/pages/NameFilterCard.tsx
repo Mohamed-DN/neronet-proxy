@@ -28,6 +28,7 @@ import {
   useField,
   type Status
 } from '../../ui';
+import { Hint } from '../../ui/Hint';
 
 const MODES: FilterMode[] = ['none', 'lists', 'own'];
 const LOOKS: Record<string, Status> = { on: 'ok', loading: 'unknown', refused: 'critical' };
@@ -160,7 +161,10 @@ function Lists({ data, mayChange }: { data: NameFilterData; mayChange: boolean }
   return (
     <div className="space-y-4 border-t border-border pt-4">
       <fieldset className="space-y-2">
-        <legend className="pb-2 text-label font-semibold text-content">{t('filter.what')}</legend>
+        <legend className="flex items-center gap-1 pb-2 text-label font-semibold text-content">
+          {t('filter.what')}
+          <Hint about={t('filter.what')}>{t('filter.source')}</Hint>
+        </legend>
         {box('ads', on.has('ads') || on.has('ads_strict'))}
         {(on.has('ads') || on.has('ads_strict')) && (
           <div className="pl-6">{box('ads_strict', on.has('ads_strict'))}</div>
@@ -170,8 +174,7 @@ function Lists({ data, mayChange }: { data: NameFilterData; mayChange: boolean }
       {data.lists.some((l) => l.on && l.failing) && (
         <p className="text-body text-warning">{t('filter.listsFailing')}</p>
       )}
-      <p className="text-caption text-subtle">
-        {t('filter.source')}{' '}
+      <p className="text-caption">
         <a
           href="https://github.com/hagezi/dns-blocklists"
           target="_blank"
@@ -230,7 +233,16 @@ export function NameFilterCard({ user }: { user: Parameters<typeof canChooseGate
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('filter.title')} description={t('filter.body')} />
+      <CardHeader
+        as="h2"
+        title={t('filter.title')}
+        hint={
+          <>
+            <span className="block">{t('filter.body')}</span>
+            <span className="mt-1.5 block">{t('filter.limits')}</span>
+          </>
+        }
+      />
       {filter.isLoading ? (
         <Skeleton lines={3} />
       ) : !filter.data ? (
@@ -245,7 +257,6 @@ export function NameFilterCard({ user }: { user: Parameters<typeof canChooseGate
             ))}
           </ul>
           {filter.data.devices.some((d) => d.mode === 'lists') && <Lists data={filter.data} mayChange={mayChange} />}
-          <p className="text-caption text-subtle">{t('filter.limits')}</p>
         </div>
       )}
     </Card>

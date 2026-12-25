@@ -280,7 +280,10 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     // Fill email
     const emailInput = screen.getByPlaceholderText(/name@example.org/i);
     await user.type(emailInput, 'new_field_operator@acme.corp');
-    await user.type(screen.getByLabelText(/starting password/i), 'a-long-starting-pass');
+    await user.type(
+      screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
+      'a-long-starting-pass'
+    );
 
     // Submit
     const submitBtn = screen.getByRole('button', { name: /create the account/i });
@@ -310,13 +313,16 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
     await user.click(screen.getByRole('button', { name: /add a person/i }));
     await user.type(await screen.findByPlaceholderText(/operator_alpha/i), 'second_admin');
-    await user.type(screen.getByLabelText(/starting password/i), 'a-long-starting-pass');
+    await user.type(
+      screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
+      'a-long-starting-pass'
+    );
     expect(screen.queryByLabelText(/your own password/i)).toBeNull();
     await user.click(screen.getByRole('combobox', { name: /role/i }));
     await user.click(await screen.findByRole('option', { name: /super|platform/i }));
     const submit = screen.getByRole('button', { name: /create the account/i });
     expect(submit).toBeDisabled();
-    await user.type(screen.getByLabelText(/your own password/i), 'mine');
+    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
     await user.click(submit);
     expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
     expect(sent).toEqual([expect.objectContaining({ role: 'super-admin', current_password: 'mine' })]);
@@ -447,7 +453,10 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
       );
     });
     await user.click(nth(screen.getAllByRole('button', { name: /delete the account/i }), 0));
-    await user.type(await screen.findByLabelText(/your own password/i), 'mine');
+    await user.type(
+      await screen.findByLabelText(/your own password/i, { selector: 'input, textarea, select' }),
+      'mine'
+    );
     await user.click(screen.getByRole('button', { name: /permanently delete the account/i }));
     expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
     expect(sent).toEqual([{ current_password: 'mine' }]);
@@ -534,7 +543,10 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     await user.type(screen.getByPlaceholderText(/operator_alpha/i), 'new_field_operator');
 
     expect(screen.getByRole('button', { name: /create the account/i })).toBeDisabled();
-    await user.type(screen.getByLabelText(/starting password/i), 'a-long-starting-pass');
+    await user.type(
+      screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
+      'a-long-starting-pass'
+    );
     expect(screen.getByRole('button', { name: /create the account/i })).toBeEnabled();
   });
 

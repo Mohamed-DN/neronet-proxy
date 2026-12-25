@@ -87,7 +87,7 @@ describe('MyServices', () => {
 
   it('says what is missing instead of offering a link that cannot work', async () => {
     renderWith([{ ...PHOTOS, available: false, needs_device: true }]);
-    expect(await screen.findByText(/We do not know which device is yours/)).toBeInTheDocument();
+    expect(await screen.findByText('Say which device is yours')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -108,7 +108,7 @@ describe('MyServices', () => {
     const { fetchMock } = renderWith([
       { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: true }
     ]);
-    expect(await screen.findByText('Request sent. An administrator has to answer.')).toBeInTheDocument();
+    expect(await screen.findByText('Request sent')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ask to use Films' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Take back the request' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(true));

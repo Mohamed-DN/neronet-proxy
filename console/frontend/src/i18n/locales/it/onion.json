@@ -1,6 +1,5 @@
 {
   "title": "Percorsi a tre tappe",
-  "description": "Scegli quali dispositivi devono usare i percorsi a tre tappe; la scelta viene salvata, ma nessun traffico li usa ancora.",
   "banner": {
     "title": "Il traffico non usa ancora i percorsi a tre tappe",
     "body": "Accendere un dispositivo qui salva solo la scelta: per ora il suo traffico passa come sempre."

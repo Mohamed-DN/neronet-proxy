@@ -307,10 +307,10 @@ describe('DropRoute: receive', () => {
     expect(await screen.findByText('Nothing received')).toBeInTheDocument();
   });
 
-  it('tells each received file that it needs the sender link, instead of a dead row', async () => {
+  it('says beside the received files that the link of the sender opens them', async () => {
     stubFetch(undefined, { inbox: [INBOX_ITEM] });
     renderDrop();
     expect(await screen.findByText('From anna')).toBeInTheDocument();
-    expect(screen.getByText(/To open it, paste the link/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Paste the link you received')).toHaveAccessibleDescription(/The link holds the key/);
   });
 });

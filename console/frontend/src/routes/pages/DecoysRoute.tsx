@@ -60,7 +60,7 @@ export default function DecoysRoute() {
     <div className="space-y-6">
       <PageHeader
         title={t('title')}
-        description={t('description')}
+        hint={t('description')}
         primaryAction={decoys.length > 0 ? place || undefined : undefined}
       />
 
@@ -75,7 +75,8 @@ export default function DecoysRoute() {
           {decoys.length === 0 ? (
             <EmptyState
               title={t('empty.title')}
-              body={t(canPlace ? 'empty.body' : 'empty.noDevice')}
+              body={canPlace ? t('empty.body') : undefined}
+              hint={canPlace ? undefined : t('empty.noDevice')}
               action={
                 canPlace ? (
                   place || undefined
@@ -88,7 +89,7 @@ export default function DecoysRoute() {
             />
           ) : (
             <Card>
-              <CardHeader as="h2" title={t('list.title')} description={t('list.body')} />
+              <CardHeader as="h2" title={t('list.title')} hint={t('list.body')} />
               <ul className="divide-y divide-border-subtle">
                 {decoys.map((decoy) => (
                   <li key={decoy.id} className="flex items-center justify-between gap-3 py-2">
@@ -118,7 +119,7 @@ export default function DecoysRoute() {
 
           {expected.length > 0 && (
             <Card>
-              <CardHeader as="h2" title={t('expected.title')} description={t('expected.body')} />
+              <CardHeader as="h2" title={t('expected.title')} hint={t('expected.body')} />
               <ul className="divide-y divide-border-subtle">
                 {expected.map((device) => (
                   <li key={device.id} className="flex items-center justify-between gap-3 py-2 text-body text-content">

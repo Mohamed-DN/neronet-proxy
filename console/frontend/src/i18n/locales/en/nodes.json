@@ -25,7 +25,7 @@
     "openDetails": "Open details"
   },
   "posture": {
-    "allUnverified": "No device has sent its security checks yet, so all show as not received.",
+    "allUnverified": "No security checks received",
     "passed": "Checks passed, as reported by the device",
     "failed": "Checks failed",
     "unverified": "Not received"
@@ -232,12 +232,13 @@
       "rejected": "Refused"
     },
     "state": "Not let in",
-    "fingerprint": "Key fingerprint. The device writes it when it starts, on the “Key fingerprint” line (with Docker: sudo docker logs neronet-node). They must match.",
+    "fingerprint": "It must equal the one the device writes when it starts, on the “Key fingerprint” line. With Docker: sudo docker logs neronet-node.",
     "approve": "Approve",
     "reject": "Refuse",
     "askAdmin": "An administrator has to decide.",
     "alreadyDecided": "Somebody has already decided about this device. The page now shows the outcome.",
-    "fingerprintApp": "Key fingerprint. The WireGuard app does not show it: check that the name and the person are the ones you expect."
+    "fingerprintApp": "The WireGuard app does not show it: check that the name and the person are the ones you expect.",
+    "fingerprintTitle": "Key fingerprint"
   },
   "key": {
     "title": "Device key",

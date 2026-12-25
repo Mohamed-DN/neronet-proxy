@@ -2,6 +2,9 @@
   "common": {
     "refresh": "Aggiorna"
   },
+  "hint": {
+    "label": "Spiegazione: {{about}}"
+  },
   "state": {
     "ok": "Rilevato",
     "loading": "Caricamento",
