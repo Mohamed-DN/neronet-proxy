@@ -224,6 +224,8 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
     assert.ok(
       cef.endsWith('|USER_LOGIN|USER_LOGIN|6|rt=0 externalId=7 suser=a\\=b|c^d x src=10.0.0.9 msg=one \\= two')
     );
+    // Nothing of an event can add a field to the header.
+    assert.match(FORMATS.cef({ ...event, event_type: 'A B\nC' }), / neronet \d+ A_B_C - CEF:0/);
     const leef = FORMATS.leef(event);
     assert.ok(
       leef.includes(' - LEEF:2.0|NeroNet|Console|4|USER_LOGIN|^|devTime=0^devTimeFormat=epoch^sev=6^usrName=a=b c d x^')
