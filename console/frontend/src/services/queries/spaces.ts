@@ -75,13 +75,13 @@ export function useMySpaces(): UseQueryResult<{ providers: SpaceOffer[]; spaces:
   });
 }
 
-export function useFileServers(enabled = true): UseQueryResult<FileServer[], Error> {
+export function useFileServers(enabled = true, poll = true): UseQueryResult<FileServer[], Error> {
   return useQuery({
     queryKey: queryKeys.spacesAll,
     enabled,
     queryFn: async ({ signal }) =>
       (await apiRequest<{ providers?: FileServer[] }>('/spaces', { signal }))?.providers ?? [],
-    refetchInterval: ({ state }) => every((state.data ?? []).flatMap((server) => server.spaces))
+    refetchInterval: ({ state }) => poll && every((state.data ?? []).flatMap((server) => server.spaces))
   });
 }
 
