@@ -49,7 +49,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 /** Two lines to fill in by hand: the console does not know whom this person would really call. */
 function Person({ label, name, phone }: { label: string; name: string; phone: string }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-7">
       <p>{label}</p>
       <div className="flex gap-6">
         {[name, phone].map((what) => (

@@ -19,7 +19,7 @@
     "unnamed": "Dispositivo senza nome",
     "empty": {
       "title": "Nessun dispositivo",
-      "body": "Aggiungi questo telefono o computer per raggiungere le risorse del tuo team."
+      "body": "Aggiungi questo telefono o computer: da lì aprirai quello che ti hanno dato."
     },
     "error": {
       "title": "Impossibile caricare i tuoi dispositivi"
@@ -72,7 +72,6 @@
     "ourApp": "NeroNet per {{platform}}, versione {{version}}, {{size}}",
     "download": "Scarica per {{platform}}",
     "checksum": "Codice di controllo (SHA-256): {{sha}}",
-    "notPublished": "NeroNet per {{platform}} non è ancora pubblicata. Per ora usa l'app WireGuard.",
     "ios": "Su iPhone e iPad installa l'app ufficiale WireGuard, poi aggiungi il dispositivo da qui.",
     "wireguard": "L'app ufficiale WireGuard funziona su ogni tipo di dispositivo.",
     "link": {
