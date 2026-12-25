@@ -259,6 +259,7 @@ class Work:
 
     def until_cut(self):
         while not self.server.off:
+            time.sleep(0.12)  # one administrator may ask 600 times a minute, and a fast machine does more
             try:
                 self.step()
             except Refused as error:
@@ -289,6 +290,7 @@ class Work:
         check(f'{where}: all {len(self.rules)} confirmed rules are as they were', not wrong,
               [(self.rules.get(n), found.get(n)) for n in wrong][:2])
         check(f'{where}: no request was refused', not self.unexpected, self.unexpected[:2])
+        self.unexpected = []
 
 
 def back(server, work, where, limit=60, devices=True):
