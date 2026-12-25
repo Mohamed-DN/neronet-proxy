@@ -55,6 +55,12 @@ describe('MyServices', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('leaves out what only leads to a space of the person', async () => {
+    renderWith([PHOTOS, { ...PHOTOS, id: 'svc-2', name: 'Files at home', for_spaces: ['spp-1'] }]);
+    expect(await screen.findByText('Photos')).toBeInTheDocument();
+    expect(screen.queryByText('Files at home')).toBeNull();
+  });
+
   it('says how to write the addresses of a whole home, and those that have a name', async () => {
     const { container } = renderWith([
       {

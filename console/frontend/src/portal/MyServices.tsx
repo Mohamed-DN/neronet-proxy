@@ -201,7 +201,9 @@ export default function MyServices() {
   const services = useMyServices();
   const [asking, setAsking] = useState<MyService | null>(null);
 
-  if (services.isPending || (!services.isError && services.data.length === 0)) return null;
+  // What came with a space is opened from the space.
+  const list = services.data?.filter((service) => !(service.granted && service.for_spaces)) ?? [];
+  if (services.isPending || (!services.isError && list.length === 0)) return null;
 
   return (
     <section aria-labelledby="my-services" className="mt-10 space-y-3">
@@ -215,10 +217,10 @@ export default function MyServices() {
         </p>
       ) : (
         <RowList label={t('mine.title')}>
-          {services.data.map((service) => (
+          {list.map((service) => (
             <li
               key={service.id}
-              className="flex flex-col gap-3 px-1 py-4 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
               {service.granted && service.home ? (
                 <GrantedHome service={service} home={service.home} />

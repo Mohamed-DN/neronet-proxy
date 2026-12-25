@@ -751,6 +751,8 @@ async function listFor(organizationId, userId) {
             BOOL_OR(COALESCE(g.subject = 'user', FALSE)) AS by_person,
             BOOL_OR(COALESCE(g.subject = 'everyone', FALSE)) AS by_everyone,
             ARRAY_REMOVE(ARRAY_AGG(g.node_id), NULL) AS by_device, MAX(g.expires_at) AS expires_at,
+            BOOL_AND(EXISTS (SELECT 1 FROM space_grants m WHERE m.grant_id = g.id)) AS by_space,
+            ARRAY(SELECT p.id FROM space_providers p WHERE p.service_id = s.id) AS file_servers,
             EXISTS (SELECT 1 FROM service_requests r WHERE r.service_id = s.id AND r.user_id = $2 AND r.status = 'pending') AS asked
        FROM services s
        JOIN nodes n ON n.id = s.node_id
@@ -796,7 +798,9 @@ async function listFor(organizationId, userId) {
           available: available(s),
           // A person's access opens the devices known to be theirs, and nothing when none is.
           needs_device: s.by_person && !s.by_everyone && own.length === 0,
-          expires_at: s.endless ? null : s.expires_at
+          expires_at: s.endless ? null : s.expires_at,
+          // It came with a space on these file servers and is only the way there (ADR 0071).
+          ...(s.by_space && { for_spaces: s.file_servers })
         };
       })
   };
