@@ -261,7 +261,8 @@ It erases everything on the server when nobody checks in to it in time. There is
 it asks for the administrator's own password and takes from 1 to 366 days (`POST /api/nuke/owner-dms/setup`); the audit
 trail records who did it and whose it replaced, and every platform administrator sees it under **Permanent data erasure > Presence check and signals**.
 It goes with the account of whoever set it. Once it has run out it cannot be stopped: a server that is switched off
-half way goes on when it starts again. A session has five attempts in 15 minutes to check
+half way goes on when it starts again. Before that, the time in which the server was off for more than five
+minutes is given back, because nobody could check in: whoever can keep the server switched off can also keep the switch waiting. A session has five attempts in 15 minutes to check
 in, and five with the administrator's password. That password is also asked before another platform administrator is
 created or deleted, before somebody's password is changed and before the hidden passwords are set.
 

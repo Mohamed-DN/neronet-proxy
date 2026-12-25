@@ -523,6 +523,15 @@ router.post('/profile', async (req, res, next) => {
     // The default gateway, unless an administrator chose another of the organisation's, or the access is made again for
     // a device of the caller's own, which then stays on its gateway.
     let gateway;
+    const old =
+      typeof replaces === 'string' &&
+      (
+        await getPgPool().query(
+          `SELECT gateway_node_id, exit_node_id FROM nodes WHERE id = $1 AND user_id = $2 AND device_kind = 'profile'
+              AND COALESCE(organization_id, 'org-default') = $3`,
+          [replaces, req.user.id, orgOf(req)]
+        )
+      ).rows[0];
     if (gateway_node_id !== undefined && gateway_node_id !== null) {
       if (!(await ProfileGatewayService.mayUseGateway(req.user, orgOf(req), gateway_node_id))) {
         return res.status(403).json({
@@ -534,15 +543,6 @@ router.post('/profile', async (req, res, next) => {
       gateway = await ProfileGatewayService.gatewayById(orgOf(req), gateway_node_id);
       if (!gateway) return res.status(404).json({ error: 'no_such_gateway', code: 'no_such_gateway' });
     } else {
-      const old =
-        typeof replaces === 'string' &&
-        (
-          await getPgPool().query(
-            `SELECT gateway_node_id FROM nodes WHERE id = $1 AND user_id = $2 AND device_kind = 'profile'
-                AND COALESCE(organization_id, 'org-default') = $3`,
-            [replaces, req.user.id, orgOf(req)]
-          )
-        ).rows[0];
       gateway =
         (old && old.gateway_node_id && (await ProfileGatewayService.gatewayById(orgOf(req), old.gateway_node_id))) ||
         (await ProfileGatewayService.defaultGateway(orgOf(req)));
@@ -607,6 +607,11 @@ router.post('/profile', async (req, res, next) => {
         });
       }
       exit = await validExit(orgOf(req), exit_node_id);
+      if (!exit) return res.status(404).json({ error: 'no_such_exit', code: 'no_such_exit' });
+    } else if (exit_node_id === undefined && old && old.exit_node_id) {
+      // Made again without a word about the exit: the caller may not choose one, and somebody chose this for them.
+      // Losing it in silence would send their traffic out in the open.
+      exit = await validExit(orgOf(req), old.exit_node_id);
       if (!exit) return res.status(404).json({ error: 'no_such_exit', code: 'no_such_exit' });
     }
 

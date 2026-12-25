@@ -90,7 +90,7 @@
     "addTitle": "Aggiungi una destinazione",
     "nameLabel": "Nome",
     "protoLabel": "Modo di trasporto",
-    "endpointLabel": "Indirizzo del ricevitore (host:porta)",
+    "endpointLabel": "Indirizzo del ricevitore",
     "formatLabel": "Formato dei messaggi",
     "formatRfc5424": "Standard (RFC 5424)",
     "formatCef": "ArcSight CEF",
@@ -130,6 +130,7 @@
   "errors": {
     "checkpoint": "Istantanea non creata.",
     "siem": "Destinazione non aggiunta.",
+    "siemAddress": "Indirizzo non valido. Esempi: 10.0.0.50:514, [fd00::5]:514, oppure https://… per un webhook.",
     "siemRequired": "Scrivi un nome e un indirizzo.",
     "siemRemove": "La destinazione non è stata tolta."
   },

@@ -2,6 +2,7 @@ import { useCallback, useContext, useMemo, useState } from 'react';
 import { Check, Copy, Download, Lock, Plus, Search, Share2, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
 import {
   useAuditCheckpoints,
@@ -215,7 +216,8 @@ export default function AuditRoute() {
       setSiemName('');
       setSiemEndpoint('');
     } catch (err) {
-      setSiemError(because(t('errors.siem'), err));
+      const unreadable = err instanceof ApiError && err.code === 'unreadable_address';
+      setSiemError(unreadable ? t('errors.siemAddress') : because(t('errors.siem'), err));
     }
   };
 
@@ -629,7 +631,7 @@ export default function AuditRoute() {
                 <Input
                   value={siemEndpoint}
                   onChange={(e) => setSiemEndpoint(e.target.value)}
-                  placeholder="10.0.0.50:514"
+                  placeholder={siemProto === 'webhook' ? 'https://log.example.org' : '10.0.0.50:514'}
                   required
                 />
               </FormField>

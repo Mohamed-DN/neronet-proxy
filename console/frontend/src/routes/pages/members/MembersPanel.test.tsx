@@ -36,6 +36,7 @@ const DEVICES = [
 ];
 
 describe('MembersPanel', () => {
+  let devices: unknown[];
   let people: Member[];
   let sent: Array<[string, unknown]>;
   let answer: { status: number; body: unknown };
@@ -49,6 +50,7 @@ describe('MembersPanel', () => {
       person('root', 'admin', { platform_role: 'super-admin' })
     ];
     sent = [];
+    devices = DEVICES;
     away = [];
     wait = undefined;
     answer = { status: 200, body: {} };
@@ -66,7 +68,7 @@ describe('MembersPanel', () => {
         if (url.endsWith('/removed-members')) return json({ removed: away });
         if (url.includes('/organizations'))
           return json({ organizations: [{ id: 'org-1', name: 'Home', slug: 'home' }] });
-        return json({ nodes: DEVICES });
+        return json({ nodes: devices });
       })
     );
   });
@@ -291,5 +293,20 @@ describe('MembersPanel', () => {
     show();
     expect(await screen.findByText('Signs in with NeroID')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /from NeroID/ })).toBeNull();
+  });
+
+  it('names what they use as what stops, and what they prepared for somebody else as what goes on', async () => {
+    const at = { organization_id: 'org-1', role: 'CLIENT_ONLY' };
+    devices = [
+      { ...at, id: 'a', name: 'Laptop prepared for marco', user_id: 'usr-sara', person_user_id: 'usr-marco' },
+      { ...at, id: 'b', name: 'Phone of lia', user_id: 'usr-marco', person_user_id: 'usr-lia' }
+    ];
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Block marco' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Block marco?' });
+    expect(
+      await within(dialog).findByText('This device stops until you approve it: Laptop prepared for marco.')
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/stays on.*passes to an owner: Phone of lia\./)).toBeInTheDocument();
   });
 });

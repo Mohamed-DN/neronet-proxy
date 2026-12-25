@@ -12,9 +12,13 @@ import { Hint } from '../../../ui/Hint';
 export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayDecide: boolean }) {
   const { t } = useTranslation('nodes');
   const decide = useDecideAdmission();
-  const decided =
-    decide.error instanceof ApiError &&
-    (decide.error.code === 'not_awaiting_approval' || decide.error.code === 'already_rejected');
+  const code = decide.error instanceof ApiError ? decide.error.code : undefined;
+  const known =
+    code === 'person_blocked'
+      ? 'admission.personBlocked'
+      : code === 'not_awaiting_approval' || code === 'already_rejected'
+        ? 'admission.alreadyDecided'
+        : null;
 
   return (
     <div className="space-y-3">
@@ -59,7 +63,7 @@ export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayD
       )}
       {decide.isError && (
         <p role="alert" className="text-caption text-danger">
-          {decided ? t('admission.alreadyDecided') : because(t('actionFailed'), decide.error)}
+          {known ? t(known) : because(t('actionFailed'), decide.error)}
         </p>
       )}
     </div>

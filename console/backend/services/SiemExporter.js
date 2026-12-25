@@ -112,18 +112,36 @@ const FORMATS = {
 function addressOf(endpoint) {
   const [, bracketed, plain, port] = /^(?:\[([^\]]+)\]|([^:]*))(?::(\d+))?$/.exec(endpoint.trim()) || [];
   const host = bracketed || plain;
-  if (!host) throw new Error('not an address of the form host:port');
+  if (!host || /[\s/]/.test(host) || (bracketed && !net.isIPv6(bracketed)) || port < 1 || port > 65535) {
+    throw new Error('not an address of the form host:port');
+  }
   return { host, port: Number(port) || undefined };
 }
 
-/** One line over TLS to a collector whose certificate checks out, the whole of it within the limit. */
-function sendTls(endpoint, syslogMsg) {
+/** Whether a destination of this kind can be sent to at the address. One that cannot be read loses every record. */
+function canReach(protocol, endpoint) {
+  try {
+    if (protocol === 'webhook') return /^https?:$/.test(new URL(endpoint).protocol);
+    return Boolean(addressOf(endpoint));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * RFC 5425 puts the length before each syslog message, and syslog-ng's syslog() drops one that comes without it.
+ * JSON lines are no syslog: whoever collects them reads up to the end of the line.
+ */
+const framed = (line, format) => (format === 'json_nd' ? `${line}\n` : `${Buffer.byteLength(line)} ${line}`);
+
+/** One record over TLS to a collector whose certificate checks out, the whole of it within the limit. */
+function sendTls(endpoint, record) {
   const { host, port = TLS_PORT } = addressOf(endpoint);
 
   return new Promise((resolve, reject) => {
     // A name is sent for the collector to pick its certificate by; an address has none to send.
     const options = { host, port, servername: net.isIP(host) ? undefined : host };
-    const client = tls.connect(options, () => client.end(syslogMsg + '\n'));
+    const client = tls.connect(options, () => client.end(record));
     const limit = setTimeout(() => client.destroy(new Error('TLS connection to SIEM timed out')), TLS_LIMIT_MS);
     client.on('finish', resolve);
     client.on('error', reject);
@@ -163,7 +181,7 @@ class SiemExporter {
     if (!PROTOCOLS.includes(protocol)) throw new Error(`Unknown SIEM protocol '${protocol}'`);
     if (!Object.hasOwn(FORMATS, format)) throw new Error(`Unknown SIEM format '${format}'`);
 
-    if (protocol === 'tls') return sendTls(endpoint, line);
+    if (protocol === 'tls') return sendTls(endpoint, framed(line, format));
 
     if (protocol === 'udp') {
       const { host, port = 514 } = addressOf(endpoint);
@@ -215,5 +233,6 @@ module.exports = {
   FORMATS,
   PROTOCOLS,
   SiemExporter,
+  canReach,
   formatSyslogRFC5424
 };

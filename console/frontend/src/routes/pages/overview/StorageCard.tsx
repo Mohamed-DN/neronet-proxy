@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { formatRelativeTime } from '../../../i18n/format';
 import { useStorageServers, type StorageProblem } from '../../../services/queries/storage';
 import { Card, CardHeader, StatusBadge, type Status } from '../../../ui';
-import { nodePath } from '../../paths';
+import { nodePath, ROUTES } from '../../paths';
 
 const STATUS: Record<string, Status> = { urgent: 'critical', warning: 'warning', notice: 'unknown' };
 const STATE = { silent: 'critical', stopped: 'unknown', unheard: 'not-measured' } as const;
@@ -44,10 +44,10 @@ export function StorageCard() {
       <CardHeader as="h2" id="overview-storage-title" title={t('storage.title')} />
       <ul className="space-y-5">
         {servers.map((server) => (
-          <li key={`${server.node_id}/${server.server}`}>
+          <li key={`${server.node_id ?? server.provider_id}/${server.server}`}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
               <Link
-                to={nodePath(server.node_id)}
+                to={server.node_id ? nodePath(server.node_id) : ROUTES.services}
                 className="font-medium text-ink underline underline-offset-4 focus-visible:outline-focus"
               >
                 {server.device_name}

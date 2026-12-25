@@ -62,7 +62,8 @@
     "why": {
       "waiting": "Prima un amministratore deve farlo entrare nella rete.",
       "expired": "Il suo collegamento è finito. Rifallo per usarlo ancora.",
-      "blocked": "L'ha bloccato un amministratore."
+      "blocked": "L'ha bloccato un amministratore.",
+      "byItself": "L'ha bloccato NeroNet da solo, perché si comportava in modo insolito. Chiedi a un amministratore."
     }
   },
   "downloads": {

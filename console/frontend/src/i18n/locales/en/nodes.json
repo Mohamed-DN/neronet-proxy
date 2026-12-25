@@ -237,6 +237,7 @@
     "reject": "Refuse",
     "askAdmin": "An administrator has to decide.",
     "alreadyDecided": "Somebody has already decided about this device. The page now shows the outcome.",
+    "personBlocked": "The person who uses it is blocked: unblock them first, under People.",
     "fingerprintApp": "The WireGuard app does not show it: the name and the person must be the ones you expect.",
     "fingerprintTitle": "Key fingerprint",
     "check": "Compare it with the one on the device.",

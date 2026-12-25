@@ -119,6 +119,12 @@ function isValidClientTransport(value) {
   return validate({ node_id: 'x', client_transport: value }) === true;
 }
 
+/** Whether `value` is a list of storage servers as a heartbeat carries it: the same limits, whoever brings it. */
+function isValidStorage(value) {
+  const validate = validators.get('HeartbeatRequest');
+  return Boolean(validate) && Array.isArray(value) && validate({ node_id: 'x', storage: value }) === true;
+}
+
 function validateResponse(schemaName, data) {
   const validate = validators.get(schemaName);
   if (!validate) {
@@ -165,6 +171,7 @@ module.exports = {
   validateRequest,
   validateResponse,
   isValidClientTransport,
+  isValidStorage,
   responseValidationInterceptor,
   initContractSchemas,
   extractJsonPointer,

@@ -266,7 +266,7 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
       await assert.rejects(send, { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
       tls.setDefaultCACertificates([...known, cert]);
       await send();
-      assert.strictEqual(await got, `${cef}\n`);
+      assert.strictEqual(await got, `${Buffer.byteLength(cef)} ${cef}`);
     } finally {
       tls.setDefaultCACertificates(known);
       receiver.close();

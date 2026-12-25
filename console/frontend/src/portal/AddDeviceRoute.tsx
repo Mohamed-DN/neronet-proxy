@@ -182,7 +182,8 @@ export default function AddDeviceRoute() {
         public_key: keys.publicKey,
         preshared_key: keys.presharedKey,
         only_me: onlyMe,
-        ...(exitNodeId ? { exit_node_id: exitNodeId } : {}),
+        // Null takes the exit of the old access off; left out, whoever may not choose one keeps what was set for them.
+        ...(exitNodeId ? { exit_node_id: exitNodeId } : old.exit && offersExit ? { exit_node_id: null } : {}),
         ...(method !== 'wireguard' ? { access_method: method } : {}),
         ...(old.replaces ? { replaces: old.replaces } : {})
       });

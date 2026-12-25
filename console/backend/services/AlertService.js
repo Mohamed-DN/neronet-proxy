@@ -101,6 +101,27 @@ const OPEN = `
     FROM storage_servers s JOIN nodes n ON n.id = s.node_id
    WHERE $1 AND ${StorageAlerts.SILENT} AND ${onStorage}
   UNION ALL
+  -- The same from a file server without a node (ADR 0080). Told besides what a device says of that server, unless both say
+  -- it: neither may hide what the other knows. "device" is its one program, which may not ring all the time.
+  SELECT DISTINCT 'storage:' || md5(concat_ws('/', p.id, s.server, o->>'code', o->>'subject', o->>'severity' = 'urgent')), 'storage',
+         p.organization_id, 'files-of:' || md5(p.id), NULL, FALSE
+    FROM provider_storage s JOIN space_providers p ON p.id = s.provider_id, jsonb_array_elements(s.open) o
+   WHERE o->>'severity' <> 'notice' AND ${StorageAlerts.REMEMBERED}
+     AND NOT EXISTS (SELECT 1 FROM (SELECT s.server, s.open FROM storage_servers s JOIN nodes n ON n.id = s.node_id
+                                     WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = p.organization_id AND ${onStorage}) d,
+                                   jsonb_array_elements(d.open) e
+                      WHERE d.server = s.server AND e->>'code' = o->>'code' AND e->>'subject' = o->>'subject'
+                        AND e->>'since' = o->>'since' -- no other device can know the second it began
+                        AND (e->>'severity' = 'urgent') = (o->>'severity' = 'urgent') AND e->>'severity' <> 'notice')
+  UNION ALL
+  SELECT 'silent-storage:' || md5(concat_ws('/', p.id, s.server)), 'silent-storage', p.organization_id,
+         'files-of:' || md5(p.id), NULL, FALSE
+    FROM provider_storage s JOIN space_providers p ON p.id = s.provider_id
+   WHERE $1 AND ${StorageAlerts.LINK_SILENT} AND ${StorageAlerts.REMEMBERED}
+  UNION ALL
+  SELECT 'silent-files:' || md5(p.id), 'silent-files', p.organization_id, 'files-of:' || md5(p.id), NULL, FALSE
+    FROM space_providers p WHERE $1 AND ${StorageAlerts.PROGRAM_SILENT}
+  UNION ALL
   -- The pages of the door still open for weeks when this rings (ADR 0066).
   SELECT 'certificate:' || md5(c.organization_id) || ':' || EXTRACT(EPOCH FROM c.failing_since)::bigint, 'certificate',
          c.organization_id, NULL, NULL, FALSE

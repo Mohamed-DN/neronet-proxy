@@ -79,13 +79,27 @@ describe('SIEM destinations', () => {
   const send = (dest, message = 'a line') =>
     SiemExporter.sendToDestination({ format: 'rfc5424', ...dest }, message, {});
 
-  it('sends over TLS to a collector whose certificate it trusts, one line as over tcp', async () => {
+  it('sends over TLS to a collector whose certificate it trusts, with the length before it', async () => {
     const c = await collector();
     const real = tls.connect;
     const trusted = mock.method(tls, 'connect', (options, done) => real({ ...options, ca: cert }, done));
     try {
-      await send({ protocol: 'tls', endpoint: `127.0.0.1:${c.port}` });
-      assert.strictEqual(await c.got, 'a line\n');
+      // Counted in bytes, as RFC 5425 has it; syslog-ng drops a record without it.
+      await send({ protocol: 'tls', endpoint: `127.0.0.1:${c.port}` }, 'è a line');
+      assert.strictEqual(await c.got, '9 è a line');
+    } finally {
+      trusted.mock.restore();
+      c.close();
+    }
+  });
+
+  it('ends a JSON line with a newline over TLS too', async () => {
+    const c = await collector();
+    const real = tls.connect;
+    const trusted = mock.method(tls, 'connect', (options, done) => real({ ...options, ca: cert }, done));
+    try {
+      await send({ protocol: 'tls', format: 'json_nd', endpoint: `127.0.0.1:${c.port}` }, '{}');
+      assert.strictEqual(await c.got, '{}\n');
     } finally {
       trusted.mock.restore();
       c.close();
@@ -136,5 +150,34 @@ describe('SIEM destinations', () => {
       const res = await request(app).put(`/api/audit/siem/${made.body.destination.id}`).set(as).send(bad);
       assert.strictEqual(res.status, 400, JSON.stringify(bad));
     }
+  });
+
+  it('refuses an address it could never send to', async () => {
+    const as = { Authorization: `Bearer ${admin}` };
+    const add = (protocol, endpoint) =>
+      request(app)
+        .post('/api/audit/siem')
+        .set(as)
+        .send({ id: `s-${protocol}-${endpoint}`, name: 'a', protocol, endpoint });
+    for (const [protocol, endpoint] of [
+      ['udp', 'fd00::5:514'],
+      ['tcp', '[collector]:514'],
+      ['tls', 'https://collector.example'],
+      ['tcp', 'collector.example:99999'],
+      ['webhook', 'collector.example:514']
+    ]) {
+      const res = await add(protocol, endpoint);
+      assert.deepStrictEqual([res.status, res.body.code], [400, 'unreadable_address'], endpoint);
+    }
+    for (const [protocol, endpoint] of [
+      ['udp', '[fd00::5]:514'],
+      ['tcp', 'collector.example'],
+      ['webhook', 'https://collector.example/in']
+    ]) {
+      assert.strictEqual((await add(protocol, endpoint)).status, 201, endpoint);
+    }
+    const change = (body) => request(app).put('/api/audit/siem/s-tcp-collector.example').set(as).send(body);
+    assert.strictEqual((await change({ protocol: 'webhook' })).status, 400);
+    assert.strictEqual((await change({ name: 'b', enabled: false })).status, 200);
   });
 });

@@ -67,6 +67,16 @@ function renderWith(providers: FileServer[], mayDecide = true, answer: unknown =
 afterEach(() => vi.unstubAllGlobals());
 
 describe('FileServers', () => {
+  it('says how to hear about the disks until its program brings them', async () => {
+    renderWith([
+      { ...SERVER, storage_alerts: false },
+      { ...SERVER, id: 'spp-2', name: 'Attic', storage_alerts: true }
+    ]);
+    const home = within(await screen.findByRole('region', { name: 'Home' }));
+    expect(home.getByText('sudo nerofs-spaces alerts on')).toBeInTheDocument();
+    expect(screen.getAllByText('sudo nerofs-spaces alerts on')).toHaveLength(1);
+  });
+
   it('connects a file server, with the word on backups, and shows the token once', async () => {
     const sent = renderWith([]);
     await userEvent.click(await screen.findByRole('button', { name: 'Add a file server' }));

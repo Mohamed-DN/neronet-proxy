@@ -133,6 +133,7 @@
     "lastOwner": "This is the only owner. Make somebody else an owner first.",
     "noActiveOwner": "Other devices depend on machines this person installed, and no active owner can take them. Add an owner first.",
     "elsewhere": "This account is in use in another organization: only a platform administrator can add it.",
+    "blockedElsewhere": "Another organisation blocked this account: a platform administrator has to unblock it first.",
     "loadFailed": "The list of people could not be loaded.",
     "roleTitle": "Change the role of {{name}}?",
     "roleBody": "From {{from}} to {{to}}. {{what}}",

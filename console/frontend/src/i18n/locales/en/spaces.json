@@ -42,7 +42,8 @@
     "here": "Connected.",
     "removeTitle": "Remove {{name}}?",
     "removeBody": "NeroNet forgets this file server and its requests, and takes back the access it gave. The spaces and files stay there.",
-    "remove": "Remove"
+    "remove": "Remove",
+    "alerts": "Be told about its disks and backups"
   },
   "token": {
     "title": "Connect the file server",

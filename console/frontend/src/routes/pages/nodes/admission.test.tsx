@@ -101,6 +101,13 @@ describe('deciding about a device', () => {
     expect(await screen.findByText(/Somebody has already decided/)).toBeInTheDocument();
   });
 
+  it('sends whoever approves a device of a blocked person to the person', async () => {
+    answer = { status: 409, body: { error: 'x', code: 'person_blocked' } };
+    show(<WaitingDevices nodes={[held()]} mayDecide />);
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(/unblock them first/)).toBeInTheDocument();
+  });
+
   it('offers no buttons to a role that cannot decide, and nothing when nobody waits', () => {
     const { unmount } = show(<WaitingDevices nodes={[held()]} mayDecide={false} />);
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();

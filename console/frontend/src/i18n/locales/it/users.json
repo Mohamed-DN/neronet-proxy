@@ -133,6 +133,7 @@
     "lastOwner": "È l'unico proprietario. Prima rendi proprietario qualcun altro.",
     "noActiveOwner": "Altri dispositivi dipendono da macchine installate da questa persona, e nessun proprietario attivo può prenderle. Prima aggiungi un proprietario.",
     "elsewhere": "Questo account è in uso in un'altra organizzazione: può aggiungerlo solo un amministratore della piattaforma.",
+    "blockedElsewhere": "Un'altra organizzazione ha bloccato questo account: prima deve sbloccarlo un amministratore della piattaforma.",
     "loadFailed": "Non è stato possibile caricare l'elenco delle persone.",
     "roleTitle": "Cambiare il ruolo di {{name}}?",
     "roleBody": "Da {{from}} a {{to}}. {{what}}",

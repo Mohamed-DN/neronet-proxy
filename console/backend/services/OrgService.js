@@ -345,6 +345,16 @@ class OrgService {
       });
     }
 
+    // Nobody here could lift the block, or see who set it.
+    if (await OrgService.blockedElsewhere(orgId, userId)) {
+      throw Object.assign(
+        new Error(
+          'Another organization blocked this account: a platform administrator has to open it before it is added'
+        ),
+        { status: 409, code: 'blocked_elsewhere' }
+      );
+    }
+
     // Adding never changes an existing member's role; updateMemberRole does, under
     // its own permission. An upsert here let an admin re-add themselves as owner.
     const res = await pool.query(
@@ -397,6 +407,16 @@ class OrgService {
               AND (u.organization_id IS NOT NULL
                 OR EXISTS (SELECT 1 FROM console_sessions s WHERE s.user_id = u.id)
                 OR EXISTS (SELECT 1 FROM nodes n WHERE n.user_id = u.id))))`,
+      [orgId, userId]
+    );
+    return rows.length > 0;
+  }
+
+  /** Whether another organisation than this one blocked an account that is no member here. */
+  static async blockedElsewhere(orgId, userId) {
+    const { rows } = await getPgPool().query(
+      `SELECT 1 FROM users u WHERE u.id = $2 AND u.status = 'suspended' AND u.blocked_in_organization_id <> $1
+          AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $1)`,
       [orgId, userId]
     );
     return rows.length > 0;
