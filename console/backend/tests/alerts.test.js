@@ -717,6 +717,39 @@ describe('alerts', () => {
     }
   });
 
+  it('waits for the devices after a time off that another instance found, or that nobody has looked at yet', async () => {
+    try {
+      await pool.query('DELETE FROM server_alive');
+      await ServerStops.look();
+      assert.strictEqual(await AlertService.backLately(), false);
+      // The database answers again: the sweep comes before the look.
+      await pool.query("UPDATE server_alive SET seen_at = NOW() - INTERVAL '12 minutes'");
+      assert.strictEqual(await AlertService.backLately(), true);
+      await ServerStops.look();
+      assert.strictEqual(await AlertService.backLately(), true);
+      await pool.query("UPDATE server_stops SET back_at = NOW() - INTERVAL '11 minutes'");
+      assert.strictEqual(await AlertService.backLately(), false);
+    } finally {
+      await pool.query('DELETE FROM server_stops');
+    }
+  });
+
+  it('does not say that everything is back when a device was told as silent before the server went off', async () => {
+    await turnOn('owner');
+    try {
+      await ServerStops.look();
+      await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '50 minutes' WHERE id = 'alr-exit'");
+      const first = await told();
+      assert.deepStrictEqual(first, ['owner: silent 1']);
+      await pool.query("UPDATE server_alive SET seen_at = NOW() - INTERVAL '28 minutes'");
+      await ServerStops.look();
+      assert.deepStrictEqual(await told(), ['owner: server-off 1']);
+      assert.strictEqual(heard[0][1].away, 1, 'the exit is still silent');
+    } finally {
+      await pool.query('DELETE FROM server_stops');
+    }
+  });
+
   it('tells who runs the platform, and nobody else, that the disk of the server fills up', async () => {
     const GIB = 2 ** 30;
     const free = (gib) =>

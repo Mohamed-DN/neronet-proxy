@@ -430,6 +430,10 @@ async function tellAll(fresh, server, only = null) {
     return f.organization_id === browser.organization_id && (browser.acts || f.kind === 'administrator');
   };
   const off = fresh.some((f) => f.kind === 'server-off') ? await require('./ServerStops').last() : null;
+  // Also what was told before the server went off, or this is a second try: only what is silent now says whether all is back.
+  const silent = off
+    ? (await getPgPool().query(`SELECT * FROM (${OPEN}) open WHERE kind LIKE 'silent%'`, [true, EXIT_ROLES])).rows
+    : [];
   const outcomes = await Promise.all(
     browsers.flatMap(({ on_platform, acts, ...browser }) => {
       const mine = fresh.filter((f) => concerns({ ...browser, on_platform, acts }, f));
@@ -437,7 +441,7 @@ async function tellAll(fresh, server, only = null) {
       const wasOff = off && mine.some((f) => f.kind === 'server-off');
       const kinds = Map.groupBy(mine, (f) => (wasOff && f.kind.startsWith('silent') ? 'server-off' : f.kind));
       return [...kinds].map(async ([kind, of]) => {
-        const away = of.filter((f) => f.kind !== kind).length;
+        const away = silent.filter((f) => concerns({ ...browser, on_platform, acts }, f)).length;
         const message =
           kind === 'server-off'
             ? { kind, count: 1, from: off?.stopped_at, to: off?.back_at, away }
@@ -461,6 +465,18 @@ const settleAgain = () => {
 /** After a stop of the server every device looks silent until it has reported again. */
 const settled = () => Math.min(steadyMs(), performance.now() - foundOff) > SILENT_MINUTES * 60_000;
 
+/**
+ * Whether the database was away, or this server, and nobody has looked at how long yet, or another instance found it.
+ * Devices could not report meanwhile, and after this they need their time. services/ServerStops.js writes both down.
+ */
+async function backLately() {
+  const { rows } = await getPgPool().query(
+    `SELECT EXISTS (SELECT 1 FROM server_alive WHERE seen_at < NOW() - INTERVAL '3 minutes')
+         OR EXISTS (SELECT 1 FROM server_stops WHERE back_at > NOW() - INTERVAL '${SILENT_MINUTES} minutes') AS lately`
+  );
+  return rows[0].lately;
+}
+
 function startSweeper(intervalMs = 10_000) {
   if (timer || !isPostgres()) return;
   let running = false;
@@ -468,7 +484,7 @@ function startSweeper(intervalMs = 10_000) {
     if (running) return;
     running = true;
     try {
-      await sweep({ settled: settled() });
+      await sweep({ settled: settled() && !(await backLately()) });
     } catch (err) {
       logger.warn(`[ALERTS] looking for what to tell failed: ${err.message}`);
     } finally {
@@ -482,6 +498,7 @@ module.exports = {
   LANGUAGES,
   SILENT_MINUTES,
   settleAgain,
+  backLately,
   OPEN,
   openIdentity,
   overview,

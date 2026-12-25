@@ -702,8 +702,13 @@ cmd_verify_db() {
 }
 
 # With the backend stopped: it acts on overdue switches a minute after it starts.
+# With --restored also: when the server ran last is not known any more, so nobody is told that it was off since the backup.
 cmd_settle_db() {
-  psql -X -q -1 -v ON_ERROR_STOP=1 -f "$SHARE/settle-db.sql"
+  set -- "${1:-}"
+  # shellcheck disable=SC2016 # the dollars are PostgreSQL's
+  [ "$1" != --restored ] || set -- "$1" -c 'DO $$ BEGIN IF to_regclass('\''server_alive'\'') IS NOT NULL THEN DELETE FROM server_alive; END IF; END $$'
+  shift
+  psql -X -q -1 -v ON_ERROR_STOP=1 -f "$SHARE/settle-db.sql" "$@"
 }
 
 cmd_digest() {
@@ -735,7 +740,7 @@ case $cmd in
   restore-gateway) cmd_restore_gateway "$@" ;;
   verify-volume) cmd_verify_volume "$@" ;;
   verify-db) cmd_verify_db "$@" ;;
-  settle-db) cmd_settle_db ;;
+  settle-db) cmd_settle_db "$@" ;;
   digest) cmd_digest "$@" ;;
   *)
     sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
