@@ -12,6 +12,12 @@ import (
 func main() {
 	log.SetOutput(meshnode.OneLineEach(os.Stderr))
 	_ = config.LoadDotEnv()
+	if len(os.Args) > 1 && os.Args[1] == meshnode.LANWakeCommand {
+		if err := meshnode.RunWakeHelper(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	socksAddr := config.BindStringFlag(flag.CommandLine, "socks-addr", "SOVEREIGN_SOCKS5_LISTEN_ADDR", "127.0.0.1:1080", "Local SOCKS5 proxy inbound listen address")
 	httpAddr := config.BindStringFlag(flag.CommandLine, "http-addr", "SOVEREIGN_HTTP_LISTEN_ADDR", "127.0.0.1:8080", "Local HTTP CONNECT proxy inbound listen address")
@@ -43,6 +49,7 @@ func main() {
 	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket and the storage socket, besides the node's own account")
 	doorSocket := config.BindStringFlag(flag.CommandLine, "door-socket", "SOVEREIGN_DOOR_SOCKET", "", "Absolute path of the unix socket of neronet-door on this computer, which opens the network's web pages over https; empty means there is none")
 	doorServices := config.BindStringFlag(flag.CommandLine, "door-services", "SOVEREIGN_DOOR_SERVICES", "", "Absolute path of the file in which neronet-door reads its pages; this node writes it")
+	wakeSocket := config.BindStringFlag(flag.CommandLine, "wake-socket", "SOVEREIGN_WAKE_SOCKET", "", "Absolute path of the unix socket of the helper that wakes computers of the home network, for a node in a container (docker-compose.gateway-wake.yml); empty: the node does it itself")
 	storageSocket := config.BindStringFlag(flag.CommandLine, "storage-socket", "SOVEREIGN_STORAGE_SOCKET", "", "Absolute path of a unix socket on which a storage server on this computer (NeroFS) says what is wrong, for the alerts of the console; empty keeps it off")
 	metricsAddr := config.BindStringFlag(flag.CommandLine, "metrics-addr", "SOVEREIGN_METRICS_LISTEN_ADDR", "", "HTTP metrics listen address (e.g. 127.0.0.1:9090); empty disables metrics")
 	dropListen := config.BindStringFlag(flag.CommandLine, "drop-listen", "SOVEREIGN_DROP_LISTEN", "", "NeroDrop mailbox listen address for the console's reverse proxy (e.g. :8788); empty disables the mailbox")
@@ -145,6 +152,7 @@ func main() {
 		LANNetworks:               lanNetworks,
 		LANWhole:                  lanWhole,
 		LANOwn:                    lanOwn,
+		LANWakeSocket:             *wakeSocket,
 		ProxyUsername:             os.Getenv("SOVEREIGN_PROXY_USERNAME"),
 		ProxyPassword:             os.Getenv("SOVEREIGN_PROXY_PASSWORD"),
 		ProxyAllowUnauthenticated: os.Getenv("SOVEREIGN_PROXY_ALLOW_UNAUTHENTICATED") == "true",

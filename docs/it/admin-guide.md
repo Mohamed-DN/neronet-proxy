@@ -466,6 +466,21 @@ possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'el
   fermo sull'indirizzo di lì.
 - Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver messo la spunta o cambiato indirizzo o dispositivo.
 
+**Un computer che va a dormire.** Modifica il suo servizio e spunta «Sveglialo quando qualcuno lo apre». Da quel momento chi può
+aprirlo lo sveglia aprendolo. È spento finché non metti la spunta.
+
+1. Sul computer consenti il Wake-on-LAN: nelle impostazioni del BIOS o UEFI, e in Windows sulla scheda di rete, alla voce
+   Risparmio energia. Collegalo con il cavo: via Wi-Fi quasi nessun computer si sveglia.
+2. Lascialo acceso qualche minuto, così il dispositivo accanto vede la sua scheda di rete. L'indirizzo della scheda resta su
+   quel dispositivo.
+3. Lascialo dormire e apri il servizio da fuori. Può volerci un minuto. Se l'app rinuncia prima, riprova.
+
+- Il dispositivo accanto deve restare acceso, avere Linux ed essere nella stessa rete: non dietro un secondo router, e non in un
+  contenitore con una rete sua. Ci pensa la guida del tuo server NeroNet quando attivi la rete di casa. Su un server di cui avvii tu i
+  container, aggiungi [docker-compose.gateway-wake.yml](../../docker-compose.gateway-wake.yml) ai file.
+- Anche ciò che apre il servizio da solo, per esempio una copia automatica delle foto, sveglia il computer.
+- Una pagina aperta in https non lo sveglia. Aperta con il suo indirizzo e la porta, sì.
+
 #### Tutta la rete di casa
 
 Per ogni dispositivo scegli: solo lui, oppure anche tutto quello che c'è nella sua rete. Cinque

@@ -141,7 +141,7 @@ func (i *Installer) Restore(ctx context.Context, s Settings, sheet string, repla
 	if err != nil {
 		return err
 	}
-	s.Door = false // it needs the home network, which is off
+	s.Door, s.Waker = false, false // they need the home network, which is off
 	given, err := readSheet(sheet)
 	if err != nil {
 		return err
@@ -247,19 +247,21 @@ func (i *Installer) Update(ctx context.Context) error {
 			return err
 		}
 		i.step("files")
-		if err := writeFiles(i.Dir, rec.Settings, i.Images, nil); err != nil {
+		s := rec.Settings
+		s.Waker = i.HomeNetwork().Open != "" // a server from before it existed gets it now
+		if err := writeFiles(i.Dir, s, i.Images, nil); err != nil {
 			return err
 		}
-		if err := i.download(ctx, rec.Settings); err != nil {
+		if err := i.download(ctx, s); err != nil {
 			return err
 		}
 		// A file mounted into a container stays the old one until the container is made again.
-		if err := i.start(ctx, rec.Settings, "--force-recreate"); err != nil {
+		if err := i.start(ctx, s, "--force-recreate"); err != nil {
 			return err
 		}
-		if err := i.backups(ctx, rec.Settings); err != nil {
+		if err := i.backups(ctx, s); err != nil {
 			return err
 		}
-		return i.remember(Record{Settings: rec.Settings, Version: i.Version, Ready: true})
+		return i.remember(Record{Settings: s, Version: i.Version, Ready: true})
 	})
 }

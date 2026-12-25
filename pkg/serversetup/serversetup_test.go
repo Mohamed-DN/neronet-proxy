@@ -827,7 +827,7 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 		}
 	} else {
 		now, env := turn(true, false)
-		if now.Open != s.Network || now.Whole || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
+		if now.Open != s.Network || now.Whole || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway waker") < 0 {
 			t.Errorf("opened %+v for %q, commands %q", now, s.Network, e.calls)
 		}
 		// This computer stays closed, but for the programs that were named.
@@ -855,6 +855,9 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	}
 	if now, env := turn(false, false); now.Open != "" || now.Whole || env[lanWhole] != "" || env[lanExcept] != "" || env[lanOwn] != "" || env[lanPrograms] != "" || len(now.Programs) != 0 {
 		t.Errorf("still open: %+v", now)
+	}
+	if s := i.Status().Record.Settings; s.Waker || slices.Contains(composeFiles(s), "docker-compose.gateway-wake.yml") {
+		t.Errorf("what wakes computers is still there: %+v", s)
 	}
 	older, err := Open(dir, "v1.3.0", Images{}, e)
 	if err != nil {

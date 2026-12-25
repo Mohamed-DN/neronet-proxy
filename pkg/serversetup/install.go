@@ -177,7 +177,7 @@ func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
 	if err != nil {
 		return err
 	}
-	s.Door = false // it needs the home network, which is off
+	s.Door, s.Waker = false, false // they need the home network, which is off
 	if err := a.check(); err != nil {
 		return err
 	}

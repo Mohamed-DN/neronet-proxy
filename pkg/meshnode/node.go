@@ -105,6 +105,8 @@ type Params struct {
 	LANWhole LANWhole
 	// LANOwn names the computer around a node in a container (lannetwork.go).
 	LANOwn LANOwn
+	// LANWakeSocket leads to the helper that wakes computers for a node in a container (lanwakehelper.go).
+	LANWakeSocket string
 	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
 	PostQuantum PostQuantumMode
 	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
@@ -1253,6 +1255,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		LANNetworks:     p.LANNetworks,
 		LANWhole:        p.LANWhole,
 		LANOwn:          p.LANOwn,
+		LANWakeSocket:   p.LANWakeSocket,
 		PostQuantum:     p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,

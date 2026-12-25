@@ -112,7 +112,7 @@ ASK = '''
 import socket, sys
 host, port, kind = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM if kind == 'tcp' else socket.SOCK_DGRAM)
-s.settimeout(3)
+s.settimeout(int(sys.argv[5]))
 try:
     s.connect((host, port))
     s.sendall(b'hello' + b'.' * int(sys.argv[4]) + b'\\n')
@@ -120,6 +120,20 @@ try:
     print(said.rstrip('.') if said.count('.') == int(sys.argv[4]) else f'{len(said)} bytes')
 except OSError:
     pass
+'''
+
+# A computer that goes to sleep, and gets up when its network card sees the packet for it.
+ASLEEP = '''
+import socket, subprocess, sys
+card, address, router = bytes.fromhex(sys.argv[1].replace(':', '')), sys.argv[2], sys.argv[3]
+s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800))
+s.bind(('eth0', 0))
+ip = lambda *a: subprocess.run(['ip', *a], check=True)
+ip('addr', 'del', address, 'dev', 'eth0')
+while b'\\xff' * 6 + card * 16 not in s.recv(2000):
+    pass
+ip('addr', 'add', address, 'dev', 'eth0')
+ip('route', 'add', 'default', 'via', router)
 '''
 
 # A connection that says something every 0.2 s and prints the time of each answer.
@@ -275,14 +289,14 @@ PersistentKeepalive = 25
     def tunnel_up(self):
         self.start('phone', inside('phone', self.options.neronet, 'up', self.profile))
 
-    def ask(self, place, address, port=WEB, kind='tcp'):
-        return subprocess.run(inside(place, sys.executable, '-c', ASK, address, port, kind, 0),
+    def ask(self, place, address, port=WEB, kind='tcp', patience=3):
+        return subprocess.run(inside(place, sys.executable, '-c', ASK, address, port, kind, 0, patience),
                               capture_output=True, text=True).stdout.strip()
 
     def everywhere(self, place, wanted, **how):
         """Asks all the addresses at once, as a person with five homes on the screen would."""
         asking = {address: subprocess.Popen(
-            inside(place, sys.executable, '-c', ASK, address, how.get('port', WEB), how.get('kind', 'tcp'), how.get('more', 0)),
+            inside(place, sys.executable, '-c', ASK, address, how.get('port', WEB), how.get('kind', 'tcp'), how.get('more', 0), 3),
             stdout=subprocess.PIPE, text=True) for address in wanted}
         return {address: p.communicate()[0].strip() for address, p in asking.items()}
 
@@ -466,6 +480,37 @@ def one_address(lab):
     check('and away again, with nothing touched but the tunnel', waited is not None)
     lab.api('DELETE', f"/services/{made['id']}")
     check('the address closes with the service', until(lambda: lab.ask('phone', NAS) == '', 30) is not None)
+    woken(lab)
+
+
+def woken(lab):
+    """The NAS sleeps, and one connection from the phone is all it takes (ADR 0073)."""
+    made = lab.api('POST', '/services', {
+        'name': 'Sleeper', 'kind': 'web', 'lan_host': NAS, 'lan_port': WEB, 'wake': True, 'node_id': lab.node[1]['id'],
+        'access': [{'subject': 'device', 'id': lab.phone, 'minutes': None}]})['service']
+    gateway, port = lab.node[1]['overlay_ipv4'], made['port']
+    state = lambda: next(s for s in lab.api('GET', '/services')['services'] if s['id'] == made['id'])['wake']
+    check('a service made anew at the port of one that is gone opens within minutes',
+          until(lambda: lab.ask('phone', gateway, port) == 'nas1 hello', 90) is not None)
+    check('the node learns by itself how to wake a computer that is on', until(lambda: state() == 'ready', 60) is not None, state())
+    card = json.loads(subprocess.run(inside('nas1', 'ip', '-j', 'link', 'show', 'eth0'), capture_output=True, text=True).stdout)
+    # Asleep it has no address and answers nobody, not even who asks for its card.
+    lab.start('asleep', inside('nas1', sys.executable, '-c', ASLEEP, card[0]['address'], f'{NAS}/24', ROUTER))
+    gone = until(lambda: not there_at_home(lab), 20)
+    lab.api('PUT', f"/services/{made['id']}", {'wake': False})
+    time.sleep(5)
+    check('it sleeps, and stays asleep while nobody wants it woken', gone is not None and lab.ask('phone', gateway, port) == ''
+          and not there_at_home(lab))
+    lab.api('PUT', f"/services/{made['id']}", {'wake': True})
+    until(lambda: state() == 'ready', 60)
+    begun = time.time()
+    got = lab.ask('phone', gateway, port, patience=60)
+    check('one connection from the phone wakes it and gets its answer', got == 'nas1 hello', f'{got!r} after {time.time() - begun:.0f} s')
+    lab.api('DELETE', f"/services/{made['id']}")
+
+
+def there_at_home(lab):
+    return lab.ask('router1', NAS) == 'nas1 hello'
 
 
 def names_filtered(lab, at):

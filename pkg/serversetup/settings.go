@@ -44,6 +44,8 @@ type Settings struct {
 	Address string `json:"address"` // the name for Anywhere, the machine's address for Home
 	// Door is the program that opens the home's web pages over https, beside the gateway (ADR 0064). SetDoor changes it.
 	Door bool `json:"door,omitempty"`
+	// Waker is what wakes computers of the home for the gateway (ADR 0073). It comes and goes with the home network.
+	Waker bool `json:"waker,omitempty"`
 }
 
 // Problem is something the person can put right. Code names it in the guide's own words.
@@ -223,6 +225,9 @@ func composeFiles(s Settings) []string {
 	if s.Door {
 		files = append(files, "docker-compose.gateway-door.yml")
 	}
+	if s.Waker {
+		files = append(files, "docker-compose.gateway-wake.yml")
+	}
 	return append(files, overlay)
 }
 
@@ -254,6 +259,9 @@ func overlayFor(s Settings, img Images) string {
 	}
 	if s.Door {
 		fmt.Fprintf(&b, "  door:\n    image: %q\n    pull_policy: missing\n", img.Node)
+	}
+	if s.Waker {
+		fmt.Fprintf(&b, "  waker:\n    image: %q\n    pull_policy: missing\n", img.Node)
 	}
 	image("backup", img.Backup)
 	image("backup-restore", img.Backup)

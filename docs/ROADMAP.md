@@ -41,7 +41,7 @@ weeks, L is more.
 | Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
 | Device groups ([ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One rule for "home computers" | M | Access rules | - |
 | Blocking trackers and dangerous sites ([ADR 0072](adr/0072-names-that-are-not-answered.md)) | For phones and computers with the WireGuard app and for whoever uses an exit, without recording what was asked; or the filter the home has already, such as AdGuard Home. It is there, not yet tried on a real phone | M | A wrong block breaks a site: there are exceptions | Name resolution |
-| Wake-on-LAN | Waking the home computer before connecting | S | - | A device that is on at home |
+| Wake-on-LAN ([ADR 0073](adr/0073-waking-a-computer-at-home.md)) | A home computer that sleeps wakes when somebody who may use it opens it. It is there, not yet tried with a real computer | S | What opens a service by itself wakes it too | A device that is on at home |
 | API keys | Connecting other tools | M | A leaked key | - |
 
 ### Later

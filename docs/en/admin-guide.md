@@ -448,6 +448,20 @@ can have one name, each with its own port. Only the people on the list of each g
   hold on to the address there.
 - If you use the signed list of devices, sign it again after you tick the box or change the address or the device.
 
+**A computer that goes to sleep.** Change its service and tick "Wake it when somebody opens it". From then on, whoever may
+open it wakes it by opening it. It is off until you tick the box.
+
+1. On the computer, allow Wake-on-LAN: in the BIOS or UEFI settings, and in Windows on the network card, under Power
+   Management. Connect it by cable: over Wi-Fi most computers do not wake.
+2. Leave it on for a few minutes, so that the device beside it can see its network card. The card's address stays on that device.
+3. Let it sleep, and open the service from outside. It can take a minute. If the app gives up first, try again.
+
+- The device beside it has to stay on, run on Linux and be in the same network: not behind a second router, and not in a
+  container with a network of its own. The guide of your NeroNet server sees to that when you switch the home network on. On a server whose containers
+  you start yourself, add [docker-compose.gateway-wake.yml](../../docker-compose.gateway-wake.yml) to the files.
+- Anything that opens the service by itself, such as a photo backup, wakes the computer too.
+- A page opened over https does not wake it. Opened at its address and port, it does.
+
 #### The whole network at home
 
 For each device you choose: only the device, or everything in the network it is in as well.
