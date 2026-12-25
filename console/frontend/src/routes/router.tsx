@@ -10,7 +10,7 @@ import { RequireAuth } from './RequireAuth';
 import { RequireRole, RoleLanding } from './RequireRole';
 import { RootLayout } from './RootLayout';
 import { RouteError } from './RouteError';
-import { APP_CONNECT_PATH, PORTAL_PRIVACY_PATH, INVITE_PATH, LOGIN_PATH, ROUTES } from './paths';
+import { APP_CONNECT_PATH, PORTAL_PRIVACY_PATH, PORTAL_SHEET_PATH, INVITE_PATH, LOGIN_PATH, ROUTES } from './paths';
 import { SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { ShellProvider } from './shell';
 
@@ -40,6 +40,7 @@ const RiskRoute = lazy(() => import('./pages/RiskRoute'));
 const AclsRoute = lazy(() => import('./pages/AclsRoute'));
 const ServicesRoute = lazy(() => import('./pages/ServicesRoute'));
 const DecoysRoute = lazy(() => import('./pages/DecoysRoute'));
+const FamilySheetRoute = lazy(() => import('../portal/FamilySheetRoute'));
 const PrivacyRoute = lazy(() => import('./pages/PrivacyRoute'));
 const AuditRoute = lazy(() => import('./pages/AuditRoute'));
 const UsersRoute = lazy(() => import('./pages/UsersRoute'));
@@ -138,6 +139,7 @@ export const routes: RouteObject[] = [
           portalPage(ROUTES.me, <MeRoute />, 'nav.items.me'),
           portalPage(ROUTES.meAdd, <AddDeviceRoute />, 'nav.items.me'),
           portalPage(PORTAL_PRIVACY_PATH, <PrivacyRoute readOnly />, 'nav.items.privacy'),
+          portalPage(PORTAL_SHEET_PATH, <FamilySheetRoute />, 'nav.items.me'),
           portalPage(ROUTES.drop, <DropRoute />, 'nav.items.drop'),
           portalPage(APP_CONNECT_PATH, <AppConnectRoute />, 'nav.items.me')
         ]
