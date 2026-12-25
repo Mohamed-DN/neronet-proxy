@@ -41,6 +41,8 @@ const (
 type Settings struct {
 	Reach   Reach  `json:"reach"`
 	Address string `json:"address"` // the name for Anywhere, the machine's address for Home
+	// Door is the program that opens the home's web pages over https, beside the gateway (ADR 0064). SetDoor changes it.
+	Door bool `json:"door,omitempty"`
 }
 
 // Problem is something the person can put right. Code names it in the guide's own words.
@@ -234,10 +236,15 @@ func writeEnv(dir string, s Settings, given map[string]string) error {
 
 // composeFiles are the files of an installation, in the order they apply.
 func composeFiles(s Settings) []string {
+	files := []string{"docker-compose.yml"}
 	if s.Reach == Anywhere {
-		return []string{"docker-compose.yml", "docker-compose.acme.yml", "docker-compose.gateway.yml", overlay}
+		files = append(files, "docker-compose.acme.yml")
 	}
-	return []string{"docker-compose.yml", "docker-compose.gateway.yml", overlay}
+	files = append(files, "docker-compose.gateway.yml")
+	if s.Door {
+		files = append(files, "docker-compose.gateway-door.yml")
+	}
+	return append(files, overlay)
 }
 
 // overlayFor is what an installation changes in the files the tests start: finished images in place of a build, the
@@ -266,6 +273,9 @@ func overlayFor(s Settings, img Images) string {
 	} else {
 		b.WriteString("    command: [\"-control-url\", \"https://frontend:8443\"]\n")
 	}
+	if s.Door {
+		fmt.Fprintf(&b, "  door:\n    image: %q\n    pull_policy: missing\n", img.Node)
+	}
 	image("backup", img.Backup)
 	image("backup-restore", img.Backup)
 	return b.String()
@@ -276,6 +286,16 @@ func writeFiles(dir string, s Settings, img Images, given map[string]string) err
 	if err := os.MkdirAll(filepath.Join(dir, "certs"), 0o755); err != nil {
 		return err
 	}
+	if err := writeCompose(dir, s, img); err != nil {
+		return err
+	}
+	if err := writeEnv(dir, s, given); err != nil {
+		return err
+	}
+	return writeCerts(filepath.Join(dir, "certs"), s, time.Now())
+}
+
+func writeCompose(dir string, s Settings, img Images) error {
 	for _, name := range composeFiles(s) {
 		data := []byte(overlayFor(s, img))
 		if name != overlay {
@@ -288,10 +308,7 @@ func writeFiles(dir string, s Settings, img Images, given map[string]string) err
 			return err
 		}
 	}
-	if err := writeEnv(dir, s, given); err != nil {
-		return err
-	}
-	return writeCerts(filepath.Join(dir, "certs"), s, time.Now())
+	return nil
 }
 
 const (

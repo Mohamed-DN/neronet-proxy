@@ -141,6 +141,7 @@ function render({
       }
       if (url === '/api/organizations/org-a/access-methods') return json({ organization_id: 'org-a', ...accessNow });
       if (url === '/api/devices/gateways') return json({ gateways });
+      if (url === '/api/name-filter') return json({ lists: [], exceptions: [], devices: [] });
       if (url === '/api/organizations/org-a') {
         return json({
           organization: {
@@ -373,14 +374,12 @@ describe('SettingsRoute', () => {
     });
     await u.click(await screen.findByRole('button', { name: 'Regenerate the parameters' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/download their profile again and import it in the app/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/download a new file and import it in the app/)).toBeInTheDocument();
     expect(calls.some((c) => c.includes('regenerate'))).toBe(false);
 
     await u.click(within(dialog).getByRole('button', { name: 'Regenerate' }));
     await waitFor(() => expect(calls).toContain('POST /api/organizations/org-a/access-methods/regenerate'));
-    expect(
-      await screen.findByText('Parameters regenerated. 2 devices must download their profile again.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Settings regenerated. 2 devices have to download a new file.')).toBeInTheDocument();
   });
 
   it('leaves the switches to an owner or administrator', async () => {

@@ -99,6 +99,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
   /** Phones may open it at its home address from outside too (ADR 0067), and the gateways that cannot do that yet. */
   home_address?: boolean;
   home_address_waits?: string[];
+  /** The owner's signed list does not have it as it is now; `waits` are the devices to update before signing again. */
+  sign_again?: { waits: string[] };
   /** What the device last said of it; null until it has said something. */
   lan_state?: 'answers' | 'no_answer' | 'port_in_use' | 'not_offered' | null;
   /** Set for a web page that the door opens over https (ADR 0064). */
@@ -144,6 +146,14 @@ export type DoorCertificate =
       /** The door is days behind with it, although nothing failed. */
       late?: boolean;
       door_asked: boolean;
+      /** The public lists of certificates (ADR 0070), and what was found there that this server did not order. */
+      lists?: {
+        on: boolean;
+        seen_at: string | null;
+        failing?: boolean;
+        more?: boolean;
+        strange: { key: string; names: string[]; issuer: string; until: string }[];
+      };
       problem: string | null;
       /** CAA records beside ours, which let others order too, and those an administrator accepted. */
       others: string[];
@@ -176,8 +186,13 @@ export interface AccessToGive {
 }
 
 /** A service as the person who may use it sees it. Where it is comes only with the access. */
-export type MyService = { id: string; name: string; description: string; kind: ServiceKind } & (
-  | { granted: false; asked: boolean }
+export type MyService = {
+  id: string;
+  name: string;
+  description: string;
+  kind: ServiceKind;
+} /** `refused`: the last answer was no. `at_once`: an administrator, who waits for nobody. */ & (
+  | { granted: false; asked: boolean; refused?: boolean; at_once?: boolean }
   | {
       granted: true;
       protocol: 'TCP' | 'UDP' | 'ALL';
@@ -196,13 +211,16 @@ export type MyService = { id: string; name: string; description: string; kind: S
       available: boolean;
       needs_device: boolean;
       expires_at: string | null;
+      /** It came with a space on these file servers, and is only the way there. */
+      for_spaces?: string[];
     }
 );
 
 // An access ends by itself, so both lists are read again while they are on screen.
 const REFRESH_MS = 30_000;
 
-export function useServices(enabled = true): UseQueryResult<NetworkService[], Error> {
+/** `poll` is off for who only counts what waits: the page that shows the services reads them again by itself. */
+export function useServices(enabled = true, poll = true): UseQueryResult<NetworkService[], Error> {
   return useQuery({
     queryKey: queryKeys.servicesAll,
     enabled,
@@ -211,7 +229,7 @@ export function useServices(enabled = true): UseQueryResult<NetworkService[], Er
       return Array.isArray(res?.services) ? res.services : [];
     },
     staleTime: 10_000,
-    refetchInterval: REFRESH_MS
+    refetchInterval: poll && REFRESH_MS
   });
 }
 
@@ -298,8 +316,13 @@ export const useStartCertificate = () =>
   );
 
 export const useCheckCertificate = () =>
-  useServiceMutation((body: { accept_others?: string[] }) =>
+  useServiceMutation((body: { accept_others?: string[]; current_password?: string }) =>
     apiRequest(`${CERTIFICATE}/check`, { method: 'POST', body })
+  );
+
+export const useCertificateLists = () =>
+  useServiceMutation((body: { watch?: boolean; known?: string[]; current_password: string }) =>
+    apiRequest(`${CERTIFICATE}/lists`, { method: 'POST', body })
   );
 
 export const useStopCertificate = () =>
@@ -337,3 +360,6 @@ export const useAskForService = () =>
   useServiceMutation(({ service, ...body }: { service: string; minutes: number; reason: string }) =>
     apiRequest(`${pathOf(service)}/requests`, { method: 'POST', body })
   );
+
+export const useTakeBackService = () =>
+  useServiceMutation((service: string) => apiRequest(`${pathOf(service)}/requests`, { method: 'DELETE' }));

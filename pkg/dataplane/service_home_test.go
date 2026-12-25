@@ -267,12 +267,17 @@ func TestAPageStandsForItsMachineOnlyWhenNothingElseDoes(t *testing.T) {
 		t.Errorf("alone it is at %v", at)
 	}
 	table := NewServiceTable([]ServiceAddress{page, homeService(homeAt+":443", "100.127.0.9:443", meshAddr+":4430"),
-		homeService(homeAt+":445", "100.127.0.8:445", meshAddr+":445")})
+		homeService(homeAt+":445", "100.127.0.8:445", meshAddr+":445"), homeService(homeAt+":80", "100.127.0.10:80", meshAddr+":8080")})
 	if at, _ := table.away(host, all); at.String() != "100.127.0.8" {
 		t.Errorf("beside others the machine is at %v", at)
 	}
-	if _, is := table.meantHome(lanTCP(deviceAddr, "100.127.0.3", 443)); is {
-		t.Error("the port of the door leads past it")
+	for _, port := range []uint16{443, 80} {
+		if s, is := table.meantHome(lanTCP(deviceAddr, "100.127.0.3", port)); is {
+			t.Errorf("port %d of the page leads past the door, to %v", port, s.Node)
+		}
+	}
+	if s, is := table.meantHome(lanTCP(deviceAddr, "100.127.0.8", 80)); !is || s.Node.Port() != 8080 {
+		t.Error("what is at port 80 of the machine is not beside the files")
 	}
 	if s, is := table.meantHome(lanTCP(deviceAddr, "100.127.0.8", 2283)); !is || s.Node != page.Node {
 		t.Error("the program of the page is not beside the files")

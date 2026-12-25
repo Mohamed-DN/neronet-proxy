@@ -81,7 +81,7 @@ router.post(
   '/account/disconnect',
   ownPassword('Account not disconnected'),
   answer(async (req) => {
-    const { ended_sessions: ended } = await SharedSignIn.disconnect(req.user.id, req.user, { ipAddress: req.ip });
+    const { ended_sessions: ended } = await SharedSignIn.leave(req.user, session(req), { ipAddress: req.ip });
     return { signed_out: ended.includes(session(req)) };
   })
 );

@@ -2,6 +2,7 @@ package door
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -222,6 +223,39 @@ func TestOnlyTheServiceTheNodeLetTheDeviceInFor(t *testing.T) {
 	}
 	if reached {
 		t.Error("the other program was reached")
+	}
+}
+
+// Without https the door says where the page is, and shows nothing of it.
+func TestWhoComesWithoutHTTPSIsSentOn(t *testing.T) {
+	l := open(t, nil)
+	l.serveAll(program(t, "a", "photos.home.example.org", func(http.ResponseWriter, *http.Request) { t.Error("the program was asked") }))
+	for _, c := range []struct {
+		request, to string
+		status      int
+	}{
+		{"GET /album/7?big=1 HTTP/1.1\r\nHost: photos.home.example.org\r\n\r\n", "https://photos.home.example.org/album/7?big=1", 307},
+		{"HEAD / HTTP/1.1\r\nHost: photos.home.example.org:80\r\n\r\n", "https://photos.home.example.org/", 307},
+		{"GET / HTTP/1.1\r\nHost: elsewhere.example\r\n\r\n", "https://photos.home.example.org/", 307},
+		{"GET http://elsewhere.example/x HTTP/1.1\r\nHost: elsewhere.example\r\n\r\n", "https://photos.home.example.org/x", 307},
+		{"GET //elsewhere.example/x HTTP/1.1\r\nHost: photos.home.example.org\r\n\r\n", "https://photos.home.example.org//elsewhere.example/x", 307},
+		{"POST /sign-in HTTP/1.1\r\nHost: photos.home.example.org\r\nContent-Length: 3\r\n\r\na=b", "", 405},
+	} {
+		in := l.bring(`{"service":"a","device":"phone","from":"100.64.0.9","plain":true}` + "\n" + c.request)
+		_ = in.SetReadDeadline(time.Now().Add(5 * time.Second))
+		all, err := io.ReadAll(in)
+		if err != nil {
+			t.Fatalf("%q: %v", c.request, err)
+		}
+		a, err := http.ReadResponse(bufio.NewReader(bytes.NewReader(all)), nil)
+		if err != nil || a.StatusCode != c.status || a.Header.Get("Location") != c.to {
+			t.Errorf("%q: %q, %v", c.request, all, err)
+		}
+	}
+	closedSoon(t, l.bring(`{"service":"a","device":"phone","from":"100.64.0.9","plain":true}`+"\nnonsense\r\n\r\n"), "nonsense")
+	closedSoon(t, l.bring(`{"service":"b","device":"phone","from":"100.64.0.9","plain":true}`+"\n"), "another service")
+	if log := l.logged(); strings.Contains(log, "album") {
+		t.Errorf("the log says what was read: %s", log)
 	}
 }
 

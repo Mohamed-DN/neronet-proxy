@@ -19,7 +19,9 @@ export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayD
     <div className="space-y-3">
       {device.key_fingerprint && (
         <div>
-          <p className="text-caption text-ink-muted">{t('admission.fingerprint')}</p>
+          <p className="text-caption text-ink-muted">
+            {t(device.device_kind === 'profile' ? 'admission.fingerprintApp' : 'admission.fingerprint')}
+          </p>
           <CodeText copyable>{device.key_fingerprint}</CodeText>
         </div>
       )}

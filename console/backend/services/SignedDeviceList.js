@@ -16,7 +16,7 @@ const CAPABILITY = 'signed-membership-v1';
 // And when it knows the pages on the list as well (ADR 0064).
 const PAGES_CAPABILITY = 'signed-pages-v1';
 // And the home addresses of services (ADR 0067).
-const HOME_ADDRESSES_CAPABILITY = 'signed-home-addresses-v1';
+const HOME_ADDRESSES_CAPABILITY = 'signed-home-addresses-v2';
 const CONTEXT = 'neronet/membership/v1';
 
 class DeviceListError extends Error {
@@ -99,7 +99,8 @@ async function devicesOf(orgId) {
   const homeAddresses = new Map();
   if ((await homeAddressesWaitFor(orgId)).length === 0) {
     const { rows: at } = await getPgPool().query(
-      `SELECT node_id, array_agg(lan_host || ':' || lan_port ORDER BY lan_host, lan_port) AS homes FROM services
+      `SELECT node_id, json_agg(json_build_object('at', lan_host || ':' || lan_port, 'port', port)
+                                ORDER BY lan_host, lan_port) AS homes FROM services
         WHERE organization_id = $1 AND home_address
           AND lan_host::inet <<= ANY('{10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'::inet[]) GROUP BY node_id`,
       [orgId]
@@ -144,6 +145,31 @@ async function inUse(orgId) {
     [orgId, CAPABILITY]
   );
   return rows[0].used;
+}
+
+/**
+ * Whether the list here has the home address of a service as the service is now, for a page to say that it has to be signed
+ * again. Null without a list. `waits` are the devices to update before that.
+ */
+async function homesOnList(orgId) {
+  const list = await stored(orgId);
+  if (!list) return null;
+  const { cidrContains } = require('./AclEngine');
+  const some = (list, is) => Array.isArray(list) && list.some(is);
+  const { devices } = read(list.bundle);
+  return {
+    waits: await homeAddressesWaitFor(orgId),
+    /** As List.homeOf and List.Shares of the nodes decide (pkg/membership). */
+    has(service) {
+      const own = devices.find((d) => d?.node_id === service.node_id);
+      const isIt = (h) => h?.at === `${service.lan_host}:${service.lan_port}`;
+      const isBehind = (h) => h?.port === service.port;
+      if (some(own?.homes, isBehind)) return some(own.homes, (h) => isBehind(h) && isIt(h));
+      // One that is turned off matters only where its port is signed for something else.
+      if (!service.home_address) return true;
+      return !devices.some((d) => some(d?.homes, isIt)) && some(own?.routes, (r) => cidrContains(r, service.lan_host));
+    }
+  };
 }
 
 /** Everything the owner needs to sign the next list. */
@@ -241,4 +267,4 @@ async function forNode(orgId, capabilities) {
   return (await stored(orgId))?.bundle ?? null;
 }
 
-module.exports = { CAPABILITY, PAGES_CAPABILITY, DeviceListError, inUse, exportFor, put, remove, forNode };
+module.exports = { CAPABILITY, PAGES_CAPABILITY, DeviceListError, inUse, homesOnList, exportFor, put, remove, forNode };

@@ -44,10 +44,23 @@ const ALERTS = {
     decoy: ['Somebody touched a decoy', 'Open NeroNet to see which device it was.'],
     device: ['A device is waiting for you', 'Approve it or refuse it in NeroNet.'],
     request: ['Somebody asks for access', 'Answer in NeroNet.'],
+    space: ['A request about a space for files', 'Answer in NeroNet.'],
     silent: ['A device others go through is silent', 'It has not answered for 10 minutes.'],
     storage: ['Something is wrong with the storage', 'Open NeroNet to see what to do.'],
     'silent-storage': ['The storage server does not answer', 'Its computer is on. Check that NeroFS is running.'],
     certificate: ['The certificate of your pages is not renewed', 'Open NeroNet to see why, before the browser warns.'],
+    page: [
+      'A web page of yours is closed',
+      'Its program shows another key. Look at it in NeroNet before you accept it.'
+    ],
+    'certificate-found': [
+      'Somebody got a certificate for your names',
+      'NeroNet did not ask for it. Open NeroNet to see which one it is.'
+    ],
+    'lists-silent': [
+      'The lists of certificates cannot be read',
+      'For days NeroNet has not seen whether others got one.'
+    ],
     administrator: [
       'An administrator is new or has a new password',
       'If you did not expect it, look into it in NeroNet now.'
@@ -63,12 +76,25 @@ const ALERTS = {
     decoy: ['Qualcuno ha toccato una trappola', 'Apri NeroNet per vedere quale dispositivo è stato.'],
     device: ['Un dispositivo ti aspetta', 'Approvalo o rifiutalo in NeroNet.'],
     request: ['Qualcuno chiede un accesso', 'Rispondi in NeroNet.'],
+    space: ['Una richiesta per uno spazio dei file', 'Rispondi in NeroNet.'],
     silent: ['Un dispositivo da cui passano gli altri non risponde', 'Non dà notizie da 10 minuti.'],
     storage: ["Qualcosa non va nell'archivio", 'Apri NeroNet per vedere che cosa fare.'],
     'silent-storage': ["L'archivio non risponde", 'Il suo computer è acceso. Controlla che NeroFS sia in funzione.'],
     certificate: [
       'Il certificato delle tue pagine non si rinnova',
       'Apri NeroNet per vedere perché, prima che il browser avvisi.'
+    ],
+    page: [
+      'Una tua pagina web si è chiusa',
+      'Il suo programma mostra una chiave diversa. Guardala in NeroNet prima di accettarla.'
+    ],
+    'certificate-found': [
+      'Qualcuno ha preso un certificato per i tuoi nomi',
+      'Non lo ha chiesto NeroNet. Apri NeroNet per vedere quale.'
+    ],
+    'lists-silent': [
+      'Gli elenchi dei certificati non si leggono',
+      'Da giorni NeroNet non può vedere se altri ne hanno preso uno.'
     ],
     administrator: [
       'Un amministratore è nuovo o ha una password nuova',
@@ -86,10 +112,14 @@ const PAGES = {
   decoy: '/decoys',
   device: '/nodes',
   request: '/services',
+  space: '/services',
   silent: '/nodes',
   storage: '/',
   'silent-storage': '/',
   certificate: '/services',
+  page: '/services',
+  'certificate-found': '/services',
+  'lists-silent': '/services',
   administrator: '/users',
   password: '/'
 };

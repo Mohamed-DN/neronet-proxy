@@ -99,6 +99,7 @@ type Client struct {
 	// storageRefused is why it last refused the alerts of a storage server, so that the log says it once.
 	storageRefused atomic.Pointer[string]
 	pagesRefused   atomic.Pointer[string]
+	filterRefused  atomic.Pointer[string]
 	requestRefused atomic.Pointer[string]
 
 	telemetryMu      sync.Mutex
@@ -394,6 +395,7 @@ func (c *Client) SendHeartbeatWithPosture(
 	}{
 		{"the request of the door", reqBody.DoorRequest != nil, &c.requestRefused, func() { reqBody.DoorRequest = nil }},
 		{"the pages of the door", len(reqBody.DoorPages) > 0, &c.pagesRefused, func() { reqBody.DoorPages = nil }},
+		{"the state of the name filter", reqBody.NameFilter != nil, &c.filterRefused, func() { reqBody.NameFilter = nil }},
 		{"the alerts of the storage server", len(reqBody.Storage) > 0, &c.storageRefused, func() { reqBody.Storage = nil }},
 	} {
 		if resp.StatusCode != http.StatusBadRequest || !extra.is {
@@ -803,6 +805,32 @@ func (c *Client) ReportDecoys(ctx context.Context, report DecoyReport) error {
 		return errorFromResponse("decoy report refused", resp)
 	}
 	return nil
+}
+
+// maxNameListBytes is far above the largest compressed list of names.
+const maxNameListBytes = 32 << 20
+
+// nameListTime is enough for a few megabytes over a slow line.
+const nameListTime = 3 * time.Minute
+
+// NameList fetches a list of names by the SHA-256 of its text (ADR 0072). What comes back is compressed with gzip, and
+// whoever asked has to check it against the hash.
+func (c *Client) NameList(ctx context.Context, sha256 string) ([]byte, error) {
+	req, err := c.newRequest(ctx, "/v4/control/name-list", NameListRequest{SHA256: sha256})
+	if err != nil {
+		return nil, err
+	}
+	long := *c.httpClient
+	long.Timeout = nameListTime
+	resp, err := long.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, errorFromResponse("list of names refused", resp)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, maxNameListBytes))
 }
 
 // SyncACLs retrieves compiled ACL filter table for a client node

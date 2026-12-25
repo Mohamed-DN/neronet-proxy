@@ -119,8 +119,14 @@ describe('Crypto-shredding covers the secrets an organisation stores', () => {
       totp: (await pool.query("SELECT totp_secret FROM users WHERE id = 'usr-shred-real'")).rows[0].totp_secret
     };
 
+    await pool.query(
+      `INSERT INTO space_providers (id, organization_id, name, host, max_gib, token_hash) VALUES ('spp-shred', $1, 'nas', 'nas', 5, 'x')`,
+      [ORG]
+    );
+
     const result = await CryptoShreddingService.executeOrgShred(ORG, { initiatorId: 'a', approverId: 'b' });
     assert.strictEqual(result.key_status, 'destroyed');
+    assert.strictEqual((await pool.query('SELECT 1 FROM space_providers')).rowCount, 0);
 
     await assert.rejects(() => CryptoShreddingService.openForOrg(ORG, backup.totp), KeyShreddedError);
     const user = (await pool.query("SELECT status, totp_secret FROM users WHERE id = 'usr-shred-real'")).rows[0];

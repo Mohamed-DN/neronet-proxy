@@ -1,5 +1,5 @@
 {
-  "title": "Panoramica della rete",
+  "title": "Panoramica",
   "description": "La rete come una mappa: ogni sotto-rete è una linea, ogni dispositivo una fermata.",
   "unreachable": "Impossibile contattare il server della rete. Riprova tra poco.",
   "staleWarning": "I dati del traffico potrebbero non essere aggiornati.",
@@ -23,15 +23,15 @@
     "editList": "Scegli i dispositivi da un elenco"
   },
   "state": {
-    "service": "In servizio",
-    "interrupted": "Interrotto",
+    "service": "Collegato",
+    "interrupted": "Non collegato",
     "unmeasured": "Non misurato",
     "blocked": "Bloccato"
   },
   "sentence": {
-    "service_one": "{{count}} dispositivo in servizio",
-    "service_other": "{{count}} dispositivi in servizio",
-    "serviceNone": "nessun dispositivo in servizio",
+    "service_one": "{{count}} dispositivo collegato",
+    "service_other": "{{count}} dispositivi collegati",
+    "serviceNone": "nessun dispositivo collegato",
     "interrupted_one": "uno non collegato",
     "interrupted_other": "{{count}} non collegati",
     "interruptedNone": "nessuno scollegato",
@@ -91,7 +91,7 @@
     }
   },
   "storage": {
-    "title": "Archivio",
+    "title": "Dischi",
     "fine": "Tutto bene",
     "stopped": "Fermo",
     "stoppedBody": "NeroFS è stato fermato {{ago}}, forse per la copia di sicurezza. Se dopo due ore non è tornato, ricevi un avviso.",
@@ -162,8 +162,8 @@
         "body": "Da un giorno non se ne riescono a fare. Forse sono troppe: elimina qualcuna vecchia."
       },
       "store-unreachable": {
-        "title": "L'archivio remoto non risponde",
-        "body": "NeroFS non raggiunge da un'ora l'archivio o chi ne custodisce le chiavi. Controlla la connessione."
+        "title": "Il deposito remoto non risponde",
+        "body": "NeroFS non raggiunge da un’ora il deposito o chi ne custodisce le chiavi. Controlla la connessione."
       },
       "disk-worn": {
         "title": "Un disco dice che si sta guastando",

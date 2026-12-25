@@ -247,8 +247,8 @@ func describe(d membership.Device) string {
 	if len(d.Routes) > 0 {
 		parts = append(parts, fmt.Sprintf("carries %q", d.Routes))
 	}
-	if len(d.Homes) > 0 {
-		parts = append(parts, fmt.Sprintf("answers for %q at home", d.Homes))
+	for _, h := range d.Homes {
+		parts = append(parts, fmt.Sprintf("answers for %q at home with port %d", h.At, h.Port))
 	}
 	for _, p := range d.Pages {
 		page := fmt.Sprintf("opens %q (%s) from %q", p.Name, p.At, p.Scheme+"://"+p.Address)

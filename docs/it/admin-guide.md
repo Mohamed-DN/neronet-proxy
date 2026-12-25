@@ -183,6 +183,34 @@ quelli che poteva conoscere.
 Chi ha avuto l'account eliminato non può rientrare dal provider di identità dell'organizzazione. Un owner toglie il
 blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/organizations/{id}/removed-sign-ins`.
 
+### Bloccare una persona
+
+**Accesso > Persone > Persone della rete > Blocca** tiene fuori una persona senza toglierla dalla rete. Le sue sessioni e
+le sue app finiscono subito, i suoi dispositivi si fermano, le chiavi e gli inviti che ha creato smettono di valere, i
+suoi spazi per i file si chiudono. Uscite, relay e gateway che servono ad altri restano accesi e passano a un proprietario.
+
+**Sblocca** le permette solo di entrare di nuovo. I dispositivi aspettano la tua approvazione e uno spazio chiuso si riapre
+sul server di file: la pagina dice che cosa resta da fare.
+
+Chi togli resta in **Persone tolte**, in fondo alla stessa pagina, finché non premi **Rimetti** o l'account viene
+eliminato. Lì si ritrova anche chi non puoi più invitare perché ha già un account.
+
+### Quando qualcuno perde il telefono con i codici
+
+| Chi | Che cosa fa |
+|---|---|
+| Ha ancora un codice di recupero | Entra con quello, poi **Il mio accesso > Cambia app o telefono > Non ho più il telefono** |
+| Non ne ha più | Un proprietario apre **Persone della rete > Telefono perso** e conferma con la propria password e un codice della propria app. Prima si assicura, a voce o di persona, che sia davvero quella persona a chiederlo |
+| È un proprietario o un amministratore di piattaforma | Lo fa chi gestisce il server, con il comando qui sotto |
+
+```
+docker compose exec backend node scripts/reset-authenticator.js <nome utente>
+```
+
+Tutte le sessioni della persona finiscono. La password da sola apre soltanto il collegamento di una nuova app, anche se
+l'app non è obbligatoria. La persona legge chi l'ha fatto e quando, e per un giorno non conta come seconda persona per
+cancellare un'organizzazione ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md), in inglese).
+
 ### Un solo accesso per tutti i prodotti Nero
 
 NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../adr/0069-shared-sign-in.md), in inglese). È
@@ -331,8 +359,10 @@ avvisi del browser ([ADR 0064](../adr/0064-https-door.md)). È spento finché no
 Servono una parte finale dei nomi dentro un dominio pubblico e un certificato per `*.` quella parte. NeroNet può prenderlo
 e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo chi lo gestisce.
 
-1. Su un server con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
-   del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Su un altro server Linux avvia
+1. Su un server installato con `neronet-server`, apri la sua guida, attiva la rete di casa e poi «Pagine web di casa con il
+   lucchetto». Su un server che avvii tu con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
+   del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Con il
+   pacchetto `neronet-gateway` segui il suo [README](../../packaging/gateway/README.md). Su un altro server Linux avvia
    `neronet-door` accanto al nodo con un utente tutto suo, e il nodo con `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` e, per i programmi di quel server stesso, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
    Con `-certificates` dai a `neronet-door` una cartella che solo il suo utente può aprire.
@@ -347,10 +377,11 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Non prendere più certificati**, altrimenti
    ricevi avvisi per un certificato che nessuno usa.
 4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
-   `https://foto.casa.example.com`, e non più alla porta del suo programma.
+   `https://foto.casa.example.com`, e non più alla porta del suo programma. Chi scrive il nome senza `https` arriva lì lo stesso.
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
-altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`.
+altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`
+(nella guida di `neronet-server`: «Programmi di questo computer», solo la porta).
 In `NERONET_LAN_OWN` va solo quel computer: l'indirizzo di un'altra macchina chiude i servizi di quella macchina.
 
 Il secondo record dice che solo questo NeroNet può prendere certificati per questi nomi. Alcuni fornitori aggiungono record
@@ -360,8 +391,14 @@ per un nome lì sotto viene rifiutato al prossimo rinnovo. Un dispositivo che pr
 ha finché non scade. Se cambi la parte finale dei nomi, aggiungi i due record per quella nuova e togli i vecchi. I nomi dei
 tuoi servizi non finiscono mai negli elenchi pubblici dei certificati, la parte finale sì.
 
+Con **Controlla ogni giorno**, sotto il certificato, NeroNet cerca in quegli elenchi un certificato per i tuoi nomi che non ha
+chiesto lui, e ti avvisa ([ADR 0070](../adr/0070-look-in-the-certificate-lists.md)). È spento finché non lo vuoi, perché lo chiede a Cert
+Spotter, un servizio esterno, che così vede la parte finale dei tuoi nomi e l'indirizzo del tuo server. Se quel certificato lo hai
+preso tu, premi **Li conosco**. Altrimenti qualcuno può scrivere nel tuo dominio: per prima cosa cambia lì la password.
+
 Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La scheda la mostra una volta e la pagina si apre
-dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata. La scheda dice anche quando
+dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata, e se hai attivato gli
+avvisi lo sai subito. La scheda dice anche quando
 il programma non risponde.
 
 Chi controlla il server controlla anche dove portano i nomi, tra le cose che il dispositivo offre. Se usi la lista firmata
@@ -398,9 +435,11 @@ A casa, con la VPN spenta, il nome porta dritto lì. Fuori, con la VPN accesa, N
 dispositivi con l'app WireGuard non cambi nulla, nemmeno quando aggiungi un servizio. Più servizi sulla stessa macchina
 possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'elenco di ciascuno.
 
-- La VPN può spegnersi da sola in casa: nell'app attiva la connessione su richiesta per la rete cellulare e per il Wi-Fi,
-  tranne quello di casa. Il dispositivo lo riconosce però solo dal nome. Su un Wi-Fi estraneo con lo stesso nome, o con la
-  VPN spenta fuori casa, può offrire l'accesso a chi ha quell'indirizzo lì: usa password lunghe, che non usi altrove.
+- Su iPhone, iPad e Mac la VPN si spegne da sola in casa e si accende fuori: apri il portale dal dispositivo, aggiungilo,
+  scrivi il nome del Wi-Fi di casa e installa il profilo. Se il collegamento c'è già, attiva nell'app la connessione su
+  richiesta per la rete cellulare e per il Wi-Fi, tranne quello di casa. Il dispositivo lo riconosce però solo dal nome.
+  Su un Wi-Fi estraneo con lo stesso nome, o con la VPN spenta fuori casa, può offrire l'accesso a chi ha quell'indirizzo
+  lì: usa password lunghe, che non usi altrove.
 - Windows a volte chiede il nome al Wi-Fi in cui si trova, e un browser può avere un suo DNS. Se fuori casa il nome non si
   apre, nell'app WireGuard aggiungi una volta l'indirizzo di casa agli IP consentiti (`AllowedIPs`), per esempio
   `192.168.1.178/32`. Così funziona anche l'indirizzo con i numeri.
@@ -469,6 +508,34 @@ dispositivo sempre acceso, e qualcosa che non ha davvero.
 - I tentativi si conservano per 90 giorni.
 
 I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una trappola.
+
+### Pubblicità, tracciatori e siti pericolosi
+
+**Impostazioni > Pubblicità, tracciatori e siti pericolosi** permette a un gateway di non aprire gli indirizzi che servono a
+mostrare pubblicità, a seguire le persone o a truffarle. Funziona per tutte le app di un telefono o di un computer che usa
+l'app WireGuard, mentre è collegato, e per chi esce su Internet da un dispositivo della rete. Sui dispositivi non cambia
+niente. È spento finché non scegli, per ogni gateway o uscita:
+
+- **Blocca con le liste di NeroNet.** Scegli che cosa: pubblicità e tracciatori, il tipo più severo, i siti pericolosi. Il
+  server scarica le liste una volta al giorno e i dispositivi le prendono dal server. Se un sito non si apre,
+  scrivi il suo nome in "Da non bloccare mai": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
+  funziona male, il nome bloccato è un altro che lei usa: togli "Più severo", oppure scegli per un momento "Non bloccare
+  niente" per capire se dipende dal filtro.
+- **Usa il filtro che ho già in casa**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
+  `192.168.1.5`, oppure `192.168.1.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
+  casa. Da quel momento decide solo il tuo filtro, e le liste di NeroNet non si usano. Il filtro vede tutti questi
+  dispositivi come uno solo, il gateway. Se è spento, passa tutto finché non torna, e la pagina lo dice.
+  **Togli il gateway dal suo limite di domande**, perché chiede per molte persone insieme: in AdGuard Home scrivi il suo
+  indirizzo in "Lista consensi per limitazione velocità", nelle impostazioni DNS; in Pi-hole metti `dns.rateLimit.count` e
+  `dns.rateLimit.interval` a 0. Oltre il limite i nomi passano senza filtro.
+
+I nomi dei tuoi servizi funzionano in tutti e due i casi, anche un nome tuo che apre da fuori qualcosa di casa.
+
+NeroNet non annota che cosa viene chiesto. Il tuo filtro forse sì: guarda nelle sue impostazioni.
+
+Non vale per un dispositivo con la VPN spenta, per le app di NeroNet quando non usano un'uscita, per un browser con un DNS
+sicuro scelto a mano e per il Relay privato di iCloud. Se un dispositivo esce da un'altra macchina, conta quello che hai
+scelto per quell'uscita.
 
 ### Avvisi sul telefono o sul computer
 

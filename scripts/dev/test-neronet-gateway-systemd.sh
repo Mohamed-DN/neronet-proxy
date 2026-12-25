@@ -245,12 +245,41 @@ echo "relay /healthz without an admission snapshot: $status"
 case $status in *503*) ;; *) die "the relay is not refusing with no admission snapshot" ;; esac
 systemctl stop neronet-gateway-relay.service
 
+step "the door: under its own user, sharing one directory with the node and nothing else"
+dd=/run/neronet-gateway-door
+[ "$(stat -c '%U %G %a' $dd)" = "neronet-door neronet-door 2770" ] || die "the shared directory: $(stat -c '%U %G %a' $dd)"
+install -D -m 0644 /usr/share/neronet-gateway/node-door.conf /etc/systemd/system/neronet-gateway-node.service.d/door.conf
+systemctl daemon-reload
+systemctl restart neronet-gateway-node.service
+wait_until 20 "the node with a door" active neronet-gateway-node.service
+wait_until 15 "the node process to exec the binary" sh -c '[ "$(cat /proc/$(systemctl show -p MainPID --value neronet-gateway-node.service)/comm 2>/dev/null)" = sovereign-node ]'
+sleep 3
+active neronet-gateway-node.service || die "the node does not stay up with a door"
+np=$(pidof_unit neronet-gateway-node.service)
+grep -q "^Groups:.*\b$(getent group neronet-door | cut -d: -f3)\b" /proc/"$np"/status || die "the node is not in the group of the door"
+systemctl start neronet-gateway-door.service
+# No document has come from a control plane, so the list of pages is written here, by the node's user where the node can.
+nsenter -t "$np" -m -- setpriv --reuid neronet-gw --regid neronet-gw --groups "$(getent group neronet-door | cut -d: -f3)" \
+	sh -c "umask 077; echo '[]' >$dd/.new && chmod 0640 $dd/.new && mv $dd/.new $dd/pages.json" || die "the node cannot write the list of pages"
+wait_until 20 "the socket of the door" test -S $dd/door.sock
+[ "$(stat -c '%U %G %a' $dd/door.sock)" = "neronet-door neronet-door 660" ] || die "the socket: $(stat -c '%U %G %a' $dd/door.sock)"
+dp=$(pidof_unit neronet-gateway-door.service)
+[ "$(stat -c %U /proc/"$dp")" = neronet-door ] || die "the door does not run as neronet-door"
+grep -q '^CapBnd:[[:space:]]*0000000000000000' /proc/"$dp"/status || die "the door has a capability bounding set"
+grep -q '^NoNewPrivs:[[:space:]]*1' /proc/"$dp"/status || die "the door: NoNewPrivileges not applied"
+ss -Hltnup | grep neronet-door && die "the door listens on the network" || true
+for other in neronet-xray neronet-relay; do
+	runuser -u $other -- ls $dd >/dev/null 2>&1 && die "$other can look into the shared directory" || true
+done
+runuser -u neronet-door -- ls /var/lib/neronet-gateway >/dev/null 2>&1 && die "the door can read the state of the node" || true
+systemctl stop neronet-gateway-door.service
+
 step "the node unit stops cleanly"
 systemctl stop neronet-gateway-node.service
 active neronet-gateway-node.service && die "node still active" || true
 
 step "exposure scores (lower is better)"
-for u in neronet-gateway-node neronet-gateway-xray neronet-443-router neronet-gateway-relay; do
+for u in neronet-gateway-node neronet-gateway-xray neronet-443-router neronet-gateway-relay neronet-gateway-door; do
 	printf '%s: ' "$u"; systemd-analyze security --no-pager "$u.service" 2>/dev/null | tail -1
 done
 echo "SYSTEMD TEST PASSED"

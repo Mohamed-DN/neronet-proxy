@@ -24,6 +24,13 @@ const parseCodes = (value) => {
   }
 };
 
+/**
+ * A wrong second factor of somebody who is signed in. Not a 401: the console takes that for a session that ended.
+ */
+const wrongFactor = (message) => {
+  throw new SessionAuthorityError(400, message, 'second_factor_invalid');
+};
+
 function verifyJwt(token) {
   try {
     return jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
@@ -191,7 +198,11 @@ async function callerLocked(client, caller, browser = null) {
   return { user, proof, decoded, now, admitted };
 }
 
-async function setup(caller, currentCode, { returnAuditContext = false, passwordConfirmed = false } = {}) {
+async function setup(
+  caller,
+  currentCode,
+  { returnAuditContext = false, passwordConfirmed = false, recoveryCode = null } = {}
+) {
   const priorSecret = caller.user.totp_enabled ? await openSecret(caller.user, caller.user.totp_secret) : null;
   const secret = TotpService.generateSecret(20);
   const qr = await TotpService.generateQrCode(caller.user.username, secret);
@@ -205,13 +216,20 @@ async function setup(caller, currentCode, { returnAuditContext = false, password
           409,
           'An authenticator is already enrolled. Sign in with it, then replace it from your account.'
         );
-      if (
-        user.totp_secret !== caller.user.totp_secret ||
-        !currentCode ||
-        !TotpService.verifyTotp(String(currentCode), priorSecret)
-      )
-        deny('A current code from the enrolled authenticator is required');
-      await spendLoginStep(client, user.id, priorSecret, currentCode);
+      if (recoveryCode) {
+        // For an authenticator that was lost. The code is spent here, also when the new one is never confirmed.
+        if (!passwordConfirmed)
+          throw new SessionAuthorityError(400, 'Current password is required to confirm (current_password)');
+        if (!(await spendRecoveryCode(client, user, String(recoveryCode)))) wrongFactor('Invalid recovery code');
+      } else {
+        if (
+          user.totp_secret !== caller.user.totp_secret ||
+          !currentCode ||
+          !TotpService.verifyTotp(String(currentCode), priorSecret)
+        )
+          wrongFactor('A current code from the enrolled authenticator is required');
+        await spendLoginStep(client, user.id, priorSecret, currentCode, wrongFactor);
+      }
     } else if (!caller.passwordStepOnly && !passwordConfirmed) {
       // With a stolen session alone, a first authenticator would lock the owner out of their own account.
       throw new SessionAuthorityError(400, 'Current password is required to confirm (current_password)');
@@ -253,11 +271,27 @@ async function setup(caller, currentCode, { returnAuditContext = false, password
   return returnAuditContext ? { setup, auditUser } : setup;
 }
 
+/** Whether this is an unused recovery code of the account, which the caller has locked. It is good once. */
+async function spendRecoveryCode(client, user, recoveryCode) {
+  const consumed = TotpService.verifyAndConsumeRecoveryCode(recoveryCode, parseCodes(user.totp_recovery_codes));
+  if (!consumed.valid) return false;
+  await client.query('UPDATE users SET totp_recovery_codes=$2::jsonb WHERE id=$1', [
+    user.id,
+    JSON.stringify(consumed.remainingCodes)
+  ]);
+  return true;
+}
+
 async function complete(caller, { code, recovery_code, ipAddress }, browser = null) {
   const confirmingPending = !(caller.passwordStepOnly && caller.user.totp_enabled);
   const sealed = confirmingPending ? caller.user.totp_pending_secret : caller.user.totp_secret;
   const secret = recovery_code && !confirmingPending ? null : await openSecret(caller.user, sealed);
+  const replacing = confirmingPending && caller.user.totp_enabled;
   return Sessions.transaction(async (client) => {
+    // Replacing one ends the signed-in apps, and with them devices: the lifecycle lock first, as every such writer.
+    if (replacing) {
+      await client.query('SELECT pg_advisory_xact_lock($1)', [require('./EnrollmentService').LIFECYCLE_LOCK_ID]);
+    }
     const { user, proof, decoded, now, admitted } = await callerLocked(client, caller, browser);
     let sessionUser = user;
     if (confirmingPending) {
@@ -274,7 +308,7 @@ async function complete(caller, { code, recovery_code, ipAddress }, browser = nu
         deny('Authenticator setup expired or belongs to another sign-in');
       if (!code) throw new SessionAuthorityError(400, 'Missing code');
       if (sealed !== user.totp_pending_secret || !TotpService.verifyTotp(String(code), secret))
-        deny('Invalid TOTP code');
+        (caller.passwordStepOnly ? deny : wrongFactor)('Invalid TOTP code');
       const updated = await client.query(
         `UPDATE users SET totp_secret=totp_pending_secret,
         totp_recovery_codes=COALESCE(totp_pending_recovery_codes,'[]'::jsonb),totp_enabled=TRUE,
@@ -285,13 +319,12 @@ async function complete(caller, { code, recovery_code, ipAddress }, browser = nu
         [user.id, totpStepOf(secret, code)]
       );
       sessionUser = updated.rows[0];
+      // Whoever still sits in another browser with the lost phone's session is out with the authenticator it had.
+      if (replacing) {
+        await Sessions.revokeUserSessionsWithClient(client, user.id, { keepSessionId: decoded.sid });
+      }
     } else if (recovery_code) {
-      const consumed = TotpService.verifyAndConsumeRecoveryCode(recovery_code, parseCodes(user.totp_recovery_codes));
-      if (!consumed.valid) deny('Invalid recovery code');
-      await client.query('UPDATE users SET totp_recovery_codes=$2::jsonb WHERE id=$1', [
-        user.id,
-        JSON.stringify(consumed.remainingCodes)
-      ]);
+      if (!(await spendRecoveryCode(client, user, recovery_code))) deny('Invalid recovery code');
     } else if (code) {
       if (sealed !== user.totp_secret || !TotpService.verifyTotp(String(code), secret)) deny('Invalid TOTP code');
       await spendLoginStep(client, user.id, secret, code);
@@ -370,9 +403,9 @@ async function spendStep(client, userId, step) {
  * A code signs in once (RFC 6238, section 5.2), and cannot then approve an app either: somebody who saw it typed has
  * nothing. The account is locked, so of two sign-ins with one code the second waits and is refused.
  */
-async function spendLoginStep(client, userId, secret, code) {
+async function spendLoginStep(client, userId, secret, code, refuse = deny) {
   if (!(await spendStep(client, userId, totpStepOf(secret, code))))
-    deny('This code was already used. Wait for the next one');
+    refuse('This code was already used. Wait for the next one');
 }
 
 async function applyFreshProof(client, userId, prepared, { code, recovery_code } = {}) {
@@ -386,13 +419,7 @@ async function applyFreshProof(client, userId, prepared, { code, recovery_code }
   // The factor must be the one the secret was opened for.
   if (!user.totp_enabled || user.totp_secret !== prepared.sealed) return 'invalid';
   if (hasRecovery) {
-    const consumed = TotpService.verifyAndConsumeRecoveryCode(recovery_code, parseCodes(user.totp_recovery_codes));
-    if (!consumed.valid) return 'invalid';
-    await client.query('UPDATE users SET totp_recovery_codes=$2::jsonb WHERE id=$1', [
-      userId,
-      JSON.stringify(consumed.remainingCodes)
-    ]);
-    return 'ok';
+    return (await spendRecoveryCode(client, user, recovery_code)) ? 'ok' : 'invalid';
   }
   const matched = totpStepOf(prepared.secret, code);
   if (matched === null) return 'invalid';

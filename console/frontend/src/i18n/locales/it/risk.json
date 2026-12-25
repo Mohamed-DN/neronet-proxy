@@ -1,11 +1,11 @@
 {
-  "title": "Punteggio di rischio dei dispositivi",
+  "title": "Rischio",
   "description": "Un punteggio da 0 a 100 per ogni dispositivo in base a comportamenti insoliti; sopra 75 il dispositivo viene bloccato in automatico.",
   "refresh": "Aggiorna i dati",
   "band": {
     "low": "Rischio basso (sotto 40)",
     "medium": "Rischio medio (da 40 a 75)",
-    "critical": "Rischio critico (sopra 75)",
+    "critical": "Rischio alto (sopra 75)",
     "mediumHint": "Da controllare: non ancora bloccato",
     "criticalHint": "Bloccato in automatico"
   },
@@ -29,7 +29,7 @@
   },
   "block": {
     "title": "Bloccare {{name}}?",
-    "body": "Il dispositivo non potrà comunicare con la rete finché il blocco non viene rimosso. Non viene cancellato nulla.",
+    "body": "Il dispositivo non potrà comunicare con la rete finché non lo sblocchi. Non viene cancellato nulla.",
     "done": "Dispositivo bloccato.",
     "failed": "Il dispositivo non è stato bloccato."
   },
@@ -37,14 +37,14 @@
   "filters": {
     "label": "Filtra i dispositivi per rischio",
     "all": "Tutti",
-    "critical": "Critico",
+    "critical": "Alto",
     "medium": "Medio",
     "low": "Basso"
   },
   "filter": {
     "emptyTitle": "Nessun dispositivo corrisponde a questo filtro",
     "emptyBody": "Scegli un'altra fascia per vedere i dispositivi.",
-    "clear": "Rimuovi i filtri"
+    "clear": "Togli i filtri"
   },
   "event": {
     "delta": "+{{n}} punti",

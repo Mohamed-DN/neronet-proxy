@@ -38,11 +38,13 @@ two devices of the same person spend each other's.
    their session open in that browser. Never by the same address or name.
 7. **A connected person comes in through the shared sign-in only**, unless the administrator allows their password here as
    well: a block there would otherwise not close this way. An owner and an administrator of the platform always keep their
-   password, so that NeroNet opens when the sign-in is away.
+   password, so that NeroNet opens when the sign-in is away. This holds for sessions too: one that began with the password
+   gets no new token while the password is closed.
 8. **Disconnecting gives back the role from before**, if that was the lower one, and ends the sessions that came through it.
    Removing the whole connection does the same for everybody at once. An account that the shared sign-in made has no role
    from before: given a password and disconnected, it keeps the role it has at that moment. The administrator who does that
-   can change it in the same list.
+   can change it in the same list. Whoever may come in only through the shared sign-in needs its yes at that moment to
+   disconnect themselves, so a block cannot be left that way. Until they are blocked, they can leave.
 9. **For an erasure, which takes two people**, a new connection starts the day of waiting for that person, and a change of
    the provider or its keys for everybody who can come in through it. Somebody without a password here does not count as
    another administrator when the last one is to be removed.
@@ -54,6 +56,8 @@ two devices of the same person spend each other's.
 
 - A person who is blocked at the shared sign-in loses the console within fifteen minutes. Their devices stay in the network
   until they are suspended or removed here, and an app that was approved stays signed in.
+- An account that was disconnected and is then suspended or removed here is not known by its shared sign-in any more. The same
+  person can come in from there as somebody new for as long as they have the group: take the group away as well.
 - With an ordinary provider too, `invalid_grant` no longer suspends the account. Everybody who comes in through a provider
   signs in once more after the update.
 - If an instance stops between the provider's answer and storing it, that session ends and the person signs in again.

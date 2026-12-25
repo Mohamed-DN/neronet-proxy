@@ -1,0 +1,185 @@
+{
+  "title": "Spazi per i file",
+  "body": "Le persone chiedono un posto tutto loro su un server di file. Tu dici di sì e il server lo prepara da solo.",
+  "cancel": "Annulla",
+  "save": "Salva",
+  "retry": "Riprova",
+  "close": "Chiudi",
+  "closeSpace": "Chiudi lo spazio",
+  "closeNamed": "Chiudi lo spazio {{name}}",
+  "closeTitle": "Chiudere lo spazio {{name}}?",
+  "closeBody": "Nessuno potrà più aprirlo. I file restano sul server, e il nome e la grandezza restano occupati. Solo chi cura quel server può riaprire lo spazio.",
+  "putAway": "Togli dall'elenco",
+  "reopen": "Come riaprirlo, sul server di file",
+  "sizeLabel": "Grandezza in GB",
+  "used": "{{used}} usati su {{size}}",
+  "spacesOf": "Spazi su {{name}}",
+  "refused": "Il server di file ha rifiutato l'ultima modifica. Il motivo è nel suo registro.",
+  "status": {
+    "making": "in preparazione",
+    "closing": "in chiusura",
+    "closed": "chiuso, i file ci sono ancora",
+    "failed": "non creato",
+    "resizing": "nuova grandezza in arrivo"
+  },
+  "server": {
+    "add": "Aggiungi un server di file",
+    "editTitle": "Modifica {{name}}",
+    "backup": "NeroNet non copia questi file. Prima che altre persone ci mettano i loro, prepara una copia di sicurezza del server di file e prova a ripristinarla.",
+    "name": "Nome",
+    "nameHint": "Come lo vedono le persone, per esempio Casa.",
+    "host": "Indirizzo",
+    "hostHint": "Per esempio fs.example.org. Le persone aprono il loro spazio con smb://fs.example.org/nome-dello-spazio.",
+    "max": "Grandezza massima di uno spazio, in GB",
+    "maxHint": "Il server di file ha limiti suoi, che valgono sempre.",
+    "service": "Servizio che ci arriva",
+    "serviceHint": "Chi riceve uno spazio può usare questo servizio, finché non si chiude il suo ultimo spazio.",
+    "hidden": "Ce n'è uno su un dispositivo che non puoi vedere. Se ne scegli un altro, lo sostituisce.",
+    "noService": "Nessuno, do io l'accesso",
+    "line": "{{host}}, fino a {{size}} per ogni spazio",
+    "never": "Non ancora collegato.",
+    "away": "Ultimo contatto {{when}}. Gli spazi nuovi aspettano che torni.",
+    "here": "Collegato.",
+    "removeTitle": "Rimuovere {{name}}?",
+    "removeBody": "NeroNet dimentica questo server di file e le sue richieste, e toglie l'accesso che aveva dato. Gli spazi e i file restano lì.",
+    "remove": "Rimuovi"
+  },
+  "token": {
+    "title": "Collega il server di file",
+    "body": "Questo codice si vede solo adesso. Chi lo ha può rispondere al posto del server di file: non darlo a nessuno.",
+    "run": "Sul server di file esegui:",
+    "paste": "Quando chiede il codice (token), incolla:",
+    "done": "Fatto",
+    "newTitle": "Nuovo codice per {{name}}",
+    "newBody": "Quello vecchio smette subito di funzionare. Il server di file va collegato di nuovo.",
+    "new": "Crea un nuovo codice"
+  },
+  "right": {
+    "title": "Chi può chiedere a {{name}}",
+    "body": "Gli amministratori possono sempre, senza aspettare nessuno.",
+    "who": "Persona",
+    "choose": "Scegli una persona",
+    "count": "Spazi senza approvazione",
+    "size": "GB senza approvazione, in tutto",
+    "everyone": "Tutti nella rete possono chiedere",
+    "list": "Persone con un permesso proprio",
+    "asks": "{{who}} può chiedere",
+    "free_one": "{{who}}: {{count}} spazio senza approvazione, fino a {{size}}",
+    "free_other": "{{who}}: {{count}} spazi senza approvazione, fino a {{size}}",
+    "take": "Togli il permesso a {{who}}",
+    "add": "Fai chiedere una persona",
+    "few": "Possono chiedere gli amministratori e le persone che scegli."
+  },
+  "size": {
+    "title": "Grandezza dello spazio {{name}}",
+    "body": "Non può essere meno di quello che c'è già dentro.",
+    "change": "Cambia grandezza",
+    "changeNamed": "Cambia grandezza dello spazio {{name}}"
+  },
+  "requests": {
+    "title_one": "{{count}} persona chiede uno spazio",
+    "title_other": "{{count}} persone chiedono uno spazio",
+    "line": "{{who}} vorrebbe lo spazio {{name}} da {{size}} su {{server}}",
+    "deny": "Rifiuta",
+    "approve": "Approva",
+    "denyNamed": "Rifiuta lo spazio {{name}} di {{who}}",
+    "approveNamed": "Approva lo spazio {{name}} di {{who}}"
+  },
+  "lost": {
+    "title": "Serve una nuova password",
+    "body": "Si crea solo sul server di file, con questo comando. Dai la nuova password soltanto a chi la aspetta, poi premi Fatto.",
+    "line": "{{who}} aspetta una nuova password per lo spazio {{name}} su {{server}}"
+  },
+  "mine": {
+    "title": "I tuoi spazi per i file",
+    "ask": "Chiedi uno spazio",
+    "none": "Non ne hai ancora.",
+    "failed": "Impossibile caricare i tuoi spazi.",
+    "askTitle": "Chiedi uno spazio",
+    "askBody": "Un posto per i tuoi file, che apri dal telefono e dal computer. Può servire prima il sì di un amministratore.",
+    "atOnce": "Sei amministratore, quindi viene creato subito.",
+    "send": "Chiedi",
+    "sent": "Richiesta inviata. Deve rispondere un amministratore.",
+    "beingMade": "Lo sto preparando. Servono pochi secondi.",
+    "where": "Dove",
+    "name": "Nome",
+    "nameHint": "Da 2 a 20 lettere minuscole, cifre e trattini, con una lettera all'inizio. È anche il nome con cui entri.",
+    "sizeHint": "Fino a {{size}}.",
+    "reason": "A cosa serve? (facoltativo)",
+    "takeBack": "Ritira",
+    "open": "Apri",
+    "status": {
+      "waiting": "Aspetta il sì di un amministratore. Poi qui trovi Apri.",
+      "making": "È in preparazione.",
+      "closing": "È in chiusura.",
+      "closed": "Chiuso. I tuoi file sono ancora sul server.",
+      "denied": "Un amministratore ha detto di no."
+    }
+  },
+  "open": {
+    "title": "Apri {{name}}",
+    "saved": "L'ho salvata",
+    "device": "Quale dispositivo?",
+    "address": "Indirizzo",
+    "user": "Nome",
+    "password": "Password",
+    "askPassword": "Lo spazio ha una password tutta sua. La vedi una volta sola: tieni pronto un posto sicuro e resta su questa pagina finché non compare.",
+    "show": "Mostra la password",
+    "making": "Il server di file la sta creando",
+    "once": "Salva adesso questa password. Non si vedrà più.",
+    "given": "La password si vede una volta sola ed è già stata creata. Se non ce l'hai, chiedine una nuova.",
+    "askNew": "Chiedi una nuova password",
+    "asked": "Hai chiesto una nuova password. Te la darà un amministratore.",
+    "away": "Fuori casa NeroNet deve essere acceso.",
+    "noDevice": "Per aprirlo fuori casa, prima aggiungi questo dispositivo in «I miei dispositivi».",
+    "shut": "Fuori casa per ora non si apre. Dillo a un amministratore."
+  },
+  "steps": {
+    "ios": {
+      "first": "Apri l'app File, tocca Sfoglia, poi i tre puntini in alto e Connetti al server.",
+      "second": "Incolla l'indirizzo e tocca Connetti.",
+      "third": "Scegli Utente registrato, poi scrivi il nome e la password. Lo spazio resta in File."
+    },
+    "android": {
+      "first": "Installa un'app per i file che apre le cartelle condivise (SMB). Molti telefoni Android non ne hanno una.",
+      "second": "In quell'app aggiungi un server o una posizione di rete, con l'indirizzo.",
+      "third": "Scrivi il nome e la password."
+    },
+    "windows": {
+      "first": "Apri Esplora file, incolla l'indirizzo nella barra in alto e premi Invio.",
+      "second": "Scrivi il nome e la password, e spunta Memorizza credenziali.",
+      "third": "Per averlo a portata di mano, fai clic destro sulla cartella e scegli Aggiungi ad Accesso rapido."
+    },
+    "macos": {
+      "first": "Nel Finder apri il menu Vai e scegli Connessione al server.",
+      "second": "Incolla l'indirizzo e fai clic su Connetti.",
+      "third": "Scegli Utente registrato, scrivi il nome e la password, e spunta l'opzione per ricordarla nel portachiavi."
+    },
+    "linux": {
+      "first": "Apri il gestore dei file e cerca dove collegarsi a un server (Altre posizioni o Rete).",
+      "second": "Incolla l'indirizzo e collegati.",
+      "third": "Scegli Utente registrato, poi scrivi il nome e la password."
+    }
+  },
+  "failure": {
+    "away": "Il server di file non ha risposto per un giorno. Chiedi di nuovo quando torna.",
+    "name": "Questo nome è già usato sul server di file. Chiedi di nuovo con un altro.",
+    "full": "Il server di file non ha posto per un altro spazio. Dillo a un amministratore.",
+    "other": "Il server di file non è riuscito a crearlo. Dillo a un amministratore."
+  },
+  "errors": {
+    "failed": "Non è cambiato nulla.",
+    "name_taken": "Qualcuno ha già questo nome. Scegline un altro.",
+    "invalid_name": "Questo nome non si può usare. Scegline un altro.",
+    "too_many_requests": "Hai chiesto molti spazi. Aspetta una risposta, oppure domani.",
+    "too_large": "È più di quanto può avere uno spazio.",
+    "already_answered": "A questa richiesta è già stato risposto.",
+    "not_open": "Questo spazio non è più aperto.",
+    "person_gone": "Questa persona non è più nella rete.",
+    "invalid_host": "Scrivi il nome in minuscolo, senza smb:// e senza barra.",
+    "no_such_service": "Questo servizio non c'è più.",
+    "password_used": "La password era già stata creata e non si può rivedere. Chiedine una nuova qui sopra.",
+    "password_no_answer": "Il server di file non ha risposto. Riprova tra un momento.",
+    "password_failed": "Il server di file non ha dato la password. Riprova, oppure dillo a un amministratore."
+  }
+}

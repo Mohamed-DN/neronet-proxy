@@ -6,6 +6,7 @@ import { formatDate, formatDateTime } from '../../../i18n/format';
 import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
 import {
+  useCertificateLists,
   useCertificateTerms,
   useCheckCertificate,
   useDoorCertificate,
@@ -27,6 +28,8 @@ const PROBLEMS = [
   'dns_silent',
   'door_waits',
   'authority_silent',
+  'authority_slow',
+  'authority_answer',
   'authority_later',
   'authority_caa',
   'authority_terms',
@@ -91,6 +94,7 @@ export function CertificatePart({ device }: { device: string }) {
             </p>
           )}
           <State certificate={data} device={device} />
+          {data.lists && <Lists lists={data.lists} />}
           <Button
             loading={stop.isPending}
             onClick={() =>
@@ -182,6 +186,7 @@ function Beginning({ start, onCancel }: { start: ReturnType<typeof useStartCerti
 function State({ certificate, device }: { certificate: Running; device: string }) {
   const { t, i18n } = useTranslation('services');
   const check = useCheckCertificate();
+  const [password, setPassword] = useState('');
   const { problem, until, others, accepted } = certificate;
   const unseen = others.filter((r) => !accepted?.includes(r));
   const known = knownProblem(problem) ?? 'other';
@@ -230,7 +235,11 @@ function State({ certificate, device }: { certificate: Running; device: string }
               </li>
             ))}
           </ul>
-          <Button loading={check.isPending} onClick={() => check.mutate({ accept_others: others })}>
+          <OwnPasswordField optional value={password} onChange={setPassword} error={check.error} />
+          <Button
+            loading={check.isPending}
+            onClick={() => check.mutate({ accept_others: others, current_password: password })}
+          >
             {t(accepted ? 'certificate.known' : 'certificate.accept')}
           </Button>
         </div>
@@ -254,6 +263,61 @@ function State({ certificate, device }: { certificate: Running; device: string }
         </>
       )}
     </>
+  );
+}
+
+/** Certificates for the names that somebody else got (ADR 0070). */
+function Lists({ lists }: { lists: NonNullable<Running['lists']> }) {
+  const { t, i18n } = useTranslation('services');
+  const change = useCertificateLists();
+  const [asking, setAsking] = useState(false);
+  const [password, setPassword] = useState('');
+  const { on, seen_at: seen, strange } = lists;
+  const send = (body: { watch?: boolean; known?: string[] }) =>
+    change.mutate({ ...body, current_password: password }, { onSuccess: () => setAsking(false) });
+  const found = on && strange.length > 0;
+  return (
+    <div className="space-y-2 text-body text-content" data-testid="certificate-lists">
+      <h4 className="font-semibold">{t('certificate.lists.title')}</h4>
+      {found ? (
+        <>
+          <p role="alert" className="text-danger">
+            {t('certificate.lists.found')}
+          </p>
+          <ul className="space-y-1">
+            {strange.map((one) => (
+              <li key={one.key}>
+                <CodeText>{one.names.join(', ')}</CodeText>{' '}
+                {t('certificate.lists.one', { issuer: one.issuer, date: formatDate(i18n.language, one.until) })}
+              </li>
+            ))}
+          </ul>
+          {lists.more && <p>{t('certificate.lists.more')}</p>}
+          <p>{t('certificate.lists.what')}</p>
+        </>
+      ) : (
+        <p className="text-ink-muted">
+          {!on
+            ? t('certificate.lists.off')
+            : seen
+              ? t('certificate.lists.none', { date: formatDateTime(i18n.language, seen) })
+              : t('certificate.lists.soon')}
+        </p>
+      )}
+      {on && lists.failing && <p>{t('certificate.lists.failing')}</p>}
+      {(asking || found) && <OwnPasswordField optional value={password} onChange={setPassword} error={change.error} />}
+      <div className="flex flex-wrap gap-2">
+        {found && (
+          <Button loading={change.isPending} onClick={() => send({ known: strange.map((one) => one.key) })}>
+            {t('certificate.known')}
+          </Button>
+        )}
+        <Button loading={change.isPending} onClick={() => (asking || found ? send({ watch: !on }) : setAsking(true))}>
+          {t(on ? 'certificate.lists.stop' : 'certificate.lists.start')}
+        </Button>
+      </div>
+      <Trouble error={change.error} />
+    </div>
   );
 }
 

@@ -302,7 +302,11 @@ def main(lab):
         capture_output=True, text=True).stdout
     check('control: another program opens it the same way', reach('phone', 443) == '200')
     check('a device that is not on the list does not get in', reach('laptop', 443) == '000')
-    check('the page answers at 443 and nowhere else', reach('phone', PHOTOS_PORT, 'http') == '000')
+    check('the page does not answer at the port of its program', reach('phone', PHOTOS_PORT, 'http') == '000')
+    check('without https the phone is sent on', reach('phone', 80, 'http') == '307')
+    check('and one that is not on the list gets nothing there', reach('laptop', 80, 'http') == '000')
+    got = browser.open('photos', f'http://{PHOTOS}/')
+    check('a browser that asks without https ends at the page', got['status'] == 200, got)
     lab.api('POST', f'/services/{photos}/access', {'subject': 'device', 'id': laptop['id'], 'minutes': None})
     check('once on the list it does', until(lambda: reach('laptop', 443) == '200', 30) is not None)
 

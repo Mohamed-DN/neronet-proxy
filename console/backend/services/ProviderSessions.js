@@ -58,6 +58,29 @@ const mustUseProvider = (row) =>
   Boolean(row.oidc_sub && row.strict && row.enabled && !row.linked_use_password && !row.owns) &&
   row.role !== 'super-admin';
 
+/** Whether a right password is not enough for this account, new or in a session it opened before. */
+async function passwordIsClosed(client, userId) {
+  const { rows } = await client.query(
+    `SELECT u.oidc_sub, u.role, c.strict, c.enabled, c.linked_use_password,
+            EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.role = 'owner'
+                        AND m.organization_id = c.organization_id) AS owns
+       FROM users u JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id WHERE u.id = $1`,
+    [userId]
+  );
+  return rows.length > 0 && mustUseProvider(rows[0]);
+}
+
+/** Whether this session began at the provider of the account and has a yes from there of the last minute. */
+async function justConfirmed(client, sessionId, user) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM console_sessions s JOIN provider_sign_ins p ON p.id = s.provider_sign_in_id
+      WHERE s.id = $1 AND s.user_id = $2 AND p.config_id = $3 AND s.revoked_at IS NULL AND p.ended_at IS NULL
+        AND p.confirmed_at > NOW() - INTERVAL '1 minute'`,
+    [sessionId, user.id, user.oidc_idp_id]
+  );
+  return rowCount > 0;
+}
+
 /** Whether the session may go on. Called whenever it is renewed; the provider is asked every time. */
 async function confirm(sessionId, userId) {
   const row = await read(sessionId, userId);
@@ -68,7 +91,7 @@ async function confirm(sessionId, userId) {
     if (mustUseProvider(row)) return over('Sign in with the shared sign-in', 'use_shared_sign_in');
     return YES;
   }
-  if (row.ended_at) return over('Session expired or revoked');
+  if (row.ended_at) return over('Session expired or revoked', 'provider_session_over');
   if (!row.enabled) {
     return end(row, 'Identity provider is no longer configured for this organization');
   }
@@ -281,4 +304,13 @@ async function forgetFinished() {
   );
 }
 
-module.exports = { CONFIRMED_FOR_MS, confirm, mustUseProvider, claim, signOut, forgetFinished };
+module.exports = {
+  CONFIRMED_FOR_MS,
+  confirm,
+  justConfirmed,
+  mustUseProvider,
+  passwordIsClosed,
+  claim,
+  signOut,
+  forgetFinished
+};

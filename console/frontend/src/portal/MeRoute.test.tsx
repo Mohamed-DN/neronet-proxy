@@ -54,8 +54,8 @@ const LUCA_LAPTOP = {
 
 /** Stands in for the Add page and shows what the rebuild carried over. */
 function AddProbe() {
-  const { state } = useLocation() as { state: { name?: string; onlyMe?: boolean } | null };
-  return <p>{`Add page: ${state?.name ?? ''}, only me: ${String(state?.onlyMe)}`}</p>;
+  const { state } = useLocation();
+  return <p>{`Add page: ${JSON.stringify(state)}`}</p>;
 }
 
 function json(body: unknown, status = 200) {
@@ -267,7 +267,9 @@ describe('MeRoute', () => {
     await renderMe();
 
     expect(await screen.findByText('No devices yet')).toBeInTheDocument();
-    expect(screen.getByText("Add this phone or computer to reach your team's resources.")).toBeInTheDocument();
+    expect(
+      screen.getByText('Add this phone or computer: from there you open what you were given.')
+    ).toBeInTheDocument();
     // One call to action, not the empty state's plus a fixed bar repeating it.
     const links = screen.getAllByRole('link', { name: 'Add a device' });
     expect(links).toHaveLength(1);
@@ -346,21 +348,24 @@ describe('MeRoute', () => {
     expect(screen.queryByRole('button', { name: 'Set up Anna phone again' })).toBeNull();
   });
 
-  it('setting the access up again says the old one stops, removes the device and opens Add with the same name', async () => {
+  it('setting the access up again removes nothing yet, and takes along what the old device was', async () => {
     auth.user = { id: 'u1', username: 'anna', role: 'user', org_role: 'member' };
-    const fetchMock = stubApi(() => json({ nodes: [ANNA_PHONE] }));
+    const fetchMock = stubApi(() =>
+      json({ nodes: [{ ...ANNA_PHONE, only_me: true, access_method: 'amneziawg', dns_name: 'anna.example.com' }] })
+    );
 
     await renderMe();
     await userEvent.click(await screen.findByRole('button', { name: 'Set up Anna phone again' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Set up Anna phone again?' });
-    expect(dialog).toHaveTextContent('The current access stops working on Anna phone straight away');
+    const carried = await screen.findByText(/^Add page: /);
+    expect(JSON.parse(carried.textContent!.replace('Add page: ', ''))).toEqual({
+      replaces: 'a1',
+      name: 'Anna phone',
+      onlyMe: true,
+      method: 'amneziawg',
+      dnsName: 'anna.example.com'
+    });
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, set it up again' }));
-
-    expect(await screen.findByText('Add page: Anna phone, only me: undefined')).toBeInTheDocument();
-    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
-    expect(String(call?.[0])).toBe('/api/nodes/a1');
   });
 
   it('says who uses a store-app device and lets its owner change it', async () => {

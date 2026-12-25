@@ -69,7 +69,7 @@ func checkServices(t *testing.T, address string, connect func(*testNode) ([]Peer
 		// The door would take anybody: what refuses is the policy alone.
 		if err := d.dev.SetDoorway(&Doorway{
 			May: func(netip.Addr, ServiceAddress) bool { return true },
-			Bring: func(_ context.Context, from netip.Addr, page string) (net.Conn, error) {
+			Bring: func(_ context.Context, from netip.Addr, page string, _ bool) (net.Conn, error) {
 				ours, theirs := net.Pipe()
 				go func() {
 					_, _ = io.WriteString(theirs, page+" for "+from.String())

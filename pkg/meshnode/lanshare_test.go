@@ -134,6 +134,14 @@ func TestAThingOfTheHomeNetworkIsReachedThroughTheNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// In use, not only dialled: the visitor's side is connected a moment before this node has the connection.
+	if _, err := c.Write([]byte("page")); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadFull(c, make([]byte, len("page"))); err != nil {
+		t.Fatal(err)
+	}
 	if err := ma.Apply(document(2), time.Now()); err != nil {
 		t.Fatal(err)
 	}

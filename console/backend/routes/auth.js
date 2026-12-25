@@ -20,7 +20,6 @@ const { setAuthCookies, clearAuthCookies, setOidcCookie, takeOidcCookie } = requ
 const AlertService = require('../services/AlertService');
 const OidcService = require('../services/OidcService');
 const ProviderSessions = require('../services/ProviderSessions');
-const SharedSignIn = require('../services/SharedSignIn');
 const DuressService = require('../services/DuressService');
 const { revokeAccessTokenAndRefresh } = require('../services/AccessTokenRevocation');
 const logger = require('../utils/logger');
@@ -213,7 +212,7 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
     }
 
     // After the duress passwords, which have to work, and only for somebody who knew the password.
-    if (await SharedSignIn.passwordIsClosed(user.id)) {
+    if (await ProviderSessions.passwordIsClosed(getPgPool(), user.id)) {
       return res.status(403).json({ error: 'Sign in with the shared sign-in', code: 'use_shared_sign_in' });
     }
 
@@ -283,8 +282,9 @@ async function resolveMfaCaller(req) {
 //
 // From the password step only for an account with no authenticator yet: that is how
 // an account the policy requires MFA of enrols before its first session. Replacing an
-// enrolled authenticator needs a full session and a current code from it, and a first
-// one from a full session needs the password of the account. Either way
+// enrolled authenticator needs a full session and a current code from it, or, for one that
+// was lost, the password and an unused recovery code; a first one from a full session needs
+// the password of the account. Either way
 // the new secret is held as pending; the one in use is untouched until /mfa/verify
 // confirms a code from the new one.
 async function identifyMfaCaller(req, res, next) {
@@ -304,7 +304,10 @@ async function identifyMfaCaller(req, res, next) {
   }
 }
 
-const needsPasswordToEnrol = (req) => !req.mfaCaller.passwordStepOnly && !req.mfaCaller.user.totp_enabled;
+const needsPasswordToEnrol = (req) =>
+  !req.mfaCaller.passwordStepOnly && (!req.mfaCaller.user.totp_enabled || Boolean(req.body?.recovery_code));
+// Guessing here is guessing a second factor, so it has the limit of one.
+const limitRecoveryCodes = (req, res, next) => (req.body?.recovery_code ? mfaChallengeLimiter(req, res, next) : next());
 const confirmFirstAuthenticator = requireOwnPassword({
   field: 'current_password',
   eventType: 'AUTH_MFA_SETUP_REJECTED',
@@ -313,11 +316,13 @@ const confirmFirstAuthenticator = requireOwnPassword({
   when: needsPasswordToEnrol
 });
 
-router.post('/mfa/setup', loginLimiter, identifyMfaCaller, confirmFirstAuthenticator, async (req, res, next) => {
+const startEnrolment = [loginLimiter, limitRecoveryCodes, identifyMfaCaller, confirmFirstAuthenticator];
+router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
   try {
     const { setup, auditUser: user } = await MfaSessionService.setup(req.mfaCaller, req.body && req.body.current_code, {
       returnAuditContext: true,
-      passwordConfirmed: needsPasswordToEnrol(req)
+      passwordConfirmed: needsPasswordToEnrol(req),
+      recoveryCode: req.body?.recovery_code
     });
 
     logAuditEvent({
@@ -328,7 +333,7 @@ router.post('/mfa/setup', loginLimiter, identifyMfaCaller, confirmFirstAuthentic
       actorUsername: user.username,
       targetId: user.id,
       targetType: 'user',
-      message: `User ${user.username} started enrolling an authenticator${user.totp_enabled ? ' to replace the current one' : ''}`,
+      message: `User ${user.username} started enrolling an authenticator${user.totp_enabled ? ` to replace the current one, with a ${req.body?.recovery_code ? 'recovery code' : 'code of it'}` : ''}`,
       ipAddress: req.ip
     });
 
@@ -512,7 +517,7 @@ router.get('/me', authenticateToken, async (req, res, next) => {
   try {
     const pool = getPgPool();
     const userRes = await pool.query(
-      'SELECT id, username, email, role, status, organization_id, totp_enabled, bypass_apps, created_at, password_set_by_other_at FROM users WHERE id = $1',
+      'SELECT id, username, email, role, status, organization_id, totp_enabled, bypass_apps, created_at, password_set_by_other_at, authenticator_reset_at, authenticator_reset_by FROM users WHERE id = $1',
       [req.user.id]
     );
     const user = userRes.rows[0] || null;
@@ -551,7 +556,9 @@ router.get('/me', authenticateToken, async (req, res, next) => {
         totp_enabled: Boolean(user.totp_enabled),
         bypass_apps: bypassApps || [],
         created_at: user.created_at,
-        password_set_by_other_at: user.password_set_by_other_at
+        password_set_by_other_at: user.password_set_by_other_at,
+        authenticator_reset_at: user.authenticator_reset_at,
+        authenticator_reset_by: user.authenticator_reset_by
       }
     });
   } catch (err) {

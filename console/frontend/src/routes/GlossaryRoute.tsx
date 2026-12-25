@@ -53,7 +53,12 @@ export default function GlossaryRoute() {
 
       {entries.length === 0 ? (
         <div className="mt-6">
-          <FilteredEmptyState onReset={() => setQuery('')} />
+          <FilteredEmptyState
+            title={t('page.none')}
+            body={t('page.noneBody')}
+            resetLabel={t('page.clear')}
+            onReset={() => setQuery('')}
+          />
         </div>
       ) : (
         <dl className="mt-6 divide-y divide-border border-y border-border">

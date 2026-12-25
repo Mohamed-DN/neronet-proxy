@@ -24,8 +24,8 @@ import (
 type Doorway struct {
 	// May says whether a device may open a page now.
 	May func(from netip.Addr, page ServiceAddress) bool
-	// Bring opens a connection to the door for a device.
-	Bring func(ctx context.Context, from netip.Addr, page string) (net.Conn, error)
+	// Bring opens a connection to the door for a device. A plain one came without https.
+	Bring func(ctx context.Context, from netip.Addr, page string, plain bool) (net.Conn, error)
 }
 
 const (
@@ -56,7 +56,7 @@ type pageFlows struct {
 
 func (l *pageFlows) mayLocked(from netip.Addr, at netip.AddrPort) (ServiceAddress, bool) {
 	s, ok := l.table.Address(at.Addr())
-	return s, ok && s.Page != "" && s.At == at && l.table.isHere(at.Addr()) && l.way.May(from, s)
+	return s, ok && s.Page != "" && s.answersAt(at.Port()) && l.table.isHere(at.Addr()) && l.way.May(from, s)
 }
 
 func (l *pageFlows) take(from netip.Addr, at netip.AddrPort) (*pageFlow, ServiceAddress) {
@@ -134,7 +134,7 @@ func (l *pageFlows) handleTCP(r *tcp.ForwarderRequest) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, egressDialTimeout)
-	door, err := l.way.Bring(ctx, c.from, page.Page)
+	door, err := l.way.Bring(ctx, c.from, page.Page, c.at.Port() != page.At.Port())
 	cancel()
 	if err != nil || !l.join(c, door) {
 		r.Complete(true)

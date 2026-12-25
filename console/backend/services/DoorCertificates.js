@@ -17,6 +17,7 @@ const { CAPABILITY } = require('./DoorPages');
 const { Acme } = require('./Acme');
 const DeSec = require('./DeSec');
 const DoorRequest = require('./DoorRequest');
+const CertificateLists = require('./CertificateLists');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 
@@ -302,9 +303,10 @@ async function attempt(row) {
   const org = row.organization_id;
   const pause = pauseAfter(row.attempts);
   const claimed = await pool.query(
-    `UPDATE door_certificates SET attempts = attempts + 1, next_try_at = NOW() + $2::int * INTERVAL '1 minute'
+    `UPDATE door_certificates SET attempts = attempts + 1, next_try_at = NOW() + $2::int * INTERVAL '1 minute',
+            known_keys = CASE WHEN $3 = ANY(known_keys) THEN known_keys ELSE known_keys || $3::text END
       WHERE organization_id = $1 AND next_try_at <= NOW()`,
-    [org, pause]
+    [org, pause, CertificateLists.nameOfKey(row.request_key)]
   );
   // Another server has begun with it.
   if (claimed.rowCount === 0) return false;
@@ -358,6 +360,24 @@ async function sweep() {
   const broken = ends.find((e) => e.status === 'rejected');
   if (broken) throw broken.reason;
   return made;
+}
+
+/** Looks in the public lists for the networks that want it. Before our own certificate is there, nobody outside is asked. */
+async function sweepLists() {
+  const { rows } = await getPgPool().query(`${READ} WHERE c.watch_lists AND c.lists_next_at <= NOW()`);
+  for (const row of rows) {
+    if (!isPublicEnding(endingOf(row)) || !row.chain || row.name !== nameOf(row)) {
+      // Nobody is asked, so nothing fails.
+      if (row.lists_failing_since) await CertificateLists.failed(row.organization_id, false);
+      continue;
+    }
+    try {
+      await CertificateLists.look(row.organization_id, endingOf(row));
+    } catch (err) {
+      logger.warn(`[DOOR] the lists of certificates were not read for ${row.organization_id}: ${err.message}`);
+      await CertificateLists.failed(row.organization_id);
+    }
+  }
 }
 
 const MOVED = `(request_node <> $6::text
@@ -435,7 +455,8 @@ async function overview(organizationId) {
     problem: row.problem,
     detail: row.detail,
     failing_since: row.failing_since,
-    next_try_at: row.next_try_at
+    next_try_at: row.next_try_at,
+    lists: CertificateLists.overview(row, endingOf(row))
   };
 }
 
@@ -557,6 +578,9 @@ function startSweeper(intervalMs = 15_000) {
     getDistributedLeaderService()
       .executeAsLeader('door-certificates', sweep)
       .catch(() => {}); // said in the log there
+    getDistributedLeaderService()
+      .executeAsLeader('certificate-lists', sweepLists)
+      .catch(() => {});
   }, intervalMs);
   timer.unref();
 }
@@ -572,6 +596,7 @@ module.exports = {
   needsOne,
   readCaa,
   sweep,
+  sweepLists,
   startSweeper,
   /** For tests: how long to wait between two looks. */
   setPace: (value) => {

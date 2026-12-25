@@ -6,22 +6,19 @@ import type { NavGroupKey } from '../routes/navModel';
 import type { Features } from '../services/types';
 import { cn, useLayoutSize } from '../ui';
 import { Logo } from '../ui/Logo';
-import Header, { AccountMenu } from './Header';
-import { ErasureStrip } from './ErasureStrip';
+import Header from './Header';
 import { StatusLine } from './StatusLine';
 import { StopLine } from './StopLine';
 import { useShellNav } from './useShellNav';
 
 export interface SignBarProps {
   features: Features;
-  nodeCount?: number;
+  /** null while the list of devices has not arrived. */
+  nodeCount?: number | null;
   reachableCount?: number;
   quarantinedCount?: number;
   waitingCount?: number;
   highRiskCount?: number;
-  nukeArmed?: boolean;
-  nukeScheduledAt?: string | null;
-  onExecuteWipe?: () => void;
   onOpenEnrollModal?: () => void;
 }
 
@@ -38,7 +35,7 @@ const HERE = 'bg-signal text-on-signal hover:bg-signal';
  *
  * It is one component for the three sizes. A phone keeps the groups in the bar
  * at the bottom (BottomTabBar.tsx) and scrolls the stops sideways. Only the enamel
- * bar sticks, with the reminder of an armed erasure; the band scrolls away with the page. What each role sees comes from
+ * bar sticks; the band scrolls away with the page. What each role sees comes from
  * `routes/navModel.ts`; the server still refuses what it must.
  */
 export default function SignBar({
@@ -48,9 +45,6 @@ export default function SignBar({
   quarantinedCount = 0,
   waitingCount = 0,
   highRiskCount = 0,
-  nukeArmed = false,
-  nukeScheduledAt = null,
-  onExecuteWipe,
   onOpenEnrollModal
 }: SignBarProps) {
   const { t } = useTranslation('chrome');
@@ -118,10 +112,9 @@ export default function SignBar({
           )}
 
           <div className="ml-auto flex min-w-0 items-center">
-            {phone ? <AccountMenu /> : <Header onOpenEnrollModal={onOpenEnrollModal} />}
+            <Header onOpenEnrollModal={onOpenEnrollModal} />
           </div>
         </div>
-        <ErasureStrip armed={nukeArmed} scheduledAt={nukeScheduledAt} onExecuteWipe={onExecuteWipe} />
       </div>
 
       <div className="ground-signal bg-signal text-ink">

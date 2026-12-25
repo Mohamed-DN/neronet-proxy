@@ -115,3 +115,23 @@ test('firstLoadGzip follows static imports transitively and returns null when th
   assert.equal(firstLoadGzip(dir, 'src/portal/MeRoute.tsx'), expected);
   assert.equal(firstLoadGzip(dir, 'src/does/not/exist.tsx'), null);
 });
+
+test('a chunk that index.html preloads counts as part of the entry', () => {
+  const entry = 'console.log("entry");'.repeat(20);
+  const vendor = 'export const react = "vendor";'.repeat(90);
+  const route = 'export const me = "portal route";'.repeat(30);
+  const html = INDEX_HTML.replace(
+    '</head>',
+    '<link rel="modulepreload" crossorigin href="/assets/vendor-1.js"></head>'
+  );
+  const dir = makeDist(
+    { 'assets/index-abc.js': entry, 'assets/vendor-1.js': vendor, 'assets/MeRoute-1.js': route },
+    html,
+    { 'src/portal/MeRoute.tsx': { file: 'assets/MeRoute-1.js' } }
+  );
+  const m = measure(dir);
+  const first = gz(Buffer.from(entry)) + gz(Buffer.from(vendor));
+  assert.equal(m.entry.gzip, first);
+  assert.equal(m.largest.file, 'MeRoute-1.js');
+  assert.equal(firstLoadGzip(dir, 'src/portal/MeRoute.tsx'), first + gz(Buffer.from(route)));
+});

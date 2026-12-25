@@ -44,7 +44,7 @@ func (t *ServiceTable) meantHome(p Packet) (ServiceAddress, bool) {
 	}
 	host := p.Dst
 	if at, is := t.at[p.Dst]; is {
-		if at.At.Port() == p.DstPort || t.home[at.Home].At != at.At {
+		if at.answersAt(p.DstPort) || t.home[at.Home].At != at.At {
 			return ServiceAddress{}, false // its own port, by the way of every service, or none at home
 		}
 		host = at.Home.Addr()
@@ -165,6 +165,8 @@ func (f *filteredTUN) homeNames(query, answer []byte, src netip.Addr, ask func([
 
 const (
 	dnsTypeA     = 1
+	dnsTypeCNAME = 5
+	dnsTypeSOA   = 6
 	dnsTypeAAAA  = 28
 	dnsTypeHTTPS = 65
 )
@@ -201,8 +203,9 @@ func dnsQuestion(b []byte) (end int, kind uint16) {
 	return i + 4, binary.BigEndian.Uint16(b[i:])
 }
 
-// eachRecord calls do with the time to live and the data of each answer of one kind. Both can be changed in place.
-func eachRecord(b []byte, kind uint16, do func(ttl, data []byte)) {
+// eachRecord calls do with the time to live of each answer of one kind and with where its data is in b. Both can be
+// changed in place.
+func eachRecord(b []byte, kind uint16, do func(ttl []byte, from, to int)) {
 	i, asked := dnsQuestion(b)
 	if asked == 0 {
 		return
@@ -216,7 +219,7 @@ func eachRecord(b []byte, kind uint16, do func(ttl, data []byte)) {
 			return
 		}
 		if binary.BigEndian.Uint16(b[i:]) == kind && binary.BigEndian.Uint16(b[i+2:]) == 1 {
-			do(b[i+4:i+8], b[i+10:end])
+			do(b[i+4:i+8], i+10, end)
 		}
 		i = end
 	}
@@ -224,14 +227,15 @@ func eachRecord(b []byte, kind uint16, do func(ttl, data []byte)) {
 
 func anyRecord(b []byte, kind uint16) bool {
 	found := false
-	eachRecord(b, kind, func([]byte, []byte) { found = true })
+	eachRecord(b, kind, func([]byte, int, int) { found = true })
 	return found
 }
 
 // answerAway replaces the home addresses in an answer, in place, and says whether there was one.
 func answerAway(b []byte, find func(netip.Addr) (netip.Addr, bool)) bool {
 	changed := false
-	eachRecord(b, dnsTypeA, func(ttl, data []byte) {
+	eachRecord(b, dnsTypeA, func(ttl []byte, from, to int) {
+		data := b[from:to]
 		if len(data) != 4 {
 			return
 		}

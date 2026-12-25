@@ -1,0 +1,185 @@
+{
+  "title": "Spaces for files",
+  "body": "People ask for a place of their own on a file server. You say yes, and the server makes it by itself.",
+  "cancel": "Cancel",
+  "save": "Save",
+  "retry": "Try again",
+  "close": "Close",
+  "closeSpace": "Close the space",
+  "closeNamed": "Close the space {{name}}",
+  "closeTitle": "Close the space {{name}}?",
+  "closeBody": "Nobody can open it any more. The files stay on the file server, and the name and the size stay taken. Only whoever looks after that server can open the space again.",
+  "putAway": "Remove from the list",
+  "reopen": "How to open it again, on the file server",
+  "sizeLabel": "Size in GB",
+  "used": "{{used}} of {{size}} used",
+  "spacesOf": "Spaces on {{name}}",
+  "refused": "The file server refused the last change. Its log says why.",
+  "status": {
+    "making": "being made",
+    "closing": "being closed",
+    "closed": "closed, the files are still there",
+    "failed": "not made",
+    "resizing": "another size is on its way"
+  },
+  "server": {
+    "add": "Add a file server",
+    "editTitle": "Change {{name}}",
+    "backup": "NeroNet does not copy these files. Before other people put theirs in, set up a backup of the file server and try to restore from it.",
+    "name": "Name",
+    "nameHint": "What people see, for example Home.",
+    "host": "Address",
+    "hostHint": "For example fs.example.org. People open their space at smb://fs.example.org/name-of-the-space.",
+    "max": "Largest size for one space, in GB",
+    "maxHint": "The file server has limits of its own, which always hold.",
+    "service": "Service that leads to it",
+    "serviceHint": "Whoever gets a space may use this service, until their last space is closed.",
+    "hidden": "There is one on a device that you cannot see. Choosing another replaces it.",
+    "noService": "None, I give the access myself",
+    "line": "{{host}}, up to {{size}} for one space",
+    "never": "Not connected yet.",
+    "away": "Last heard from {{when}}. New spaces wait until it is back.",
+    "here": "Connected.",
+    "removeTitle": "Remove {{name}}?",
+    "removeBody": "NeroNet forgets this file server and its requests, and takes back the access it gave. The spaces and files stay there.",
+    "remove": "Remove"
+  },
+  "token": {
+    "title": "Connect the file server",
+    "body": "This token is shown only now. Whoever has it can answer in place of the file server, so keep it to yourself.",
+    "run": "On the file server, run:",
+    "paste": "When it asks for the token, paste:",
+    "done": "I have done it",
+    "newTitle": "New token for {{name}}",
+    "newBody": "The old one stops working at once. The file server has to be connected again.",
+    "new": "Make a new token"
+  },
+  "right": {
+    "title": "Who may ask {{name}}",
+    "body": "Administrators always may, and wait for nobody.",
+    "who": "Person",
+    "choose": "Choose a person",
+    "count": "Spaces without a yes",
+    "size": "GB without a yes, all together",
+    "everyone": "Everybody in the network may ask",
+    "list": "People with a right of their own",
+    "asks": "{{who}} may ask",
+    "free_one": "{{who}}: {{count}} space without a yes, up to {{size}}",
+    "free_other": "{{who}}: {{count}} spaces without a yes, up to {{size}}",
+    "take": "Take the right away from {{who}}",
+    "add": "Let one person ask",
+    "few": "Administrators may ask, and the people you choose."
+  },
+  "size": {
+    "title": "Size of the space {{name}}",
+    "body": "It cannot be smaller than what is already in it.",
+    "change": "Change size",
+    "changeNamed": "Change size of the space {{name}}"
+  },
+  "requests": {
+    "title_one": "{{count}} person asks for a space",
+    "title_other": "{{count}} people ask for a space",
+    "line": "{{who}} would like the space {{name}} with {{size}} on {{server}}",
+    "deny": "Deny",
+    "approve": "Approve",
+    "denyNamed": "Deny the space {{name}} for {{who}}",
+    "approveNamed": "Approve the space {{name}} for {{who}}"
+  },
+  "lost": {
+    "title": "A new password is needed",
+    "body": "It is made only on the file server, with this command. Give it to nobody but the person who waits for it, then press “I have done it”.",
+    "line": "{{who}} waits for a new password for the space {{name}} on {{server}}"
+  },
+  "mine": {
+    "title": "Your spaces for files",
+    "ask": "Ask for a space",
+    "none": "You have none yet.",
+    "failed": "Your spaces could not be loaded.",
+    "askTitle": "Ask for a space",
+    "askBody": "A place for your files that you open from your phone and your computer. An administrator may have to say yes first.",
+    "atOnce": "You are an administrator, so it is made at once.",
+    "send": "Ask",
+    "sent": "Request sent. An administrator has to answer.",
+    "beingMade": "It is being made. That takes a few seconds.",
+    "where": "Where",
+    "name": "Name",
+    "nameHint": "2 to 20 small letters, digits and hyphens, beginning with a letter. It is also the name you sign in with.",
+    "sizeHint": "Up to {{size}}.",
+    "reason": "What is it for? (optional)",
+    "takeBack": "Take it back",
+    "open": "Open",
+    "status": {
+      "waiting": "Waiting for an administrator to say yes. Then you find Open here.",
+      "making": "It is being made.",
+      "closing": "It is being closed.",
+      "closed": "Closed. Your files are still on the server.",
+      "denied": "An administrator said no."
+    }
+  },
+  "open": {
+    "title": "Open {{name}}",
+    "saved": "I have saved it",
+    "device": "Which device?",
+    "address": "Address",
+    "user": "Name",
+    "password": "Password",
+    "askPassword": "The space needs a password of its own. You see it once: have a safe place for it ready, and stay on this page until it is there.",
+    "show": "Show the password",
+    "making": "The file server is making it",
+    "once": "Save this password now. It is not shown again.",
+    "given": "The password is shown once, and it was already made. If you do not have it, ask for a new one.",
+    "askNew": "Ask for a new password",
+    "asked": "You asked for a new password. An administrator will give it to you.",
+    "away": "Away from home NeroNet has to be on.",
+    "noDevice": "To open it away from home, first add this device under My devices.",
+    "shut": "Away from home it does not open for now. Tell an administrator."
+  },
+  "steps": {
+    "ios": {
+      "first": "Open the Files app, tap Browse, then the three dots at the top, then Connect to Server.",
+      "second": "Paste the address and tap Connect.",
+      "third": "Choose Registered User, then type the name and the password. The space stays in Files."
+    },
+    "android": {
+      "first": "Install a file app that opens shared folders (SMB). Android has none of its own on many phones.",
+      "second": "In that app add a server or network place, with the address.",
+      "third": "Type the name and the password."
+    },
+    "windows": {
+      "first": "Open File Explorer, paste the address in the bar at the top and press Enter.",
+      "second": "Type the name and the password, and tick Remember my credentials.",
+      "third": "To keep it at hand, right-click the folder and choose Pin to Quick access."
+    },
+    "macos": {
+      "first": "In the Finder open the Go menu and choose Connect to Server.",
+      "second": "Paste the address and click Connect.",
+      "third": "Choose Registered User, type the name and the password, and tick Remember this password in my keychain."
+    },
+    "linux": {
+      "first": "Open the file manager and look for the place to connect to a server (Other Locations or Network).",
+      "second": "Paste the address and connect.",
+      "third": "Choose Registered User, then type the name and the password."
+    }
+  },
+  "failure": {
+    "away": "The file server did not answer for a day. Ask again when it is back.",
+    "name": "This name is in use on the file server. Ask again with another one.",
+    "full": "The file server has no room for another space. Tell an administrator.",
+    "other": "The file server could not make it. Tell an administrator."
+  },
+  "errors": {
+    "failed": "Nothing was changed.",
+    "name_taken": "Somebody has this name already. Choose another.",
+    "invalid_name": "This name cannot be used. Choose another.",
+    "too_many_requests": "You asked for many spaces. Wait for an answer, or until tomorrow.",
+    "too_large": "That is more than one space may have.",
+    "already_answered": "This request was answered in the meantime.",
+    "not_open": "This space is not open any more.",
+    "person_gone": "This person is no longer in the network.",
+    "invalid_host": "Write the name in small letters, without smb:// and without a slash.",
+    "no_such_service": "This service is no longer there.",
+    "password_used": "The password was already made and cannot be shown again. Ask for a new one above.",
+    "password_no_answer": "The file server did not answer. Try again in a moment.",
+    "password_failed": "The file server gave no password. Try again, or tell an administrator."
+  }
+}

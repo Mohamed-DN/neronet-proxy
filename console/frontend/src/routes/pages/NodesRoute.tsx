@@ -465,7 +465,8 @@ export default function NodesRoute() {
             value: key,
             label: (
               <>
-                {filterLabels[key]} <span className="ml-1 tabular-nums">{filterCounts[key]}</span>
+                {filterLabels[key]}{' '}
+                <span className="ml-1 tabular-nums">{nodesQuery.data ? filterCounts[key] : '—'}</span>
               </>
             )
           }))}
@@ -853,7 +854,10 @@ export default function NodesRoute() {
         <ResponsiveDetail
           open={Boolean(id)}
           onClose={handleCloseDetail}
-          title={selectedNode?.name || selectedNode?.hostname || id || t('detail.title')}
+          // Never the bare id of a device that could not be read.
+          title={
+            selectedNode?.name || selectedNode?.hostname || (selectedNodeQuery.isError ? '' : id) || t('detail.title')
+          }
           description={t('detail.description')}
           desktop="page"
           testId="device-page"

@@ -51,6 +51,11 @@ brings an administration of its own, and it would have to be kept up to date bes
     address in the mesh, program, keys, and the device that opens them. The node of the door opens a page only as it was
     signed, and a gateway that checks the list leads its name nowhere else. A new page waits for the next signature like a
     new device. This replaces a memory of the door, with which the server could still have named the first target.
+15. **Without https a visitor is sent on, and gets nothing else.** At port 80 of a page's address, and only for a device
+    that may open the page, the door answers one request with the same path at the page's own name over https, whatever
+    name was asked for. Anything but `GET` and `HEAD` is refused, because what came with it was sent in the clear. The
+    status is 307 and not to be kept, so a browser does not remember it after the page is one no more. There is no
+    `Strict-Transport-Security` either: a program may set its own. A gateway from before this drops port 80 as it did.
 
 ## Consequences
 

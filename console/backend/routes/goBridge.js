@@ -31,6 +31,8 @@ const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const HomeNetwork = require('../services/HomeNetwork');
 const DoorPages = require('../services/DoorPages');
+const NameFilter = require('../services/NameFilter');
+const NameLists = require('../services/NameLists');
 const DoorCertificates = require('../services/DoorCertificates');
 const StorageAlerts = require('../services/StorageAlerts');
 const DecoyService = require('../services/DecoyService');
@@ -686,6 +688,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       if (req.body.lan_shares) await HomeNetwork.record(nodeId, req.body.lan_shares);
       if (req.body.door_pages) await DoorPages.record(nodeId, req.body.door_pages);
       if (req.body.door_request) await DoorCertificates.record(nodeId, req.body.door_request);
+      if (req.body.name_filter) await NameFilter.record(nodeId, req.body.name_filter);
       if (req.body.storage) await StorageAlerts.record(nodeId, req.body.storage);
     }
 
@@ -1075,6 +1078,20 @@ router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, 
     return res.json({ ok: true });
   } catch (err) {
     logger.error(`[GO-BRIDGE] Decoy report failed: ${err.message}`);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+// POST /v4/control/name-list
+//
+// A list of names that is not answered, by its hash (ADR 0072): the same for every node.
+router.post('/name-list', requireNode, validateRequest('NameListRequest'), async (req, res) => {
+  try {
+    const packed = await NameLists.packed(req.body.sha256);
+    if (!packed) return res.status(404).json({ error: 'there is no such list' });
+    return res.type('application/gzip').send(packed);
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] List of names failed: ${err.message}`);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 });

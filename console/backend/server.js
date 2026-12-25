@@ -46,7 +46,9 @@ const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
 const decoysRoutes = require('./routes/decoys');
+const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
+const nameFilterRoutes = require('./routes/nameFilter');
 const alertRoutes = require('./routes/alerts');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
@@ -125,8 +127,10 @@ function createApp() {
   app.use('/api/connection-order', connectionOrderRoutes);
   app.use('/api/drop', dropRoutes);
   app.use('/api/services', servicesRoutes);
+  app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);
+  app.use('/api/name-filter', nameFilterRoutes);
   app.use('/api/alerts', alertRoutes);
   app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
@@ -169,10 +173,12 @@ async function initDatabase() {
     // Apps whose account no longer stands lose their nodes even when they ask for nothing (ADR 0040).
     require('./services/AppAuthService').startSweeper();
     require('./services/ServiceAccess').startSweeper();
+    require('./services/FileSpaces').startSweeper();
     require('./services/DecoyService').startSweeper();
     require('./services/PrivacyService').startSweeper();
     require('./services/AlertService').startSweeper();
     require('./services/DoorCertificates').startSweeper();
+    require('./services/NameFilter').startSweeper();
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission').startSweeper();
 

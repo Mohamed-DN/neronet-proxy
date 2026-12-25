@@ -72,7 +72,7 @@ en: {
   haveBackup: "I have a backup of another server", restore: "Bring your server here", restoreBody: "This computer takes the place of the old one: same accounts, same devices, same rules. Switch the old one off first.",
   copyFile: "The backup", copyFileHelp: "The file that ends in .tar.", sheetFile: "The recovery sheet", sheetFileHelp: "The file neronet-recovery.txt.", bring: "Bring it here", uploading: "Reading the backup…", replace: "Delete it and continue",
   sameName: "Use the same name or address as before, or phones that use the WireGuard app will need a new profile.",
-  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network" },
+  titles: { install:"Installing", restore:"Bringing your server here", update:"Updating", copy:"Making a backup", network:"Changing the home network", door:"Changing the web pages at home" },
   copyTitle: "Keep a backup somewhere else", copyBody: "The server makes backups by itself, but on this same computer. Save one on another disk now and then. It is encrypted: it opens only with the recovery sheet.", copyNow: "Save a backup",
   lanTitle: "Printers and cameras at home", lanBody: "They cannot run NeroNet, but this server can open them for you, also when you are away. In the site, under Services, you then choose which ones and for whom. Nothing else of your home is opened.",
   lanWhich: "This computer is in the network {d}. On a rented server this is the provider's network, not your home: leave it off.", lanWide: "This network is much larger than a home usually has. Switch it on only if you are sure it is yours.",
@@ -80,6 +80,7 @@ en: {
   lanOwn: "Programs of this computer (optional)", lanOwnHelp: "Their ports, with commas between them: 2283 for Immich, for example. Everything else on this computer stays closed, the NeroNet site included.", lanOwnBad: "Write only port numbers, with commas between them. At most 16.", lanOwnSave: "Save the programs",
   wholeTitle: "The whole network at home", wholeBody: "NAS, router, computers, cameras: everything in {d}, reachable from outside by the people you choose. In the site, under Services, you then open it and say for whom. Also what has no password can then be reached, so switch it on only if you need more than a few things.",
   wholeKeeps: "This computer itself stays closed. Give it a fixed address in the router, or it may lose that protection.", wholeOn: "Allowed for the network {d}.", wholeMoved: "This computer has an address that is not closed yet.", wholeAgain: "Close it",
+  doorTitle: "Web pages at home with the padlock", doorBody: "Photos, NAS, router: their pages open by name, without a browser warning, for the people you choose. You need a domain of your own. After you switch this on, the site guides you: Access, Services, \"Pages over https\".", doorOn: "Switched on. Nothing is open to the Internet.",
   updateTitle: "Version {d} is ready to install", updateBody: "The server stops for a minute or two. A backup is made first.", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
   still: "Go back",
@@ -139,7 +140,7 @@ it: {
   haveBackup: "Ho il backup di un altro server", restore: "Porta qui il tuo server", restoreBody: "Questo computer prende il posto del vecchio: stessi account, stessi dispositivi, stesse regole. Prima spegni il vecchio.",
   copyFile: "Il backup", copyFileHelp: "Il file che finisce con .tar.", sheetFile: "Il foglio di recupero", sheetFileHelp: "Il file neronet-recovery.txt.", bring: "Portalo qui", uploading: "Leggo il backup…", replace: "Cancellalo e continua",
   sameName: "Usa lo stesso nome o indirizzo di prima, altrimenti i telefoni che usano l'app WireGuard avranno bisogno di un nuovo profilo.",
-  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa" },
+  titles: { install:"Installazione in corso", restore:"Porto qui il tuo server", update:"Aggiornamento in corso", copy:"Faccio un backup", network:"Cambio la rete di casa", door:"Cambio le pagine web di casa" },
   copyTitle: "Tieni un backup da un'altra parte", copyBody: "Il server fa i backup da solo, ma su questo stesso computer. Ogni tanto salvane uno su un altro disco. È cifrato: si apre solo con il foglio di recupero.", copyNow: "Salva un backup",
   lanTitle: "Stampanti e telecamere di casa", lanBody: "Non possono avere NeroNet, ma questo server può aprirle per te, anche quando sei fuori. Poi nel sito, alla voce Servizi, scegli quali e per chi. Nient'altro di casa tua viene aperto.",
   lanWhich: "Questo computer è nella rete {d}. Su un server a noleggio questa è la rete del fornitore, non casa tua: lascia disattivato.", lanWide: "Questa rete è molto più grande di quelle di casa. Attivala solo se sei sicuro che sia tua.",
@@ -147,6 +148,7 @@ it: {
   lanOwn: "Programmi di questo computer (facoltativo)", lanOwnHelp: "Le loro porte, separate da virgole: 2283 per Immich, per esempio. Tutto il resto di questo computer resta chiuso, compreso il sito di NeroNet.", lanOwnBad: "Scrivi solo numeri di porta, separati da virgole. Al massimo 16.", lanOwnSave: "Salva i programmi",
   wholeTitle: "Tutta la rete di casa", wholeBody: "NAS, router, computer, telecamere: tutto quello che c'è in {d}, raggiungibile da fuori dalle persone che scegli. Poi nel sito, alla voce Servizi, la apri e dici per chi. Si raggiunge anche quello che non ha una password, quindi attivala solo se ti serve più di qualche cosa.",
   wholeKeeps: "Questo computer invece resta chiuso. Dagli un indirizzo fisso nel router, altrimenti può perdere questa protezione.", wholeOn: "Permessa per la rete {d}.", wholeMoved: "Questo computer ha un indirizzo che non è ancora chiuso.", wholeAgain: "Chiudilo",
+  doorTitle: "Pagine web di casa con il lucchetto", doorBody: "Foto, NAS, router: le loro pagine si aprono con il nome, senza avvisi del browser, per le persone che scegli. Ti serve un dominio tuo. Dopo averlo attivato ti guida il sito: Accesso, Servizi, «Pagine con https».", doorOn: "Attivo. Verso Internet non è aperto niente.",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Il server si ferma per un minuto o due. Prima viene fatto un backup.", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
   still: "Torna indietro",
@@ -195,7 +197,7 @@ document.documentElement.lang = LANG;
 const T = TEXT[LANG];
 const KEY = location.hash.slice(1);
 const view = document.getElementById("view");
-const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"] };
+const STEPS = { install: ["files","download","start","account","phones","backup"], restore: ["files","download","data","start","phones","backup"], update: ["copy","files","download","start","backup"], copy: ["copy"], network: ["start"], door: ["start"] };
 const choice = { restore: false, copy: null, sheet: null, reach: "anywhere", name: "", home: "", terms: false, username: "", password: "", again: "" };
 
 // el builds an element; text always goes in as text.
@@ -333,7 +335,7 @@ async function newer(box) {
   catch (err) { typeof err.code === "string" ? box.replaceChildren(note(err)) : lost(); }
 }
 // The home network, only where there is one to open or to close.
-async function homeNetwork(box) {
+async function homeNetwork(box, door) {
   try {
     const { network, open, whole, wholeFits, moved, programs } = await call("GET", "/api/suggest");
     const own = el("input", { type: "text", value: programs.join(", "), autocomplete: "off", inputMode: "numeric" });
@@ -351,7 +353,9 @@ async function homeNetwork(box) {
         el("button", { onclick: set(!open, false) }, open ? T.lanTurnOff : T.lanTurnOn))),
       (whole || wholeFits) && el("div", { className: "plate" }, el("b", {}, T.wholeTitle), el("p", { className: "muted" }, T.wholeBody.replace("{d}", whole ? open : network)),
         el("p", {}, T.wholeKeeps), whole && el("p", {}, T.wholeOn.replace("{d}", open)),
-        el("div", { className: "row" }, el("button", { onclick: set(true, !whole) }, whole ? T.lanTurnOff : T.lanTurnOn))));
+        el("div", { className: "row" }, el("button", { onclick: set(true, !whole) }, whole ? T.lanTurnOff : T.lanTurnOn))),
+      open && el("div", { className: "plate" }, el("b", {}, T.doorTitle), el("p", { className: "muted" }, T.doorBody), door && el("p", {}, T.doorOn),
+        el("div", { className: "row" }, el("button", { onclick: () => run("/api/door", { open: !door }) }, door ? T.lanTurnOff : T.lanTurnOn))));
   } catch { lost(); }
 }
 function ready(s) {
@@ -371,7 +375,7 @@ function ready(s) {
     !s.update && el("div", { className: "plate" }, el("b", {}, T.newer), el("p", { className: "muted" }, T.newerBody), box,
       el("div", { className: "row" }, el("button", { onclick: () => newer(box) }, T.newer))),
     el("p", { className: "muted" }, T.close));
-  if (!s.update) homeNetwork(lan);
+  if (!s.update) homeNetwork(lan, !!s.server.door);
 }
 async function saveSheet() {
   const r = await fetch("/api/recovery", { headers: { "X-Guide-Key": KEY } });

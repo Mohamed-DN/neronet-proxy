@@ -165,7 +165,7 @@ describe('RiskRoute (device risk score, in TypeScript)', () => {
     renderPage();
 
     await screen.findByRole('table', { name: 'Devices by score' });
-    await user.click(screen.getByRole('button', { name: 'Critical' }));
+    await user.click(screen.getByRole('button', { name: 'High' }));
 
     expect(await screen.findByText('No devices match this filter')).toBeInTheDocument();
     expect(screen.queryByText('No device has a score yet.')).toBeNull();

@@ -126,6 +126,14 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]bool{"started": true}, g.installer.SetHomeNetwork(r.Context(), in.Open, in.Whole, in.Programs))
+	case "POST /api/door":
+		var in struct {
+			Open bool `json:"open"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.SetDoor(r.Context(), in.Open))
 	case "POST /api/newer":
 		g.newer(w, r)
 	case "GET /api/recovery":

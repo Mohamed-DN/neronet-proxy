@@ -1,7 +1,7 @@
 {
   "open": "Search pages and devices",
   "trigger": "Search",
-  "hint": "Use the arrow keys to choose, Enter to open, and Esc to close.",
+  "hint": "Type and pick from the list. With a keyboard: arrows, Enter, Esc.",
   "placeholder": "Type a page or a device name",
   "groups": {
     "pages": "Pages",
@@ -11,5 +11,6 @@
   "actions": {
     "addDevice": "Add device"
   },
-  "noResults": "No page or device matches “{{q}}”."
+  "noResults": "No page or device matches “{{q}}”.",
+  "keywords": "help words meaning"
 }
