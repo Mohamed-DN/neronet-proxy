@@ -49,6 +49,21 @@ un'altra cartella o da un altro utente il programma si rifiuta e dice quale cart
 dati ma nessuna cartella, cerca prima l'utente che ha installato il server. I dati di una cartella che non c'è davvero
 più si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
 
+### Spazio per i trasferimenti veloci
+
+Linux dà a un socket UDP circa 208 KiB, se non gli si dice altro. Un telefono che legge un file grande riceve di più in
+un colpo solo, e quello che non ci sta va perso. Alzano il limite l'installatore, la guida (da root) e il pacchetto del
+gateway; dove non possono, la guida mostra il comando e il nodo lo scrive nel suo log. Per un server dal repository:
+
+```
+sudo sh scripts/ops/udp-queues.sh apply
+```
+
+Alza ciò che è troppo piccolo, subito e dopo un riavvio, e non abbassa nulla. Serve soprattutto con Podman senza root: il
+programma che inoltra le sue porte prende il valore predefinito del sistema. In laboratorio, raffiche da 128 a 256
+pacchetti a 200 Mbit/s ne perdevano dal 16 al 41 % prima e nessuno dopo
+([ADR 0051](../adr/0051-direct-paths-and-relay-limits.md), in inglese).
+
 ## Nodi
 
 ### Iscrivere un nodo

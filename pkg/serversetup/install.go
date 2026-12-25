@@ -77,7 +77,8 @@ type Installer struct {
 	mu     sync.Mutex
 	status Status
 	busy   bool
-	more   []string      // further Compose files, for a test
+	more   []string // further Compose files, for a test
+	queues queues
 	wait   time.Duration // between two looks at the gateway; a test shortens it
 }
 
@@ -87,7 +88,7 @@ func Open(dir, version string, img Images, engine Engine) (*Installer, error) {
 	if err != nil {
 		return nil, err
 	}
-	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, wait: 2 * time.Second}
+	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, queues: hostQueues, wait: 2 * time.Second}
 	i.status = Status{Phase: "new", Version: version, Record: rec}
 	if rec != nil && rec.Ready {
 		i.status.Phase, i.status.URL = "ready", rec.URL()
@@ -256,6 +257,10 @@ func (i *Installer) install(ctx context.Context, s Settings, a Account) error {
 // then new ones.
 func (i *Installer) prepare(ctx context.Context, s Settings, given map[string]string) error {
 	i.step("files")
+	if os.Geteuid() == 0 {
+		// The server works without it, only fast transfers are slower: no reason to stop.
+		_ = i.queues.raise()
+	}
 	if err := os.MkdirAll(i.Dir, 0o700); err != nil {
 		return err
 	}
@@ -511,6 +516,10 @@ func (i *Installer) Look(ctx context.Context, s Settings) ([]Finding, error) {
 				add(true, "port_taken", strings.TrimPrefix(strings.TrimPrefix(p, "tcp:"), "udp:"))
 			}
 		}
+	}
+	// As root the installation raises them itself.
+	if command := i.queues.command(); command != "" && os.Geteuid() != 0 {
+		add(false, "small_queues", command)
 	}
 	return found, nil
 }

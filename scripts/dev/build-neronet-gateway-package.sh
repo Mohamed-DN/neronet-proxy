@@ -61,7 +61,7 @@ make_deb() {
 	P=$ROOT/packaging/gateway
 	rm -rf "$pkg"
 	mkdir -p "$pkg/DEBIAN" "$pkg/usr/lib/neronet-gateway" "$pkg/usr/lib/systemd/system" \
-		"$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d" "$pkg/usr/sbin" "$pkg/etc/neronet-gateway" \
+		"$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d" "$pkg/usr/lib/sysctl.d" "$pkg/usr/sbin" "$pkg/etc/neronet-gateway" \
 		"$pkg/usr/share/doc/neronet-gateway/examples" "$pkg/usr/share/neronet-gateway"
 
 	install -m 0755 "$OUT/stage/$arch/sovereign-node" "$pkg/usr/lib/neronet-gateway/sovereign-node"
@@ -76,6 +76,7 @@ make_deb() {
 	done
 	install -m 0644 "$P/neronet-gateway.sysusers" "$pkg/usr/lib/sysusers.d/neronet-gateway.conf"
 	install -m 0644 "$P/neronet-gateway.tmpfiles" "$pkg/usr/lib/tmpfiles.d/neronet-gateway.conf"
+	install -m 0644 "$P/neronet-gateway.sysctl" "$pkg/usr/lib/sysctl.d/10-neronet-gateway.conf"
 	install -m 0600 "$P/node.env" "$pkg/etc/neronet-gateway/node.env"
 	install -m 0600 "$P/relay.env" "$pkg/etc/neronet-gateway/relay.env"
 	install -m 0644 "$P/router/nginx.conf.example" "$pkg/usr/share/doc/neronet-gateway/examples/nginx-sni-router.conf"

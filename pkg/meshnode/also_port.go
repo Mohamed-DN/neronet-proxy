@@ -25,8 +25,20 @@ func serveAlsoPort(ctx context.Context, also, own uint16) error {
 	if err != nil {
 		return err
 	}
+	roomyQueues(in)
 	go forwardUDP(ctx, in, netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), own), alsoPortCallers, alsoPortIdle)
 	return nil
+}
+
+// queueBytes is the room a UDP socket needs between two looks at it. The system's own default, about 208 KiB on Linux,
+// holds some 90 full packets, and a phone that reads a file gets more than that at once. Much more room than this would
+// not carry more, only let packets wait longer.
+const queueBytes = 1 << 20
+
+// roomyQueues asks for that room. The system gives what net.core.rmem_max allows.
+func roomyQueues(c *net.UDPConn) {
+	_ = c.SetReadBuffer(queueBytes)
+	_ = c.SetWriteBuffer(queueBytes)
 }
 
 type alsoPortCaller struct {
@@ -71,6 +83,7 @@ func forwardUDP(ctx context.Context, in *net.UDPConn, to netip.AddrPort, limit i
 				log.Printf("[SOVEREIGN-NODE] Second WireGuard port: %v", err)
 				continue
 			}
+			roomyQueues(out)
 			added := &alsoPortCaller{out: out}
 			c = added
 			mu.Lock()

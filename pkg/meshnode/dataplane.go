@@ -394,6 +394,9 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	started = true
 
 	loopCtx, stopLoops := context.WithCancel(ctx)
+	if small := smallQueues(); small != "" {
+		log.Printf("[SOVEREIGN-NODE] %s", small)
+	}
 	if own := manager.port(); opts.WGAlsoPort != 0 && opts.WGAlsoPort != own {
 		if err := serveAlsoPort(loopCtx, opts.WGAlsoPort, own); err != nil {
 			log.Printf("[SOVEREIGN-NODE] UDP port %d is not taken as a second WireGuard port: %v", opts.WGAlsoPort, err)

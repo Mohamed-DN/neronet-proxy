@@ -19,6 +19,14 @@ configure)
 	chmod 0755 /etc/neronet-gateway
 	install -d -o root -g neronet-relay -m 0750 /etc/neronet-gateway/relay
 	chmod 0600 /etc/neronet-gateway/node.env /etc/neronet-gateway/relay.env
+	# The queue sizes, now too and not only after a restart; never lowered. In a container this is not allowed.
+	for name in rmem_max wmem_max; do
+		want=$(sed -n "s/^net\.core\.$name = //p" /usr/lib/sysctl.d/10-neronet-gateway.conf)
+		has=$(cat "/proc/sys/net/core/$name" 2>/dev/null || echo "$want")
+		if [ "$has" -lt "$want" ]; then
+			echo "$want" 2>/dev/null >"/proc/sys/net/core/$name" || true
+		fi
+	done
 	if [ -d /run/systemd/system ]; then
 		systemd-tmpfiles --create neronet-gateway.conf || true
 		systemctl daemon-reload || true
