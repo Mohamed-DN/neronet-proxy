@@ -19,7 +19,7 @@
     "unnamed": "Unnamed device",
     "empty": {
       "title": "No devices yet",
-      "body": "Add this phone or computer to reach your team's resources."
+      "body": "Add this phone or computer: from there you open what you were given."
     },
     "error": {
       "title": "Your devices could not be loaded"
@@ -72,7 +72,6 @@
     "ourApp": "NeroNet for {{platform}}, version {{version}}, {{size}}",
     "download": "Download for {{platform}}",
     "checksum": "Check code (SHA-256): {{sha}}",
-    "notPublished": "NeroNet for {{platform}} is not published yet. Use the WireGuard app for now.",
     "ios": "On iPhone and iPad, install the official WireGuard app, then add the device from here.",
     "wireguard": "The official WireGuard app works on every kind of device.",
     "link": {

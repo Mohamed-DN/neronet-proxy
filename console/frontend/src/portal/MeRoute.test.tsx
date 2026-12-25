@@ -267,7 +267,9 @@ describe('MeRoute', () => {
     await renderMe();
 
     expect(await screen.findByText('No devices yet')).toBeInTheDocument();
-    expect(screen.getByText("Add this phone or computer to reach your team's resources.")).toBeInTheDocument();
+    expect(
+      screen.getByText('Add this phone or computer: from there you open what you were given.')
+    ).toBeInTheDocument();
     // One call to action, not the empty state's plus a fixed bar repeating it.
     const links = screen.getAllByRole('link', { name: 'Add a device' });
     expect(links).toHaveLength(1);

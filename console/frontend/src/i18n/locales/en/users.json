@@ -126,7 +126,7 @@
     "seeDevices": "See the devices",
     "goneKept_one": "{{count}} device others depend on passed to an owner.",
     "goneKept_other": "{{count}} devices others depend on passed to an owner.",
-    "goneSuspended": "Their account is stopped, because it belonged to no other organisation. You find it below, under \"Removed people\".",
+    "goneSuspended": "Their account is stopped, because it belonged to no other organisation. You can put them back later too, from \"Removed people\" at the end of this page.",
     "putBack": "Put back",
     "isBack": "{{name}} is back in the network. Their devices still wait for approval.",
     "failed": "Nothing was changed.",
@@ -163,7 +163,7 @@
     "byPlatform": "An administrator of the platform blocked them: only they can lift it.",
     "lastAdministrator": "This is the only administrator of the platform who can come in.",
     "lostPhone": "Lost phone",
-    "lostPhoneLabel": "Take away the code app of {{name}}, who lost their phone",
+    "lostPhoneLabel": "Lost phone: take away the code app of {{name}}",
     "removedTitle": "Removed people",
     "removedBody": "They cannot come in. If you put them back, they return as members with their name and password, and their devices wait for your approval.",
     "putBackLabel": "Put {{name}} back in the network"

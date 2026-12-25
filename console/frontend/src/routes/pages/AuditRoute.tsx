@@ -38,7 +38,7 @@ import {
 const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
 
 export default function AuditRoute() {
-  const { t } = useTranslation(['audit', 'ui']);
+  const { t, i18n } = useTranslation(['audit', 'ui']);
 
   // Verification, checkpoints, SIEM sinks and global export remain platform-only.
   // The server filters event listings by signed organization and admitted role.
@@ -253,10 +253,13 @@ export default function AuditRoute() {
       {
         id: 'event_type',
         header: t('columns.eventType'),
-        // The words say what kind of thing happened; which device or person, only the server's own sentence does.
+        // The words say what kind of thing happened; which device or person, only the server's own sentence does. One
+        // without words of its own is told by that sentence alone.
         cell: (e) => (
           <span className="flex flex-col">
-            <span className="text-content">{what(e.event_type)}</span>
+            {(i18n.exists(`audit:events.${e.event_type}`) || !e.message) && (
+              <span className="text-content">{what(e.event_type)}</span>
+            )}
             <span lang="en" className="break-words text-caption text-muted">
               {e.message}
             </span>
