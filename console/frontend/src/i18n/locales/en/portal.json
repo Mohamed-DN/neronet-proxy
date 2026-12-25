@@ -50,11 +50,6 @@
       "gatewayInUse": "Your other devices connect through {{name}}, so it cannot be removed from here. Ask an administrator.",
       "deviceBlocked": "This device was blocked by an administrator: ask them to unblock or remove it."
     },
-    "rebuild": {
-      "title": "Set up {{name}} again?",
-      "body": "The current access stops working on {{name}} straight away. Right after, you make a new one with the same name.",
-      "confirm": "Yes, set it up again"
-    },
     "onlyMe": {
       "label": "Only I use {{name}}",
       "yes": "Only you use it: what is opened to you by name works here too.",
@@ -308,6 +303,12 @@
       "finish": "Open the WireGuard app once: the connection is in the list already. If you have an old one for this network, delete it. Then delete the downloaded file: it is your personal access.",
       "here": "Would you like it to switch itself off at home, without touching these settings? Open this page on the iPhone and make the connection there.",
       "byHand": "If the profile does not install, download the ordinary one and import it by hand."
+    },
+    "replace": {
+      "first": "The old access of {{name}} is removed only after you create the new one.",
+      "done": "Old access of {{name}} removed.",
+      "left": "The old access of {{name}} was not removed.",
+      "retry": "Try removing it again"
     }
   },
   "homeScreen": {
