@@ -138,6 +138,15 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
       assert.strictEqual(await hasIndex(), true);
     });
 
+    it('refuses an address that is the username of another account', async () => {
+      // Its owner had it as an address too, and has another one now. Sign-in takes a username first.
+      await addAccount('usr-em-old', { username: 'old@example.com', email: 'new@example.com' });
+      const res = await change('usr-em-two', { email: 'Old@example.com', current_password: PASSWORD });
+      assert.deepStrictEqual([res.status, res.body.code], [409, 'email_taken']);
+      const back = await change('usr-em-old', { email: 'old@example.com', current_password: PASSWORD });
+      assert.strictEqual(back.status, 200, JSON.stringify(back.body));
+    });
+
     it('gives an address to one of two who ask at once', async () => {
       await pool.query('DROP INDEX IF EXISTS users_email_once');
       const answers = await Promise.all([
