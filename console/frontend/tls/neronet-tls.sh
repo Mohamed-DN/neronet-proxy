@@ -60,8 +60,8 @@ EOF
   put http01.conf < /dev/null
 }
 
-# The path is a secret that people's laptops hold, so it stays out of the access log. Without the service behind it nginx
-# still starts, and answers 502 there.
+# The path is a secret that people's laptops hold, so it stays out of both logs: the one of errors names the request too,
+# whenever the service behind it is away. nginx starts without that service, and answers 502 there.
 strict_route() {
   if [ "${NERONET_WSS_ROUTE:-}" != on ]; then
     put strict.conf < /dev/null
@@ -74,6 +74,7 @@ strict_route() {
   put strict.conf << EOF
 location /$NERONET_WSS_PATH_PREFIX/ {
     access_log off;
+    error_log /dev/null emerg;
     set \$wss_upstream "wstunnel:8444";
     proxy_pass http://\$wss_upstream\$request_uri;
     proxy_http_version 1.1;

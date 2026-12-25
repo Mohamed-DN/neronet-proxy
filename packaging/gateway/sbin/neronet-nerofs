@@ -7,7 +7,8 @@
 #   neronet-nerofs status   says how it is
 #
 # The two share one directory, /run/neronet. Only the node writes there and only NeroFS may enter, so neither gets into a
-# group of the other. If NeroFS is removed one day, the node starts all the same.
+# group of the other. NeroNet's app and the neronet node use a directory of that name too: where one of them has it, this
+# refuses. If NeroFS is removed one day, the node starts all the same.
 set -eu
 
 DROPIN=/etc/systemd/system/neronet-gateway-node.service.d/nerofs.conf
@@ -30,6 +31,9 @@ restart_node() {
 
 on() {
 	getent group nerofs >/dev/null || die "NeroFS is not installed on this server (there is no group nerofs)"
+	if [ -d /run/neronet ] && [ "$(stat -c %U /run/neronet)" != neronet-gw ]; then
+		rmdir /run/neronet 2>/dev/null || die "another NeroNet program on this server uses /run/neronet"
+	fi
 	umask 022
 	mkdir -p "$(dirname "$DROPIN")" "$(dirname "$TMPFILES")"
 	echo "d /run/neronet 2750 neronet-gw nerofs -" >"$TMPFILES"
@@ -64,7 +68,8 @@ off() {
 	[ -e "$DROPIN" ] || [ -e "$TMPFILES" ] || return 0
 	rm -f "$DROPIN" "$TMPFILES"
 	restart_node
-	rm -rf /run/neronet
+	rm -f "$SOCKET"
+	rmdir /run/neronet 2>/dev/null || true # not when another program keeps something there
 }
 
 status() {
