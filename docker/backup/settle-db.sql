@@ -18,7 +18,9 @@ UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint
 -- It gets its whole time again, a day at least. So does one the backup caught while it was erasing.
 UPDATE dead_man_switch d
    SET status = 'active',
-       next_deadline_at = NOW() + GREATEST(d.heartbeat_interval_seconds, 86400) * INTERVAL '1 second'
+       next_deadline_at = NOW() + GREATEST(d.heartbeat_interval_seconds, 86400) * INTERVAL '1 second',
+       -- For NukeEngine.js: the time away is dealt with.
+       updated_at = NOW()
   FROM users u
  WHERE u.id = d.user_id
    AND (d.status = 'active'
