@@ -38,6 +38,8 @@ const MAX_REQUEST_MINUTES = 30 * 24 * 60;
 const MAX_SERVICES = 200;
 const MAX_GRANTS = 200;
 const MAX_PENDING_PER_PERSON = 20;
+/** Taken back ones too: asking and taking back again and again would ring at the administrators each time. */
+const MAX_ASKED_A_DAY = 30;
 
 const newId = (prefix) => `${prefix}-${crypto.randomBytes(8).toString('hex')}`;
 
@@ -532,8 +534,14 @@ async function grant(organizationId, serviceId, wanted, actor) {
   return change(organizationId, async (client) => {
     const service = await requireService(client, organizationId, serviceId, actor.seesHidden);
     const granted = await writeGrant(client, service, wanted, actor);
-    // Whoever has just been let in is not waiting any more.
-    if (wanted.subject === 'user') await settle(client, service.id, wanted.id, 'approved', actor.actorId);
+    if (wanted.subject === 'user') {
+      // Whoever has just been let in is not waiting any more, and an earlier no is not what they read afterwards.
+      await settle(client, service.id, wanted.id, 'approved', actor.actorId);
+      await client.query("DELETE FROM service_requests WHERE service_id = $1 AND user_id = $2 AND status = 'denied'", [
+        service.id,
+        wanted.id
+      ]);
+    }
     return { service, grant: granted };
   });
 }
@@ -743,7 +751,7 @@ async function reachOf(organizationId, services) {
  * What one person may use, and what they may ask for. Where a service is comes only with the access: the rest is a
  * name and a description.
  */
-async function listFor(organizationId, userId) {
+async function listFor(organizationId, userId, isAdministrator) {
   const pool = getPgPool();
   const { meshNameOf } = require('./NetmapService');
   const people = await require('./DevicePersonService').peopleOf(organizationId);
@@ -761,7 +769,8 @@ async function listFor(organizationId, userId) {
             ARRAY_REMOVE(ARRAY_AGG(g.node_id), NULL) AS by_device, MAX(g.expires_at) AS expires_at,
             BOOL_AND(EXISTS (SELECT 1 FROM space_grants m WHERE m.grant_id = g.id)) AS by_space,
             ARRAY(SELECT p.id FROM space_providers p WHERE p.service_id = s.id) AS file_servers,
-            EXISTS (SELECT 1 FROM service_requests r WHERE r.service_id = s.id AND r.user_id = $2 AND r.status = 'pending') AS asked
+            (SELECT r.status FROM service_requests r WHERE r.service_id = s.id AND r.user_id = $2
+              ORDER BY r.created_at DESC, r.id LIMIT 1) AS request
        FROM services s
        JOIN nodes n ON n.id = s.node_id
        JOIN organizations o ON o.id = s.organization_id
@@ -788,7 +797,15 @@ async function listFor(organizationId, userId) {
       .filter((s) => s.granted || (s.requestable && !s.is_hidden))
       .map((s) => {
         const known = { id: s.id, name: s.name, description: s.description, kind: s.kind, granted: s.granted };
-        if (!s.granted) return { ...known, asked: s.asked };
+        if (!s.granted) {
+          return {
+            ...known,
+            asked: s.request === 'pending',
+            ...(s.request === 'denied' && { refused: true }),
+            // Asking lets them in there and then (ask), and the page says so before they do.
+            ...(isAdministrator && { at_once: true })
+          };
+        }
         const { direct, ...opened } = openedAs(s);
         return {
           ...known,
@@ -831,23 +848,34 @@ function homeFor(service) {
   };
 }
 
-/** Ask for a service. One that cannot be asked for answers like one that is not there. */
-async function ask(organizationId, serviceId, { userId, minutes, reason }) {
+/**
+ * Ask for a service. One that cannot be asked for answers like one that is not there. An administrator waits for
+ * nobody, as with a file space: they are let in for the time they chose, and no request is written.
+ */
+async function ask(organizationId, serviceId, { userId, isAdministrator, minutes, reason }) {
   return change(
     organizationId,
     async (client) => {
       const service = await requireService(client, organizationId, serviceId, false);
       if (!service.requestable) throw refuse(404, 'no_such_service', 'no such service');
+      if (isAdministrator) {
+        const wanted = { subject: 'user', id: userId, minutes };
+        const grant = await writeGrant(client, service, wanted, { actorId: userId, seesHidden: false });
+        await settle(client, service.id, userId, 'approved', userId);
+        return { service, grant };
+      }
       await client.query("SELECT pg_advisory_xact_lock(hashtext('service-requests'), hashtext($1))", [userId]);
-      const waiting = await client.query(
-        "SELECT service_id FROM service_requests WHERE user_id = $1 AND status = 'pending'",
+      const { rows: asked } = await client.query(
+        `SELECT service_id, status FROM service_requests
+          WHERE user_id = $1 AND (status = 'pending' OR created_at > NOW() - INTERVAL '1 day')`,
         [userId]
       );
-      if (waiting.rows.some((r) => r.service_id === serviceId)) {
+      const waiting = asked.filter((r) => r.status === 'pending');
+      if (waiting.some((r) => r.service_id === serviceId)) {
         throw refuse(409, 'already_asked', 'you have already asked for this service');
       }
-      if (waiting.rows.length >= MAX_PENDING_PER_PERSON) {
-        throw refuse(429, 'too_many_requests', 'too many requests are waiting for an answer');
+      if (waiting.length >= MAX_PENDING_PER_PERSON || asked.length >= MAX_ASKED_A_DAY) {
+        throw refuse(429, 'too_many_requests', 'too many requests; wait for an answer, or until tomorrow');
       }
       const { rows } = await client.query(
         `INSERT INTO service_requests (id, service_id, user_id, minutes, reason)
@@ -856,8 +884,20 @@ async function ask(organizationId, serviceId, { userId, minutes, reason }) {
       );
       return { service, request: rows[0] };
     },
-    { opensOrCloses: false }
+    { opensOrCloses: isAdministrator }
   );
+}
+
+/** One's own waiting request, and nobody else's: it is found by who asks to take it back. */
+async function takeBack(organizationId, serviceId, userId) {
+  const { rows } = await getPgPool().query(
+    `UPDATE service_requests r SET status = 'withdrawn', decided_at = NOW() FROM services s
+      WHERE s.id = r.service_id AND s.organization_id = $1 AND s.id = $2 AND r.user_id = $3 AND r.status = 'pending'
+      RETURNING r.id, s.name`,
+    [organizationId, serviceId, userId]
+  );
+  if (!rows[0]) throw refuse(404, 'no_such_request', 'no such request is waiting');
+  return { service: { id: serviceId, name: rows[0].name }, request: rows[0] };
 }
 
 /** Answer a request. Approving gives the time asked for, or `minutes`. */
@@ -992,6 +1032,7 @@ module.exports = {
   list,
   listFor,
   ask,
+  takeBack,
   decide,
   endExpired,
   startSweeper,
