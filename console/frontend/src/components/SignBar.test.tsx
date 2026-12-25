@@ -155,6 +155,11 @@ describe('the bar on a tablet and a phone', () => {
     expect(screen.getByRole('link', { name: label('nav.groups.security') })).toHaveAttribute('href', '/risk');
   });
 
+  it('has a way to search on a phone, where there is no Ctrl K', () => {
+    renderShell('super-admin', { size: 'phone' });
+    expect(screen.getByRole('button', { name: i18n.t('open', { ns: 'command' }) })).toBeInTheDocument();
+  });
+
   it('leaves the "none blocked" filler out on a phone', () => {
     renderShell('super-admin', { size: 'phone' });
     const status = screen.getByRole('group', { name: label('status.label') });

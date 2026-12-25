@@ -6,7 +6,7 @@ import type { NavGroupKey } from '../routes/navModel';
 import type { Features } from '../services/types';
 import { cn, useLayoutSize } from '../ui';
 import { Logo } from '../ui/Logo';
-import Header, { AccountMenu } from './Header';
+import Header from './Header';
 import { ErasureStrip } from './ErasureStrip';
 import { StatusLine } from './StatusLine';
 import { StopLine } from './StopLine';
@@ -119,7 +119,7 @@ export default function SignBar({
           )}
 
           <div className="ml-auto flex min-w-0 items-center">
-            {phone ? <AccountMenu /> : <Header onOpenEnrollModal={onOpenEnrollModal} />}
+            <Header onOpenEnrollModal={onOpenEnrollModal} />
           </div>
         </div>
         <ErasureStrip armed={nukeArmed} scheduledAt={nukeScheduledAt} onExecuteWipe={onExecuteWipe} />
