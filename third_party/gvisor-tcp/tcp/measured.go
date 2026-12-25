@@ -172,8 +172,9 @@ func (m *measuredState) Update(packetsAcked int, _ time.Duration) {
 			return
 		}
 	}
-	if m.noQueue() && s.SndCwnd < m.window()*3/2+InitialCwnd && !m.full() {
-		// A sixteenth of the window each round, and up to a quarter when nothing was lost for four.
+	if m.noQueue() && s.SndCwnd < m.window()*9/8+InitialCwnd && !m.full() {
+		// A sixteenth of the window each round, and up to a quarter when nothing was lost for four. Not far beyond what
+		// was measured: a short queue would overflow before a longer round trip shows it.
 		m.grow(packetsAcked, 4-min(m.calm/2, 2))
 		return
 	}
@@ -204,7 +205,10 @@ func (m *measuredState) HandleLossDetected() {
 //
 // +checklocks:m.s.ep.mu
 func (m *measuredState) HandleRTOExpired() {
-	m.HandleLossDetected()
+	if !m.s.timedOut {
+		// Only once for one silence, however many timeouts it lasts (RFC 5681, section 3.1).
+		m.HandleLossDetected()
+	}
 	m.s.SndCwnd = 1
 	// Silence can mean that the device changed networks. With one packet on its way no queue of ours is left, so the
 	// next round trips are honest.

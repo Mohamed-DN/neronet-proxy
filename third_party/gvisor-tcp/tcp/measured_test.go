@@ -25,6 +25,7 @@ type line struct {
 	delay time.Duration
 	queue time.Duration
 	oneIn int
+	dark  time.Duration // loses everything for so long, a second after the start
 }
 
 type packet struct {
@@ -37,7 +38,8 @@ func (l line) carry(from, to tun.Device, full *atomic.Int64) {
 	go func() {
 		defer close(packets)
 		lose := rand.New(rand.NewSource(1))
-		var free time.Time // when the line has sent all it has
+		var free time.Time  // when the line has sent all it has
+		var first time.Time // when the first packet came
 		for {
 			buf, size := make([]byte, mtu+16), make([]int, 1)
 			if _, err := from.Read([][]byte{buf}, size, 16); err != nil {
@@ -49,6 +51,12 @@ func (l line) carry(from, to tun.Device, full *atomic.Int64) {
 			}
 			if free.Sub(now) > l.queue {
 				full.Add(1)
+				continue
+			}
+			if first.IsZero() {
+				first = now
+			}
+			if gone := now.Sub(first) - time.Second; gone > 0 && gone < l.dark {
 				continue
 			}
 			if l.oneIn > 0 && lose.Intn(l.oneIn) == 0 {
@@ -161,5 +169,24 @@ func TestMeasuredFillsAGoodLine(t *testing.T) {
 	t.Logf("12 MiB: Reno %v, measured %v", reno, measured)
 	if measured > reno*5/4 {
 		t.Error("slower than Reno")
+	}
+}
+
+// After a silence everything on its way is lost. It must neither count as still on its way nor be taken for a new loss
+// with every acknowledgement: then one packet per round trip was sent for as long as the transfer lasted.
+func TestATransferComesBackAfterASilence(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes some seconds")
+	}
+	for _, dark := range []time.Duration{2 * time.Second, 3 * time.Second} {
+		t.Run(dark.String(), func(t *testing.T) {
+			t.Parallel()
+			l := line{rate: 40e6, delay: 50 * time.Millisecond, queue: 20 * time.Millisecond, dark: dark}
+			took, _ := send(t, tcp.CCMeasured, l, 20<<20, 20*time.Second)
+			t.Logf("20 MiB in %v", took)
+			if took == 20*time.Second {
+				t.Error("the transfer did not come back")
+			}
+		})
 	}
 }

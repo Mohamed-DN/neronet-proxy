@@ -107,6 +107,10 @@ type sender struct {
 	// lr is the loss recovery algorithm used by the sender.
 	lr lossRecovery
 
+	// timedOut is NeroNet's, see ../PATCHES.md. It is set from a retransmission timeout until everything sent before it
+	// is acknowledged. All of that is sent again anyway, as the window opens.
+	timedOut bool
+
 	// firstRetransmittedSegXmitTime is the original transmit time of
 	// the first segment that was retransmitted due to RTO expiration.
 	firstRetransmittedSegXmitTime tcpip.MonotonicTime
@@ -610,6 +614,7 @@ func (s *sender) retransmitTimerExpired() tcpip.Error {
 
 	s.state = tcpip.RTORecovery
 	s.cc.HandleRTOExpired()
+	s.timedOut = true
 
 	// Mark the next segment to be sent as the first unacknowledged one and
 	// start sending again. Set the number of outstanding packets to 0 so
@@ -1122,6 +1127,7 @@ func (s *sender) enterRecovery() {
 	s.retransmitTS = 0
 
 	s.FastRecovery.Active = true
+	s.timedOut = false
 	// Save state to reflect we're now in fast recovery.
 	//
 	// See : https://tools.ietf.org/html/rfc5681#section-3.2 Step 3.
@@ -1188,6 +1194,7 @@ func (s *sender) SetPipe() {
 		return
 	}
 	pipe := 0
+	rack := s.ep.tcpRecovery&tcpip.TCPRACKLossDetection != 0
 	smss := seqnum.Size(s.ep.scoreboard.SMSS())
 	for s1 := s.writeList.Front(); s1 != nil && s1.payloadSize() != 0 && s.isAssignedSequenceNumber(s1); s1 = s1.Next() {
 		// With GSO each segment can be much larger than SMSS. So check the segment
@@ -1208,6 +1215,14 @@ func (s *sender) SetPipe() {
 				break
 			}
 			if s.ep.scoreboard.IsSACKED(sb) {
+				continue
+			}
+
+			if rack {
+				// NeroNet's, see ../PATCHES.md. RACK decides what is lost, and a segment sent again is not.
+				if !s1.lost {
+					pipe++
+				}
 				continue
 			}
 
@@ -1707,6 +1722,7 @@ func (s *sender) handleRcvdSegment(rcvdSeg *segment) {
 			s.cc.Update(originalOutstanding-s.Outstanding, bestRTT)
 			if s.FastRecovery.Last.LessThan(s.SndUna) {
 				s.state = tcpip.Open
+				s.timedOut = false
 				// Update RACK when we are exiting fast or RTO
 				// recovery as described in the RFC
 				// draft-ietf-tcpm-rack-08 Section-7.2 Step 4.
@@ -1750,7 +1766,7 @@ func (s *sender) handleRcvdSegment(rcvdSeg *segment) {
 		// After the reorder window is calculated, detect any loss by checking
 		// if the time elapsed after the segments are sent is greater than the
 		// reorder window.
-		if numLost := s.rc.detectLoss(rcvdSeg.rcvdTime); numLost > 0 && !s.FastRecovery.Active {
+		if numLost := s.rc.detectLoss(rcvdSeg.rcvdTime); numLost > 0 && !s.FastRecovery.Active && !s.timedOut {
 			// If any segment is marked as lost by
 			// RACK, enter recovery and retransmit
 			// the lost segments.
