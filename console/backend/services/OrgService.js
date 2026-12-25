@@ -14,6 +14,12 @@ function requireKnownRole(role) {
   });
 }
 
+/** For the sentence in the log: nobody knows a person by their id, which the entry holds as its target. */
+async function nameOf(userId) {
+  const { rows } = await getPgPool().query('SELECT username FROM users WHERE id = $1', [userId]);
+  return rows[0]?.username ?? userId;
+}
+
 class OrgService {
   /**
    * List all organizations (super-admin view or member filtered)
@@ -371,7 +377,7 @@ class OrgService {
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `User ${userId} added to organization ${orgId} with role ${role}`
+      message: `${await nameOf(userId)} added to the organisation with the role ${role}`
     });
 
     return res.rows[0];
@@ -432,7 +438,7 @@ class OrgService {
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `User ${userId} role changed to ${newRole} in org ${orgId}`
+      message: `Role of ${await nameOf(userId)} changed to ${newRole}`
     });
 
     return res.rows[0];
@@ -460,7 +466,7 @@ class OrgService {
       targetId: userId,
       targetType: 'user',
       message:
-        `User ${userId} removed from org ${orgId}: ${told.held.length} devices now wait for approval, ` +
+        `${await nameOf(userId)} removed from the organisation: ${told.held.length} devices now wait for approval, ` +
         `${told.kept.length} machines others depend on passed to an owner`,
       metadata: told
     });
