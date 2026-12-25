@@ -797,6 +797,10 @@ router.get('/checkpoints', requireSuperAdmin, async (req, res, next) => {
 });
 
 // WP-301 & WP-408: SIEM Destinations
+const { FORMATS, PROTOCOLS } = require('../services/SiemExporter');
+const UNKNOWN_WAY = `protocol is one of ${PROTOCOLS.join(', ')}; format is one of ${Object.keys(FORMATS).join(', ')}`;
+const knownWay = (protocol, format) => PROTOCOLS.includes(protocol) && Object.hasOwn(FORMATS, format);
+
 router.get('/siem', requireSuperAdmin, async (req, res, next) => {
   try {
     const pool = getPgPool();
@@ -813,6 +817,7 @@ router.post('/siem', requireSuperAdmin, async (req, res, next) => {
     if (!name || !protocol || !endpoint) {
       return res.status(400).json({ error: 'name, protocol, and endpoint are required' });
     }
+    if (!knownWay(protocol, format)) return res.status(400).json({ error: UNKNOWN_WAY });
     const destId = id || `siem-${Date.now()}`;
     const pool = getPgPool();
     const qRes = await pool.query(
@@ -840,6 +845,7 @@ router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
     const newProto = protocol !== undefined ? protocol : cur.protocol;
     const newEndpoint = endpoint !== undefined ? endpoint : cur.endpoint;
     const newFormat = format !== undefined ? format : cur.format;
+    if (!knownWay(newProto, newFormat)) return res.status(400).json({ error: UNKNOWN_WAY });
     const newEnabled = enabled !== undefined ? Boolean(enabled) : cur.enabled;
 
     const qRes = await pool.query(
