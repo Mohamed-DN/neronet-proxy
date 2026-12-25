@@ -55,13 +55,17 @@ function useOptionalUser() {
   }
 }
 
-/** Puts focus on an element that is drawn a moment later (the map re-lays out after a change). */
-function focusLater(selector: string, fallback?: string) {
+/**
+ * Puts focus on an element that is drawn a moment later (the map re-lays out after a change). Never while a dialog is
+ * open: the dialog takes the focus back with the whole field selected, and the next letter somebody types replaces it.
+ */
+export function focusLater(selector: string, fallback?: string) {
   const attempt = (triesLeft: number) => {
     const target =
       document.querySelector<HTMLElement>(selector) ??
       (triesLeft === 0 && fallback ? document.querySelector<HTMLElement>(fallback) : null);
-    if (target) target.focus();
+    const inDialog = document.querySelector('[role="dialog"][data-state="open"]') !== null;
+    if (target && !inDialog) target.focus();
     else if (triesLeft > 0) window.setTimeout(() => attempt(triesLeft - 1), 60);
   };
   window.setTimeout(() => attempt(8), 0);
