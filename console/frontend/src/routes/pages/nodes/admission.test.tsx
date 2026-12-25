@@ -84,6 +84,14 @@ describe('deciding about a device', () => {
     await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/approve', {}]]));
   });
 
+  it('says where the device shows its fingerprint, and that the WireGuard app does not', () => {
+    const { unmount } = show(<WaitingDevices nodes={[held()]} mayDecide />);
+    expect(screen.getByText(/The device writes it when it starts/)).toBeInTheDocument();
+    unmount();
+    show(<WaitingDevices nodes={[held({ device_kind: 'profile' })]} mayDecide />);
+    expect(screen.getByText(/The WireGuard app does not show it/)).toBeInTheDocument();
+  });
+
   it('says when somebody else has already decided', async () => {
     answer = { status: 409, body: { error: 'x', code: 'already_rejected' } };
     show(<WaitingDevices nodes={[held()]} mayDecide />);

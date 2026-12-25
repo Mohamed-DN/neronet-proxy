@@ -25,7 +25,7 @@ import {
   leavesTheMesh,
   rulesOf
 } from './acl/ruleModel';
-import { endWords, trafficWords } from './acl/words';
+import { endWords, trafficWords, verdictWhy } from './acl/words';
 
 import {
   useAclDefaultPolicy,
@@ -167,12 +167,14 @@ export default function AclsRoute() {
   const [simSource, setSimSource] = useState('');
   const [simDest, setSimDest] = useState('');
   const [simProto, setSimProto] = useState('TCP');
-  const [simPort, setSimPort] = useState(443);
+  const [simPort, setSimPort] = useState('443');
   const [simResult, setSimResult] = useState<AclSimulationResult | null>(null);
   // Starts from two devices that exist, until the person picks others.
   const simDevices = pickableDevices(nodes);
   const simFrom = simSource || simDevices[0]?.overlay_ipv4 || '';
   const simTo = simDest || simDevices[1]?.overlay_ipv4 || '';
+  // ICMP has no port.
+  const simPortOk = simProto === 'ICMP' || (Number.isInteger(+simPort) && +simPort >= 1 && +simPort <= 65535);
 
   // Rules list
   const rules = useMemo(() => aclData?.rules ?? [], [aclData]);
@@ -316,7 +318,7 @@ export default function AclsRoute() {
         source_ip: simFrom.trim(),
         destination_ip: simTo.trim(),
         protocol: simProto,
-        port: Number(simPort)
+        port: simProto === 'ICMP' ? 0 : Number(simPort)
       });
       setSimResult(res);
     } catch (err) {
@@ -960,13 +962,14 @@ export default function AclsRoute() {
                     ]}
                   />
                 </FormField>
-                <FormField label={t('preview.simPort')} required>
+                <FormField label={t('preview.simPort')} error={simPortOk ? null : t('preview.badPort')} required>
                   <Input
                     type="number"
-                    min={0}
+                    min={1}
                     max={65535}
                     value={simPort}
-                    onChange={(e) => setSimPort(Number(e.target.value))}
+                    invalid={!simPortOk}
+                    onChange={(e) => setSimPort(e.target.value)}
                   />
                 </FormField>
               </div>
@@ -975,6 +978,7 @@ export default function AclsRoute() {
                 variant="primary"
                 onClick={handleRunSimulation}
                 loading={simulateAcl.isPending}
+                disabled={!simPortOk}
                 className="w-full"
                 data-testid="simulate-packet-submit"
               >
@@ -994,21 +998,10 @@ export default function AclsRoute() {
                   }`}
                   data-testid="simulation-result-card"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-body">
-                      {simResult.verdict === 'ACCEPT' ? t('preview.verdictAccept') : t('preview.verdictDrop')}
-                    </span>
-                    <Badge tone={simResult.verdict === 'ACCEPT' ? 'success' : 'danger'}>{simResult.verdict}</Badge>
-                  </div>
-                  <p className="text-muted leading-relaxed">{simResult.reason}</p>
-                  {simResult.matched_rule && (
-                    <div className="pt-2 border-t border-border/50 text-caption text-muted">
-                      {t('preview.matchedRule', {
-                        priority: simResult.matched_rule.priority,
-                        id: simResult.matched_rule.id
-                      })}
-                    </div>
-                  )}
+                  <p className="font-bold text-body">
+                    {simResult.verdict === 'ACCEPT' ? t('preview.verdictAccept') : t('preview.verdictDrop')}
+                  </p>
+                  <p className="text-muted leading-relaxed">{verdictWhy(t, simResult, nodes)}</p>
                   {createPolicyTest.isSuccess ? (
                     <p className="font-sans text-success" role="status">
                       {t('policyTests.savedFromSimulator')}

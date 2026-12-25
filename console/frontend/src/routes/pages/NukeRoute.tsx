@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import AuthContext from '../../context/AuthContext';
 import { because, refusedSecret } from '../../services/because';
 import {
   useApproveDualAuthDestruction,
@@ -74,6 +75,8 @@ export default function NukeRoute() {
         return t('stats.unknown');
     }
   };
+
+  const orgId = useContext(AuthContext)?.user?.organization_id as string | undefined;
 
   // Queries
   const { data: overview, refetch: refetchOverview } = useNukeOverview();
@@ -779,7 +782,11 @@ export default function NukeRoute() {
               />
             </FormField>
 
-            <FormField label={t('dualAuth.requestModal.targetId')} required>
+            <FormField
+              label={t('dualAuth.requestModal.targetId')}
+              hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
+              required
+            >
               <Input
                 placeholder={t('dualAuth.requestModal.targetIdPlaceholder')}
                 value={reqTargetId}
@@ -973,7 +980,11 @@ export default function NukeRoute() {
           }
         >
           <form onSubmit={handleImposeSubmit} className="flex flex-col gap-4 py-2">
-            <FormField label={t('legalHolds.imposeModal.organizationId')} required>
+            <FormField
+              label={t('legalHolds.imposeModal.organizationId')}
+              hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
+              required
+            >
               <Input
                 placeholder={t('legalHolds.imposeModal.organizationIdPlaceholder')}
                 value={imposeOrgId}

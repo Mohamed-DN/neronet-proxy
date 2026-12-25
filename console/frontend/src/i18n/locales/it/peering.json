@@ -1,5 +1,5 @@
 {
-  "title": "Collegamenti con altre reti",
+  "title": "Altre reti",
   "description": "Collega questa rete a un'altra rete indipendente scambiando un codice firmato con il suo amministratore.",
   "actions": {
     "create": "Crea un codice per un'altra rete"
@@ -27,15 +27,15 @@
   "status": {
     "pending": "In attesa",
     "active": "Attivo",
-    "revoked": "Revocato",
+    "revoked": "Tolto",
     "expired": "Scaduto"
   },
   "revoke": {
-    "action": "Revoca collegamento",
-    "title": "Revocare il collegamento con {{name}}?",
+    "action": "Togli collegamento",
+    "title": "Togliere il collegamento con {{name}}?",
     "body": "La rete remota perde subito l'accesso.",
-    "done": "Collegamento revocato.",
-    "failed": "Il collegamento non è stato revocato: la rete remota ha ancora accesso."
+    "done": "Collegamento tolto.",
+    "failed": "Il collegamento non è stato tolto: la rete remota ha ancora accesso."
   },
   "create": {
     "title": "Crea un collegamento con un'altra rete",
