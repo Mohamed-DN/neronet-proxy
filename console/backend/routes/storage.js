@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const ServerDisk = require('../services/ServerDisk');
+const ServerStops = require('../services/ServerStops');
 const StorageAlerts = require('../services/StorageAlerts');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
@@ -14,7 +15,10 @@ router.get('/', requireOrgRole('owner', 'admin', 'network_admin', 'auditor'), as
     const seesHidden = (req.user.compartment_access || req.user.access_tier) === 'root';
     res.json({
       ...(await StorageAlerts.list(req.user.organization_id || 'org-default', { seesHidden })),
-      ...(req.user.role === 'super-admin' && { server_disk: await ServerDisk.trouble() })
+      ...(req.user.role === 'super-admin' && {
+        server_disk: await ServerDisk.trouble(),
+        server_stop: await ServerStops.last()
+      })
     });
   } catch (err) {
     next(err);

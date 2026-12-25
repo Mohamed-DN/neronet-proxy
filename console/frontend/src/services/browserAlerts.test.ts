@@ -45,6 +45,17 @@ describe('an alert as it is shown', () => {
     ]);
   });
 
+  it('says from when to when the server was off, and whether all is back', async () => {
+    const { fire, shown } = worker();
+    const [from, to] = [new Date(2026, 11, 25, 3, 12), new Date(2026, 11, 25, 3, 40)].map((d) => d.toISOString());
+    await fire('push', message({ kind: 'server-off', count: 1, language: 'it', from, to, away: 0 }));
+    await fire('push', message({ kind: 'server-off', count: 1, language: 'en', from, to, away: 2 }));
+    expect(shown.map(([title, options]) => [title, options.body?.replace(/\s/g, ' '), options.data])).toEqual([
+      ['Il server si era spento', '3:12 – 3:40. È tornato tutto.', '/'],
+      ['The server was off', '3:12 AM – 3:40 AM. Not back yet: 2.', '/nodes']
+    ]);
+  });
+
   it('shows something for whatever arrives, because the browser requires it', async () => {
     const { fire, shown } = worker();
     await fire('push', { data: null });

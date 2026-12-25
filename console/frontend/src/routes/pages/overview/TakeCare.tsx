@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useAnybodyHears } from '../../../services/queries/alerts';
-import { useServerDisk } from '../../../services/queries/storage';
+import { formatDateTime } from '../../../i18n/format';
+import { useServerDisk, useServerStop } from '../../../services/queries/storage';
 import { cn } from '../../../ui/cn';
 import { ROUTES } from '../../paths';
 
@@ -14,6 +15,7 @@ export function TakeCare() {
   const { t, i18n } = useTranslation('overview');
   const heard = useAnybodyHears();
   const { data: disk } = useServerDisk();
+  const { data: stop } = useServerStop();
   return (
     <>
       {disk && (
@@ -33,6 +35,14 @@ export function TakeCare() {
           </p>
           <p className="max-w-[70ch] text-ink-muted">{t('care.diskBody')}</p>
         </div>
+      )}
+      {stop && (
+        <p className="border-l-2 border-line pl-3 text-body text-ink">
+          {t('care.wasOff', {
+            from: formatDateTime(i18n.language, stop.stopped_at),
+            to: formatDateTime(i18n.language, stop.back_at)
+          })}
+        </p>
       )}
       {heard === false && (
         <div className="border-l-2 border-warning pl-3 text-body text-ink">

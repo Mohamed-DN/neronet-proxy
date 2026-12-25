@@ -40,6 +40,15 @@ describe('what somebody has to see to, on the overview', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('says from when to when the server was off, without alarm', async () => {
+    show(
+      { anybody_hears: true },
+      { servers: [], server_stop: { stopped_at: '2026-12-25T02:12:00Z', back_at: '2026-12-25T02:40:00Z' } }
+    );
+    expect(await screen.findByText(/^The server was off: .*2026.* to .*2026/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('says what stops when the disk of the server is full, and what to do', async () => {
     const { container } = show(
       { anybody_hears: true },

@@ -578,7 +578,8 @@ that somebody used a decoy, that a device or a request for access waits for you,
 gateway, an exit, a device that opens another network or the computer with NeroFS has not answered
 for 10 minutes. Problems of NeroFS ring too: a disk that is full or gives errors, a backup that is late. Whoever runs
 the platform hears when little room is left on the disk of the server itself: when that is full nobody
-can sign in and no device can join. The **Overview** then says what to do. It
+can sign in and no device can join. The **Overview** then says what to do. When the server
+was off for more than 5 minutes, they get one message once it is back: from when to when, and whether everything returned. It
 also tells you that somebody else became an owner or administrator or was given a new password, and
 that somebody else changed yours. Whoever runs the platform hears of new owners and administrators
 in every organisation. These come at most every ten minutes, with the number of people. A

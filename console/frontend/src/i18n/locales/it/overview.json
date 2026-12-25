@@ -96,7 +96,8 @@
     "low": "Sul disco di questo server resta poco spazio",
     "full": "Il disco di questo server è pieno",
     "room": "Liberi {{free}} su {{total}}.",
-    "diskBody": "Quando è pieno nessuno può più entrare, nessun dispositivo può aggiungersi e non si fanno copie di sicurezza. I dispositivi collegati vanno avanti per un po'. Libera spazio sul computer su cui gira NeroNet, per esempio vecchi download e vecchie immagini di Docker, oppure dagli un disco più grande. Non cancellare mai i volumi di NeroNet."
+    "diskBody": "Quando è pieno nessuno può più entrare, nessun dispositivo può aggiungersi e non si fanno copie di sicurezza. I dispositivi collegati vanno avanti per un po'. Libera spazio sul computer su cui gira NeroNet, per esempio vecchi download e vecchie immagini di Docker, oppure dagli un disco più grande. Non cancellare mai i volumi di NeroNet.",
+    "wasOff": "Il server si era spento: da {{from}} a {{to}}."
   },
   "storage": {
     "title": "Dischi",

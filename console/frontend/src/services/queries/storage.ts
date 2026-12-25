@@ -35,9 +35,16 @@ export interface ServerDisk {
   total_bytes: number;
 }
 
+/** The last time in the past day that the NeroNet server itself was off. */
+export interface ServerStop {
+  stopped_at: string;
+  back_at: string;
+}
+
 interface Answer {
   servers?: StorageServer[];
   server_disk?: ServerDisk | null;
+  server_stop?: ServerStop | null;
 }
 
 function useStorage<T>(select: (answer: Answer) => T) {
@@ -52,5 +59,7 @@ function useStorage<T>(select: (answer: Answer) => T) {
 
 const servers = (answer: Answer) => answer.servers ?? [];
 const serverDisk = (answer: Answer) => answer.server_disk ?? null;
+const serverStop = (answer: Answer) => answer.server_stop ?? null;
 export const useStorageServers = () => useStorage(servers);
 export const useServerDisk = () => useStorage(serverDisk);
+export const useServerStop = () => useStorage(serverStop);

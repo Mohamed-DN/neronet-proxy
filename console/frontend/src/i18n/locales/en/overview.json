@@ -96,7 +96,8 @@
     "low": "Little room is left on the disk of this server",
     "full": "The disk of this server is full",
     "room": "{{free}} of {{total}} are free.",
-    "diskBody": "When it is full, nobody can sign in, no device can join and no backup is made. Devices that are connected go on for a while. Free space on the computer NeroNet runs on, for example old downloads and old Docker images, or give it a larger disk. Never delete the volumes of NeroNet."
+    "diskBody": "When it is full, nobody can sign in, no device can join and no backup is made. Devices that are connected go on for a while. Free space on the computer NeroNet runs on, for example old downloads and old Docker images, or give it a larger disk. Never delete the volumes of NeroNet.",
+    "wasOff": "The server was off: {{from}} to {{to}}."
   },
   "storage": {
     "title": "Disks",

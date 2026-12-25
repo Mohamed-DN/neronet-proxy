@@ -179,6 +179,10 @@ const OPEN = `
          'the-server', NULL, TRUE
     FROM server_disk d WHERE d.level <> 'fine' AND d.measured_at > NOW() - INTERVAL '10 minutes'
   UNION ALL
+  -- This server was off (ServerStops.js). Told once the devices had time to come back, so that it can say whether they did.
+  SELECT 'server-off:' || EXTRACT(EPOCH FROM o.stopped_at)::bigint, 'server-off', '${DEFAULT_ORG}', NULL, NULL, TRUE
+    FROM server_stops o WHERE $1 AND o.back_at > NOW() - INTERVAL '1 day'
+  UNION ALL
   SELECT 'administrator:' || u.id || ':' || (EXTRACT(EPOCH FROM u.authority_since) * 1000000)::bigint,
          'administrator', '${DEFAULT_ORG}', 'administrators-of-the-platform', u.id, TRUE
     FROM users u
@@ -348,12 +352,12 @@ async function sweep({ settled: known = true } = {}) {
     `WITH open AS (${OPEN}),
           ended AS (UPDATE alerts_told a SET ended_at = NOW()
                      WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
-                       -- Whether a device is silent is not known yet.
-                       AND ($1 OR a.subject NOT LIKE 'silent%')),
+                       -- What takes a while to be known after a start is not over because of that.
+                       AND ($1 OR a.subject NOT SIMILAR TO '(silent|server-off)%')),
           forgotten AS (DELETE FROM alerts_told a
                          WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
                            AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
-                           AND ($1 OR a.subject NOT LIKE 'silent%')),
+                           AND ($1 OR a.subject NOT SIMILAR TO '(silent|server-off)%')),
           -- New, back after an end and not told within the hour, or not finished: cut off once, or refused.
           told AS (INSERT INTO alerts_told AS a (subject, organization_id, device)
                    SELECT subject, organization_id, device FROM open
@@ -414,22 +418,27 @@ async function tellAll(fresh, server, only = null) {
   const concerns = (browser, f) => {
     if (f.kind === 'password') return f.about === browser.user_id;
     if (f.about === browser.user_id) return false;
-    if (f.kind === 'server-disk') return browser.on_platform;
+    if (f.kind === 'server-disk' || f.kind === 'server-off') return browser.on_platform;
     // Who runs the platform hears of every organisation's: in one of a single person nobody else could.
     if (f.kind === 'administrator' && browser.on_platform) return true;
     if (f.platform) return false;
     return f.organization_id === browser.organization_id && (browser.acts || f.kind === 'administrator');
   };
+  const off = fresh.some((f) => f.kind === 'server-off') ? await require('./ServerStops').last() : null;
   const outcomes = await Promise.all(
     browsers.flatMap(({ on_platform, acts, ...browser }) => {
-      const kinds = Map.groupBy(
-        fresh.filter((f) => concerns({ ...browser, on_platform, acts }, f)),
-        (f) => f.kind
-      );
-      return [...kinds].map(async ([kind, of]) => ({
-        subjects: of.map((f) => f.subject),
-        outcome: await tell(browser, { kind, count: of.length }, server)
-      }));
+      const mine = fresh.filter((f) => concerns({ ...browser, on_platform, acts }, f));
+      // One message after the server was off, not one more for each thing that did not come back.
+      const wasOff = off && mine.some((f) => f.kind === 'server-off');
+      const kinds = Map.groupBy(mine, (f) => (wasOff && f.kind.startsWith('silent') ? 'server-off' : f.kind));
+      return [...kinds].map(async ([kind, of]) => {
+        const away = of.filter((f) => f.kind !== kind).length;
+        const message =
+          kind === 'server-off'
+            ? { kind, count: 1, from: off?.stopped_at, to: off?.back_at, away }
+            : { kind, count: of.length };
+        return { subjects: of.map((f) => f.subject), outcome: await tell(browser, message, server) };
+      });
     })
   );
   const ended = (outcome) => outcomes.filter((o) => o.outcome === outcome);
@@ -439,8 +448,13 @@ async function tellAll(fresh, server, only = null) {
 }
 
 let timer = null;
+/** When this server found that it had been off, or its database: the time of the process alone does not show that. */
+let foundOff = -Infinity;
+const settleAgain = () => {
+  foundOff = performance.now();
+};
 /** After a stop of the server every device looks silent until it has reported again. */
-const settled = () => steadyMs() > SILENT_MINUTES * 60_000;
+const settled = () => Math.min(steadyMs(), performance.now() - foundOff) > SILENT_MINUTES * 60_000;
 
 function startSweeper(intervalMs = 10_000) {
   if (timer || !isPostgres()) return;
@@ -461,6 +475,8 @@ function startSweeper(intervalMs = 10_000) {
 
 module.exports = {
   LANGUAGES,
+  SILENT_MINUTES,
+  settleAgain,
   OPEN,
   openIdentity,
   overview,

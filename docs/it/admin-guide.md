@@ -603,7 +603,8 @@ chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta 
 aspetta, o quando un gateway, un'uscita, un dispositivo che apre un'altra rete o il computer con NeroFS non risponde
 da 10 minuti. Suonano anche i problemi di NeroFS: un disco pieno o che dà errori, una copia di sicurezza in ritardo.
 Chi gestisce la piattaforma viene avvisato quando resta poco spazio sul disco del server stesso: quando è pieno
-nessuno può entrare e nessun dispositivo può aggiungersi. La **Panoramica** dice allora che cosa fare. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
+nessuno può entrare e nessun dispositivo può aggiungersi. La **Panoramica** dice allora che cosa fare. Se il server si era spento per più di
+5 minuti, riceve un solo avviso quando torna: da che ora a che ora, e se è tornato tutto. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
 una password nuova, e quando qualcun altro cambia la tua. Chi gestisce la piattaforma lo sa per
 gli owner e gli amministratori nuovi di ogni organizzazione. Questi avvisi arrivano al massimo ogni
 dieci minuti, con il numero delle persone. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi

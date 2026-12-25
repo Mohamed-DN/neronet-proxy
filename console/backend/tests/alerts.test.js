@@ -11,6 +11,7 @@ const config = require('../config/env');
 const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
 const ServerDisk = require('../services/ServerDisk');
+const ServerStops = require('../services/ServerStops');
 const WebPush = require('../services/WebPush');
 
 const ORG = 'org-alr';
@@ -85,6 +86,9 @@ describe('web push', () => {
     assert.strictEqual(await answer(201, { kind: 'decoy', count: 1 }), 'sent');
     assert.strictEqual(await answer(410, { kind: 'request', count: 12345 }), 'gone');
     assert.strictEqual(await answer(429, { kind: 'device' }), 'failed');
+    const now = new Date();
+    const longest = { kind: 'server-off', count: 1, from: now, to: now, away: 12345, language: 'it' };
+    assert.strictEqual(await answer(201, longest), 'sent');
     const broken = async () => {
       throw new Error('no network');
     };
@@ -663,6 +667,53 @@ describe('alerts', () => {
       assert.deepStrictEqual(await told(), ['admin: silent 1']);
     } finally {
       await pool.query('DELETE FROM storage_servers');
+    }
+  });
+
+  it('says once that the server was off, from when to when, and what did not come back', async () => {
+    const seenAgo = (time) =>
+      pool.query('UPDATE server_alive SET seen_at = NOW() - $1::interval', [time]).then(() => ServerStops.look());
+    const stops = async () =>
+      (await pool.query('SELECT ROUND(EXTRACT(EPOCH FROM back_at - stopped_at) / 60)::int AS m FROM server_stops'))
+        .rows;
+    const shown = async (who) =>
+      (await request(app).get('/api/storage').set('Authorization', `Bearer ${as[who]}`)).body.server_stop;
+    await turnOn('admin');
+    await turnOn('owner');
+    try {
+      await ServerStops.look();
+      await seenAgo('4 minutes');
+      assert.deepStrictEqual(await stops(), [], 'an update is not worth a word');
+      assert.strictEqual(await shown('owner'), null);
+
+      await Promise.all([seenAgo('28 minutes'), ServerStops.look()]);
+      assert.deepStrictEqual(await stops(), [{ m: 28 }]);
+      assert.deepStrictEqual(await told({ settled: false }), [], 'not known yet whether all is back');
+      // The power goes again five minutes later: one time off.
+      await pool.query(
+        "UPDATE server_stops SET stopped_at = stopped_at - INTERVAL '15 min', back_at = back_at - INTERVAL '15 min'"
+      );
+      await seenAgo('10 minutes');
+      assert.deepStrictEqual(await stops(), [{ m: 43 }]);
+
+      await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '50 minutes' WHERE id = 'alr-exit'");
+      assert.deepStrictEqual(
+        await told(),
+        ['admin: silent 1', 'owner: server-off 1'],
+        'one message to who hears of both'
+      );
+      const { from, to, away } = heard.find(([name]) => name === 'owner')[1];
+      assert.strictEqual(away, 1);
+      assert.strictEqual(Math.round((to - from) / 60_000), 43);
+      assert.deepStrictEqual(Object.keys(await shown('owner')), ['stopped_at', 'back_at']);
+      assert.strictEqual(await shown('admin'), undefined);
+
+      // A restart in between is no end of it.
+      await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '2 hours'");
+      assert.deepStrictEqual(await told({ settled: false }), []);
+      assert.deepStrictEqual(await told(), []);
+    } finally {
+      await pool.query('DELETE FROM server_stops');
     }
   });
 

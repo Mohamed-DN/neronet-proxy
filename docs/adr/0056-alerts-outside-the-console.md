@@ -68,7 +68,11 @@ the standard every current browser has, also with the console closed.
   less than 3 GiB, and again with less than 1 GiB, whoever runs the platform is told, and nobody else. A database on
   another machine is not seen.
 - A computer with a storage server counts as one that others go through. After an orderly stop it has two hours.
-- The server cannot tell of its own end. That takes something outside of it.
+- The server cannot tell of its own end. That takes something outside of it. It tells afterwards: it writes down every minute
+  that it runs (migration 127), and after a gap of more than 5 minutes whoever runs the platform gets one message with the two
+  times. It comes 10 minutes after the start, when it is known whether the devices others go through are back, and counts
+  those that are not instead of one more message for them. Two gaps with less than 10 minutes between them are one. The
+  times are in the message, which the push service cannot read, and no reason is given: nothing here knows it.
 - A server of one's own for messages, such as ntfy, would keep the browser makers out. It is
   left for later: on an iPhone it passes through Apple all the same.
 - Tried with the example of RFC 8291, and with a message handed to the real service worker in
