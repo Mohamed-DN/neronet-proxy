@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from './Button';
 import { Dialog } from './Dialog';
@@ -72,6 +72,8 @@ export function ConfirmDialog({
   }, [open]);
 
   const satisfied = !disabled && (!confirmPhrase || typed === confirmPhrase);
+  // The sentence marks with <1></1> where the word to type stands.
+  const [before, , after] = t('confirm.prompt').split(/<\/?1>/);
 
   return (
     <Dialog
@@ -99,12 +101,9 @@ export function ConfirmDialog({
       {confirmPhrase && (
         <div className="mt-3 flex flex-col gap-2">
           <p className="text-caption text-content">
-            <Trans
-              i18nKey="confirm.prompt"
-              ns="ui"
-              values={{ phrase: confirmPhrase }}
-              components={[<span key="0" />, <code key="1" className="font-mono text-danger" />]}
-            />
+            {before}
+            <code className="font-mono text-danger">{confirmPhrase}</code>
+            {after}
           </p>
           <FormField label={t('confirm.label')} error={typed.length > 0 && !satisfied ? t('confirm.mismatch') : null}>
             <Input
