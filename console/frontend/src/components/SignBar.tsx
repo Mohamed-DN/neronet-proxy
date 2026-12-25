@@ -14,7 +14,8 @@ import { useShellNav } from './useShellNav';
 
 export interface SignBarProps {
   features: Features;
-  nodeCount?: number;
+  /** null while the list of devices has not arrived. */
+  nodeCount?: number | null;
   reachableCount?: number;
   quarantinedCount?: number;
   waitingCount?: number;
