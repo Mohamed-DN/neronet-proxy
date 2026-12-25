@@ -10,6 +10,7 @@ const { revokeUserSessions, revokeUserSessionsWithClient } = require('../service
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const { RemovalError } = require('../services/MemberRemoval');
+const MemberStanding = require('../services/MemberStanding');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { passwordProblem } = require('../utils/passwordRule');
 const { retryDeadlock } = require('../utils/retryDeadlock');
@@ -172,6 +173,8 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
       if (req.body.status === 'active') {
         updates.push('removed_from_organization_id = NULL', 'suspended_before_removal = FALSE');
       }
+      // By the platform, whoever blocked the account before.
+      updates.push('blocked_in_organization_id = NULL');
       params.push(req.body.status);
     }
     if (req.body.bypass_apps !== undefined) {
@@ -198,15 +201,17 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, async (req, res, next
       updates.push('updated_at = NOW()');
       params.push(req.params.id);
       const record = await retryDeadlock(() =>
-        EnrollmentService.transaction(async (client) => {
+        EnrollmentService.transaction(async (client, afterCommit) => {
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.
-          if (suspends || req.body.password) {
+          if (suspends) {
+            await MemberStanding.suspendWithClient(client, afterCommit, req.params.id, req.user, req.body.status);
+          } else if (req.body.password) {
             await revokeUserSessionsWithClient(client, req.params.id, {
-              keepSessionId: own && !suspends ? req.sessionAuthority.sessionId : null
+              keepSessionId: own ? req.sessionAuthority.sessionId : null
             });
           }
           if (!req.body.password) return null;

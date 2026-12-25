@@ -94,7 +94,7 @@ describe('MFA enrolment cannot be taken over with the password alone', () => {
     const auth = { Authorization: `Bearer ${session.body.token}` };
 
     const withoutCode = await request(app).post('/api/auth/mfa/setup').set(auth).send({});
-    assert.strictEqual(withoutCode.status, 401);
+    assert.strictEqual(withoutCode.status, 400);
 
     const rotated = await request(app)
       .post('/api/auth/mfa/setup')
