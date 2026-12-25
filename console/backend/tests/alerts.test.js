@@ -408,6 +408,22 @@ describe('alerts', () => {
     assert.deepStrictEqual(await told(), [], 'a server that keeps stopping does not keep ringing');
   });
 
+  it('tells again what the push service did not take, until somebody has it', async () => {
+    await turnOn('admin');
+    await touch('t1');
+    const later = () => pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '3 minutes'");
+    outcome = 'failed';
+    for (let n = 0; n < 4; n++) {
+      assert.strictEqual(await AlertService.sweep(), 0);
+      await later();
+    }
+    outcome = 'sent';
+    heard.length = 0;
+    assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+    await later();
+    assert.deepStrictEqual(await told(), []);
+  });
+
   it('does not depend on the key of any organisation, and loses no alert without its own', async () => {
     await turnOn('admin');
     await pool.query("UPDATE organization_keys SET status = 'destroyed' WHERE organization_id = 'org-default'");

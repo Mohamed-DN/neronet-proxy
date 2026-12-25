@@ -13,6 +13,17 @@ const logger = require('../utils/logger');
 const LOCK_CLASS_ID = 1313165886;
 const LOCK_OBJ_ID = 1279607108;
 
+const ANSWER_MS = 3000;
+
+/** A database that went away without a word never answers. Without an end, neither would a stop of the server. */
+function inTime(answer) {
+  let timer;
+  const late = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${ANSWER_MS / 1000} s`)), ANSWER_MS);
+  });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
 class DistributedLeaderService extends EventEmitter {
   constructor({ pool = null, instanceId = null } = {}) {
     super();
@@ -202,7 +213,7 @@ class DistributedLeaderService extends EventEmitter {
     try {
       if (this._isLeader && lease) {
         // Leader health-check query on dedicated connection
-        const res = await lease.client.query('SELECT 1 as alive');
+        const res = await inTime(lease.client.query('SELECT 1 as alive'));
         if (!this._canElect(version, lease)) return;
         if (res && res.rows.length > 0) {
           this._lastHeartbeatAt = new Date();
@@ -229,10 +240,9 @@ class DistributedLeaderService extends EventEmitter {
       }
 
       // Try acquiring session-level advisory lock
-      const lockRes = await lease.client.query('SELECT pg_try_advisory_lock($1, $2) AS acquired', [
-        LOCK_CLASS_ID,
-        LOCK_OBJ_ID
-      ]);
+      const lockRes = await inTime(
+        lease.client.query('SELECT pg_try_advisory_lock($1, $2) AS acquired', [LOCK_CLASS_ID, LOCK_OBJ_ID])
+      );
 
       const acquired = lockRes.rows[0]?.acquired === true;
       lease.locked = acquired;
@@ -270,7 +280,7 @@ class DistributedLeaderService extends EventEmitter {
     lease.releasePromise = (async () => {
       try {
         if (lease.locked && !lease.failed) {
-          await lease.client.query('SELECT pg_advisory_unlock($1, $2)', [LOCK_CLASS_ID, LOCK_OBJ_ID]);
+          await inTime(lease.client.query('SELECT pg_advisory_unlock($1, $2)', [LOCK_CLASS_ID, LOCK_OBJ_ID]));
           logger.info(`[HA-LEADER] Released advisory lock for instance '${this.instanceId}'`);
         }
       } catch (err) {
@@ -283,7 +293,7 @@ class DistributedLeaderService extends EventEmitter {
         try {
           // pg-pool's release(true) starts closing without returning a promise.
           // Keep ownership until end completes so stop also drains idle failures.
-          if (lease.failed) await lease.client.end();
+          if (lease.failed) await inTime(lease.client.end());
         } finally {
           if (this._lease === lease) {
             this._lease = null;

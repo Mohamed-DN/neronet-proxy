@@ -432,6 +432,28 @@ describe('file spaces', () => {
       assert.deepStrictEqual(await seen(), [undefined]);
     });
 
+    it('goes with the last also when a policy test wants it: nobody is there to be told', async () => {
+      await pool.query(
+        `INSERT INTO nodes (id, name, public_key, overlay_ipv4, overlay_ipv6, organization_id, user_id) VALUES ('node-spc-anna', 'annas', 'key-spc-anna', '100.64.41.20', 'fd00:41::20', $1, $2)`,
+        [ORG, id('anna')]
+      );
+      await pool.query('UPDATE organizations SET default_policy = $2 WHERE id = $1', [ORG, 'deny']);
+      const own = await made('anna', 'one', 1900000001);
+      try {
+        await pool.query(
+          `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect)
+           VALUES ('apt-spc', $1, '100.64.41.20', '100.64.41.1', 'TCP', 445, 'ACCEPT')`,
+          [ORG]
+        );
+        await closed('anna', own);
+        assert.deepStrictEqual(await grants(), []);
+      } finally {
+        await pool.query("DELETE FROM acl_policy_tests WHERE id = 'apt-spc'");
+        await pool.query("DELETE FROM nodes WHERE id = 'node-spc-anna'");
+        await pool.query('UPDATE organizations SET default_policy = $2 WHERE id = $1', [ORG, 'open']);
+      }
+    });
+
     it('goes with the file server, and moves with its service', async () => {
       await made('anna', 'one', 1900000001);
       const other = await addService('Other', 446);

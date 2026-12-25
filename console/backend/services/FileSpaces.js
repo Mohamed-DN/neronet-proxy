@@ -657,8 +657,12 @@ let timer = null;
 
 function startSweeper(intervalMs = 15000) {
   if (timer) return;
-  timer = setInterval(() => {
-    lookAfter().catch((err) => logger.warn(`[SPACES] looking after the spaces failed: ${err.message}`));
+  let running = false;
+  timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    await lookAfter().catch((err) => logger.warn(`[SPACES] looking after the spaces failed: ${err.message}`));
+    running = false;
   }, intervalMs);
   timer.unref();
 }

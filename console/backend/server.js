@@ -249,6 +249,11 @@ if (require.main === module) {
     });
 
   const shutdown = async () => {
+    // Whatever does not answer: ended by itself, not killed later.
+    setTimeout(() => {
+      logger.error('Not everything ended in time, stopping all the same.');
+      process.exit(1);
+    }, 25_000).unref();
     // Hand leadership over at once rather than when the lock's session times out.
     await getDistributedLeaderService()
       .stop()

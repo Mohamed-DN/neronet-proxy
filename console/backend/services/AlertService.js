@@ -31,6 +31,8 @@ const CAUSE_MINUTES = 10;
 const SEALED_FOR = 'server:push';
 /** An alert still on its way after this long was cut off: the retries of one take less than a minute. */
 const CUT_OFF_MINUTES = 2;
+// How often one that the push service does not take is tried: about an hour.
+const MOST_REFUSED = 30;
 const RETRY_MS = [0, 3_000, 15_000];
 
 /**
@@ -293,7 +295,8 @@ async function trial(userId, id) {
 
 /**
  * Tells what is new. Safe from every instance at once: the one that writes the row of a subject is the one that tells
- * it. A crash in between loses that alert; the console still shows its reason.
+ * it. What a stop of the server cut off is told once more, and what the push service did not take is tried for an hour; the
+ * console shows its reason meanwhile.
  */
 async function sweep({ settled = true } = {}) {
   const pool = getPgPool();
@@ -310,7 +313,7 @@ async function sweep({ settled = true } = {}) {
                          WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
                            AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
                            AND ($1 OR a.subject NOT LIKE 'silent%')),
-          -- New, back after an end and not told within the hour, or cut off once by a stop of the server.
+          -- New, back after an end and not told within the hour, or not finished: cut off once, or refused.
           told AS (INSERT INTO alerts_told AS a (subject, organization_id, device)
                    SELECT subject, organization_id, device FROM open
                     -- What has to wait is told together, if it is still so then.
@@ -320,21 +323,30 @@ async function sweep({ settled = true } = {}) {
                          AND r.told_at <= NOW() -- a later one is from before the clock was set back
                          AND (r.finished_at IS NOT NULL OR r.subject <> open.subject))
                    ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL,
-                       tries = CASE WHEN a.finished_at IS NULL THEN a.tries + 1 ELSE 1 END
+                       tries = CASE WHEN a.finished_at IS NULL THEN a.tries + 1 ELSE 1 END,
+                       refused = CASE WHEN a.finished_at IS NULL THEN a.refused ELSE 0 END
                      WHERE (a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes')
-                        OR (a.finished_at IS NULL AND a.tries < 2
+                        OR (a.finished_at IS NULL AND a.tries - a.refused < 2
                             AND a.told_at < NOW() - INTERVAL '${CUT_OFF_MINUTES} minutes')
                    RETURNING subject)
      SELECT open.* FROM open JOIN told USING (subject)`,
     [settled, EXIT_ROLES]
   );
   if (fresh.length === 0) return 0;
-  const told = server ? await tellAll(fresh, server) : 0;
-  await pool.query('UPDATE alerts_told SET finished_at = NOW() WHERE subject = ANY($1)', [fresh.map((f) => f.subject)]);
+  const { told, unheard } = server ? await tellAll(fresh, server) : { told: 0, unheard: new Set() };
+  await pool.query(
+    `UPDATE alerts_told SET refused = refused + (subject = ANY($2))::int,
+            finished_at = CASE WHEN subject = ANY($2) AND refused + 1 < ${MOST_REFUSED} THEN NULL ELSE NOW() END
+      WHERE subject = ANY($1)`,
+    [fresh.map((f) => f.subject), [...unheard]]
+  );
   return told;
 }
 
-/** Tells everybody who may hear it: one message for each kind. Answers with how many alerts were delivered. */
+/**
+ * Tells everybody who may hear it: one message for each kind. Answers with how many were delivered, and which subjects
+ * were sent to somebody and reached no one.
+ */
 async function tellAll(fresh, server) {
   const { rows: browsers } = await getPgPool().query(
     `SELECT b.*, u.role = 'super-admin' AS on_platform, (${MAY_HEAR}) AS acts
@@ -350,14 +362,27 @@ async function tellAll(fresh, server) {
   };
   const outcomes = await Promise.all(
     browsers.flatMap(({ on_platform, acts, ...browser }) => {
-      const counts = new Map();
+      const kinds = new Map();
       for (const f of fresh) {
-        if (concerns({ ...browser, on_platform, acts }, f)) counts.set(f.kind, (counts.get(f.kind) || 0) + 1);
+        if (concerns({ ...browser, on_platform, acts }, f))
+          kinds.set(f.kind, [...(kinds.get(f.kind) || []), f.subject]);
       }
-      return [...counts].map(([kind, count]) => tell(browser, { kind, count }, server));
+      return [...kinds].map(async ([kind, subjects]) => ({
+        subjects,
+        outcome: await tell(browser, { kind, count: subjects.length }, server)
+      }));
     })
   );
-  return outcomes.filter((outcome) => outcome === 'sent').length;
+  const ended = (outcome) => outcomes.filter((o) => o.outcome === outcome);
+  const heard = new Set(ended('sent').flatMap((o) => o.subjects));
+  return {
+    told: ended('sent').length,
+    unheard: new Set(
+      ended('failed')
+        .flatMap((o) => o.subjects)
+        .filter((s) => !heard.has(s))
+    )
+  };
 }
 
 let timer = null;
