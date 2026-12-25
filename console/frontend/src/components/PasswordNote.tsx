@@ -65,8 +65,8 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
 }
 
 /**
- * On every page while somebody else could come in as whoever is signed in: they chose the password, or took the
- * authenticator away. A password of one's own ends it.
+ * On every page while somebody else could come in as whoever is signed in, because they chose the password. A password
+ * of one's own ends it.
  */
 export default function PasswordNote({ className }: { className?: string }) {
   const { t, i18n } = useTranslation('ui');
@@ -75,19 +75,13 @@ export default function PasswordNote({ className }: { className?: string }) {
   // The password this note was about is replaced, also while the account cannot be read again.
   const [replaced, setReplaced] = useState<string | null>(null);
   if (!user || !since || since === replaced) return null;
-  const reset = user.authenticator_reset_at;
-  // The server writes both at once when it was the authenticator.
-  const which = reset && reset >= since ? 'resetBody' : 'body';
 
   return (
     <Card className={className}>
       <CardHeader
         as="h2"
-        title={t(which === 'body' ? 'passwordNote.title' : 'passwordNote.resetTitle')}
-        description={t(`passwordNote.${which}`, {
-          date: formatDate(i18n.language, since),
-          who: user.authenticator_reset_by
-        })}
+        title={t('passwordNote.title')}
+        description={t('passwordNote.body', { date: formatDate(i18n.language, since) })}
       />
       <PasswordForm
         onDone={() => {

@@ -10,7 +10,7 @@
     "title": "App dei codici",
     "on": "Accesa: dopo la password scrivi le sei cifre che l'app mostra sul telefono.",
     "off": "Spenta: per entrare basta la password. Con l'app, chi scopre la tua password resta fuori.",
-    "reset": "{{who}} ha tolto quella di prima il {{date}}.",
+    "reset": "{{who}} ha tolto quella di prima il {{date}}. Se non l'avevi chiesto tu, avvisa chi gestisce questa rete.",
     "turnOn": "Accendi",
     "change": "Cambia app o telefono",
     "password": "La tua password",
@@ -48,7 +48,7 @@
     "done": "Fatto. Alla prossima entrata {{name}} collega una nuova app.",
     "failed": "L'app non è stata tolta.",
     "own_authenticator_needed": "Prima accendi l'app dei codici per te, in Impostazioni.",
-    "is_an_owner": "Per un proprietario si fa sul server, con il comando reset-authenticator della guida.",
+    "is_an_owner": "Per un proprietario, o per chi lo era fino a ieri, si fa sul server, con il comando reset-authenticator della guida.",
     "no_authenticator": "Questa persona non ha un'app dei codici.",
     "belongs_elsewhere": "Questa persona fa parte anche di un'altra organizzazione: può farlo solo un amministratore della piattaforma."
   }

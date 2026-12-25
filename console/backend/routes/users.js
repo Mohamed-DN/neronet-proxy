@@ -210,9 +210,12 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       // Any other status leaves the account without an organisation, which is still to be known when it is opened again.
       if (req.body.status === 'active') {
         updates.push('removed_from_organization_id = NULL', 'suspended_before_removal = FALSE');
+      } else {
+        // Whoever puts a removed person back does not lift this.
+        updates.push('suspended_before_removal = (removed_from_organization_id IS NOT NULL)');
       }
       // By the platform, whoever blocked the account before.
-      updates.push('blocked_in_organization_id = NULL');
+      updates.push('blocked_in_organization_id = NULL', 'blocked_by_role = NULL');
       params.push(req.body.status);
     }
     if (req.body.bypass_apps !== undefined) {
@@ -238,36 +241,54 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       const suspends = req.user.role === 'super-admin' && req.body.status && req.body.status !== 'active';
       updates.push('updated_at = NOW()');
       params.push(req.params.id);
-      const record = await retryDeadlock(() =>
+      const opens = req.user.role === 'super-admin' && req.body.status === 'active';
+      const before = existingRes.rows[0];
+      const orgId = before.organization_id || 'org-default';
+      const records = await retryDeadlock(() =>
         EnrollmentService.transaction(async (client, afterCommit) => {
           if (newEmail) await AccountEmail.take(client, newEmail, req.params.id);
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
+          const written = [];
           await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.
           if (suspends) {
-            await MemberStanding.suspendWithClient(client, afterCommit, req.params.id, req.user, req.body.status);
+            const taken = await MemberStanding.suspendWithClient(
+              client,
+              afterCommit,
+              req.params.id,
+              req.user,
+              req.body.status
+            );
+            written.push(await MemberStanding.recordBlock(client, req.user, orgId, before, taken, req.ip));
           } else if (req.body.password) {
             await revokeUserSessionsWithClient(client, req.params.id, {
               keepSessionId: own ? req.sessionAuthority.sessionId : null
             });
           }
-          if (!req.body.password) return null;
-          return recordAuditEvent(client, {
-            eventType: 'USER_PASSWORD_CHANGE',
-            organizationId: existingRes.rows[0].organization_id,
-            severity: 'warn',
-            actorUserId: req.user.id,
-            actorUsername: req.user.username,
-            targetId: req.params.id,
-            targetType: 'user',
-            message: `Password of ${existingRes.rows[0].username} changed by ${req.user.username}; other sessions ended`,
-            ipAddress: req.ip
-          });
+          if (opens && before.status !== 'active') {
+            written.push(await MemberStanding.recordUnblock(client, req.user, orgId, before, req.ip));
+          }
+          if (req.body.password) {
+            written.push(
+              await recordAuditEvent(client, {
+                eventType: 'USER_PASSWORD_CHANGE',
+                organizationId: before.organization_id,
+                severity: 'warn',
+                actorUserId: req.user.id,
+                actorUsername: req.user.username,
+                targetId: req.params.id,
+                targetType: 'user',
+                message: `Password of ${before.username} changed by ${req.user.username}; other sessions ended`,
+                ipAddress: req.ip
+              })
+            );
+          }
+          return written;
         })
       );
-      if (record) forwardAuditEvent(record);
+      for (const record of records) forwardAuditEvent(record);
     }
 
     const updatedRes = await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id]);

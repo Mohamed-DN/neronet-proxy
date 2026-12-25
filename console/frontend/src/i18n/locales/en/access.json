@@ -10,7 +10,7 @@
     "title": "Code app",
     "on": "On: after the password you type the six digits the app shows on your phone.",
     "off": "Off: the password is enough to come in. With the app, whoever learns your password stays out.",
-    "reset": "{{who}} took the earlier one away on {{date}}.",
+    "reset": "{{who}} took the earlier one away on {{date}}. If you had not asked for it, tell whoever runs this network.",
     "turnOn": "Turn on",
     "change": "Change app or phone",
     "password": "Your password",
@@ -48,7 +48,7 @@
     "done": "Done. The next time {{name}} comes in, they connect a new app.",
     "failed": "The app was not taken away.",
     "own_authenticator_needed": "First turn on the code app for yourself, in Settings.",
-    "is_an_owner": "For an owner this is done on the server, with the command reset-authenticator from the guide.",
+    "is_an_owner": "For an owner, or somebody who was one until yesterday, this is done on the server, with the command reset-authenticator from the guide.",
     "no_authenticator": "This person has no code app.",
     "belongs_elsewhere": "This person is also part of another organisation: only an administrator of the platform can do this."
   }

@@ -38,14 +38,15 @@ async function heirOf(client, owners, actor, leaving) {
 }
 
 /**
- * Takes away what a person has in use in one organisation: their devices wait for an administrator, the machines others
- * depend on pass to one of `heirs`, and the keys and invitations they made end. For the caller's transaction, which holds
+ * Takes away what a person has in use in one organisation: their devices wait for an administrator, whoever prepared
+ * them. What they prepared for somebody else, and the machines others depend on, pass to one of `heirs` and go on. The
+ * keys and invitations they made end, and their file spaces close. For the caller's transaction, which holds
  * the lifecycle lock and changes the epoch afterwards. `hidden` lists those of `held` and `kept` in a hidden group.
  */
 async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, heirs }) {
   const machines = await client.query(
     `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
-      AND (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL) FOR UPDATE`,
+      AND (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL OR person_user_id <> $1) FOR UPDATE`,
     [userId, orgId, INFRASTRUCTURE_ROLES]
   );
   const kept = machines.rows.map((r) => r.id);
@@ -57,9 +58,10 @@ async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, 
   const stopped = await client.query(
     `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
             admission_changed_at = NOW(), updated_at = NOW()
-      WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND NOT (id = ANY($4::text[]))
+      WHERE $1 IN (user_id, person_user_id) AND COALESCE(organization_id, 'org-default') = $2
+        AND NOT (id = ANY($4::text[]) OR role = ANY($5::text[]) OR profile_gateway_endpoint IS NOT NULL)
       RETURNING id, admission_hold, quarantine_reason`,
-    [userId, orgId, actor?.id || null, kept]
+    [userId, orgId, actor?.id || null, kept, INFRASTRUCTURE_ROLES]
   );
   // One that was blocked or refused before stays so: it does not wait for anybody.
   const held = stopped.rows
@@ -81,8 +83,9 @@ async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, 
       WHERE created_by = $1 AND organization_id = $2 AND revoked_at IS NULL AND used_at IS NULL`,
     [userId, orgId, actor?.id || null]
   );
+  const spaces = await require('./FileSpaces').closeOf(client, orgId, userId, actor?.id || null);
   for (const { id } of stopped.rows) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
-  return { held, kept, hidden: concerned.filter((id) => !seen.rows.some((r) => r.id === id)) };
+  return { held, kept, hidden: concerned.filter((id) => !seen.rows.some((r) => r.id === id)), spaces };
 }
 
 /**
@@ -115,24 +118,36 @@ async function removeMember(orgId, userId, actor) {
       if (!removed.rowCount) return null;
       // Their devices stop standing for them: an assignment left behind would count again if the account ever came
       // back to the organisation. It is told to the nodes, whose services ask them who is calling.
-      await client.query(
-        `UPDATE nodes SET person_user_id = NULL, person_source = NULL
-        WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
-        [orgId, userId]
-      );
+      const forget = () =>
+        client.query(
+          `UPDATE nodes SET person_user_id = NULL, person_source = NULL
+            WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
+          [orgId, userId]
+        );
 
       const result = { role: removed.rows[0].role, held: [], kept: [], hidden: [], account_suspended: false };
       const user = (
-        await client.query('SELECT role, status, organization_id FROM users WHERE id = $1 FOR UPDATE', [userId])
+        await client.query(
+          'SELECT role, status, organization_id, blocked_in_organization_id FROM users WHERE id = $1 FOR UPDATE',
+          [userId]
+        )
       ).rows[0];
       // An administrator of the platform has every organisation with or without a membership.
       if (!user || user.role === 'super-admin') {
+        await forget();
         await AclEngine.bumpEpoch('acl', client);
         return result;
       }
 
-      const taken = await takeEverythingInUse(client, afterCommit, { orgId, userId, actor, heirs: others });
+      const { spaces: _, ...taken } = await takeEverythingInUse(client, afterCommit, {
+        orgId,
+        userId,
+        actor,
+        heirs: others
+      });
       Object.assign(result, taken);
+      await forget();
+      if (isOwner) await client.query('UPDATE users SET owner_until = NOW() WHERE id = $1', [userId]);
 
       if ((user.organization_id || 'org-default') === orgId) {
         const other = (
@@ -149,6 +164,12 @@ async function removeMember(orgId, userId, actor) {
             orgId
           ]);
           result.account_suspended = true;
+        } else if (user.blocked_in_organization_id === orgId) {
+          // Blocked here before: still to be found among the removed people, and still blocked once put back.
+          await client.query(
+            'UPDATE users SET removed_from_organization_id = $2, suspended_before_removal = TRUE WHERE id = $1',
+            [userId, orgId]
+          );
         }
       }
       // Sessions belong to the organisation the person works in. If that is another one, they are not this one's to end.

@@ -121,6 +121,45 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     ]);
   });
 
+  it('does not run for somebody who is kept out, and gives them their time when they are let in', async () => {
+    const id = 'usr-kept-out';
+    await addUserWithSwitch(id, { expired: true });
+    await pool.query(
+      "UPDATE users SET status = 'suspended', scheduled_deletion_at = NOW() - INTERVAL '1 minute' WHERE id = $1",
+      [id]
+    );
+    await NukeEngine.checkExpiredDeadManSwitches();
+    const row = async () =>
+      (await pool.query('SELECT status, scheduled_deletion_at FROM users WHERE id = $1', [id])).rows[0];
+    assert.strictEqual((await row())?.status, 'suspended', 'nobody could check in');
+
+    // One that is blocked after the sweep has read it as due.
+    await addUserWithSwitch('usr-blocked-late', { expired: true });
+    const holder = await pool.connect();
+    let sweep;
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT pg_advisory_xact_lock($1)', [EnrollmentService.LIFECYCLE_LOCK_ID]);
+      sweep = NukeEngine.checkExpiredDeadManSwitches();
+      await new Promise((done) => setTimeout(done, 300));
+      await holder.query("UPDATE users SET status = 'suspended' WHERE id = 'usr-blocked-late'");
+      await holder.query('COMMIT');
+    } finally {
+      holder.release(true);
+    }
+    await sweep;
+    assert.strictEqual((await pool.query("SELECT 1 FROM users WHERE id = 'usr-blocked-late'")).rowCount, 1);
+
+    await pool.query("UPDATE users SET status = 'active' WHERE id = $1", [id]);
+    assert.ok((await deadline(id)) - Date.now() > 3500 * 1000, 'the interval starts anew');
+    assert.ok(
+      (await row()).scheduled_deletion_at - Date.now() > 6 * 86400 * 1000,
+      'and there is a week to take it back'
+    );
+    await NukeEngine.checkExpiredDeadManSwitches();
+    assert.strictEqual((await row())?.status, 'active');
+  });
+
   it('does not say that a timer is set or taken back when the database did not record it', async () => {
     await addUserWithSwitch('usr-dms-db', { expired: false });
     const inAnHour = new Date(Date.now() + 3600_000).toISOString();

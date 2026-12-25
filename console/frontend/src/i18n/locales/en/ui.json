@@ -130,9 +130,7 @@
     "unchanged": "This is the current one. Choose another.",
     "save": "Change my password",
     "done": "Password changed. Your other sessions have ended.",
-    "failed": "The password was not changed.",
-    "resetTitle": "Your code app was taken away",
-    "resetBody": "{{who}} did it on {{date}}, and you connected a new one when you came in. To be safe, change your password too. If you had not asked for it, tell whoever runs this network at once."
+    "failed": "The password was not changed."
   },
   "why": {
     "unreachable": "The server did not answer. Check your connection, then try again.",
