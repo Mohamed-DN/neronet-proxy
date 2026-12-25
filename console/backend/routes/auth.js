@@ -9,7 +9,8 @@ const {
   loginAddressLimiter,
   oidcStartLimiter,
   registerLimiter,
-  mfaChallengeLimiter
+  mfaChallengeLimiter,
+  authenticatorSetupLimiter
 } = require('../middleware/rateLimit');
 const router = express.Router();
 const { getPgPool } = require('../db/index');
@@ -30,7 +31,7 @@ const { passwordProblem } = require('../utils/passwordRule');
 const { SessionAuthorityError, authenticateConsoleRequest } = require('../services/SessionAuthority');
 const { refuseOidc } = require('../utils/oidcAnswers');
 const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('../utils/browserCredentials');
-const { requireOwnPassword } = require('../middleware/ownPassword');
+const { requireOwnPassword, auditRejection } = require('../middleware/ownPassword');
 const jwt = require('jsonwebtoken');
 const { RESERVED_EMAIL } = require('../services/InvitationService');
 
@@ -282,8 +283,8 @@ async function resolveMfaCaller(req) {
 //
 // From the password step only for an account with no authenticator yet: that is how
 // an account the policy requires MFA of enrols before its first session. Replacing an
-// enrolled authenticator needs a full session and a current code from it, and a first
-// one from a full session needs the password of the account. Either way
+// enrolled authenticator needs a full session, the password and a current code from it;
+// a first one from a full session needs the password of the account. Either way
 // the new secret is held as pending; the one in use is untouched until /mfa/verify
 // confirms a code from the new one.
 async function identifyMfaCaller(req, res, next) {
@@ -303,20 +304,22 @@ async function identifyMfaCaller(req, res, next) {
   }
 }
 
-const needsPasswordToEnrol = (req) => !req.mfaCaller.passwordStepOnly && !req.mfaCaller.user.totp_enabled;
-const confirmFirstAuthenticator = requireOwnPassword({
+const fromSession = (req) => !req.mfaCaller.passwordStepOnly;
+const limitSetup = (req, res, next) => (fromSession(req) ? authenticatorSetupLimiter(req, res, next) : next());
+const confirmAuthenticator = requireOwnPassword({
   field: 'current_password',
   eventType: 'AUTH_MFA_SETUP_REJECTED',
   what: 'Authenticator not enrolled',
   freshSignIn: true,
-  when: needsPasswordToEnrol
+  when: fromSession
 });
 
-router.post('/mfa/setup', loginLimiter, identifyMfaCaller, confirmFirstAuthenticator, async (req, res, next) => {
+const startEnrolment = [loginLimiter, identifyMfaCaller, limitSetup, confirmAuthenticator];
+router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
   try {
     const { setup, auditUser: user } = await MfaSessionService.setup(req.mfaCaller, req.body && req.body.current_code, {
       returnAuditContext: true,
-      passwordConfirmed: needsPasswordToEnrol(req)
+      passwordConfirmed: fromSession(req)
     });
 
     logAuditEvent({
@@ -333,6 +336,9 @@ router.post('/mfa/setup', loginLimiter, identifyMfaCaller, confirmFirstAuthentic
 
     return res.status(200).json(setup);
   } catch (err) {
+    if (err.code === 'second_factor_invalid') {
+      await auditRejection(req, 'AUTH_MFA_SETUP_REJECTED', 'Authenticator not replaced: the code did not verify');
+    }
     next(err);
   }
 });
