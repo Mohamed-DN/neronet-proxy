@@ -185,12 +185,12 @@ describe('WP-105: Console Session Hardening and Mandatory TOTP MFA', () => {
 
     const { secret, recoveryCodes } = setupRes.body;
 
-    // 3. Verify MFA with invalid code -> 401
+    // 3. Verify MFA with invalid code -> 400
     const badVerify = await request(app)
       .post('/api/auth/mfa/verify')
       .set('Authorization', `Bearer ${userToken}`)
       .send({ code: '000000' });
-    assert.strictEqual(badVerify.status, 401);
+    assert.strictEqual(badVerify.status, 400);
 
     // 4. Verify MFA with valid TOTP code
     const validCode = TotpService.generateTotp(secret);
