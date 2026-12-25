@@ -474,6 +474,19 @@ describe('Devices page', () => {
     expect(filters).toHaveTextContent('—');
   });
 
+  it('does not head the page of a device that cannot be read with its bare id', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/nodes' ? jsonResponse({ nodes: [] }) : jsonResponse({ code: 'not_found' }, 404)
+      )
+    );
+    renderNodes(['/nodes/svrn-node-gone']);
+
+    await screen.findByText('The device could not be loaded');
+    expect(screen.queryByText('svrn-node-gone')).toBeNull();
+  });
+
   it('empty fleet offers Add device', async () => {
     vi.stubGlobal('fetch', fleetFetch([]));
 
