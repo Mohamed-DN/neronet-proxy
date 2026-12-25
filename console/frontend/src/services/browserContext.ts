@@ -233,6 +233,12 @@ export async function resyncBrowserContext(): Promise<Selection | null> {
   return (await ensureBrowserContext()).selected;
 }
 
+/** The selection in the record the tabs share: what another tab renewed to. */
+export async function storedSelection(): Promise<Selection | null> {
+  const record = await readRecord();
+  return record && record.contextId === current?.contextId ? record.selected : null;
+}
+
 /** Headers of every v2 request: the context and the issuance this document uses. */
 export function browserHeaders(issuanceId: string | null): Record<string, string> {
   if (!current) return {};

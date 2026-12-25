@@ -17,6 +17,7 @@ import {
   clearSession,
   isCurrentAuthority,
   isCurrentCredential,
+  readAccessToken,
   storeAccessToken,
   type SessionSnapshot
 } from './authToken';
@@ -31,6 +32,7 @@ import {
   ensureBrowserContext,
   rememberSelection,
   resyncBrowserContext,
+  storedSelection,
   type Selection
 } from './browserContext';
 
@@ -147,13 +149,45 @@ function noteEnding(code: string | null | undefined): void {
   if (code && ENDINGS.includes(code)) setArrival({ problem: code });
 }
 
+/** One renewal at a time among the tabs of this origin, where the browser can say so. */
+const REFRESH_LOCK = 'neronet-browser-refresh';
+
+/**
+ * Two tabs renewing together refuse each other: the loser finds the selection it
+ * started from while the winner's answer is still on its way, and signs out.
+ */
+function performBrowserRefresh(snapshot: SessionSnapshot): Promise<RefreshOutcome> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks) return renewBrowserSelection(snapshot, false);
+  return locks.request(REFRESH_LOCK, () => renewBrowserSelection(snapshot, true)) as unknown as Promise<RefreshOutcome>;
+}
+
+/**
+ * What another tab renewed to while this one waited for the lock, if it is this
+ * document's own family. Nothing is sent: the winner recorded it before letting go.
+ */
+async function renewedElsewhere(snapshot: SessionSnapshot): Promise<RefreshOutcome | null> {
+  const stored = await storedSelection().catch(() => null);
+  if (!isCurrentAuthority(snapshot)) return null;
+  const family = adoptedSelection();
+  if (!family) return null;
+  // Its announcement may have arrived first, and this document already followed it.
+  if (readAccessToken() === family.issuance_id && family.issuance_id !== snapshot.token)
+    return { kind: 'refreshed', token: family.issuance_id, scope: captureSession() };
+  if (!isCurrentCredential(snapshot) || stored?.sid !== family.sid || stored.issuance_id === snapshot.token)
+    return null;
+  followSelection(stored);
+  storeAccessToken(stored.issuance_id);
+  return { kind: 'refreshed', token: stored.issuance_id, scope: captureSession() };
+}
+
 /**
  * Browser-v2 refresh. In this protocol the value held by authToken.ts is the
  * non-secret selector of the server-selected issuance, never a token. Rotation
  * is admitted by an intent that expects exactly that issuance; a refusal never
  * leads to a replay of the consumed credential.
  */
-async function performBrowserRefresh(snapshot: SessionSnapshot): Promise<RefreshOutcome> {
+async function renewBrowserSelection(snapshot: SessionSnapshot, waited: boolean): Promise<RefreshOutcome> {
   const obsolete = (): RefreshOutcome => ({ kind: 'superseded', scope: snapshot });
   const refuse = (why?: string | null): RefreshOutcome => {
     clearSession();
@@ -177,6 +211,12 @@ async function performBrowserRefresh(snapshot: SessionSnapshot): Promise<Refresh
     return accept(selected);
   };
   try {
+    if (waited && snapshot.token) {
+      const theirs = await renewedElsewhere(snapshot);
+      if (theirs) return theirs;
+    }
+    // Signed out or signed in anew meanwhile: nothing of the old session is sent.
+    if (!isCurrentCredential(snapshot)) return obsolete();
     // After a reload nothing is held yet. The context names the server selection,
     // but its access cookie may have expired: resuming rotates it, exactly as the
     // legacy client resumed through a refresh, instead of trusting the old cookie.
