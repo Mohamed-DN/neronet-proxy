@@ -26,7 +26,6 @@
   },
   "moduleOn": "Disponibile",
   "moduleOff": "Non disponibile",
-  "transportBody": "Chi osserva la rete vede quando e quanto trasmetti, e un futuro computer quantistico potrebbe leggere dati registrati oggi. Con l’app WireGuard il gateway decifra i dati e li cifra di nuovo.",
   "noOrganization": "La tua sessione non è collegata a un’organizzazione. Esci ed entra di nuovo, oppure chiedi a un amministratore.",
   "modulesError": "Impossibile caricare le funzioni",
   "loadError": "Impossibile caricare le impostazioni",
@@ -111,7 +110,7 @@
   },
   "alerts": {
     "title": "Avvisi su questo telefono o computer",
-    "description": "Trappole toccate, dispositivi e richieste in attesa, gateway che non rispondono, nuovi amministratori. Arrivano anche con la pagina chiusa.",
+    "description": "Trappole toccate, dispositivi e richieste in attesa, gateway o server dei file che non rispondono, dischi pieni o guasti, copie in ritardo, nuovi amministratori. Arrivano anche con la pagina chiusa.",
     "leftOver": "Non sei più amministratore, quindi a questi browser non arriva niente. Disattivali, altrimenti riprendono se torni a esserlo.",
     "turnOn": "Attiva gli avvisi qui",
     "on": "Qui gli avvisi sono attivi.",
@@ -242,6 +241,5 @@
     "askBody": "{{names}}: non raggiungeranno più gli altri tuoi dispositivi finché non aggiorni NeroNet su di loro.",
     "askYes": "Lasciali fuori",
     "loadError": "Impossibile caricare i dispositivi"
-  },
-  "transportState": "Cifrati con WireGuard"
+  }
 }

@@ -26,7 +26,7 @@ export function QuantumCard({ organization }: { organization: Organization }) {
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('quantum.title')} description={t('quantum.body')} />
+      <CardHeader as="h2" title={t('quantum.title')} hint={t('quantum.body')} />
       {nodes.isLoading ? (
         <Skeleton lines={2} />
       ) : nodes.isError ? (

@@ -26,7 +26,6 @@
   "sectionModules": "Features",
   "moduleOn": "Available",
   "moduleOff": "Not available",
-  "transportBody": "Whoever watches the network sees when and how much you send, and a future quantum computer might read data recorded today. With the WireGuard app the gateway decrypts the data and encrypts it again.",
   "noOrganization": "Your session is not linked to an organisation, so these settings cannot be shown or saved. Sign out and sign in again, or ask an administrator.",
   "modulesError": "Could not load the features",
   "loadError": "Could not load the settings",
@@ -111,7 +110,7 @@
   },
   "alerts": {
     "title": "Alerts on this phone or computer",
-    "description": "Decoys touched, devices and requests waiting, gateways that stop answering, new administrators. They arrive with the page closed too.",
+    "description": "Decoys touched, devices and requests waiting, gateways or file servers that stop answering, disks that fill up or fail, late backups, new administrators. They arrive with the page closed too.",
     "leftOver": "You are no longer an administrator, so nothing is sent to these browsers. Turn them off, or they start again if you become one.",
     "turnOn": "Turn on alerts here",
     "on": "Alerts are on here.",
@@ -242,6 +241,5 @@
     "askBody": "{{names}} will no longer reach your other devices until you update NeroNet on them.",
     "askYes": "Leave them out",
     "loadError": "Could not load the devices"
-  },
-  "transportState": "Encrypted with WireGuard"
+  }
 }

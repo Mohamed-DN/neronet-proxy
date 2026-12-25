@@ -46,7 +46,7 @@ export function SignedListCard({ orgId, user }: { orgId: string; user: RoleUser 
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('signed.title')} description={t('signed.body')} />
+      <CardHeader as="h2" title={t('signed.title')} hint={t('signed.body')} />
       {list.isLoading ? (
         <Skeleton lines={3} />
       ) : list.isError || !data ? (
