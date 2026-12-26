@@ -165,6 +165,7 @@ export function useUpdateAclDefaultPolicy() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.aclDefaultPolicy });
+      queryClient.invalidateQueries({ queryKey: queryKeys.organizations });
       queryClient.invalidateQueries({ queryKey: queryKeys.aclRules });
       queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
     }

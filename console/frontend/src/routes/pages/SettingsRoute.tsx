@@ -21,6 +21,7 @@ import { SharedConnectionCard } from './SharedConnectionCard';
 import { ServerWatchCard } from './ServerWatchCard';
 import { TelegramCard } from './TelegramCard';
 import { SignedListCard } from './SignedListCard';
+import { RestPolicyDialog } from './acl/RestPolicyDialog';
 import { SectionLine } from './settings/SectionLine';
 import { effectiveRole, mayDecideAccess } from '../../services/roles';
 import {
@@ -47,7 +48,8 @@ const MIN_STALENESS_SECONDS = 60;
  * Reality, port hopping, MTU, cipher suite -- held in local state, whose "Apply"
  * button waited 400 ms and said it was done. None of it reached the control plane,
  * and several of the options did not exist anywhere. It now shows only settings the
- * control plane applies, and saves them with PUT /api/organizations/:id.
+ * control plane applies, and saves them with PUT /api/organizations/:id. What happens to
+ * traffic without a rule goes the way of the access rules instead: checked, and asked first.
  */
 export default function SettingsRoute() {
   const size = useLayoutSize();
@@ -62,27 +64,24 @@ export default function SettingsRoute() {
   const modules = useOrganizationModules(orgId);
   const update = useUpdateOrganizationSettings(orgId ?? '');
 
-  const [policy, setPolicy] = useState<'open' | 'deny'>('deny');
+  const policy = org.data?.default_policy ?? 'deny';
+  const [nextPolicy, setNextPolicy] = useState<'open' | 'deny' | null>(null);
   const [staleness, setStaleness] = useState('');
 
-  useEffect(() => {
-    if (!org.data) return;
-    setPolicy(org.data.default_policy ?? 'deny');
-    setStaleness(String(org.data.max_netmap_staleness_seconds ?? ''));
-  }, [org.data]);
+  const storedStaleness = String(org.data?.max_netmap_staleness_seconds ?? '');
+  // Only when the stored number changes: an answer about something else must not undo what is being typed.
+  useEffect(() => setStaleness(storedStaleness), [storedStaleness]);
 
   const stalenessValue = Number(staleness);
   const stalenessInvalid =
-    staleness !== '' && (!Number.isInteger(stalenessValue) || stalenessValue < MIN_STALENESS_SECONDS);
+    staleness.trim() === '' || !Number.isInteger(stalenessValue) || stalenessValue < MIN_STALENESS_SECONDS;
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!orgId || stalenessInvalid) return;
     try {
-      await update.mutateAsync({
-        default_policy: policy,
-        ...(staleness !== '' ? { max_netmap_staleness_seconds: stalenessValue } : {})
-      });
+      // The number alone: with the policy beside it, an old tab would put back what somebody has since changed.
+      await update.mutateAsync({ max_netmap_staleness_seconds: stalenessValue });
       notify(t('saved'), { tone: 'success' });
     } catch (err) {
       const message = err instanceof ApiError && err.status === 403 ? t('forbidden') : because(t('failed'), err);
@@ -124,22 +123,22 @@ export default function SettingsRoute() {
           ) : (
             <Card>
               <CardHeader as="h2" title={t('sectionPolicy')} hint={t('sectionPolicyDesc')} />
-              <form onSubmit={save} className="space-y-4">
-                <FormField label={t('sectionPolicy')} hideLabel>
-                  <Select
-                    value={policy}
-                    onValueChange={(value) => setPolicy(value === 'open' ? 'open' : 'deny')}
-                    options={[
-                      { value: 'deny', label: t('policyDeny') },
-                      { value: 'open', label: t('policyOpen') }
-                    ]}
-                  />
-                </FormField>
-
+              <FormField label={t('sectionPolicy')} hideLabel>
+                <Select
+                  value={policy}
+                  disabled={!mayDecideAccess(user)}
+                  onValueChange={(value) => value !== policy && setNextPolicy(value === 'open' ? 'open' : 'deny')}
+                  options={[
+                    { value: 'deny', label: t('policyDeny') },
+                    { value: 'open', label: t('policyOpen') }
+                  ]}
+                />
+              </FormField>
+              <form onSubmit={save} className="mt-6 space-y-4">
                 <FormField
                   label={t('fieldStaleness')}
                   hint={t('fieldStalenessHint')}
-                  error={stalenessInvalid ? t('stalenessInvalid') : null}
+                  error={staleness !== '' && stalenessInvalid ? t('stalenessInvalid') : null}
                 >
                   <Input
                     type="number"
@@ -147,14 +146,14 @@ export default function SettingsRoute() {
                     step={1}
                     mono
                     value={staleness}
-                    invalid={stalenessInvalid}
+                    invalid={staleness !== '' && stalenessInvalid}
                     onChange={(e) => setStaleness(e.target.value)}
                   />
                 </FormField>
 
                 <Button
                   type="submit"
-                  aria-label={`${t('btnSave')}: ${t('sectionPolicy')}`}
+                  aria-label={`${t('btnSave')}: ${t('fieldStaleness')}`}
                   loading={update.isPending}
                   loadingLabel={t('saving')}
                   disabled={stalenessInvalid}
@@ -162,6 +161,13 @@ export default function SettingsRoute() {
                   {t('btnSave')}
                 </Button>
               </form>
+              {nextPolicy && (
+                <RestPolicyDialog
+                  next={nextPolicy}
+                  onClose={() => setNextPolicy(null)}
+                  onSaved={() => notify(t('saved'), { tone: 'success' })}
+                />
+              )}
             </Card>
           )}
 
