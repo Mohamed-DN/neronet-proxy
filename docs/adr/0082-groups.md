@@ -1,7 +1,7 @@
 # ADR 0082: Groups of people and devices, for services and rules
 
 Status: accepted. 26 December 2026. The first part of [ADR 0031](0031-device-groups-and-linked-networks.md), sections 1 and 2.
-Builds on [ADR 0053](0053-services.md) and [ADR 0028](0028-control-plane-suite.md).
+Builds on [ADR 0053](0053-services.md) and [ADR 0028](0028-competitor-feature-pairs.md).
 
 ## Context
 

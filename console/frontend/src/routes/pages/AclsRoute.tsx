@@ -17,9 +17,12 @@ import {
   destinationOf,
   deviceAt,
   deviceName,
+  groupIdOf,
   pickableDevices,
   sourceOf,
   trafficOf,
+  toRule,
+  type NamedGroup,
   type RuleDraft,
   leavesTheMesh,
   rulesOf
@@ -39,6 +42,7 @@ import {
   useUpdateAclDefaultPolicy,
   useUpdateAclRule
 } from '../../services/queries';
+import { useGroups } from '../../services/queries/groups';
 import type { AclPolicyTestFailure, AclRule, AclSimulationResult, MeshNode } from '../../services/types';
 import {
   Badge,
@@ -66,8 +70,11 @@ import {
 } from '../../ui';
 import { Hint } from '../../ui/Hint';
 
+/** The same list each time, or the rows would be worked out again for nothing. */
+const NO_GROUPS: readonly NamedGroup[] = [];
+
 /** One end of a rule: a device's name over its address, or the range in words or numbers. */
-function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) {
+function EndCell({ cidr, nodes, groups }: { cidr: string; nodes: readonly MeshNode[]; groups: readonly NamedGroup[] }) {
   const { t } = useTranslation('acl');
   const device = deviceAt(cidr, nodes);
   if (device) {
@@ -78,7 +85,8 @@ function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) 
       </span>
     );
   }
-  const words = endWords(t, cidr, nodes);
+  const words = endWords(t, cidr, nodes, groups);
+  if (groupIdOf(cidr)) return <span className="text-lead font-bold text-ink">{words}</span>;
   if (words === cidr) return <CodeText>{cidr}</CodeText>;
   return (
     <Tooltip content={<CodeText>{cidr}</CodeText>}>
@@ -88,10 +96,10 @@ function EndCell({ cidr, nodes }: { cidr: string; nodes: readonly MeshNode[] }) 
 }
 
 /** A rule in words, for its row on a phone, its buttons and its deletion. */
-function wordsOf(t: TFunction, rule: Partial<AclRule>, nodes: readonly MeshNode[]) {
+function wordsOf(t: TFunction, rule: Partial<AclRule>, nodes: readonly MeshNode[], groups: readonly NamedGroup[]) {
   return {
-    from: endWords(t, sourceOf(rule), nodes),
-    to: endWords(t, destinationOf(rule), nodes),
+    from: endWords(t, sourceOf(rule), nodes, groups),
+    to: endWords(t, destinationOf(rule), nodes, groups),
     what: trafficWords(t, trafficOf(rule))
   };
 }
@@ -103,8 +111,8 @@ function sameMeaning(a: Partial<AclRule>, b: Partial<AclRule>) {
   return meaning(a) === meaning(b);
 }
 
-function nameOf(t: TFunction, rule: AclRule, nodes: readonly MeshNode[]): string {
-  const { from, to } = wordsOf(t, rule, nodes);
+function nameOf(t: TFunction, rule: AclRule, nodes: readonly MeshNode[], groups: readonly NamedGroup[]): string {
+  const { from, to } = wordsOf(t, rule, nodes, groups);
   return rule.description || `${from} → ${to}`;
 }
 
@@ -127,6 +135,7 @@ export default function AclsRoute() {
   const { data: aclData, isLoading, error, refetch } = useAclRules();
   const { data: defaultPolicyData } = useAclDefaultPolicy();
   const { data: nodes = [] } = useNodes();
+  const { data: groups = NO_GROUPS } = useGroups();
 
   // Mutations
   const createRule = useCreateAclRule();
@@ -192,7 +201,7 @@ export default function AclsRoute() {
   const formProblem = problemOf(formData);
   const formChange = useMemo(() => {
     if (!ruleModalOpen || !canManageAcls || formProblem) return null;
-    return editingRuleId ? { update: { id: editingRuleId, ...formData } } : { create: [formData] };
+    return editingRuleId ? { update: { id: editingRuleId, ...toRule(formData) } } : { create: [toRule(formData)] };
   }, [ruleModalOpen, canManageAcls, formProblem, editingRuleId, formData]);
   const formImpact = useImpact(formChange);
   const formLosing = lostCount(formImpact) ?? 0;
@@ -207,8 +216,7 @@ export default function AclsRoute() {
   // Filtered rows
   const filteredRules = useMemo(() => {
     return rules.filter((r) => {
-      const src = r.source_cidr || r.src_cidr || '';
-      const dst = r.destination_cidr || r.dst_cidr || '';
+      const [src, dst] = [sourceOf(r), destinationOf(r)];
       const desc = r.description || '';
       const prio = String(r.priority || '');
       const action = (r.action || '').toUpperCase();
@@ -218,7 +226,7 @@ export default function AclsRoute() {
       if (protoFilter !== 'ALL' && proto !== protoFilter) return false;
 
       if (searchTerm.trim()) {
-        const names = [src, dst].map((cidr) => endWords(t, cidr, nodes)).join(' ');
+        const names = [src, dst].map((cidr) => endWords(t, cidr, nodes, groups)).join(' ');
         const q = searchTerm.toLowerCase();
         return (
           names.toLowerCase().includes(q) ||
@@ -230,7 +238,7 @@ export default function AclsRoute() {
       }
       return true;
     });
-  }, [rules, searchTerm, actionFilter, protoFilter, nodes, t]);
+  }, [rules, searchTerm, actionFilter, protoFilter, nodes, groups, t]);
 
   // Form Handlers
   const handleOpenCreate = () => {
@@ -261,14 +269,12 @@ export default function AclsRoute() {
       setFormError(t(`errors.${formProblem}`));
       return;
     }
-    const { from, to, what } = wordsOf(t, formData, nodes);
+    const { from, to, what } = wordsOf(t, formData, nodes, groups);
     // The words written for the rule as it was do not describe what it has become.
     const old = rules.find((r) => r.id === editingRuleId);
     const stale = old !== undefined && formData.description === (old.description || '') && !sameMeaning(old, formData);
     const draft = {
-      ...formData,
-      source_cidr: formData.source_cidr.trim(),
-      destination_cidr: formData.destination_cidr.trim(),
+      ...toRule(formData),
       description:
         (stale ? '' : formData.description.trim()) ||
         t(formData.action === 'ACCEPT' ? 'form.autoAllow' : 'form.autoBlock', { from, to, what })
@@ -354,7 +360,7 @@ export default function AclsRoute() {
       {
         id: 'source',
         header: t('columns.sourceCidr'),
-        cell: (r) => <EndCell cidr={sourceOf(r)} nodes={nodes} />
+        cell: (r) => <EndCell cidr={sourceOf(r)} nodes={nodes} groups={groups} />
       },
       {
         id: 'action',
@@ -370,7 +376,7 @@ export default function AclsRoute() {
       {
         id: 'destination',
         header: t('columns.destCidr'),
-        cell: (r) => <EndCell cidr={destinationOf(r)} nodes={nodes} />
+        cell: (r) => <EndCell cidr={destinationOf(r)} nodes={nodes} groups={groups} />
       },
       {
         id: 'protocol_ports',
@@ -398,7 +404,7 @@ export default function AclsRoute() {
               size="sm"
               variant="ghost"
               onClick={() => handleOpenEdit(r)}
-              aria-label={t('rowEdit', { name: nameOf(t, r, nodes) })}
+              aria-label={t('rowEdit', { name: nameOf(t, r, nodes, groups) })}
             >
               <Edit2 aria-hidden="true" className="h-4 w-4" />
             </Button>
@@ -406,7 +412,7 @@ export default function AclsRoute() {
               size="sm"
               variant="ghost"
               onClick={() => setDeleteTarget(r)}
-              aria-label={t('rowDelete', { name: nameOf(t, r, nodes) })}
+              aria-label={t('rowDelete', { name: nameOf(t, r, nodes, groups) })}
             >
               <Trash2 aria-hidden="true" className="h-4 w-4" />
             </Button>
@@ -417,7 +423,7 @@ export default function AclsRoute() {
       }
     ];
     return all.filter((c) => canManageAcls || c.id !== 'actions');
-  }, [t, canManageAcls, nodes, organizationId]);
+  }, [t, canManageAcls, nodes, groups, organizationId]);
 
   if (isLoading && !aclData) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -635,7 +641,7 @@ export default function AclsRoute() {
           {filteredRules.map((r) => {
             const accept = (r.action || 'ACCEPT').toUpperCase() === 'ACCEPT';
             const off = r.enabled === false;
-            const { from, to, what } = wordsOf(t, r, nodes);
+            const { from, to, what } = wordsOf(t, r, nodes, groups);
             return (
               <StationRow
                 key={r.id}
@@ -731,6 +737,7 @@ export default function AclsRoute() {
           }}
           onSubmit={handleSubmitRule}
           nodes={nodes}
+          groups={groups}
           readOnly={!canManageAcls}
         >
           {canManageAcls && <ImpactPanel state={formImpact} internet={leavesTheMesh(formData.destination_cidr)} />}
@@ -781,9 +788,9 @@ export default function AclsRoute() {
                 action: t(
                   String(deleteTarget.action).toUpperCase() === 'DROP' ? 'form.actionDrop' : 'form.actionAccept'
                 ),
-                source: wordsOf(t, deleteTarget, nodes).from,
-                destination: wordsOf(t, deleteTarget, nodes).to,
-                what: wordsOf(t, deleteTarget, nodes).what
+                source: wordsOf(t, deleteTarget, nodes, groups).from,
+                destination: wordsOf(t, deleteTarget, nodes, groups).to,
+                what: wordsOf(t, deleteTarget, nodes, groups).what
               })
             : ''
         }

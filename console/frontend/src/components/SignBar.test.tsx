@@ -85,11 +85,11 @@ describe('the groups and their stops, by role', () => {
   });
 
   it.each([
-    ['super-admin', '/acls', ['services', 'acls', 'users', 'peering']],
+    ['super-admin', '/acls', ['services', 'groups', 'acls', 'users', 'peering']],
     ['super-admin', '/risk', ['risk', 'decoys', 'audit', 'privacy', 'nuke', 'onion']],
-    ['auditor', '/acls', ['services', 'acls']],
+    ['auditor', '/acls', ['services', 'groups', 'acls']],
     ['auditor', '/risk', ['risk', 'decoys', 'audit', 'privacy']],
-    ['network_admin', '/acls', ['services', 'acls']],
+    ['network_admin', '/acls', ['services', 'groups', 'acls']],
     ['admin', '/risk', ['risk', 'decoys', 'audit', 'privacy', 'onion']]
   ])('gives %s on %s only what the role may open', (role, path, ids) => {
     renderShell(role, { path });

@@ -181,6 +181,7 @@
   "ends": {
     "allDevices": "Tutti i dispositivi",
     "anywhere": "Qualsiasi indirizzo, anche Internet",
+    "group": "Gruppo {{name}}",
     "other": "Un altro indirizzo o rete",
     "choose": "Scegli",
     "address": "Indirizzo ({{end}})",

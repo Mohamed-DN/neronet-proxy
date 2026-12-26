@@ -3,7 +3,16 @@ import { useTranslation } from 'react-i18next';
 
 import type { MeshNode } from '../../../services/types';
 import { FormField, Input, Select } from '../../../ui';
-import { ANY_CIDR, MESH_CIDR, deviceAt, deviceName, pickableDevices } from './ruleModel';
+import {
+  ANY_CIDR,
+  MESH_CIDR,
+  deviceAt,
+  deviceName,
+  groupEnd,
+  groupIdOf,
+  pickableDevices,
+  type NamedGroup
+} from './ruleModel';
 
 const OTHER = 'other';
 
@@ -13,6 +22,7 @@ export interface EndFieldProps {
   value: string;
   onChange: (cidr: string) => void;
   nodes: readonly MeshNode[];
+  groups?: readonly NamedGroup[];
   /** Offer "any address, the internet included": it makes sense only as a destination. */
   allowAny?: boolean;
   /** One address rather than a range: the ends of a packet, not of a rule. */
@@ -20,14 +30,23 @@ export interface EndFieldProps {
 }
 
 /** One end of a rule: a device by its name, all of them, or an address typed by hand. */
-export function EndField({ label, value, onChange, nodes, allowAny = false, single = false }: EndFieldProps) {
+export function EndField({
+  label,
+  value,
+  onChange,
+  nodes,
+  groups = [],
+  allowAny = false,
+  single = false
+}: EndFieldProps) {
   const { t } = useTranslation('acl');
   const devices = pickableDevices(nodes);
   // "Another address" stays chosen while it is being typed, also when it passes through a device's.
   const [typing, setTyping] = useState(false);
   const ranges = [
     ...(single ? [] : [{ value: MESH_CIDR, label: t('ends.allDevices') }]),
-    ...(allowAny ? [{ value: ANY_CIDR, label: t('ends.anywhere') }] : [])
+    ...(allowAny ? [{ value: ANY_CIDR, label: t('ends.anywhere') }] : []),
+    ...groups.map((g) => ({ value: groupEnd(g.id), label: t('ends.group', { name: g.name }) }))
   ];
   const named = ranges.find((r) => r.value === value)?.value ?? deviceAt(value, devices)?.id;
   const choice = typing ? OTHER : (named ?? (value ? OTHER : ''));
@@ -63,7 +82,7 @@ export function EndField({ label, value, onChange, nodes, allowAny = false, sing
         >
           <Input
             mono
-            value={value}
+            value={groupIdOf(value) ? '' : value}
             onChange={(e) => {
               setTyping(true);
               onChange(e.target.value);

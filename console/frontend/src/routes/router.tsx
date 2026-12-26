@@ -39,6 +39,7 @@ const CloudPcRoute = lazy(() => import('./pages/CloudPcRoute'));
 const RiskRoute = lazy(() => import('./pages/RiskRoute'));
 const AclsRoute = lazy(() => import('./pages/AclsRoute'));
 const ServicesRoute = lazy(() => import('./pages/ServicesRoute'));
+const GroupsRoute = lazy(() => import('./pages/GroupsRoute'));
 const DecoysRoute = lazy(() => import('./pages/DecoysRoute'));
 const FamilySheetRoute = lazy(() => import('../portal/FamilySheetRoute'));
 const PrivacyRoute = lazy(() => import('./pages/PrivacyRoute'));
@@ -160,6 +161,7 @@ export const routes: RouteObject[] = [
           page(ROUTES.risk, 'risk', <RiskRoute />, 'nav.items.risk'),
           page(ROUTES.acls, 'acls', <AclsRoute />, 'nav.items.acls'),
           page(ROUTES.services, 'services', <ServicesRoute />, 'nav.items.services'),
+          page(ROUTES.groups, 'groups', <GroupsRoute />, 'nav.items.groups'),
           page(ROUTES.decoys, 'decoys', <DecoysRoute />, 'nav.items.decoys'),
           page(ROUTES.audit, 'audit', <AuditRoute />, 'nav.items.audit'),
           page(ROUTES.privacy, 'privacy', <PrivacyRoute />, 'nav.items.privacy'),

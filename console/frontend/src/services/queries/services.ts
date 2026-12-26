@@ -19,7 +19,7 @@ export const SERVICE_KINDS = [
 /** `network` is a whole home network (ADR 0061). It has a form of its own, so it is not in the list to choose from. */
 export type ServiceKind = (typeof SERVICE_KINDS)[number] | 'network';
 
-export type AccessSubject = 'user' | 'device' | 'everyone';
+export type AccessSubject = 'user' | 'device' | 'group' | 'everyone';
 
 /** Somebody let in, and whether it comes to anything: a rule, a sub-network or an unknown device may still stop it. */
 export interface ServiceAccess {
@@ -29,6 +29,9 @@ export interface ServiceAccess {
   node_id: string | null;
   username: string | null;
   device_name: string | null;
+  /** For a group (ADR 0082); `devices` are then those of all who are in it. */
+  group_id?: string | null;
+  group_name?: string | null;
   /** Null when it has no end. */
   expires_at: string | null;
   devices: number;
@@ -360,7 +363,10 @@ export const useGiveAccess = () =>
 
 export const useWithdrawAccess = () =>
   useServiceMutation(({ service, access }: { service: string; access: string }) =>
-    apiRequest(`${pathOf(service)}/access/${encodeURIComponent(access)}`, { method: 'DELETE' })
+    apiRequest<{ still_in?: Array<{ id: string; name: string }> } | null>(
+      `${pathOf(service)}/access/${encodeURIComponent(access)}`,
+      { method: 'DELETE' }
+    )
   );
 
 export const useAnswerRequest = () =>

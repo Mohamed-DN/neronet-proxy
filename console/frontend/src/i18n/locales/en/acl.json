@@ -181,6 +181,7 @@
   "ends": {
     "allDevices": "All devices",
     "anywhere": "Any address, internet included",
+    "group": "Group {{name}}",
     "other": "Another address or network",
     "choose": "Choose",
     "address": "Address ({{end}})",

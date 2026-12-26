@@ -56,6 +56,8 @@ const KNOWN_REFUSALS = [
   'home_address_taken',
   'too_many_services',
   'too_many_grants',
+  'no_such_group',
+  'group_with_spaces',
   'own_device',
   'no_such_device',
   'no_such_person',

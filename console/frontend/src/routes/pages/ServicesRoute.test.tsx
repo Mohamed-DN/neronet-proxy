@@ -82,6 +82,7 @@ let services: NetworkService[];
 let door: Door | null;
 let certificate: DoorCertificate | null;
 let refuse: { status: number; body: unknown } | null;
+let answer: unknown;
 let sent: Array<{ method: string; path: string; body: unknown }>;
 
 const json = (body: unknown, status = 200) =>
@@ -110,6 +111,7 @@ beforeEach(() => {
   certificate = null;
   nodes = NODES;
   refuse = null;
+  answer = {};
   sent = [];
   vi.stubGlobal(
     'fetch',
@@ -123,8 +125,9 @@ beforeEach(() => {
           certificate = method === 'DELETE' ? { on: false, authority: 'letsencrypt.org' } : ORDERED;
           return json({ ...certificate, token_forgotten: false }, method === 'POST' ? 201 : 200);
         }
-        return json({});
+        return json(answer);
       }
+      if (path === '/groups') return json({ groups: [{ id: 'agr-1', name: 'Family' }] });
       if (path === '/services') return json({ services });
       if (path === '/services/door' && door) return json(door);
       if (path === '/services/door/certificate' && certificate) return json(certificate);
@@ -394,6 +397,38 @@ describe('ServicesRoute', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take off' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/services/svc-1/access/acc-1' });
+  });
+
+  it('lets a whole group in', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+    await choose(/What is it/, 'Web page');
+    await choose(/On which device/, 'nas');
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
+    await choose(/Who may use it/, 'Group Family');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ access: [{ subject: 'group', id: 'agr-1' }] });
+  });
+
+  it('shows a group, and says so when a person taken off still gets in through one', async () => {
+    const family = {
+      id: 'acc-2',
+      subject: 'group' as const,
+      user_id: null,
+      username: null,
+      devices: 0,
+      devices_open: 0
+    };
+    services = [{ ...PHOTOS, access: [access({}), access({ ...family, group_id: 'agr-1', group_name: 'Family' })] }];
+    renderPage();
+    const line = (await screen.findByText('Group Family')).closest('li') as HTMLElement;
+    expect(line).toHaveTextContent('There is no device in the group yet.');
+
+    answer = { still_in: [{ id: 'agr-1', name: 'Family' }] };
+    await userEvent.click(screen.getByRole('button', { name: 'Take anna off Photos' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take off' }));
+    expect(await screen.findByText('anna still gets into Photos through: Family.')).toBeInTheDocument();
   });
 
   it('answers a request', async () => {

@@ -79,10 +79,11 @@
     "giveTitle": "Let someone into {{name}}",
     "giveBody": "The access ends by itself at the time you choose.",
     "who": "Who may use it?",
-    "whoHint": "A person, one device, or everyone in the network.",
+    "whoHint": "A person, a device, a group or everybody on the network.",
     "choose": "Choose…",
     "nobody": "Nobody for now",
     "everyone": "Everyone in the network",
+    "group": "Group {{name}}",
     "person": "{{name}} (person)",
     "device": "{{name}} (device)",
     "howLong": "For how long?",
@@ -128,6 +129,7 @@
   },
   "trouble": {
     "noDevice": "Their device is not known",
+    "emptyGroup": "There is no device in the group yet.",
     "noOther": "There is no other device in the network yet.",
     "namedRule": "Kept out by the rule “{{rule}}”.",
     "rule": "Kept out by an access rule.",
@@ -154,6 +156,7 @@
   },
   "withdraw": {
     "title": "Take {{who}} off {{name}}?",
+    "still": "{{who}} still gets into {{name}} through: {{groups}}.",
     "body": "They lose the access within seconds, also if they are using it now.",
     "confirm": "Take off"
   },
@@ -198,6 +201,8 @@
     "home_address_taken": "Another service already uses this address and port away from home. From outside a device can reach only one.",
     "too_many_services": "There are too many services. Remove one first.",
     "too_many_grants": "This service has too many entries. Remove some, or let everyone in.",
+    "no_such_group": "That group is not there any more.",
+    "group_with_spaces": "This file server gives spaces to people one by one: a group cannot be put here.",
     "own_device": "The service runs on that device, so it needs no access.",
     "no_such_device": "That device is no longer there.",
     "no_such_person": "That person is no longer in the network.",

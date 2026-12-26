@@ -17,6 +17,7 @@ export const queryKeys = {
   aclRules: ['acl', 'rules'] as const,
   aclDefaultPolicy: ['acl', 'default-policy'] as const,
   aclTests: ['acl', 'tests'] as const,
+  aclGroups: ['acl', 'groups'] as const,
   aclCompiled: (nodeId: string) => ['acl', 'compiled', nodeId] as const,
   services: ['services'] as const,
   servicesAll: ['services', 'all'] as const,
