@@ -12,6 +12,7 @@ import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { Input } from '../ui/Input';
 import { PageHeader } from '../ui/PageHeader';
+import { WhoseDevice } from './WhoseDevice';
 
 /** The shape the server prints: eight letters and numbers, in two groups of four. */
 const CODE_PATTERN = /^[0-9A-Za-z]{4}[ -]?[0-9A-Za-z]{4}$/;
@@ -241,6 +242,7 @@ export default function AppConnectRoute() {
             ))}
           </ul>
         </div>
+        <WhoseDevice />
         <p className="text-body text-muted">{t('review.warning')}</p>
         <FormField label={t('review.confirmCode')} note={t('review.confirmCodeHint')} required>
           <Input

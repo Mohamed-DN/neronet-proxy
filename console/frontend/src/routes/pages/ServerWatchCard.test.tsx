@@ -63,6 +63,63 @@ describe('the device that tells when the server does not answer', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('gets a bot of its own when somebody wants that, and says what to do when it is no longer the watch', async () => {
+    const at = (telegram: unknown, more = {}) => ({
+      watch: watching({ can_write: true, ...more }),
+      devices: [oracle],
+      telegram,
+      anybody_hears: true
+    });
+    const bot = { username: 'far_bot', refused: false, in_use: true, linked: false };
+    const { sent, container } = show(at(null), { status: 409, error: 'x', code: 'telegram_same_bot' }, at(bot));
+    await userEvent.click(await screen.findByRole('button', { name: 'Also on Telegram' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/Oracle gets the token of this bot/);
+    await userEvent.type(within(dialog).getByLabelText(/^Token/, { selector: 'input' }), '123456789:abc');
+    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+    await userEvent.type(within(dialog).getByRole('textbox'), '123456');
+    await expectNoAxeViolations(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+    expect(await within(dialog).findByText(/This is the server's bot/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText('@far_bot')).toBeVisible();
+    expect(sent[1]).toMatch(/^PUT .*\/server-watch\/telegram .*"token":"123456789:abc","current_password":"secret"/);
+    await expectNoAxeViolations(container);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Link your Telegram' }));
+    dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(sent[2]).toMatch(/^POST .*\/server-watch\/telegram\/link /));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(sent.at(-1)).toMatch(/^(POST|DELETE) .*\/server-watch\/telegram\/link/));
+  });
+
+  it('says that a device which watches no more still knows the token', async () => {
+    show({
+      watch: watching({ state: 'ended', can_write: false }),
+      devices: [oracle],
+      telegram: { username: 'far_bot', refused: false, in_use: false, linked: true },
+      anybody_hears: true
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/still knows the token of @far_bot.*\/revoke/);
+    expect(screen.queryByRole('button', { name: 'Remove the bot' })).toBeNull();
+  });
+
+  it('says to look at Telegram after a trial when a chat is linked', async () => {
+    show({
+      watch: watching({ can_write: true, trial: { sent: 1, of: 1, waiting: false } }),
+      devices: [oracle],
+      telegram: { username: 'far_bot', refused: false, in_use: true, linked: true },
+      anybody_hears: true
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Sent\. Look at Telegram/);
+  });
+
+  it('offers no bot for a device that cannot write to Telegram', async () => {
+    show({ watch: watching({ can_write: false }), devices: [oracle], telegram: null, anybody_hears: true });
+    await screen.findByText('Watches the server');
+    expect(screen.queryByRole('button', { name: 'Also on Telegram' })).toBeNull();
+  });
+
   it('is tried, and says whether that arrived', async () => {
     const at = (trial: unknown) => ({ watch: watching({ trial }), devices: [oracle], anybody_hears: true });
     const { sent } = show(

@@ -49,6 +49,9 @@ a small rented server. That one can see that home is silent.
 turned on right there, and a code opens the page on the phone, with the steps for an iPhone. It also says when alerts reach a
 computer only: that one is off too when the power is.
 
+**Later:** the watch can write to Telegram too, with a bot of its own ([ADR 0087](0087-telegram-from-outside.md)). Point 2 holds for the
+browsers; of that bot the watch does hold the token.
+
 ## One machine, ready for several
 
 - The watch looks at the name under which it reaches the server, not at a machine. With a second server behind that name it

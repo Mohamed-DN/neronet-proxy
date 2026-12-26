@@ -392,6 +392,20 @@ Cosa sapere prima di scrivere una regola:
 Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
 funzionare; una modifica che la romperebbe viene rifiutata.
 
+### Dispositivi della stessa persona
+
+**Impostazioni > Dispositivi della stessa persona** fa raggiungere a ognuno i propri dispositivi senza una regola per ciascuno
+([ADR 0088](../adr/0088-devices-of-one-person.md), in inglese). È spento finché non lo scegli. Una regola che blocca vince sempre.
+
+- Prima di salvare, segna i dispositivi che una persona usa da sola. La pagina mostra chi raggiungerà chi. Se ora passa anche ciò che non
+  ha una regola, puoi chiuderlo nello stesso passo. Fallo prima che entrino persone da fuori casa.
+- Un dispositivo aggiunto dopo resta fuori finché la sua persona non lo conferma in **I miei dispositivi** con un codice del secondo
+  passaggio, o finché non indichi tu di chi è nella pagina del dispositivo. Scegli "Si raggiungono, conferma un amministratore" se devi farlo solo
+  tu. Chi non ha un secondo passaggio deve chiederlo a te.
+- La persona riceve un avviso quando un suo dispositivo è stato fatto entrare, e lo toglie con un tocco.
+- Un'uscita, un gateway o un dispositivo che apre una rete di casa si può raggiungere, ma non raggiunge gli altri per questa via.
+- Finisce quando il dispositivo cambia persona, quando qualcun altro ci accede o quando riceve un'altra chiave.
+
 ### Gruppi
 
 **Accesso > Gruppi** mette persone e dispositivi sotto un nome solo, per esempio «Famiglia»
@@ -726,6 +740,10 @@ sua password. Dopo 5 minuti senza risposta arriva l'avviso, e quando il server t
 scelto manda una prova. Un dispositivo nella stessa casa non serve: si spegne insieme al server. Un aggiornamento si annuncia da solo e non
 fa partire avvisi. Prima di fermare a lungo il server a mano, esegui `node scripts/planned-stop.js` nel contenitore del backend:
 per 30 minuti non arriva niente.
+
+Questo avviso può arrivare anche su Telegram ([ADR 0087](../adr/0087-telegram-from-outside.md), in inglese). Premi lì **Anche su Telegram** e collega un secondo
+bot, non quello del server: quel dispositivo deve tenerne il token. Poi collega la tua chat e manda una prova. Se il dispositivo viene rubato, venduto
+o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio token non vale più niente.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.

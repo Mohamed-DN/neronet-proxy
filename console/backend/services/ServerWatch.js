@@ -10,6 +10,8 @@ const { CryptoShreddingService } = require('./CryptoShreddingService');
 const EnrollmentService = require('./EnrollmentService');
 const MfaSessionService = require('./MfaSessionService');
 const ServerStops = require('./ServerStops');
+const Telegram = require('./Telegram');
+const TelegramBot = require('./TelegramBot');
 const WebPush = require('./WebPush');
 const logger = require('../utils/logger');
 const { logAuditEvent, recordAuditEvent } = require('../utils/audit');
@@ -21,6 +23,8 @@ const RENEW_MS = 15 * 60_000;
 /** So that a phone that was off does not hear yesterday's news. */
 const KEPT_SECONDS = 6 * 3600;
 const MOST = 20;
+const MOST_CHATS = 10;
+const BOT_LOOK_MS = 6 * 3600_000;
 const TRIAL_MINUTES = 3;
 /** The least time between two times that only the watch noticed. The watch itself keeps to an hour. */
 const CALM_MINUTES = 50;
@@ -37,6 +41,49 @@ async function browsersOf(userId = null) {
     [userId]
   );
   return rows;
+}
+
+/**
+ * The bot that this watch was given (ADR 0087) and the chats of whoever runs the platform now; those of one person with `userId`.
+ * Null without a bot, for a device that cannot write to Telegram, and for one that was chosen after the bot was given.
+ */
+async function telegramOf(watch, userId = null) {
+  const pool = getPgPool();
+  const { rows } = await pool.query(
+    `SELECT t.bot_id, t.token FROM watch_bot t JOIN nodes n ON n.id = $1 AND $2 = ANY(n.node_capabilities)
+      WHERE t.watch_chosen_at = $3 AND t.refused_at IS NULL AND NOT EXISTS (SELECT 1 FROM telegram_bot s WHERE s.bot_id = t.bot_id)`,
+    [watch.node_id, TelegramBot.WATCH_CAPABILITY, watch.chosen_at]
+  );
+  if (!rows[0]) return null;
+  const { rows: chats } = await pool.query(
+    `SELECT b.* FROM watch_chats b JOIN users u ON u.id = b.user_id
+      WHERE b.bot_id = $1 AND u.role = 'super-admin' AND (${AlertService.RUNS_IT}) AND ($2::text IS NULL OR u.id = $2)
+      ORDER BY b.created_at DESC, b.user_id LIMIT ${MOST_CHATS}`,
+    [rows[0].bot_id, userId]
+  );
+  return chats.length > 0 ? { sealed: rows[0].token, chats } : null;
+}
+
+/** With the token, open: only for the answer to the heartbeat of the watch. */
+async function writeOut(telegram, kind) {
+  const chats = [];
+  try {
+    for (const { organization_id: organizationId, chat, language } of telegram.chats) {
+      const number = Number(await CryptoShreddingService.openForOrg(organizationId, chat));
+      chats.push({ chat: number, text: Telegram.textOf({ kind, count: 1 }, language) });
+    }
+    return { token: await TelegramBot.openToken(telegram.sealed, TelegramBot.WATCH), chats };
+  } catch (err) {
+    logger.warn(`[WATCH] nobody can be told on Telegram from outside: ${err.message}`);
+    return null;
+  }
+}
+
+/** All messages of one kind. Together no more than the watch takes. */
+async function messagesOf(browsers, telegram, kind, topic) {
+  const written = telegram && (await writeOut(telegram, kind));
+  const room = MOST - (written?.chats.length ?? 0);
+  return { messages: await seal(browsers.slice(0, room), kind, topic), ...(written && { telegram: written }) };
 }
 
 async function seal(browsers, kind, topic) {
@@ -58,12 +105,15 @@ async function seal(browsers, kind, topic) {
   return sealed;
 }
 
-/** Which set the watch should hold. It changes with the browsers, and with time before the signatures run out. */
-function versionOf(watch, browsers) {
+/** Which set the watch should hold. It changes with the browsers and chats, and with time before the signatures run out. */
+function versionOf(watch, browsers, telegram) {
   const of = [
     Math.floor(Date.now() / RENEW_MS),
     watch.chosen_at.getTime(),
-    ...browsers.map((b) => [b.id, b.endpoint_hash, b.language].join('/'))
+    ...browsers.map((b) => [b.id, b.endpoint_hash, b.language].join('/')),
+    ...(telegram
+      ? [telegram.sealed, ...telegram.chats.map((c) => [c.user_id, c.created_at.getTime(), c.language].join('/'))]
+      : [])
   ];
   return crypto.createHash('sha256').update(of.join('\n')).digest('base64url');
 }
@@ -142,8 +192,8 @@ async function orderFor(node, report) {
       logger.error(`[WATCH] that ${node.id} told is not written down: ${err.message}`);
     }
   }
-  const browsers = await browsersOf();
-  const version = versionOf(watch, browsers);
+  const [browsers, telegram] = [await browsersOf(), await telegramOf(watch)];
+  const version = versionOf(watch, browsers, telegram);
   const tried = watch.on_trial && report.trial?.id === watch.trial_id ? report.trial : null;
   // Ready with what it holds, also when newer ones go out with this answer. Only the choice that was read.
   await pool.query(
@@ -161,13 +211,18 @@ async function orderFor(node, report) {
   return {
     version,
     ...(toldHeard && { told_heard: true }),
-    ...(report.version !== version && { messages: await seal(browsers, 'server-silent', WebPush.SERVER_TOPIC) }),
+    ...(report.version !== version && (await messagesOf(browsers, telegram, 'server-silent', WebPush.SERVER_TOPIC))),
     ...(watch.quiet > 0 && { quiet_seconds: Math.min(watch.quiet, 1800) }),
     ...(watch.on_trial &&
       !tried && {
         trial: {
           id: watch.trial_id,
-          messages: await seal(await browsersOf(watch.trial_by), 'server-trial', 'server-trial')
+          ...(await messagesOf(
+            await browsersOf(watch.trial_by),
+            await telegramOf(watch, watch.trial_by),
+            'server-trial',
+            'server-trial'
+          ))
         }
       })
   };
@@ -190,9 +245,22 @@ async function candidates(organizationId) {
   return rows;
 }
 
-async function view(organizationId) {
+/** The bot of the watch, for the page: whether it is of use now, and whether the chat of who asks is linked. */
+async function botOf(userId) {
+  const { rows } = await getPgPool().query(
+    `SELECT t.username, t.refused_at IS NOT NULL AS refused,
+            COALESCE(w.ended_at IS NULL AND w.node_id IS NOT NULL, FALSE) AS in_use,
+            EXISTS (SELECT 1 FROM watch_chats c WHERE c.user_id = $1 AND c.bot_id = t.bot_id) AS linked
+       FROM watch_bot t LEFT JOIN server_watch w ON w.chosen_at = t.watch_chosen_at`,
+    [userId]
+  );
+  return rows[0] ?? null;
+}
+
+async function view(organizationId, userId) {
   const { rows } = await getPgPool().query(
     `SELECT CASE WHEN ${AlertService.visible} THEN COALESCE(n.name, w.node_name) END AS name, w.node_id, w.chosen_at,
+            w.ended_at IS NULL AND COALESCE('${TelegramBot.WATCH_CAPABILITY}' = ANY(n.node_capabilities), FALSE) AS can_write,
             CASE WHEN w.node_id IS NULL OR w.ended_at IS NOT NULL OR NOT ${AlertService.visible} THEN 'ended'
                  WHEN COALESCE(w.heard_at, w.chosen_at) < NOW() - INTERVAL '2 minutes' THEN 'silent'
                  WHEN w.ready THEN 'ready' ELSE 'preparing' END AS state,
@@ -203,7 +271,9 @@ async function view(organizationId) {
   return {
     watch: rows[0] ?? null,
     devices: await candidates(organizationId),
-    anybody_hears: await AlertService.platformHears('browser')
+    telegram: await botOf(userId),
+    anybody_hears:
+      (await AlertService.platformHears('browser')) || Boolean(rows[0]?.node_id && (await telegramOf(rows[0])))
   };
 }
 
@@ -234,6 +304,8 @@ async function choose(organizationId, nodeId, actor, { proof, ipAddress }) {
     // Two administrators at once: the later choice stands.
     await client.query('LOCK TABLE server_watch IN SHARE ROW EXCLUSIVE MODE');
     await client.query('DELETE FROM server_watch');
+    // The device before had the token, and nobody said that this one may have it. The chats wait for a new token of the same bot.
+    await client.query('DELETE FROM watch_bot');
     await client.query('INSERT INTO server_watch (node_id, node_name) VALUES ($1, $2)', [
       rows[0].id,
       rows[0].name || rows[0].id
@@ -266,15 +338,60 @@ const audit = (organizationId, eventType, watch, actor, ipAddress, message) =>
   });
 
 async function turnOff(organizationId, actor, ipAddress) {
-  const { rows } = await getPgPool().query('DELETE FROM server_watch RETURNING node_id, node_name');
+  const rows = await EnrollmentService.transaction(async (client) => {
+    const gone = await client.query('DELETE FROM server_watch RETURNING node_id, node_name');
+    await client.query('DELETE FROM watch_bot');
+    await client.query('DELETE FROM watch_chats');
+    await client.query('DELETE FROM telegram_links WHERE for_watch');
+    return gone.rows;
+  });
   if (!rows[0]) throw refuse(404, 'no_watch', 'no device watches the server');
   const message = `${rows[0].node_name} no longer watches the server`;
   await audit(organizationId, 'SERVER_WATCH_OFF', rows[0], actor, ipAddress, message);
 }
 
+/** Whoever came with the code is the caller: their chat, one for each person. */
+async function linkChat(actor, ipAddress) {
+  const { organizationId, language, botId, chat } = await TelegramBot.takeLink(actor.id, TelegramBot.WATCH);
+  if (!(await AlertService.mayHear(actor.id, organizationId))) {
+    throw refuse(403, 'not_a_member', 'only a member of the organisation is told');
+  }
+  await getPgPool().query(
+    `INSERT INTO watch_chats (user_id, organization_id, bot_id, chat, language) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (user_id) DO UPDATE SET organization_id = $2, bot_id = $3, chat = $4, language = $5,
+       created_at = EXCLUDED.created_at`,
+    [actor.id, organizationId, botId, await CryptoShreddingService.sealForOrg(organizationId, String(chat)), language]
+  );
+  await auditChat(organizationId, 'ALERTS_TURNED_ON', actor, ipAddress, 'turned on');
+}
+
+async function dropChat(actor, ipAddress) {
+  const { rows } = await getPgPool().query('DELETE FROM watch_chats WHERE user_id = $1 RETURNING organization_id', [
+    actor.id
+  ]);
+  if (!rows[0]) throw refuse(404, 'no_telegram_chat', 'no chat is linked');
+  await auditChat(rows[0].organization_id, 'ALERTS_TURNED_OFF', actor, ipAddress, 'turned off');
+}
+
+const auditChat = (organizationId, eventType, actor, ipAddress, what) =>
+  logAuditEvent({
+    eventType,
+    organizationId,
+    severity: 'info',
+    actorUserId: actor.id,
+    actorUsername: actor.username,
+    targetId: actor.id,
+    targetType: 'user',
+    message: `${actor.username} ${what} alerts from outside on Telegram`,
+    ipAddress
+  });
+
 /** Has the watch send a message to the caller's own browsers, the way the real one would go. */
 async function askTrial(organizationId, actor, ipAddress) {
-  if ((await browsersOf(actor.id)).length === 0) {
+  // So that a token that is no good is not tried, and is said.
+  await TelegramBot.checkWatchBot();
+  const { rows: watching } = await getPgPool().query('SELECT node_id, chosen_at FROM server_watch');
+  if ((await browsersOf(actor.id)).length === 0 && !(watching[0] && (await telegramOf(watching[0], actor.id)))) {
     throw refuse(409, 'nobody_to_tell', 'alerts are turned on in no browser of yours');
   }
   const { rows } = await getPgPool().query(
@@ -310,6 +427,22 @@ function startSweeper() {
   getPgPool()
     .query('UPDATE server_watch SET quiet_until = NULL WHERE quiet_until IS NOT NULL')
     .catch((err) => logger.warn(`[WATCH] the end of a stop on purpose is not written down: ${err.message}`));
+  // Nobody would notice otherwise that a token was renewed, until the day it matters.
+  const look = () =>
+    TelegramBot.checkWatchBot().catch((err) => logger.warn(`[WATCH] its bot was not looked at: ${err.message}`));
+  setInterval(look, BOT_LOOK_MS).unref();
 }
 
-module.exports = { CAPABILITY, answer, view, brief, choose, turnOff, askTrial, stopOnPurpose, startSweeper };
+module.exports = {
+  CAPABILITY,
+  answer,
+  view,
+  brief,
+  choose,
+  turnOff,
+  askTrial,
+  linkChat,
+  dropChat,
+  stopOnPurpose,
+  startSweeper
+};

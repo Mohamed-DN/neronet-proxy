@@ -168,7 +168,8 @@
     "error": {
       "telegram_token_refused": "Telegram non accetta il token. Chiedine uno a BotFather con /token e collegalo.",
       "telegram_bot_in_use": "Un altro programma legge i messaggi di questo bot. Fermalo un momento, o crea un bot solo per NeroNet.",
-      "telegram_no_answer": "Il server non raggiunge Telegram. Controlla che esca su Internet e riprova."
+      "telegram_no_answer": "Il server non raggiunge Telegram. Controlla che esca su Internet e riprova.",
+      "telegram_same_bot": "Questo è il bot del server. Al dispositivo ne serve uno suo."
     },
     "linkPhone": "Apri Telegram, tocca Avvia, poi torna qui.",
     "username": "Nome utente: {{name}}",
@@ -179,7 +180,7 @@
   "watch": {
     "title": "Avviso di server spento",
     "hint": "Se manca la corrente o Internet, il server non può avvisarti. Lo fa un tuo dispositivo che sta altrove: dopo 5 minuti senza risposta ti arriva un avviso. Quando il server torna te lo dice, con quanto è mancato.",
-    "privacy": "Quel dispositivo riceve messaggi già pronti, che non può leggere né cambiare. Chi lo gestisce, per esempio chi affitta il server, può vedere quali browser usi e quando il server non risponde.",
+    "privacy": "Quel dispositivo riceve messaggi già pronti, che non può leggere né cambiare. Chi lo gestisce, per esempio chi affitta il server, può vedere quali browser usi e quando il server non risponde. Su Telegram scrive con un bot suo, e Telegram può leggere quell'avviso.",
     "choose": "Scegli un dispositivo",
     "turnOn": "Attiva",
     "device": "Dispositivo",
@@ -197,7 +198,16 @@
       "ended": "Non controlla più: è stato bloccato, rimosso o dato a un'altra persona"
     },
     "endTitle": "Disattivare l'avviso di server spento?",
-    "endBody": "Quando il server è spento, nessuno ti avvisa più."
+    "endBody": "Quando il server è spento, nessuno ti avvisa più.",
+    "botAdd": "Anche su Telegram",
+    "botOn": "Questo avviso ti arriva anche su Telegram.",
+    "botGiven": "{{name}} riceve il token di questo bot. Chi entra in quel dispositivo può scriverti con quello.",
+    "botOpen": "Apri BotFather in Telegram e scrivi /newbot. Se avevi già un bot per questo, scrivi invece /revoke e scegli quello.",
+    "botRenew": "Apri BotFather in Telegram, scrivi /revoke e scegli questo bot.",
+    "botName": "A uno nuovo dai un nome che dica da dove scrive, per esempio “NeroNet, da fuori”, e un nome utente che finisce con “bot”.",
+    "botRevoke": "Il dispositivo conosce ancora il token di @{{name}}. Apri BotFather in Telegram, scrivi /revoke e scegli questo bot: così il vecchio token non vale più niente.",
+    "botTrialSent": "Inviata. Guarda Telegram, e le notifiche del browser se le usi.",
+    "botRefused": "Telegram non accetta più il token di questo bot. Finché non ne ha uno nuovo, lì non arriva niente."
   },
   "admission": {
     "title": "Nuovi dispositivi",
@@ -369,5 +379,21 @@
       "cannot_be_woken": "Questo computer non si può più accendere. Scegline un altro.",
       "second_factor_setup": "Prima collega un'app dei codici al tuo account, più su in questa pagina."
     }
+  },
+  "own": {
+    "title": "Dispositivi della stessa persona",
+    "hint": "Si raggiungono tra loro senza una regola per ognuno. Quelli di persone diverse no. Una regola che blocca vince sempre.",
+    "loadError": "Dispositivi non caricati",
+    "mode": {
+      "off": "Seguono le regole",
+      "person": "Si raggiungono, conferma la persona",
+      "admin": "Si raggiungono, conferma un amministratore"
+    },
+    "which": "Quali si raggiungono",
+    "whichHint": "Quelli senza segno restano fuori finché qualcuno non li conferma. Segna solo quelli che una persona usa da sola.",
+    "device": "{{name}}, di {{person}}",
+    "forwards": "Porta il traffico di altri: gli altri lo raggiungono, lui non raggiunge loro.",
+    "open": "Ora si raggiungono già tutti, anche quelli di persone diverse, perché passa anche ciò che non ha una regola.",
+    "close": "Blocca ciò che non ha una regola"
   }
 }

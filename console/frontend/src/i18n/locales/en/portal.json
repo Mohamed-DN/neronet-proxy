@@ -324,5 +324,22 @@
     "android": "Open the browser menu and choose \"Add to Home screen\".",
     "install": "Add to home screen",
     "dismiss": "Do not show again"
+  },
+  "whose": {
+    "is": "The device will belong to {{name}}.",
+    "notYou": "Not you?"
+  },
+  "own": {
+    "section": "Reach each other",
+    "hint": "Devices switched on here can open what is on the others. Those of other people stay out.",
+    "reach": "{{name}} reaches my others",
+    "title": "Let {{name}} reach your other devices?",
+    "body": "Whoever uses this device will be able to open what is on all the others switched on here. Do it only if nobody else uses it.",
+    "added": "Added {{when}}.",
+    "addedFrom": "Added {{when}} from the address {{address}}.",
+    "wrongCode": "The code is wrong or was already used. Wait for the next one and try again.",
+    "failed": "The change was not saved.",
+    "confirm": "Yes, only mine",
+    "askAdministrator": "Ask an administrator to switch one on."
   }
 }

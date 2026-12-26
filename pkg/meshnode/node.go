@@ -551,7 +551,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	var watch *serverWatch
 	if p.ExternalTUN == nil && p.IdentityPath != "" {
 		watch = newServerWatch(p.IdentityPath, ctrlClient.Answers)
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServerWatchCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServerWatchCapability, WatchTelegramCapability)
 		go watch.run(ctx)
 	}
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
@@ -689,9 +689,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						// rather than beating into the void until someone restarts the
 						// process by hand.
 						//
-						// A refused credential is the same situation seen through the
-						// credential check: it expired while the node was cut off, or the
-						// control plane lost the registration it belonged to.
+						// A refused credential asks for the same: it ended because the key was
+						// last proved more than a day ago (ADR 0017), it expired while the node
+						// was cut off, or the control plane lost the registration it belonged to.
 						if errors.Is(hbErr, control.ErrNodeUnknown) || errors.Is(hbErr, control.ErrUnauthorized) {
 							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, declared, netmaps.endpoints())
 							if p.rotator.recover(reErr) {
@@ -705,7 +705,11 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 								continue
 							}
 
-							log.Printf("[SOVEREIGN-NODE] Re-enrolled after the control plane lost this node: %s -> %s", nodeID, newID)
+							if newID == nodeID {
+								log.Printf("[SOVEREIGN-NODE] Proved this node's key to the control plane again")
+							} else {
+								log.Printf("[SOVEREIGN-NODE] Re-enrolled after the control plane lost this node: %s -> %s", nodeID, newID)
+							}
 							nodeID = newID
 							dropNode.Set(newID)
 

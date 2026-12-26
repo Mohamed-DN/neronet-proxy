@@ -168,7 +168,8 @@
     "error": {
       "telegram_token_refused": "Telegram does not accept the token. Get one from BotFather with /token and connect it.",
       "telegram_bot_in_use": "Another program reads the messages of this bot. Stop it there for a moment, or make a bot of its own for NeroNet.",
-      "telegram_no_answer": "The server cannot reach Telegram. Check that it gets out to the Internet, and try again."
+      "telegram_no_answer": "The server cannot reach Telegram. Check that it gets out to the Internet, and try again.",
+      "telegram_same_bot": "This is the server's bot. The device needs one of its own."
     },
     "linkPhone": "Open Telegram, tap Start, then come back here.",
     "username": "User name: {{name}}",
@@ -179,7 +180,7 @@
   "watch": {
     "title": "Server down alert",
     "hint": "Without power or Internet the server cannot tell you. A device of yours elsewhere does: after 5 minutes without an answer you get an alert. When the server is back it says so, and how long it was away.",
-    "privacy": "That device gets messages ready-made, which it can neither read nor change. Whoever runs it, for example who rents the server out, can see which browsers you use and when the server does not answer.",
+    "privacy": "That device gets messages ready-made, which it can neither read nor change. Whoever runs it, for example who rents the server out, can see which browsers you use and when the server does not answer. On Telegram it writes with a bot of its own, and Telegram can read that alert.",
     "choose": "Choose a device",
     "turnOn": "Turn on",
     "device": "Device",
@@ -197,7 +198,16 @@
       "ended": "No longer watches: it was blocked, removed or given to somebody else"
     },
     "endTitle": "Turn off the server down alert?",
-    "endBody": "When the server is down, nobody tells you any more."
+    "endBody": "When the server is down, nobody tells you any more.",
+    "botAdd": "Also on Telegram",
+    "botOn": "This alert also reaches you on Telegram.",
+    "botGiven": "{{name}} gets the token of this bot. Whoever gets into that device can write to you with it.",
+    "botOpen": "Open BotFather in Telegram and write /newbot. If you already had a bot for this, write /revoke instead and choose it.",
+    "botRenew": "Open BotFather in Telegram, write /revoke and choose this bot.",
+    "botName": "Give a new one a name that says where it writes from, for example “NeroNet, from outside”, and a user name that ends in “bot”.",
+    "botRevoke": "The device still knows the token of @{{name}}. Open BotFather in Telegram, write /revoke and choose this bot: then the old token is worth nothing.",
+    "botTrialSent": "Sent. Look at Telegram, and at the browser's notifications if you use them.",
+    "botRefused": "Telegram no longer accepts the token of this bot. Until it has a new one, nothing arrives there."
   },
   "admission": {
     "title": "New devices",
@@ -369,5 +379,21 @@
       "cannot_be_woken": "This computer can no longer be woken. Choose another.",
       "second_factor_setup": "Set up a code app for your account first, further up on this page."
     }
+  },
+  "own": {
+    "title": "Devices of the same person",
+    "hint": "They reach each other without a rule for each. Those of different people do not. A rule that blocks always wins.",
+    "loadError": "Devices not loaded",
+    "mode": {
+      "off": "They follow the rules",
+      "person": "Open, the person confirms",
+      "admin": "Open, an administrator confirms"
+    },
+    "which": "Which reach each other",
+    "whichHint": "Those without a tick stay out until somebody confirms them. Tick only those that one person uses alone.",
+    "device": "{{name}}, of {{person}}",
+    "forwards": "It carries the traffic of others: they reach it, it does not reach them.",
+    "open": "All devices reach each other now, also those of different people, because what no rule names passes too.",
+    "close": "Block what no rule names"
   }
 }

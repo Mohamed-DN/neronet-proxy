@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireAdministrator, administers } = require('../middleware/rbac');
+const { ownPasswordLimiter } = require('../middleware/rateLimit');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { NOT_A_JUDGEMENT, isAdministrator } = require('../utils/quarantine');
@@ -24,6 +25,7 @@ const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
 const DeviceNameService = require('../services/DeviceNameService');
 const DevicePersonService = require('../services/DevicePersonService');
+const OwnDevices = require('../services/OwnDevices');
 const AccessMethodService = require('../services/AccessMethodService');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
 
@@ -444,6 +446,35 @@ router.get('/profile/methods', async (req, res, next) => {
     next(err);
   }
 });
+
+// Which of the caller's own devices reach the others (ADR 0088), and their word on one of them.
+const own = (handler) => async (req, res, next) => {
+  try {
+    await handler(req);
+    return res.json({ own_devices: await OwnDevices.mine(orgOf(req), req.user.id) });
+  } catch (err) {
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    next(err);
+  }
+};
+router.get(
+  '/own',
+  own(() => {})
+);
+router.put(
+  '/:id/own',
+  ownPasswordLimiter,
+  own((req) =>
+    OwnDevices.letIn(orgOf(req), req.params.id, req.user, {
+      proof: { code: req.body?.totp_code, recovery_code: req.body?.recovery_code },
+      ipAddress: req.ip
+    })
+  )
+);
+router.delete(
+  '/:id/own',
+  own((req) => OwnDevices.takeOut(orgOf(req), req.params.id, req.user, req.ip))
+);
 
 // "Only I use it": the person who added a device with a store app says that it is theirs, so that what is opened to them
 // by name opens on it too. Anybody may say it of a device they added, and of nobody but themselves. What an administrator

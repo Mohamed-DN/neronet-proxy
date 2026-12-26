@@ -380,6 +380,19 @@ What to know before writing a rule:
 A policy test (`/api/acl/tests`) records what must keep working; a change that would
 break one is refused.
 
+### Devices of the same person
+
+**Settings > Devices of the same person** lets everybody reach their own devices without a rule for each
+([ADR 0088](../adr/0088-devices-of-one-person.md)). It is off until you choose it. A rule that blocks always wins.
+
+- Before you save, tick the devices that one person uses alone. The page shows who will reach whom. If everything passes without a rule
+  now, you can close that in the same step. Do it before people from outside your home join.
+- A device added later stays out until its person confirms it under **My devices** with a code of the second step, or you say on the
+  page of the device whose it is. Choose "Open, an administrator confirms" if only you should. Somebody without a second step has to ask you.
+- The person gets an alert when a device of theirs was let in, and takes it back with one tap.
+- An exit, a gateway or a device that opens a home network can be reached, and does not reach the others by this.
+- It ends when the device changes hands, somebody else signs in on it, or it gets another key.
+
 ### Groups
 
 **Access > Groups** puts people and devices under one name, such as "Family"
@@ -699,6 +712,10 @@ until whoever runs the platform chooses the device, with their password. After 5
 when the server is back it says from when to when it was away. Send a trial after you chose it. A device in the same house is of no use:
 it goes off together with the server. An update announces itself and raises no alert. Before you stop the server by hand for longer,
 run `node scripts/planned-stop.js` in the container of the backend: it is quiet for 30 minutes.
+
+This alert can come to Telegram as well ([ADR 0087](../adr/0087-telegram-from-outside.md)). Press **Also on Telegram** there and connect a second bot,
+not the one of the server: that device has to hold its token. Then link your chat and send a trial. If the device is stolen, sold or no longer
+yours, write `/revoke` to @BotFather and choose that bot, and the old token is worth nothing.
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and

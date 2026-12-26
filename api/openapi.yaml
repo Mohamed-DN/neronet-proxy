@@ -460,6 +460,91 @@ paths:
         "200":
           description: The pairs of devices that lose or gain ports, and how many stay as they are
 
+  /acl/own-devices:
+    get:
+      summary: Whether the devices of one person reach each other, and which take part (ADR 0088)
+      responses:
+        "200":
+          description: The switch and the devices that have a person
+    put:
+      summary: Set the switch and the devices that take part
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: ["off", person, admin] }
+                devices:
+                  type: array
+                  description: Those that take part; the others are out until somebody confirms them
+                  items: { type: string }
+                default_policy: { type: string, enum: [open, deny], description: Set in the same step }
+      responses:
+        "200":
+          description: The switch and the devices
+        "400":
+          description: A device is not there or has no person
+        "409":
+          description: A policy test would fail
+  /acl/own-devices/impact:
+    post:
+      summary: Which devices that would cut off or connect; writes nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: ["off", person, admin] }
+                devices:
+                  type: array
+                  description: Those that take part; the others are out until somebody confirms them
+                  items: { type: string }
+                default_policy: { type: string, enum: [open, deny], description: Set in the same step }
+      responses:
+        "200":
+          description: As /acl/impact
+  /devices/own:
+    get:
+      summary: The caller's devices and which reach the others; null while the switch is off
+      responses:
+        "200":
+          description: The devices, and whether the caller may confirm one
+  /devices/{id}/own:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Let one of the caller's own devices reach the others
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of the two
+              properties:
+                totp_code: { type: string }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: The caller's devices
+        "400":
+          description: The code is missing, wrong or was used before
+        "403":
+          description: An administrator has to do it
+        "404":
+          description: No such device of the caller
+    delete:
+      summary: Take it back; needs no code
+      responses:
+        "200":
+          description: The caller's devices
+
   # ----------------------------------------------------------------------------
   # Services: what runs on the devices, and who may use it (ADR 0053)
   # ----------------------------------------------------------------------------
@@ -812,7 +897,7 @@ paths:
       summary: The device elsewhere that tells the platform's administrators when this server does not answer (ADR 0085)
       responses:
         "200":
-          description: watch (name, state, trial) or null, devices that can be it with those that share their way out, anybody_hears
+          description: watch (name, state, can_write, trial) or null, devices that can be it with those that share their way out, telegram or null, anybody_hears
     put:
       summary: Choose the device
       requestBody:
@@ -854,6 +939,89 @@ paths:
           description: As GET. `trial` says later how many messages were taken
         "409":
           description: "`nobody_to_tell` without a browser of one's own, `no_trial_now` without a device or right after another"
+
+  /server-watch/telegram:
+    put:
+      summary: Give the device outside a bot on Telegram of its own, or a new token for it (ADR 0087)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, description: What BotFather gave. The device gets it. Never shown again }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "As GET /server-watch, with `telegram`: username, refused, in_use, linked"
+        "400":
+          description: "`telegram_token_refused`"
+        "409":
+          description: >-
+            `telegram_same_bot` for the bot of the server, `telegram_bot_in_use`, `watch_cannot_write` without a device
+            that is up to date
+    delete:
+      summary: Forget the bot and the chats linked with it. Asks for the caller's own password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+      responses:
+        "200":
+          description: As GET /server-watch
+
+  /server-watch/telegram/link:
+    post:
+      summary: Begin to link the caller's own chat with that bot, as /alerts/telegram/link does
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, time_zone]
+              properties:
+                language: { type: string, enum: [en, it] }
+                time_zone: { type: string }
+      responses:
+        "200":
+          description: url, good once and for ten minutes
+    get:
+      summary: How far it is. The server listens for the bot while this asks, the device never does
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), name, username, trouble"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: "state `none`"
+
+  /server-watch/telegram/link/confirm:
+    post:
+      summary: The one who came is the caller
+      responses:
+        "200":
+          description: As GET /server-watch
+        "409":
+          description: "`no_telegram_link`"
+
+  /server-watch/telegram/chat:
+    delete:
+      summary: Unlink the caller's own chat from that bot
+      responses:
+        "200":
+          description: As GET /server-watch
+        "404":
+          description: "`no_telegram_chat`"
 
   # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)

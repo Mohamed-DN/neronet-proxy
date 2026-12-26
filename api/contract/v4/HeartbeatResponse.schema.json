@@ -19,6 +19,25 @@
         "port"
       ]
     },
+    "WatchChatMessage": {
+      "properties": {
+        "chat": {
+          "type": "integer",
+          "maximum": 9007199254740991,
+          "minimum": 1
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "chat",
+        "text"
+      ]
+    },
     "WatchMessage": {
       "properties": {
         "address": {
@@ -66,6 +85,9 @@
           "type": "array",
           "maxItems": 20
         },
+        "telegram": {
+          "$ref": "#/$defs/WatchTelegram"
+        },
         "quiet_seconds": {
           "type": "integer",
           "maximum": 1800,
@@ -81,6 +103,27 @@
         "version"
       ]
     },
+    "WatchTelegram": {
+      "properties": {
+        "token": {
+          "type": "string",
+          "maxLength": 90
+        },
+        "chats": {
+          "items": {
+            "$ref": "#/$defs/WatchChatMessage"
+          },
+          "type": "array",
+          "maxItems": 10
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "token",
+        "chats"
+      ]
+    },
     "WatchTrial": {
       "properties": {
         "id": {
@@ -92,6 +135,9 @@
           },
           "type": "array",
           "maxItems": 20
+        },
+        "telegram": {
+          "$ref": "#/$defs/WatchTelegram"
         }
       },
       "additionalProperties": false,

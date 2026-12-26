@@ -47,6 +47,7 @@ const ALERTS = {
       'Somebody else changed your password',
       'If you did not ask for it, find out who did. Then choose a new one.'
     ],
+    'own-device': ['A device can reach your other devices now', 'Was it not you? Open NeroNet and take it back.'],
     other: ['Something is waiting for you', 'Open NeroNet.']
   },
   it: {
@@ -99,6 +100,7 @@ const ALERTS = {
       'Qualcun altro ha cambiato la tua password',
       'Se non lo hai chiesto, scopri chi è stato. Poi scegline una nuova.'
     ],
+    'own-device': ['Un dispositivo ora raggiunge gli altri tuoi', 'Non lo hai fatto tu? Apri NeroNet e toglilo.'],
     other: ['Qualcosa ti aspetta', 'Apri NeroNet.']
   }
 };

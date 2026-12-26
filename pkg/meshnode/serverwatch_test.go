@@ -2,6 +2,8 @@ package meshnode
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,7 +64,27 @@ func (h *watchHome) start() {
 		h.sent = append(h.sent, m.Address)
 		return false, nil
 	}
+	h.watch.write = func(_ context.Context, token string, m control.WatchChatMessage, at []netip.Addr) (bool, error) {
+		if len(at) == 0 || !h.line || token != testBot {
+			return false, errors.New("no way out")
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.sent = append(h.sent, fmt.Sprint(m.Chat))
+		return false, nil
+	}
 }
+
+// chats are messages to private chats, with the bot of the watch.
+func chats(numbers ...int64) *control.WatchTelegram {
+	t := &control.WatchTelegram{Token: testBot}
+	for _, n := range numbers {
+		t.Chats = append(t.Chats, control.WatchChatMessage{Chat: n, Text: "silent"})
+	}
+	return t
+}
+
+const testBot = "123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 // beat is one heartbeat that gets through, with what the server answers.
 func (h *watchHome) beat(order *control.WatchOrder) *control.WatchReport {
@@ -265,6 +287,101 @@ func TestWatchTriesTheSameWay(t *testing.T) {
 		h.beat(trial("t2"))
 		h.after(time.Minute, 2)
 	})
+}
+
+func TestWatchWritesToTelegram(t *testing.T) {
+	atHome(t, func(h *watchHome) { // a chat alone is enough
+		o := order("v1")
+		o.Telegram = chats(7, 8)
+		h.beat(o)
+		if r := h.beat(&control.WatchOrder{Version: "v1"}); !r.Ready {
+			t.Fatalf("a watch with two chats says %+v", r)
+		}
+		h.on = false
+		h.after(3*time.Minute, 0)
+		h.start()
+		h.after(6*time.Minute, 2)
+		h.after(3*time.Hour, 2)
+	})
+	atHome(t, func(h *watchHome) { // the bot was taken away from it, the browser stays
+		o := order("v1", watchMessage(chrome))
+		o.Telegram = chats(7)
+		h.beat(o)
+		h.beat(order("v2", watchMessage(chrome)))
+		if data, err := os.ReadFile(h.watch.path); err != nil || strings.Contains(string(data), testBot) {
+			t.Fatalf("it still holds the token: %v", err)
+		}
+		h.on = false
+		h.after(6*time.Minute, 1)
+	})
+	atHome(t, func(h *watchHome) {
+		o := order("v1")
+		o.Trial = &control.WatchTrial{ID: "t1", Messages: []control.WatchMessage{watchMessage(chrome)}, Telegram: chats(7)}
+		h.beat(o)
+		if r := h.beat(o); r.Trial == nil || *r.Trial != (control.WatchTrialResult{ID: "t1", Sent: 2, Of: 2}) {
+			t.Fatalf("the trial says %+v", r.Trial)
+		}
+	})
+}
+
+func TestWatchTakesNoOtherBotOrChat(t *testing.T) {
+	for what, change := range map[string]func(*control.WatchTelegram){
+		"path in the token": func(w *control.WatchTelegram) { w.Token = "123456789:" + strings.Repeat("A", 30) + "/../x" },
+		"token of nothing":  func(w *control.WatchTelegram) { w.Token = "" },
+		"group":             func(w *control.WatchTelegram) { w.Chats[0].Chat = -100 },
+		"empty text":        func(w *control.WatchTelegram) { w.Chats[0].Text = "" },
+		"long text":         func(w *control.WatchTelegram) { w.Chats[0].Text = strings.Repeat("a", 501) },
+		"eleven chats":      func(w *control.WatchTelegram) { w.Chats = slices.Repeat(w.Chats, 11) },
+	} {
+		w := chats(7)
+		change(w)
+		if checkWatchOrder(nil, w) == nil {
+			t.Errorf("taken: %s", what)
+		}
+	}
+	if checkWatchOrder(nil, chats(7)) != nil {
+		t.Error("a chat as it should be is refused")
+	}
+	if checkWatchOrder(slices.Repeat([]control.WatchMessage{watchMessage(chrome)}, 20), chats(7)) == nil {
+		t.Error("21 messages are taken")
+	}
+}
+
+// The token stands in the address, and every way in which a request can fail names the address.
+func TestWatchNeverNamesTheTokenOfItsBot(t *testing.T) {
+	broken := map[string]answerWith{
+		"cut off":   func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF },
+		"no answer": func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded },
+		"certificate": func(*http.Request) (*http.Response, error) {
+			return nil, &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}
+		},
+		"sent on": func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 302, Header: http.Header{"Location": {r.URL.String()}}, Body: io.NopCloser(strings.NewReader(r.URL.String()))}, nil
+		},
+		"refused": func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 401, Body: io.NopCloser(strings.NewReader(r.URL.String()))}, nil
+		},
+	}
+	for what, transport := range broken {
+		client := &http.Client{CheckRedirect: watchClient(nil).CheckRedirect, Transport: transport}
+		_, err := postWatchChat(t.Context(), client, testBot, control.WatchChatMessage{Chat: 7, Text: "x"})
+		if err == nil || strings.Contains(fmt.Sprintf("%v %+v %#v", err, err, err), testBot) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if _, err := postWatchChat(t.Context(), &http.Client{}, testBot+"\n", control.WatchChatMessage{}); err == nil || strings.Contains(err.Error(), testBot) {
+		t.Errorf("a token that makes no address: %v", err)
+	}
+	client := &http.Client{Transport: answerWith(func(r *http.Request) (*http.Response, error) {
+		body, _ := io.ReadAll(r.Body)
+		if r.URL.String() != "https://api.telegram.org/bot"+testBot+"/sendMessage" || string(body) != `{"chat_id":7,"protect_content":true,"text":"x"}` {
+			t.Errorf("sent %s %q", r.URL, body)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+	})}
+	if gone, err := postWatchChat(t.Context(), client, testBot, control.WatchChatMessage{Chat: 7, Text: "x"}); gone || err != nil {
+		t.Error(gone, err)
+	}
 }
 
 func TestWatchTakesNoOtherAddress(t *testing.T) {

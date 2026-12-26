@@ -4,7 +4,8 @@
  * Implements ADR 0017 (Node Identity v2):
  * - Opaque 256-bit bearer token generation (nnt1_<hex>)
  * - SHA-256 hashed storage in node_credentials
- * - 24-hour TTL with automatic rotation when remaining life is under 12 hours
+ * - 24-hour TTL with automatic rotation when remaining life is under 12 hours, up to 36 hours after the node last
+ *   proved its key; then it proves it again
  * - Immediate credential invalidation upon node quarantine or revocation
  */
 
@@ -15,6 +16,15 @@ const DeviceAdmission = require('./DeviceAdmission');
 
 const TOKEN_PREFIX = 'nnt1_';
 
+// A credential buys the next one only for a while after its node proved that it holds its key, which is what a
+// registration does. In other hands it therefore ends by itself. The node of a credential that ended is answered 401 at
+// its next heartbeat and registers at once, with its key alone.
+const RENEWS_HOURS = 18;
+const PROOF_HOURS = 36;
+// The last credential ends up to this much earlier, so that nodes that came back together do not all prove their keys
+// in the same minute. The sum leaves it more than the 12 hours at which it would be renewed.
+const SPREAD_HOURS = 6;
+
 function hashToken(rawToken) {
   return crypto
     .createHash('sha256')
@@ -23,9 +33,10 @@ function hashToken(rawToken) {
 }
 
 /**
- * Mints an ephemeral bearer credential for an enrolled node.
+ * Mints an ephemeral bearer credential for an enrolled node. provedAt is when the node last proved its key: now, unless
+ * the credential continues an earlier one.
  */
-async function mintCredential(nodeId, ttlHours = 24, client = null) {
+async function mintCredential(nodeId, ttlHours = 24, client = null, provedAt = null) {
   if (!nodeId) {
     throw new Error('nodeId is required to mint a credential');
   }
@@ -38,9 +49,9 @@ async function mintCredential(nodeId, ttlHours = 24, client = null) {
 
   const pool = client || getPgPool();
   await pool.query(
-    `INSERT INTO node_credentials (id, node_id, token_hash, expires_at, created_at)
-     VALUES ($1, $2, $3, $4, NOW())`,
-    [credId, nodeId, tokenHash, expiresAt]
+    `INSERT INTO node_credentials (id, node_id, token_hash, expires_at, created_at, proved_at)
+     VALUES ($1, $2, $3, $4, NOW(), COALESCE($5::timestamptz, NOW()))`,
+    [credId, nodeId, tokenHash, expiresAt, provedAt]
   );
 
   return {
@@ -141,7 +152,7 @@ async function revokeNodeCredentials(nodeId, client = null) {
 }
 
 /**
- * Checks if credential lifetime has less than threshold remaining and rotates it.
+ * Checks if credential lifetime has less than threshold remaining and rotates it, while the node's proof is recent.
  */
 async function checkAndRotateCredential(credentialId, nodeId, remainingHoursThreshold = 12) {
   const client = await getPgPool().connect();
@@ -153,10 +164,16 @@ async function checkAndRotateCredential(credentialId, nodeId, remainingHoursThre
     const spent = await client.query(
       `UPDATE node_credentials SET revoked_at = NOW()
         WHERE id = $1 AND node_id = $2 AND revoked_at IS NULL AND expires_at < NOW() + make_interval(hours => $3)
-        RETURNING id`,
-      [credentialId, nodeId, remainingHoursThreshold]
+          AND proved_at > NOW() - make_interval(hours => $4)
+        RETURNING proved_at, EXTRACT(EPOCH FROM NOW() - proved_at)::float8 / 3600 AS proof_age`,
+      [credentialId, nodeId, remainingHoursThreshold, RENEWS_HOURS]
     );
-    const minted = spent.rowCount > 0 ? await mintCredential(nodeId, 24, client) : null;
+    let minted = null;
+    if (spent.rowCount > 0) {
+      const { proved_at: provedAt, proof_age: age } = spent.rows[0];
+      const left = PROOF_HOURS - Math.random() * SPREAD_HOURS - age;
+      minted = await mintCredential(nodeId, Math.min(24, left), client, provedAt);
+    }
     await client.query('COMMIT');
     if (minted) {
       return { rotated: true, new_credential: minted.credential, credential_expires_at: minted.expiresAt };

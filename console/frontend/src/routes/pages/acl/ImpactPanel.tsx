@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next';
 
 import { because } from '../../../services/because';
 import { useAclImpact } from '../../../services/queries';
-import type { AclChange, AclImpact, AclImpactPair } from '../../../services/types';
+import type { AclChange, AclImpact, AclImpactPair, OwnDevicesChange } from '../../../services/types';
 import { Button } from '../../../ui';
 import { openWords } from './words';
 
 const FIRST_SHOWN = 6;
 
 /** The change once it has stopped changing, so that typing a port does not ask four times. */
-function useSettled(change: AclChange | null): AclChange | null {
+function useSettled<T>(change: T | null): T | null {
   const text = change ? JSON.stringify(change) : null;
   const [settled, setSettled] = useState(text);
   useEffect(() => {
@@ -19,7 +19,7 @@ function useSettled(change: AclChange | null): AclChange | null {
     return () => clearTimeout(timer);
   }, [text]);
   // While the two differ the last answer is about something else: ask nothing, show "checking".
-  return settled && settled === text ? (JSON.parse(settled) as AclChange) : null;
+  return settled && settled === text ? (JSON.parse(settled) as T) : null;
 }
 
 export interface ImpactState {
@@ -30,9 +30,9 @@ export interface ImpactState {
 }
 
 /** What saving `change` would do to the devices. Null while the form cannot be saved anyway. */
-export function useImpact(change: AclChange | null): ImpactState {
+export function useImpact(change: AclChange | OwnDevicesChange | null, path?: string): ImpactState {
   const settled = useSettled(change);
-  const query = useAclImpact(settled);
+  const query = useAclImpact(settled, path);
   return {
     impact: settled ? query.data : undefined,
     checking: change !== null && (settled === null || query.isFetching),

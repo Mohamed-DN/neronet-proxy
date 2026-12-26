@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const AclEngine = require('../services/AclEngine');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
 const AclImpact = require('../services/AclImpact');
+const OwnDevices = require('../services/OwnDevices');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
@@ -54,7 +55,7 @@ async function rulesOrganization(req, rules) {
 
 // Open means every peer is permitted: no rule applies and the default policy is open.
 async function policyIsOpen(req, rules) {
-  if (rules.some((rule) => !rule.service_id)) return false;
+  if (rules.some((rule) => !rule.service_id && !rule.own)) return false;
   if (!isPostgres()) return true;
   const orgRes = await getPgPool().query('SELECT default_policy FROM organizations WHERE id = $1', [orgOf(req)]);
   return orgRes.rows.length > 0 && orgRes.rows[0].default_policy === 'open';
@@ -618,6 +619,83 @@ router.put('/default-policy', requireAdministrator, async (req, res, next) => {
     });
   } catch (err) {
     if (refusedByPolicyTests(res, err)) return;
+    next(err);
+  }
+});
+
+// 6b. The devices of one person among themselves (ADR 0088).
+const ownDevicesAsked = (body) => {
+  const { mode, devices = [], default_policy: defaultPolicy } = body || {};
+  if (!OwnDevices.MODES.includes(mode)) return { error: `mode must be one of ${OwnDevices.MODES.join(', ')}` };
+  if (!Array.isArray(devices) || devices.length > 1000 || devices.some((id) => typeof id !== 'string')) {
+    return { error: 'devices must be a list of ids' };
+  }
+  if (defaultPolicy !== undefined && !['open', 'deny'].includes(defaultPolicy)) {
+    return { error: 'default_policy must be either "open" or "deny"' };
+  }
+  return { mode, devices, defaultPolicy };
+};
+
+router.get('/own-devices', requireAdministrator, async (req, res, next) => {
+  try {
+    return res.json(await OwnDevices.view(orgOf(req), accessTierOf(req) === 'root'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// What it would open and close, by device. Writes nothing.
+router.post('/own-devices/impact', requireAdministrator, async (req, res, next) => {
+  try {
+    const asked = ownDevicesAsked(req.body);
+    if (asked.error) return res.status(400).json({ error: asked.error });
+    const seesHidden = accessTierOf(req) === 'root';
+    const compare = ({ before, after }) =>
+      AclImpact.compare({
+        organizationId: orgOf(req),
+        accessTier: accessTierOf(req),
+        before,
+        after,
+        cancelled: () => res.destroyed
+      });
+    const impact = await OwnDevices.set(orgOf(req), asked, { seesHidden, look: compare });
+    if (!impact) return;
+    return res.json(impact);
+  } catch (err) {
+    if (err.code === 'no_such_device') return res.status(err.status).json({ error: err.message, code: err.code });
+    next(err);
+  }
+});
+
+router.put('/own-devices', requireAdministrator, async (req, res, next) => {
+  try {
+    const asked = ownDevicesAsked(req.body);
+    if (asked.error) return res.status(400).json({ error: asked.error });
+    const org = orgOf(req);
+    const seesHidden = accessTierOf(req) === 'root';
+    const previous = await OwnDevices.modeOf(org);
+    await OwnDevices.set(org, asked, { seesHidden });
+    await logAuditEvent({
+      eventType: 'ACL_OWN_DEVICES_CHANGED',
+      organizationId: org,
+      severity: 'warn',
+      actorUserId: req.user.id,
+      actorUsername: req.user.username,
+      targetId: org,
+      targetType: 'organization',
+      message: `Devices of the same person among themselves: ${asked.mode}`,
+      ipAddress: req.ip,
+      metadata: {
+        before: previous,
+        after: asked.mode,
+        devices: asked.devices.length,
+        default_policy: asked.defaultPolicy
+      }
+    });
+    return res.json(await OwnDevices.view(org, seesHidden));
+  } catch (err) {
+    if (refusedByPolicyTests(res, err)) return;
+    if (err.code === 'no_such_device') return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });

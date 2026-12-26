@@ -97,6 +97,16 @@ async function assign(nodeId, organizationId, userId, { signedIn = false } = {})
             AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER}))`,
         [organizationId || 'org-default', nodeId, signedIn ? null : userId, signedIn]
       );
+      // Named by an administrator is confirmed by one (ADR 0088), once the switch is on. Before that it opens nothing,
+      // and its person would be told that it does; turning the switch on proposes it.
+      const OwnDevices = require('./OwnDevices');
+      if (
+        rowCount === 1 &&
+        userId &&
+        !signedIn &&
+        (await OwnDevices.modeOf(organizationId || 'org-default', client)) !== 'off'
+      )
+        await OwnDevices.confirm(client, nodeId, userId, true);
       return rowCount === 1;
     })
   );

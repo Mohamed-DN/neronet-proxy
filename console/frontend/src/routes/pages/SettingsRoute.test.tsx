@@ -141,6 +141,7 @@ function render({
       }
       if (url === '/api/organizations/org-a/access-methods') return json({ organization_id: 'org-a', ...accessNow });
       if (url === '/api/devices/gateways') return json({ gateways });
+      if (url === '/api/acl/own-devices') return json({ mode: 'off', devices: [] });
       if (url === '/api/name-filter') return json({ lists: [], exceptions: [], devices: [] });
       if (url === '/api/organizations/org-a') {
         return json({

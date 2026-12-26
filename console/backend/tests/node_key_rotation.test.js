@@ -90,9 +90,16 @@ describe('Node key rotation', () => {
     assert.strictEqual(asked.body.node.key_rotation_requested, true);
     assert.strictEqual((await beat(node)).body.rotate_key, true);
 
+    await pool.query(
+      `INSERT INTO own_devices (node_id, user_id, public_key_hex, by_administrator)
+       SELECT $1, id, $2, FALSE FROM users ORDER BY id LIMIT 1`,
+      [node.id, node.key]
+    );
     const next = nodeKey();
     const res = await control('/rotate-key', node, await rotation(node, next));
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    const own = await pool.query('SELECT public_key_hex FROM own_devices WHERE node_id = $1', [node.id]);
+    assert.strictEqual(own.rows[0].public_key_hex, next, 'it showed both keys: its person need not say it again');
     assert.deepStrictEqual(res.body, { rotated: true, node_id: node.id });
 
     assert.strictEqual((await beat(node)).status, 401, 'the credential of the old identity must stop working');

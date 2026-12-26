@@ -481,13 +481,15 @@ type WatchTrialResult struct {
 	Of   int    `json:"of" jsonschema:"minimum=0,maximum=20"`
 }
 
-// WatchOrder is what the watch sends when the server does not answer.
+// WatchOrder is what the watch sends when the server does not answer. Messages and chats are at most 20 together.
 type WatchOrder struct {
 	Version string `json:"version"`
 	// ToldHeard says that the report of having told is written down. Until then the node repeats it.
 	ToldHeard bool `json:"told_heard,omitempty"`
 	// Messages are there only when the node reported another version.
 	Messages *[]WatchMessage `json:"messages,omitempty" jsonschema:"maxItems=20"`
+	// Telegram comes and goes with Messages. Only a node that announced server-watch-telegram-v1 is given one.
+	Telegram *WatchTelegram `json:"telegram,omitempty"`
 	// QuietSeconds says that the server is about to stop on purpose, and for how long that is no news.
 	QuietSeconds int         `json:"quiet_seconds,omitempty" jsonschema:"minimum=0,maximum=1800"`
 	Trial        *WatchTrial `json:"trial,omitempty"`
@@ -497,6 +499,20 @@ type WatchOrder struct {
 type WatchTrial struct {
 	ID       string         `json:"id"`
 	Messages []WatchMessage `json:"messages" jsonschema:"maxItems=20"`
+	Telegram *WatchTelegram `json:"telegram,omitempty"`
+}
+
+// WatchTelegram is what the watch says with a bot that is for the watch alone (ADR 0087). Telegram takes nothing made ready
+// beforehand, so this holds the token of the bot, which is a secret.
+type WatchTelegram struct {
+	Token string             `json:"token" jsonschema:"maxLength=90"`
+	Chats []WatchChatMessage `json:"chats" jsonschema:"maxItems=10"`
+}
+
+// WatchChatMessage is one text for one private chat.
+type WatchChatMessage struct {
+	Chat int64  `json:"chat" jsonschema:"minimum=1,maximum=9007199254740991"`
+	Text string `json:"text" jsonschema:"maxLength=500"`
 }
 
 // WatchMessage is one message to one browser, encrypted to it (RFC 8291) and signed by the server (RFC 8292). The node makes

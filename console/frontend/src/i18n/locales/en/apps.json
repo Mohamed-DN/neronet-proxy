@@ -37,7 +37,7 @@
   "done": {
     "approved": {
       "title": "The app is connected",
-      "body": "Go back to the app. It finishes by itself in a few seconds."
+      "body": "It has your services. Go back to the app: it finishes by itself in a few seconds."
     },
     "denied": {
       "title": "You denied it",

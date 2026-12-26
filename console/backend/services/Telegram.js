@@ -55,7 +55,7 @@ async function write(token, chat, text, language, fetch) {
   const { result, refused, why, pause } = await call(
     token,
     'sendMessage',
-    { chat_id: chat, text: `${text}\n\n${FOOT[language]}`, protect_content: true },
+    { chat_id: chat, text: withFoot(text, language), protect_content: true },
     fetch
   );
   if (result) return 'sent';
@@ -65,10 +65,28 @@ async function write(token, chat, text, language, fetch) {
   return refused === 403 || (refused === 400 && /chat not found/i.test(why)) ? 'gone' : 'failed';
 }
 
+/** What a chat reads for a text. */
+const withFoot = (text, language) => `${text}\n\n${FOOT[language]}`;
+
+/** One alert as a whole, for whoever writes it in place of this server. */
+function textOf(alert, language) {
+  const { title, body } = wordsOf(alert, language);
+  return withFoot(`${title}\n${body}`, language);
+}
+
 /** One alert, in the words a browser would show. */
 function tell(token, { chat, time_zone: timeZone }, alert, language, fetch) {
   const { title, body } = wordsOf(alert, language, timeZone);
   return write(token, chat, `${title}\n${body}`, language, fetch);
 }
 
-module.exports = { AT_ONCE, TOKEN, call, tell, write };
+/** Whether times can be written in it. */
+function isTimeZone(name) {
+  try {
+    return typeof name === 'string' && name.length <= 64 && Boolean(new Intl.DateTimeFormat('en', { timeZone: name }));
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { AT_ONCE, TOKEN, call, isTimeZone, tell, textOf, write };

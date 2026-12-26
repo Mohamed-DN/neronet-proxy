@@ -17,12 +17,15 @@ Group=neronet-xray
 # Before each start, systemd runs the "+" command with full privileges and puts a private copy
 # of the file in this unit's runtime directory, readable by neronet-xray only. The file is read
 # as the node's user: a link that the node puts there reaches nothing that the node cannot read
-# itself. The directory is removed when the unit stops.
+# itself, and that reader can gain no privilege. The copy is made with mode 0400 and handed over
+# without following a link, because the directory belongs to neronet-xray. The directory is
+# removed when the unit stops.
 RuntimeDirectory=neronet-gateway-xray
 RuntimeDirectoryMode=0700
-ExecStartPre=+/bin/sh -ec 'cd /run/neronet-gateway-xray; umask 077; set -C; \
-    setpriv --reuid=neronet-gw --regid=neronet-gw --clear-groups head -c 1048576 /var/lib/neronet-gateway/xray/config.json >config.json; \
-    chown neronet-xray:neronet-xray config.json; chmod 0400 config.json'
+ExecStartPre=+/bin/sh -ec 'cd /run/neronet-gateway-xray; umask 0277; set -C; \
+    setpriv --reuid=neronet-gw --regid=neronet-gw --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all \
+    head -c 1048576 /var/lib/neronet-gateway/xray/config.json >config.json; \
+    chown -h neronet-xray:neronet-xray config.json'
 ExecStart=/usr/lib/neronet-gateway/xray run -c /run/neronet-gateway-xray/config.json
 Restart=on-failure
 RestartSec=5s
