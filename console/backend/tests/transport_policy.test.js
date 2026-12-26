@@ -240,11 +240,32 @@ describe('Transport policy authority', () => {
         assert.ok(!names(below.without).includes('hyb-secret'));
         assert.strictEqual(below.devices, body.devices - 1);
 
+        assert.deepStrictEqual([below.others, body.others], [true, false]);
+
         const refused = await ask('put', '').send({ require_hybrid: true });
         assert.deepStrictEqual([refused.status, refused.body.code], [409, 'devices_left_out']);
         assert.deepStrictEqual(refused.body.without, body.without);
         assert.strictEqual((await OrgService.getOrganization('org-default')).require_hybrid, false);
-        assert.strictEqual((await ask('put', '').send({ require_hybrid: true, leave_out: true })).status, 200);
+        // Another administrator lets in a second gateway while the question is open: what was confirmed is not that.
+        await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, profile_gateway_endpoint)
+          VALUES ('hyb-gw', 'usr-hyb', 'hyb-gw', '100.99.1.2', 'fd99::1:2', 'hyb-gw', 'org-default', 'mesh', 'gw.example:51820')`);
+        for (const word of [true, body.seen]) {
+          const stale = await ask('put', '').send({ require_hybrid: true, leave_out: word });
+          assert.strictEqual(stale.status, 409);
+          assert.ok(stale.body.without.some((d) => d.name === 'hyb-gw' && d.phones));
+        }
+        const { seen } = (await ask('get', '/post-quantum')).body;
+        assert.strictEqual((await ask('put', '').send({ require_hybrid: true, leave_out: seen })).status, 200);
+        assert.strictEqual((await ask('put', '').send({ require_hybrid: false })).status, 200);
+        // Whoever may not know of a hidden device is asked all the same, and is not told that there is one.
+        const { rows: were } = await pool.query("SELECT id, node_capabilities FROM nodes WHERE id NOT LIKE 'hyb-%'");
+        await pool.query("UPDATE nodes SET node_capabilities = '{hybrid-kex-v1}' WHERE id <> 'hyb-secret'");
+        const blind = await ask('put', '', 'standard').send({ require_hybrid: true });
+        assert.deepStrictEqual([blind.status, blind.body.without, blind.body.others], [409, [], true]);
+        const agreed = { require_hybrid: true, leave_out: blind.body.seen };
+        assert.strictEqual((await ask('put', '', 'standard').send(agreed)).status, 200);
+        for (const { id, node_capabilities: had } of were)
+          await pool.query('UPDATE nodes SET node_capabilities = $2 WHERE id = $1', [id, had]);
         assert.strictEqual((await ask('put', '').send({ require_hybrid: false })).status, 200);
       } finally {
         await pool.query("DELETE FROM nodes WHERE id LIKE 'hyb-%'");

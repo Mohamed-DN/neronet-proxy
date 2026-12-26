@@ -87,13 +87,15 @@ router.put('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
     }
 
     const { leave_out: leaveOut, ...wanted } = req.body || {};
-    if (wanted.require_hybrid === true && leaveOut !== true) {
-      const { without } = await OrgService.hybridDevices(req.params.id, tierOf(req.user));
-      if (without.length > 0) {
+    if (wanted.require_hybrid === true) {
+      const { without, others, seen } = await OrgService.hybridDevices(req.params.id, tierOf(req.user));
+      if ((without.length > 0 || others) && leaveOut !== seen) {
         return res.status(409).json({
           error: 'Some devices would no longer reach the others. Confirm with leave_out.',
           code: 'devices_left_out',
-          without
+          without,
+          others,
+          seen
         });
       }
     }

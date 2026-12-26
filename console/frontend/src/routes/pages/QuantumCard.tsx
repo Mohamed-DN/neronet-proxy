@@ -21,6 +21,8 @@ export function QuantumCard({ organization }: { organization: Organization }) {
   if (organization.require_hybrid === undefined) return null;
   const on = organization.require_hybrid;
   const without = devices.data?.without ?? [];
+  // Somebody who may not know of every device is always asked: the server does not say whether there are more.
+  const others = devices.data?.others ?? false;
   const list = (all: typeof without) =>
     all.length > SHOWN
       ? t('quantum.more', {
@@ -54,7 +56,7 @@ export function QuantumCard({ organization }: { organization: Organization }) {
             </p>
           ) : (
             <p className="text-body text-content">
-              {t((devices.data?.devices ?? 0) > 0 ? 'quantum.all' : 'quantum.none')}
+              {t(others ? 'quantum.allSeen' : (devices.data?.devices ?? 0) > 0 ? 'quantum.all' : 'quantum.none')}
             </p>
           )}
           <FormField label={t('quantum.only')}>
@@ -62,7 +64,7 @@ export function QuantumCard({ organization }: { organization: Organization }) {
               checked={on}
               disabled={update.isPending}
               onCheckedChange={(next) => {
-                if (next && without.length > 0) setAsking(true);
+                if (next && (without.length > 0 || others)) setAsking(true);
                 else update.mutate({ require_hybrid: next }, { onError: refused });
               }}
             />
@@ -77,13 +79,18 @@ export function QuantumCard({ organization }: { organization: Organization }) {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={t('quantum.askTitle')}
-        description={[t('quantum.askBody', { names }), phones].filter(Boolean).join(' ')}
-        confirmLabel={t('quantum.askYes')}
+        title={t(without.length > 0 ? 'quantum.askTitle' : 'quantum.askTitleOthers')}
+        description={[without.length > 0 && t('quantum.askBody', { names }), phones, others && t('quantum.others')]
+          .filter(Boolean)
+          .join(' ')}
+        confirmLabel={t(without.length > 0 ? 'quantum.askYes' : 'quantum.askYesOthers')}
         tone="danger"
         busy={update.isPending}
         onConfirm={() =>
-          update.mutate({ require_hybrid: true, leave_out: true }, { onSettled: () => setAsking(false) })
+          update.mutate(
+            { require_hybrid: true, leave_out: devices.data?.seen },
+            { onSettled: () => setAsking(false), onError: refused }
+          )
         }
       />
     </Card>

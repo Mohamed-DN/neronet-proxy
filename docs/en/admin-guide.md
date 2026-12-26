@@ -83,6 +83,9 @@ over. If something is wrong, or the power goes, the old version starts again as 
   press "Let the devices in again". Remove the stolen device on the site before you do. Devices that already reach each
   other directly are not cut off by this.
 - Opening the program a second time leads to the page that is open already.
+- If the new version stops after it has opened, the old one does not come back by itself: people may have used the new one.
+  The guide then has the button **Go back to the version of before**. What was done since is missing afterwards. It stays on
+  the computer for seven days.
 - The data of the old version is deleted when the new one has made its first backup. Without a backup it is emptied after
   seven days. Deleted data can still be found on the disk by somebody who takes the disk out, so encrypt it if that
   matters to you.
@@ -677,7 +680,8 @@ each pair rotates every two minutes; that rotation is classical cryptography. Th
 between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. **Settings >
 Protection from quantum computers** names the devices that cannot yet, and one switch there leaves them out until they are
 updated. Phones that go through such a gateway lose the other devices with it. Over the API `require_hybrid: true` is
-refused with 409 and the list, until `leave_out: true` comes with it. To hold a node to it whatever the console says, set `SOVEREIGN_POST_QUANTUM=required` on it: it then refuses tunnels
+refused with 409 and the list, until the `seen` of that answer comes with it as `leave_out`: a device that came since is
+asked about again. To hold a node to it whatever the console says, set `SOVEREIGN_POST_QUANTUM=required` on it: it then refuses tunnels
 without it, and a console or relay whose TLS cannot do the same (the console's own nginx can). Update
 the console before the nodes, or restart them after it. With `required` a gateway also refuses
 stock WireGuard devices, whose handshake is classical with a pre-shared key: to serve them set

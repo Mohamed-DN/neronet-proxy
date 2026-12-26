@@ -227,7 +227,7 @@ export function useHybridDevices(orgId: string, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.organization(orgId), 'post-quantum'],
     queryFn: () =>
-      apiRequest<{ devices: number; without: DeviceWithoutHybrid[] }>(
+      apiRequest<{ devices: number; without: DeviceWithoutHybrid[]; others: boolean; seen: string }>(
         `/organizations/${encodeURIComponent(orgId)}/post-quantum`
       ),
     enabled

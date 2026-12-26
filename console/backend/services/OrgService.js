@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool, transaction } = require('../db/index');
 const { parseEnding } = require('../utils/meshNames');
+const crypto = require('node:crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
 
@@ -141,10 +142,11 @@ class OrgService {
   /**
    * Which devices with the NeroNet program cannot do the hybrid handshake (ADR 0050), and how many there are with it. Who may
    * not know that a compartment exists is not told of its devices either, not even how many: they come with the root tier.
+   * `others` says to everybody else that there may be more, whether or not there are.
    */
   static async hybridDevices(orgId, accessTier) {
     const { rows } = await getPgPool().query(
-      `SELECT COALESCE(n.name, n.id) AS name, COALESCE(n.is_default_profile_gateway, FALSE) AS phones,
+      `SELECT COALESCE(n.name, n.id) AS name, n.id, (n.profile_gateway_endpoint IS NOT NULL) AS phones,
               'hybrid-kex-v1' = ANY(n.node_capabilities) AS hybrid
          FROM nodes n
          LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
@@ -153,8 +155,14 @@ class OrgService {
         ORDER BY phones DESC, name`,
       [orgId, accessTier]
     );
-    const without = rows.filter((r) => !r.hybrid).map(({ name, phones }) => ({ name, phones }));
-    return { devices: rows.length, without };
+    const lacking = rows.filter((r) => !r.hybrid);
+    // What somebody who confirms has seen: the same word only for the same devices.
+    const seen = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(lacking.map((r) => [r.id, r.phones]).sort()))
+      .digest('hex');
+    const without = lacking.map(({ name, phones }) => ({ name, phones }));
+    return { devices: rows.length, without, others: accessTier !== 'root', seen };
   }
 
   static async updateOrganization(
