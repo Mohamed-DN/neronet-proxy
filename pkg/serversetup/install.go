@@ -286,7 +286,7 @@ func (i *Installer) run(ctx context.Context, task string, do func(context.Contex
 	if err := i.Engine.Check(ctx); err != nil {
 		return err
 	}
-	if rec := i.Status().Record; rec != nil && task != "settle" {
+	if rec := i.Status().Record; rec != nil && task != "settle" && task != "back" {
 		switch {
 		case rec.Ready && semver.Compare(i.Version, rec.Version) < 0 && task != "access" && task != "copy":
 			return &Problem{Code: "older_program", Detail: rec.Version} // it would bring its own old files
@@ -377,7 +377,10 @@ func (i *Installer) finish(ctx context.Context, s Settings) error {
 
 func (i *Installer) backups(ctx context.Context, s Settings) error {
 	i.step("backup")
-	_, err := i.compose(ctx, s, "--profile", "backup", "up", "--detach", "--no-build", "backup")
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	// Without what it depends on: the backend can be what has to be repaired.
+	_, err := i.compose(ctx, s, "--profile", "backup", "up", "--detach", "--no-build", "--no-deps", "backup")
 	return err
 }
 
@@ -401,7 +404,7 @@ func (i *Installer) remember(r Record) error {
 		if r.Old == nil {
 			r.Old = was.Old
 		}
-		r.Project, r.Leaving, r.WentBack, r.Closed = was.Project, was.Leaving, was.WentBack, was.Closed
+		r.Project, r.Leaving, r.WentBack, r.Copies, r.Closed = was.Project, was.Leaving, was.WentBack, was.Copies, was.Closed
 	}
 	if err := r.save(i.Dir); err != nil {
 		return err

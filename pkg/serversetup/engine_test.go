@@ -72,7 +72,7 @@ func remove(t *testing.T, i *Installer, _ Settings) {
 		return out
 	}
 	base := i.Engine.Project()
-	if err := i.stopForgetting(ctx); err != nil {
+	if err := i.removeLabelled(ctx, forgetting+"="+base); err != nil {
 		t.Error(err)
 	}
 	for _, project := range []string{base, base + secondly} {
@@ -137,7 +137,7 @@ func TestEngineHomeServer(t *testing.T) {
 	id := gatewayOf(t, first, home)
 
 	newer := realAt(t, "v1.0.1", oldDir, "neronet-server-test-a", images)
-	settle(t, "the update", newer, home, newer.Update(ctx))
+	settle(t, "the update", newer, home, newer.Update(ctx, false))
 	signIn(t, home.URL(), ca(oldDir), nil)
 
 	settle(t, "the home network", newer, home, newer.SetHomeNetwork(ctx, true, false, nil))

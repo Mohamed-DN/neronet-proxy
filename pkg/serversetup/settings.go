@@ -141,6 +141,8 @@ type Record struct {
 	Next     *Next     `json:"next,omitempty"`
 	Leaving  *Leaving  `json:"leaving,omitempty"`
 	WentBack *WentBack `json:"wentBack,omitempty"`
+	// Copies is the project of an update that went back whose copies could not be deleted yet.
+	Copies string `json:"copies,omitempty"`
 	// Closed says that somebody has cut all devices off (CloseAccess).
 	Closed bool `json:"closed,omitempty"`
 }

@@ -32,6 +32,7 @@ type machine struct {
 	said       []string
 	both       bool // two servers have run together
 	folder     string
+	named      string            // a volume with a name of its own in the person's file, which no container holds
 	elsewhere  map[string]string // volumes that are a place somebody gave them
 }
 
@@ -61,7 +62,7 @@ func (m *machine) does(line string, what func() (string, error)) (string, error)
 		m.off = true
 		return "", errPower
 	}
-	if m.refuse != "" && strings.Contains(line, m.refuse) {
+	if m.refuse != "" && slices.ContainsFunc(strings.Split(m.refuse, "|"), func(s string) bool { return strings.Contains(line, s) }) {
 		return "the reason", errors.New("exit status 1")
 	}
 	out, err := what()
@@ -160,7 +161,21 @@ func (m *machine) run(line string, args []string) (string, error) {
 	case "start":
 		c := m.find(args[1])
 		c.running, c.stopped = true, false
+	case "rm":
+		m.containers = slices.DeleteFunc(m.containers, func(c *box) bool { return slices.Contains(args[2:], c.id) })
+	case "network":
+		return "", nil
 	case "volume":
+		switch args[1] {
+		case "ls": // those that Compose made for the project
+			names := slices.Collect(maps.Keys(m.volumes))
+			return strings.Join(slices.DeleteFunc(names, func(name string) bool { return !strings.HasPrefix(name, Project) }), "\n"), nil
+		case "rm":
+			for _, name := range args[2:] {
+				delete(m.volumes, name)
+			}
+			return "", nil
+		}
 		return volumesInspected(args[2:], m.elsewhere)
 	case "exec":
 		return "001_a.sql\n002_b.sql\n", nil
@@ -256,7 +271,10 @@ func (m *machine) Compose(_ context.Context, dir string, files []string, _ Pipes
 			return "Node ID: pk_0123", nil
 		case strings.Contains(line, " down "):
 			m.containers = slices.DeleteFunc(m.containers, func(c *box) bool { return c.project == Project })
-			maps.DeleteFunc(m.volumes, func(name, _ string) bool { return strings.HasPrefix(name, Project) })
+			if strings.Contains(line, "--volumes") {
+				// As Compose 2 does: every volume of the files goes that no container holds, whoever made it.
+				maps.DeleteFunc(m.volumes, func(name, _ string) bool { return strings.HasPrefix(name, Project) || name == m.named })
+			}
 		}
 		return "", nil
 	})
@@ -516,6 +534,29 @@ func TestATakeoverThatFailsGivesTheOldServerBack(t *testing.T) {
 	}
 }
 
+// The backups can be in a volume with a name of its own. Nothing holds it while no backup runs.
+func TestATakeoverThatFailsLeavesAVolumeWithAName(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		m := oldMachine(t, podman)
+		m.containers = slices.DeleteFunc(m.containers, func(c *box) bool { return c.service == "backup" })
+		m.named = "mybackups"
+		m.volumes[m.named] = "all the backups"
+		m.refuse = "diff -r"
+		i := openOn(t, t.TempDir(), m)
+		if err := i.TakeOver(ctxOf(t), "home"); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); s.Phase != "failed" || !m.serves("home") || m.volumes["mybackups"] != "all the backups" {
+			t.Fatalf("%+v, %v", s, m.volumes)
+		}
+		for name := range m.volumes {
+			if strings.HasPrefix(name, Project) {
+				t.Errorf("%s is left over", name)
+			}
+		}
+	})
+}
+
 func TestWhatCannotBeTakenOverIsLeftAlone(t *testing.T) {
 	get := func(m *machine, service string) *box {
 		return m.containers[slices.IndexFunc(m.containers, func(c *box) bool { return c.service == service })]
@@ -579,6 +620,15 @@ func TestDataInAPlaceOfItsOwnIsNeverCopied(t *testing.T) {
 			get(m, "postgres").binds = map[string]string{"/var/lib/postgresql/18/docker": "/srv/pg"}
 		}},
 		"a folder around it": {change: func(m *machine) { get(m, "gateway").binds["/var/lib"] = "/srv/lib" }},
+		"a folder that the database was told to use": {change: func(m *machine) {
+			b := get(m, "postgres")
+			b.env, b.binds = append(b.env, "PGDATA=/pg"), map[string]string{"/pg": "/srv/pg"}
+		}},
+		"a volume that the database was told to use": {change: func(m *machine) {
+			b := get(m, "postgres")
+			b.env = append(b.env, "PGDATA=/pg")
+			b.volumes["/pg"] = "home_pg"
+		}},
 		"a file to read": {taken: true, change: func(m *machine) {
 			b := get(m, "backend")
 			b.readOnly, b.binds = true, map[string]string{"/app/data/mine.txt": m.folder + "/.env"}

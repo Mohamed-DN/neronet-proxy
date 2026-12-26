@@ -692,7 +692,7 @@ func TestAServerInAnotherFolderIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestAnUpdateBeginsWithABackup(t *testing.T) {
+func TestOnlyANewerProgramOffersAnUpdate(t *testing.T) {
 	dir := t.TempDir()
 	ready(t, dir)
 	newer := func(version string, e *fakeEngine) *Installer {
@@ -704,23 +704,12 @@ func TestAnUpdateBeginsWithABackup(t *testing.T) {
 	}
 	for _, v := range []string{"v1.2.3", "v1.2.2"} {
 		i := newer(v, &fakeEngine{})
-		if got := code(i.Update(context.Background())); got != "not_newer" || i.Status().Update {
+		if got := code(i.Update(context.Background(), false)); got != "not_newer" || i.Status().Update {
 			t.Errorf("%s over v1.2.3: %q", v, got)
 		}
 	}
-	before, _ := os.ReadFile(filepath.Join(dir, overlay))
-
-	e := &fakeEngine{fail: "neronet-backup once"}
-	i := newer("v1.3.0", e)
-	if !i.Status().Update {
+	if !newer("v1.3.0", &fakeEngine{}).Status().Update {
 		t.Error("the update is not offered")
-	}
-	if err := i.Update(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	now, _ := os.ReadFile(filepath.Join(dir, overlay))
-	if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "failed_copy" || len(e.calls) != 3 || !bytes.Equal(before, now) {
-		t.Errorf("without a backup it went on: %+v, %q", s, e.calls)
 	}
 }
 

@@ -93,9 +93,15 @@ func TestWhatWasSavedAfterTheOpeningStays(t *testing.T) {
 			finish(t, i)
 			i = at(t, dir, "v1.1.0", h)
 		}
-		// The next update needs the names.
+		// The next update needs the names, and asks before it deletes what was promised to stay.
 		i = at(t, dir, "v1.2.0", h)
-		if s := update(t, i); s.Phase != "ready" || s.Record.Version != "v1.2.0" {
+		if s := update(t, i); s.Problem == nil || s.Problem.Code != "old_data_waits" {
+			t.Fatalf("%+v", s)
+		}
+		if err := i.Update(ctxOf(t), true); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); s.Phase != "ready" || s.Record.Version != "v1.2.0" {
 			t.Errorf("the next one: %+v %+v", s, s.Problem)
 		}
 	})
@@ -360,7 +366,7 @@ func TestWhatIsLeftOfAUsedVersionStays(t *testing.T) {
 		delete(h.volumes, second+"_valkey_data")
 		i := at(t, dir, "v1.1.0", h)
 		_ = i.Settle(ctxOf(t))
-		if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "update_open" || !strings.Contains(h.volumes[second+"_postgres_data"], "saved later") {
+		if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "update_unknown" || !strings.Contains(h.volumes[second+"_postgres_data"], "saved later") {
 			t.Fatalf("%+v %+v; %v", s, s.Problem, h.volumes)
 		}
 	})

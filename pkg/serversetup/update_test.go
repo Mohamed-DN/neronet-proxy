@@ -48,6 +48,8 @@ type house struct {
 	moved   map[string]string // volumes that are a place somebody gave them
 	away    int               // how many backups were made while the second place does not answer; -1 is that it does
 	onStop  func()
+	waits   int  // how often the new version still says that its migrations are not through
+	broken  bool // the backend of version 1.0.0 does not come up
 }
 
 func newHouse(podman bool) *house {
@@ -72,6 +74,9 @@ func (h *house) launch(b *box) {
 	if b.service == "backend" {
 		data := b.volumes["/app/data"]
 		h.open[b.id] = h.marks[data] != "closed"
+		if h.broken && b.version == "v1.0.0" {
+			h.open[b.id] = false
+		}
 		if h.open[b.id] && b.version == "v1.1.0" && h.stays != "" {
 			h.open[b.id] = false
 			if h.stays == "closed" {
@@ -261,7 +266,7 @@ func (h *house) run(line string, args []string) (string, error) {
 			}
 			c := b.inspected()
 			health := "healthy"
-			if h.stays != "" && b.version == "v1.1.0" && b.service == "backend" && b.running && !h.open[b.id] && h.marks[b.volumes["/app/data"]] != "closed" {
+			if (h.stays != "" && b.version == "v1.1.0" || h.broken && b.version == "v1.0.0") && b.service == "backend" && b.running && !h.open[b.id] && h.marks[b.volumes["/app/data"]] != "closed" {
 				h.started++ // it ends, and the engine starts it again
 				h.starts[b.id], health = fmt.Sprint(h.started), "starting"
 			}
@@ -319,6 +324,10 @@ func (h *house) run(line string, args []string) (string, error) {
 		}
 		switch {
 		case strings.HasSuffix(line, "migrated"):
+			if h.waits > 0 {
+				h.waits--
+				return "NERONET-WAIT\n", nil
+			}
 			return `NERONET-CHECK {"migrations":3}`, nil
 		case strings.Contains(line, "check-update.js all"):
 			return `NERONET-CHECK {"migrations":3}`, nil
@@ -355,10 +364,10 @@ func (h *house) run(line string, args []string) (string, error) {
 		h.volumes[vols["/new"]] = h.volumes[vols["/old:ro"]]
 		h.marks[vols["/new"]] = h.marks[vols["/old:ro"]]
 		h.ids[vols["/new"]] = h.ids[vols["/old:ro"]]
-	case strings.Contains(line, "echo lost"):
+	case strings.Contains(line, "echo unknown"):
 		switch at := vols["/data:ro"]; {
 		case !strings.Contains(line, `!= "`+h.ids[at]+`"`):
-			return "lost\n", nil
+			return "unknown\n", nil
 		case h.marks[at] != "":
 			return "closed\n", nil
 		}
@@ -465,6 +474,9 @@ func (h houseAs) Compose(_ context.Context, dir string, files []string, pipes Pi
 					if len(b.ports) > 0 && slices.ContainsFunc(h.boxes, func(o *box) bool { return !mine(o) && o.running && len(o.ports) > 0 }) {
 						return "", errors.New("the port is taken")
 					}
+					if service == "backup" && !slices.Contains(args, "--no-deps") && !slices.ContainsFunc(h.boxes, func(o *box) bool { return mine(o) && h.open[o.id] }) {
+						return "", errors.New("the backup waits for the backend")
+					}
 					h.launch(b)
 				}
 			}
@@ -561,7 +573,7 @@ func livedIn(t *testing.T, podman bool) (*house, string) {
 
 func update(t *testing.T, i *Installer) Status {
 	t.Helper()
-	if err := i.Update(ctxOf(t)); err != nil {
+	if err := i.Update(ctxOf(t), false); err != nil {
 		return Status{Problem: &Problem{Code: code(err)}}
 	}
 	return finish(t, i)
@@ -712,18 +724,18 @@ func TestACutAtEveryStepOfAnUpdate(t *testing.T) {
 
 func TestAnUpdateThatFailsGoesBackAndSaysWhy(t *testing.T) {
 	for want, change := range map[string]func(*house){
-		"failed_copy":     func(h *house) { h.refuse = "neronet-backup once" },
-		"failed_download": func(h *house) { h.refuse = "pull" },
-		"failed_carry":    func(h *house) { h.refuse = "diff -r" },
-		"failed_start":    func(h *house) { h.refuse = "backend frontend" },
-		"update_lost":     func(h *house) { h.loses = true },
-		"update_check":    func(h *house) { h.refuse = "check-update.js all" },
-		"update_check ":   func(h *house) { h.refuse = "check-update.js" },
-		"update_pages":    func(h *house) { h.pages = errors.New("refused") },
-		"update_ended":    func(h *house) { h.dies = true },
-		"update_ended ":   func(h *house) { h.stays = "closed" },
-		"update_no_fit":   func(h *house) { h.moved = map[string]string{Project + "_postgres_data": "/srv/pg"} },
-		"update_no_fit ": func(h *house) {
+		"failed_copy":      func(h *house) { h.refuse = "neronet-backup once" },
+		"failed_download":  func(h *house) { h.refuse = "pull" },
+		"failed_carry":     func(h *house) { h.refuse = "diff -r" },
+		"failed_start":     func(h *house) { h.refuse = "backend frontend" },
+		"update_lost":      func(h *house) { h.loses = true },
+		"update_check":     func(h *house) { h.refuse = "check-update.js all" },
+		"update_check ":    func(h *house) { h.refuse = "check-update.js" },
+		"update_pages":     func(h *house) { h.pages = errors.New("refused") },
+		"update_ended":     func(h *house) { h.dies = true },
+		"update_ended ":    func(h *house) { h.stays = "closed" },
+		"update_own_place": func(h *house) { h.moved = map[string]string{Project + "_postgres_data": "/srv/pg"} },
+		"update_own_place ": func(h *house) {
 			for _, b := range h.boxes {
 				if b.service == "backend" {
 					b.binds = map[string]string{"/app/data/keys": "/srv/keys"}
@@ -744,6 +756,9 @@ func TestAnUpdateThatFailsGoesBackAndSaysWhy(t *testing.T) {
 			}
 			if slices.ContainsFunc(slices.Collect(maps.Keys(h.volumes)), func(name string) bool { return strings.HasPrefix(name, second) }) {
 				t.Errorf("%s: a copy is left", want)
+			}
+			if over, _ := os.ReadFile(filepath.Join(dir, overlay)); !strings.Contains(string(over), "b:v1.0.0") {
+				t.Errorf("%s: the files are not those of the old version", want)
 			}
 		})
 	}
@@ -872,7 +887,7 @@ func TestAccessIsClosedInTheMiddleOfAnUpdate(t *testing.T) {
 			if gateways() {
 				t.Errorf("%q: a power cut opened it again", refuse)
 			}
-			if got := code(i.Update(ctxOf(t))); got != "access_closed" && refuse != "" {
+			if got := code(i.Update(ctxOf(t), false)); got != "access_closed" && refuse != "" {
 				t.Errorf("another task would open it: %q", got)
 			}
 			h.refuse = ""

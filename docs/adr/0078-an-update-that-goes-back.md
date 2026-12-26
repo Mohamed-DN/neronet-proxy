@@ -46,15 +46,26 @@ the middle.
 9. **The file `closed` decides which data counts.** The open start takes it away for good before it does anything that
    somebody could notice: before it listens, and before anything that works by itself. If it cannot, it ends. While the
    file is there the new version has not acted, and the guide goes back also after the check. Once it is gone the guide
-   never goes back, whatever the containers look like, and a start of the old server by hand changes nothing about that.
-   If both have been used, nothing is deleted for seven days and the guide says so. An update that did not open to the
+   never goes back by itself, whatever the containers look like, and a start of the old server by hand changes nothing about
+   that. Before it goes back it stops the new backend and looks once more. Data that is not known to be the copy is
+   neither used nor deleted. If both have been used, nothing is deleted for seven days, the guide says so, and an update
+   in that time asks first. An update that did not open to the
    end can be finished by the same program or a newer one, and an older program leaves it alone.
 10. **One guide at a time.** The program holds a lock on its folder as long as it runs. A second start leads to the page
     of the first. Without it, the second would take the running update of the first for one that was cut, and undo it.
 11. **Only data that this program can copy.** A volume with a driver or a place of its own, or a folder of the machine
     where the server keeps its data, is refused before anything is stopped, here and in a takeover. Two names could mean
     one folder there, and the copy begins by emptying its target.
-12. **Never in a loop.** Only a person starts an update. The record keeps why the last one went back, as a code.
+12. **The old server first, the copies after.** Going back starts the old server before it deletes anything: a copy that is
+    still being written, by a container that outlived the command, is no reason to stay without a server. That container is
+    ended first. A copy that cannot be deleted yet is remembered, and deleted when the guide is opened again. The same holds
+    for a takeover.
+13. **The owner can give up a version that opened.** What was done in it is then missing, and the page says so beside the
+    button. It is kept for seven days, like the old data. The check starts beforehand what the open start starts, as
+    far as nobody outside could notice, so that this is rare.
+14. **A server that does not come up can be updated.** The next version can be what repairs it. The backup needs only the
+    database, and going back does not wait for a backend that did not work before.
+15. **Never in a loop.** Only a person starts an update. The record keeps why the last one went back, as a code.
 
 What is started is what the owner signed: the program is checked before it replaces the old one, and it names every image
 by digest ([ADR 0054](0054-a-server-without-a-terminal.md), point 3).
@@ -62,7 +73,8 @@ by digest ([ADR 0054](0054-a-server-without-a-terminal.md), point 3).
 ## Consequences
 
 - A fault that shows after the opening is not undone by itself. A newer version of the program repairs it, after a backup,
-  or a person restores the backup.
+  or the owner goes back and loses what was done since.
+- The guide has no way to look into data that it keeps for seven days. It needs the terminal.
 - An update needs room for a second copy of the data and takes the site away for some minutes, the time of the copy and a
   minute of watching.
 - Devices that reach each other through a relay lose that way about a minute after the site: the relay may not go on

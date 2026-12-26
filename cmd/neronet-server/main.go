@@ -64,10 +64,10 @@ func run() error {
 	}
 	hold, err := serversetup.Take(*dir)
 	if errors.Is(err, serversetup.ErrOpenAlready) {
-		return showAgain(serversetup.OpenAt(*dir), *remote || *noBrowser)
+		return showAgain(serversetup.OpenAt(*dir), *remote, *noBrowser)
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("the folder %s cannot be kept for this program alone. On a network drive that is not possible: choose a folder of this computer with -dir: %w", *dir, err)
 	}
 	defer func() { hold.Release() }()
 	installer, err := serversetup.Open(*dir, version, img, serversetup.FindEngine(*project))
@@ -152,18 +152,20 @@ func run() error {
 
 // showAgain is for somebody who closed the page of the guide and opens the program once more: the first one goes on, and
 // its page comes back.
-func showAgain(address string, printed bool) error {
+func showAgain(address string, remote, printed bool) error {
 	switch {
 	case address == "":
-		return errors.New("this program is open already, in another window or for another person of this computer")
-	case printed || !hasDesktop():
-		fmt.Printf("\nThe guide is open already, at\n\n  %s\n\nGive the address to nobody.\n", address)
+		return errors.New("this program is open already, in another window or for another person of this computer. If it no longer answers, end it or restart the computer")
+	case remote && strings.HasPrefix(address, "http://127.0.0.1:"):
+		return errors.New("this program is open already, for this computer only. Close it there first, then open it once more")
+	case remote || printed || !hasDesktop():
+		fmt.Printf("\nThe guide is open already, at\n\n  %s\n\nGive the address to nobody. If it does not answer, end that program or restart the computer.\n", address)
 		return nil
 	}
 	done, err := openBrowser(address)
 	if err != nil {
 		done()
-		return showAgain(address, true)
+		return showAgain(address, false, true)
 	}
 	time.Sleep(10 * time.Second) // the browser reads the page that leads there
 	done()

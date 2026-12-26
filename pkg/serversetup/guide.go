@@ -132,7 +132,15 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.mu.Unlock()
 		answer(w, http.StatusOK, map[string]string{"path": "/copy/" + t})
 	case "POST /api/update":
-		reply(w, map[string]bool{"started": true}, g.installer.Update(r.Context()))
+		var in struct {
+			Forget bool `json:"forget"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.Update(r.Context(), in.Forget))
+	case "POST /api/back":
+		reply(w, map[string]bool{"started": true}, g.installer.GoBack(r.Context()))
 	case "POST /api/close-access": // also while an update runs
 		reply(w, map[string]bool{"closed": true}, g.installer.CloseAccess(r.Context()))
 	case "POST /api/open-access":

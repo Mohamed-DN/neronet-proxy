@@ -434,7 +434,7 @@ func (i *Installer) TakeOver(ctx context.Context, project string) error {
 			return nil
 		}
 		if e := i.giveBack(context.WithoutCancel(ctx), o.Old); e != nil {
-			return errors.Join(&Problem{Code: "old_not_back", Detail: o.Folder}, e, err)
+			return errors.Join(notBack(o.Folder, e), err)
 		}
 		return err
 	})
@@ -663,6 +663,8 @@ var (
 	placeRE   = regexp.MustCompile(`^      - [a-z][a-z0-9_-]*:(/[^:\s]+)`)
 )
 
+var holders = []string{"postgres", "valkey", "backend"}
+
 // dataPlaces are the paths where the files of this program put a volume, for each service.
 func dataPlaces() map[string][]string {
 	places := map[string][]string{}
@@ -685,8 +687,15 @@ func dataPlaces() map[string][]string {
 
 // dataInAFolder is where a container keeps data in a folder of the machine and not in a volume. The two servers would have
 // that folder in common, and the new one would change the only data there is.
+//
+// A database can also have been told to keep its data somewhere else (PGDATA). So the three that hold the data write to no
+// other place that somebody gave them. A volume without a name is one that the image asks for.
 func dataInAFolder(c container, places map[string][]string) string {
 	for _, m := range c.Mounts {
+		if m.RW && slices.Contains(holders, c.service()) && !slices.Contains(places[c.service()], m.Destination) &&
+			(m.Type == "bind" || m.Type == "volume" && !idRE.MatchString(m.Name)) {
+			return m.Destination
+		}
 		if m.Type == "bind" && m.RW && slices.ContainsFunc(places[c.service()], func(at string) bool {
 			return m.Destination == at || strings.HasPrefix(m.Destination, at+"/") || strings.HasPrefix(at, strings.TrimSuffix(m.Destination, "/")+"/")
 		}) {
@@ -735,9 +744,10 @@ func (i *Installer) notNewer(ctx context.Context, postgres string) error {
 
 // helper runs a few shell commands on volumes, the old ones read-only. The files belong to several users, whose
 // ownership the copy keeps.
+// Ending it ends only the command, not the container, which goes on and holds the volumes. The label is for finding it.
 func (i *Installer) helper(ctx context.Context, script string, mounts ...string) (string, error) {
 	// Without a number of processes, Podman 4 takes the docker command to mean none at all.
-	args := []string{"run", "--rm", "--network", "none", "--pids-limit", "100", "--read-only", "--user", "0:0", "--security-opt", "no-new-privileges:true",
+	args := []string{"run", "--rm", "--label", helping + "=" + i.Engine.Project(), "--network", "none", "--pids-limit", "100", "--read-only", "--user", "0:0", "--security-opt", "no-new-privileges:true",
 		"--cap-drop", "ALL", "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER"}
 	for _, m := range mounts {
 		args = append(args, "--volume", m)
@@ -964,9 +974,14 @@ func (i *Installer) giveBack(ctx context.Context, o Old) error {
 	if err := i.oldStarts(ctx, o); err != nil {
 		return err
 	}
-	if rec := i.Status().Record; rec != nil {
+	if err := i.removeLabelled(ctx, helping+"="+i.Engine.Project()); err != nil {
+		return err
+	}
+	made := false
+	if i.Status().Record != nil {
 		if _, err := os.Stat(filepath.Join(i.Dir, trial)); err == nil {
-			if _, err := i.compose(ctx, rec.Settings, "--profile", "backup", "down", "--volumes", "--remove-orphans"); err != nil {
+			made = true
+			if err := i.takeAway(ctx, i.project()); err != nil {
 				return err
 			}
 		}
@@ -979,6 +994,12 @@ func (i *Installer) giveBack(ctx context.Context, o Old) error {
 	if err := i.oldAsItWas(ctx, o); err != nil {
 		return err
 	}
+	if made {
+		// The old server runs again, whatever becomes of the copies.
+		if err := i.removeOwnVolumes(ctx, i.project()); err != nil {
+			return errors.Join(&Problem{Code: "copies_left"}, err)
+		}
+	}
 	if err := os.Remove(filepath.Join(i.Dir, recordFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -987,10 +1008,35 @@ func (i *Installer) giveBack(ctx context.Context, o Old) error {
 	return nil
 }
 
+// notBack is for the page: only the copies are left, or the old server does not run.
+func notBack(folder string, err error) error {
+	var p *Problem
+	if errors.As(err, &p) && p.Code == "copies_left" {
+		return err
+	}
+	return errors.Join(&Problem{Code: "old_not_back", Detail: folder}, err)
+}
+
+// removeOwnVolumes deletes the volumes that were made for this project, and none that it only uses. Not "down --volumes":
+// before version 5, Compose also deletes a volume of the old server that has a name of its own in the person's file, as soon
+// as no container is there that holds it, such as that of the backups.
+func (i *Installer) removeOwnVolumes(ctx context.Context, project string) error {
+	out, err := i.engine(ctx, "volume", "ls", "--quiet", "--filter", "label="+projectLabel+"="+project)
+	if err != nil {
+		return err
+	}
+	names := strings.Fields(out)
+	if len(names) == 0 {
+		return nil
+	}
+	_, err = i.engine(ctx, append([]string{"volume", "rm"}, names...)...)
+	return err
+}
+
 // Unsettled says whether a takeover or an update was cut in the middle, by the power or by whoever closed the program.
 func (i *Installer) Unsettled() bool {
 	rec := i.Status().Record
-	return rec != nil && (!rec.Ready && rec.Old != nil || rec.Next != nil || rec.Leaving != nil)
+	return rec != nil && (!rec.Ready && rec.Old != nil || rec.Next != nil || rec.Leaving != nil || rec.Copies != "")
 }
 
 // Settle brings a takeover or an update that was cut to one of its two ends: the old server as it was, or, when only the
@@ -1015,7 +1061,7 @@ func (i *Installer) Settle(ctx context.Context) error {
 		}
 		if !done {
 			if err := i.giveBack(ctx, *rec.Old); err != nil {
-				return errors.Join(&Problem{Code: "old_not_back", Detail: rec.Old.Folder}, err)
+				return notBack(rec.Old.Folder, err)
 			}
 			i.set(func(s *Status) { s.GivenBack = true })
 			return nil

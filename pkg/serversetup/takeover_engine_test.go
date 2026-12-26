@@ -123,7 +123,7 @@ func TestInAProgram(t *testing.T) {
 	if version != "" {
 		i := realAt(t, version, dir, updated, realImages(t))
 		i.wait = time.Second / 2 // the new version is watched for a quarter of a minute, not for a whole one
-		if err := i.Update(ctx); err != nil {
+		if err := i.Update(ctx, false); err != nil {
 			t.Fatal(err)
 		}
 		tellSteps(t, i, dir)
@@ -277,7 +277,7 @@ func TestEngineTakeOver(t *testing.T) {
 		t.Errorf("after a cut, %v of the old server runs", there)
 	}
 	newer := realAt(t, "v1.0.1", dir, newProject, images)
-	settle(t, "an update", newer, s, newer.Update(ctx))
+	settle(t, "an update", newer, s, newer.Update(ctx, false))
 	serving := newer.project()
 	signIn(t, url, ca, nil)
 
