@@ -53,7 +53,7 @@
     "body": "This token is shown only now. Whoever has it can answer in place of the file server, so keep it to yourself.",
     "run": "On the file server, run:",
     "paste": "When it asks for the token, paste:",
-    "done": "I have done it",
+    "done": "Done",
     "newTitle": "New token for {{name}}",
     "newBody": "The old one stops working at once. The file server has to be connected again.",
     "new": "Make a new token"
@@ -84,9 +84,9 @@
     "title_one": "Requests for a space",
     "title_other": "Requests for a space ({{count}})",
     "line": "{{who}} would like the space {{name}} with {{size}} on {{server}}",
-    "deny": "Deny",
+    "deny": "Refuse",
     "approve": "Approve",
-    "denyNamed": "Deny the space {{name}} for {{who}}",
+    "denyNamed": "Refuse the space {{name}} for {{who}}",
     "approveNamed": "Approve the space {{name}} for {{who}}"
   },
   "lost": {

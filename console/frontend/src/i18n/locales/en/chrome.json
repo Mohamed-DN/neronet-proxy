@@ -95,7 +95,7 @@
     "subtitle": "Sign in",
     "username": "Username or email",
     "password": "Password",
-    "submit": "Sign in to the console",
+    "submit": "Sign in",
     "working": "Signing in",
     "failed": "Sign-in failed. Check your username and password and try again. If it keeps happening, tell an administrator.",
     "mfa": {

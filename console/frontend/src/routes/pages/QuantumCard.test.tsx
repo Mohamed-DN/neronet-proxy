@@ -59,7 +59,10 @@ describe('QuantumCard', () => {
     without = [old];
     const user = userEvent.setup();
     const { container } = show(organization({ require_hybrid: false }));
-    expect(await screen.findByText(/do not have it yet: old laptop\./)).toBeInTheDocument();
+    expect(await screen.findByText('1 device to update')).toBeVisible();
+    expect(screen.getByText('old laptop')).not.toBeVisible();
+    await user.click(screen.getByText('1 device to update'));
+    expect(screen.getByText('old laptop')).toBeVisible();
     await expectNoAxeViolations(container);
     await user.click(screen.getByRole('switch', { name: 'Protected connections only' }));
     expect(sent).toEqual([]);
@@ -115,7 +118,8 @@ describe('QuantumCard', () => {
   it('says who is out while it is on, and is absent for a control plane without the setting', async () => {
     without = [old];
     const { unmount } = show(organization({ require_hybrid: true }));
-    expect(await screen.findByText(/cannot reach your other devices until you update them: old laptop/)).toBeVisible();
+    expect(await screen.findByText('1 device cannot reach the others until you update it')).toBeVisible();
+    expect(screen.getByText('old laptop')).toBeInTheDocument();
     unmount();
     show(organization({}));
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();

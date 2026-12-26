@@ -111,7 +111,7 @@ describe('the button on the sign-in page', () => {
     answers['/shared-sign-in'] = { body: { enabled: false } };
     open(LOGIN_PATH);
     await waitFor(() => expect(bodies('/shared-sign-in').length).toBeGreaterThan(0));
-    await screen.findByRole('button', { name: 'Sign in to the console' });
+    await screen.findByRole('button', { name: 'Sign in' });
     expect(screen.queryByRole('button', { name: 'Sign in with NeroID' })).toBeNull();
   });
 

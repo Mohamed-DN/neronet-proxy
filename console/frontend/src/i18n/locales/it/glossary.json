@@ -252,7 +252,7 @@
       "body": "Vede dispositivi, regole e registro, e non cambia nulla."
     },
     "member": {
-      "term": "Membro",
+      "term": "Persona",
       "body": "Usa la rete e vede i propri dispositivi."
     },
     "user": {

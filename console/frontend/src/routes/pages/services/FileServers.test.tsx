@@ -106,7 +106,7 @@ describe('FileServers', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.getByText(TOKEN)).toBeInTheDocument();
     await expectNoAxeViolations(document.body);
-    await userEvent.click(screen.getByRole('button', { name: 'I have done it' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByText(TOKEN)).toBeNull();
     await waitFor(() => expect(held()).toBe(0));
   });
@@ -124,7 +124,7 @@ describe('FileServers', () => {
     expect(await screen.findByText('anna waits for a new password for the space anna on Home')).toBeInTheDocument();
     expect(screen.getByText('sudo nerofs-smb-bridge space-password anna')).toBeInTheDocument();
     await expectNoAxeViolations(sent.container);
-    await userEvent.click(screen.getByRole('button', { name: 'I have done it' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/spc-1/new-password', null]]));
   });
 

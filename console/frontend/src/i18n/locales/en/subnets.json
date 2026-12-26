@@ -59,6 +59,5 @@
   },
   "failed": "Nothing was changed",
   "empty": "No devices registered yet. Register the first device to create a sub-network.",
-  "addFirst": "Add a device",
-  "connectNone": "There is no other sub-network to link."
+  "addFirst": "Add a device"
 }

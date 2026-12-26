@@ -24,7 +24,6 @@
     "unknownBadge": "Non si sa quali campi sono protetti",
     "emptyBadge": "Non c'è ancora nulla da controllare",
     "tamperedBadge": "Possibile manomissione",
-    "eventsHint": "Le modifiche si rilevano: ogni voce è legata alla precedente",
     "checkpointsHint": "Firmati con la chiave del sistema",
     "siemHint": "Sistemi che ricevono gli eventi",
     "adminOnlyHint": "Verifica disponibile solo all'amministratore della piattaforma",

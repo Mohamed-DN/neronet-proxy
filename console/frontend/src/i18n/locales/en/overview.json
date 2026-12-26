@@ -101,7 +101,7 @@
     "erasesAction": "Confirm that you are there",
     "noPhone": "Alerts reach no phone",
     "noPhoneBody": "They reach a computer only. If it is off, you see them when you turn it on.",
-    "onPhone": "Turn on on the phone",
+    "onPhone": "Turn on by phone",
     "phoneTitle": "Alerts on the phone",
     "phoneCode": "Code that opens {{address}}",
     "phoneScan": "Scan the code with the phone and sign in.",

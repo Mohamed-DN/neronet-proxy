@@ -20,15 +20,15 @@
     "platform": "Runs on",
     "address": "Asked from",
     "unknownAddress": "Unknown address",
-    "warning": "Approve only if you started this on your own device just now. If you do not recognise it, deny it.",
+    "warning": "Approve only if you started this on your own device just now. If you do not recognise it, refuse it.",
     "totp": "6-digit code from the app on your phone",
     "totpHint": "Six digits. Needed because your account uses a second step.",
     "approve": "Approve",
-    "deny": "Deny",
+    "deny": "Refuse",
     "selfDeclared": "Stated by the app, not checked",
     "scopesTitle": "Rights",
     "confirmCode": "Type the code shown in the app",
-    "confirmCodeHint": "Read it off the app's own screen. If the app shows no code, or a different one, deny this.",
+    "confirmCodeHint": "Read it off the app's own screen. If the app shows no code, or a different one, refuse it.",
     "recovery": "Recovery code",
     "recoveryHint": "One of the recovery codes you saved.",
     "useRecovery": "Use a recovery code instead",
@@ -59,7 +59,7 @@
     "unreachable": "The server cannot be reached. Check your connection and try again.",
     "generic": "That did not work.",
     "codeRequired": "Type the code shown in the app to confirm.",
-    "codeMismatch": "That code does not match the one on the app. If you did not start this, deny it.",
+    "codeMismatch": "That code does not match the one on the app. If you did not start this, refuse it.",
     "recoveryRequired": "Enter a recovery code to approve.",
     "forbiddenRole": "Your role cannot add devices, so it cannot approve an app. Ask an administrator."
   },
@@ -92,6 +92,6 @@
     "devicesRead": "See your devices",
     "exitSelect": "Choose which exit your traffic uses",
     "dropUse": "Send and receive files with NeroDrop",
-    "unknown": "Something this page does not recognise: deny it"
+    "unknown": "Something this page does not recognise: refuse it"
   }
 }

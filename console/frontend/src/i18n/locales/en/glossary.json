@@ -252,7 +252,7 @@
       "body": "Sees devices, rules and the log, and changes nothing."
     },
     "member": {
-      "term": "Member",
+      "term": "Person",
       "body": "Uses the network and sees their own devices."
     },
     "user": {

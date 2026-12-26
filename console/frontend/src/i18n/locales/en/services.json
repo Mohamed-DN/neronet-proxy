@@ -143,9 +143,9 @@
     "title_other": "Requests for access ({{count}})",
     "line": "{{who}} asks to use {{name}} for {{length}}",
     "approve": "Let in",
-    "deny": "Say no",
+    "deny": "Refuse",
     "approveNamed": "Let {{who}} into {{name}}",
-    "denyNamed": "Say no to {{who}} for {{name}}"
+    "denyNamed": "Refuse {{who}} for {{name}}"
   },
   "remove": {
     "title": "Remove {{name}}?",

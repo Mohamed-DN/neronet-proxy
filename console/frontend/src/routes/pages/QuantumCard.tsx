@@ -51,9 +51,19 @@ export function QuantumCard({ organization }: { organization: Organization }) {
       ) : (
         <div className="space-y-4">
           {without.length > 0 ? (
-            <p className="rounded-control bg-warning-subtle p-3 text-body text-content">
-              {t(on ? 'quantum.out' : 'quantum.without', { names })} {on && phones}
-            </p>
+            <div className="rounded-control bg-warning-subtle p-3 text-body text-content">
+              <details>
+                <summary className="cursor-pointer">
+                  {t(on ? 'quantum.out' : 'quantum.without', { count: without.length })}
+                </summary>
+                <ul className="mt-2 list-disc pl-5">
+                  {without.map((d, i) => (
+                    <li key={i}>{d.name}</li>
+                  ))}
+                </ul>
+              </details>
+              {on && phones && <p className="mt-2">{phones}</p>}
+            </div>
           ) : (
             <p className="text-body text-content">
               {t(others ? 'quantum.allSeen' : (devices.data?.devices ?? 0) > 0 ? 'quantum.all' : 'quantum.none')}

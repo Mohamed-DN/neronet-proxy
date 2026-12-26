@@ -62,8 +62,8 @@
     }
   },
   "empty": {
-    "leaderboard": "Finora nessun comportamento insolito registrato.",
-    "feed": "Nessuna segnalazione per ora."
+    "leaderboard": "Nessun comportamento insolito",
+    "feed": "Nessuna segnalazione"
   },
   "error": {
     "load": "Impossibile caricare i dati di rischio",

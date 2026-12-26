@@ -62,8 +62,8 @@
     }
   },
   "empty": {
-    "leaderboard": "No unusual behaviour has been recorded so far.",
-    "feed": "No alerts yet."
+    "leaderboard": "No unusual behaviour",
+    "feed": "No reports"
   },
   "error": {
     "load": "The risk data could not be loaded",

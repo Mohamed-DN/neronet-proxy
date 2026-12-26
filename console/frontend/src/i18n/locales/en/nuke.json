@@ -18,10 +18,8 @@
     "unknown": "Unknown",
     "legalHolds": "Active legal holds",
     "holdsBlocked": "Erasures blocked by law",
-    "noHolds": "No active hold",
     "dualAuthGate": "Pending requests",
     "pendingAuth": "Waiting for the second administrator",
-    "allClear": "Nothing needs action",
     "deadManSwitch": "Countdown",
     "armed": "Active and monitored",
     "disarmed": "Inactive"

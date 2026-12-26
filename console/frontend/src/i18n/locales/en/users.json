@@ -168,7 +168,7 @@
     "lostPhone": "Lost phone",
     "lostPhoneLabel": "Lost phone: take away the code app of {{name}}",
     "removedTitle": "Removed people",
-    "removedBody": "They cannot come in. If you put them back, they return as members with their name and password, and their devices wait for your approval.",
+    "removedBody": "They cannot come in. If you put them back, they return in the role Person, with their name and password, and their devices wait for your approval.",
     "putBackLabel": "Put {{name}} back in the network",
     "keysEnded": "{{names}} stopped working: their key was made by {{name}}. Make new ones in Settings."
   },
