@@ -19,6 +19,7 @@ const EnrollmentService = require('../services/EnrollmentService');
 const { bumpNetmap } = require('../services/AclEngine');
 const TransportPolicyService = require('../services/TransportPolicyService');
 const NodeLocation = require('../services/NodeLocation');
+const { givenToAnother } = require('../services/DevicePersonService');
 const ModuleLoader = require('../services/ModuleLoader');
 const { isAdministrator } = require('../utils/quarantine');
 
@@ -220,6 +221,10 @@ router.get('/wireguard/:id', async (req, res, next) => {
     }
     if (req.user.role !== 'super-admin' && node.user_id !== req.user.id) {
       return res.status(403).json({ error: 'Access forbidden' });
+    }
+    // It holds the preshared key of the device.
+    if (req.user.role !== 'super-admin' && givenToAnother(node, req.user)) {
+      return res.status(403).json({ error: 'This device belongs to another person now' });
     }
 
     const wgConf = buildWireGuardConfig({

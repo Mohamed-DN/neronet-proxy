@@ -13,6 +13,7 @@
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
 const AccessMethodService = require('./AccessMethodService');
+const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const Resolver = require('./ConnectionOrderResolver');
 
@@ -61,7 +62,7 @@ async function loadContext(organizationId, client = getPgPool()) {
       [org]
     ),
     client.query(
-      `SELECT id, name, user_id, compartment_id, access_method, gateway_node_id, connection_order,
+      `SELECT id, name, user_id, person_user_id, compartment_id, access_method, gateway_node_id, connection_order,
               connection_forced, connection_locked, connection_owner_set
          FROM nodes
         WHERE device_kind = 'profile' AND COALESCE(organization_id, '${DEFAULT_ORG}') = $1
@@ -420,7 +421,8 @@ async function setDevice(organizationId, deviceId, body, actor) {
   checkFlags(input, ['forced', 'locked']);
   const isAdmin = Boolean(actor && actor.isAdmin);
   if (!isAdmin) {
-    if (!actor || row.user_id !== actor.id) throw new ConnectionOrderError(403, 'not_permitted', 'Not your device');
+    if (!actor || row.user_id !== actor.id || DevicePersonService.givenToAnother(row, actor))
+      throw new ConnectionOrderError(403, 'not_permitted', 'Not your device');
     const line = row.compartment_id ? ctx.lines.get(row.compartment_id) : null;
     if (!ctx.org.membersMayChoose) {
       throw new ConnectionOrderError(403, 'members_may_not_choose', 'Members may not choose here');
@@ -580,7 +582,9 @@ module.exports = {
   getDevice: async (organizationId, deviceId) => {
     const ctx = await loadContext(organizationId);
     const row = ctx && ctx.devices.find((d) => d.id === deviceId);
-    return row ? { view: deviceView(ctx, row), ownerId: row.user_id, lineLocked: lineLockedOf(ctx, row) } : null;
+    if (!row) return null;
+    const given = DevicePersonService.givenToAnother(row, { id: row.user_id });
+    return { view: deviceView(ctx, row), ownerId: row.user_id, given, lineLocked: lineLockedOf(ctx, row) };
   },
   getPerson: async (organizationId, userId) => {
     const ctx = await loadContext(organizationId);
