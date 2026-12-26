@@ -17,6 +17,7 @@
   "refused": "Il server di file ha rifiutato l'ultima modifica. Il motivo è nel suo registro.",
   "missing": "Il server di file non lo conosce più. Se lì non serve, quando è chiuso toglilo dall'elenco: il nome torna libero.",
   "stuck": "NeroNet non può chiuderlo, e in casa forse si apre ancora. Chiudilo sul server di file, poi toglilo dall'elenco.",
+  "unknown": "Questi spazi si aprono ancora sul server di file, ma NeroNet non li conosce, per esempio dopo un ripristino. Nessuno li chiude quando la loro persona se ne va. Se non servono, chiudili lì:",
   "personGone": "{{who}}, account eliminato",
   "status": {
     "making": "in preparazione",
@@ -44,7 +45,7 @@
     "away": "Ultimo contatto {{when}}. Gli spazi nuovi aspettano che torni.",
     "here": "Collegato",
     "removeTitle": "Togliere {{name}}?",
-    "removeBody": "NeroNet dimentica questo server di file e le sue richieste, e toglie l'accesso che aveva dato. Gli spazi e i file restano lì.",
+    "removeBody": "NeroNet dimentica questo server di file e le sue richieste, e toglie l'accesso che aveva dato. Gli spazi restano lì, anche quelli aperti: da qui non si chiuderanno più.",
     "remove": "Togli",
     "alerts": "Avvisi su dischi e copie"
   },

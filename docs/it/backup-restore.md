@@ -59,6 +59,8 @@ niente di tutto questo: guarda tu l'elenco delle chiavi, e chiudi quelle che non
 > dispositivi rimossi, le chiavi revocate e i vecchi token dei server di file. Il ripristino scrive l'ora dell'ultima cosa
 > che il backup conosce, e i server di file con l'età dei loro token. Prima di far rientrare qualcuno, ripeti i blocchi, le rimozioni e
 > le sostituzioni fatti dopo quell'ora. Un server di file con un token sostituito da allora va collegato di nuovo.
+> Sul server di file ci sono anche gli spazi creati dopo il backup: in pochi minuti la pagina Servizi elenca quelli aperti lì e sconosciuti
+> qui, con il comando che chiude ciascuno. `sudo nerofs space list` sul server di file li mostra tutti.
 
 Il tempo dell'interruttore si può ridare anche a un server **rimasto spento più a lungo di quanto il suo interruttore permetta**. Se non volete che si
 cancelli, avviate solo il database e sistematelo prima del backend:

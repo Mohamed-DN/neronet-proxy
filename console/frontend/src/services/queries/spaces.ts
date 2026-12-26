@@ -63,6 +63,8 @@ export interface FileServer {
   gives_spaces?: boolean;
   /** Its program says what is wrong with its disks and backups (ADR 0080). */
   storage_alerts?: boolean;
+  /** Open there, and nobody here knows them: made after the backup that NeroNet came back from. */
+  unknown?: { number: number; name: string }[];
   rights: { user_id: string; username: string; free_spaces: number; free_gib: number }[];
   spaces: ManagedSpace[];
 }

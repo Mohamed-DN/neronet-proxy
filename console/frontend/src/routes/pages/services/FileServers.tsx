@@ -181,6 +181,15 @@ function Server({
         </details>
       )}
 
+      {server.unknown && (
+        <div className="mt-3 space-y-1 text-caption text-warning">
+          <p>{t('unknown')}</p>
+          {server.unknown.map(({ name, number }) => (
+            <CodeText key={number} copyable>{`sudo nerofs space close ${name} --id ${number}`}</CodeText>
+          ))}
+        </div>
+      )}
+
       {made.length > 0 && (
         <ul className="mt-3 divide-y divide-border-subtle" aria-label={t('spacesOf', about)}>
           {made.map((space) => (

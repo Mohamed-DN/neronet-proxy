@@ -375,7 +375,7 @@ describe('alerts', () => {
     await pool.query("UPDATE spaces SET status = 'open', number = 7, password_at = NOW()");
     assert.deepStrictEqual(await told(), []);
     await pool.query('UPDATE spaces SET password_asked_at = NOW()');
-    assert.deepStrictEqual(await told(), ['admin: space 1']);
+    assert.deepStrictEqual(await told(), ['admin: space-command 1']);
     // Taking it back and asking again does not ring each time.
     await pool.query('UPDATE spaces SET password_asked_at = NULL');
     await told();
@@ -389,7 +389,16 @@ describe('alerts', () => {
     );
     assert.deepStrictEqual(await told(), []);
     await pool.query("UPDATE space_orders SET refusal = 'not_ours'");
-    assert.deepStrictEqual(await told(), ['admin: space 1']);
+    assert.deepStrictEqual(await told(), ['admin: space-command 1']);
+    // Open there and unknown here. Each is news once.
+    const unknown = (...numbers) =>
+      pool.query('UPDATE space_providers SET unknown_spaces = $1', [
+        JSON.stringify(numbers.map((number) => ({ number, name: 'bruno' })))
+      ]);
+    await unknown(8, 9);
+    assert.deepStrictEqual(await told(), ['admin: space-command 2']);
+    await unknown(8, 9, 10);
+    assert.deepStrictEqual(await told(), ['admin: space-command 1']);
     // Its service is on a hidden device: nothing, to anybody.
     await pool.query('DELETE FROM alerts_told');
     await pool.query(

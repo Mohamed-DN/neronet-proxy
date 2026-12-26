@@ -17,6 +17,7 @@
   "refused": "The file server refused the last change. Its log says why.",
   "missing": "The file server does not know it any more. If nobody needs it there, remove it from the list once it is closed: the name is free again.",
   "stuck": "NeroNet cannot close it, and at home it may still open. Close it on the file server, then remove it from the list.",
+  "unknown": "These spaces still open on the file server, but NeroNet does not know them, for example after a restore. Nobody closes them when their person leaves. If nobody needs them, close them there:",
   "personGone": "{{who}}, account deleted",
   "status": {
     "making": "being made",
@@ -44,7 +45,7 @@
     "away": "Last heard from {{when}}. New spaces wait until it is back.",
     "here": "Connected",
     "removeTitle": "Remove {{name}}?",
-    "removeBody": "NeroNet forgets this file server and its requests, and takes back the access it gave. The spaces and files stay there.",
+    "removeBody": "NeroNet forgets this file server and its requests, and takes back the access it gave. The spaces stay there, open ones too: they can no longer be closed from here.",
     "remove": "Remove",
     "alerts": "Alerts about disks and backups"
   },

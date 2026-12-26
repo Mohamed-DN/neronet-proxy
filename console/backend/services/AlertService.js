@@ -101,13 +101,20 @@ const OPEN = `
     FROM service_checks c JOIN services s ON s.id = c.service_id JOIN nodes n ON n.id = s.node_id
    WHERE c.told_at IS NOT NULL AND ${visible}
   UNION ALL
-  -- Somebody asks for a file space, or for a new password of theirs, or a space has to be closed by hand (ADR 0071).
-  SELECT CASE s.status WHEN 'waiting' THEN 'space:' WHEN 'closing' THEN 'space-stuck:' ELSE 'space-password:' END || s.id, 'space', p.organization_id, NULL, NULL,
-         FALSE
+  -- Somebody asks for a file space; or for a new password of theirs, or a space has to be closed by hand (ADR 0071): these two
+  -- need a command on the file server.
+  SELECT CASE s.status WHEN 'waiting' THEN 'space:' WHEN 'closing' THEN 'space-stuck:' ELSE 'space-password:' END || s.id,
+         CASE s.status WHEN 'waiting' THEN 'space' ELSE 'space-command' END, p.organization_id, NULL, NULL, FALSE
     FROM spaces s JOIN space_providers p ON p.id = s.provider_id
          LEFT JOIN services v ON v.id = p.service_id LEFT JOIN nodes n ON n.id = v.node_id
    WHERE (s.status = 'waiting' OR (s.status = 'open' AND s.password_asked_at IS NOT NULL) OR ${FileSpaces.STUCK})
      AND (n.id IS NULL OR ${visible})
+  UNION ALL
+  -- So does a space that is open there and that nobody here knows, after a restore.
+  SELECT DISTINCT 'space-unknown:' || md5(concat_ws('/', p.id, u->>'number')), 'space-command', p.organization_id, NULL, NULL, FALSE
+    FROM space_providers p LEFT JOIN services v ON v.id = p.service_id LEFT JOIN nodes n ON n.id = v.node_id,
+         jsonb_array_elements(p.unknown_spaces) u
+   WHERE n.id IS NULL OR ${visible}
   UNION ALL
   SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL, NULL, FALSE
     FROM nodes n WHERE ${SILENT_DEVICE}

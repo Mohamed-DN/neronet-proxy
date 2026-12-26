@@ -59,7 +59,8 @@ look at the list of keys yourself then, and end what should not be there.
 > removed devices, revoked keys and the old tokens of file servers. The restore prints the time of the last thing the
 > backup knows, and the file servers with the age of their tokens. Before you let anybody back in, go through what was
 > blocked, removed or replaced after that time and do it again. A file server whose token was replaced since then has to be connected
-> again.
+> again. A file server also has spaces that were made after the backup: within a few minutes the page Services lists the ones that are
+> open there and unknown here, with the command that closes each. `sudo nerofs space list` on the file server shows all.
 
 The time of the switch is given back also to a server that was **switched off for longer than its dead man's switch allows**. If you do not want it
 erased, start the database alone and settle it before the backend:
