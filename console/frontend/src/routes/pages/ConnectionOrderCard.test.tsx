@@ -9,7 +9,7 @@ import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { DeviceConnectionOrderCard } from './DeviceConnectionOrderCard';
 
-// The organisation card and the device card talk to /api/connection-order. The server resolves
+// The organization card and the device card talk to /api/connection-order. The server resolves
 // the effective order; these tests check what the console shows and what it sends.
 
 function json(body: unknown, status = 200) {
@@ -74,7 +74,7 @@ function inClient(ui: React.ReactElement) {
 describe('ConnectionOrderCard (Settings)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('says what the organisation tries first and where that comes from, and passes axe', async () => {
+  it('says what the organization tries first and where that comes from, and passes axe', async () => {
     stub((url) => (url === '/api/connection-order/organization' ? json(ORG) : undefined));
     const { container } = inClient(<ConnectionOrderCard user={{ role: 'admin' }} />);
     expect(await screen.findByText('WireGuard, then port 443, then AmneziaWG (Automatic)')).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe('ConnectionOrderCard (Settings)', () => {
     expect(screen.getByRole('switch', { name: 'People can choose' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save: Connection order' })).not.toBeInTheDocument();
     expect(
-      screen.getByText('Only the organisation owner or an administrator can change the connection order.')
+      screen.getByText('Only the organization owner or an administrator can change the connection order.')
     ).toBeInTheDocument();
   });
 

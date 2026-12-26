@@ -309,7 +309,7 @@ export default function PeeringRoute() {
             </h2>
           </div>
           <label htmlFor={pasteId} className="block text-caption font-medium text-content">
-            {t('paste.title')}
+            {t('paste.label')}
           </label>
           <textarea
             id={pasteId}

@@ -6,12 +6,12 @@
   "failed": "Signing in with NeroID did not work.",
   "problem": {
     "no_access": "NeroID knows you, but you have no role in NeroNet yet. Ask whoever runs NeroID for one, then try again.",
-    "address_taken": "There is already an account here with your email address. Sign in as always, with your password, and connect NeroID on the My devices page.",
+    "address_taken": "There is already an account here with your e-mail address. Sign in as always, with your password, and connect NeroID on the My devices page.",
     "deleted": "Your NeroNet account was deleted. If you think that is a mistake, ask an administrator.",
     "suspended": "Your NeroNet account is blocked. Ask an administrator to unblock it.",
     "removed": "Your account is no longer connected to NeroID. Sign in with your password, or ask an administrator.",
     "new_key": "NeroID has a new key that NeroNet does not know, so to be safe nobody comes in from there. Tell whoever runs the server: they have to check it.",
-    "client_refused": "NeroID no longer recognises this NeroNet. Tell whoever runs the server: they have to enter the new secret.",
+    "client_refused": "NeroID no longer recognizes this NeroNet. Tell whoever runs the server: they have to enter the new secret.",
     "attempt_unknown": "This browser no longer knows which sign-in you were doing. That happens if you change browser or tab halfway. Start again here.",
     "attempt_expired": "More than 10 minutes have passed. Start again here.",
     "try_again": "NeroID did not confirm the sign-in. Try again. If it goes on, tell whoever runs the server.",
@@ -22,7 +22,7 @@
     "provider_unreachable": "NeroNet has not been able to reach NeroID for 15 minutes, so it signed you out. Try again shortly.",
     "local_sign_in_needed": "For this you must have signed in with your NeroNet password. Sign out, sign in with it and try again.",
     "already_connected": "This account is connected already. Reload the page.",
-    "other_organization": "NeroID is connected to another organisation of this server, not to yours.",
+    "other_organization": "NeroID is connected to another organization of this server, not to yours.",
     "connected_elsewhere": "That person in NeroID is already connected to another NeroNet account. Disconnect it there, or sign in to NeroID as somebody else.",
     "not_fresh": "NeroID did not ask again who you are, so nothing was connected. Sign out of NeroID and try again.",
     "not_connected": "This account is no longer connected. Reload the page.",
@@ -32,7 +32,7 @@
     "keys_changed": "The keys of NeroID changed while you were comparing. Read and compare them again.",
     "no_usable_key": "NeroID answered, but without a key that NeroNet can use. Check the address.",
     "already_set_up": "There is another connection already. Remove it before you make a new one.",
-    "other_provider": "The organisation has a sign-in service of its own. Remove that first: whoever comes in through it would be shut out.",
+    "other_provider": "The organization has a sign-in service of its own. Remove that first: whoever comes in through it would be shut out.",
     "people_without_password": "In the meantime somebody was left without another way in. Close this window and open it again to see how many people."
   },
   "account": {

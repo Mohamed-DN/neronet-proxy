@@ -323,7 +323,7 @@ minutes is given back, because nobody could check in: whoever can keep the serve
 in, and five with the administrator's password. That password is also asked before another platform administrator is
 created or deleted, before somebody's password is changed and before the hidden passwords are set.
 
-What it erases, as does **Erase all data now**: every organisation with its people, devices, rules and log, also under a legal hold.
+What it erases, as does **Erase all data**: every organisation with its people, devices, rules and log, also under a legal hold.
 Backups, the settings file, the logs of the server and what is stored on devices and file servers stay. The server is then
 as new, and at its next start **the first password in its settings file is valid again**: put a new one there first.
 

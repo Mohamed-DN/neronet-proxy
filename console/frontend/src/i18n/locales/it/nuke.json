@@ -22,7 +22,7 @@
     "pendingAuth": "In attesa del secondo amministratore",
     "deadManSwitch": "Conto alla rovescia",
     "armed": "Attivo e in controllo",
-    "disarmed": "Inattivo"
+    "disarmed": "Spento"
   },
   "scope": {
     "organization": "Dati di una organizzazione",
@@ -152,7 +152,7 @@
   },
   "dms": {
     "emergencyTitle": "Cancellazione immediata",
-    "emergencyBtn": "Cancella tutti i dati ora",
+    "emergencyBtn": "Cancella tutti i dati",
     "emergencyModal": {
       "title": "Cancellare tutti i dati della rete?",
       "warning": "I dati di tutte le organizzazioni verranno eliminati, anche quelli sotto blocco legale. Le copie di sicurezza già fatte restano. Non si può annullare.",
@@ -197,7 +197,7 @@
     "wrong": "La frase non è giusta.",
     "confirm": "Ci sono",
     "confirmed": "Fatto: il conto è ripartito.",
-    "turnOn": "Attiva",
+    "turnOn": "Accendi",
     "change": "Cambia",
     "turnOff": "Spegni",
     "every": "Conferma almeno ogni",

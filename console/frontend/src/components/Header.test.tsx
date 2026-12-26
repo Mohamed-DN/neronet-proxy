@@ -54,7 +54,7 @@ describe('Header', () => {
     expect(screen.getByRole('radiogroup', { name: i18n.t('theme.label', { ns: 'ui' }) })).toBeInTheDocument();
   });
 
-  it('shows the role label from the organisation role in the account menu', async () => {
+  it('shows the role label from the organization role in the account menu', async () => {
     renderHeader('owner');
 
     await userEvent.click(screen.getByRole('button', { name: /^Account menu/ }));

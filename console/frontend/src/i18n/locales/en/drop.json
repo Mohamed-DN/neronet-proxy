@@ -1,6 +1,6 @@
 {
   "title": "Send a file",
-  "description": "Send a file to someone in your organisation, encrypted on this device before it leaves.",
+  "description": "Send a file to someone in your organization, encrypted on this device before it leaves.",
   "loading": "Loading NeroDrop…",
   "error": {
     "title": "NeroDrop could not load"
@@ -10,8 +10,8 @@
     "body": "An administrator has to start the file mailbox on the gateway."
   },
   "disabled": {
-    "title": "Turned off for your organisation",
-    "body": "It has been switched off for the whole organisation. Whoever administers it turns it on again with the switch at the bottom of this page."
+    "title": "Turned off for your organization",
+    "body": "It has been switched off for the whole organization. Whoever administers it turns it on again with the switch at the bottom of this page."
   },
   "readOnly": "Your role can receive files but not send them.",
   "send": {
@@ -87,7 +87,7 @@
     "close": "Close"
   },
   "admin": {
-    "label": "Allow NeroDrop in this organisation",
+    "label": "Allow NeroDrop in this organization",
     "description": "Nobody can send files any more, and files already sent can no longer be downloaded.",
     "failed": "The setting was not saved.",
     "confirmTitle": "Turn off NeroDrop?",

@@ -66,13 +66,14 @@
     "title": "Paste a code",
     "body": "Paste the code you received from the other network's administrator. The code is checked before it is accepted.",
     "placeholder": "Paste the code here…",
-    "submit": "Check and accept the code",
+    "submit": "Accept the code",
     "invalid": "This code is invalid or damaged. Ask the other network to send a new one.",
     "failed": "The link was not accepted.",
     "accepted": "Code accepted: the link has been created.",
     "fingerprintTitle": "Fingerprint of the other network",
     "fingerprintBody": "Ask the other administrator to read this fingerprint to you by phone or in person. Accept only if it matches.",
-    "fingerprintConfirm": "The fingerprint matches, accept the code"
+    "fingerprintConfirm": "The fingerprint matches, accept the code",
+    "label": "Code"
   },
   "empty": {
     "title": "No networks linked",

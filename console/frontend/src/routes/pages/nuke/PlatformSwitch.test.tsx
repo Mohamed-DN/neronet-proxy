@@ -51,7 +51,7 @@ describe('the switch that erases the platform', () => {
     const dialog = await screen.findByRole('dialog');
     // What is lost is read without opening anything.
     expect(dialog).toHaveTextContent(
-      /people, devices, rules and log of every organisation are erased for good, also under a legal hold/
+      /people, devices, rules and log of every organization are erased for good, also under a legal hold/
     );
     await expectNoAxeViolations(container);
 

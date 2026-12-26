@@ -6,7 +6,7 @@
   "revert": "Undo changes",
   "origin": {
     "default": "Automatic",
-    "organization": "from the organisation",
+    "organization": "from the organization",
     "line": "from line {{name}}",
     "device": "from this device",
     "person": "from the person's own choice"
@@ -29,7 +29,7 @@
       "hint": "WireGuard inside a web connection, for Wi-Fi that only lets the web through."
     },
     "amneziawg": {
-      "name": "Network that recognises VPNs (AmneziaWG)",
+      "name": "Network that recognizes VPNs (AmneziaWG)",
       "short": "AmneziaWG",
       "hint": "For networks that spot and stop VPNs. Needs the AmneziaWG app."
     },
@@ -77,7 +77,7 @@
     "title": "Connection order",
     "body": "Which way phones and computers try first, and what comes next. Lines and devices can use their own order.",
     "automatic": "Automatic",
-    "onlyAdmin": "Only the organisation owner or an administrator can change the connection order.",
+    "onlyAdmin": "Only the organization owner or an administrator can change the connection order.",
     "members": "People can choose",
     "membersHint": "People can set the order, or force one way, for their own devices, inside what is allowed here. An administrator can lock a line or a device."
   },

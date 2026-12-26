@@ -117,7 +117,7 @@ describe('rules around a plan', () => {
     expect(Math.min(...rules.map((r) => r.priority!))).toBe(20);
   });
 
-  it('counts only the rules that decide in the organisation', () => {
+  it('counts only the rules that decide in the organization', () => {
     const [mine, theirs, platform] = [
       rule({ organization_id: 'a' }),
       rule({ organization_id: 'b' }),

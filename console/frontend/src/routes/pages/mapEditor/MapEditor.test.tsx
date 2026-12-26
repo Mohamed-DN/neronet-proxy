@@ -408,7 +408,7 @@ describe('map editor: a line menu', () => {
     const calls = stubApi();
     const user = await startEditing();
     const dialog = await openLine(user, 'Branch');
-    const group = within(dialog).getByRole('radiogroup', { name: 'Line colour' });
+    const group = within(dialog).getByRole('radiogroup', { name: 'Line color' });
     expect(
       within(group)
         .getAllByRole('radio')
@@ -421,14 +421,14 @@ describe('map editor: a line menu', () => {
     expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/compartments/cmp-branch')!.body).toEqual({
       line_colour: 'orange'
     });
-    expect(await screen.findByText('Line colour changed')).toBeVisible();
+    expect(await screen.findByText('Line color changed')).toBeVisible();
   });
 
   it('moves the colour with the arrow keys', async () => {
     stubApi();
     const user = await startEditing();
     const dialog = await openLine(user, 'Branch');
-    const group = within(dialog).getByRole('radiogroup', { name: 'Line colour' });
+    const group = within(dialog).getByRole('radiogroup', { name: 'Line color' });
     const automatic = within(group).getByRole('radio', { name: 'Automatic' });
     expect(automatic).toHaveAttribute('aria-checked', 'true');
     automatic.focus();
@@ -514,7 +514,7 @@ describe('map editor: a line menu', () => {
     stubApi();
     const user = await startEditing('network_admin');
     const dialog = await openLine(user, 'Lab');
-    expect(within(dialog).getByRole('radiogroup', { name: 'Line colour' })).toBeVisible();
+    expect(within(dialog).getByRole('radiogroup', { name: 'Line color' })).toBeVisible();
     expect(within(dialog).queryByRole('button', { name: 'Merge…' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Delete…' })).not.toBeInTheDocument();
   });

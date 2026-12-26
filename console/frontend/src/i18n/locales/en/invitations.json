@@ -3,8 +3,8 @@
     "title": "Invitations",
     "description": "Send a link to the person who should join. They choose their own username and password, from any network.",
     "invite": "Invite a person",
-    "organisation": "Organisation",
-    "tableCaption": "Invitations of this organisation",
+    "organisation": "Organization",
+    "tableCaption": "Invitations of this organization",
     "colName": "For",
     "colRole": "Role",
     "colStatus": "Status",
@@ -22,11 +22,10 @@
     "withdraw": "Withdraw",
     "withdrawLabel": "Withdraw the invitation for {{name}}",
     "empty": {
-      "title": "No invitations",
-      "body": "Invite a person to give them access without choosing their password for them."
+      "title": "No invitations"
     },
     "loadFailed": "The invitations could not be loaded.",
-    "noOrganisation": "You do not manage any organisation, so you cannot invite anyone."
+    "noOrganisation": "You do not manage any organization, so you cannot invite anyone."
   },
   "withdraw": {
     "title": "Withdraw the invitation for {{name}}?",
@@ -39,11 +38,11 @@
     "title": "Invite a person",
     "description": "You get a link and a code to send. The person chooses their own username and password.",
     "name": "Who is it for",
-    "nameHint": "Optional. Only you see it, to recognise the invitation in the list.",
-    "email": "Email",
+    "nameHint": "Optional. Only you see it, to recognize the invitation in the list.",
+    "email": "E-mail",
     "emailHint": "Optional. The account will carry this address and the person can sign in with it. They cannot change it here.",
     "emailTaken": "This address already belongs to somebody who has an account: use another one, or leave it empty.",
-    "emailInvalid": "This is not a valid email address.",
+    "emailInvalid": "This is not a valid e-mail address.",
     "role": "Role",
     "lifetime": "Valid for",
     "days_one": "{{count}} day",

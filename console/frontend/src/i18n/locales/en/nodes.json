@@ -223,7 +223,7 @@
   "admission": {
     "waitingTitle_one": "To approve",
     "waitingTitle_other": "To approve ({{count}})",
-    "waitingBody": "Until you approve it, a device reaches nothing on the network. Let in only the ones you recognise.",
+    "waitingBody": "Until you approve it, a device reaches nothing on the network. Let in only the ones you recognize.",
     "hold": {
       "pending_approval": "Waiting for approval",
       "key_expired": "Key expired",
@@ -283,7 +283,7 @@
     "signedIn": "It belongs to {{name}}, who signed in on it.",
     "shared": "{{names}} have signed in on it, so it counts as shared and belongs to nobody.",
     "conflict": "{{name}} was chosen, but {{other}} signed in on it: until they agree it belongs to nobody.",
-    "inactive": "{{name}} was chosen, but is no longer active in this organisation: it belongs to nobody.",
+    "inactive": "{{name}} was chosen, but is no longer active in this organization: it belongs to nobody.",
     "label": "Person",
     "hint": "This device will be able to open that person's files. Choose nobody for a server or a shared device.",
     "kept": "Nobody: an administrator chose so, or the person they chose is gone. Whoever signs in with the app opens nothing of their own from here.",

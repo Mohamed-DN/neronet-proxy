@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_COMPARTMENT_NAME, compartmentLabel, isDefaultCompartment } from './compartmentLabel';
 
 describe('compartmentLabel', () => {
-  it('recognises the default sub-network by slug, or by the seeded name when there is no slug', () => {
+  it('recognizes the default sub-network by slug, or by the seeded name when there is no slug', () => {
     expect(isDefaultCompartment({ name: 'Anything', slug: 'default' })).toBe(true);
     expect(isDefaultCompartment({ name: DEFAULT_COMPARTMENT_NAME })).toBe(true);
     expect(isDefaultCompartment({ name: DEFAULT_COMPARTMENT_NAME, slug: 'lab' })).toBe(false);

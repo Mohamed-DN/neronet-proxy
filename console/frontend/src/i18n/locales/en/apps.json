@@ -20,7 +20,7 @@
     "platform": "Runs on",
     "address": "Asked from",
     "unknownAddress": "Unknown address",
-    "warning": "Approve only if you started this on your own device just now. If you do not recognise it, refuse it.",
+    "warning": "Approve only if you started this on your own device just now. If you do not recognize it, refuse it.",
     "totp": "6-digit code from the app on your phone",
     "totpHint": "Six digits. Needed because your account uses a second step.",
     "approve": "Approve",
@@ -92,6 +92,6 @@
     "devicesRead": "See your devices",
     "exitSelect": "Choose which exit your traffic uses",
     "dropUse": "Send and receive files with NeroDrop",
-    "unknown": "Something this page does not recognise: refuse it"
+    "unknown": "Something this page does not recognize: refuse it"
   }
 }

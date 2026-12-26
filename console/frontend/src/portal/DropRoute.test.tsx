@@ -187,7 +187,7 @@ describe('DropRoute: send', () => {
     const calls = stubFetch(({ method }) => (method === 'PUT' ? json(200, {}) : undefined), { config });
     renderDrop();
     const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)));
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
     expect(await screen.findByText(/files already sent can no longer be downloaded/)).toBeVisible();
     expect(puts()).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
@@ -195,14 +195,14 @@ describe('DropRoute: send', () => {
     config.enabled = false;
     cleanup();
     renderDrop();
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
     await waitFor(() => expect(puts()).toEqual([{ enabled: false }, { enabled: true }]));
   });
 
   it('says when an administrator turned it off', async () => {
     stubFetch(undefined, { config: { ...CONFIG, enabled: false, may_send: false } });
     renderDrop();
-    expect(await screen.findByText('Turned off for your organisation')).toBeInTheDocument();
+    expect(await screen.findByText('Turned off for your organization')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Encrypt and send' })).toBeNull();
   });
 
