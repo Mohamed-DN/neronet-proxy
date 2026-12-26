@@ -201,8 +201,8 @@ func TestEngineHomeServer(t *testing.T) {
 	}
 }
 
-// takePort holds port 443 with a container until the named one could not start. The channel says whether that happened.
-func takePort(t *testing.T, i *Installer, name string) <-chan bool {
+// takePort holds port 443 of an address with a container until the named one could not start. The channel says whether that happened.
+func takePort(t *testing.T, i *Installer, address, name string) <-chan bool {
 	t.Helper()
 	engine := i.Engine.(commandLine)
 	const holder = "neronet-server-test-port"
@@ -211,7 +211,7 @@ func takePort(t *testing.T, i *Installer, name string) <-chan bool {
 	t.Cleanup(remove)
 	// The server of the test before this one is removed, and the port can still be taken for some seconds.
 	for attempt := 1; ; attempt++ {
-		out, err := engine.run(ctx, "", Pipes{}, "run", "--detach", "--rm", "--name", holder, "--publish", "443:443",
+		out, err := engine.run(ctx, "", Pipes{}, "run", "--detach", "--rm", "--name", holder, "--publish", address+":443:443",
 			"--entrypoint", "sleep", i.Images.Backup, "600")
 		if err == nil {
 			break
@@ -244,6 +244,8 @@ func takePort(t *testing.T, i *Installer, name string) <-chan bool {
 func TestEnginePublicServer(t *testing.T) {
 	images := realImages(t)
 	public := Settings{Reach: Anywhere, Address: "console.neronet.test"}
+	// Only the ports of one address: a program of GitHub's own computers has 127.0.0.2:443, and then nobody gets 0.0.0.0:443.
+	here := HomeAddress()
 	dir := t.TempDir()
 	path := func(name string) string { return filepath.Join(dir, name) }
 	config, err := os.ReadFile("../../docker/acme/pebble-config.json")
@@ -278,6 +280,8 @@ func TestEnginePublicServer(t *testing.T) {
   gateway:
     environment: { SOVEREIGN_CONTROL_PLANE_CA: /issuer/ca.crt }
     volumes: ["./issuer:/issuer:ro"]
+  frontend:
+    ports: !override ["` + here + `:80:80", "` + here + `:443:8443"]
 `,
 	} {
 		if err := os.WriteFile(path(name), []byte(body), 0o644); err != nil {
@@ -306,7 +310,7 @@ func TestEnginePublicServer(t *testing.T) {
 		}
 	}()
 	// Port 443 is taken until the console has failed to start once: Docker then takes the container's network away.
-	free := takePort(t, i, "neronet-server-test-c-frontend-1")
+	free := takePort(t, i, here, "neronet-server-test-c-frontend-1")
 	// The authority cannot be reached before three attempts have failed, as when a name or a router is ready late. The
 	// times between them are those of a real server.
 	came := make(chan string, 1)
@@ -334,10 +338,10 @@ func TestEnginePublicServer(t *testing.T) {
 	if !<-free {
 		t.Error("the port was never in the way: this test did not try what it is for")
 	}
-	here := func(ctx context.Context, network, _ string) (net.Conn, error) {
+	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		var d net.Dialer
-		return d.DialContext(ctx, network, "127.0.0.1:443")
+		return d.DialContext(ctx, network, here+":443")
 	}
-	signIn(t, public.URL(), path("issuer/ca.crt"), here)
+	signIn(t, public.URL(), path("issuer/ca.crt"), dial)
 	gatewayOf(t, i, public)
 }
