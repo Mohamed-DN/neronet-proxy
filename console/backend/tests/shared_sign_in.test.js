@@ -428,6 +428,7 @@ describe('the shared sign-in', () => {
       await good(10);
       session = await refresh(session);
       assert.equal(session.status, 200);
+      assert.ok(Math.abs(session.body.lasts - 5 * 60) < 5, 'and the page is told');
       const { exp } = JSON.parse(Buffer.from(session.body.token.split('.')[1], 'base64url'));
       assert.ok(Math.abs(exp - Date.now() / 1000 - 5 * 60) < 5, 'the access token ends with the quarter of an hour');
       await good(16);

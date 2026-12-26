@@ -414,6 +414,9 @@ router.post('/mfa/verify', mfaAddressLimiter, mfaAccountLimiter, mfaChallengeLim
 // operation whose expected predecessor is that issuance. A lost response is never
 // repaired by replaying the consumed credential: the stale operation is refused at
 // admission before any token row is touched. No cookie is written on refusal.
+/** For how many seconds a token can be used: shorter while the identity provider does not answer. */
+const lastsOf = (token) => Math.max(0, jwt.decode(token).exp - Math.floor(Date.now() / 1000));
+
 async function refreshBrowser(req, res) {
   const credential = await Browser.selectedRefresh(req);
   const operationId = req.body && req.body.operation_id;
@@ -458,7 +461,7 @@ async function refreshBrowser(req, res) {
   setBrowserCookies(req, res, session);
   clearBrowserCookies(req, res, credential.issuanceId);
   res.set('Cache-Control', 'no-store');
-  return res.status(200).json({ selected: session.browser, user: session.user });
+  return res.status(200).json({ selected: session.browser, user: session.user, lasts: lastsOf(session.token) });
 }
 
 // 3. Refresh Token (With atomic single-use rotation, replay detection, role re-read from PG, and HttpOnly cookies)
@@ -519,7 +522,7 @@ router.post('/refresh', async (req, res, next) => {
       return res.status(401).json({ error: 'Revoked refresh token presented: entire session chain terminated' });
     }
     setAuthCookies(req, res, session);
-    return res.status(200).json({ token: session.token, user: session.user });
+    return res.status(200).json({ token: session.token, user: session.user, lasts: lastsOf(session.token) });
   } catch (err) {
     next(err);
   }

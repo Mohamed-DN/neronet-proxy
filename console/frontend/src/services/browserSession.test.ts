@@ -201,6 +201,48 @@ describe('Browser-v2 console session', () => {
     expect(calls.filter((call) => call.url === '/api/nodes').at(-1)!.headers['X-NeroNet-Browser-Issuance']).toBe('S2');
   });
 
+  it('renews before the session is over, soon again when nobody answers, and sooner when the server says so', async () => {
+    const { token, issuance, sid } = await signedIn();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      token.storeAccessToken(issuance);
+      const renewals = () => calls.filter((call) => call.url === '/api/auth/refresh').length;
+      const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60_000);
+      routes['/api/auth/refresh'] = () => json(503, { error: 'starting' });
+      await minutes(9.9);
+      expect(renewals()).toBe(0);
+      await minutes(0.2);
+      expect(renewals()).toBe(1);
+      expect(token.readAccessToken()).toBe(issuance);
+      // Five minutes are left of the last yes of the provider.
+      routes['/api/auth/refresh'] = () => json(200, { selected: { sid, issuance_id: 'S2' }, lasts: 300 });
+      await minutes(1);
+      expect(renewals()).toBe(2);
+      expect(token.readAccessToken()).toBe('S2');
+      routes['/api/auth/refresh'] = () => json(200, { selected: { sid, issuance_id: 'S3' }, lasts: 900 });
+      await minutes(3.4);
+      expect(token.readAccessToken()).toBe('S3');
+      token.clearSession();
+      await minutes(30);
+      expect(renewals()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a request again that was on its way while this page renewed', async () => {
+    const { api, token } = await signedIn();
+    let first = true;
+    routes['/api/users'] = () => {
+      if (!first) return json(201, { id: 'new' });
+      first = false;
+      token.storeAccessToken('S2');
+      return json(409, { error: 'Browser selection changed', code: 'browser_selection_changed' });
+    };
+    await expect(api.apiRequest('/users', { method: 'POST', body: {} })).resolves.toEqual({ id: 'new' });
+    expect(calls.at(-1)!.headers['X-NeroNet-Browser-Issuance']).toBe('S2');
+  });
+
   it('reports an ordinary 409 conflict to the page instead of treating it as a session change', async () => {
     const { api, token, issuance } = await signedIn();
     routes['/api/users'] = () => json(409, { error: 'Username already exists' });

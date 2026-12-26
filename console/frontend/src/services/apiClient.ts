@@ -19,6 +19,7 @@ import {
   isCurrentCredential,
   readAccessToken,
   storeAccessToken,
+  subscribeToSession,
   type SessionSnapshot
 } from './authToken';
 import { reportServerAnswered, reportTransportFailure } from './connection';
@@ -194,10 +195,11 @@ async function renewBrowserSelection(snapshot: SessionSnapshot, waited: boolean)
     noteEnding(why);
     return { kind: 'refused', scope: captureSession() };
   };
-  const accept = async (selected: Selection): Promise<RefreshOutcome> => {
+  const accept = async (selected: Selection, lasts?: number): Promise<RefreshOutcome> => {
     if (!isCurrentCredential(snapshot)) return obsolete();
     await rememberSelection(selected);
     storeAccessToken(selected.issuance_id);
+    if (lasts) renewIn((lasts * 1000 * 2) / 3);
     return { kind: 'refreshed', token: selected.issuance_id, scope: captureSession() };
   };
   // After a refusal, follow the server only to a successor of this document's own
@@ -254,9 +256,9 @@ async function renewBrowserSelection(snapshot: SessionSnapshot, waited: boolean)
         error: new ApiError(`Session refresh answered HTTP ${res.status}`, res.status)
       };
     }
-    const body = (await res.json().catch(() => null)) as { selected?: Selection } | null;
+    const body = (await res.json().catch(() => null)) as { selected?: Selection; lasts?: number } | null;
     if (!body?.selected) return await recover(expected);
-    return await accept(body.selected);
+    return await accept(body.selected, body.lasts);
   } catch (error) {
     if (!isCurrentCredential(snapshot) || isAbortError(error)) return obsolete();
     const message = error instanceof Error ? error.message : 'Session refresh could not reach the control plane';
@@ -355,6 +357,32 @@ async function refreshAccessToken(snapshot = captureSession()): Promise<RefreshO
   return flight.promise;
 }
 
+/*
+ * An open page renews before the fifteen minutes are over. Renewing at their end left a single try: when the identity provider was
+ * just starting again, the session was over (ADR 0069). With a third of the time left there are several.
+ */
+const RENEW_AFTER_MS = 10 * 60_000;
+const TRY_AGAIN_MS = 60_000;
+let ahead: ReturnType<typeof setTimeout> | undefined;
+
+function renewIn(ms: number): void {
+  clearTimeout(ahead);
+  ahead = setTimeout(
+    () => {
+      refreshAccessToken().then(
+        ({ kind }) => kind === 'unavailable' && renewIn(TRY_AGAIN_MS),
+        () => undefined
+      );
+    },
+    Math.max(ms, 20_000)
+  );
+}
+
+// Not without the browser protocol: there two tabs that renew together would spend one token twice.
+if (BROWSER_PROTOCOL) {
+  subscribeToSession((token) => (token ? renewIn(RENEW_AFTER_MS) : clearTimeout(ahead)));
+}
+
 /**
  * Get an access token after a reload, from the refresh cookie. Null when there
  * is no session to resume. Throws when the server did not say either way.
@@ -431,6 +459,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}, 
         .json()
         .catch(() => null)) as { code?: string } | null;
       if (marked?.code === 'browser_selection_changed') {
+        // This document may have renewed while the request was on its way: the server did nothing with it, so it goes again.
+        if (isCurrentAuthority(snapshot) && !isCurrentCredential(snapshot) && !isRetry) {
+          return apiRequest<T>(path, options, true);
+        }
         const selected = await resyncBrowserContext();
         requireCredential(snapshot);
         const family = adoptedSelection();
