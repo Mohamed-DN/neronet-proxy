@@ -15,7 +15,8 @@ END $$;
 UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint);
 
 -- Nobody could check in to a dead man's switch meanwhile. Overdue, it would erase everything a minute after the start.
--- It gets its whole time again, a day at least. So does one the backup caught while it was erasing.
+-- It gets its whole time again, a day at least. After a restore so does one the backup caught while it was erasing. On a
+-- server that was only off that one stays as it is: it erases on, and nobody may stop it from here (ADR 0081).
 UPDATE dead_man_switch d
    SET status = 'active',
        next_deadline_at = NOW() + GREATEST(d.heartbeat_interval_seconds, 86400) * INTERVAL '1 second',
@@ -24,9 +25,14 @@ UPDATE dead_man_switch d
   FROM users u
  WHERE u.id = d.user_id
    AND (d.status = 'active'
-        OR (d.status = 'triggered' AND (to_jsonb(d) ->> 'erase_started_at')::timestamptz > d.next_deadline_at))
+        OR (current_setting('neronet.restored', TRUE) = 'yes' AND d.status = 'triggered' AND (to_jsonb(d) ->> 'erase_started_at')::timestamptz > d.next_deadline_at))
 RETURNING CASE d.switch_tier WHEN 'owner_global' THEN 'the whole platform' ELSE 'the account' END AS "dead man's switch of",
           u.username AS "set by", d.next_deadline_at AS "now runs out at";
+
+SELECT 'the whole platform, as soon as the server starts' AS "still being erased"
+  FROM dead_man_switch d
+ WHERE d.switch_tier = 'owner_global' AND d.status = 'triggered'
+   AND (to_jsonb(d) ->> 'erase_started_at')::timestamptz > d.next_deadline_at;
 
 -- Asked for with a date, so these stay: whoever changed their mind since can only be asked.
 SELECT username AS "account to be deleted", scheduled_deletion_at AS "at, or at the start if past"

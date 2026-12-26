@@ -28,6 +28,7 @@ person, whose account others may watch. Here it only meant that whoever forgot i
    - the card itself, always, with the date. When no platform administrator receives alerts, the card says so, and
      setting the switch takes a tick for it.
 6. **Once it erases, it cannot be stopped.** A server that stops half way goes on when it starts again.
+   Only a restored backup from that moment gives the switch its time again.
 
 ## What never sets it off
 
