@@ -79,10 +79,11 @@
     "giveTitle": "Fai entrare qualcuno in {{name}}",
     "giveBody": "L'accesso finisce da solo quando decidi tu.",
     "who": "Chi può usarlo?",
-    "whoHint": "Una persona, un dispositivo o tutti quelli della rete.",
+    "whoHint": "Una persona, un dispositivo, un gruppo o tutti quelli della rete.",
     "choose": "Scegli…",
     "nobody": "Nessuno per ora",
     "everyone": "Tutti quelli della rete",
+    "group": "Gruppo {{name}}",
     "person": "{{name}} (persona)",
     "device": "{{name}} (dispositivo)",
     "howLong": "Per quanto tempo?",
@@ -128,6 +129,7 @@
   },
   "trouble": {
     "noDevice": "Dispositivo sconosciuto",
+    "emptyGroup": "Nel gruppo non c’è ancora nessun dispositivo.",
     "noOther": "Nella rete non c'è ancora nessun altro dispositivo.",
     "namedRule": "Resta fuori per la regola «{{rule}}».",
     "rule": "Resta fuori per una regola di accesso.",
@@ -154,6 +156,7 @@
   },
   "withdraw": {
     "title": "Togliere {{who}} da {{name}}?",
+    "still": "{{who}} entra ancora in {{name}} con: {{groups}}.",
     "body": "Perde l'accesso in pochi secondi, anche se lo sta usando adesso.",
     "confirm": "Togli"
   },
@@ -198,6 +201,8 @@
     "home_address_taken": "Un altro servizio usa già questo indirizzo e questa porta anche fuori casa. Da fuori un dispositivo può raggiungerne uno solo.",
     "too_many_services": "Ci sono troppi servizi. Togline uno prima.",
     "too_many_grants": "Questo servizio ha troppe voci. Togline qualcuna, oppure fai entrare tutti.",
+    "no_such_group": "Quel gruppo non c’è più.",
+    "group_with_spaces": "Questo server di file dà spazi alle persone una per una: qui non si può mettere un gruppo.",
     "own_device": "Il servizio gira su quel dispositivo, quindi non gli serve un accesso.",
     "no_such_device": "Quel dispositivo non c'è più.",
     "no_such_person": "Quella persona non è più nella rete.",

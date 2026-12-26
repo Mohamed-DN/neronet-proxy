@@ -18,6 +18,7 @@
       "cloudpc": "Virtual computers",
       "risk": "Risk",
       "services": "Services",
+      "groups": "Groups",
       "decoys": "Decoys",
       "acls": "Access rules",
       "audit": "Log",

@@ -25,6 +25,7 @@ const MATRIX: Record<PageId, number[]> = {
   risk: [1, 1, 1, 1, 1, 0, 0],
   acls: [1, 1, 1, 1, 1, 0, 0],
   services: [1, 1, 1, 1, 1, 0, 0],
+  groups: [1, 1, 1, 1, 1, 0, 0],
   decoys: [1, 1, 1, 1, 1, 0, 0],
   onion: [1, 1, 1, 1, 0, 0, 0],
   audit: [1, 1, 1, 0, 1, 0, 0],

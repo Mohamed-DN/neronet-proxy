@@ -340,6 +340,9 @@ export function MembersPanel() {
           )}
           {gone.removal.kept.length > 0 && <p>{t('members.goneKept', { count: gone.removal.kept.length })}</p>}
           {gone.removal.account_suspended && <p>{t('members.goneSuspended')}</p>}
+          {gone.removal.left_blocking && gone.removal.left_blocking.length > 0 && (
+            <p>{t('members.goneBlocking', { groups: gone.removal.left_blocking.map((g) => g.name).join(', ') })}</p>
+          )}
           {(isOwner || gone.member.role !== 'owner') && (
             <Button size="sm" loading={change.isPending} onClick={() => void putBack(gone)}>
               {t('members.putBack')}

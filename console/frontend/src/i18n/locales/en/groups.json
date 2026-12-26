@@ -1,0 +1,70 @@
+{
+  "title": "Groups",
+  "description": "People and devices under one name. Use it in services and rules: change the group and it changes everywhere. A person stands for their devices, also those they add tomorrow.",
+  "create": "Create a group",
+  "loadFailed": "The groups did not load.",
+  "hidden": "Devices of hidden sub-networks are not shown here.",
+  "saving": "One moment…",
+  "empty": {
+    "title": "No groups",
+    "body": "For example “Family”: choose the group in a service, and whoever you add later gets in with nothing else to do."
+  },
+  "card": {
+    "rename": "Rename {{name}}",
+    "delete": "Delete {{name}}",
+    "nobody": "Nobody is in it yet.",
+    "devices_one": "{{count}} device",
+    "devices_other": "{{count}} devices",
+    "device": "device",
+    "takeOut": "Take {{who}} out of {{name}}",
+    "add": "Add"
+  },
+  "uses": {
+    "none": "No service and no rule uses it yet.",
+    "services": "Services",
+    "rules": "Rules",
+    "unseen": "Something that you cannot see uses it too."
+  },
+  "createTitle": "Create a group",
+  "createSave": "Create",
+  "renameTitle": "Rename {{name}}",
+  "renameSave": "Save",
+  "addTitle": "Add to {{name}}",
+  "addSave": "Add",
+  "name": "Name",
+  "note": "Note (optional)",
+  "pick": {
+    "who": "Who is in it?",
+    "search": "Look for a name",
+    "person": "{{name}} (person)",
+    "device": "{{name}} (device)",
+    "none": "No name matches.",
+    "nobody": "Everybody is in the group already."
+  },
+  "delete": {
+    "title": "Delete {{name}}?",
+    "body": "The people and devices stay. The group cannot be brought back.",
+    "used": "First take it out of what uses it:",
+    "confirm": "Delete"
+  },
+  "takeOut": {
+    "title": "Take {{who}} out of {{name}}?",
+    "used": "It counts at once, in every service and rule that uses the group.",
+    "unused": "Nothing uses the group: nobody’s access changes.",
+    "confirm": "Take out"
+  },
+  "errors": {
+    "failed": "Nothing was changed.",
+    "policyTests": "Nothing was changed: these tests would no longer pass.",
+    "invalid_name": "Write a name of 1 to 64 characters, with a letter or a number in it.",
+    "name_taken": "There is a group with this name already.",
+    "too_many_groups": "You have 100 groups already: delete one.",
+    "too_many_members": "A group holds 200 people and devices at most: split it in two.",
+    "group_too_large": "The group would come to more than 500 devices: split it in two.",
+    "group_in_use": "The group is in use: first take it out of the services and rules.",
+    "no_such_group": "That group is not there any more.",
+    "no_such_member": "They are not in the group any more.",
+    "no_such_person": "That person is not on the network any more.",
+    "no_such_device": "That device is not there any more."
+  }
+}

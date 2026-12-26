@@ -122,7 +122,9 @@ const checked = (body, fields) => Object.fromEntries(fields.map((field) => [fiel
 /** Who is let in and until when. The end is always stated, so that an access without one is on purpose. */
 function grantOf(value) {
   const { subject, id, minutes } = value && typeof value === 'object' ? value : {};
-  if (!['user', 'device', 'everyone'].includes(subject)) throw bad('subject must be user, device or everyone');
+  if (!['user', 'device', 'group', 'everyone'].includes(subject)) {
+    throw bad('subject must be user, device, group or everyone');
+  }
   if (subject !== 'everyone' && (typeof id !== 'string' || !id || id.length > 64)) throw bad('id is required');
   return { subject, id, minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }) };
 }
@@ -141,7 +143,14 @@ const audit = (req, eventType, service, message, metadata) =>
     metadata
   });
 
-const grantState = ({ id, subject, user_id, node_id, expires_at }) => ({ id, subject, user_id, node_id, expires_at });
+const grantState = ({ id, subject, user_id, node_id, group_id, expires_at }) => ({
+  id,
+  subject,
+  user_id,
+  node_id,
+  ...(group_id && { group_id }),
+  expires_at
+});
 const serviceState = ({
   id,
   node_id,
@@ -556,7 +565,7 @@ router.delete(
   '/:id/access/:accessId',
   requireAdministrator,
   route(async (req, res) => {
-    const { service, grant } = await ServiceAccess.withdraw(
+    const { service, grant, still } = await ServiceAccess.withdraw(
       orgOf(req),
       req.params.id,
       req.params.accessId,
@@ -565,7 +574,8 @@ router.delete(
     await audit(req, 'SERVICE_ACCESS_WITHDRAWN', service, `Access to the service ${service.name} withdrawn`, {
       before: grantState(grant)
     });
-    res.json({ deleted: grant.id });
+    // The groups that still let the same person or device in.
+    res.json({ deleted: grant.id, ...(still.length > 0 && { still_in: still }) });
   })
 );
 

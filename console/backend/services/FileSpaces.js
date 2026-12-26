@@ -13,6 +13,7 @@ const { retryDeadlock } = require('../utils/retryDeadlock');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const ServiceAccess = require('./ServiceAccess');
+const { refuseWithSpaces } = require('./AccessGroups');
 const StorageAlerts = require('./StorageAlerts');
 const { isMember } = require('./DevicePersonService');
 
@@ -112,6 +113,7 @@ async function addProvider(organizationId, fields, { actorId, seesHidden }) {
         actorId
       ]
     );
+    if (fields.service_id) await refuseWithSpaces(client, fields.service_id);
     return rows[0];
   });
   return { provider, token };
@@ -127,6 +129,7 @@ async function changeProvider(organizationId, providerId, fields, { seesHidden }
         WHERE id = $1 RETURNING *`,
       [providerId, next.name, next.host, next.max_gib, next.everyone_may_ask, next.service_id]
     );
+    if (fields.service_id) await refuseWithSpaces(client, fields.service_id);
     return { before, after: rows[0] };
   });
   if (fields.service_id !== undefined) await settleAccess().catch(warnOfAccess);

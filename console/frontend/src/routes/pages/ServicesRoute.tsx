@@ -173,7 +173,16 @@ export default function ServicesRoute() {
         busy={withdraw.isPending}
         onConfirm={() =>
           open?.what === 'withdraw' &&
-          withdraw.mutate({ service: open.service.id, access: open.access.id }, { onSuccess: close })
+          withdraw.mutate(
+            { service: open.service.id, access: open.access.id },
+            {
+              onSuccess: (res) => {
+                close();
+                const still = res?.still_in?.map((g) => g.name).join(', ');
+                if (still) notify(t('withdraw.still', { ...leaving, groups: still }), { tone: 'info' });
+              }
+            }
+          )
         }
       >
         <Refusal error={withdraw.error} />

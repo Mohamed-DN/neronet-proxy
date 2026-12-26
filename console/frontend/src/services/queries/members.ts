@@ -42,6 +42,8 @@ export interface Removal {
   held: string[];
   kept: string[];
   account_suspended: boolean;
+  /** Groups they left that a rule blocks: put back, they are in none of them. */
+  left_blocking?: Array<{ id: string; name: string }>;
 }
 
 const path = (orgId: string, userId?: string) =>

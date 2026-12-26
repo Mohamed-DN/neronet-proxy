@@ -727,8 +727,7 @@ async function liftSuspension(client, nodeId) {
     "DELETE FROM revoked_keys WHERE node_id = $1 AND reason LIKE 'app_suspended:%' RETURNING 1",
     [nodeId]
   );
-  if (lifted.rowCount > 0)
-    await client.query("UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name IN ('acl', 'netmap')");
+  if (lifted.rowCount > 0) await AclEngine.bumpEpoch('acl', client);
 }
 
 function suspensionAudit(s, reason, ip, extra = '') {

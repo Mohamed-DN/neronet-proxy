@@ -378,6 +378,24 @@ What to know before writing a rule:
 A policy test (`/api/acl/tests`) records what must keep working; a change that would
 break one is refused.
 
+### Groups
+
+**Access > Groups** puts people and devices under one name, such as "Family"
+([ADR 0082](../adr/0082-groups.md)). Choose the group in a service or at either end of a rule: whoever you add later
+is in there too, and whoever you take out is out at once.
+
+- A person stands for all their devices, also the ones they add tomorrow.
+- Before you add or take out somebody, the page shows which connections open or close. Taking a person out of a group
+  that a rule blocks opens something.
+- A group with no device in it lets nobody in. A rule that allows it still closes an open network to the rest, as every
+  rule that allows something does.
+- Somebody removed from the organisation leaves the groups. If a rule blocks one of them, put them in it again when they
+  come back: the page names it when you remove them.
+- A group in use cannot be deleted: the page says which services and rules use it.
+- Somebody taken off a service may still get in through a group. The page says so and names the group.
+- A file server that gives spaces to people takes no groups: its spaces are given one by one.
+- Limits: 100 groups, 200 people and devices in each, 500 devices in all behind one group.
+
 ### Services
 
 **Access > Services** gives a name to something that runs on a device: photos, a shared

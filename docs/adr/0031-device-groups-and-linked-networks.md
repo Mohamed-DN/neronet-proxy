@@ -1,6 +1,6 @@
 # ADR 0031: Device groups, exposure, and links between networks
 
-**Status:** Proposed (design only; lower urgency than ADR 0030)
+**Status:** Proposed (design only; lower urgency than ADR 0030). Groups, sections 1 and 2, are built as [ADR 0082](0082-groups.md) says
 **Date:** 2026-11-10
 **Deciders:** owner (Mohamed), lead engineer
 **Depends on:** [ADR 0030](0030-iam-permissions-roles-grants.md) (permissions and scopes),

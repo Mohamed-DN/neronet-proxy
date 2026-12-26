@@ -127,6 +127,7 @@
     "goneKept_one": "{{count}} dispositivo che serve ad altri è passato a un proprietario.",
     "goneKept_other": "{{count}} dispositivi che servono ad altri sono passati a un proprietario.",
     "goneSuspended": "Il suo account è fermo, perché non faceva parte di nessun'altra organizzazione. Puoi rimettere questa persona anche più avanti, da \"Persone tolte\" in fondo a questa pagina.",
+    "goneBlocking": "È fuori anche da questi gruppi, che una regola blocca: {{groups}}. Se torna, rimetti questa persona nei gruppi.",
     "putBack": "Rimetti",
     "isBack": "{{name}} è di nuovo nella rete. I suoi dispositivi aspettano ancora l'approvazione.",
     "failed": "Non è cambiato nulla.",

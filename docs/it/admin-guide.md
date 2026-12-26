@@ -390,6 +390,24 @@ Cosa sapere prima di scrivere una regola:
 Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
 funzionare; una modifica che la romperebbe viene rifiutata.
 
+### Gruppi
+
+**Accesso > Gruppi** mette persone e dispositivi sotto un nome solo, per esempio «Famiglia»
+([ADR 0082](../adr/0082-groups.md)). Scegli il gruppo in un servizio o a uno dei due capi di una regola: chi aggiungi
+dopo è già dentro, e chi togli è subito fuori.
+
+- Una persona vale per tutti i suoi dispositivi, anche quelli che aggiungerà domani.
+- Prima di aggiungere o togliere qualcuno, la pagina mostra quali collegamenti si aprono o si chiudono. Togliere una
+  persona da un gruppo che una regola blocca apre qualcosa.
+- Un gruppo senza dispositivi non fa entrare nessuno. Una regola che lo permette chiude lo stesso il resto di una rete
+  aperta, come ogni regola che permette qualcosa.
+- Chi viene tolto dall'organizzazione esce dai gruppi. Se una regola ne blocca uno, rimetti la persona nel gruppo quando
+  torna: la pagina dice quale, quando la togli.
+- Un gruppo in uso non si può eliminare: la pagina dice quali servizi e quali regole lo usano.
+- Chi togli da un servizio può entrare ancora attraverso un gruppo. La pagina lo dice, con il nome del gruppo.
+- Un server dei file che dà spazi alle persone non accetta gruppi: gli spazi si danno uno per uno.
+- Limiti: 100 gruppi, 200 fra persone e dispositivi in ognuno, 500 dispositivi in tutto dietro un gruppo.
+
 ### Servizi
 
 **Accesso > Servizi** dà un nome a qualcosa che gira su un dispositivo: le foto, una

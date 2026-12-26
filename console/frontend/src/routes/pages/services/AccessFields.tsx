@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import type { AccessToGive } from '../../../services/queries/services';
+import { useGroups } from '../../../services/queries/groups';
 import type { MeshNode } from '../../../services/types';
 import type { Person } from '../../../services/queries/members';
 import { FormField, Select } from '../../../ui';
@@ -24,7 +25,7 @@ export function accessOf({ who, length }: AccessChoice): AccessToGive | null {
   if (who === NOBODY || !who) return null;
   if (who === EVERYONE) return { subject: 'everyone', minutes };
   const separator = who.indexOf(':');
-  return { subject: who.slice(0, separator) as 'user' | 'device', id: who.slice(separator + 1), minutes };
+  return { subject: who.slice(0, separator) as 'user' | 'device' | 'group', id: who.slice(separator + 1), minutes };
 }
 
 export interface AccessFieldsProps {
@@ -41,6 +42,7 @@ export interface AccessFieldsProps {
 /** Who gets in, and for how long. */
 export function AccessFields({ value, onChange, people, nodes, host, allowNobody = false }: AccessFieldsProps) {
   const { t } = useTranslation('services');
+  const { data: groups = [] } = useGroups();
   const byName = [...people].sort((a, b) => a.username.localeCompare(b.username));
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -53,6 +55,7 @@ export function AccessFields({ value, onChange, people, nodes, host, allowNobody
           options={[
             ...(allowNobody ? [{ value: NOBODY, label: t('access.nobody') }] : []),
             { value: EVERYONE, label: t('access.everyone') },
+            ...groups.map((g) => ({ value: `group:${g.id}`, label: t('access.group', { name: g.name }) })),
             ...byName.map((p) => ({ value: `user:${p.id}`, label: t('access.person', { name: p.username }) })),
             ...pickableDevices(nodes)
               .filter((n) => n.id !== host)

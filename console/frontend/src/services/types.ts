@@ -249,6 +249,11 @@ export interface AclRule {
   priority?: number;
   source_cidr?: string;
   destination_cidr?: string;
+  /** A group at that end instead of a range (ADR 0082), which then is missing. */
+  source_group_id?: string | null;
+  destination_group_id?: string | null;
+  source_group?: { id: string; name: string };
+  destination_group?: { id: string; name: string };
   src_cidr?: string;
   dst_cidr?: string;
   protocol?: 'ALL' | 'TCP' | 'UDP' | 'ICMP' | string;

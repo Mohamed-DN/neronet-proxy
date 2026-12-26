@@ -29,18 +29,19 @@ function prepareRule(rule, matching) {
     protocol: String(rule.protocol || 'ALL').toUpperCase(),
     ...AclEngine.portRangeOf(rule),
     accepts: String(rule.action).toUpperCase() === 'ACCEPT',
-    sources: matching(rule.source_cidr),
-    destinations: matching(rule.destination_cidr)
+    sources: matching(rule, 'source'),
+    destinations: matching(rule, 'destination')
   };
 }
 
-/** Which of the addresses a CIDR holds, each CIDR worked out once. */
+/** Which of the addresses one end of a rule covers, each range worked out once. */
 function matcher(addresses) {
   const known = new Map();
-  return (cidr) => {
-    if (!known.has(cidr)) {
-      known.set(cidr, new Set(addresses.filter((address) => AclEngine.cidrContains(cidr, address))));
-    }
+  return (rule, end) => {
+    const covered = () => new Set(addresses.filter((address) => AclEngine.covers(rule, end, address)));
+    if (rule[`${end}_group_id`]) return covered();
+    const cidr = rule[`${end}_cidr`];
+    if (!known.has(cidr)) known.set(cidr, covered());
     return known.get(cidr);
   };
 }
