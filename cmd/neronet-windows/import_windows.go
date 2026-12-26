@@ -13,14 +13,12 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/sovereign/proxy/v4/pkg/profile"
+	"github.com/sovereign/proxy/v4/pkg/statedir"
 )
 
-// Protected DACLs: "P" stops inheritance from ProgramData, which grants Users read access.
-// Only SYSTEM (the service runs as LocalSystem) and Administrators keep full control.
-const (
-	sddlDirectory = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
-	sddlFile      = "D:P(A;;FA;;;SY)(A;;FA;;;BA)"
-)
+// A protected DACL: "P" stops inheritance. Only SYSTEM (the service runs as LocalSystem) and Administrators keep full
+// control.
+const sddlFile = "D:P(A;;FA;;;SY)(A;;FA;;;BA)"
 
 // restrictACL replaces path's DACL with the one in sddl and stops inheritance.
 func restrictACL(path, sddl string) error {
@@ -38,15 +36,6 @@ func restrictACL(path, sddl string) error {
 		return fmt.Errorf("set ACL on %s: %w", path, err)
 	}
 	return nil
-}
-
-// ensureDataDir creates the data directory and restricts it. Without this, a directory
-// created by a service would keep the readable ProgramData default.
-func ensureDataDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", dir, err)
-	}
-	return restrictACL(dir, sddlDirectory)
 }
 
 // importProfile validates a profile and copies it to %ProgramData%\NeroNet\profile.conf,
@@ -83,7 +72,7 @@ func importProfile(src string) error {
 	}
 
 	dir := dataDirectory()
-	if err := ensureDataDir(dir); err != nil {
+	if err := statedir.Protect(dir); err != nil {
 		return err
 	}
 	dst := profilePath(dir)

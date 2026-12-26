@@ -24,6 +24,7 @@ import (
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
 	"github.com/sovereign/proxy/v4/pkg/profile"
+	"github.com/sovereign/proxy/v4/pkg/statedir"
 )
 
 const (
@@ -99,7 +100,7 @@ func (s *NeroNetService) startTunnel(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := ensureDataDir(s.dataDir); err != nil {
+	if err := statedir.Protect(s.dataDir); err != nil {
 		return err
 	}
 	lf, err := os.OpenFile(filepath.Join(s.dataDir, "service.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
