@@ -164,9 +164,7 @@ func (p *Pool) ensureLocked(id string) (*session, error) {
 	// The relay connection carries the service's packet mark when it has one (pkg/sockmark), as every other
 	// socket of the app does, so that the kill switch lets it through. Without a mark this is a plain dial.
 	c.SetURLDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
-		ctx, cancel := context.WithTimeout(ctx, dialFor)
-		defer cancel()
-		c, err := sockmark.Dialer().DialContext(ctx, network, addr)
+		c, err := dialRelay(ctx, network, addr)
 		if err == nil {
 			limitUnsent(c, unsentToRelay)
 		}
@@ -190,6 +188,64 @@ const (
 	quietAfter = 3 * time.Second
 	answerIn   = 5 * time.Second
 )
+
+// lookupHost is a variable for the tests.
+var lookupHost = net.DefaultResolver.LookupHost
+
+// dialRelay connects to whichever address of the relay answers first. Each has dialFor, and the next one is tried addressGap
+// after the one before, or at once when that one failed.
+func dialRelay(ctx context.Context, network, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	addresses, err := lookupHost(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		c   net.Conn
+		err error
+	}
+	results := make(chan result)
+	dial := func(address string) {
+		// A context of its own: the one below says that nobody waits for the result any more.
+		once, cancel := context.WithTimeout(ctx, dialFor)
+		defer cancel()
+		c, err := sockmark.Dialer().DialContext(once, network, net.JoinHostPort(address, port))
+		select {
+		case results <- result{c, err}:
+		case <-ctx.Done():
+			if c != nil {
+				_ = c.Close()
+			}
+		}
+	}
+	var errs error
+	for next, open := 0, 0; next < len(addresses) || open > 0; {
+		var gap <-chan time.Time
+		if next < len(addresses) {
+			go dial(addresses[next])
+			next++
+			open++
+			gap = time.After(addressGap)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(errs, ctx.Err())
+		case <-gap:
+		case r := <-results:
+			if r.err == nil {
+				return r.c, nil
+			}
+			open--
+			errs = errors.Join(errs, r.err)
+		}
+	}
+	return nil, errs
+}
 
 func (p *Pool) write(ctx context.Context, s *session) {
 	defer p.wg.Done()
@@ -261,12 +317,14 @@ func (p *Pool) dropLocked(s *session) {
 // A device that only waits for others has nothing to send and is the last one back, so retryLast counts for whoever calls it.
 //
 // The kernel asks a line for a connection at once and after 1, 3 and 7 seconds. On a dead line dialFor ends that early, and
-// the next try begins with the short steps again.
+// the next try begins with the short steps again. It counts for one address and not for finding the addresses of a name: a
+// name server that is off costs 5 s before the next one is asked. The whole try has 10 s (derphttp).
 const (
 	retryFirst  = 500 * time.Millisecond
 	retryWanted = 2 * time.Second
 	retryLast   = 5 * time.Second
 	dialFor     = 4 * time.Second
+	addressGap  = 300 * time.Millisecond
 )
 
 // pause waits before the next try of a relay, and says whether there is to be one.

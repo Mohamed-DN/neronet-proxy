@@ -1,6 +1,7 @@
 package derpwire
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"net"
@@ -382,4 +383,55 @@ func TestARelayIsTriedSoonerWhileThereIsSomethingToSend(t *testing.T) {
 	if quiet > 7 || busy < 8 || busy > 13 {
 		t.Fatalf("%d tries with nothing to send, %d with something", quiet, busy)
 	}
+}
+
+// The time for one address does not count what it took to find the addresses, and one that is silent, or refuses, leaves the
+// next one its turn.
+func TestARelayIsReachedByASlowNameAndPastADeadAddress(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	real := lookupHost
+	defer func() { lookupHost = real }()
+	for name, tc := range map[string]struct {
+		takes     time.Duration
+		addresses []string
+		within    time.Duration
+	}{
+		"name server that is off": {dialFor + 500*time.Millisecond, []string{"127.0.0.1"}, dialFor + 2*time.Second},
+		"address that refuses":    {0, []string{"127.0.0.9", "127.0.0.1"}, addressGap},
+		"address that is silent":  {0, []string{"192.0.2.1", "127.0.0.1"}, 2 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lookupHost = func(ctx context.Context, _ string) ([]string, error) {
+				select {
+				case <-time.After(tc.takes):
+					return tc.addresses, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			begun := time.Now()
+			c, err := dialRelay(ctx, "tcp", "relay.test:"+port)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = c.Close()
+			if took := time.Since(begun); took > tc.within {
+				t.Fatalf("took %s", took)
+			}
+		})
+	}
+	t.Run("only addresses that refuse", func(t *testing.T) {
+		lookupHost = func(context.Context, string) ([]string, error) { return []string{"127.0.0.8", "127.0.0.9"}, nil }
+		if c, err := dialRelay(t.Context(), "tcp", "relay.test:"+port); err == nil {
+			_ = c.Close()
+			t.Fatal("connected to an address where nobody listens")
+		}
+	})
 }
