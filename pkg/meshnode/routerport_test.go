@@ -220,3 +220,15 @@ func TestRouterPortIsNotClosedAfterItsLease(t *testing.T) {
 		}
 	})
 }
+
+// The router opened a port, not as it was asked, and did not close it: it is closed when the switch goes off.
+func TestRouterPortThatWasNotTakenIsClosed(t *testing.T) {
+	r := newRouterPort(func() uint16 { return 1 })
+	r.want(true)
+	closed := 0
+	left := &portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1"), Lease: portmap.Lease, Release: func(context.Context) error { closed++; return nil }}
+	r.settle(nil, fmt.Errorf("no: %w", &portmap.Unclosed{Mapping: left, Why: errors.New("no end")}), 1)
+	if r.address().IsValid() || r.close(t.Context()) || closed != 1 {
+		t.Fatalf("closed %d times", closed)
+	}
+}

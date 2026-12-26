@@ -229,6 +229,9 @@ func (r *routerPort) run(ctx context.Context) {
 func (r *routerPort) settle(m *portmap.Mapping, err error, failed int) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if left := (*portmap.Unclosed)(nil); errors.As(err, &left) {
+		r.owe(left.Mapping)
+	}
 	if err == nil {
 		r.owe(m)
 	}

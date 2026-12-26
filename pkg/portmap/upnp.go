@@ -61,10 +61,12 @@ func openUPnP(ctx context.Context, l link, port, wanted uint16) (*Mapping, error
 	}
 
 	for range 4 {
-		if err = r.open(ctx, port, wanted); err == nil {
-			return &Mapping{External: netip.AddrPortFrom(outside, wanted), Lease: Lease, With: "UPnP", Release: func(ctx context.Context) error {
-				return r.close(ctx, port, wanted)
-			}}, nil
+		at := wanted
+		m := &Mapping{External: netip.AddrPortFrom(outside, at), Lease: Lease, With: "UPnP", Release: func(ctx context.Context) error {
+			return r.close(ctx, port, at)
+		}}
+		if err = r.open(ctx, port, m); err == nil {
+			return m, nil
 		}
 		if !errors.Is(err, errTaken) {
 			return nil, err
@@ -107,7 +109,8 @@ func (r *upnpRouter) close(ctx context.Context, port, outside uint16) error {
 	return err
 }
 
-func (r *upnpRouter) open(ctx context.Context, port, wanted uint16) error {
+func (r *upnpRouter) open(ctx context.Context, port uint16, m *Mapping) error {
+	wanted := m.External.Port()
 	outside := strconv.Itoa(int(wanted))
 	// Some routers give the port of another computer to whoever asks last. Two nodes in one home would take it from each other.
 	if is, err := r.look(ctx, port, wanted); err == nil && is != nil && is.theirs {
@@ -122,13 +125,16 @@ func (r *upnpRouter) open(ctx context.Context, port, wanted uint16) error {
 	if hasCode(err, 718, 729) { // ConflictInMappingEntry, ConflictWithOtherMechanisms
 		return errTaken
 	}
-	if err != nil {
+	if refused := (*Refused)(nil); errors.As(err, &refused) {
 		return err
+	}
+	if err != nil {
+		return m.giveBack(ctx, err) // the answer was lost, and the port may be open
 	}
 	// Some take the lease, say yes, and keep the port open without an end.
 	if is, err := r.look(ctx, port, wanted); err == nil && is != nil && is.forever && !is.theirs {
-		_ = r.close(ctx, port, wanted)
-		return &Refused{With: "UPnP", Code: 725, what: "an end of the port"}
+		m.Lease = noEnd
+		return m.giveBack(ctx, &Refused{With: "UPnP", Code: 725, what: "an end of the port"})
 	}
 	return nil
 }

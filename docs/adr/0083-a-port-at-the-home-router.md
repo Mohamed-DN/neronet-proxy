@@ -24,6 +24,7 @@ Home routers can open a port for a computer that asks: with NAT-PMP (RFC 6886), 
    list of peers has become too old. A port that a busy router did not close is asked for again until its time is over. A node without power cannot close it: the router is asked for two hours at a time and
    closes it by itself. A router that knows only ports without an end (UPnP code 725), or that forgets the end it was asked for,
    is not used. A port that has become another computer's is left alone.
+   A router that does not answer the question about its open ports may keep this one without an end, and nobody can tell.
 5. **It comes back alone.** The node asks again every five minutes, at a change of network, and when the relays see it at
    another address. So a router that lost its power has the port again within five minutes. A node without an answer waits
    longer each time, up to an hour.

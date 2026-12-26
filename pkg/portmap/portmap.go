@@ -30,6 +30,29 @@ type Mapping struct {
 // ErrInside means that the router's own address is not one at which it is reached from outside.
 var ErrInside = errors.New("the router is itself behind another one")
 
+// Unclosed is an error after which the router may still have a port open. Whoever asked has to go on closing it.
+type Unclosed struct {
+	*Mapping
+	Why error
+}
+
+func (e *Unclosed) Error() string { return e.Why.Error() }
+func (e *Unclosed) Unwrap() error { return e.Why }
+
+// giveBack closes a port that is not wanted because of why, and returns why.
+func (m *Mapping) giveBack(ctx context.Context, why error) error {
+	if m.Release(ctx) == nil {
+		return why
+	}
+	if m.Lease <= 0 || m.Lease > Lease {
+		m.Lease = noEnd
+	}
+	return &Unclosed{m, why}
+}
+
+// noEnd is for how long a port is remembered that the router does not close by itself.
+const noEnd = 10 * 365 * 24 * time.Hour
+
 // Refused is the answer of a router that does not open the port.
 type Refused struct {
 	With string // the protocol
@@ -62,6 +85,9 @@ func open(ctx context.Context, l link, port, wanted uint16) (*Mapping, error) {
 		wanted = port
 	}
 	m, err := openNATPMP(ctx, l, port, wanted)
+	if left := (*Unclosed)(nil); errors.As(err, &left) {
+		return nil, err
+	}
 	if err != nil {
 		var err2 error
 		if m, err2 = openUPnP(ctx, l, port, wanted); err2 != nil {
@@ -72,8 +98,7 @@ func open(ctx context.Context, l link, port, wanted uint16) (*Mapping, error) {
 		}
 	}
 	if at := m.External; at.Port() == 0 || !public(at.Addr()) {
-		_ = m.Release(ctx)
-		return nil, fmt.Errorf("%w: it has the address %s", ErrInside, at.Addr())
+		return nil, m.giveBack(ctx, fmt.Errorf("%w: it has the address %s", ErrInside, at.Addr()))
 	}
 	return m, nil
 }

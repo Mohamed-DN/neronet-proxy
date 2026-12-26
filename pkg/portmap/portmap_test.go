@@ -40,6 +40,8 @@ type router struct {
 	conflict   int  // refuses that many with "conflict"
 	pmpSilent  bool
 	pmpCode    uint16
+	keeps      bool   // closes nothing
+	loses      bool   // opens a port and does not say so
 	pmpLonger  uint32 // seconds more than it was asked for
 	location   string // instead of its own
 	describing string // instead of the description
@@ -193,7 +195,14 @@ func (r *router) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		}
 		r.open[uint16(port)] = in["NewInternalClient"] + ":" + in["NewInternalPort"]
 		r.leases = append(r.leases, uint32(lease))
+		if r.loses {
+			panic(http.ErrAbortHandler)
+		}
 	case "DeletePortMapping":
+		if r.keeps {
+			refuse(501)
+			return
+		}
 		delete(r.open, uint16(port))
 	}
 	_, _ = fmt.Fprintf(w, `<s:Envelope xmlns:s="x"><s:Body><u:%sResponse xmlns:u="y">%s</u:%sResponse></s:Body></s:Envelope>`, action, answer, action)
@@ -310,6 +319,34 @@ func TestUPnPThatForgetsTheLease(t *testing.T) {
 	var refused *Refused
 	if !errors.As(err, &refused) || refused.Code != 725 || len(r.mappings()) != 0 {
 		t.Fatalf("got %+v, %v, the router has %v", m, err, r.mappings())
+	}
+}
+
+// What the router did not close is handed on, to be closed later.
+func TestAPortThatIsStillOpenIsHandedOn(t *testing.T) {
+	for name, set := range map[string]func(*router){
+		"it forgets the end":   func(r *router) { r.left = 0 },
+		"it has no address":    func(r *router) { r.outside = "192.168.0.2" },
+		"its answer gets lost": func(r *router) { r.loses = true },
+	} {
+		r := newRouter(t)
+		r.keeps = true
+		set(r)
+		r.upnp()
+		m, err := ask(t, 0)
+		var left *Unclosed
+		if m != nil || !errors.As(err, &left) || len(r.mappings()) != 1 {
+			t.Fatalf("%s: got %+v, %v, the router has %v", name, m, err, r.mappings())
+		}
+		if name == "it forgets the end" && left.Lease < 1000*time.Hour {
+			t.Errorf("%s: remembered for %v only", name, left.Lease)
+		}
+		r.mu.Lock()
+		r.keeps = false
+		r.mu.Unlock()
+		if err := left.Release(t.Context()); err != nil || len(r.mappings()) != 0 {
+			t.Errorf("%s: %v, the router has %v", name, err, r.mappings())
+		}
 	}
 }
 
