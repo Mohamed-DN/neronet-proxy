@@ -14,6 +14,7 @@ import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { EndingCard } from './EndingCard';
 import { NameFilterCard } from './NameFilterCard';
 import { GatewaysCard } from './GatewaysCard';
+import { ProgramsCard } from './ProgramsCard';
 import { QuantumCard } from './QuantumCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
 import { ServerWatchCard } from './ServerWatchCard';
@@ -175,6 +176,8 @@ export default function SettingsRoute() {
           <NameFilterCard user={user} />
 
           <AccessMethodsCard orgId={orgId} user={user} />
+
+          <ProgramsCard user={user} />
 
           <ConnectionOrderCard user={user} />
 

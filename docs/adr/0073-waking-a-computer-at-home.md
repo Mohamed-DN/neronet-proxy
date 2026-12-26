@@ -32,6 +32,8 @@ it, if they think of it.
    a service that was changed while somebody used it stayed closed for up to five. The port now stays open and lets nobody
    in until the new document is in force, and one that something else holds is tried every ten seconds.
 
+Since [ADR 0084](0084-keys-for-other-programs.md) a program with a key can also have one computer woken, with no visitor there.
+
 ## Consequences
 
 - An app may give up before the computer is up. The second try finds it. The portal says so.

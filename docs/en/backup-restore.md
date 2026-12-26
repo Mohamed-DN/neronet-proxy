@@ -51,13 +51,17 @@ meanwhile, and an overdue one would erase the restored server a minute after it 
 the platform tells is taken off, since this may be a copy beside the real server: set the switch again if it should stay. It prints the accounts with a
 date for their deletion too. These are left as they are, and one whose date has passed is deleted at the start.
 
+And it ends every [key for another program](admin-guide.md#keys-for-other-programs): one that somebody ended after the backup
+was made would work again. Make new ones in the console. A snapshot of the whole machine that you put back does none of this:
+look at the list of keys yourself then, and end what should not be there.
+
 > **Whatever was closed after the backup is open again.** People blocked or removed since then come back in, and so do
 > removed devices, revoked keys and the old tokens of file servers. The restore prints the time of the last thing the
 > backup knows, and the file servers with the age of their tokens. Before you let anybody back in, go through what was
 > blocked, removed or replaced after that time and do it again. A file server whose token was replaced since then has to be connected
 > again.
 
-The same goes for a server that was **switched off for longer than its dead man's switch allows**. If you do not want it
+The time of the switch is given back also to a server that was **switched off for longer than its dead man's switch allows**. If you do not want it
 erased, start the database alone and settle it before the backend:
 
 ```sh

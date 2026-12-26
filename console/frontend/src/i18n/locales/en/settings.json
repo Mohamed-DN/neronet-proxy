@@ -268,5 +268,62 @@
     "phones": "Phones that go through {{names}} lose the other devices too.",
     "more": "{{names}} and {{count}} more",
     "loadError": "Could not load the devices"
+  },
+  "programs": {
+    "title": "Keys for other programs",
+    "hint": "With a key another program, such as one for home automation, reads what you allow it. It enters no device and changes no setting. What is in a hidden group is told to no key.",
+    "make": "Make a key",
+    "none": "No key yet.",
+    "loadError": "The keys could not be loaded",
+    "short": {
+      "devices": "devices",
+      "services": "services",
+      "alerts": "alerts",
+      "wake": "wakes nothing any more"
+    },
+    "wakes": "wakes {{name}}",
+    "until": "until {{when}}",
+    "used": "last used on {{when}}",
+    "unused": "never used",
+    "ended": {
+      "person": "Ended on {{when}}",
+      "time": "Ran out on {{when}}",
+      "maker": "Ended on {{when}}: who made it no longer runs the network",
+      "restore": "Ended on {{when}}, when a backup was restored"
+    },
+    "end": "End",
+    "endLabel": "End the key {{name}}",
+    "endTitle": "End the key {{name}}?",
+    "endBody": "The program that uses it stops at once. This cannot be undone: it will need a new key.",
+    "makeTitle": "A key for another program",
+    "name": "Name of the program",
+    "may": "What it may do",
+    "can": {
+      "devices": "Read the names of the devices and which are connected",
+      "services": "Read the names of the services and which answer",
+      "alerts": "Read the open alerts",
+      "wake": "Wake a computer"
+    },
+    "canHint": {
+      "devices": "Whoever watches for long can tell who is at home. Addresses and owners are not told.",
+      "alerts": "About devices, services, disks and backups. Never about people and sign-ins.",
+      "wake": "Only the one you choose here, at most six times in ten minutes."
+    },
+    "which": "Which computer",
+    "days": "How long",
+    "dayCount_one": "{{count}} day",
+    "dayCount_other": "{{count}} days",
+    "madeTitle": "The key for {{name}}",
+    "madeBody": "It is shown only now. Copy it into the program, and give it to nobody else.",
+    "key": "Key",
+    "address": "Address",
+    "copied": "I have copied it",
+    "errors": {
+      "invalid_name": "The name needs a letter or a digit.",
+      "name_in_use": "Another key has this name.",
+      "too_many_keys": "There are 20 keys already. End one you no longer need.",
+      "cannot_be_woken": "This computer can no longer be woken. Choose another.",
+      "second_factor_setup": "Set up a code app for your account first, further up on this page."
+    }
   }
 }

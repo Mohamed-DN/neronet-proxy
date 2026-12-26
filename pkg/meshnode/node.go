@@ -729,6 +729,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 
 					watch.answered(ctx, watched, hbResp.ServerWatch)
 					netmaps.checkServices(ctx, ctrlClient, hbResp.ServiceChecks)
+					netmaps.wakePorts(ctx, hbResp.WakePorts)
 
 					// Asked for a new key. On success the node starts again with it, so this loop ends; on
 					// failure it is asked again at the next beat.

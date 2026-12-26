@@ -43,7 +43,7 @@ weeks, L is more.
 | Blocking trackers and dangerous sites ([ADR 0072](adr/0072-names-that-are-not-answered.md)) | For phones and computers with the WireGuard app and for whoever uses an exit, without recording what was asked; or the filter the home has already, such as AdGuard Home. It is there, not yet tried on a real phone | M | A wrong block breaks a site: there are exceptions | Name resolution |
 | Wake-on-LAN ([ADR 0073](adr/0073-waking-a-computer-at-home.md)) | A home computer that sleeps wakes when somebody who may use it opens it. It is there, not yet tried with a real computer | S | What opens a service by itself wakes it too | A device that is on at home |
 | Told from outside when the server does not answer ([ADR 0085](adr/0085-told-from-outside.md)) | After a power cut at home a device elsewhere rings on the phone within minutes, and the server says when it is back. It is there, not yet tried with a real power cut | S | False alarms | A device elsewhere |
-| API keys | Connecting other tools | M | A leaked key | - |
+| Keys for other programs ([ADR 0084](adr/0084-keys-for-other-programs.md)) | Home automation or a dashboard reads which devices are connected, which services answer and the open alerts, and wakes one computer. It is there, not yet used by a real program | M | A leaked key: it opens no door and ends by itself | - |
 
 ### Later
 

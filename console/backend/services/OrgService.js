@@ -473,12 +473,13 @@ class OrgService {
       if (newRole !== 'owner' && isOwner) {
         await client.query('UPDATE users SET owner_until = NOW() WHERE id = $1', [userId]);
       }
-      return client.query(
+      const changed = await client.query(
         `UPDATE memberships SET role = $1, updated_at = NOW()
          WHERE organization_id = $2 AND user_id = $3
          RETURNING *`,
         [newRole, orgId, userId]
       );
+      return { rows: changed.rows, endedKeys: await require('./ConnectKeys').endedNow(client, orgId, userId) };
     });
     if (!res.rows.length) return null;
 
@@ -490,10 +491,11 @@ class OrgService {
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `Role of ${await nameOf(userId)} changed to ${newRole}`
+      message: `Role of ${await nameOf(userId)} changed to ${newRole}`,
+      ...(res.endedKeys.length > 0 && { metadata: { ended_keys: res.endedKeys } })
     });
 
-    return res.rows[0];
+    return { ...res.rows[0], ended_keys: res.endedKeys };
   }
 
   /**

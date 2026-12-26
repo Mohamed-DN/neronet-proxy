@@ -8,6 +8,7 @@
  */
 
 const { blockingGroupsOf } = require('./AccessGroups');
+const ConnectKeys = require('./ConnectKeys');
 const AclEngine = require('./AclEngine');
 const AppAuthService = require('./AppAuthService');
 const ConsoleSessionService = require('./ConsoleSessionService');
@@ -128,6 +129,7 @@ async function removeMember(orgId, userId, actor) {
         );
 
       const result = {
+        ended_keys: await ConnectKeys.endedNow(client, orgId, userId),
         role: removed.rows[0].role,
         held: [],
         kept: [],
@@ -187,6 +189,7 @@ async function removeMember(orgId, userId, actor) {
       } else {
         await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
       }
+      result.ended_keys = await ConnectKeys.endedNow(client, orgId, userId);
       // Last, after every node: the lock order in AppAuthService.
       await AclEngine.bumpEpoch('acl', client);
       return result;

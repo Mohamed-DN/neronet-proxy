@@ -525,6 +525,35 @@ const apiLimiter = rateLimit({
   keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : clientIp(req))
 });
 
+// A program with a key of its own (ADR 0084). By address before the key is looked for, so that wrong keys cost no database,
+// wide enough for a home with several programs; and then by key.
+const connectAddressLimiter = rateLimit({
+  name: 'connect-address',
+  limit: 300,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests from this address',
+  keyFn: clientIp
+});
+
+const connectKeyLimiter = rateLimit({
+  name: 'connect-key',
+  limit: 60,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests with this key',
+  keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
+});
+
+const connectWakeLimiter = rateLimit({
+  name: 'connect-wake',
+  limit: 6,
+  windowMs: 10 * 60_000,
+  failClosed: true,
+  message: 'too many wakings with this key',
+  keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
+});
+
 // Writes are the expensive half and get their own, tighter budget.
 const writeLimiter = rateLimit({
   name: 'write',
@@ -574,6 +603,9 @@ module.exports = {
   appApproveLimiter,
   appRefreshLimiter,
   apiLimiter,
+  connectAddressLimiter,
+  connectKeyLimiter,
+  connectWakeLimiter,
   writeLimiter,
   dmsUnlockLimiter,
   ownPasswordLimiter,

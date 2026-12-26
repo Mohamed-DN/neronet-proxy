@@ -459,6 +459,9 @@ type HeartbeatResponse struct {
 	// ServerWatch is there for the one device that tells the administrators when this server does not answer (ADR 0085). A
 	// device that gets none forgets what it had.
 	ServerWatch *WatchOrder `json:"server_watch,omitempty"`
+	// WakePorts asks the node to wake the things of its home network that these ports lead to (ADR 0084). Only one that
+	// announced lan-wake-now-v1 is asked, and it wakes nothing that its network map does not allow to be woken.
+	WakePorts []uint16 `json:"wake_ports,omitempty" jsonschema:"maxItems=8"`
 }
 
 // WatchReport is what a node holds of a WatchOrder and what it did.

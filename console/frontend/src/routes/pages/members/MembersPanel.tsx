@@ -110,8 +110,15 @@ export function MembersPanel() {
     }
   }
 
+  /** Programs stop when who made their keys leaves or no longer runs the network. */
+  const tellStopped = (member: Member, result: unknown) => {
+    const names = (result as Partial<Removal> | null)?.ended_keys ?? [];
+    if (names.length > 0) notify(t('members.keysEnded', { names: names.join(', '), name: member.username }));
+  };
+
   async function remove(member: Member) {
     const removal = await run(change.mutateAsync({ kind: 'remove', userId: member.user_id }));
+    tellStopped(member, removal);
     // Unless the dialog was closed meanwhile and now asks about somebody else.
     setLeaving((asked) => (asked === member ? null : asked));
     if (!removal) return;
@@ -121,10 +128,11 @@ export function MembersPanel() {
   }
 
   async function block(member: Member) {
-    await run(
+    const blocked = await run(
       change.mutateAsync({ kind: 'block', userId: member.user_id }),
       t('members.blocked', { name: member.username })
     );
+    tellStopped(member, blocked);
     setLeaving((asked) => (asked === member ? null : asked));
   }
 
@@ -143,10 +151,11 @@ export function MembersPanel() {
 
   async function saveRole(asked: { member: Member; role: MemberRole }) {
     const { member, role } = asked;
-    await run(
+    const saved = await run(
       change.mutateAsync({ kind: 'role', userId: member.user_id, role }),
       t('members.roleSaved', { name: member.username, role: roleLabel(role) })
     );
+    tellStopped(member, saved);
     setNewRole((now) => (now === asked ? null : now));
   }
 
