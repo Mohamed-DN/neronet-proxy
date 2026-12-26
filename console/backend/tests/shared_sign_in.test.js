@@ -176,7 +176,10 @@ describe('the shared sign-in', () => {
       const { rows } = await query('SELECT client_secret, signing_keys FROM organization_oidc_configs');
       assert.ok(!rows[0].client_secret.includes(idp.clientSecret));
       assert.equal(rows[0].signing_keys.length, 1);
-      assert.deepEqual((await call('get', BASE)).body, { enabled: true, host: '127.0.0.1' });
+      assert.deepEqual((await call('get', BASE)).body, {
+        enabled: true,
+        host: new URL(idp.issuer).host
+      });
     });
   });
 

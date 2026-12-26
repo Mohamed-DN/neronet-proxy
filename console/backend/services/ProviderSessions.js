@@ -157,7 +157,7 @@ async function renew(row, me, { refresh_token: sealed, asked_at: askedAt }) {
 
     if (Protocol.refusedClient(answer)) {
       await Oidc.noteTrouble(config, 'client_refused');
-      return unanswered(row, 'the client secret is refused');
+      return unanswered(row, 'the client secret is refused', 'client_refused');
     }
     if (answer.body?.error === 'invalid_grant') {
       return end(row, 'The session at the identity provider is over', 'provider_session_over');
@@ -237,9 +237,9 @@ async function judge(row, config, idToken, askedAt) {
 }
 
 /** Not a yes and not a no: the last yes counts for a while. */
-function unanswered(row, why) {
+function unanswered(row, why, code = 'provider_unreachable') {
   logger.warn(`The identity provider did not confirm the session of ${row.user_id}: ${why}`);
-  return row.confirmed ? YES : end(row, 'Identity provider unreachable', 'provider_unreachable');
+  return row.confirmed ? YES : end(row, `Identity provider gives no answer: ${why}`, code);
 }
 
 /** Ends this session, and nothing else. */
