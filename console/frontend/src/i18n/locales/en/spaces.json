@@ -15,6 +15,9 @@
   "used": "{{used}} of {{size}} used",
   "spacesOf": "Spaces on {{name}}",
   "refused": "The file server refused the last change. Its log says why.",
+  "missing": "The file server does not know it any more. If nobody needs it there, remove it from the list once it is closed: the name is free again.",
+  "stuck": "NeroNet cannot close it, and at home it may still open. Close it on the file server, then remove it from the list.",
+  "personGone": "{{who}}, account deleted",
   "status": {
     "making": "being made",
     "closing": "being closed",
@@ -118,7 +121,9 @@
     },
     "statusHint": {
       "waiting": "An administrator has to say yes. Then Open appears here.",
-      "closed": "Your files are still on the server."
+      "closed": "Your files are still on the server.",
+      "missing": "The file server does not know it any more. Ask an administrator.",
+      "stuck": "An administrator has to finish this on the file server."
     }
   },
   "open": {
@@ -168,7 +173,7 @@
   },
   "failure": {
     "away": "The file server did not answer for a day. Ask again when it is back.",
-    "name": "This name is in use on the file server. Ask again with another one.",
+    "name": "The file server does not take this name, or it is in use. Ask again with another one.",
     "full": "The file server has no room for another space. Tell an administrator.",
     "other": "The file server could not make it. Tell an administrator."
   },

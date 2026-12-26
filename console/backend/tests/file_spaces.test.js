@@ -10,6 +10,7 @@ const { closeValkey } = require('../db/valkey');
 const { createApp } = require('../server');
 const FileSpaces = require('../services/FileSpaces');
 const ServiceAccess = require('../services/ServiceAccess');
+const { deleteAccount, deleteOrganization } = require('../services/AccountRemoval');
 
 const ORG = 'org-spc';
 const OTHER = 'org-spc-other';
@@ -157,6 +158,10 @@ describe('file spaces', () => {
     await ask('admin', 'photos').expect(409);
     for (const name of ['', 'a', 'Anna', '../x', 'a b', 'anna-', '-anna', '1anna', 'anna-deleted', 'a'.repeat(21), 7]) {
       await ask('admin', name).expect(400);
+    }
+    // What the file server would refuse only after somebody said yes.
+    for (const name of ['admin', 'root', 'www-data']) {
+      assert.strictEqual((await ask('admin', name).expect(400)).body.code, 'invalid_name');
     }
     for (const size of [0, 1.5, '5', 101, null]) await ask('admin', 'other', size).expect(400);
   });
@@ -337,6 +342,104 @@ describe('file spaces', () => {
     await answer(limit, { done: true }).expect(204);
     assert.strictEqual((await space('mohamed')).size_gib, 70);
     assert.strictEqual(await resizing(), undefined);
+  });
+
+  it('a password is fetched before the orders in front of it', async () => {
+    const own = await made('admin', 'mohamed', 1900000001);
+    await call('admin', 'put', `/${own}/size`, { size_gib: 60 }).expect(204);
+    const shown = call('admin', 'post', `/${own}/password`, { current_password: OWN }).then((r) => r);
+    let first = [];
+    for (let i = 0; i < 100 && first.length < 2; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      first = await orders();
+    }
+    assert.deepStrictEqual(
+      first.map((o) => o.kind),
+      ['first_password', 'limit']
+    );
+    await answer(first[0], { done: true, password: PASSWORD }).expect(204);
+    assert.strictEqual((await shown).body.password, PASSWORD);
+  });
+
+  it('a space that the file server does not list any more is said, and only an administrator puts it away', async () => {
+    await allow('anna', { free_spaces: 1, free_gib: 10 });
+    const own = await made('anna', 'anna', 1900000001);
+    const report = (...spaces) => call('server', 'put', '/provider/spaces', { spaces }).expect(204);
+    const there = { number: 1900000001, name: 'anna', open: false, used_bytes: 5, size_gib: 10 };
+    const shown = async (who) => {
+      const { body } = await call(who, 'get', who === 'anna' ? '/mine' : '/').expect(200);
+      return (body.providers[0].spaces ?? body.spaces)[0];
+    };
+    await report(there);
+    await call('admin', 'delete', `/${own}/request`).expect(404);
+    assert.strictEqual((await shown('anna')).missing, undefined);
+    // Another space of the same name is not this one.
+    await report({ ...there, number: 1900000002 });
+    const since = (await space('anna')).missing_at;
+    await report();
+    assert.deepStrictEqual((await space('anna')).missing_at, since);
+    assert.deepStrictEqual([(await shown('anna')).status, (await shown('anna')).missing], ['closed', true]);
+    assert.strictEqual((await shown('admin')).missing, true);
+    await report(there);
+    assert.strictEqual((await shown('admin')).missing, undefined);
+    await report();
+    await call('anna', 'delete', `/${own}/request`).expect(409);
+    await call('admin', 'delete', `/${own}/request`).expect(204);
+    // Its name and its size are free again.
+    assert.strictEqual((await ask('anna', 'anna').expect(201)).body.status, 'making');
+  });
+
+  it('a closing that the file server will never do is not ordered for ever, and an administrator is told', async () => {
+    for (const refusal of ['not_ours', 'no_such_space']) {
+      await allow('anna', { free_spaces: 9, free_gib: 90 });
+      const name = refusal.replaceAll('_', '-');
+      const own = await made('anna', name, refusal === 'not_ours' ? 1900000001 : 1900000002);
+      await call('anna', 'post', `/${own}/close`).expect(204);
+      await answer((await orders())[0], { done: false, refusal }).expect(204);
+      await pool.query("UPDATE space_orders SET created_at = created_at - INTERVAL '11 minutes'");
+      await FileSpaces.lookAfter();
+      assert.deepStrictEqual(await orders(), []);
+      const [mine] = (await call('anna', 'get', '/mine')).body.spaces.filter((s) => s.name === name);
+      assert.deepStrictEqual([mine.status, mine.stuck], ['closing', true]);
+      await call('anna', 'delete', `/${own}/request`).expect(409);
+      await call('admin', 'delete', `/${own}/request`).expect(204);
+      assert.strictEqual((await space(name)).status, 'withdrawn');
+    }
+  });
+
+  it('whose a space was is still known after the account is deleted', async () => {
+    await pool.query(
+      `INSERT INTO users (id, username, email, password_hash, role, organization_id) VALUES ($1, 'spc-leaver', $1, 'x', 'user', $2)`,
+      [id('leaver'), ORG]
+    );
+    await made('admin', 'photos', 1900000001);
+    for (const status of ['waiting', 'denied', 'withdrawn', 'failed']) {
+      await pool.query(
+        `INSERT INTO spaces (id, provider_id, name, size_gib, status) SELECT 'spc-none-' || $1, provider_id, 'none-' || $1, 1, $1
+           FROM spaces WHERE name = 'photos'`,
+        [status]
+      );
+    }
+    await pool.query('UPDATE spaces SET user_id = $1', [id('leaver')]);
+    await deleteAccount(id('leaver'), { id: id('admin'), username: 'spc-admin' });
+    const { spaces } = (await call('admin', 'get', '/').expect(200)).body.providers[0];
+    const shown = spaces.find((s) => s.name === 'photos');
+    assert.deepStrictEqual([shown.user_id, shown.username], [null, 'spc-leaver']);
+    // Where no file can be, no name stays either, and it goes when the space is put away.
+    const named = async () => (await pool.query('SELECT name FROM spaces WHERE person_name IS NOT NULL')).rows;
+    assert.deepStrictEqual(await named(), [{ name: 'photos' }]);
+    await pool.query("UPDATE spaces SET status = 'closed', missing_at = NOW() WHERE name = 'photos'");
+    await call('admin', 'delete', `/${shown.id}/request`).expect(204);
+    assert.deepStrictEqual(await named(), []);
+  });
+
+  it('an organisation with open spaces is not deleted, because nobody could close them any more', async () => {
+    const own = await made('admin', 'mohamed', 1900000001);
+    const gone = () => deleteOrganization(ORG, { id: id('admin'), username: 'spc-admin' });
+    await assert.rejects(gone, { code: 'open_spaces', status: 409 });
+    await call('admin', 'post', `/${own}/close`).expect(204);
+    await assert.rejects(gone, { code: 'open_spaces' });
+    assert.strictEqual((await pool.query('SELECT 1 FROM organizations WHERE id = $1', [ORG])).rowCount, 1);
   });
 
   it('orders end, and a space that was made all the same is not lost', async () => {

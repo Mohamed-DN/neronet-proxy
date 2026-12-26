@@ -381,6 +381,15 @@ describe('alerts', () => {
     await told();
     await pool.query('UPDATE spaces SET password_asked_at = NOW()');
     assert.deepStrictEqual(await told(), []);
+    // A closing that only the owner of the file server can do. Any other refusal is tried again, and says nothing.
+    await pool.query("UPDATE spaces SET status = 'closing'");
+    await pool.query(
+      `INSERT INTO space_orders (id, space_id, kind, status, refusal, expires_at)
+       VALUES ('spo-alr', 'spc-alr', 'close', 'refused', 'busy', NOW())`
+    );
+    assert.deepStrictEqual(await told(), []);
+    await pool.query("UPDATE space_orders SET refusal = 'not_ours'");
+    assert.deepStrictEqual(await told(), ['admin: space 1']);
     // Its service is on a hidden device: nothing, to anybody.
     await pool.query('DELETE FROM alerts_told');
     await pool.query(

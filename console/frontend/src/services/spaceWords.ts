@@ -31,6 +31,10 @@ export const wholeGib = (text: string, max: number): number | null => {
   return /^\d+$/.test(text.trim()) && value >= 1 && value <= max ? value : null;
 };
 
+/** The name to begin with. The one of an administrator often means something else to a file server. */
+export const nameFor = (label: string): string =>
+  (/^(admin|administrator|root|operator|staff|guest|backup)$/.test(label) ? `${label}-files` : label).slice(0, 20);
+
 const KNOWN = [
   'name_taken',
   'invalid_name',
@@ -53,7 +57,13 @@ export function spaceRefusal(t: TFunction<'spaces'>, error: unknown): string {
   return code?.startsWith('password_') ? t('errors.password_failed') : because(t('errors.failed'), error);
 }
 
-const FAILURES = { name_taken: 'name', name_closed: 'name', total_reached: 'full', too_many_spaces: 'full' } as const;
+const FAILURES = {
+  name_taken: 'name',
+  name_closed: 'name',
+  bad_name: 'name',
+  total_reached: 'full',
+  too_many_spaces: 'full'
+} as const;
 
 /** What the file server gave as its reason. */
 export const failureText = (t: TFunction<'spaces'>, code: string | null): string =>

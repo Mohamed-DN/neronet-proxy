@@ -38,6 +38,8 @@
     "appsBody": "Nome del dispositivo e sistema. Contati da quando le scolleghi; 1 anno se non lo fai.",
     "requests": "Inviti e richieste di accesso",
     "decoys": "Quale dispositivo ha toccato una trappola",
+    "spaces": "Di chi è ogni spazio per i file",
+    "spacesBody": "Il nome resta anche dopo l'account, finché i file possono essere lì.",
     "log": "Il registro",
     "server": "Registri tecnici del server web",
     "serverBody": "Quale pagina è stata chiesta e quando, senza chi l'ha chiesta.",
