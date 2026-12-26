@@ -137,7 +137,9 @@ type Record struct {
 	Ready   bool   `json:"ready"`
 	Old     *Old   `json:"old,omitempty"` // the server this one was made from, or is being made from
 	// Project is the name of its containers in the engine, where an update gave them another than the first.
-	Project  string    `json:"project,omitempty"`
+	Project string `json:"project,omitempty"`
+	// Both says that an update has begun once, so that what goes by the second name is this server's own.
+	Both     bool      `json:"both,omitempty"`
 	Next     *Next     `json:"next,omitempty"`
 	Leaving  *Leaving  `json:"leaving,omitempty"`
 	WentBack *WentBack `json:"wentBack,omitempty"`

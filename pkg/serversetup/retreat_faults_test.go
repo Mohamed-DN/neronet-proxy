@@ -202,6 +202,32 @@ func TestAnotherServerWithTheSecondNameIsLeftAlone(t *testing.T) {
 	})
 }
 
+// Its containers can be gone while its data waits for it.
+func TestTheDataOfAnotherServerWithTheSecondNameIsLeftAlone(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.volumes[second+"_postgres_data"] = "another server"
+		if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "failed" || s.Problem.Code != "name_in_use" ||
+			h.volumes[second+"_postgres_data"] != "another server" || h.serves() != Project {
+			t.Errorf("%+v %+v, %q serves", s, s.Problem, h.serves())
+		}
+	})
+}
+
+// What this server left behind itself is not taken for another one, also after an update that went well.
+func TestWhatAnUpdateLeftDoesNotRefuseTheNext(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "ready" {
+			t.Fatalf("%+v %+v", s, s.Problem)
+		}
+		h.volumes[Project+"_postgres_data"] = "made late"
+		if s := update(t, at(t, dir, "v1.2.0", h)); s.Phase != "ready" || h.serves() != Project || h.volumes[Project+"_postgres_data"] == "made late" {
+			t.Errorf("%+v %+v, %q serves", s, s.Problem, h.serves())
+		}
+	})
+}
+
 // late does something between the button and the task that it begins.
 type late struct {
 	*house

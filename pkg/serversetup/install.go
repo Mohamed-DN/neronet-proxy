@@ -404,7 +404,7 @@ func (i *Installer) remember(r Record) error {
 		if r.Old == nil {
 			r.Old = was.Old
 		}
-		r.Project, r.Leaving, r.WentBack, r.Copies, r.Closed = was.Project, was.Leaving, was.WentBack, was.Copies, was.Closed
+		r.Project, r.Leaving, r.WentBack, r.Copies, r.Closed, r.Both = was.Project, was.Leaving, was.WentBack, was.Copies, was.Closed, was.Both
 	}
 	if err := r.save(i.Dir); err != nil {
 		return err

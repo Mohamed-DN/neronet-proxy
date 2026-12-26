@@ -228,6 +228,18 @@ func (i *Installer) tryNext(ctx context.Context, rec Record, broken bool) error 
 			return &Problem{Code: "name_in_use", Detail: next.Project}
 		}
 	}
+	if !rec.Both {
+		// Its data alone can be there, without a container that says whose it is. What this server left itself comes later.
+		volumes, err := i.engine(ctx, "volume", "ls", "--quiet")
+		if err != nil {
+			return err
+		}
+		for _, key := range copiedVolumes {
+			if slices.Contains(strings.Fields(volumes), next.Project+"_"+key) {
+				return &Problem{Code: "name_in_use", Detail: next.Project}
+			}
+		}
+	}
 	next.Settings.Waker = i.HomeNetwork().Open != "" // a server from before it existed gets it now
 	old := map[string]container{}
 	for _, c := range was {
@@ -252,7 +264,7 @@ func (i *Installer) tryNext(ctx context.Context, rec Record, broken bool) error 
 	if next.Settings.Volumes, err = i.common(ctx, names, was, rec.Settings); err != nil {
 		return err
 	}
-	if err := i.change(func(r *Record) { r.Next, r.WentBack = next, nil }); err != nil {
+	if err := i.change(func(r *Record) { r.Next, r.WentBack, r.Both = next, nil, true }); err != nil {
 		return err
 	}
 	if err := i.keepBefore(rec.Settings); err != nil {
@@ -1065,7 +1077,7 @@ func (i *Installer) open(ctx context.Context, next *Next, used bool) error {
 	}
 	if err := i.change(func(r *Record) {
 		was := i.before(r)
-		*r = Record{Settings: next.Settings, Version: next.Version, Ready: true, Old: r.Old, Project: next.Project, Closed: r.Closed}
+		*r = Record{Settings: next.Settings, Version: next.Version, Ready: true, Old: r.Old, Project: next.Project, Closed: r.Closed, Both: true}
 		r.Leaving = &Leaving{Project: was, Until: time.Now().Add(keepFor).UTC().Truncate(time.Second), Used: used}
 		for _, key := range slices.Concat(copiedVolumes, socketVolumes) {
 			r.Leaving.Volumes = append(r.Leaving.Volumes, was+"_"+key)
