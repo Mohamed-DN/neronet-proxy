@@ -327,6 +327,43 @@ func TestClosedStaysClosed(t *testing.T) {
 	})
 }
 
+// Closing begins with the policy of what carries the devices. When the word is never written, access is open, and stays so.
+func TestAccessThatWasNeverClosedComesBackWithTheMachine(t *testing.T) {
+	policies := func(h *house) (all []string) {
+		for _, b := range h.boxes {
+			if b.service == "gateway" && b.running {
+				all = append(all, b.policy)
+			}
+		}
+		return all
+	}
+	h, dir := livedIn(t, false)
+	i := at(t, dir, "v1.0.0", h)
+	before := policies(h)
+	if len(before) != 1 || before[0] == "no" {
+		t.Fatalf("the gateway has %v", before)
+	}
+	// The word cannot be written: its folder is gone.
+	i.Dir = filepath.Join(dir, "gone")
+	if err := i.CloseAccess(ctxOf(t)); err == nil || !slices.Equal(policies(h), before) {
+		t.Fatalf("%v, and the gateway has %v, before %v", err, policies(h), before)
+	}
+	// The program ends in between.
+	for _, b := range h.boxes {
+		if b.service == "gateway" {
+			b.policy = "no"
+		}
+	}
+	i = at(t, dir, "v1.0.0", h)
+	if err := i.Settle(ctxOf(t)); err != nil {
+		t.Fatal(err)
+	}
+	h.again(true, false)
+	if len(gatewaysOf(h)) != 1 {
+		t.Fatal("no gateway starts with the machine")
+	}
+}
+
 // The new version does not come up the first time (a slow or full machine), the update is to go back, and the power goes.
 // The machine starts, this time the new version comes up, and people use it until the owner opens the guide.
 func TestWhatWasSavedAfterAFailedFirstOpeningStays(t *testing.T) {

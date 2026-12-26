@@ -1746,34 +1746,68 @@ func (i *Installer) CloseAccess(ctx context.Context) error {
 		return &Problem{Code: "no_server"}
 	}
 	i.set(func(s *Status) { s.Closing, i.reshut = true, true })
-	i.restOfWays(ctx, "no")
+	was := i.restWays(ctx)
 	if err := i.change(func(r *Record) { r.Closed = true }); err != nil {
-		i.restOfWays(ctx, restartAlways)
+		short, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		for id, policy := range was {
+			err = errors.Join(err, i.policy(short, policy, id))
+		}
 		return err
 	}
 	return i.shutWays(context.WithoutCancel(ctx)) // whoever asked may have closed the page
 }
 
-// restOfWays says whether what carries the devices starts with the machine: from the moment it is written that access is
-// closed it must not, also when the power goes before it is taken away. Nothing waits for it long, and with Podman, whose unit
-// starts everything there is, it does nothing.
-func (i *Installer) restOfWays(ctx context.Context, policy string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	if podman, err := i.Engine.Podman(ctx); err != nil || podman {
-		return
+// runningWays are the containers that carry devices now, of both projects. There are none with Podman, whose unit starts
+// everything there is.
+func (i *Installer) runningWays(ctx context.Context) ([]container, error) {
+	podman, err := i.Engine.Podman(ctx)
+	if err != nil || podman {
+		return nil, err
 	}
+	var there []container
 	for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
 		all, err := i.containers(ctx, projectLabel+"="+project)
 		if err != nil {
-			return
+			return nil, err
 		}
 		for _, c := range all {
 			if c.State.Running && slices.Contains(ways, c.service()) {
-				_ = i.policy(ctx, policy, c.ID)
+				there = append(there, c)
 			}
 		}
 	}
+	return there, nil
+}
+
+// restWays keeps what carries the devices from starting with the machine: from the moment it is written that access is closed
+// it must not, also when the power goes before it is taken away. Nothing waits for it long. It returns what each had before.
+func (i *Installer) restWays(ctx context.Context) map[string]string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	was := map[string]string{}
+	there, _ := i.runningWays(ctx)
+	for _, c := range there {
+		if policy := c.HostConfig.RestartPolicy.Name; policy != "no" && policy != "" {
+			was[c.ID] = policy
+			_ = i.policy(ctx, "no", c.ID)
+		}
+	}
+	return was
+}
+
+// waysBack repairs what a cut left between restWays and the word: access is open, and after the next start of the machine no
+// device would get in.
+func (i *Installer) waysBack(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	there, err := i.runningWays(ctx)
+	for _, c := range there {
+		if policy := c.HostConfig.RestartPolicy.Name; policy == "no" || policy == "" {
+			err = errors.Join(err, i.policy(ctx, restartAlways, c.ID))
+		}
+	}
+	return err
 }
 
 // shutWays removes every container that carries devices, of both projects, and looks until none is left: something can be
