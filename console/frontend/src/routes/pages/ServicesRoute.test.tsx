@@ -329,7 +329,7 @@ describe('ServicesRoute', () => {
     await userEvent.click(same);
     expect(screen.getByText(/a name of your own that leads to 192\.168\.1\.178 then opens it/i)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
+    services = [{ ...files, folder: 'NeroFS', home_address: true, home_address_waits: ['gate'] }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true, folder: 'NeroFS' })
@@ -338,7 +338,7 @@ describe('ServicesRoute', () => {
     await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
     expect(screen.getByText('192.168.1.178/32')).toBeVisible();
     expect(
-      screen.getByText(/Write smb:\/\/your-name in the Files app .* \\\\your-name in File Explorer/)
+      screen.getByText(/Write smb:\/\/your-name\/NeroFS in the Files app .* \\\\your-name\\NeroFS in File Explorer/)
     ).toBeVisible();
     await expectNoAxeViolations(container);
     expect(screen.getByText(/does not work away from home yet: update NeroNet on gate first/)).toBeInTheDocument();
