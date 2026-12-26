@@ -58,5 +58,5 @@ together after that, if it is still so.
 
 `dataset-closed`, `dataset-read-only`, `dataset-newer-format`, `new-files-refused`, `disk-hangs`, `disk-errors`,
 `disk-full`, `disk-low`, `disk-worn`, `damage-found`, `damage-repaired`, `backup-late`, `backup-incomplete`,
-`backup-unknown`, `snapshots-stopped`, `store-unreachable`. For any other it says that there is a problem and gives the
-code. The words are in `console/frontend/src/i18n/locales/*/overview.json`, under `storage.codes`.
+`backup-unknown`, `snapshots-stopped`, `key-copy-failed`, `store-unreachable`. For any other it says that there is a
+problem and gives the code. The words are in `console/frontend/src/i18n/locales/*/overview.json`, under `storage.codes`.

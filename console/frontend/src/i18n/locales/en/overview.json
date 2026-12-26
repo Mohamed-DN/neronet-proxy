@@ -172,6 +172,10 @@
         "title": "Snapshots have stopped",
         "body": "None could be made for a day. There may be too many: delete some old ones."
       },
+      "key-copy-failed": {
+        "title": "The keys of encrypted data have no copy",
+        "body": "Without that copy no new backup of that data is made. Connect the disk for the keys: \"sudo nerofs status\" says what is wrong."
+      },
       "store-unreachable": {
         "title": "The remote store is not answering",
         "body": "For an hour NeroFS has not reached the store or whoever keeps its keys. Check the connection."

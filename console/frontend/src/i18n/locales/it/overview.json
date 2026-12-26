@@ -172,6 +172,10 @@
         "title": "Le istantanee si sono fermate",
         "body": "Da un giorno non se ne riescono a fare. Forse sono troppe: elimina qualcuna vecchia."
       },
+      "key-copy-failed": {
+        "title": "Le chiavi dei dati cifrati non hanno una copia",
+        "body": "Senza quella copia non si fanno nuove copie di sicurezza di quei dati. Collega il disco delle chiavi: \"sudo nerofs status\" dice che cosa non va."
+      },
       "store-unreachable": {
         "title": "Il deposito remoto non risponde",
         "body": "NeroFS non raggiunge da un’ora il deposito o chi ne custodisce le chiavi. Controlla la connessione."
