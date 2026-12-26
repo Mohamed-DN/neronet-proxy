@@ -716,7 +716,7 @@ The link is off until whoever runs that computer turns it on. With the package `
 ([What is wrong with the storage](../STORAGE_ALERTS.md)). It takes a NeroFS
 of 23 December 2026 or later.
 
-Works with: every change of NeroNet is tried together with the NeroFS of 26 December 2026 (`abf7c5b`): shared folders,
+Works with: every change of NeroNet is tried together with the NeroFS of 26 December 2026 (`3d1e8e4`): shared folders,
 file spaces and these alerts.
 
 ### When a device is not connected

@@ -343,7 +343,7 @@ jobs:
     env:
       VALKEY_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_joint
-      NEROFS_COMMIT: abf7c5b7ccfcaed1682880685f63817b650d0284
+      NEROFS_COMMIT: 3d1e8e4dbe30cf5044b07d2e70201f736fd48d8e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
