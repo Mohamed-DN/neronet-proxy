@@ -15,7 +15,7 @@
     "submit": "Continua"
   },
   "review": {
-    "title": "Questa app chiede di entrare come te",
+    "title": "Richiesta di accesso",
     "device": "Nome del dispositivo",
     "platform": "Funziona su",
     "address": "Richiesta da",
@@ -26,7 +26,7 @@
     "approve": "Approva",
     "deny": "Rifiuta",
     "selfDeclared": "Dichiarato dall'app, non verificato",
-    "scopesTitle": "Se approvi, questa app può:",
+    "scopesTitle": "Permessi",
     "confirmCode": "Scrivi il codice mostrato nell'app",
     "confirmCodeHint": "Leggilo dallo schermo dell'app. Se l'app non mostra un codice, o ne mostra un altro, rifiuta.",
     "recovery": "Codice di recupero",
@@ -64,9 +64,9 @@
     "forbiddenRole": "Il tuo ruolo non può aggiungere dispositivi, quindi non può approvare un'app. Chiedi a un amministratore."
   },
   "list": {
-    "title": "App a cui hai dato accesso",
+    "title": "App collegate",
     "connect": "Collega un'app",
-    "empty": "Nessuna app NeroNet è collegata al tuo account.",
+    "empty": "Nessuna",
     "lastUsed": "Ultimo uso {{when}}",
     "neverUsed": "Non ancora usata",
     "signOut": "Fai uscire",

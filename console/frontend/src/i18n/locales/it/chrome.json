@@ -71,9 +71,9 @@
     "lastFailure": "Ultimo errore"
   },
   "routeError": {
-    "title": "Impossibile disegnare questa pagina",
+    "title": "Pagina non aperta",
     "body": "La console è rimasta in funzione. Il resto è ancora utilizzabile e la navigazione in alto funziona.",
-    "appTitle": "Impossibile disegnare la console",
+    "appTitle": "Console non aperta",
     "appBody": "L'errore riguarda tutta la console, quindi non c'è altro da mostrare.",
     "retry": "Riprova questa pagina",
     "reload": "Ricarica la console",

@@ -484,13 +484,6 @@ export default function NodesRoute() {
           />
         </div>
       </div>
-
-      {allUnverified && (
-        <p data-testid="all-unverified-note" className="flex items-center gap-1 text-caption text-muted">
-          {t('posture.allUnverified')}
-          <Hint about={t('posture.allUnverified')}>{t('glossary:terms.notReported.body')}</Hint>
-        </p>
-      )}
     </>
   );
 
@@ -715,6 +708,7 @@ export default function NodesRoute() {
                   <Button
                     variant="secondary"
                     size="sm"
+                    aria-label={`${t('detail.location.save')}: ${t('detail.location.title')}`}
                     disabled={!pickedCountry}
                     loading={declareLocation.isPending}
                     onClick={() => void handleSaveLocation(pickedCountry)}
@@ -865,7 +859,6 @@ export default function NodesRoute() {
           title={
             selectedNode?.name || selectedNode?.hostname || (selectedNodeQuery.isError ? '' : id) || t('detail.title')
           }
-          hint={t('detail.description')}
           desktop="page"
           testId="device-page"
           backLabel={t('title')}

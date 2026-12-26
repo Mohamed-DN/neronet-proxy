@@ -3,13 +3,12 @@
   "title": "Settings",
   "sectionPolicy": "Traffic with no rule",
   "sectionPolicyDesc": "What happens to a connection no rule mentions. Once any rule allows something, everything else is blocked anyway.",
-  "fieldPolicy": "Choice",
   "policyOpen": "Allowed",
   "policyDeny": "Blocked",
-  "fieldStaleness": "The device list stays valid for (seconds)",
+  "fieldStaleness": "Life of the list (seconds)",
   "fieldStalenessHint": "If a device cannot reach the network, it keeps using the last list for this long. After that it disconnects from all other devices.",
   "stalenessInvalid": "Enter a number of seconds, at least 60.",
-  "btnSave": "Save settings",
+  "btnSave": "Save",
   "saving": "Saving",
   "saved": "Settings saved. They reach devices at the next check.",
   "forbidden": "Only the organisation's owner or an administrator can change these settings.",
@@ -31,7 +30,7 @@
   "loadError": "Could not load the settings",
   "failed": "The settings were not saved.",
   "gateway": {
-    "title": "Gateways for phones and computers",
+    "title": "Gateways",
     "body": "Devices with the WireGuard app connect through one of these. New ones use the default; to move a device, open it in Devices.",
     "none": "No gateway yet: add one to connect phones and computers.",
     "caption": "Gateways",
@@ -56,7 +55,7 @@
     "endpoint": "Public address and port",
     "endpointHint": "For example gw.example.org:51820",
     "endpointInvalid": "Write an address and a port, like gw.example.org:51820.",
-    "add": "Add gateway",
+    "add": "Add",
     "added": "{{name}} is now a gateway.",
     "defaultSaved": "{{name}} is now the default gateway.",
     "removed": "{{name}} is no longer a gateway.",
@@ -109,7 +108,7 @@
     "vlessRegenerateWarning": "Devices that use VLESS will stop connecting until they download their link again and import it in the app. Other devices do not change."
   },
   "alerts": {
-    "title": "Alerts on this phone or computer",
+    "title": "Alerts",
     "description": "Decoys touched, devices and requests waiting, gateways or file servers that stop answering, disks that fill up or fail, late backups, new administrators. They arrive with the page closed too.",
     "leftOver": "You are no longer an administrator, so nothing is sent to these browsers. Turn them off, or they start again if you become one.",
     "turnOn": "Turn on alerts here",
@@ -137,7 +136,7 @@
     }
   },
   "watch": {
-    "title": "Alert when this server does not answer",
+    "title": "Server down alert",
     "hint": "Without power or Internet the server cannot tell you. A device of yours elsewhere does: after 5 minutes without an answer you get an alert. When the server is back it says so, and how long it was away.",
     "privacy": "That device gets messages ready-made, which it can neither read nor change. Whoever runs it, for example who rents the server out, can see which browsers you use and when the server does not answer.",
     "choose": "Choose a device",
@@ -160,15 +159,15 @@
   "admission": {
     "title": "New devices",
     "description": "How a device enters the network, and when it has to be approved again.",
-    "approval": "Approve new devices",
+    "approval": "Approval",
     "approvalOn": "With this on, a new device reaches nothing until an administrator approves it.",
     "approvalOff": "Anyone with a valid registration key enters at once.",
-    "lifetime": "A device that stays silent expires after",
+    "lifetime": "Expires after a silence of",
     "lifetimeHint": "A device in use never expires. Gateways and exits never expire on their own.",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
     "never": "Never",
-    "rotation": "Replace the key of each device every",
+    "rotation": "New key every",
     "rotationHint": "Devices do it by themselves, each at its own time of day. Phones with a store app and gateways that serve them keep their key."
   },
   "sections": "Settings sections",
@@ -184,8 +183,8 @@
     "public_ending": "Only who runs this NeroNet can choose a public domain such as {{ending}}: it could be somebody else's. Use a private ending such as casa.internal, or ask them."
   },
   "filter": {
-    "title": "Ads, trackers and dangerous sites",
-    "body": "A gateway refuses to open addresses that serve ads, follow people or cheat them. NeroNet never writes down what is asked for.",
+    "title": "Site filter",
+    "body": "A gateway does not open the addresses of ads, trackers and dangerous sites. NeroNet never writes down what is asked for.",
     "noDevice": "This needs a gateway first, or a device that others reach the internet through.",
     "loadFailed": "Could not read the filter",
     "modes": {
@@ -226,10 +225,10 @@
     "limits": "A browser with its own secure DNS and iCloud Private Relay ask elsewhere: the filter does not reach them."
   },
   "signed": {
-    "title": "Signed list of devices",
+    "title": "Signed list",
     "body": "You sign on your own computer which devices belong to the network. Devices that check the list then refuse one that somebody who broke into the server adds.",
     "loadError": "The list cannot be read",
-    "none": "There is no signed list yet.",
+    "none": "No list",
     "since": "The last one was handed in on {{when}}.",
     "nobodyChecks": "No device checks it yet, so it protects nothing.",
     "checkedBy": "Checked by: {{names}}",
@@ -251,8 +250,8 @@
     "removeBody": "Devices that already check a list keep the one they have. New ones that check it reach nobody until you hand in another."
   },
   "quantum": {
-    "title": "Protection from quantum computers",
-    "body": "Somebody who records your traffic today should not read it one day with a quantum computer. Two devices with the NeroNet program do this by themselves once both are up to date. A phone with a store app has an extra secret key instead, and its gateway decrypts its data and encrypts it again on the way to the destination. Devices in hidden sub-networks are named here only to people who can see those.",
+    "title": "Quantum protection",
+    "body": "Someone who records your traffic today could read it one day with a quantum computer. Two devices with an up-to-date NeroNet are protected by themselves. With a store app, the stretch to the gateway is protected; the gateway decrypts the data and encrypts it again.",
     "all": "All your devices with the NeroNet program have it.",
     "allSeen": "All the devices you can see here have it.",
     "none": "No device with the NeroNet program yet.",
@@ -261,7 +260,7 @@
     "askYesOthers": "Switch it on",
     "without": "These do not have it yet: {{names}}. Update NeroNet on them.",
     "out": "These cannot reach your other devices until you update them: {{names}}.",
-    "only": "Only connections protected this way",
+    "only": "Protected connections only",
     "askTitle": "Leave these devices out?",
     "askBody": "{{names}} will no longer reach your other devices until you update NeroNet on them.",
     "askYes": "Leave them out",
@@ -273,7 +272,7 @@
     "title": "Keys for other programs",
     "hint": "With a key another program, such as one for home automation, reads what you allow it. It enters no device and changes no setting. What is in a hidden group is told to no key.",
     "make": "Make a key",
-    "none": "No key yet.",
+    "none": "No keys",
     "loadError": "The keys could not be loaded",
     "short": {
       "devices": "devices",

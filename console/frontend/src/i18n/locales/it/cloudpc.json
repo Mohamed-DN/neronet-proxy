@@ -76,7 +76,7 @@
     "linked": "{{domain}} è collegato."
   },
   "addDomain": {
-    "title": "Collega un dominio aziendale",
+    "title": "Collega un dominio",
     "domainLabel": "Dominio",
     "placeholder": "desktop.azienda.it",
     "computerLabel": "Computer virtuale",

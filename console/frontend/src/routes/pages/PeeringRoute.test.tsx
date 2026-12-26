@@ -98,7 +98,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Create a code for another network' }));
+    await user.click(await screen.findByRole('button', { name: 'Create a code' }));
     await user.type(
       screen.getByRole('textbox', { name: 'Address of this network, as the other network will reach it' }),
       'https://nord.example'
@@ -125,7 +125,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Create a code for another network' }));
+    await user.click(await screen.findByRole('button', { name: 'Create a code' }));
     await user.type(
       screen.getByRole('textbox', { name: 'Address of this network, as the other network will reach it' }),
       'https://nord.example'
@@ -150,7 +150,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     renderPage();
 
     await user.click(await screen.findByRole('tab', { name: 'Paste a code' }));
-    await user.type(screen.getByRole('textbox', { name: 'Paste a code you received' }), code);
+    await user.type(screen.getByRole('textbox', { name: 'Paste a code' }), code);
     await user.click(screen.getByRole('button', { name: 'Check and accept the code' }));
 
     expect(await screen.findByText(FINGERPRINT)).toBeInTheDocument();

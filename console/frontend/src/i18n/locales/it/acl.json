@@ -3,12 +3,12 @@
   "ruleList": "Regole",
   "title": "Regole di accesso",
   "description": "Decidi quali dispositivi possono raggiungersi, e per fare cosa.",
-  "addRule": "Aggiungi regola di accesso",
-  "previewSimulate": "Anteprima e prova di un pacchetto",
-  "filterActionAll": "Tutte le decisioni",
+  "addRule": "Aggiungi una regola",
+  "previewSimulate": "Prova",
+  "filterActionAll": "Ogni decisione",
   "filterActionAccept": "Solo quelle che permettono",
   "filterActionDrop": "Solo quelle che bloccano",
-  "filterProtoAll": "Tutti i tipi di traffico",
+  "filterProtoAll": "Ogni traffico",
   "searchPlaceholder": "Cerca per dispositivo, indirizzo, descrizione o priorità…",
   "ariaSearch": "Cerca regole",
   "ariaFilterAction": "Filtra per decisione",
@@ -27,9 +27,9 @@
     "switchedOff_other": "Altre {{count}} sono disattivate"
   },
   "statusBanner": {
-    "openTitle": "La rete è aperta: i dispositivi senza una regola che li riguarda si raggiungono tutti",
+    "openTitle": "Rete aperta",
     "openDesc": "La prima regola che permette qualcosa chiude tutto quello che non permette. Per chiudere un solo dispositivo e lasciare il resto com'è, usa \"Proteggi un dispositivo\".",
-    "enforcedTitle": "Regole attive sui dispositivi"
+    "enforcedTitle": "Regole attive"
   },
   "columns": {
     "priority": "Priorità",
@@ -54,8 +54,8 @@
     "noEffect": "C'è una regola che permette qualcosa, quindi ciò che nessuna regola permette è bloccato, qualunque sia la scelta qui."
   },
   "form": {
-    "createTitle": "Nuova regola di accesso",
-    "editTitle": "Modifica regola di accesso",
+    "createTitle": "Nuova regola",
+    "editTitle": "Modifica la regola",
     "subtitle": "Scegli chi può raggiungere chi, e per cosa. Sotto vedi che cosa cambierebbe, prima di salvare.",
     "priorityLabel": "Priorità (da 1 a 65535)",
     "priorityHint": "Vince il numero più basso: 10 viene prima di 100.",
@@ -89,16 +89,16 @@
     "confirmAction": "Elimina la regola"
   },
   "preview": {
-    "title": "Regole inviate ai dispositivi e prova di un pacchetto",
-    "subtitle": "Controlla le regole che riceve ogni dispositivo e verifica se un pacchetto passerebbe, prima di usare le regole in produzione.",
-    "tabCompiled": "Regole ricevute dal dispositivo",
-    "tabSimulator": "Prova un pacchetto",
+    "title": "Prova delle regole",
+    "subtitle": "Vedi le regole di un dispositivo e prova se un pacchetto passa.",
+    "tabCompiled": "Regole ricevute",
+    "tabSimulator": "Pacchetto",
     "selectNode": "Scegli il dispositivo da controllare",
     "noNodes": "Nessun dispositivo da controllare",
     "nodeVip": "Indirizzo del dispositivo: {{ip}}",
     "version": "Versione delle regole {{epoch}}",
-    "inboundTitle": "Traffico in ingresso (dall'altro dispositivo)",
-    "outboundTitle": "Traffico in uscita (verso l'altro dispositivo)",
+    "inboundTitle": "In ingresso",
+    "outboundTitle": "In uscita",
     "noRulesCompiled": "Nessuna regola raggiunge questo dispositivo in questa direzione.",
     "peerVip": "Altro dispositivo",
     "simSourceIp": "Da",
@@ -106,11 +106,11 @@
     "simProto": "Tipo di traffico",
     "simPort": "Porta di arrivo",
     "simButton": "Controlla se il pacchetto passa",
-    "verdictTitle": "Esito della prova",
+    "verdictTitle": "Esito",
     "verdictAccept": "Il pacchetto passa",
     "verdictDrop": "Il pacchetto viene bloccato",
     "matchedRule": "Deciso dalla regola con priorità {{priority}}: {{action}} da {{from}} a {{to}}, {{what}}.",
-    "emptyTitle": "A questo dispositivo non è ancora arrivata nessuna regola",
+    "emptyTitle": "Nessuna regola ricevuta",
     "emptyBody": "Scegli un altro dispositivo per vedere le sue regole.",
     "close": "Chiudi",
     "noRuleOpen": "Nessuna regola ne parla, e il traffico senza regola è consentito.",
@@ -123,7 +123,7 @@
     "hidden": "I dispositivi delle sotto-reti nascoste sono valutati solo per chi può vederli."
   },
   "empty": {
-    "title": "Nessuna regola ancora",
+    "title": "Nessuna regola",
     "desc": "Adesso tutti i dispositivi possono comunicare tra loro. Aggiungi la prima regola per limitare l'accesso.",
     "noMatches": "Nessuna regola corrisponde a questi filtri.",
     "clearFilters": "Azzera i filtri"
@@ -143,11 +143,11 @@
     "same": "Partenza e arrivo sono lo stesso dispositivo: questa regola non farebbe niente."
   },
   "policyTests": {
-    "title": "Controlli sulle regole",
+    "title": "Verifiche",
     "description": "Cose che la rete deve sempre permettere o bloccare. Ogni nuova regola viene controllata: se ne violerebbe una, non viene salvata.",
-    "empty": "Nessuna verifica ancora.",
+    "empty": "Nessuna verifica",
     "emptyBody": "Esegui la prova di un pacchetto e salva un risultato come verifica.",
-    "run": "Esegui tutte le verifiche",
+    "run": "Esegui",
     "running": "Verifiche in corso",
     "runResult": "{{passed}} verifiche su {{total}} superate",
     "packet": "da {{src}} a {{dst}}, {{proto}} porta {{port}}",
@@ -191,7 +191,7 @@
     "addressHintSingle": "Per esempio 100.64.1.5"
   },
   "impact": {
-    "title": "Che cosa cambia se salvi",
+    "title": "Anteprima",
     "to": "verso",
     "checking": "Controllo che cosa cambierebbe…",
     "incomplete": "Completa la regola per vedere che cosa cambierebbe.",
@@ -221,9 +221,9 @@
     "title": "Proteggi un dispositivo",
     "subtitle": "Scegli chi può raggiungerlo. Gli altri dispositivi continuano a raggiungersi tra loro come adesso.",
     "target": "Dispositivo da proteggere",
-    "who": "Chi può raggiungere {{target}}?",
+    "who": "Da",
     "nobody": "Nessuno scelto: nessun dispositivo potrà raggiungerlo.",
-    "what": "Che cosa possono usare?",
+    "what": "Per cosa",
     "noService": "Scegli almeno un servizio.",
     "outgoing": "Vale per chi vuole raggiungerlo: {{target}} continua a raggiungere gli altri dispositivi come adesso.",
     "noRoom": "Non c’è una priorità libera prima della tua prima regola o dopo l’ultima. Cambia la priorità di quella regola, poi riprova.",

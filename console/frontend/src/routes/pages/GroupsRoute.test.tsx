@@ -108,7 +108,6 @@ describe('the groups page', () => {
     expect(within(card).getByText('Photos')).toBeInTheDocument();
     expect(within(card).getByText('No printer')).toBeInTheDocument();
     // Said to everybody and always, or it would say that there are some.
-    expect(screen.getByText('Devices of hidden sub-networks are not shown here.')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 

@@ -129,7 +129,7 @@ describe('Table', () => {
 
   it('shows the empty state instead of an empty grid', () => {
     renderUI(<Table caption="Enrolled nodes" columns={columns} rows={[]} rowKey={(row) => row.id} />);
-    expect(screen.getByText('Nothing to show')).toBeInTheDocument();
+    expect(screen.getByText('No data')).toBeInTheDocument();
   });
 
   it('shows the error state with the real failure and a retry', async () => {

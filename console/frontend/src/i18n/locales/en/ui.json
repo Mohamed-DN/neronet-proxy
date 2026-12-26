@@ -21,11 +21,10 @@
     "notMeasured": "Not measured"
   },
   "empty": {
-    "title": "Nothing to show",
-    "body": "There is no data for this view yet."
+    "title": "No data"
   },
   "error": {
-    "title": "Could not load this view",
+    "title": "Data not loaded",
     "retry": "Try again",
     "forbiddenTitle": "Your role cannot open this"
   },
@@ -75,7 +74,7 @@
     "label": "Theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "System"
+    "system": "Like the device"
   },
   "language": {
     "label": "Language",

@@ -109,12 +109,6 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
             {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
           </p>
         )}
-      {service.host && Boolean(service.outdated?.length) && (
-        <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
-          {t('card.nameWaits', { devices: service.outdated?.join(', ') })}
-        </p>
-      )}
       {service.home_address && <SameAddress service={service} />}
       {service.home_address && Boolean(service.home_address_waits?.length) && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">

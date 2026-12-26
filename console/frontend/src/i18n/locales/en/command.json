@@ -9,7 +9,7 @@
     "actions": "Actions"
   },
   "actions": {
-    "addDevice": "Add device"
+    "addDevice": "Add a device"
   },
   "noResults": "No page or device matches “{{q}}”.",
   "keywords": "help words meaning"

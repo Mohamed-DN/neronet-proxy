@@ -10,13 +10,13 @@
   "vault": {
     "unlockedBadge": "Gruppi nascosti: visibili",
     "lockedBadge": "Gruppi nascosti: non visibili",
-    "unlockAction": "Mostra gruppi nascosti",
+    "unlockAction": "Gruppi nascosti",
     "lockAction": "Nascondi gruppi nascosti",
-    "dialogTitle": "Mostra gruppi nascosti",
+    "dialogTitle": "Gruppi nascosti",
     "dialogDesc": "Inserisci la password per mostrare i gruppi nascosti e i dispositivi che contengono. Senza la password restano invisibili.",
     "passwordLabel": "Password di sblocco",
     "passwordPlaceholder": "Inserisci la password di sblocco",
-    "confirmUnlock": "Mostra gruppi nascosti",
+    "confirmUnlock": "Mostra",
     "cancel": "Annulla",
     "unlockFailed": "Password non corretta. Riprova."
   },
@@ -81,7 +81,7 @@
     "policyOnly": "Che cosa permettono le regole, non il traffico in corso."
   },
   "single": {
-    "title": "Per ora c'è un solo dispositivo",
+    "title": "Un solo dispositivo",
     "body": "Collegane un altro per vedere come i tuoi dispositivi si raggiungono."
   },
   "kind": {
@@ -146,7 +146,7 @@
     "collapsed": "I dispositivi sono tanti: ogni linea è una sola fermata. Aprine una per vederli tutti, oppure cerca un nome."
   },
   "route": {
-    "heading": "Le linee che partono da qui",
+    "heading": "Linee",
     "title": "Le linee che partono da {{name}}",
     "via": "Tramite {{name}}",
     "more_one": "Mostra un altro dispositivo",

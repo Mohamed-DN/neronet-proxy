@@ -4,7 +4,7 @@
   "refresh": "Aggiorna",
   "tabs": {
     "label": "Sezioni",
-    "dualAuth": "Richieste da approvare",
+    "dualAuth": "Richieste",
     "legalHolds": "Blocchi legali",
     "deadManSwitch": "Conto alla rovescia"
   },
@@ -38,7 +38,7 @@
     "releasedHolds": "Blocchi tolti"
   },
   "dualAuth": {
-    "bannerTitle": "Serve sempre un secondo amministratore",
+    "bannerTitle": "Due amministratori",
     "bannerText": "Ogni cancellazione richiede due amministratori diversi. Chi la propone non può approvarla. Un blocco legale attivo impedisce qualunque cancellazione.",
     "requestBtn": "Richiedi la cancellazione",
     "searchPlaceholder": "Cerca per organizzazione, chi l'ha chiesta, stato...",
@@ -92,7 +92,7 @@
       "execute": "Cancella i dati per sempre"
     },
     "inspect": {
-      "title": "Dettagli della richiesta di cancellazione",
+      "title": "Richiesta",
       "id": "Numero della richiesta",
       "target": "Cosa cancellare",
       "initiator": "Richiesta da",
@@ -110,7 +110,7 @@
     "rejectDefaultReason": "Rifiutata da un amministratore dalla console."
   },
   "legalHolds": {
-    "bannerTitle": "Blocchi legali: i dati non si cancellano",
+    "bannerTitle": "Blocchi legali",
     "bannerText": "Un blocco legale impedisce a chi sta nell’organizzazione di cancellarne i dati. Lo toglie solo chi è autorizzato. Non ferma la cancellazione di tutto il server.",
     "imposeBtn": "Applica un blocco legale",
     "searchPlaceholder": "Cerca per organizzazione, motivo, numero del blocco...",
@@ -153,7 +153,7 @@
     }
   },
   "dms": {
-    "emergencyTitle": "Cancellazione immediata di tutta la rete",
+    "emergencyTitle": "Cancellazione immediata",
     "emergencyBtn": "Cancella tutti i dati ora",
     "emergencyModal": {
       "title": "Cancellare tutti i dati della rete?",
@@ -185,7 +185,7 @@
     "reasonRequired": "Inserisci il motivo legale o il numero dell'ordine."
   },
   "switch": {
-    "title": "Cancella tutto se nessuno conferma",
+    "title": "Cancellazione automatica",
     "hint": "Se nessun amministratore della piattaforma conferma in tempo di esserci, il server si svuota da solo. Il tempo in cui il server è spento non conta.",
     "off": "Spento",
     "on": "Attivo",

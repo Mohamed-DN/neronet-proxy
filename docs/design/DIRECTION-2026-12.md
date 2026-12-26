@@ -82,6 +82,17 @@ Sentence case. No capitals with letter spacing, no small label above a title.
 ## Words
 
 - A label is a clear verb or a clear noun. No sentence stands under a button to say what the button does.
+- A title is one to three nouns, and the title of a page is the word in the menu. It has no verb and no question,
+  except on a page that does one thing ("Add a device"). The question of a confirmation is the only one.
+- A label names its field in one to three nouns. A button is a verb, with its object only when the page has
+  several; a screen reader always hears both ("Save: Name").
+- A sentence stands in sight for four things only: an error, something that gets lost, a warning that is true
+  now, the next step. Any other goes behind the small "i", or away.
+- One fact stands in one place: no sentence beside a badge that says the same, no warning in every card when one
+  above the list says it for all.
+- An empty list is one short line ("No services"). A second line only gives the next step.
+- One word for one thing: Remove (Italian "Togli") takes away from here, Delete ("Elimina") is for an account, a
+  group, a rule; the theme is Light, Dark, Like the device.
 - An explanation goes behind the small "i" (`ui/Hint.tsx`): one for each group, one or two short sentences.
   It opens under the mouse, on keyboard focus and at a tap; Escape or a tap elsewhere closes it.
 - A state is its value alone, such as a date. Where two words leave a question open, the "i" answers it.

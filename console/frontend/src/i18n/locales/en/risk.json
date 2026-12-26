@@ -1,18 +1,18 @@
 {
   "title": "Risk",
   "description": "A score from 0 to 100 for each device based on unusual behaviour; above 75 the device is blocked automatically.",
-  "refresh": "Refresh data",
+  "refresh": "Refresh",
   "band": {
-    "low": "Low risk (below 40)",
-    "medium": "Medium risk (40 to 75)",
-    "critical": "High risk (above 75)",
+    "low": "Low, below 40",
+    "medium": "Medium, 40 to 75",
+    "critical": "High, above 75",
     "mediumHint": "Review it: not blocked yet",
     "criticalHint": "Blocked automatically"
   },
-  "average": "Network average score",
+  "average": "Average",
   "averageHint": "Average across all registered devices",
   "leaderboard": "Devices by score",
-  "feed": "Recent alerts",
+  "feed": "Reports",
   "columns": {
     "device": "Device",
     "score": "Score",

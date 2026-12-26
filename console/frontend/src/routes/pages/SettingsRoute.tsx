@@ -123,7 +123,7 @@ export default function SettingsRoute() {
             <Card>
               <CardHeader as="h2" title={t('sectionPolicy')} hint={t('sectionPolicyDesc')} />
               <form onSubmit={save} className="space-y-4">
-                <FormField label={t('fieldPolicy')}>
+                <FormField label={t('sectionPolicy')} hideLabel>
                   <Select
                     value={policy}
                     onValueChange={(value) => setPolicy(value === 'open' ? 'open' : 'deny')}
@@ -150,7 +150,13 @@ export default function SettingsRoute() {
                   />
                 </FormField>
 
-                <Button type="submit" loading={update.isPending} loadingLabel={t('saving')} disabled={stalenessInvalid}>
+                <Button
+                  type="submit"
+                  aria-label={`${t('btnSave')}: ${t('sectionPolicy')}`}
+                  loading={update.isPending}
+                  loadingLabel={t('saving')}
+                  disabled={stalenessInvalid}
+                >
                   {t('btnSave')}
                 </Button>
               </form>

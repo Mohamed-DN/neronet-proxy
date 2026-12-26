@@ -12,7 +12,6 @@
   },
   "me": {
     "title": "My devices",
-    "description": "Your phones and computers connected to the network, and how to add a new one.",
     "add": "Add a device",
     "listLabel": "Your devices",
     "loading": "Loading your devices…",
@@ -22,7 +21,7 @@
       "body": "Add this phone or computer: from there you open what you were given."
     },
     "error": {
-      "title": "Your devices could not be loaded"
+      "title": "Devices not loaded"
     },
     "namesSeen": "On {{devices}} the names of the sites you open are answered by a filter in somebody's home. Whoever runs it can see them.",
     "blocked_one": "{{count}} of your devices is blocked. Ask an administrator why.",
@@ -58,7 +57,7 @@
       "no": "Others use it too: what is opened to you by name does not open here.",
       "namedByAdmin": "An administrator said who uses it. Ask them to change it.",
       "failed": "The change was not saved.",
-      "short": "Only I use it"
+      "short": "Mine only"
     },
     "why": {
       "waiting": "An administrator has to let it into the network first.",
@@ -90,9 +89,8 @@
   },
   "add": {
     "title": "Add a device",
-    "description": "Choose the device, give it a name and create the connection: it takes a minute.",
     "platform": {
-      "legend": "Which device?",
+      "legend": "Device",
       "ios": "iPhone or iPad",
       "android": "Android",
       "windows": "Windows",
@@ -109,7 +107,7 @@
       "macos": "{{user}}'s Mac",
       "linux": "{{user}}'s Linux"
     },
-    "name": "Device name",
+    "name": "Name",
     "nameHint": "You will see it in your list. You can change it.",
     "nameRequired": "Enter a name of 1 to 64 characters.",
     "submit": "Create the connection",
@@ -161,7 +159,7 @@
       "connectedBody": "{{name}} is now on your network."
     },
     "trouble": {
-      "title": "Trouble connecting?",
+      "title": "Trouble",
       "body": "Try copying the text of the file and pasting it in the WireGuard app, or download the file.",
       "file": "Download the file again"
     },
@@ -182,7 +180,7 @@
       "methodGone": "This way of connecting is no longer available. Choose another one and try again."
     },
     "exit": {
-      "toggle": "Send all traffic through the network",
+      "toggle": "All traffic through the network",
       "hint": "The sites and apps you use also go through your organisation's network. Useful on public Wi-Fi.",
       "picker": "Where the traffic goes through",
       "offline": " (not answering now)",
@@ -209,7 +207,7 @@
       "phones": "On iPhone and Android the WireGuard app cannot use this method."
     },
     "method": {
-      "legend": "How do you connect?",
+      "legend": "Way to connect",
       "wireguard": {
         "title": "Normal",
         "body": "Fine almost everywhere: at home, at the office, on mobile data."
@@ -288,7 +286,7 @@
       "closedSource": "Streisand is free, but its code is not public: you trust the people who make it."
     },
     "who": {
-      "legend": "Who uses this device?",
+      "legend": "Used by",
       "me": "Only me",
       "meBody": "What is opened to you by name works here too.",
       "others": "Others too",
@@ -296,7 +294,7 @@
       "required": "Choose who uses the device."
     },
     "always": {
-      "title": "If you like, let it connect by itself",
+      "title": "Automatic connection",
       "ios": "In {{app}}, tap the connection and then \"Edit\". At the bottom, under \"On-Demand Activation\", turn on \"Cellular\" and \"Wi-Fi\": then you do not have to remember to switch it on.",
       "android": "In the Android settings search for \"VPN\", tap the gear next to {{app}} and turn on \"Always-on VPN\": then you do not have to remember to switch it on."
     },
@@ -320,7 +318,7 @@
     }
   },
   "homeScreen": {
-    "title": "NeroNet as an app",
+    "title": "Home Screen",
     "body": "Put it on your home screen: it opens full screen, with its own icon.",
     "ios": "In Safari tap Share, then \"Add to Home Screen\".",
     "android": "Open the browser menu and choose \"Add to Home screen\".",

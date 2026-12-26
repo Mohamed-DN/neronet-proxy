@@ -1,9 +1,8 @@
 {
   "title": "Gruppi",
-  "description": "Persone e dispositivi sotto un nome solo. Lo usi nei servizi e nelle regole: quando cambi il gruppo, cambia dappertutto. Una persona vale per i suoi dispositivi, anche quelli che aggiunge domani.",
+  "description": "Persone e dispositivi sotto un nome. Se cambia il gruppo, cambia in tutti i servizi e le regole. I dispositivi delle sotto-reti nascoste non compaiono.",
   "create": "Crea un gruppo",
   "loadFailed": "I gruppi non si caricano.",
-  "hidden": "I dispositivi delle sotto-reti nascoste non sono mostrati qui.",
   "saving": "Un momento…",
   "empty": {
     "title": "Nessun gruppo",
@@ -20,7 +19,7 @@
     "add": "Aggiungi"
   },
   "uses": {
-    "none": "Non è ancora usato in nessun servizio e in nessuna regola.",
+    "none": "Non usato",
     "services": "Servizi",
     "rules": "Regole",
     "unseen": "Lo usa anche qualcosa che non puoi vedere."
@@ -34,7 +33,7 @@
   "name": "Nome",
   "note": "Nota (facoltativa)",
   "pick": {
-    "who": "Chi ne fa parte?",
+    "who": "Persone e dispositivi",
     "search": "Cerca un nome",
     "person": "{{name}} (persona)",
     "device": "{{name}} (dispositivo)",

@@ -4,7 +4,7 @@
   "refresh": "Refresh",
   "tabs": {
     "label": "Sections",
-    "dualAuth": "Requests to approve",
+    "dualAuth": "Requests",
     "legalHolds": "Legal holds",
     "deadManSwitch": "Countdown"
   },
@@ -38,7 +38,7 @@
     "releasedHolds": "Removed holds"
   },
   "dualAuth": {
-    "bannerTitle": "A second administrator is always required",
+    "bannerTitle": "Two administrators",
     "bannerText": "Every erasure requires two different administrators. The person who requests it cannot approve it. An active legal hold blocks any erasure.",
     "requestBtn": "Request erasure",
     "searchPlaceholder": "Search by organisation, who requested it, status...",
@@ -92,7 +92,7 @@
       "execute": "Erase the data for good"
     },
     "inspect": {
-      "title": "Erasure request details",
+      "title": "Request",
       "id": "Request number",
       "target": "What to erase",
       "initiator": "Requested by",
@@ -110,7 +110,7 @@
     "rejectDefaultReason": "Rejected by an administrator in the console."
   },
   "legalHolds": {
-    "bannerTitle": "Legal holds: data cannot be erased",
+    "bannerTitle": "Legal holds",
     "bannerText": "A legal hold keeps the people of an organisation from erasing its data. Only those authorised remove it. It does not stop the erasure of the whole server.",
     "imposeBtn": "Apply a legal hold",
     "searchPlaceholder": "Search by organisation, reason, hold number...",
@@ -153,7 +153,7 @@
     }
   },
   "dms": {
-    "emergencyTitle": "Immediate erasure of the whole network",
+    "emergencyTitle": "Immediate erasure",
     "emergencyBtn": "Erase all data now",
     "emergencyModal": {
       "title": "Erase all network data?",
@@ -185,7 +185,7 @@
     "reasonRequired": "Enter the legal reason or order number."
   },
   "switch": {
-    "title": "Erase everything if nobody confirms",
+    "title": "Automatic erasure",
     "hint": "If no platform administrator confirms in time that they are there, the server empties itself. Time in which the server is off does not count.",
     "off": "Off",
     "on": "On",

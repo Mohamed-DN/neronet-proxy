@@ -36,9 +36,9 @@ describe('DeviceAdmissionCard', () => {
     const { container } = show(organization({ require_device_approval: true, device_key_lifetime_days: 180 }));
     expect(screen.getByText(/reaches nothing until an administrator approves it/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole('switch', { name: /Approve new devices/ }));
+    await user.click(screen.getByRole('switch', { name: /^Approval/ }));
     expect(screen.getByText(/enters at once/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await user.click(screen.getByRole('button', { name: 'Save: New devices' }));
     await waitFor(() => expect(sent).toEqual([{ require_device_approval: false, device_key_lifetime_days: 180 }]));
   });
 
@@ -47,11 +47,11 @@ describe('DeviceAdmissionCard', () => {
     show(
       organization({ require_device_approval: true, device_key_lifetime_days: 180, device_key_rotation_days: null })
     );
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await user.click(screen.getByRole('button', { name: 'Save: New devices' }));
     await waitFor(() => expect(sent).toEqual([{ require_device_approval: true, device_key_lifetime_days: 180 }]));
-    await user.click(screen.getByRole('combobox', { name: 'Replace the key of each device every' }));
+    await user.click(screen.getByRole('combobox', { name: 'New key every' }));
     await user.click(await screen.findByRole('option', { name: '90 days' }));
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await user.click(screen.getByRole('button', { name: 'Save: New devices' }));
     await waitFor(() => expect(sent[1]).toMatchObject({ device_key_rotation_days: 90 }));
   });
 

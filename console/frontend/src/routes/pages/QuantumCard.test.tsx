@@ -61,7 +61,7 @@ describe('QuantumCard', () => {
     const { container } = show(organization({ require_hybrid: false }));
     expect(await screen.findByText(/do not have it yet: old laptop\./)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole('switch', { name: 'Only connections protected this way' }));
+    await user.click(screen.getByRole('switch', { name: 'Protected connections only' }));
     expect(sent).toEqual([]);
     await user.click(await screen.findByRole('button', { name: 'Leave them out' }));
     await waitFor(() => expect(sent).toEqual([{ require_hybrid: true, leave_out: 'old' }]));

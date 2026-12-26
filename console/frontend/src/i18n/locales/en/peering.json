@@ -2,7 +2,7 @@
   "title": "Other networks",
   "description": "Link this network to another independent network by exchanging a signed code with its administrator.",
   "actions": {
-    "create": "Create a code for another network"
+    "create": "Create a code"
   },
   "tabs": {
     "label": "Which links to show",
@@ -12,8 +12,8 @@
   },
   "columns": {
     "network": "Network",
-    "shared": "What is shared",
-    "received": "Devices received",
+    "shared": "Shared",
+    "received": "Devices",
     "expires": "Expires",
     "status": "Status",
     "actions": "Action"
@@ -38,7 +38,7 @@
     "failed": "The link was not removed: the other network still has access."
   },
   "create": {
-    "title": "Create a code for another network",
+    "title": "Create a code",
     "body": "Create a signed code to send to the administrator of the other network. The code contains the terms you are offering.",
     "endpoint": "Address of this network, as the other network will reach it",
     "endpointHint": "Starts with https://",
@@ -63,19 +63,19 @@
     "done": "Done"
   },
   "paste": {
-    "title": "Paste a code you received",
+    "title": "Paste a code",
     "body": "Paste the code you received from the other network's administrator. The code is checked before it is accepted.",
     "placeholder": "Paste the code here…",
     "submit": "Check and accept the code",
     "invalid": "This code is invalid or damaged. Ask the other network to send a new one.",
     "failed": "The link was not accepted.",
     "accepted": "Code accepted: the link has been created.",
-    "fingerprintTitle": "Confirm the other network's fingerprint",
+    "fingerprintTitle": "Fingerprint of the other network",
     "fingerprintBody": "Ask the other administrator to read this fingerprint to you by phone or in person. Accept only if it matches.",
     "fingerprintConfirm": "The fingerprint matches, accept the code"
   },
   "empty": {
-    "title": "No links with other networks",
+    "title": "No networks linked",
     "body": "Create a code and send it to the administrator of the other network."
   },
   "error": {

@@ -5,7 +5,7 @@
   "saved": "{{name}} saved.",
   "loadFailed": "The services could not be loaded",
   "empty": {
-    "title": "No services yet",
+    "title": "No services",
     "body": "Add the first one, for example the photos on your home server. Only the people you choose will be able to open it."
   },
   "kind": {
@@ -31,8 +31,8 @@
     "addTitle": "Add a service",
     "addBody": "Something that already runs on one of your devices.",
     "editTitle": "Change {{name}}",
-    "kind": "What is it?",
-    "host": "On which device?",
+    "kind": "Type",
+    "host": "Device",
     "choose": "Choose…",
     "name": "Name",
     "namePlaceholder": "Family photos",
@@ -46,13 +46,13 @@
     "desktopOther": "On this port they need the program of that remote desktop. Port 7610 is the one that opens in the browser.",
     "protocol": "Protocol",
     "protocolHint": "TCP unless the program's guide says UDP.",
-    "requestable": "Everyone can see it exists and ask to use it",
+    "requestable": "On request",
     "closes": "As soon as you save, only the people you choose can use this port of the device. Everyone else is kept out, also those who use it now.",
     "add": "Add",
     "save": "Save",
     "saving": "Saving…",
     "cancel": "Cancel",
-    "where": "Where is it?",
+    "where": "Place",
     "onDevice": "On the device itself",
     "behind": "Elsewhere in its home network, such as a printer",
     "address": "Its address in the home network",
@@ -75,10 +75,10 @@
     "missing": "The button works once the required fields are filled in."
   },
   "access": {
-    "give": "Let someone in",
-    "giveTitle": "Let someone into {{name}}",
+    "give": "Add",
+    "giveTitle": "Add to {{name}}",
     "giveBody": "The access ends by itself at the time you choose.",
-    "who": "Who may use it?",
+    "who": "People",
     "whoHint": "A person, a device, a group or everybody on the network.",
     "choose": "Choose…",
     "nobody": "Nobody for now",
@@ -86,17 +86,17 @@
     "group": "Group {{name}}",
     "person": "{{name}} (person)",
     "device": "{{name}} (device)",
-    "howLong": "For how long?",
+    "howLong": "Duration",
     "howLongHint": "You can take it away sooner."
   },
   "card": {
     "edit": "Change {{name}}",
     "remove": "Remove {{name}}",
     "on": "on {{device}}",
-    "requestable": "Everyone can ask for it",
+    "requestable": "On request",
     "deviceBlocked": "This device is blocked, so nobody can use the service now.",
-    "who": "Who may use it",
-    "nobody": "Nobody, for now.",
+    "who": "People",
+    "nobody": "Nobody",
     "until": "until {{when}}",
     "noEnd": "no end",
     "withdraw": "Take {{who}} off {{name}}",
@@ -106,7 +106,7 @@
       "port_in_use": "{{device}} already uses this port for something else. Press Change and then Save, and it gets another one.",
       "not_offered": "{{device}} does not open this address. Its home network is switched off, or the address is its own or outside that network."
     },
-    "nameWaits": "Phones and PCs with the WireGuard app do not know this name yet: update NeroNet on {{devices}}. Until then the address works.",
+    "nameWaits": "Phones and PCs with the WireGuard app do not know the names of the services yet. Update NeroNet on {{devices}}; use the addresses meanwhile.",
     "sameAddressWaits": "It does not work away from home yet: update NeroNet on {{devices}} first.",
     "asleep": "No answer now",
     "sleeps": "It is woken when somebody opens it.",
@@ -139,8 +139,8 @@
     "noDeviceBody": "This opens nothing yet. Let their device in instead."
   },
   "requests": {
-    "title_one": "{{count}} person is asking for access",
-    "title_other": "{{count}} people are asking for access",
+    "title_one": "Requests for access",
+    "title_other": "Requests for access ({{count}})",
     "line": "{{who}} asks to use {{name}} for {{length}}",
     "approve": "Let in",
     "deny": "Say no",
@@ -161,7 +161,7 @@
     "confirm": "Take off"
   },
   "mine": {
-    "title": "Your services",
+    "title": "Services",
     "failed": "Your services could not be loaded.",
     "retry": "Try again",
     "on": "On {{device}}",
@@ -171,7 +171,7 @@
     "copyNamed": "Copy the address of {{name}}",
     "copied": "Address copied.",
     "until": "Until {{when}}",
-    "unavailable": "Not reachable now",
+    "unavailable": "Not reachable",
     "needsDevice": "Say which device is yours",
     "filesPassword": "The name and the password are those of the file server. If you do not have them, ask whoever runs it.",
     "wakes": "If it is asleep, opening it wakes it. Wait a minute, then try again.",
@@ -181,7 +181,7 @@
     "refused": "Your request was turned down.",
     "takeBack": "Take back the request",
     "askTitle": "Ask to use {{name}}",
-    "askLength": "For how long?",
+    "askLength": "Duration",
     "askReason": "Why? (optional)",
     "send": "Send the request",
     "sent": "Request sent.",
@@ -234,7 +234,7 @@
     "not_a_door": "This device does not have the program that opens pages over https yet."
   },
   "home": {
-    "title": "Homes and offices, whole",
+    "title": "Whole networks",
     "body": "Choose for each device: only the device, or everything in the network it is in as well.",
     "none": "A device can open its whole network (NAS, printer, router) once whoever runs it agrees. For the NeroNet server that is in its guide, for others when you add them in Devices.",
     "isOpen": "{{network}}, open as “{{name}}”",
@@ -243,7 +243,7 @@
     "openNamed": "Open the whole network {{network}} of {{device}}",
     "addTitle": "Open the whole network of {{device}}",
     "addBody": "{{network}}: everything there, not only the device.",
-    "place": "Where is this device?",
+    "place": "Place",
     "placeHint": "A network with these addresses is already open. That is normal, most routers use the same ones. Both can stay open.",
     "placeNear": "Both devices reach the Internet from the same address, so they are probably in the same place.",
     "another": "In another place",
@@ -251,7 +251,7 @@
     "join": "Let it help",
     "joinBody": "{{device}} stands by for {{name}}: within about a minute it takes over when {{carrier}} is off. Choose only a device that never leaves this place.",
     "open": "Open",
-    "name": "What do you call this place?",
+    "name": "Name of the place",
     "nameHint": "It is also the end of the names of the things there.",
     "namePlaceholder": "Home",
     "things": "Names for the things there (optional)",
@@ -271,17 +271,17 @@
       "notOffered": "{{device}} no longer agrees to open its network. Switch it on there again."
     },
     "leave": "{{device}} no longer opens {{name}}",
-    "noneYet": "No network yet"
+    "noneYet": "None"
   },
   "door": {
-    "title": "Padlock for web pages",
+    "title": "Pages over https",
     "body": "The web pages of your services open by their name and with the padlock, with no browser warning.",
     "open": "{{device}} opens them.",
     "away": "{{device}} used to open them, but the program is no longer there. They stay closed for now.",
     "private": "{{ending}} exists only in your network.",
-    "settings": "Change how names end",
+    "settings": "Change the ending",
     "none": "No device has the program that opens them yet.",
-    "device": "Which device opens them?",
+    "device": "Device",
     "warning": "Whoever administers that computer can read what passes and act as the person who signed in. Choose one that is in your home, not a rented server.",
     "choose": "Turn the padlock on",
     "close": "Remove the padlock",
@@ -310,7 +310,7 @@
     "accept": "Accept this key"
   },
   "certificate": {
-    "title": "The certificate for the padlock",
+    "title": "Certificate",
     "off": "NeroNet can get it from {{authority}} and renew it by itself. If you gave the program on {{device}} a certificate of your own, you need nothing here.",
     "begin": "Get it by itself",
     "account": "NeroNet has to prove the names are yours. It does so at deSEC, a free service, so it never needs your domain’s password. Use an account for this alone.",
@@ -376,7 +376,7 @@
     "late": "{{device}} is days late with this. See whether it is on and the program that opens the pages is running.",
     "later": "NeroNet tries again by itself after {{date}}.",
     "lists": {
-      "title": "Certificates others got",
+      "title": "Certificates of others",
       "off": "NeroNet can check the public lists daily for certificates others got for your names. It uses Cert Spotter, an outside service that then sees your name ending and this server.",
       "start": "Look every day",
       "stop": "Stop looking",

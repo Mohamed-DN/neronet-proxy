@@ -22,7 +22,7 @@
     "withdraw": "Ritira",
     "withdrawLabel": "Ritira l'invito per {{name}}",
     "empty": {
-      "title": "Ancora nessun invito",
+      "title": "Nessun invito",
       "body": "Invita una persona per darle accesso senza scegliere tu la sua password."
     },
     "loadFailed": "Non è stato possibile caricare gli inviti.",
@@ -53,7 +53,7 @@
     "cancel": "Annulla",
     "failed": "L'invito non è stato creato.",
     "forbidden": "Non puoi invitare qualcuno con questo ruolo.",
-    "removedHere": "Questa persona era già qui ed è stata tolta. La trovi in \"Persone della rete\", sotto \"Persone tolte\": premi Rimetti."
+    "removedHere": "Questa persona era già qui ed è stata tolta. La trovi in \"Nella rete\", sotto \"Persone tolte\": premi Rimetti."
   },
   "result": {
     "title": "Invito pronto",

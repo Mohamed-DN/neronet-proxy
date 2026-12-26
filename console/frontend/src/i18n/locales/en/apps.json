@@ -15,7 +15,7 @@
     "submit": "Continue"
   },
   "review": {
-    "title": "This app is asking to sign in as you",
+    "title": "Sign-in request",
     "device": "Device name",
     "platform": "Runs on",
     "address": "Asked from",
@@ -26,7 +26,7 @@
     "approve": "Approve",
     "deny": "Deny",
     "selfDeclared": "Stated by the app, not checked",
-    "scopesTitle": "If you approve, this app can:",
+    "scopesTitle": "Rights",
     "confirmCode": "Type the code shown in the app",
     "confirmCodeHint": "Read it off the app's own screen. If the app shows no code, or a different one, deny this.",
     "recovery": "Recovery code",
@@ -64,9 +64,9 @@
     "forbiddenRole": "Your role cannot add devices, so it cannot approve an app. Ask an administrator."
   },
   "list": {
-    "title": "Apps you signed in",
+    "title": "Connected apps",
     "connect": "Connect an app",
-    "empty": "No NeroNet app is signed in with your account.",
+    "empty": "None",
     "lastUsed": "Last used {{when}}",
     "neverUsed": "Not used yet",
     "signOut": "Sign out",

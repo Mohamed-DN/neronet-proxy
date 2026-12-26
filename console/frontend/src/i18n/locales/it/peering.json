@@ -2,7 +2,7 @@
   "title": "Altre reti",
   "description": "Collega questa rete a un'altra rete indipendente scambiando un codice firmato con il suo amministratore.",
   "actions": {
-    "create": "Crea un codice per un'altra rete"
+    "create": "Crea un codice"
   },
   "tabs": {
     "label": "Quali collegamenti mostrare",
@@ -12,8 +12,8 @@
   },
   "columns": {
     "network": "Rete",
-    "shared": "Cosa è condiviso",
-    "received": "Dispositivi ricevuti",
+    "shared": "Condiviso",
+    "received": "Dispositivi",
     "expires": "Scadenza",
     "status": "Stato",
     "actions": "Azione"
@@ -38,7 +38,7 @@
     "failed": "Il collegamento non è stato tolto: la rete remota ha ancora accesso."
   },
   "create": {
-    "title": "Crea un collegamento con un'altra rete",
+    "title": "Crea un codice",
     "body": "Crea un codice firmato da inviare all'amministratore dell'altra rete. Il codice contiene le condizioni che stai proponendo.",
     "endpoint": "Indirizzo di questa rete, come lo raggiungerà l'altra rete",
     "endpointHint": "Inizia con https://",
@@ -63,19 +63,19 @@
     "done": "Fatto"
   },
   "paste": {
-    "title": "Incolla un codice ricevuto",
+    "title": "Incolla un codice",
     "body": "Incolla il codice ricevuto dall'amministratore dell'altra rete. Il codice viene controllato prima di essere accettato.",
     "placeholder": "Incolla qui il codice…",
     "submit": "Controlla e accetta il codice",
     "invalid": "Il codice non è valido o è danneggiato. Chiedi all'altra rete di inviarne uno nuovo.",
     "failed": "Il collegamento non è stato accettato.",
     "accepted": "Codice accettato: il collegamento è stato creato.",
-    "fingerprintTitle": "Conferma l'impronta dell'altra rete",
+    "fingerprintTitle": "Impronta dell'altra rete",
     "fingerprintBody": "Chiedi all'altro amministratore di leggerti questa impronta al telefono o di persona. Accetta solo se coincide.",
     "fingerprintConfirm": "L'impronta coincide, accetta il codice"
   },
   "empty": {
-    "title": "Nessun collegamento con altre reti",
+    "title": "Nessuna rete collegata",
     "body": "Crea un codice e invialo all'amministratore dell'altra rete."
   },
   "error": {

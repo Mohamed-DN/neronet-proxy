@@ -278,6 +278,7 @@ function Server({
         {mayDecide && (
           <Button size="sm" onClick={() => onOpen({ what: 'right', server })}>
             {t('right.add')}
+            <span className="sr-only">: {server.name}</span>
           </Button>
         )}
         <Problem error={right.error} />

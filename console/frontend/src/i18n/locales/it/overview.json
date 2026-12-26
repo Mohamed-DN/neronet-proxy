@@ -3,7 +3,7 @@
   "description": "La rete come una mappa: ogni sotto-rete è una linea, ogni dispositivo una fermata.",
   "unreachable": "Impossibile contattare il server della rete. Riprova tra poco.",
   "staleWarning": "I dati del traffico potrebbero non essere aggiornati.",
-  "openMap": "Apri la mappa completa",
+  "openMap": "Apri la mappa",
   "addDevice": "Aggiungi un dispositivo",
   "map": {
     "title": "Mappa della rete",
@@ -15,8 +15,8 @@
     "stationExit": "{{name}}, uscita verso internet, {{status}}",
     "flowLegend": "Le linee in movimento hanno traffico negli ultimi 60 secondi.",
     "collapsedNote": "Ci sono molti dispositivi: ogni sotto-rete è una sola fermata. L'elenco qui sotto li mostra tutti.",
-    "listToggle": "Mostra i dispositivi come elenco",
-    "legend": "Come leggere la mappa",
+    "listToggle": "Elenco",
+    "legend": "Legenda",
     "gateway": "Gateway",
     "exit": "Uscita",
     "emptyHint": "Quando aggiungi il primo dispositivo, compare qui come prima fermata della linea.",
@@ -42,7 +42,7 @@
     "unmeasured_other": "{{count}} non misurati",
     "noDevices": "Nessun dispositivo registrato."
   },
-  "timeseriesTitle": "Traffico della rete nel tempo",
+  "timeseriesTitle": "Traffico",
   "timeseriesDesc": "Quantità di dati che entrano e escono dalla rete, misurata ogni minuto.",
   "traffic_measured": "Dati completi",
   "traffic_partial": "Dati parziali",
@@ -58,33 +58,33 @@
   "trafficUnit": "MiB/s",
   "lifetimeTransfer": "Totale trasferito",
   "firstSteps": {
-    "title": "Prepara la tua rete",
+    "title": "Primi passi",
     "progress": "{{done}} passi su {{total}} fatti",
     "hide": "Nascondi",
     "done": "fatto",
     "toDo": "da fare",
     "server": {
-      "title": "Aggiungi il primo server o computer sempre acceso",
+      "title": "Aggiungi un server",
       "body": "Per esempio un NAS. Ricevi due comandi da incollare.",
       "action": "Aggiungi"
     },
     "gateway": {
-      "title": "Scegli il gateway per i telefoni",
+      "title": "Scegli un gateway",
       "body": "Telefoni e computer con l'app WireGuard entrano nella rete passando da uno dei tuoi server.",
       "action": "Scegli nelle Impostazioni"
     },
     "phone": {
-      "title": "Collega il telefono o il computer",
+      "title": "Collega un telefono",
       "body": "Con l'app WireGuard: inquadri un codice e sei in rete.",
       "action": "Collega"
     },
     "names": {
-      "title": "Dai un nome ai dispositivi",
+      "title": "Dai i nomi",
       "body": "Alcuni hanno ancora il nome dato da NeroNet. Un nome chiaro aiuta ovunque, soprattutto nelle regole.",
       "action": "Apri i dispositivi"
     },
     "rules": {
-      "title": "Decidi chi può raggiungere che cosa",
+      "title": "Metti una regola",
       "body": "Adesso ogni dispositivo raggiunge tutti gli altri. Comincia da \"Proteggi un dispositivo\".",
       "action": "Apri le regole"
     }

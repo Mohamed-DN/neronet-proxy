@@ -152,7 +152,6 @@ export default function GroupsRoute() {
           ))}
         </div>
       )}
-      {groups.isSuccess && <p className="text-caption text-ink-muted">{t('hidden')}</p>}
 
       {(open?.what === 'create' || open?.what === 'rename' || open?.what === 'add') && (
         <GroupDialog

@@ -80,7 +80,7 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
             />
           </FormField>
         )}
-        <Button type="submit" loading={update.isPending}>
+        <Button type="submit" aria-label={`${t('btnSave')}: ${t('admission.title')}`} loading={update.isPending}>
           {t('btnSave')}
         </Button>
         {update.isSuccess && (

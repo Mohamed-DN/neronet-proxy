@@ -6,11 +6,11 @@
     "title": "NeroDrop could not load"
   },
   "unavailable": {
-    "title": "NeroDrop is not set up yet",
+    "title": "Not set up yet",
     "body": "An administrator has to start the file mailbox on the gateway."
   },
   "disabled": {
-    "title": "NeroDrop is turned off for your organisation",
+    "title": "Turned off for your organisation",
     "body": "It has been switched off for the whole organisation. Whoever administers it turns it on again with the switch at the bottom of this page."
   },
   "readOnly": "Your role can receive files but not send them.",
@@ -55,7 +55,7 @@
     "heading": "Received",
     "loading": "Loading received files…",
     "empty": {
-      "title": "Nothing received",
+      "title": "No files",
       "body": "Files sent to you appear here until they expire. To open one you need the link from the person who sent it."
     },
     "error": {

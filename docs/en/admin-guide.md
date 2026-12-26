@@ -45,7 +45,7 @@ Open the program again to:
 
 Two more buttons, both off until you press them ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md)):
 
-- **Go out to the Internet through this computer.** Then tick "Send all traffic through the network" when you add a
+- **Go out to the Internet through this computer.** Then tick "All traffic through the network" when you add a
   device. Everybody who does it appears on the Internet with the address of your line. Switched off, those devices have
   no Internet until they are added again.
 - **Networks that block VPNs** opens two more ways in, for offices, hotels and countries that stop VPNs. One goes over
@@ -126,7 +126,7 @@ from `100.64.0.0/10` and its own credential for everything after registration.
 
 ### Adding a Linux server from the console
 
-Devices, **Add device**, **Linux server or computer that is always on**. Give it a name
+Devices, **Add a device**, **Linux server or computer that is always on**. Give it a name
 and paste the two commands on the server: the first builds the node image, the second starts it with
 a key made for that server. The key works once, within 24 hours, and the window says when
 the server has joined. The server needs Docker and must be able to open the console's
@@ -196,7 +196,7 @@ a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per no
 1. On your own computer open `neronet-sign`. A page opens in the browser and makes your key
    ([where to get the program](releasing.md)). Save a second copy on a USB stick. The key and its passphrase never go to the
    server.
-2. In the console open **Settings > Signed list of devices** and press **Sign on this computer**. The program shows every
+2. In the console open **Settings > Signed list** and press **Sign on this computer**. The program shows every
    change since the last list you signed. Compare the code of a new device with the one the device shows, leave out what you
    do not know, and sign. The signed list goes back to the console by itself.
 3. Let the gateway obey it. On a server that `neronet-server` looks after, open its guide and give `owner-public.json` to
@@ -232,7 +232,7 @@ stack with real traffic.
 
 ### After removing a person or a device
 
-If you use hidden groups, choose **Show hidden groups** on the map before you remove a person: otherwise their hidden
+If you use hidden groups, choose **Hidden groups** on the map before you remove a person: otherwise their hidden
 devices stop or change owner too, but neither the console nor the record says so.
 
 A removal ends the account, its sessions and apps, and the keys of its devices, for good. What it cannot end is a secret
@@ -293,7 +293,7 @@ platform administrator turns it on, and NeroNet works the same without it.
 - **Your own way in stays.** Owners and platform administrators can always use their password here, also when the shared
   sign-in is down. Other connected people cannot, unless you allow it.
 - **One person.** Somebody who can no longer sign in there gets their password way back in **Access > People >
-  People in the network**: **Disconnect NeroID**. Whoever has no password here is given one in the same window.
+  In the network**: **Disconnect NeroID**. Whoever has no password here is given one in the same window.
 - **A new key.** When the shared sign-in gets a new signing key, nobody new comes in until you have compared and accepted it.
 - **Turning it off** ends the sessions that came through it. People without a password here need one from you.
 
@@ -430,7 +430,7 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 - An access with an end is removed by itself within seconds.
 - A rule that blocks always wins. If somebody on the list still cannot get in, the page
   says why: a rule, another sub-network, a blocked device, or no device known to be theirs.
-- Tick "Everyone can see it exists and ask to use it" to receive requests. They wait at the
+- Tick "On request" to receive requests. They wait at the
   top of the page.
 
 People find what they may use under **My devices**, with a button that opens it. For a shared folder it shows the address
@@ -579,7 +579,7 @@ Five homes with the same addresses can be open at once.
    at home" in its guide. For another Linux server, tick the box when you add it under
    **Devices**. For one that is there already, start it again with `SOVEREIGN_LAN_NETWORKS=auto`
    and `SOVEREIGN_LAN_WHOLE=true`. Update the server first.
-2. In **Access > Services**, under "Homes and offices, whole", press **Open the whole network**,
+2. In **Access > Services**, under "Whole networks", press **Open the whole network**,
    give the place a name and choose who may use it and until when.
 3. The card shows the addresses: `192.168.1.50` at home is, for example, `100.112.1.50` from
    outside. A phone with the WireGuard app needs no new code. A thing can also have a name.
@@ -628,7 +628,7 @@ Phones, and devices with an older NeroNet, cannot hold a decoy.
 
 ### Ads, trackers and dangerous sites
 
-**Settings > Ads, trackers and dangerous sites** lets a gateway refuse the addresses that serve ads, follow people or cheat
+**Settings > Site filter** lets a gateway refuse the addresses that serve ads, follow people or cheat
 them. It works for every app on a phone or computer that uses the WireGuard app, while it is connected, and for whoever
 reaches the Internet through a device of the network. Nothing changes on the devices. It is off until you choose, for each
 gateway or exit:
@@ -654,7 +654,7 @@ somebody chose by hand, or iCloud Private Relay. If a device goes out through an
 
 ### Alerts on your phone or computer
 
-**Settings > Alerts on this phone or computer** tells you, also while the console is closed,
+**Settings > Alerts** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
 gateway, an exit, a device that opens another network or the computer with NeroFS has not answered
 for 10 minutes. Problems of NeroFS ring too: a disk that is full or gives errors, a backup that is late. Whoever runs
@@ -681,7 +681,7 @@ first browser that turns them on, and an alert that reached nobody is tried agai
 - If you are no longer an administrator nothing arrives, and you find your browsers under
   **Privacy**, to turn them off.
 
-A server without power cannot tell you. **Settings > Alert when this server does not answer** lets one of your devices do it that
+A server without power cannot tell you. **Settings > Server down alert** lets one of your devices do it that
 is on in another place, for example a gateway on a small rented server ([ADR 0085](../adr/0085-told-from-outside.md)). It is off
 until whoever runs the platform chooses the device, with their password. After 5 minutes without an answer the alert comes, and
 when the server is back it says from when to when it was away. Send a trial after you chose it. A device in the same house is of no use:
@@ -740,7 +740,7 @@ logs. nginx still writes the address of a client that causes an error.
 The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared key of
 each pair rotates every two minutes; that rotation is classical cryptography. The handshake
 between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. **Settings >
-Protection from quantum computers** names the devices that cannot yet, and one switch there leaves them out until they are
+Quantum protection** names the devices that cannot yet, and one switch there leaves them out until they are
 updated. Phones that go through such a gateway lose the other devices with it. Over the API `require_hybrid: true` is
 refused with 409 and the list, until the `seen` of that answer comes with it as `leave_out`: a device that came since is
 asked about again. To hold a node to it whatever the console says, set `SOVEREIGN_POST_QUANTUM=required` on it: it then refuses tunnels

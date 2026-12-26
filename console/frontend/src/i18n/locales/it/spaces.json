@@ -1,5 +1,5 @@
 {
-  "title": "Spazi per i file",
+  "title": "Spazi",
   "body": "Le persone chiedono un posto tutto loro su un server di file. Tu dici di sì e il server lo prepara da solo.",
   "cancel": "Annulla",
   "save": "Salva",
@@ -42,11 +42,11 @@
     "line": "{{host}}, fino a {{size}} per ogni spazio",
     "never": "Non ancora collegato.",
     "away": "Ultimo contatto {{when}}. Gli spazi nuovi aspettano che torni.",
-    "here": "Collegato.",
-    "removeTitle": "Rimuovere {{name}}?",
+    "here": "Collegato",
+    "removeTitle": "Togliere {{name}}?",
     "removeBody": "NeroNet dimentica questo server di file e le sue richieste, e toglie l'accesso che aveva dato. Gli spazi e i file restano lì.",
-    "remove": "Rimuovi",
-    "alerts": "Ricevere avvisi su dischi e copie"
+    "remove": "Togli",
+    "alerts": "Avvisi su dischi e copie"
   },
   "token": {
     "title": "Collega il server di file",
@@ -65,13 +65,13 @@
     "choose": "Scegli una persona",
     "count": "Spazi senza approvazione",
     "size": "GB senza approvazione, in tutto",
-    "everyone": "Tutti nella rete possono chiedere",
+    "everyone": "Su richiesta, per tutti",
     "list": "Persone con un permesso proprio",
     "asks": "{{who}} può chiedere",
     "free_one": "{{who}}: {{count}} spazio senza approvazione, fino a {{size}}",
     "free_other": "{{who}}: {{count}} spazi senza approvazione, fino a {{size}}",
     "take": "Togli il permesso a {{who}}",
-    "add": "Fai chiedere una persona",
+    "add": "Aggiungi una persona",
     "few": "Possono chiedere gli amministratori e le persone che scegli."
   },
   "size": {
@@ -81,8 +81,8 @@
     "changeNamed": "Cambia grandezza dello spazio {{name}}"
   },
   "requests": {
-    "title_one": "{{count}} persona chiede uno spazio",
-    "title_other": "{{count}} persone chiedono uno spazio",
+    "title_one": "Richieste di spazio",
+    "title_other": "Richieste di spazio ({{count}})",
     "line": "{{who}} vorrebbe lo spazio {{name}} da {{size}} su {{server}}",
     "deny": "Rifiuta",
     "approve": "Approva",
@@ -90,12 +90,12 @@
     "approveNamed": "Approva lo spazio {{name}} di {{who}}"
   },
   "lost": {
-    "title": "Serve una nuova password",
+    "title": "Password da rifare",
     "body": "Creala sul server di file, dalla solo a chi la aspetta, poi premi Fatto.",
     "line": "{{who}} aspetta una nuova password per lo spazio {{name}} su {{server}}"
   },
   "mine": {
-    "title": "I tuoi spazi per i file",
+    "title": "Spazi",
     "ask": "Chiedi uno spazio",
     "none": "Non ne hai ancora.",
     "failed": "Impossibile caricare i tuoi spazi.",
@@ -109,7 +109,7 @@
     "name": "Nome",
     "nameHint": "Da 2 a 20 lettere minuscole, cifre e trattini, con una lettera all'inizio. È anche il nome con cui entri.",
     "sizeHint": "Fino a {{size}}.",
-    "reason": "A cosa serve? (facoltativo)",
+    "reason": "Motivo (facoltativo)",
     "takeBack": "Ritira",
     "open": "Apri",
     "status": {
@@ -129,7 +129,7 @@
   "open": {
     "title": "Apri {{name}}",
     "saved": "L'ho salvata",
-    "device": "Quale dispositivo?",
+    "device": "Dispositivo",
     "address": "Indirizzo",
     "user": "Nome",
     "password": "Password",

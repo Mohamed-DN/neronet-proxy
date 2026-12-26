@@ -1,16 +1,16 @@
 {
   "title": "Sub-networks",
   "description": "Groups of devices that can reach each other; two sub-networks talk only after you connect them.",
-  "create": "New sub-network",
+  "create": "Create a sub-network",
   "defaultBadge": "Main",
   "hiddenBadge": "Hidden",
   "devices_one": "{{count}} device",
   "devices_other": "{{count}} devices",
   "noDevices": "No devices yet. Add one to use this network.",
-  "isolated": "Isolated: does not communicate with other networks.",
+  "isolated": "Isolated",
   "connectedTo": "Connected to",
   "addDevices": "Add devices",
-  "connectTo": "Link another sub-network…",
+  "connectTo": "Connect",
   "remove": "Delete sub-network",
   "disconnect": "Disconnect from {{name}}",
   "moveOut": "Move {{name}} to the main sub-network",
@@ -23,7 +23,7 @@
     "currentlyIn": "Currently in {{name}}"
   },
   "createDialog": {
-    "title": "New sub-network",
+    "title": "Create a sub-network",
     "description": "Pick a name and the devices to add. These devices leave the network they are in now.",
     "nameLabel": "Name",
     "namePlaceholder": "E.g. Lab, Rome office, Guests",
@@ -59,6 +59,6 @@
   },
   "failed": "Nothing was changed",
   "empty": "No devices registered yet. Register the first device to create a sub-network.",
-  "addFirst": "Add device",
+  "addFirst": "Add a device",
   "connectNone": "There is no other sub-network to link."
 }

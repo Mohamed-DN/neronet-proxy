@@ -326,6 +326,7 @@ export function ConnectionOrderEditor({
         <div className="flex flex-wrap gap-2">
           <Button
             variant="primary"
+            aria-label={`${t('save')}: ${t('org.title')}`}
             disabled={!dirty || busy || (mode === 'custom' && order.length === 0)}
             loading={busy}
             onClick={() => void save()}

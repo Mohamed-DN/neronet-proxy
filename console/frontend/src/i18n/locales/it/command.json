@@ -9,7 +9,7 @@
     "actions": "Azioni"
   },
   "actions": {
-    "addDevice": "Aggiungi dispositivo"
+    "addDevice": "Aggiungi un dispositivo"
   },
   "noResults": "Nessuna pagina o dispositivo corrisponde a “{{q}}”.",
   "keywords": "aiuto parole significato"

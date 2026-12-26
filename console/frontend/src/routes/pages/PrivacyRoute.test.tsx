@@ -52,7 +52,7 @@ async function open(readOnly = false) {
       </MemoryRouter>
     </QueryClientProvider>
   );
-  await screen.findByRole('heading', { name: 'What it keeps' });
+  await screen.findByRole('heading', { name: 'Kept' });
   return view;
 }
 
@@ -95,7 +95,7 @@ describe('privacy page', () => {
     const user = userEvent.setup();
     await open();
     answer.status = 500;
-    await user.click(screen.getByRole('switch', { name: 'Write network addresses' }));
+    await user.click(screen.getByRole('switch', { name: 'Network addresses' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved');
     expect(screen.getByRole('switch')).toBeChecked();
     answer.status = 200;

@@ -40,6 +40,7 @@ export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRen
             <FormField
               className="flex-1"
               label={t('name.label')}
+              hideLabel
               error={rename.isError ? failure(t, rename.error) : null}
             >
               <Input
@@ -52,7 +53,12 @@ export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRen
                 }}
               />
             </FormField>
-            <Button type="submit" disabled={!changed} loading={rename.isPending}>
+            <Button
+              type="submit"
+              aria-label={`${t('name.save')}: ${t('name.title')}`}
+              disabled={!changed}
+              loading={rename.isPending}
+            >
               {t('name.save')}
             </Button>
           </form>

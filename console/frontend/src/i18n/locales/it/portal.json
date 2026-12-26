@@ -12,7 +12,6 @@
   },
   "me": {
     "title": "I miei dispositivi",
-    "description": "I tuoi telefoni e computer collegati alla rete, e come aggiungerne uno nuovo.",
     "add": "Aggiungi un dispositivo",
     "listLabel": "Elenco dei tuoi dispositivi",
     "loading": "Caricamento dei tuoi dispositivi…",
@@ -22,7 +21,7 @@
       "body": "Aggiungi questo telefono o computer: da lì aprirai quello che ti hanno dato."
     },
     "error": {
-      "title": "Impossibile caricare i tuoi dispositivi"
+      "title": "Dispositivi non caricati"
     },
     "namesSeen": "Su {{devices}} i nomi dei siti che apri passano da un filtro in casa di qualcuno. Chi lo gestisce può vederli.",
     "blocked_one": "{{count}} dei tuoi dispositivi è bloccato. Chiedi il motivo a un amministratore.",
@@ -58,7 +57,7 @@
       "no": "Lo usano anche altri: ciò che è aperto a te per nome qui non si apre.",
       "namedByAdmin": "Un amministratore ha indicato chi lo usa. Chiedi a lui di cambiarlo.",
       "failed": "La modifica non è stata salvata.",
-      "short": "Lo uso solo io"
+      "short": "Solo mio"
     },
     "why": {
       "waiting": "Prima un amministratore deve farlo entrare nella rete.",
@@ -90,9 +89,8 @@
   },
   "add": {
     "title": "Aggiungi un dispositivo",
-    "description": "Scegli il dispositivo, dagli un nome e crea il collegamento: ci vuole un minuto.",
     "platform": {
-      "legend": "Su quale dispositivo?",
+      "legend": "Dispositivo",
       "ios": "iPhone o iPad",
       "android": "Android",
       "windows": "Windows",
@@ -109,7 +107,7 @@
       "macos": "Mac di {{user}}",
       "linux": "Linux di {{user}}"
     },
-    "name": "Nome del dispositivo",
+    "name": "Nome",
     "nameHint": "Lo vedrai nell'elenco. Puoi cambiarlo.",
     "nameRequired": "Scrivi un nome da 1 a 64 caratteri.",
     "submit": "Crea il collegamento",
@@ -161,7 +159,7 @@
       "connectedBody": "{{name}} ora è nella tua rete."
     },
     "trouble": {
-      "title": "Hai problemi a collegarti?",
+      "title": "Problemi",
       "body": "Prova a copiare il testo del file e a incollarlo nell’app WireGuard, oppure scarica il file.",
       "file": "Scarica di nuovo il file"
     },
@@ -182,7 +180,7 @@
       "methodGone": "Questo modo di collegarsi non è più disponibile. Scegline un altro e riprova."
     },
     "exit": {
-      "toggle": "Fai passare tutto il traffico dalla rete",
+      "toggle": "Tutto il traffico dalla rete",
       "hint": "Anche i siti e le app che usi passano dalla rete della tua organizzazione. Utile su una Wi-Fi pubblica.",
       "picker": "Da dove passa il traffico",
       "offline": " (non risponde ora)",
@@ -209,7 +207,7 @@
       "phones": "Su iPhone e Android l'app WireGuard non può usare questo metodo."
     },
     "method": {
-      "legend": "Come ti colleghi?",
+      "legend": "Modo di collegarsi",
       "wireguard": {
         "title": "Normale",
         "body": "Va bene quasi sempre: a casa, in ufficio, con i dati del telefono."
@@ -288,7 +286,7 @@
       "closedSource": "Streisand è gratuita, ma il suo codice non è pubblico: ti fidi di chi la sviluppa."
     },
     "who": {
-      "legend": "Chi usa questo dispositivo?",
+      "legend": "Chi lo usa",
       "me": "Solo io",
       "meBody": "Ciò che è aperto a te per nome si apre anche qui.",
       "others": "Anche altri",
@@ -296,7 +294,7 @@
       "required": "Scegli chi usa il dispositivo."
     },
     "always": {
-      "title": "Se vuoi, fallo collegare da solo",
+      "title": "Collegamento automatico",
       "ios": "In {{app}} tocca il collegamento e poi \"Edit\". In fondo, sotto \"On-Demand Activation\", accendi \"Cellular\" e \"Wi-Fi\": così non devi ricordarti di attivarlo.",
       "android": "Nelle impostazioni di Android cerca \"VPN\", tocca l'ingranaggio accanto a {{app}} e accendi \"VPN sempre attiva\": così non devi ricordarti di attivarlo."
     },
@@ -320,7 +318,7 @@
     }
   },
   "homeScreen": {
-    "title": "NeroNet come un'app",
+    "title": "Schermata Home",
     "body": "Mettila sulla schermata Home: si apre a tutto schermo, con la sua icona.",
     "ios": "In Safari tocca Condividi, poi \"Aggiungi alla schermata Home\".",
     "android": "Apri il menu del browser e scegli \"Aggiungi a schermata Home\".",

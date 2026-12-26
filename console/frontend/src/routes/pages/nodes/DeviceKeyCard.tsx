@@ -79,6 +79,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
               />
             </FormField>
             <Button
+              aria-label={`${t('key.save')}: ${t('key.title')}`}
               disabled={picked === null || picked === (current ? String(current) : NEVER)}
               loading={save.isPending}
               onClick={() =>
