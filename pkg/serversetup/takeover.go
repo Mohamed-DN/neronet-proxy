@@ -475,7 +475,7 @@ func (i *Installer) takeOver(ctx context.Context, o *oldServer) error {
 			return err
 		}
 	}
-	if err := writeFiles(i.Dir, s, i.Images, o.env); err != nil {
+	if err := writeFiles(i.Dir, s, i.Images, i.restarts(o.env)); err != nil {
 		return err
 	}
 	if err := i.try(s); err != nil {
@@ -961,7 +961,7 @@ func (i *Installer) settleNew(ctx context.Context, rec Record, containers []stri
 		if err := i.startsWithMachine(ctx); err != nil {
 			return err
 		}
-	} else if err := i.policy(ctx, "unless-stopped", containers...); err != nil {
+	} else if err := i.policy(ctx, restartAlways, containers...); err != nil {
 		return err
 	}
 	rec.Ready = true

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -249,7 +250,7 @@ func (m *machine) Compose(_ context.Context, dir string, files []string, _ Pipes
 				return "", err
 			}
 		}
-		policy := "unless-stopped"
+		policy := restartOf(dir)
 		if slices.Contains(files, trial) {
 			policy = "no"
 		}
@@ -289,6 +290,22 @@ func (m *machine) Compose(_ context.Context, dir string, files []string, _ Pipes
 		}
 		return "", nil
 	})
+}
+
+// quoted is a value as it stands in .env: a path of Windows needs the quotes.
+func quoted(value string) string {
+	if plainRE.MatchString(value) {
+		return value
+	}
+	return "'" + value + "'"
+}
+
+// restartOf is what the Compose files make of the settings in a folder.
+func restartOf(dir string) string {
+	if env, err := readEnv(dir); err == nil && env[restartSetting] != "" {
+		return env[restartSetting]
+	}
+	return "unless-stopped"
 }
 
 func (m *machine) create(policy string) {
@@ -426,7 +443,7 @@ func TestAServerStartedByHandIsTakenOver(t *testing.T) {
 			"POSTGRES_PASSWORD=postgres-of-old", "SOVEREIGN_REFRESH_SECRET='with a $ and a space'", "NERONET_CONSOLE_BIND=192.168.1.10",
 			"NERONET_CONSOLE_PORT=9443", "NERONET_GATEWAY_PORT=51820", "NERONET_AWG_PORT=51821", "NERONET_LAN_NETWORKS=192.168.1.0/24",
 			"NERONET_BACKUP_SECONDARY=sftp:me@elsewhere:/backups", "NERONET_TRUSTED_PROXY=192.168.1.2", "MINE=kept",
-			"SECOND_KEY=" + filepath.Join(m.folder, "second.yml"),
+			"SECOND_KEY=" + quoted(filepath.Join(m.folder, "second.yml")),
 		} {
 			if !slices.Contains(strings.Split(string(env), "\n"), line) {
 				t.Errorf("%s is missing in\n%s", line, env)
@@ -768,6 +785,9 @@ func (w waiting) Run(ctx context.Context, pipes Pipes, args ...string) (string, 
 }
 
 func TestTheUnitThatStartsAServerIsFound(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("units are systemd's, and Windows has none")
+	}
 	home := t.TempDir()
 	script := filepath.Join(home, "boot.sh")
 	if err := os.WriteFile(script, []byte("cd ~/neronet && podman compose up -d\n"), 0o700); err != nil {

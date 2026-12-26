@@ -96,6 +96,10 @@ func comesBack(t *testing.T, project string) {
 		}
 		time.Sleep(time.Second)
 	}
+	// Whether the engine counts a container as stopped by hand decides whether it starts, and the policy with it.
+	for _, c := range strings.Fields(docker(t, "ps", "--all", "--quiet", "--filter", "label="+projectLabel+"="+project)) {
+		t.Log(docker(t, "inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.ExitCode}} {{.State.Error}}, finished {{.State.FinishedAt}}, restart {{.HostConfig.RestartPolicy.Name}}", c))
+	}
 	t.Fatalf("%s does not come back by itself", project)
 }
 

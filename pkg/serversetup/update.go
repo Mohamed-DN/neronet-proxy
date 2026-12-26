@@ -239,7 +239,7 @@ func (i *Installer) tryNext(ctx context.Context, rec Record, broken bool) error 
 	if err := i.keepBefore(rec.Settings); err != nil {
 		return err
 	}
-	if err := writeFiles(i.Dir, next.Settings, i.Images, nil); err != nil {
+	if err := writeFiles(i.Dir, next.Settings, i.Images, i.restarts(nil)); err != nil {
 		return err
 	}
 	i.turnTo(next.Project)
@@ -974,7 +974,7 @@ func (i *Installer) repair(ctx context.Context, next *Next) error {
 	if err := i.backupNow(ctx, next.Settings); err != nil {
 		return err
 	}
-	if err := writeFiles(i.Dir, next.Settings, i.Images, nil); err != nil {
+	if err := writeFiles(i.Dir, next.Settings, i.Images, i.restarts(nil)); err != nil {
 		return err
 	}
 	if err := i.download(ctx, next.Settings); err != nil {
@@ -1027,7 +1027,7 @@ func (i *Installer) open(ctx context.Context, next *Next, used bool) error {
 			return err
 		}
 		for _, id := range ids {
-			if err := i.policy(ctx, "unless-stopped", id); err != nil && !i.closed() {
+			if err := i.policy(ctx, restartAlways, id); err != nil && !i.closed() {
 				return err
 			}
 		}
@@ -1645,7 +1645,7 @@ func (i *Installer) forgetLater(ctx context.Context, l Leaving) error {
 	if err != nil {
 		return err
 	}
-	args := []string{"run", "--detach", "--restart", "unless-stopped", "--label", forgetting + "=" + i.Engine.Project()}
+	args := []string{"run", "--detach", "--restart", restartAlways, "--label", forgetting + "=" + i.Engine.Project()}
 	n := 0
 	for _, name := range l.Volumes {
 		if slices.Contains(strings.Fields(there), name) {

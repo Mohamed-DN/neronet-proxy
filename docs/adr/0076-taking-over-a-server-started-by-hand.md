@@ -20,7 +20,8 @@ People have servers at home, where the power goes. A change of this kind must no
 2. **One server starts with the machine at every moment, and it is a whole one.** Until the last step that is the old one.
    - Docker starts containers by their restart policy. "unless-stopped" leaves out what was stopped on purpose, so the old
      ones get "always" before they are stopped, and the new ones get "no". The last step takes the first away and gives the
-     new ones "unless-stopped". Between those two commands nothing starts by itself: both starting would be worse. The
+     new ones "always". They keep it: when the engine alone dies, Docker stops the containers that went on running and
+     counts them as stopped on purpose, so "unless-stopped" would leave the server off (seen with Docker 29 in CI). Between those two commands nothing starts by itself: both starting would be worse. The
      guide, opened again, finishes the step.
    - Podman starts nothing by itself. One systemd unit starts the containers of one project, and the last step replaces
      that one file. Units that start containers and name the project or the folder of the old server are

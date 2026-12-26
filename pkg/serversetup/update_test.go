@@ -36,7 +36,7 @@ type house struct {
 	off     bool
 	refuse  string
 	reason  string // what the engine says when it refuses
-	engine  string // "" or how the engine starts again by itself after a command: "alone" or "live"
+	engine  string // "" or how the engine starts again by itself after a command: "alone", "live" or "dies"
 	at      int    // before which command
 	said    []string
 	wrong   string // the first thing that must never be
@@ -185,6 +185,11 @@ func (h *house) does(line string, what func() (string, error)) (string, error) {
 		h.hook(line)
 	}
 	if h.at == len(h.said) && h.engine != "" {
+		if h.engine == "dies" { // Docker stops what went on without it, and calls that stopped by hand
+			for _, b := range h.boxes {
+				b.stopped = b.stopped || b.running
+			}
+		}
 		h.again(false, h.engine == "live")
 		h.used("while the engine started again")
 	}
@@ -393,7 +398,7 @@ func (h *house) run(line string, args []string) (string, error) {
 			h.marks[vols["/data"]] = "checked"
 		}
 	case strings.Contains(line, "--detach"):
-		h.boxes = append(h.boxes, &box{id: id(9000000 + len(h.said)), service: "forget", policy: "unless-stopped", running: true, volumes: vols})
+		h.boxes = append(h.boxes, &box{id: id(9000000 + len(h.said)), service: "forget", policy: "always", running: true, volumes: vols})
 	default:
 		return "", fmt.Errorf("what is %q?", line)
 	}
@@ -429,7 +434,7 @@ func (h houseAs) Compose(_ context.Context, dir string, files []string, pipes Pi
 				}
 			}
 		}
-		policy := "unless-stopped"
+		policy := restartOf(dir)
 		if slices.Contains(files, trial) {
 			policy = "no"
 		}
@@ -565,7 +570,7 @@ func livedIn(t *testing.T, podman bool) (*house, string) {
 	h, dir := newHouse(podman), t.TempDir()
 	home := Settings{Reach: Home, Address: "192.168.1.10"}
 	i := at(t, dir, "v1.0.0", h)
-	if err := writeFiles(dir, home, i.Images, nil); err != nil {
+	if err := writeFiles(dir, home, i.Images, (&Installer{podman: podman}).restarts(nil)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Named(Project).Compose(ctxOf(t), dir, composeFiles(home), Pipes{}, "up"); err != nil {
@@ -616,7 +621,7 @@ func TestAnUpdateRunsOnACopyAndTheNextOneGoesBackToTheFirstName(t *testing.T) {
 				t.Errorf("%s: volumes %q", version, left)
 			}
 			for _, b := range h.boxes {
-				if b.project != project || !b.running || (!podman && b.policy != "unless-stopped") {
+				if b.project != project || !b.running || (!podman && b.policy != "always") {
 					t.Errorf("%s: left over or off: %+v", version, b)
 				}
 			}
@@ -637,7 +642,7 @@ func TestAnUpdateRunsOnACopyAndTheNextOneGoesBackToTheFirstName(t *testing.T) {
 // somebody saved is always in the server that is there in the end.
 func TestACutAtEveryStepOfAnUpdate(t *testing.T) {
 	type way struct{ engine, refuse, stays string }
-	for _, w := range []way{{}, {engine: "alone"}, {engine: "live"}, {refuse: "check-update.js all"}, {refuse: "echo checked"}, {stays: "closed"}, {engine: "alone", stays: "closed"}, {engine: "live", stays: "closed"}} {
+	for _, w := range []way{{}, {engine: "alone"}, {engine: "live"}, {engine: "dies"}, {refuse: "check-update.js all"}, {refuse: "echo checked"}, {stays: "closed"}, {engine: "alone", stays: "closed"}, {engine: "live", stays: "closed"}} {
 		t.Run(w.engine+w.refuse+w.stays, func(t *testing.T) {
 			t.Parallel()
 			both(t, func(t *testing.T, podman bool) {
@@ -707,7 +712,7 @@ func TestACutAtEveryStepOfAnUpdate(t *testing.T) {
 					if h.serves() == Project && s.Record.WentBack != nil {
 						back++
 						for _, b := range h.boxes {
-							if b.project != Project || !b.running || b.policy != "unless-stopped" {
+							if b.project != Project || !b.running || b.policy != restartOf(dir) {
 								fail("not as it was: %+v", b)
 							}
 						}
@@ -823,7 +828,7 @@ func TestAnUpdateKeepsWhatIsOn(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec.Door = true
-		if err := writeFiles(dir, rec.Settings, Images{Backend: "b:v1.0.0", Frontend: "f", Node: "n", Backup: "k", ACME: "a"}, nil); err != nil {
+		if err := writeFiles(dir, rec.Settings, Images{Backend: "b:v1.0.0", Frontend: "f", Node: "n", Backup: "k", ACME: "a"}, (&Installer{podman: podman}).restarts(nil)); err != nil {
 			t.Fatal(err)
 		}
 		if err := rec.save(dir); err != nil {

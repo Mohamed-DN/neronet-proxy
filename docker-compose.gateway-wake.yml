@@ -18,7 +18,7 @@ services:
 
   waker:
     image: ${NERONET_NODE_IMAGE:-neronet-node:dev}
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     # Bounded, as in docker-compose.yml.
     logging:
       driver: json-file

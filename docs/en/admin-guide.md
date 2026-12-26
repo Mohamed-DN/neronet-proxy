@@ -58,8 +58,8 @@ has updates, backups, the home network and https pages as buttons ([ADR 0076](..
 Open the program with the account that started the server. The guide works on a copy: if something fails, or the power
 goes in the middle, the old server starts again as it was. Afterwards the old one stays on the computer, switched off.
 Do not start it from its folder again, and leave the folder where it is: the certificates are there. To go back, run
-`docker compose -p neronet-server stop` (`neronet-server-2` after an odd number of updates) and start the old
-containers, without what has changed since. With Podman, first
+`docker compose -p neronet-server down` (`neronet-server-2` after an odd number of updates; the data stays, `stop` is not
+enough, because the containers start again with the computer) and start the old containers, without what has changed since. With Podman, first
 `systemctl --user disable neronet-server.service`, without `--user` as root.
 
 On a machine without a screen, start it with `-from-another-computer` and open the printed address elsewhere. The

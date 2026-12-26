@@ -58,8 +58,8 @@ aggiornamenti, backup, rete di casa e pagine https diventano pulsanti
 ([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md), in inglese). Apri il programma con l'utente che ha
 avviato il server. La guida lavora su una copia: se qualcosa va storto, o se va via la corrente a metà, riparte il
 vecchio server com'era. Dopo, il vecchio resta sul computer, spento. Non riavviarlo dalla sua cartella, e lascia la
-cartella dov'è: lì ci sono i certificati. Per tornare indietro usa `docker compose -p neronet-server stop`
-(`neronet-server-2` dopo un numero dispari di aggiornamenti) e avvia i vecchi contenitori, senza quello che è cambiato nel frattempo. Con Podman, prima
+cartella dov'è: lì ci sono i certificati. Per tornare indietro usa `docker compose -p neronet-server down`
+(`neronet-server-2` dopo un numero dispari di aggiornamenti; i dati restano, e `stop` non basta, perché i contenitori ripartono con il computer) e avvia i vecchi contenitori, senza quello che è cambiato nel frattempo. Con Podman, prima
 `systemctl --user disable neronet-server.service`, senza `--user` come root.
 
 Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono

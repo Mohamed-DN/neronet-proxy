@@ -187,6 +187,27 @@ type secret struct {
 // ownNames are the settings that follow the person's choice: one of them that is not written any more is left out.
 var ownNames = []string{"NERONET_PUBLIC_DOMAIN", "NERONET_CONSOLE_ORIGIN", "NERONET_ACME_AGREE_TOS", "NERONET_CONSOLE_PUBLIC_PORT", "NERONET_GATEWAY_BIND"}
 
+// restartSetting is how the containers start again (docker-compose.yml).
+const (
+	restartSetting = "NERONET_RESTART"
+	restartAlways  = "always"
+)
+
+// restarts adds how the containers start again to the settings that are written. When only the engine dies, Docker stops
+// what went on running and counts it as stopped by hand, and "unless-stopped" then never starts it again. With Podman our
+// unit starts the server, and "always" would have another unit of the system start the containers of both projects.
+func (i *Installer) restarts(given map[string]string) map[string]string {
+	all := maps.Clone(given)
+	if all == nil {
+		all = map[string]string{}
+	}
+	all[restartSetting] = restartAlways
+	if i.podman {
+		all[restartSetting] = "unless-stopped"
+	}
+	return all
+}
+
 // secrets are made once and never replaced: a new database password would not open the database there is.
 var secrets = []secret{
 	{"POSTGRES_PASSWORD", 24},

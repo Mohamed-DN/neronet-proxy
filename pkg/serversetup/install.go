@@ -343,7 +343,7 @@ func (i *Installer) prepare(ctx context.Context, s Settings, given map[string]st
 	if err := os.MkdirAll(i.Dir, 0o700); err != nil {
 		return err
 	}
-	if err := writeFiles(i.Dir, s, i.Images, given); err != nil {
+	if err := writeFiles(i.Dir, s, i.Images, i.restarts(given)); err != nil {
 		return err
 	}
 	if err := i.remember(Record{Settings: s, Version: i.Version}); err != nil {
