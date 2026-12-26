@@ -192,8 +192,28 @@
         "body": "For an hour NeroFS has not reached the store or whoever keeps its keys. Check the connection."
       },
       "disk-worn": {
-        "title": "A disk says that it is failing",
-        "body": "Make a backup and replace it."
+        "title": "A disk may fail soon",
+        "body": "Everything still works. Check that you have a good backup and get a new disk ready."
+      },
+      "audit-broken": {
+        "title": "The log cannot be written",
+        "body": "NeroFS cannot note who changes what. Files work as usual: see whether the disk of the server is full or failing."
+      },
+      "audit-stops-changes": {
+        "title": "Reading works, writing does not: the log is missing",
+        "body": "NeroFS cannot note changes of files, so it makes none. See at once whether the disk of the server is full or failing."
+      },
+      "audit-damaged": {
+        "title": "A part of the log is damaged",
+        "body": "Your files are not affected. It can be a disk that is failing, or somebody who changed the log."
+      },
+      "audit-short": {
+        "title": "The log keeps fewer days than asked for",
+        "body": "It is full, and the oldest parts go sooner. Give it more room, or ask for fewer days."
+      },
+      "audit-crowded": {
+        "title": "Very much was deleted or replaced today",
+        "body": "So many files that the log counts a part of them without listing it. See who is doing this: if nobody wants it, stop that device."
       },
       "other": {
         "title": "NeroFS reports a problem",

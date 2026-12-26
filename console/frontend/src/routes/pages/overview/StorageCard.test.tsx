@@ -47,6 +47,14 @@ describe('the storage servers on the overview', () => {
     expect(screen.getByRole('link', { name: 'nas' })).toHaveAttribute('href', '/nodes/n1');
   });
 
+  it('has words for the log of who changes what, and says that changes wait for it', async () => {
+    const codes = ['audit-broken', 'audit-stops-changes', 'audit-damaged', 'audit-short', 'audit-crowded', 'disk-worn'];
+    show([server({ open: codes.map((code) => ({ code, severity: 'warning', since: HOUR_AGO, subject: 'a' })) })]);
+    expect(await screen.findByText(/so it makes none/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^(A part of the log|A disk may fail|The log|Very much|Reading works)/)).toHaveLength(6);
+    expect(screen.queryByText(/reports a problem/)).toBeNull();
+  });
+
   it('says that all is well, or what is wrong, the worst first and each kind once', async () => {
     const problem = (code: string, severity: string, subject: string) => ({ code, severity, since: HOUR_AGO, subject });
     const { container } = show([

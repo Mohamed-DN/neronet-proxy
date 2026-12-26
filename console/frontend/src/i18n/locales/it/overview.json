@@ -192,8 +192,28 @@
         "body": "NeroFS non raggiunge da un’ora il deposito o chi ne custodisce le chiavi. Controlla la connessione."
       },
       "disk-worn": {
-        "title": "Un disco dice che si sta guastando",
-        "body": "Fai una copia di sicurezza e sostituiscilo."
+        "title": "Un disco potrebbe rompersi presto",
+        "body": "Funziona ancora tutto. Controlla di avere una copia di sicurezza buona e prepara un disco nuovo."
+      },
+      "audit-broken": {
+        "title": "Non si può scrivere il registro",
+        "body": "NeroFS non riesce a segnare chi cambia cosa. I file funzionano come sempre: guarda se il disco del server è pieno o guasto."
+      },
+      "audit-stops-changes": {
+        "title": "Si legge ma non si scrive: manca il registro",
+        "body": "NeroFS non riesce a segnare le modifiche ai file, e per questo non ne fa. Guarda subito se il disco del server è pieno o guasto."
+      },
+      "audit-damaged": {
+        "title": "Una parte del registro è rovinata",
+        "body": "I file non sono toccati. Può essere un disco che si guasta, o qualcuno che ha modificato il registro."
+      },
+      "audit-short": {
+        "title": "Il registro tiene meno giorni di quelli chiesti",
+        "body": "È pieno, e le parti più vecchie se ne vanno prima. Dagli più spazio, o chiedi meno giorni."
+      },
+      "audit-crowded": {
+        "title": "Oggi è stato cancellato o sostituito moltissimo",
+        "body": "Sono tanti file che il registro ne conta una parte senza elencarli. Guarda chi lo sta facendo: se nessuno lo vuole, ferma quel dispositivo."
       },
       "other": {
         "title": "NeroFS segnala un problema",
