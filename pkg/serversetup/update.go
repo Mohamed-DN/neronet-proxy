@@ -152,7 +152,7 @@ func (i *Installer) wakeOld(ctx context.Context, rec Record) (broken bool, err e
 		return false, err
 	}
 	var off []string
-	for _, name := range append(slices.Clone(core), "backup") {
+	for _, name := range i.allowedOld(rec.Settings) {
 		if !slices.ContainsFunc(was, func(c container) bool { return c.service() == name && c.State.Running }) {
 			off = append(off, name)
 		}
@@ -1362,7 +1362,11 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 		return err
 	}
 	for _, c := range old {
-		if policy := c.Policy; !i.podman && policy != "" {
+		policy := c.Policy
+		if policy == "unless-stopped" { // from before restarts: when the engine alone died, it would stay off
+			policy = restartAlways
+		}
+		if !i.podman && policy != "" {
 			if err := i.policy(ctx, policy, c.ID); err != nil && (!slices.Contains(ways, c.Service) || !i.closed()) {
 				return err
 			}
@@ -1789,4 +1793,13 @@ func overlayVolumes(s Settings) string {
 		fmt.Fprintf(&b, "  %s:\n    external: true\n    name: %q\n", key, s.Volumes[key])
 	}
 	return b.String()
+}
+
+// allowedOld are the services of a server that ought to run: no way in while all access is closed.
+func (i *Installer) allowedOld(s Settings) []string {
+	names := append(slices.Clone(core), "backup")
+	if !i.closed() {
+		names = append(names, waysOf(s)...)
+	}
+	return names
 }

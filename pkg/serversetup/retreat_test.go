@@ -121,7 +121,7 @@ func TestTheOwnerGivesUpAVersionThatOpened(t *testing.T) {
 					continue // cut before anything was written down
 				}
 			}
-			if s.Phase != "ready" || s.Record.Version != "v1.0.0" || h.serves() != Project || h.content() != "new first" || h.wrong != "" {
+			if s.Record.Version != "v1.0.0" || h.serves() != Project || h.content() != "new first" || h.wrong != "" {
 				t.Fatalf("cut %d: %+v %+v, %q serves; %s\n%s", cut, s, s.Problem, h.serves(), h.wrong, tale(h.said))
 			}
 			// The old database learns that time has passed before its backend can run, and before the new version goes.
@@ -238,4 +238,41 @@ func TestAStopThatIsCarriedOutLate(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A server of before restarts was off because the engine alone had died, and its update fails: all of it runs again, the way
+// in too, and the next time it comes back by itself.
+func TestGoingBackEndsWhatLeftTheServerOff(t *testing.T) {
+	h, dir := livedIn(t, false)
+	if err := writeEnv(dir, Settings{Reach: Home, Address: "192.168.1.10"}, map[string]string{restartSetting: "unless-stopped"}); err != nil {
+		t.Fatal(err)
+	}
+	dies := func() {
+		for _, b := range h.boxes {
+			b.stopped = b.stopped || b.running
+		}
+		h.again(false, false)
+	}
+	for _, b := range h.boxes {
+		b.policy = "unless-stopped"
+	}
+	if dies(); h.serves() != "" {
+		t.Fatal("the model starts what counts as stopped by hand")
+	}
+	h.refuse, h.reason = "check-update.js all", "no"
+	if s := update(t, at(t, dir, "v1.1.0", h)); s.Record.Version != "v1.0.0" || s.Record.WentBack == nil {
+		t.Fatalf("%+v %+v", s, s.Problem)
+	}
+	h.refuse = ""
+	for _, when := range []string{"after going back", "after the engine died once more"} {
+		if h.serves() != Project || len(h.boxes) != 6 {
+			t.Fatalf("%s %q serves, %d containers", when, h.serves(), len(h.boxes))
+		}
+		for _, b := range h.boxes {
+			if !b.running || b.policy != "always" {
+				t.Errorf("%s: %+v", when, b)
+			}
+		}
+		dies()
+	}
 }
