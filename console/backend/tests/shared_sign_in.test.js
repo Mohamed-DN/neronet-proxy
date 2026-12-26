@@ -709,8 +709,9 @@ describe('the shared sign-in', () => {
       const made = await signIn(person([MEMBER]));
       const listed = async (id) => {
         const { body } = await call('get', '/api/organizations/org-default/members', boss.body.token);
-        const { shared_sign_in, has_password } = body.members.find((m) => m.user_id === id);
-        return [shared_sign_in, has_password];
+        const m = body.members.find(({ user_id: who }) => who === id);
+        assert.equal(Boolean(m.role_from_provider), m.shared_sign_in);
+        return [m.shared_sign_in, m.has_password];
       };
       assert.deepEqual(
         [await listed('dario'), await listed(made.body.user.id), await listed('elena')],

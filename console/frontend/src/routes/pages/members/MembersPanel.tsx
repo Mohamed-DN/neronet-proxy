@@ -176,8 +176,13 @@ export function MembersPanel() {
       id: 'role',
       header: t('colRole'),
       // Nobody changes their own role here: stepping down by mistake could not be taken back.
-      cell: (m) =>
-        isOwner && m.user_id !== user?.id ? (
+      cell: (m) => {
+        if (!isOwner || m.user_id === user?.id) return roleLabel(m.role);
+        // Every renewal of the shared sign-in gives the role again, except to an owner (OidcService.applyRole): only
+        // becoming one or no longer being one lasts.
+        const decided = m.role_from_provider && m.platform_role !== 'super-admin';
+        const lasting = m.role === 'owner' ? 'member' : 'owner';
+        return (
           <div id={`role-${m.user_id}`}>
             <Select
               className="min-w-44"
@@ -189,12 +194,21 @@ export function MembersPanel() {
                 askedAbout.current = m.user_id;
                 setNewRole({ member: m, role: role as MemberRole });
               }}
-              options={ROLES.map((r) => ({ value: r, label: roleLabel(r) }))}
+              options={ROLES.filter((r) => !decided || r === m.role || r === lasting).map((r) => ({
+                value: r,
+                label: roleLabel(r)
+              }))}
             />
+            {decided && m.role !== 'owner' && (
+              <span className="text-caption text-ink-muted">
+                <WithHint about={t('members.roleOf', { name: m.username })} hint={t('members.roleSharedHint')}>
+                  {t('members.roleShared')}
+                </WithHint>
+              </span>
+            )}
           </div>
-        ) : (
-          roleLabel(m.role)
-        )
+        );
+      }
     },
     {
       id: 'status',

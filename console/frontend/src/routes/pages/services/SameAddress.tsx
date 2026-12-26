@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { shareAddress } from '../../../portal/serviceAddress';
 import type { NetworkService } from '../../../services/queries/services';
 import { CodeText } from '../../../ui';
 
@@ -22,7 +23,10 @@ export function SameAddress({ service }: { service: NetworkService }) {
           <li>{t('same.away')}</li>
           <li>
             {files
-              ? t('same.files', { apple: `smb://${name}`, windows: `\\\\${name}` })
+              ? t('same.files', {
+                  apple: shareAddress(name, service.folder ?? '', 'ios'),
+                  windows: shareAddress(name, service.folder ?? '', 'windows')
+                })
               : t('same.open', { port: service.lan_port })}
           </li>
           <li>

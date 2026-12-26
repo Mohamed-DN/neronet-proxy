@@ -16,6 +16,8 @@ export interface Member {
   platform_role: string;
   /** Comes in through NeroID. */
   shared_sign_in?: boolean;
+  /** NeroID gives them their role here again at every renewal. */
+  role_from_provider?: boolean | null;
   /** Has a password here, also beside NeroID. */
   has_password?: boolean;
   /** Blocked by this organisation, which can therefore lift it. */
