@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const { CryptoShreddingService, AUTHORITY_HOURS } = require('./CryptoShreddingService');
+const FileSpaces = require('./FileSpaces');
 const { EXIT_ROLES } = require('./ExitService');
 const StorageAlerts = require('./StorageAlerts');
 const WebPush = require('./WebPush');
@@ -72,12 +73,12 @@ const OPEN = `
     FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
    WHERE r.status = 'pending' AND ${visible}
   UNION ALL
-  -- Somebody asks for a file space, or for a new password of theirs (ADR 0071).
-  SELECT CASE s.status WHEN 'waiting' THEN 'space:' ELSE 'space-password:' END || s.id, 'space', p.organization_id, NULL, NULL,
+  -- Somebody asks for a file space, or for a new password of theirs, or a space has to be closed by hand (ADR 0071).
+  SELECT CASE s.status WHEN 'waiting' THEN 'space:' WHEN 'closing' THEN 'space-stuck:' ELSE 'space-password:' END || s.id, 'space', p.organization_id, NULL, NULL,
          FALSE
     FROM spaces s JOIN space_providers p ON p.id = s.provider_id
          LEFT JOIN services v ON v.id = p.service_id LEFT JOIN nodes n ON n.id = v.node_id
-   WHERE (s.status = 'waiting' OR (s.status = 'open' AND s.password_asked_at IS NOT NULL))
+   WHERE (s.status = 'waiting' OR (s.status = 'open' AND s.password_asked_at IS NOT NULL) OR ${FileSpaces.STUCK})
      AND (n.id IS NULL OR ${visible})
   UNION ALL
   SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL, NULL, FALSE

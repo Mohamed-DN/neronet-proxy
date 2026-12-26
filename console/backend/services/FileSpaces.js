@@ -27,6 +27,12 @@ const SECONDS = { make: DAY, limit: DAY, close: DAY, first_password: 45 };
 const TAKES_ROOM = ['waiting', 'making', 'open', 'closing', 'closed'];
 /** After these the same button may be tried again. After any other, only the owner of the file server helps. */
 const TRY_AGAIN = ['busy', 'failed', 'not_ready', 'no_answer'];
+/** Asked again, the file server would refuse a closing for these again: the space is not one that NeroNet made there. */
+const NEVER_CLOSED = ['not_ours', 'no_such_space'];
+/** A space `s` whose closing ended so. It may still be open on the file server, and only its owner can close it there. */
+const STUCK = `(s.status = 'closing' AND COALESCE((SELECT o.kind = 'close' AND o.status = 'refused'
+      AND o.refusal IN (${NEVER_CLOSED.map((code) => `'${code}'`).join(', ')})
+    FROM space_orders o WHERE o.space_id = s.id ORDER BY o.created_at DESC, o.id LIMIT 1), FALSE))`;
 /** As nerosmb-spaces makes them: nothing else is passed on as a password. */
 const PASSWORD = /^[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){4}$/;
 const CODE = /^[a-z_]{1,32}$/;
@@ -64,7 +70,7 @@ async function lockProvider(client, organizationId, providerId) {
 
 async function lockSpace(client, organizationId, spaceId) {
   const { rows } = await client.query(
-    `SELECT s.*, p.name AS provider_name, p.max_gib FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+    `SELECT s.*, p.name AS provider_name, p.max_gib, ${STUCK} AS stuck FROM spaces s JOIN space_providers p ON p.id = s.provider_id
       WHERE s.id = $1 AND p.organization_id = $2 FOR UPDATE OF s`,
     [spaceId, organizationId]
   );
@@ -248,14 +254,18 @@ async function ask(organizationId, providerId, { userId, isAdministrator, name, 
   });
 }
 
-/** Takes a request back, or puts away one that came to nothing. An administrator can do the second for others. */
+/**
+ * Takes a request back, or puts away one that came to nothing. An administrator can do the second for others, and puts away a
+ * space that the file server no longer has, or that its owner has to close there. Its name and size are free again.
+ */
 async function takeBack(organizationId, spaceId, { userId, isAdministrator }) {
   return transaction(async (client) => {
     const space = await lockSpace(client, organizationId, spaceId);
-    const over = space.status === 'failed' || space.status === 'denied';
+    const ended = isAdministrator && (space.stuck || (space.status === 'closed' && space.missing_at !== null));
+    const over = space.status === 'failed' || space.status === 'denied' || ended;
     if (space.user_id !== userId && !(isAdministrator && over)) throw refuse(404, 'no_such_space', 'no such space');
     if (space.status !== 'waiting' && !over) throw refuse(409, 'already_answered', 'this request was answered already');
-    await client.query("UPDATE spaces SET status = 'withdrawn' WHERE id = $1", [spaceId]);
+    await client.query("UPDATE spaces SET status = 'withdrawn', person_name = NULL WHERE id = $1", [spaceId]);
     return space;
   });
 }
@@ -409,14 +419,16 @@ const spaceState = (s) => ({
   failure: s.failure,
   used_bytes: s.used_bytes === null ? null : Number(s.used_bytes),
   created_at: s.created_at,
-  ...(s.status === 'open' && s.password_asked_at && { password_asked_at: s.password_asked_at })
+  ...(s.status === 'open' && s.password_asked_at && { password_asked_at: s.password_asked_at }),
+  ...(s.missing_at && { missing: true }),
+  ...(s.stuck && { stuck: true })
 });
 
 /** For somebody who may ask: the file servers and their own spaces there. */
 async function mine(organizationId, userId, isAdministrator) {
   const pool = getPgPool();
   const { rows: spaces } = await pool.query(
-    `SELECT s.*, p.host, p.name AS provider_name FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+    `SELECT s.*, p.host, p.name AS provider_name, ${STUCK} AS stuck FROM spaces s JOIN space_providers p ON p.id = s.provider_id
       WHERE p.organization_id = $1 AND s.user_id = $2 AND s.status <> 'withdrawn' ORDER BY s.created_at, s.id`,
     [organizationId, userId]
   );
@@ -455,7 +467,7 @@ async function list(organizationId, { seesHidden }) {
     [ids]
   );
   const { rows: spaces } = await pool.query(
-    `SELECT s.*, u.username, last.kind AS last_kind, last.status AS last_status, last.refusal AS last_refusal
+    `SELECT s.*, COALESCE(u.username, s.person_name) AS username, ${STUCK} AS stuck, last.kind AS last_kind, last.status AS last_status, last.refusal AS last_refusal
        FROM spaces s LEFT JOIN users u ON u.id = s.user_id
        LEFT JOIN LATERAL (SELECT kind, status, refusal FROM space_orders o WHERE o.space_id = s.id
                            ORDER BY o.created_at DESC, o.id LIMIT 1) last ON TRUE
@@ -505,11 +517,15 @@ async function storage(provider, { givesSpaces, reports }) {
   });
 }
 
-/** What waits for this file server, oldest first. An order stays here until it is answered or too old. */
+/**
+ * What waits for this file server: passwords first, because somebody sits in front of the page for them, then the oldest. An
+ * order stays here until it is answered or too old.
+ */
 async function ordersFor(provider) {
   const { rows } = await getPgPool().query(
     `SELECT o.id, o.kind, o.size_gib, s.name, s.number FROM space_orders o JOIN spaces s ON s.id = o.space_id
-      WHERE s.provider_id = $1 AND o.status = 'waiting' AND o.expires_at > NOW() ORDER BY o.created_at, o.id LIMIT 50`,
+      WHERE s.provider_id = $1 AND o.status = 'waiting' AND o.expires_at > NOW()
+      ORDER BY o.kind <> 'first_password', o.created_at, o.id LIMIT 50`,
     [provider.id]
   );
   return rows.map(({ id, kind, name, size_gib: sizeGib, number }) => ({
@@ -581,11 +597,21 @@ async function answer(provider, orderId, { done, number, refusal, password }) {
 
 /** What the file server says about its spaces: how full they are, and what its owner opened or closed there. */
 async function report(provider, spaces) {
-  await getPgPool().query(
+  const pool = getPgPool();
+  await pool.query(
     `UPDATE spaces s SET used_bytes = r.used_bytes, size_gib = COALESCE(r.size_gib, s.size_gib),
             status = CASE WHEN r.open AND s.status = 'closed' THEN 'open' WHEN NOT r.open THEN 'closed' ELSE s.status END
        FROM jsonb_to_recordset($2::jsonb) AS r(number bigint, name text, open boolean, used_bytes numeric, size_gib int)
       WHERE s.provider_id = $1 AND s.number = r.number AND s.name = r.name AND s.status IN ('open', 'closing', 'closed')`,
+    [provider.id, JSON.stringify(spaces)]
+  );
+  // One that is not in the list was deleted there, or the program lost its record. Nothing is concluded from it here: an
+  // administrator reads it and decides.
+  await pool.query(
+    `UPDATE spaces s SET missing_at = CASE WHEN s.missing_at IS NULL THEN NOW() END
+      WHERE s.provider_id = $1 AND s.status IN ('open', 'closing', 'closed')
+        AND (s.missing_at IS NULL) <> EXISTS (SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS r(number bigint, name text)
+                                               WHERE r.number = s.number AND r.name = s.name)`,
     [provider.id, JSON.stringify(spaces)]
   );
 }
@@ -665,7 +691,7 @@ async function lookAfter() {
     const { rows: closing } = await client.query(
       `SELECT s.id, s.name, s.status, p.organization_id FROM spaces s JOIN space_providers p ON p.id = s.provider_id
         WHERE (s.status = 'open' AND ${gone})
-           OR (s.status = 'closing' AND NOT EXISTS (SELECT 1 FROM space_orders o WHERE o.space_id = s.id
+           OR (s.status = 'closing' AND NOT ${STUCK} AND NOT EXISTS (SELECT 1 FROM space_orders o WHERE o.space_id = s.id
                  AND (o.status = 'waiting' OR o.created_at > NOW() - INTERVAL '10 minutes')))
         FOR UPDATE OF s SKIP LOCKED`
     );
@@ -701,6 +727,7 @@ function startSweeper(intervalMs = 15000) {
 
 module.exports = {
   CODE,
+  STUCK,
   closeOf,
   addProvider,
   changeProvider,

@@ -15,6 +15,9 @@
   "used": "{{used}} usati su {{size}}",
   "spacesOf": "Spazi su {{name}}",
   "refused": "Il server di file ha rifiutato l'ultima modifica. Il motivo è nel suo registro.",
+  "missing": "Il server di file non lo conosce più. Se lì non serve, toglilo dall'elenco: il nome torna libero.",
+  "stuck": "NeroNet non può chiuderlo, e in casa forse si apre ancora. Chiudilo sul server di file, poi toglilo dall'elenco.",
+  "personGone": "{{who}}, account eliminato",
   "status": {
     "making": "in preparazione",
     "closing": "in chiusura",
@@ -118,7 +121,9 @@
     },
     "statusHint": {
       "waiting": "Un amministratore deve dire di sì. Poi qui trovi Apri.",
-      "closed": "I tuoi file sono ancora sul server."
+      "closed": "I tuoi file sono ancora sul server.",
+      "missing": "Il server di file non lo conosce più. Chiedi a un amministratore.",
+      "stuck": "Deve finire un amministratore, sul server di file."
     }
   },
   "open": {
@@ -168,7 +173,7 @@
   },
   "failure": {
     "away": "Il server di file non ha risposto per un giorno. Chiedi di nuovo quando torna.",
-    "name": "Questo nome è già usato sul server di file. Chiedi di nuovo con un altro.",
+    "name": "Il server di file non accetta questo nome, oppure è già usato. Chiedi di nuovo con un altro.",
     "full": "Il server di file non ha posto per un altro spazio. Dillo a un amministratore.",
     "other": "Il server di file non è riuscito a crearlo. Dillo a un amministratore."
   },

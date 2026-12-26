@@ -15,7 +15,16 @@ import {
   type SpaceOffer
 } from '../services/queries/spaces';
 import { useMyServices } from '../services/queries/services';
-import { NAME, failureText, spaceAddress, spaceRefusal, spaceSize, usedOf, wholeGib } from '../services/spaceWords';
+import {
+  NAME,
+  failureText,
+  nameFor,
+  spaceAddress,
+  spaceRefusal,
+  spaceSize,
+  usedOf,
+  wholeGib
+} from '../services/spaceWords';
 import { Button } from '../ui/Button';
 import { CodeText } from '../ui/CodeText';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -48,7 +57,7 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
   const ask = useAskForSpace();
   const [offerId, setOfferId] = useState(offers[0]!.id);
   const offer = offers.find((o) => o.id === offerId) ?? offers[0]!;
-  const [name, setName] = useState(() => labelOf(user?.username ?? '').slice(0, 20));
+  const [name, setName] = useState(() => nameFor(labelOf(user?.username ?? '')));
   const [size, setSize] = useState(String(Math.min(50, offer.max_gib)));
   const [reason, setReason] = useState('');
   const gib = wholeGib(size, offer.max_gib);
@@ -268,8 +277,13 @@ export default function MySpaces() {
                   <p className="mt-1 text-body text-muted">
                     {space.status === 'failed' ? (
                       failureText(t, space.failure)
-                    ) : space.status === 'waiting' || space.status === 'closed' ? (
-                      <WithHint about={space.name} hint={t(`mine.statusHint.${space.status}`)}>
+                    ) : space.status === 'waiting' || space.status === 'closed' || space.stuck ? (
+                      <WithHint
+                        about={space.name}
+                        hint={t(
+                          `mine.statusHint.${space.stuck ? 'stuck' : space.missing ? 'missing' : (space.status as 'closed')}`
+                        )}
+                      >
                         {t(`mine.status.${space.status}`)}
                       </WithHint>
                     ) : (

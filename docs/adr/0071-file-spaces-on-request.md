@@ -49,8 +49,31 @@ There can be several file servers, and other things that are given out in the sa
 - **Files of other people need a backup that was tried.** NeroNet does not make one and says so when a file server is added.
 - A file server that is away for a day lets its orders end. A request then shows as failed and can be made again; a space that was
   made after all is found when the late answer comes.
-- Deleting is not possible from here. The name of a closed space stays taken.
+- Deleting is not possible from here. The name of a closed space stays taken, until the file server does not list the space any
+  more and an administrator removes it here. Nothing is concluded from a missing space alone: the program may have lost its record.
+- A closing that the file server will never do (`not_ours`, `no_such_space`) is not ordered again. The space may still be open at
+  home, so an administrator is told, with the command for the file server, and then removes it here.
+- An organisation with open spaces is not deleted: nobody could close them any more. Who had a space is still said after the
+  account is gone.
+- Names that mean something to the machine of a file server (`admin`, `root`) are refused when they are asked for, and the page
+  does not propose them. The list is NeroFS's own; a file server may still refuse others, and the page has words for it.
 - The size counts what the files say they hold; older versions that a file server keeps are not counted.
+
+## With more than one server
+
+Nothing here needs it today. What keeps the way open:
+
+- **Memory:** orders, rights and spaces are in the database. Only a first password on its way is not; it reaches the page through
+  the database's notifications, whichever console server the page waits at. If that server stops in this moment, the password is
+  lost and a new one is asked for.
+- **Once:** an order is answered once, under a lock on its space. Looking after spaces may run twice, or be cut off.
+- **Who:** a file server is known by its token and a space by the number it got there, never by a host name.
+- **Files:** `nerofs-spaces` keeps the token and what it already did (`orders.json`) on its own machine, not in NeroNet's backup.
+  **Each file server gets a token of its own.** A machine that is copied must not run with the token of the first: both would
+  fetch the same orders. A second machine is added as another file server.
+- **Clock:** the ends of orders are compared with the database's clock only.
+- **Two versions:** `missing` and `stuck` are left out when they do not apply, and migration 134 only adds columns that may be
+  empty. An older console ignores them. The program on the file server does not change for this.
 
 ## Tried
 
