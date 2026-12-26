@@ -5,7 +5,8 @@
 // open start will do to it, and asks the real app once how it is. The answer is one line with codes and counts, and never a
 // name, a secret or what a program said.
 //
-// Asked only "migrated", it looks whether the migrations are through, and says so or that they are not.
+// Asked only "migrated", it looks whether the migrations are through, and says so or that they are not. Both are good answers:
+// of a command that fails, the installer reads nothing.
 process.env.PGOPTIONS = '-c default_transaction_read_only=on';
 const say = (result) =>
   process.stdout.write(`NERONET-CHECK ${JSON.stringify(result)}\n`, () => process.exit(result.failed ? 1 : 0));
@@ -80,20 +81,30 @@ async function check() {
   return counts;
 }
 
-/** What the open start does before anybody could notice it, and one answer of the app, to this program alone. */
+/** What the open start does as far as nobody outside could notice it, and one answer of the app, to this program alone. */
 async function starts() {
-  const { app, prepareData } = require('../server');
+  const { app, loadWorkers, prepareData } = require('../server');
+  const { getDistributedLeaderService } = require('../services/DistributedLeaderService');
+  const { collectOnce } = require('../services/MetricsCollector');
+  const { initTopologyWebSocket, closeTopologyWebSocket } = require('../ws/topologyServer');
   const { initValkey, closeValkey } = require('../db/valkey');
   const { finishAuditWrites } = require('../utils/audit');
   initValkey();
   await prepareData();
+  loadWorkers();
+  await getDistributedLeaderService().start();
+  if (!getDistributedLeaderService().isLeader) return false;
+  await collectOnce();
   const server = http.createServer(app);
+  initTopologyWebSocket(server);
   await new Promise((resolve, reject) => server.on('error', reject).listen(0, '127.0.0.1', resolve));
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/health`, {
     signal: AbortSignal.timeout(20_000)
   });
   const { status } = await res.json();
+  closeTopologyWebSocket();
   server.closeAllConnections();
+  await getDistributedLeaderService().stop();
   await finishAuditWrites();
   closeValkey();
   return res.status === 200 && status === 'ok';
@@ -104,7 +115,7 @@ if (process.argv[2] === 'migrated')
     .catch(() => null)
     .then((migrations) => {
       if (migrations) return say({ migrations });
-      process.stdout.write('NERONET-WAIT\n', () => process.exit(1));
+      process.stdout.write('NERONET-WAIT\n', () => process.exit(0));
     });
 else
   check()

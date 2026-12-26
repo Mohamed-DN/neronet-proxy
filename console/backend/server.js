@@ -189,6 +189,28 @@ async function prepareData() {
   }
 }
 
+/** All that works by itself once the server is open. Loading it starts nothing, but can fail, and better before that. */
+const loadWorkers = () => [
+  HeartbeatBuffer.startFlusher,
+  initTopologySync,
+  ...[
+    require('./services/TransportPolicyService'),
+    // Apps whose account no longer stands lose their nodes even when they ask for nothing (ADR 0040).
+    require('./services/AppAuthService'),
+    require('./services/ServiceAccess'),
+    require('./services/FileSpaces'),
+    require('./services/DecoyService'),
+    require('./services/PrivacyService'),
+    { startSweeper: require('./services/ServerStops').start },
+    { startSweeper: require('./services/ServerDisk').start },
+    require('./services/AlertService'),
+    require('./services/DoorCertificates'),
+    require('./services/NameFilter'),
+    // Devices whose key ran out are held until somebody approves them again (ADR 0045).
+    require('./services/DeviceAdmission')
+  ].map((service) => () => service.startSweeper())
+];
+
 async function initDatabase() {
   try {
     initValkey();
@@ -198,25 +220,11 @@ async function initDatabase() {
     await reportValkeyState();
 
     await prepareData();
+    const workers = loadWorkers();
     // From here on this version acts, and an update does not go back any more.
     require('./services/Closed').opened();
 
-    HeartbeatBuffer.startFlusher();
-    initTopologySync();
-    require('./services/TransportPolicyService').startSweeper();
-    // Apps whose account no longer stands lose their nodes even when they ask for nothing (ADR 0040).
-    require('./services/AppAuthService').startSweeper();
-    require('./services/ServiceAccess').startSweeper();
-    require('./services/FileSpaces').startSweeper();
-    require('./services/DecoyService').startSweeper();
-    require('./services/PrivacyService').startSweeper();
-    require('./services/ServerStops').start();
-    require('./services/ServerDisk').start();
-    require('./services/AlertService').startSweeper();
-    require('./services/DoorCertificates').startSweeper();
-    require('./services/NameFilter').startSweeper();
-    // Devices whose key ran out are held until somebody approves them again (ADR 0045).
-    require('./services/DeviceAdmission').startSweeper();
+    for (const work of workers) work();
 
     // Leader election among control plane instances (ADR 0001). Periodic jobs that
     // must run once per fleet, not once per instance, run only on the leader: the
@@ -300,4 +308,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { app, createApp, prepareData, initDatabase, start };
+module.exports = { app, createApp, loadWorkers, prepareData, initDatabase, start };

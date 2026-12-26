@@ -71,7 +71,8 @@ describe('a new version before its checks', () => {
       encoding: 'utf8'
     });
   const migrated = async () => {
-    for (let i = 0; ask('migrated').status !== 0; i++) assert.ok(i < 100, 'the migrations do not end');
+    for (let i = 0; !ask('migrated').stdout.startsWith('NERONET-CHECK {'); i++)
+      assert.ok(i < 100, 'the migrations do not end');
   };
   const check = (more = {}) => {
     const { stdout, status } = ask('all', more);
@@ -79,10 +80,10 @@ describe('a new version before its checks', () => {
   };
 
   // A file loaded before the program: it breaks one of its modules, or whatever else is asked.
-  const shim = (inKeys, first = '') => {
+  const shim = (inKeys, first = '', module = 'ControlPlaneKeyService') => {
     const at = path.join(folder, `shim-${crypto.randomUUID()}.js`);
     const broken = `const { Module } = require('module'); const load = Module._load;
-      Module._load = function (name, ...rest) { if (/ControlPlaneKeyService$/.test(name)) { ${inKeys} } return load.call(this, name, ...rest); };`;
+      Module._load = function (name, ...rest) { if (/${module}$/.test(name)) { ${inKeys} } return load.call(this, name, ...rest); };`;
     fs.writeFileSync(at, first + (inKeys ? broken : ''));
     return at;
   };
@@ -92,13 +93,13 @@ describe('a new version before its checks', () => {
     fs.writeFileSync(file(), 'closed');
     assert.strictEqual(check().failed, 'migrations');
     const early = ask('migrated');
-    assert.deepStrictEqual([early.status, early.stdout], [1, 'NERONET-WAIT\n'], 'the guide would go on before the end');
+    assert.deepStrictEqual([early.status, early.stdout], [0, 'NERONET-WAIT\n'], 'the guide would go on before the end');
     // A long migration: whoever asks meanwhile is answered.
     const slow = await pool.connect();
     await slow.query('SELECT pg_advisory_lock(7429100)');
     const waits = await start();
     assert.strictEqual((await waits.ask('GET', '/')).status, 503);
-    assert.strictEqual(ask('migrated').status, 1);
+    assert.strictEqual(ask('migrated').stdout, 'NERONET-WAIT\n');
     await slow.query('SELECT pg_advisory_unlock(7429100)');
     slow.release();
     await migrated();
@@ -178,6 +179,15 @@ describe('a new version before its checks', () => {
       }
     );
     assert.match(stdout, /^NERONET-CHECK \{"failed":"start"[^\n]*\n$/);
+    // The same for what works by itself later, and for what only begins when the server is open.
+    for (const module of ['NameFilter', 'MetricsCollector', 'topologyServer']) {
+      const other = spawnSync(
+        process.execPath,
+        ['-r', shim("throw new Error('broken')", '', module), 'scripts/check-update.js', 'all'],
+        { cwd: root, env, encoding: 'utf8' }
+      );
+      assert.match(other.stdout, /^NERONET-CHECK \{"failed":"start"/, module);
+    }
     assert.strictEqual(stderr, '');
     assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'closed');
   });
