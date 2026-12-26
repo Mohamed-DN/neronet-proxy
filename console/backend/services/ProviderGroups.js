@@ -194,8 +194,9 @@ function startSweeper(intervalMs = 60_000) {
 
 /** Ties an empty group to one of NeroID, by the name behind the prefix, or with null lets it go, empty again. */
 async function tie(organizationId, groupId, name) {
-  if (name !== null && !/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name)) {
-    throw refuse(400, 'invalid_provider_group', 'small letters, digits, - and _, at most 40');
+  // As NeroID names its programs: a group with any other name cannot come to be there.
+  if (name !== null && !/^[a-z][a-z0-9]{1,30}$/.test(name)) {
+    throw refuse(400, 'invalid_provider_group', '2 to 31 small letters and digits, a letter first');
   }
   return require('./ServiceAccess').change(organizationId, async (client) => {
     const group = await require('./AccessGroups').requireGroup(client, organizationId, groupId);

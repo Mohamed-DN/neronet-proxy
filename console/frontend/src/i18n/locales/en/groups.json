@@ -86,7 +86,7 @@
     "group_not_empty": "First take everybody out of the group.",
     "provider_group_taken": "Another group is filled from that key already.",
     "provider_group_blocks": "A group filled from NeroID cannot be in a rule that blocks: whoever loses the key would get in.",
-    "invalid_provider_group": "Use small letters, numbers, - and _, at most 40.",
+    "invalid_provider_group": "Use 2 to 31 small letters and numbers, starting with a letter.",
     "not_enabled": "First connect NeroID to this organization, in the settings.",
     "local_sign_in_needed": "Sign in here with your password for this, not with NeroID."
   }

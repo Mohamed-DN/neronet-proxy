@@ -160,7 +160,19 @@ describe('a group filled from NeroID', () => {
     });
 
     it('to one name under the prefix, and that one only once', async () => {
-      for (const bad of ['', 'Photos', 'a b', '../admin', 'photos@else.test', 7]) {
+      for (const bad of [
+        '',
+        'Photos',
+        'a b',
+        'home-photos',
+        'home_photos',
+        '7days',
+        'x',
+        'x'.repeat(32),
+        '../admin',
+        'photos@else.test',
+        7
+      ]) {
         assert.equal((await tie(bad)).status, 400, String(bad));
       }
       await tied();
