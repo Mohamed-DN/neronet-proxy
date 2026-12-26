@@ -8,9 +8,11 @@ NERONET_EXTRA_COMPOSE_FILE, NERONET_LAN_NETWORKS=172.16.0.0/12 and NERONET_LAN_O
 A container stands in for a thing at home. The door says of its page that a certificate is missing, makes a key to ask
 with, gets a certificate made here into its volume, and then says that the program answers. The browser's side is scripts/dev/test-door.py.
 """
+import contextlib
 import json
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 import time
@@ -84,7 +86,14 @@ try:
     # What wakes computers sees the network of this machine for the gateway, which sees none (ADR 0073).
     sleeper = api('POST', '/services', {'node_id': node['id'], 'name': 'Sleeper', 'kind': 'web', 'lan_host': at, 'lan_port': 8000,
                                         'wake': True, 'access': []})['service']['id']
-    wake = lambda: next(s for s in api('GET', '/services')['services'] if s['id'] == sleeper)['wake']
+
+    def wake():
+        # At home what the gateway sends goes through this machine, which so learns the card. Here the two are neighbours,
+        # and this machine has to talk to the thing itself.
+        with contextlib.suppress(OSError):
+            socket.create_connection((at, 8000), 5).close()
+        return next(s for s in api('GET', '/services')['services'] if s['id'] == sleeper)['wake']
+
     check('the gateway learns from its helper how to wake a computer', until(lambda: wake() == 'ready', 120), wake())
     api('DELETE', f'/services/{sleeper}')
     check('without a certificate the door says so', until(lambda: state() == 'no_certificate', 120), state())

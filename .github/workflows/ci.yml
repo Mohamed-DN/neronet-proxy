@@ -691,10 +691,11 @@ jobs:
           NERONET_TEST_UNIT: neronet-by-hand.service
           NERONET_TEST_CUT: sh scripts/dev/cut-podman.sh neronet-by-hand-test neronet-server-test-d
         run: |
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
           sudo loginctl enable-linger "$USER"
           systemctl --user start podman.socket
-          docker save $(docker images --format '{{.Repository}}:{{.Tag}}' | grep "^ghcr.io/mohamed-dn/.*:$NERONET_TEST_VERSION$") | podman load
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep "^ghcr.io/mohamed-dn/.*:$NERONET_TEST_VERSION$" | xargs docker save | podman load
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
           go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
           NERONET_TEST_CUT="sh scripts/dev/cut-podman.sh neronet-server-test-e neronet-server-test-e-2" \
