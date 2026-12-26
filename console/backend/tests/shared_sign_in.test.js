@@ -429,15 +429,18 @@ describe('the shared sign-in', () => {
     it('takes the plain name while it is free, whatever its letters, and no name of an office', async () => {
       const nameOf = async (sub) =>
         (await query('SELECT username FROM users WHERE oidc_sub = $1', [sub])).rows[0].username;
-      const come = async (email) => {
+      const come = async (email, called) => {
         const sub = person([MEMBER], email);
-        assert.equal((await signIn(sub)).status, 200);
+        assert.equal((await signIn(sub, { tamper: { claims: { preferred_username: called } } })).status, 200);
         return nameOf(sub);
       };
       assert.equal(await come('nina@people.test'), 'nina');
       assert.match(await come('Nina@other.test'), /^Nina-[0-9a-f]{4}$/);
       assert.match(await come('admin@people.test'), /^admin-[0-9a-f]{4}$/);
       assert.match(await come('al@people.test'), /^al-[0-9a-f]{4}$/);
+      assert.equal(await come('e.moretti@people.test', 'livia@neroid.test'), 'livia', 'called as in NeroID');
+      assert.equal(await come('e.rossi@people.test', 'Livia@neroid.test'), 'e.rossi', 'that one is taken');
+      assert.match(await come('livia@people.test', 'admin@neroid.test'), /^admin-[0-9a-f]{4}$/);
     });
 
     it('goes on for a quarter of an hour without the provider, and not longer', async () => {
