@@ -8,6 +8,7 @@ import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
 import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
 import { DeviceAdmissionCard } from './DeviceAdmissionCard';
+import { OwnDevicesCard } from './OwnDevicesCard';
 import { AccessMethodsCard } from './AccessMethodsCard';
 import { AlertsCard } from './AlertsCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
@@ -21,7 +22,7 @@ import { ServerWatchCard } from './ServerWatchCard';
 import { TelegramCard } from './TelegramCard';
 import { SignedListCard } from './SignedListCard';
 import { SectionLine } from './settings/SectionLine';
-import { effectiveRole } from '../../services/roles';
+import { effectiveRole, mayDecideAccess } from '../../services/roles';
 import {
   Badge,
   Button,
@@ -163,6 +164,8 @@ export default function SettingsRoute() {
               </form>
             </Card>
           )}
+
+          {org.data && mayDecideAccess(user) && <OwnDevicesCard key={`${org.data.id} own`} organization={org.data} />}
 
           {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
 

@@ -392,6 +392,20 @@ Cosa sapere prima di scrivere una regola:
 Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
 funzionare; una modifica che la romperebbe viene rifiutata.
 
+### Dispositivi della stessa persona
+
+**Impostazioni > Dispositivi della stessa persona** fa raggiungere a ognuno i propri dispositivi senza una regola per ciascuno
+([ADR 0088](../adr/0088-devices-of-one-person.md), in inglese). È spento finché non lo scegli. Una regola che blocca vince sempre.
+
+- Prima di salvare, segna i dispositivi che una persona usa da sola. La pagina mostra chi raggiungerà chi. Se ora passa anche ciò che non
+  ha una regola, puoi chiuderlo nello stesso passo. Fallo prima che entrino persone da fuori casa.
+- Un dispositivo aggiunto dopo resta fuori finché la sua persona non lo conferma in **I miei dispositivi** con un codice del secondo
+  passaggio, o finché non indichi tu di chi è nella pagina del dispositivo. Scegli "Si raggiungono, conferma un amministratore" se devi farlo solo
+  tu. Chi non ha un secondo passaggio deve chiederlo a te.
+- La persona riceve un avviso quando un suo dispositivo è stato fatto entrare, e lo toglie con un tocco.
+- Un'uscita, un gateway o un dispositivo che apre una rete di casa si può raggiungere, ma non raggiunge gli altri per questa via.
+- Finisce quando il dispositivo cambia persona, quando qualcun altro ci accede o quando riceve un'altra chiave.
+
 ### Gruppi
 
 **Accesso > Gruppi** mette persone e dispositivi sotto un nome solo, per esempio «Famiglia»

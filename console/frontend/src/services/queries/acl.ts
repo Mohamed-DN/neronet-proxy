@@ -5,6 +5,7 @@ import type {
   AclChange,
   AclDefaultPolicyResponse,
   AclImpact,
+  OwnDevicesChange,
   AclPolicyTest,
   AclPolicyTestFailure,
   AclRule,
@@ -88,13 +89,16 @@ export function useCreateAclRules() {
 }
 
 /**
- * What a change would cut off or open, by device (POST /acl/impact). Null asks nothing.
+ * What a change would cut off or open, by device (POST /acl/impact, or its own `path`). Null asks nothing.
  * The answer describes the rules as they are now, so it is never served from an old cache.
  */
-export function useAclImpact(change: AclChange | null): UseQueryResult<AclImpact, Error> {
+export function useAclImpact(
+  change: AclChange | OwnDevicesChange | null,
+  path = '/acl/impact'
+): UseQueryResult<AclImpact, Error> {
   return useQuery({
-    queryKey: [...queryKeys.acl, 'impact', change] as const,
-    queryFn: ({ signal }) => apiRequest<AclImpact>('/acl/impact', { method: 'POST', body: change, signal }),
+    queryKey: [...queryKeys.acl, 'impact', path, change] as const,
+    queryFn: ({ signal }) => apiRequest<AclImpact>(path, { method: 'POST', body: change, signal }),
     enabled: change !== null,
     staleTime: 0,
     gcTime: 0,

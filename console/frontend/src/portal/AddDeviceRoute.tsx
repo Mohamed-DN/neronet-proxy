@@ -30,6 +30,7 @@ import { AccessMethodPicker } from './AccessMethodPicker';
 import { ChoiceRow } from './ChoiceRow';
 import { detectPlatform, isMobilePlatform, type Platform } from './platform';
 import { PlatformPicker } from './PlatformPicker';
+import { WhoseDevice } from './WhoseDevice';
 import { ChoicesHint, WithHint } from '../ui/Hint';
 
 const NAME_MIN = 1;
@@ -274,6 +275,8 @@ export default function AddDeviceRoute() {
     <>
       <PageHeader title={t('add.title')} className="mb-7" />
       {old.replaces && <p className="mb-6 text-body text-content">{t('add.replace.first', { name: old.name })}</p>}
+
+      <WhoseDevice />
 
       {alert && (
         <div

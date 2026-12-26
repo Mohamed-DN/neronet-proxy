@@ -37,7 +37,7 @@
   "done": {
     "approved": {
       "title": "L'app è collegata",
-      "body": "Torna all'app. Finisce da sola in pochi secondi."
+      "body": "Si aprono i tuoi servizi. Torna all'app: finisce da sola in pochi secondi."
     },
     "denied": {
       "title": "Hai rifiutato",

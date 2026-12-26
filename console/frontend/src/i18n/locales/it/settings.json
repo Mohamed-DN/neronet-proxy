@@ -379,5 +379,21 @@
       "cannot_be_woken": "Questo computer non si può più accendere. Scegline un altro.",
       "second_factor_setup": "Prima collega un'app dei codici al tuo account, più su in questa pagina."
     }
+  },
+  "own": {
+    "title": "Dispositivi della stessa persona",
+    "hint": "Si raggiungono tra loro senza una regola per ognuno. Quelli di persone diverse no. Una regola che blocca vince sempre.",
+    "loadError": "Dispositivi non caricati",
+    "mode": {
+      "off": "Seguono le regole",
+      "person": "Si raggiungono, conferma la persona",
+      "admin": "Si raggiungono, conferma un amministratore"
+    },
+    "which": "Quali si raggiungono",
+    "whichHint": "Quelli senza segno restano fuori finché qualcuno non li conferma. Segna solo quelli che una persona usa da sola.",
+    "device": "{{name}}, di {{person}}",
+    "forwards": "Porta il traffico di altri: gli altri lo raggiungono, lui non raggiunge loro.",
+    "open": "Ora si raggiungono già tutti, anche quelli di persone diverse, perché passa anche ciò che non ha una regola.",
+    "close": "Blocca ciò che non ha una regola"
   }
 }

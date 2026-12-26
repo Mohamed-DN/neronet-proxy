@@ -26,6 +26,7 @@ const MyAccessCard = lazy(() => import('../components/MyAccessCard'));
 const SharedAccountCard = lazy(() => import('../components/SharedAccountCard'));
 
 // Drawn after the devices, so it does not weigh on the first load of a phone.
+const OwnDevices = lazy(() => import('./OwnDevices'));
 const NamesSeen = lazy(() => import('./NamesSeen'));
 const MyServices = lazy(() => import('./MyServices'));
 const MySpaces = lazy(() => import('./MySpaces'));
@@ -177,6 +178,7 @@ export default function MeRoute() {
       </ConfirmDialog>
 
       <Suspense fallback={null}>
+        <OwnDevices />
         <NamesSeen />
         <MyServices />
         <MySpaces />

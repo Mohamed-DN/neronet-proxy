@@ -460,6 +460,91 @@ paths:
         "200":
           description: The pairs of devices that lose or gain ports, and how many stay as they are
 
+  /acl/own-devices:
+    get:
+      summary: Whether the devices of one person reach each other, and which take part (ADR 0088)
+      responses:
+        "200":
+          description: The switch and the devices that have a person
+    put:
+      summary: Set the switch and the devices that take part
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: ["off", person, admin] }
+                devices:
+                  type: array
+                  description: Those that take part; the others are out until somebody confirms them
+                  items: { type: string }
+                default_policy: { type: string, enum: [open, deny], description: Set in the same step }
+      responses:
+        "200":
+          description: The switch and the devices
+        "400":
+          description: A device is not there or has no person
+        "409":
+          description: A policy test would fail
+  /acl/own-devices/impact:
+    post:
+      summary: Which devices that would cut off or connect; writes nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: ["off", person, admin] }
+                devices:
+                  type: array
+                  description: Those that take part; the others are out until somebody confirms them
+                  items: { type: string }
+                default_policy: { type: string, enum: [open, deny], description: Set in the same step }
+      responses:
+        "200":
+          description: As /acl/impact
+  /devices/own:
+    get:
+      summary: The caller's devices and which reach the others; null while the switch is off
+      responses:
+        "200":
+          description: The devices, and whether the caller may confirm one
+  /devices/{id}/own:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Let one of the caller's own devices reach the others
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of the two
+              properties:
+                totp_code: { type: string }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: The caller's devices
+        "400":
+          description: The code is missing, wrong or was used before
+        "403":
+          description: An administrator has to do it
+        "404":
+          description: No such device of the caller
+    delete:
+      summary: Take it back; needs no code
+      responses:
+        "200":
+          description: The caller's devices
+
   # ----------------------------------------------------------------------------
   # Services: what runs on the devices, and who may use it (ADR 0053)
   # ----------------------------------------------------------------------------

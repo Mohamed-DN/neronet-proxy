@@ -336,7 +336,7 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const people = await require('./DevicePersonService').peopleOf(org, client);
   const connected = await require('./AclImpact').connectedCompartments();
-  const stored = (rules || (await acl().listRules(org, client))).filter((r) => !r.service_id);
+  const stored = (rules || (await acl().listRules(org, client))).filter((r) => !r.service_id && !r.own);
   return services.map((service) => {
     const given = grants.filter((g) => g.service_id === service.id);
     const admits = (node) =>

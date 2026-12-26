@@ -324,5 +324,22 @@
     "android": "Apri il menu del browser e scegli \"Aggiungi a schermata Home\".",
     "install": "Aggiungi alla schermata Home",
     "dismiss": "Non mostrare più"
+  },
+  "whose": {
+    "is": "Il dispositivo sarà di {{name}}.",
+    "notYou": "Non sei tu?"
+  },
+  "own": {
+    "section": "Si raggiungono tra loro",
+    "hint": "I dispositivi accesi qui possono aprire quello che c'è sugli altri. Quelli di altre persone restano fuori.",
+    "reach": "{{name}} raggiunge gli altri miei",
+    "title": "{{name}} raggiunge gli altri tuoi dispositivi?",
+    "body": "Chi usa questo dispositivo potrà aprire quello che c'è su tutti gli altri accesi qui. Fallo solo se lo usi solo tu.",
+    "added": "Aggiunto {{when}}.",
+    "addedFrom": "Aggiunto {{when}} dall'indirizzo {{address}}.",
+    "wrongCode": "Il codice non va bene o è già stato usato. Aspetta il prossimo e riprova.",
+    "failed": "La modifica non è stata salvata.",
+    "confirm": "Sì, è solo mio",
+    "askAdministrator": "Per accenderne uno chiedi a un amministratore."
   }
 }

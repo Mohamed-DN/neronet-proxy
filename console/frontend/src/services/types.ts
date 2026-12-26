@@ -275,6 +275,13 @@ export type AclChange =
   | { remove: string }
   | { default_policy: 'open' | 'deny' };
 
+/** Whether the devices of one person reach each other, and which of them (ADR 0088). */
+export interface OwnDevicesChange {
+  mode: 'off' | 'person' | 'admin';
+  devices: string[];
+  default_policy?: 'deny';
+}
+
 export interface AclPortRange {
   protocol: 'TCP' | 'UDP' | 'ICMP';
   start: number;

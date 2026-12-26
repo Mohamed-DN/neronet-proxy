@@ -230,7 +230,13 @@ const OPEN = `
   SELECT 'password:' || u.id || ':' || (EXTRACT(EPOCH FROM u.password_set_by_other_at) * 1000000)::bigint,
          'password', COALESCE(u.organization_id, '${DEFAULT_ORG}'), 'password-of:' || md5(u.id), u.id, FALSE
     FROM users u
-   WHERE u.status = 'active' AND u.password_set_by_other_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
+   WHERE u.status = 'active' AND u.password_set_by_other_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'
+  UNION ALL
+  -- A device got the way to the others of its person (ADR 0088). An administrator may have done it too.
+  SELECT 'own-device:' || o.node_id || ':' || (EXTRACT(EPOCH FROM o.confirmed_at) * 1000000)::bigint, 'own-device',
+         COALESCE(n.organization_id, '${DEFAULT_ORG}'), 'own-devices-of:' || md5(o.user_id), o.user_id, FALSE
+    FROM own_devices o JOIN nodes n ON n.id = o.node_id
+   WHERE o.confirmed_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
 
 /**
  * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
@@ -494,7 +500,7 @@ async function tellAll(fresh, server, { only = null, known }) {
     [only]
   );
   const concerns = (browser, f) => {
-    if (f.kind === 'password') return f.about === browser.user_id;
+    if (f.kind === 'password' || f.kind === 'own-device') return f.about === browser.user_id;
     if (f.about === browser.user_id) return false;
     if (f.kind.startsWith('erase-') || f.kind.startsWith('server-')) return browser.on_platform;
     // Who runs the platform hears of every organisation's: in one of a single person nobody else could.

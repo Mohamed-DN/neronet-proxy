@@ -222,7 +222,8 @@ function withServices(rules) {
  * Enabled rules, in evaluation order.
  *
  * With an organisation, the rules that apply to its nodes: its own and the platform's
- * (organization_id NULL), and those its services stand for (ADR 0053), which carry service_id and are stored nowhere.
+ * (organization_id NULL), and two kinds that are stored nowhere: those its services stand for (ADR 0053), which carry
+ * service_id, and those for the devices of one person (ADR 0088), which carry `own` and come last.
  * Without one, every stored rule, for the platform super-admin.
  */
 async function listRules(organizationId, client = null) {
@@ -236,7 +237,8 @@ async function listRules(organizationId, client = null) {
   }
   const stored = await ownRules(organizationId, client);
   const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined);
-  return withServices([...stored, ...services]);
+  const own = isPostgres() ? await require('./OwnDevices').rulesOf(organizationId, client || undefined) : [];
+  return withServices([...stored, ...services, ...own]);
 }
 
 async function ownRules(organizationId, client) {
@@ -350,11 +352,12 @@ async function deleteRule(id, { returnAuditContext = false } = {}) {
  * set made of DROPs alone is read as "open, except these". Treating it as an
  * allow-list instead -- which is what this engine used to do -- turned one DROP into
  * an outage: nothing permitted anything, and pkg/acl denied every peer of every node.
- * A service (ADR 0053) decides for its own port only, so its rules do not count either.
+ * A service (ADR 0053) decides for its own port only, so its rules do not count either, nor do those for the devices of
+ * one person (ADR 0088).
  */
 function opensByDefault(rules, defaultPolicy) {
   if (defaultPolicy !== 'open') return false;
-  return !rules.some((r) => String(r.action).toUpperCase() === 'ACCEPT' && !r.service_id);
+  return !rules.some((r) => String(r.action).toUpperCase() === 'ACCEPT' && !r.service_id && !r.own);
 }
 
 /**
@@ -785,6 +788,15 @@ async function simulatePacket({
     // Check port range
     const ports = portRangeOf(rule);
     if (portNum < ports.start || portNum > ports.end) continue;
+
+    if (rule.own) {
+      return {
+        verdict: 'ACCEPT',
+        matched_rule: null,
+        reason: 'No rule matched, and both devices belong to the same person',
+        packet: { source_ip, destination_ip, protocol: proto, port: portNum }
+      };
+    }
 
     // Match!
     return {

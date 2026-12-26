@@ -379,5 +379,21 @@
       "cannot_be_woken": "This computer can no longer be woken. Choose another.",
       "second_factor_setup": "Set up a code app for your account first, further up on this page."
     }
+  },
+  "own": {
+    "title": "Devices of the same person",
+    "hint": "They reach each other without a rule for each. Those of different people do not. A rule that blocks always wins.",
+    "loadError": "Devices not loaded",
+    "mode": {
+      "off": "They follow the rules",
+      "person": "Open, the person confirms",
+      "admin": "Open, an administrator confirms"
+    },
+    "which": "Which reach each other",
+    "whichHint": "Those without a tick stay out until somebody confirms them. Tick only those that one person uses alone.",
+    "device": "{{name}}, of {{person}}",
+    "forwards": "It carries the traffic of others: they reach it, it does not reach them.",
+    "open": "All devices reach each other now, also those of different people, because what no rule names passes too.",
+    "close": "Block what no rule names"
   }
 }

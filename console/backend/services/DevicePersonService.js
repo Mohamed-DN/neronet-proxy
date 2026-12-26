@@ -97,6 +97,8 @@ async function assign(nodeId, organizationId, userId, { signedIn = false } = {})
             AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER}))`,
         [organizationId || 'org-default', nodeId, signedIn ? null : userId, signedIn]
       );
+      // Named by an administrator is confirmed by one (ADR 0088).
+      if (rowCount === 1 && userId && !signedIn) await require('./OwnDevices').confirm(client, nodeId, userId, true);
       return rowCount === 1;
     })
   );

@@ -99,6 +99,7 @@ const ERASED_LAST = [
   'telegram_bot',
   'watch_bot',
   'watch_chats',
+  'own_devices',
   'alert_browsers',
   'alerts_told',
   'push_identity',
