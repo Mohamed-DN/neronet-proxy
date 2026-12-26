@@ -226,6 +226,10 @@ type HeartbeatRequest struct {
 	// RouterPort says what became of NetmapSelf.RouterPort. Absent while that is off.
 	RouterPort *RouterPortState `json:"router_port,omitempty"`
 
+	// ServerWatch goes with every heartbeat of a node that can tell the administrators when the server does not answer
+	// (ADR 0085), whether it was chosen for it or not.
+	ServerWatch *WatchReport `json:"server_watch,omitempty"`
+
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
 	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
 	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
@@ -451,6 +455,54 @@ type HeartbeatResponse struct {
 
 	// ServiceChecks asks the node to look whether these ports answer (ADR 0079).
 	ServiceChecks []ServiceCheck `json:"service_checks,omitempty" jsonschema:"maxItems=8"`
+
+	// ServerWatch is there for the one device that tells the administrators when this server does not answer (ADR 0085). A
+	// device that gets none forgets what it had.
+	ServerWatch *WatchOrder `json:"server_watch,omitempty"`
+}
+
+// WatchReport is what a node holds of a WatchOrder and what it did.
+type WatchReport struct {
+	Version string `json:"version,omitempty" jsonschema:"maxLength=128,pattern=^[A-Za-z0-9_-]*$"`
+	// Ready says that it has messages and knows the addresses of all their push services.
+	Ready bool `json:"ready,omitempty"`
+	// Told says that the server did not answer for minutes and that at least one message got out. Reported once.
+	Told  bool              `json:"told,omitempty"`
+	Trial *WatchTrialResult `json:"trial,omitempty"`
+}
+
+// WatchTrialResult is how many messages of a trial the push services took.
+type WatchTrialResult struct {
+	ID   string `json:"id" jsonschema:"maxLength=128,pattern=^[A-Za-z0-9_-]+$"`
+	Sent int    `json:"sent" jsonschema:"minimum=0,maximum=20"`
+	Of   int    `json:"of" jsonschema:"minimum=0,maximum=20"`
+}
+
+// WatchOrder is what the watch sends when the server does not answer.
+type WatchOrder struct {
+	Version string `json:"version"`
+	// Messages are there only when the node reported another version.
+	Messages *[]WatchMessage `json:"messages,omitempty" jsonschema:"maxItems=20"`
+	// QuietSeconds says that the server is about to stop on purpose, and for how long that is no news.
+	QuietSeconds int         `json:"quiet_seconds,omitempty" jsonschema:"minimum=0,maximum=1800"`
+	Trial        *WatchTrial `json:"trial,omitempty"`
+}
+
+// WatchTrial is sent at once, to see that it arrives.
+type WatchTrial struct {
+	ID       string         `json:"id"`
+	Messages []WatchMessage `json:"messages" jsonschema:"maxItems=20"`
+}
+
+// WatchMessage is one message to one browser, encrypted to it (RFC 8291) and signed by the server (RFC 8292). The node makes
+// the request from these fields and never sends a header that it was given.
+type WatchMessage struct {
+	Address string `json:"address"`
+	Token   string `json:"token"`
+	Key     string `json:"key"`
+	Body    string `json:"body"`
+	Topic   string `json:"topic"`
+	TTL     int    `json:"ttl"`
 }
 
 // ServiceCheck is a port of the node behind which somebody expects a service. The answer goes to

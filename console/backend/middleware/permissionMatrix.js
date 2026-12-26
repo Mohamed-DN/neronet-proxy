@@ -28,6 +28,12 @@ const PERMISSION_MATRIX = [
     roles: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor', 'member', 'user'],
     rule: 'self'
   },
+
+  // The device that tells when this server does not answer (ADR 0085)
+  { method: 'GET', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
+  { method: 'PUT', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
+  { method: 'DELETE', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/server-watch/trial', roles: ['super-admin'], rule: 'platform' },
   {
     method: 'POST',
     path: '/api/auth/logout',

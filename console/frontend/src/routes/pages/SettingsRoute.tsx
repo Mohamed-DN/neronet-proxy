@@ -16,6 +16,7 @@ import { NameFilterCard } from './NameFilterCard';
 import { GatewaysCard } from './GatewaysCard';
 import { QuantumCard } from './QuantumCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
+import { ServerWatchCard } from './ServerWatchCard';
 import { SignedListCard } from './SignedListCard';
 import { SectionLine } from './settings/SectionLine';
 import { effectiveRole } from '../../services/roles';
@@ -160,6 +161,8 @@ export default function SettingsRoute() {
           {org.data && <EndingCard key={`${org.data.id} ending`} organization={org.data} />}
 
           <AlertsCard />
+
+          {effectiveRole(user) === 'super-admin' && <ServerWatchCard codes={Boolean(user?.totp_enabled)} />}
 
           <MyAccessCard />
 

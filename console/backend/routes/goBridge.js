@@ -33,6 +33,7 @@ const HomeNetwork = require('../services/HomeNetwork');
 const DoorPages = require('../services/DoorPages');
 const NameFilter = require('../services/NameFilter');
 const RouterPort = require('../services/RouterPort');
+const ServerWatch = require('../services/ServerWatch');
 const NameLists = require('../services/NameLists');
 const DoorCertificates = require('../services/DoorCertificates');
 const StorageAlerts = require('../services/StorageAlerts');
@@ -71,6 +72,12 @@ const router = express.Router();
 function publicMessage(err) {
   return err.status && err.status < 500 ? err.message : 'Internal Server Error';
 }
+
+// A proxy or a tunnel in front of a server that is off answers in its place. By this a device knows who did (pkg/control).
+router.use((_req, res, next) => {
+  res.set('X-Nero-Control', '1');
+  next();
+});
 
 router.use(
   responseValidationInterceptor({
@@ -826,6 +833,11 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     if (auth.node?.id === nodeId) {
       const checks = await ServiceCheck.askedOf(known[0]);
       if (checks.length > 0) responsePayload.service_checks = checks;
+      const watch = await ServerWatch.answer(known[0], req.body.server_watch);
+      if (watch) {
+        res.set('Cache-Control', 'no-store');
+        responsePayload.server_watch = watch;
+      }
     }
 
     if (rotatedCred) {

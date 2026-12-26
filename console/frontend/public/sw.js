@@ -48,6 +48,9 @@ const ALERTS = {
     space: ['A request about a space for files', 'Answer in NeroNet.'],
     silent: ['An important device is silent', 'It has not answered for 10 minutes. Is it on, and connected?'],
     'server-disk': ['The disk of your NeroNet server is filling up', 'Open NeroNet to see what to do before it stops.'],
+    'server-silent': ['Your server does not answer', 'For about 5 minutes, seen from outside.'],
+    'server-trial': ['The trial from outside arrived', 'This is how you hear of it when the server does not answer.'],
+    'server-away': ['The server could not be reached', ''],
     'server-off': ['The server was off', ''],
     'erase-soon': ['Everything on the server will soon be erased', 'Confirm in NeroNet that you are still there.'],
     'erase-set': ['Somebody set when everything is erased', 'Was it not you or a colleague? Look at once in NeroNet.'],
@@ -90,6 +93,9 @@ const ALERTS = {
       'Il disco del tuo server NeroNet si sta riempiendo',
       'Apri NeroNet per vedere che cosa fare prima che si fermi.'
     ],
+    'server-silent': ['Il tuo server non risponde', 'Da circa 5 minuti, visto da fuori.'],
+    'server-trial': ['La prova da fuori è arrivata', 'Così lo vieni a sapere se il server non risponde.'],
+    'server-away': ['Il server non era raggiungibile', ''],
     'server-off': ['Il server si era spento', ''],
     'erase-soon': ['Tra poco si cancella tutto sul server', 'Conferma in NeroNet che ci sei.'],
     'erase-set': ['Qualcuno ha impostato la cancellazione di tutto', 'Non siete stati voi? Guarda subito in NeroNet.'],
@@ -134,6 +140,9 @@ const PAGES = {
   silent: '/nodes',
   storage: '/',
   'server-disk': '/',
+  'server-silent': '/',
+  'server-trial': '/settings',
+  'server-away': '/',
   'server-off': '/',
   'erase-soon': '/nuke?tab=countdown',
   'erase-set': '/nuke?tab=countdown',
@@ -148,32 +157,49 @@ const PAGES = {
   password: '/'
 };
 
-/** From when to when it was off, in the time of whoever reads it, and whether what others go through is back. */
-function wasOff({ language, from, to, away }) {
+/** What one of these says is over when the next one comes, so they share a place. */
+const ABOUT_SERVER = ['server-silent', 'server-away', 'server-off'];
+
+/**
+ * From when to when it was off, in the time of whoever reads it, and whether what others go through is back, where that is known
+ * already. Away it was on, and nobody could reach it from
+ * outside.
+ */
+function wasOff({ kind, language, from, to, away }) {
   const [start, end] = [new Date(from), new Date(to)];
   const day = start.toDateString() === end.toDateString() ? {} : { day: 'numeric', month: 'short' };
   const at = (time) => time.toLocaleString(language, { ...day, hour: 'numeric', minute: '2-digit' });
+  const when = `${at(start)} – ${at(end)}.`;
+  if (kind === 'server-away')
+    return language === 'it'
+      ? `Era acceso, ma da fuori non rispondeva: ${when}`
+      : `It was on, but did not answer from outside: ${when}`;
+  if (away === undefined) return when;
   const all = language === 'it' ? 'È tornato tutto.' : 'Everything is back.';
   const some = language === 'it' ? 'Non sono ancora tornati' : 'Not back yet';
-  return `${at(start)} – ${at(end)}. ${away > 0 ? `${some}: ${away}.` : all}`;
+  return `${when} ${away > 0 ? `${some}: ${away}.` : all}`;
 }
 
 self.addEventListener('push', (event) => {
   let alert = {};
+  let readable = true;
   try {
     alert = event.data.json() || {};
   } catch {
-    // Shown all the same: a browser that receives a push and shows nothing loses the permission.
+    // Shown all the same: a browser that receives a push and shows nothing loses the permission. But without a sound: who has
+    // a signature of this server and nothing else can send as many of these as they like (ADR 0085).
+    readable = false;
   }
   const kind = Object.hasOwn(PAGES, alert.kind) ? alert.kind : 'other';
   const [title, text] = (alert.language === 'it' ? ALERTS.it : ALERTS.en)[kind];
-  const body = kind === 'server-off' ? wasOff(alert) : text;
+  const body = kind === 'server-off' || kind === 'server-away' ? wasOff(alert) : text;
   event.waitUntil(
     self.registration.showNotification(alert.count > 1 ? `${title} (${alert.count})` : title, {
       body,
       // One line for each kind: a second alert takes the place of the first and rings again.
-      tag: kind,
-      renotify: true,
+      tag: ABOUT_SERVER.includes(kind) ? 'server' : kind,
+      renotify: readable,
+      silent: !readable,
       icon: '/brand/icon-192.png',
       data: alert.away > 0 ? '/nodes' : PAGES[kind] || '/'
     })

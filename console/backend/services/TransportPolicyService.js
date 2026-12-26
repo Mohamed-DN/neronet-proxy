@@ -62,7 +62,8 @@ const KNOWN_CAPABILITIES = [
   DoorPages.CAPABILITY,
   NameFilter.CAPABILITY,
   StorageAlerts.CAPABILITY,
-  RouterPort.CAPABILITY
+  RouterPort.CAPABILITY,
+  'server-watch-v1'
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more

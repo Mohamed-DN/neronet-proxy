@@ -136,6 +136,27 @@
       "install": "Prima metti la pagina sulla schermata Home"
     }
   },
+  "watch": {
+    "title": "Avviso se questo server non risponde",
+    "hint": "Se manca la corrente o Internet, il server non può avvisarti. Lo fa un tuo dispositivo che sta altrove: dopo 5 minuti senza risposta ti arriva un avviso. Quando il server torna te lo dice, con quanto è mancato.",
+    "privacy": "Quel dispositivo riceve messaggi già pronti, che non può leggere né cambiare. Chi lo gestisce, per esempio chi affitta il server, può vedere quali browser usi e quando il server non risponde.",
+    "choose": "Scegli un dispositivo",
+    "turnOn": "Attiva",
+    "device": "Dispositivo",
+    "deviceHint": "Deve stare in un altro posto e restare acceso, per esempio un piccolo server in affitto. Uno nella stessa casa si spegne insieme al server.",
+    "beside": "Usa la stessa connessione a Internet di: {{names}}. Se sono nella casa del server, scegline un altro.",
+    "none": "Serve un dispositivo NeroNet aggiornato e acceso in un altro posto, per esempio un piccolo server in affitto.",
+    "cannot": "Questo dispositivo ora non può farlo. Controlla che sia acceso, aggiornato e non bloccato.",
+    "nobody": "Gli avvisi non sono attivi su nessun telefono o computer, quindi non arriverebbe niente. Attivali qui sopra.",
+    "nobodyHere": "Attiva prima gli avvisi su un tuo telefono o computer.",
+    "trialFailed": "La prova non è arrivata. Quel dispositivo forse non esce su Internet direttamente, o non trova gli indirizzi. Riprova, o scegline un altro.",
+    "state": {
+      "ready": "Controlla il server",
+      "preparing": "Si prepara",
+      "silent": "Non dà notizie: adesso non può avvisare",
+      "ended": "Non controlla più: è stato bloccato, rimosso o dato a un'altra persona"
+    }
+  },
   "admission": {
     "title": "Nuovi dispositivi",
     "description": "Come un dispositivo entra nella rete e quando va approvato di nuovo.",

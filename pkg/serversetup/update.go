@@ -297,6 +297,7 @@ func (i *Installer) tryNext(ctx context.Context, rec Record, broken bool) error 
 	ctx, cancel := context.WithTimeout(ctx, awayAtMost)
 	defer cancel()
 	i.step("stop")
+	i.sayStopping(ctx, old["backend"], broken)
 	counted, err := i.stopForUpdate(ctx, old, next.Containers)
 	if err != nil {
 		return err
@@ -484,6 +485,17 @@ func (i *Installer) fits(ctx context.Context, old map[string]container, names ma
 		return nil, errors.Join(&Problem{Code: "update_own_place", Detail: name}, err)
 	}
 	return pairs, nil
+}
+
+// sayStopping lets the device that watches this server from elsewhere know (ADR 0085): an update is no power cut, and nobody has
+// to be woken for it. A server from before it existed cannot, and at worst an alert says that the server does not answer.
+func (i *Installer) sayStopping(ctx context.Context, backend container, broken bool) {
+	if broken {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	_, _ = i.engine(ctx, "exec", backend.ID, "node", "scripts/planned-stop.js")
 }
 
 // stopForUpdate stops the old server but for what carries the devices, and leaves it the one that starts with the machine.

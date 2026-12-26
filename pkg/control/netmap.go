@@ -21,7 +21,7 @@ func (c *Client) Netmap(ctx context.Context, nodeID string, version uint64) (*Ne
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		c.netmapStatus.Store(0)
 		return nil, err

@@ -656,6 +656,46 @@ paths:
         "200":
           description: "`outcome`: `sent`, `failed`, or `gone` when the browser no longer wants any"
 
+  /server-watch:
+    get:
+      summary: The device elsewhere that tells the platform's administrators when this server does not answer (ADR 0085)
+      responses:
+        "200":
+          description: watch (name, state, trial) or null, devices that can be it with those that share their way out, anybody_hears
+    put:
+      summary: Choose the device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id]
+              properties:
+                node_id: { type: string }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`cannot_watch`: blocked, or its NeroNet is too old"
+    delete:
+      summary: Turn it off
+      responses:
+        "200":
+          description: As GET
+
+  /server-watch/trial:
+    post:
+      summary: Have the device send a trial to the browsers of who asks
+      responses:
+        "200":
+          description: As GET. `trial` says later how many messages were taken
+        "409":
+          description: "`nobody_to_tell` without a browser of one's own, `no_trial_now` without a device or right after another"
+
   # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)
   # ----------------------------------------------------------------------------

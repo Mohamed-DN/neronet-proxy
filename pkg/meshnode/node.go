@@ -547,6 +547,13 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	storage := p.listenForStorage(ctx)
 	declared = withStorage(declared, storage != nil)
+	// Not a phone: its connection goes and comes, and it is in the pocket of the person to be told.
+	var watch *serverWatch
+	if p.ExternalTUN == nil && p.IdentityPath != "" {
+		watch = newServerWatch(p.IdentityPath, ctrlClient.Answers)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServerWatchCapability)
+		go watch.run(ctx)
+	}
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
 	dropNode := &currentNodeID{}
 	attempts, stopOnRefusal := 6, false
@@ -662,10 +669,15 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					const cpuPctUnmeasured = 0
 					const batteryPctUnmeasured = 0
 
+					var watched *control.WatchReport
+					reportWatch := func(request *control.HeartbeatRequest) {
+						watch.report(request)
+						watched = request.ServerWatch
+					}
 					hbStart := time.Now()
 					hbCtx, hbCancel := context.WithTimeout(ctx, 5*time.Second)
 					hbResp, hbErr := ctrlClient.SendHeartbeatWithPosture(
-						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, storage.report, clientReportDecorator(p.ClientReport),
+						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, storage.report, clientReportDecorator(p.ClientReport), reportWatch,
 					)
 					hbCancel()
 					metrics.RecordHeartbeat(time.Since(hbStart), hbErr == nil, hbResp != nil && hbResp.IsQuarantined)
@@ -715,6 +727,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						log.Printf("[SOVEREIGN-NODE] WARNING: control plane did not acknowledge heartbeat for %s", nodeID)
 					}
 
+					watch.answered(ctx, watched, hbResp.ServerWatch)
 					netmaps.checkServices(ctx, ctrlClient, hbResp.ServiceChecks)
 
 					// Asked for a new key. On success the node starts again with it, so this loop ends; on

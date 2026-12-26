@@ -102,6 +102,9 @@ type Client struct {
 	filterRefused  atomic.Pointer[string]
 	routerRefused  atomic.Pointer[string]
 	requestRefused atomic.Pointer[string]
+	watchRefused   atomic.Pointer[string]
+	// answers counts what the control plane itself answered (Answers).
+	answers atomic.Uint64
 
 	telemetryMu      sync.Mutex
 	telemetrySession string
@@ -178,6 +181,22 @@ func NewClient(serverURL string) *Client {
 	}
 	c.conns.track(transport)
 	return c
+}
+
+// answerHeader is on every answer that the control plane gives itself. Something else can answer in its place while it is off:
+// a proxy or a tunnel in front of it, with any status and a page of its own.
+const answerHeader = "X-Nero-Control"
+
+// Answers counts the answers and refusals of the control plane itself. One that it could not work out, because its database is
+// gone for example, does not count.
+func (c *Client) Answers() uint64 { return c.answers.Load() }
+
+func (c *Client) do(client *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := client.Do(req)
+	if err == nil && resp.StatusCode < 500 && resp.Header.Get(answerHeader) != "" {
+		c.answers.Add(1)
+	}
+	return resp, err
 }
 
 // TransportTLSConfig reuses the installation CA for its sovereign relays. The
@@ -398,6 +417,7 @@ func (c *Client) SendHeartbeatWithPosture(
 		{"the pages of the door", len(reqBody.DoorPages) > 0, &c.pagesRefused, func() { reqBody.DoorPages = nil }},
 		{"the state of the name filter", reqBody.NameFilter != nil, &c.filterRefused, func() { reqBody.NameFilter = nil }},
 		{"the open port of the router", reqBody.RouterPort != nil, &c.routerRefused, func() { reqBody.RouterPort = nil }},
+		{"the state of the watch", reqBody.ServerWatch != nil, &c.watchRefused, func() { reqBody.ServerWatch = nil }},
 		{"the alerts of the storage server", len(reqBody.Storage) > 0, &c.storageRefused, func() { reqBody.Storage = nil }},
 	} {
 		if resp.StatusCode != http.StatusBadRequest || !extra.is {
@@ -464,7 +484,7 @@ func (c *Client) postHeartbeat(ctx context.Context, body HeartbeatRequest) (*htt
 	// control plane's own handling. The result is carried on the next heartbeat:
 	// this one's body is already sealed.
 	sentAt := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -479,7 +499,7 @@ func (c *Client) GetChallenge(ctx context.Context) (*ChallengeResponse, error) {
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("control plane challenge request failed: %w", err)
 	}
@@ -622,7 +642,7 @@ func (c *Client) RegisterWithProof(
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("control plane register failed: %w", err)
 	}
@@ -668,7 +688,7 @@ func (c *Client) DiscoverExitBridges(
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, err
 	}
@@ -694,7 +714,7 @@ func (c *Client) RequestCircuitPath(ctx context.Context, country string) (*Circu
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, err
 	}
@@ -727,7 +747,7 @@ func (c *Client) AwaitChange(ctx context.Context, seen uint64) (uint64, error) {
 	}
 	long := *c.httpClient
 	long.Timeout = changesHold + 10*time.Second
-	resp, err := long.Do(req)
+	resp, err := c.do(&long, req)
 	if err != nil {
 		return 0, err
 	}
@@ -760,7 +780,7 @@ func (c *Client) PollProbes(ctx context.Context) ([]ProbeRequest, error) {
 	}
 	long := *c.httpClient
 	long.Timeout = ProbePollHold + 10*time.Second
-	resp, err := long.Do(req)
+	resp, err := c.do(&long, req)
 	if err != nil {
 		return nil, err
 	}
@@ -781,7 +801,7 @@ func (c *Client) SendProbeResult(ctx context.Context, result ProbeResult) error 
 	if err != nil {
 		return err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return err
 	}
@@ -798,7 +818,7 @@ func (c *Client) SendServiceCheck(ctx context.Context, result ServiceCheckResult
 	if err != nil {
 		return err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return err
 	}
@@ -815,7 +835,7 @@ func (c *Client) ReportDecoys(ctx context.Context, report DecoyReport) error {
 	if err != nil {
 		return err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return err
 	}
@@ -841,7 +861,7 @@ func (c *Client) NameList(ctx context.Context, sha256 string) ([]byte, error) {
 	}
 	long := *c.httpClient
 	long.Timeout = nameListTime
-	resp, err := long.Do(req)
+	resp, err := c.do(&long, req)
 	if err != nil {
 		return nil, err
 	}
@@ -864,7 +884,7 @@ func (c *Client) SyncACLs(ctx context.Context, nodeID string, currentEpoch uint6
 		return nil, 0, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -894,7 +914,7 @@ func (c *Client) SyncRoutes(ctx context.Context, nodeID string, currentEpoch uin
 		return nil, 0, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, 0, err
 	}

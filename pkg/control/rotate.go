@@ -47,7 +47,7 @@ func (c *Client) RotateKey(ctx context.Context, nodeID string, current, next *cr
 	if err != nil {
 		return err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return err
 	}

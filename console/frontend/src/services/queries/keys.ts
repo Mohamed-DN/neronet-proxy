@@ -33,6 +33,7 @@ export const queryKeys = {
   deviceList: (orgId: string) => ['device-list', orgId] as const,
   alerts: ['alerts'] as const,
   storage: ['storage'] as const,
+  serverWatch: ['server-watch'] as const,
   compartments: ['compartments'] as const,
   // Under the compartments prefix, so invalidating compartments refreshes it too.
   compartmentPeerings: ['compartments', 'peerings'] as const,

@@ -8,7 +8,8 @@ type Handler = (event: Record<string, unknown>) => void;
 /** public/sw.js in a worker of its own, and what it shows or opens. */
 function worker(pages: Array<{ url: string; focus: () => void }> = []) {
   const handlers: Record<string, Handler> = {};
-  const shown: Array<[string, NotificationOptions]> = [];
+  // The type leaves out what Safari does not have.
+  const shown: Array<[string, NotificationOptions & { renotify?: boolean }]> = [];
   const openWindow = vi.fn();
   const self = {
     addEventListener: (name: string, handler: Handler) => (handlers[name] = handler),
@@ -58,12 +59,33 @@ describe('an alert as it is shown', () => {
     ]);
   });
 
+  it('says that the server does not answer, and in its place that it is back', async () => {
+    const { fire, shown } = worker();
+    const [from, to] = [new Date(2026, 11, 26, 9, 7), new Date(2026, 11, 26, 9, 14)].map((d) => d.toISOString());
+    await fire('push', message({ kind: 'server-silent', count: 1, language: 'it' }));
+    await fire('push', message({ kind: 'server-off', count: 1, language: 'it', from, to }));
+    await fire('push', message({ kind: 'server-away', count: 1, language: 'it', from, to }));
+    await fire('push', message({ kind: 'server-trial', count: 1, language: 'en' }));
+    expect(shown.map(([title, options]) => [title, options.body, options.tag])).toEqual([
+      ['Il tuo server non risponde', 'Da circa 5 minuti, visto da fuori.', 'server'],
+      ['Il server si era spento', '9:07 – 9:14.', 'server'],
+      ['Il server non era raggiungibile', 'Era acceso, ma da fuori non rispondeva: 9:07 – 9:14.', 'server'],
+      ['The trial from outside arrived', 'This is how you hear of it when the server does not answer.', 'server-trial']
+    ]);
+  });
+
   it('shows something for whatever arrives, because the browser requires it', async () => {
     const { fire, shown } = worker();
     await fire('push', { data: null });
     await fire('push', message({ kind: 'constructor' }));
     await fire('push', message(null));
     expect(shown.map(([title]) => title)).toEqual(Array(3).fill('Something is waiting for you'));
+    // Without a sound where nothing can be read: whoever stole a signature could send as many as they like (ADR 0085).
+    expect(shown.map(([, options]) => [options.silent, options.renotify])).toEqual([
+      [true, false],
+      [false, true],
+      [false, true]
+    ]);
   });
 
   it('opens the page it is about, and leaves a page in use alone', async () => {

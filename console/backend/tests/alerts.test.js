@@ -744,7 +744,7 @@ describe('alerts', () => {
       const { from, to, away } = heard.find(([name]) => name === 'owner')[1];
       assert.strictEqual(away, 1);
       assert.strictEqual(Math.round((to - from) / 60_000), 43);
-      assert.deepStrictEqual(Object.keys(await shown('owner')), ['stopped_at', 'back_at']);
+      assert.deepStrictEqual(Object.keys(await shown('owner')), ['stopped_at', 'back_at', 'seen_by']);
       assert.strictEqual(await shown('admin'), undefined);
 
       // A restart in between is no end of it.

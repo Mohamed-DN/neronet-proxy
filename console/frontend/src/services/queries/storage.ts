@@ -39,12 +39,16 @@ export interface ServerDisk {
 export interface ServerStop {
   stopped_at: string;
   back_at: string;
+  /** It was on, and this device elsewhere could not reach it. */
+  seen_by?: string | null;
 }
 
 interface Answer {
   servers?: StorageServer[];
   server_disk?: ServerDisk | null;
   server_stop?: ServerStop | null;
+  /** The device that tells when this server does not answer; null when none was chosen. */
+  server_watch?: { name: string; ended: boolean } | null;
   /** When the switch of the platform erases everything, once that is near. */
   erases_at?: string | null;
 }
@@ -62,8 +66,11 @@ function useStorage<T>(select: (answer: Answer) => T) {
 const servers = (answer: Answer) => answer.servers ?? [];
 const serverDisk = (answer: Answer) => answer.server_disk ?? null;
 const serverStop = (answer: Answer) => answer.server_stop ?? null;
+const serverWatch = (answer: Answer) => answer.server_watch;
 const erasesAt = (answer: Answer) => answer.erases_at ?? null;
 export const useStorageServers = () => useStorage(servers);
 export const useServerDisk = () => useStorage(serverDisk);
 export const useServerStop = () => useStorage(serverStop);
+/** Undefined for who does not run the platform. */
+export const useWatchBrief = () => useStorage(serverWatch);
 export const useErasesAt = () => useStorage(erasesAt);

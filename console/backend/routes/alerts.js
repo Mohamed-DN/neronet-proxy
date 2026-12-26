@@ -35,10 +35,11 @@ const audit = (req, eventType, targetId, message) =>
 router.get('/', async (req, res, next) => {
   try {
     const told = isTold(req);
+    const heard = told && (await AlertService.anybodyHears(orgOf(req)));
     res.json({
       ...(await AlertService.overview(req.user.id)),
       may_turn_on: told,
-      ...(told && { anybody_hears: await AlertService.anybodyHears(orgOf(req)) })
+      ...(heard && { anybody_hears: heard.anybody, phone_hears: heard.phone })
     });
   } catch (err) {
     next(err);

@@ -1,0 +1,358 @@
+// The device elsewhere that tells when this server does not answer (ADR 0085): what it gets, what it never gets, who may
+// choose it, and what the administrators hear when the server is back.
+const { describe, it, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const request = require('supertest');
+const REGISTRATION_TOKEN = crypto.randomBytes(24).toString('hex');
+process.env.SOVEREIGN_REGISTRATION_TOKEN = REGISTRATION_TOKEN;
+const { setupTestDatabase } = require('./helpers/db');
+const { nodeKey, register } = require('./helpers/nodeEnrolment');
+const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { makeAccountsLongStanding, OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
+const { settleAuditWrites } = require('../utils/audit');
+const { closeValkey } = require('../db/valkey');
+const { createApp } = require('../server');
+const AlertService = require('../services/AlertService');
+const ServerStops = require('../services/ServerStops');
+const ServerWatch = require('../services/ServerWatch');
+
+const ORG = 'org-wtc';
+
+/** A browser, with what it takes to read a message as it would. */
+function newBrowser(name) {
+  const ecdh = crypto.createECDH('prime256v1');
+  const auth = crypto.randomBytes(16);
+  const p256dh = ecdh.generateKeys();
+  const read = (body) => {
+    const [salt, theirs, text] = [body.subarray(0, 16), body.subarray(21, 86), body.subarray(86)];
+    const hkdf = (key, by, info, n) => Buffer.from(crypto.hkdfSync('sha256', key, by, info, n));
+    const info = Buffer.concat([Buffer.from('WebPush: info\0'), p256dh, theirs]);
+    const shared = hkdf(ecdh.computeSecret(theirs), auth, info, 32);
+    const open = crypto.createDecipheriv(
+      'aes-128-gcm',
+      hkdf(shared, salt, 'Content-Encoding: aes128gcm\0', 16),
+      hkdf(shared, salt, 'Content-Encoding: nonce\0', 12)
+    );
+    open.setAuthTag(text.subarray(-16));
+    const plain = Buffer.concat([open.update(text.subarray(0, -16)), open.final()]);
+    return JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString());
+  };
+  const endpoint = `https://updates.push.services.mozilla.com/wpush/v2/${name}`;
+  return {
+    subscription: { endpoint, keys: { p256dh: p256dh.toString('base64url'), auth: auth.toString('base64url') } },
+    read
+  };
+}
+
+describe('the watch', () => {
+  let db;
+  let pool;
+  let app;
+  let outside;
+  let other;
+  let heard;
+  const as = {};
+
+  const call = (who, method, path = '', body) =>
+    request(app)[method](`/api/server-watch${path}`).set('Authorization', `Bearer ${as[who]}`).send(body);
+  const choose = (who = 'boss', node = outside, more = {}) =>
+    call(who, 'put', '', { node_id: node.id, current_password: OWN_PASSWORD, ...more });
+  const turnOn = async (who, name = who) => {
+    const browser = newBrowser(name);
+    const res = await request(app)
+      .put('/api/alerts/browser')
+      .set('Authorization', `Bearer ${as[who]}`)
+      .send({ subscription: browser.subscription, label: 'Firefox', language: 'it' });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    return { ...browser, id: res.body.id };
+  };
+  const enrol = async (name, capabilities) => {
+    const res = await register(
+      app,
+      {
+        public_key_hex: nodeKey(),
+        role: 'CLIENT_ORIGIN',
+        capability: { country_code: 'IT', transports: ['udp'], capabilities }
+      },
+      { token: REGISTRATION_TOKEN }
+    );
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    const id = res.body.assigned_node_id;
+    await pool.query(
+      `UPDATE nodes SET name = $2, organization_id = $3, admission_hold = NULL, is_quarantined = FALSE,
+              last_heartbeat = NOW() WHERE id = $1`,
+      [id, name, ORG]
+    );
+    return { id, auth: { Authorization: `Bearer ${res.body.credential}` } };
+  };
+  const beat = async (node, report = {}) => {
+    const res = await request(app)
+      .post('/v4/control/heartbeat')
+      .set(node.auth)
+      .send({ node_id: node.id, ...(report && { server_watch: report }) });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.strictEqual(res.headers['x-nero-control'], '1');
+    return res.body.server_watch;
+  };
+  const told = async (settled) => {
+    heard = [];
+    await AlertService.sweep({ settled });
+    return heard.map(([name, message]) => [name, message.kind]).sort();
+  };
+
+  before(async () => {
+    db = await setupTestDatabase('server_watch');
+    ({ pool } = db);
+    await pool.query("INSERT INTO organizations (id, name, slug) VALUES ($1, 'Watch', 'watch')", [ORG]);
+    for (const [name, role, orgRole] of [
+      ['boss', 'super-admin', 'owner'],
+      ['second', 'super-admin', 'admin'],
+      ['owner', 'user', 'owner']
+    ]) {
+      const id = `usr-wtc-${name}`;
+      await pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, organization_id) VALUES ($1, $2, $1, $3, $4, $5)`,
+        [id, `wtc-${name}`, OWN_PASSWORD_HASH, role, ORG]
+      );
+      await pool.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
+        `mem-${id}`,
+        id,
+        ORG,
+        orgRole
+      ]);
+      as[name] = await issueConsoleTestToken({ sub: id, id, username: `wtc-${name}`, role, organization_id: ORG });
+    }
+    await makeAccountsLongStanding(pool);
+    app = createApp();
+    outside = await enrol('Oracle', ['derp-v2', ServerWatch.CAPABILITY]);
+    other = await enrol('NAS', ['derp-v2', ServerWatch.CAPABILITY]);
+  });
+
+  beforeEach(async () => {
+    await pool.query('DELETE FROM server_watch');
+    await pool.query('DELETE FROM server_stops');
+    await pool.query('DELETE FROM alerts_told');
+    await pool.query('DELETE FROM alert_browsers');
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW(), is_quarantined = FALSE WHERE name IN ('Oracle', 'NAS')");
+    await ServerStops.look();
+    heard = [];
+    AlertService.setRetries([0]);
+    AlertService.setPush(async (subscription, message, _identity, options) => {
+      heard.push([subscription.endpoint.split('/').pop(), message, options]);
+      return 'sent';
+    });
+  });
+
+  after(async () => {
+    AlertService.setPush(null);
+    AlertService.setRetries(null);
+    await settleAuditWrites();
+    await db.cleanup();
+    await closeValkey();
+  });
+
+  it('is off until an administrator of the platform picks a device, with their password', async () => {
+    assert.strictEqual(await beat(outside), undefined);
+    assert.strictEqual((await call('owner', 'get')).status, 403);
+    assert.strictEqual((await choose('owner')).status, 403);
+    assert.strictEqual((await choose('boss', outside, { current_password: 'x' })).body.code, 'own_password_wrong');
+    assert.strictEqual((await choose('boss', { id: 'nobody' })).body.code, 'cannot_watch');
+    assert.strictEqual((await choose('boss', { id: 7 })).body.code, 'invalid_request');
+    const shown = (await call('boss', 'get')).body;
+    assert.deepStrictEqual(
+      [shown.watch, shown.devices.map((d) => d.name), shown.anybody_hears],
+      [null, ['NAS', 'Oracle'], false]
+    );
+
+    const chosen = await choose();
+    assert.strictEqual(chosen.status, 200, JSON.stringify(chosen.body));
+    assert.deepStrictEqual([chosen.body.watch.name, chosen.body.watch.state], ['Oracle', 'preparing']);
+    assert.strictEqual(await beat(other), undefined, 'the other device is no watch');
+    assert.strictEqual(await beat(outside, null), undefined, 'one that says nothing gets nothing');
+    const order = await beat(outside);
+    assert.deepStrictEqual(order.messages, [], 'nobody has turned alerts on');
+    await beat(outside, { version: order.version, ready: true });
+    assert.strictEqual((await call('boss', 'get')).body.watch.state, 'ready');
+    await pool.query("UPDATE server_watch SET heard_at = NOW() - INTERVAL '3 minutes'");
+    assert.strictEqual((await call('boss', 'get')).body.watch.state, 'silent');
+
+    assert.strictEqual((await call('second', 'delete')).body.watch, null);
+    assert.strictEqual(await beat(outside), undefined);
+    await settleAuditWrites();
+    const { rows } = await pool.query(
+      "SELECT event_type FROM audit_events WHERE event_type LIKE 'SERVER_WATCH%' ORDER BY sequence_num"
+    );
+    assert.deepStrictEqual(
+      rows.map((r) => r.event_type),
+      ['SERVER_WATCH_REJECTED', 'SERVER_WATCH_CHOSEN', 'SERVER_WATCH_OFF']
+    );
+  });
+
+  it('gets sealed messages for the browsers of the platform, and no key', async () => {
+    const boss = await turnOn('boss');
+    const second = await turnOn('second');
+    await turnOn('owner');
+    await choose();
+    const order = await beat(outside);
+    assert.deepStrictEqual(
+      order.messages.map((m) => m.address).sort(),
+      [boss, second].map((b) => b.subscription.endpoint).sort(),
+      'only who runs the platform'
+    );
+    const mine = order.messages.find((m) => m.address === boss.subscription.endpoint);
+    assert.deepStrictEqual(Object.keys(mine).sort(), ['address', 'body', 'key', 'token', 'topic', 'ttl']);
+    assert.deepStrictEqual(boss.read(Buffer.from(mine.body, 'base64url')), {
+      kind: 'server-silent',
+      count: 1,
+      language: 'it'
+    });
+    const claims = JSON.parse(Buffer.from(mine.token.split('.')[1], 'base64url'));
+    assert.strictEqual(claims.aud, 'https://updates.push.services.mozilla.com');
+    assert.ok(Math.abs(claims.exp - Date.now() / 1000 - 7200) < 60, 'signed for two hours');
+    const all = JSON.stringify(order);
+    const { privateKey } = await AlertService.openIdentity();
+    for (const secret of [privateKey, boss.subscription.keys.auth, boss.subscription.keys.p256dh, 'wtc-boss', ORG]) {
+      assert.ok(!all.includes(secret), 'something the watch has no need of');
+    }
+
+    // Once: the same version is not sent again. A browser that is gone makes a new one.
+    assert.deepStrictEqual(Object.keys(await beat(outside, { version: order.version, ready: true })), ['version']);
+    await request(app).delete(`/api/alerts/browser/${second.id}`).set('Authorization', `Bearer ${as.second}`);
+    const next = await beat(outside, { version: order.version, ready: true });
+    assert.notStrictEqual(next.version, order.version);
+    assert.strictEqual(next.messages.length, 1);
+    // And a person who no longer runs the platform.
+    await pool.query("UPDATE users SET role = 'admin' WHERE id = 'usr-wtc-boss'");
+    try {
+      assert.deepStrictEqual((await beat(outside, { version: next.version })).messages, []);
+    } finally {
+      await pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'usr-wtc-boss'");
+    }
+  });
+
+  it('renews them in time', async (t) => {
+    await turnOn('boss');
+    await choose();
+    const { version } = await beat(outside);
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 15 * 60_000 });
+    assert.notStrictEqual(
+      (await ServerWatch.answer({ id: outside.id, organization_id: ORG }, { version })).messages,
+      undefined
+    );
+  });
+
+  it('is no watch any more when it is blocked, held, removed or in other hands', async () => {
+    for (const change of [
+      'is_quarantined = TRUE',
+      "admission_hold = 'pending_approval'",
+      "person_user_id = 'usr-wtc-owner'",
+      'organization_id = NULL'
+    ]) {
+      await choose();
+      assert.ok(await beat(outside), change);
+      await pool.query(`UPDATE nodes SET ${change} WHERE id = $1`, [outside.id]);
+      assert.strictEqual((await call('boss', 'get')).body.watch.state, 'ended', change);
+      await pool.query(
+        `UPDATE nodes SET is_quarantined = FALSE, admission_hold = NULL, person_user_id = NULL, organization_id = $2 WHERE id = $1`,
+        [outside.id, ORG]
+      );
+      assert.strictEqual(await beat(outside), undefined, change);
+      assert.deepStrictEqual(await ServerWatch.brief(), { name: 'Oracle', ended: true });
+    }
+    const gone = await enrol('Gone', [ServerWatch.CAPABILITY]);
+    await choose('boss', gone);
+    await pool.query('DELETE FROM nodes WHERE id = $1', [gone.id]);
+    const { watch } = (await call('boss', 'get')).body;
+    assert.deepStrictEqual([watch.name, watch.state], ['Gone', 'ended']);
+  });
+
+  it('says at once that the server is back after it was off, once', async () => {
+    await turnOn('boss');
+    await choose();
+    await beat(outside, { version: 'x' });
+    await pool.query("UPDATE server_watch SET heard_at = NOW() - INTERVAL '30 minutes'");
+    await pool.query("UPDATE server_alive SET seen_at = NOW() - INTERVAL '30 minutes'");
+    await beat(outside, { version: 'x', told: true });
+    assert.deepStrictEqual(await told(false), [['boss', 'server-off']]);
+    const [, message, options] = heard[0];
+    assert.strictEqual(Math.round((message.to - message.from) / 60_000), 30);
+    assert.deepStrictEqual(message.away, undefined, 'not known yet what is back');
+    assert.deepStrictEqual(options, { topic: 'server' }, 'takes the place of the message of the watch');
+    await beat(outside, { version: 'x' });
+    assert.deepStrictEqual(await told(false), []);
+    assert.deepStrictEqual(await told(true), []);
+  });
+
+  it('says that the server could not be reached when it was on, and from when by its own clock', async () => {
+    await turnOn('boss');
+    await choose();
+    await beat(outside);
+    await pool.query("UPDATE server_watch SET heard_at = NOW() - INTERVAL '20 minutes'");
+    await beat(outside, { told: true });
+    assert.deepStrictEqual(await told(false), [['boss', 'server-away']]);
+    const [, message] = heard[0];
+    assert.deepStrictEqual(
+      [Object.keys(message).sort(), Math.round((message.to - message.from) / 60_000)],
+      [['count', 'from', 'kind', 'language', 'to'], 20]
+    );
+    const { server_stop: shown } = (await request(app).get('/api/storage').set('Authorization', `Bearer ${as.boss}`))
+      .body;
+    assert.strictEqual(shown.seen_by, 'Oracle');
+
+    // A device that lies about it is believed neither often nor for longer than it was silent.
+    await pool.query("UPDATE server_watch SET heard_at = NOW() - INTERVAL '20 minutes'");
+    await beat(outside, { told: true });
+    await beat(outside, { told: true });
+    await pool.query("UPDATE server_stops SET back_at = back_at - INTERVAL '2 hours'");
+    await beat(outside, { told: true });
+    assert.strictEqual((await pool.query('SELECT 1 FROM server_stops')).rowCount, 1);
+    assert.deepStrictEqual(await told(true), []);
+  });
+
+  it('is asked to try it, and reaches the browsers of who asked only', async () => {
+    await choose();
+    assert.strictEqual((await call('boss', 'post', '/trial')).body.code, 'nobody_to_tell');
+    const boss = await turnOn('boss');
+    await turnOn('second');
+    const asked = await call('boss', 'post', '/trial');
+    assert.deepStrictEqual([asked.status, asked.body.watch.trial.waiting], [200, true]);
+    assert.strictEqual((await call('boss', 'post', '/trial')).body.code, 'no_trial_now', 'not all the time');
+    const { trial } = await beat(outside);
+    assert.deepStrictEqual(
+      trial.messages.map((m) => m.address),
+      [boss.subscription.endpoint]
+    );
+    assert.strictEqual(boss.read(Buffer.from(trial.messages[0].body, 'base64url')).kind, 'server-trial');
+    assert.strictEqual((await beat(outside, { trial: { id: 'another', sent: 9, of: 9 } })).trial.id, trial.id);
+    assert.strictEqual((await beat(outside, { trial: { id: trial.id, sent: 1, of: 1 } })).trial, undefined);
+    const shown = (await call('boss', 'get')).body.watch.trial;
+    assert.deepStrictEqual(shown, { sent: 1, of: 1, waiting: false });
+    // What a push service answers the watch never removes a browser.
+    assert.strictEqual((await pool.query('SELECT 1 FROM alert_browsers')).rowCount, 2);
+  });
+
+  it('is told before the server stops on purpose, and that it runs again', async () => {
+    assert.strictEqual(await ServerWatch.stopOnPurpose(), null, 'there is none');
+    await choose();
+    await beat(outside);
+    const waiting = ServerWatch.stopOnPurpose({ waitMs: 5000, everyMs: 20 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const { quiet_seconds: quiet } = await beat(outside);
+    assert.ok(quiet > 1780 && quiet <= 1800, quiet);
+    assert.strictEqual(await waiting, true);
+    assert.strictEqual(await ServerWatch.stopOnPurpose({ waitMs: 50, everyMs: 20 }), false);
+    ServerWatch.startSweeper();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.strictEqual((await beat(outside)).quiet_seconds, undefined);
+  });
+
+  it('is missed itself when it goes silent', async () => {
+    await turnOn('boss');
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '15 minutes' WHERE name IN ('Oracle', 'NAS')");
+    assert.deepStrictEqual(await told(true), []);
+    await choose();
+    await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '15 minutes' WHERE name = 'Oracle'");
+    assert.deepStrictEqual(await told(true), [['boss', 'silent']]);
+  });
+});

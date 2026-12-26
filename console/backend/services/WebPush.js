@@ -13,6 +13,8 @@ const PADDED = 256;
 const RECORD_SIZE = 4096;
 const TOKEN_SECONDS = 12 * 3600;
 const TIMEOUT_MS = 10_000;
+/** What says that this server does not answer, and that it is back: a phone that was off gets the last one only. */
+const SERVER_TOPIC = 'server';
 /**
  * Whoever answers for the server, which RFC 8292 asks for and Apple insists on. The project and not the server's own
  * address or its owner's e-mail: the push services would keep those.
@@ -96,23 +98,39 @@ function encrypt(plaintext, { p256dh, auth }, padTo = 0, once = {}) {
 }
 
 /** The proof, for one push service, that this server is the one the browser subscribed to. */
-function authorization(endpoint, { publicKey, privateKey }, now = Date.now()) {
+const authorization = (endpoint, identity, now) =>
+  `vapid t=${tokenFor(endpoint, identity, now)}, k=${identity.publicKey}`;
+
+/** It covers the push service and the time, not the message: whoever has it can send others that say nothing. */
+function tokenFor(endpoint, { publicKey, privateKey }, now = Date.now(), seconds = TOKEN_SECONDS) {
   const point = Buffer.from(publicKey, 'base64url');
   const key = crypto.createPrivateKey({
     format: 'jwk',
     key: { kty: 'EC', crv: 'P-256', d: privateKey, x: b64(point.subarray(1, 33)), y: b64(point.subarray(33)) }
   });
-  const claims = { aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + TOKEN_SECONDS, sub: CONTACT };
+  const claims = { aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + seconds, sub: CONTACT };
   const signed = [{ typ: 'JWT', alg: 'ES256' }, claims].map((part) => b64(JSON.stringify(part))).join('.');
   const signature = crypto.sign('sha256', Buffer.from(signed), { key, dsaEncoding: 'ieee-p1363' });
-  return `vapid t=${signed}.${b64(signature)}, k=${publicKey}`;
+  return `${signed}.${b64(signature)}`;
+}
+
+/** One message made ready for a device that may send it later and holds no key (ADR 0085). */
+function seal({ endpoint, keys }, message, identity, { ttl, topic, tokenSeconds }) {
+  return {
+    address: endpoint,
+    token: tokenFor(endpoint, identity, Date.now(), tokenSeconds),
+    key: identity.publicKey,
+    body: b64(encrypt(JSON.stringify(message), keys, PADDED)),
+    topic,
+    ttl
+  };
 }
 
 /**
  * Hands one message to the push service. Returns 'sent', 'gone' when the browser no longer wants any, or 'failed'.
  * `ttl` is for how many seconds the service keeps it while the browser cannot be reached.
  */
-async function send(subscription, message, identity, { ttl = 86_400, fetch = globalThis.fetch } = {}) {
+async function send(subscription, message, identity, { ttl = 86_400, topic, fetch = globalThis.fetch } = {}) {
   try {
     const res = await fetch(subscription.endpoint, {
       method: 'POST',
@@ -123,7 +141,8 @@ async function send(subscription, message, identity, { ttl = 86_400, fetch = glo
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
         TTL: String(ttl),
-        Urgency: 'high'
+        Urgency: 'high',
+        ...(topic && { Topic: topic })
       },
       body: encrypt(JSON.stringify(message), subscription.keys, PADDED)
     });
@@ -135,4 +154,4 @@ async function send(subscription, message, identity, { ttl = 86_400, fetch = glo
   }
 }
 
-module.exports = { parseSubscription, newIdentity, encrypt, authorization, send };
+module.exports = { SERVER_TOPIC, seal, parseSubscription, newIdentity, encrypt, authorization, send };

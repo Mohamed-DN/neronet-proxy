@@ -51,6 +51,7 @@ const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
 const nameFilterRoutes = require('./routes/nameFilter');
 const alertRoutes = require('./routes/alerts');
+const serverWatchRoutes = require('./routes/serverWatch');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
@@ -134,6 +135,7 @@ function createApp() {
   app.use('/api/privacy', privacyRoutes);
   app.use('/api/name-filter', nameFilterRoutes);
   app.use('/api/alerts', alertRoutes);
+  app.use('/api/server-watch', serverWatchRoutes);
   app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
 
@@ -205,6 +207,7 @@ const loadWorkers = () => [
     require('./services/PrivacyService'),
     { startSweeper: require('./services/ServerStops').start },
     { startSweeper: require('./services/ServerDisk').start },
+    require('./services/ServerWatch'),
     require('./services/AlertService'),
     require('./services/DoorCertificates'),
     require('./services/NameFilter'),

@@ -78,6 +78,7 @@ const ERASED = [
   'internal_ca',
   'warrant_canaries',
   'system_metrics',
+  'server_watch',
   'server_stops'
 ];
 

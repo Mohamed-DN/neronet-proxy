@@ -136,6 +136,27 @@
       "install": "First put this page on the Home Screen"
     }
   },
+  "watch": {
+    "title": "Alert when this server does not answer",
+    "hint": "Without power or Internet the server cannot tell you. A device of yours elsewhere does: after 5 minutes without an answer you get an alert. When the server is back it says so, and how long it was away.",
+    "privacy": "That device gets messages ready-made, which it can neither read nor change. Whoever runs it, for example who rents the server out, can see which browsers you use and when the server does not answer.",
+    "choose": "Choose a device",
+    "turnOn": "Turn on",
+    "device": "Device",
+    "deviceHint": "It has to be in another place and stay on, for example a small rented server. One in the same house goes off together with the server.",
+    "beside": "It has the same Internet connection as: {{names}}. If they are in the server's home, choose another.",
+    "none": "This takes an up-to-date NeroNet device that is on in another place, for example a small rented server.",
+    "cannot": "This device cannot do it now. Check that it is on, up to date and not blocked.",
+    "nobody": "Alerts are turned on in no phone or computer, so nothing would arrive. Turn them on above.",
+    "nobodyHere": "Turn on alerts in a phone or computer of yours first.",
+    "trialFailed": "The trial did not arrive. That device may not get out to the Internet directly, or not find the addresses. Try again, or choose another.",
+    "state": {
+      "ready": "Watches the server",
+      "preparing": "Getting ready",
+      "silent": "Not heard from: it cannot tell you now",
+      "ended": "No longer watches: it was blocked, removed or given to somebody else"
+    }
+  },
   "admission": {
     "title": "New devices",
     "description": "How a device enters the network, and when it has to be approved again.",

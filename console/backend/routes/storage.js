@@ -4,6 +4,7 @@ const router = express.Router();
 const AlertService = require('../services/AlertService');
 const ServerDisk = require('../services/ServerDisk');
 const ServerStops = require('../services/ServerStops');
+const ServerWatch = require('../services/ServerWatch');
 const StorageAlerts = require('../services/StorageAlerts');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
@@ -19,6 +20,7 @@ router.get('/', requireOrgRole('owner', 'admin', 'network_admin', 'auditor'), as
       ...(req.user.role === 'super-admin' && {
         server_disk: await ServerDisk.trouble(),
         server_stop: await ServerStops.last(),
+        server_watch: await ServerWatch.brief(),
         erases_at: await AlertService.erasesSoonAt()
       })
     });

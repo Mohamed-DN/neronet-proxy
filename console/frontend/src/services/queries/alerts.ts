@@ -59,12 +59,17 @@ export function useAlerts(): UseQueryResult<AlertsData, Error> {
   });
 }
 
-/** Whether an alert of this organisation would reach anybody. Undefined for who is not told and until it is known. */
-export function useAnybodyHears(): boolean | undefined {
-  return useQuery({
+/**
+ * Whether an alert of this organisation would reach anybody, and a phone: a computer is off when the power is. Undefined for
+ * who is not told and until it is known.
+ */
+export function useWhoHears(): { anybody?: boolean; phone?: boolean } {
+  const { data } = useQuery({
     queryKey: [...queryKeys.alerts, 'heard'],
-    queryFn: ({ signal }) => apiRequest<{ anybody_hears?: boolean } | null>('/alerts', { signal })
-  }).data?.anybody_hears;
+    queryFn: ({ signal }) =>
+      apiRequest<{ anybody_hears?: boolean; phone_hears?: boolean } | null>('/alerts', { signal })
+  });
+  return { anybody: data?.anybody_hears, phone: data?.phone_hears };
 }
 
 function useAlertMutation<T, R>(request: (input: T) => Promise<R>) {
