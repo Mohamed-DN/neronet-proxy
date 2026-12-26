@@ -174,11 +174,16 @@ func TestNameFilterASilentFilterOfTheHomeDoesNotTakeTheInternetAway(t *testing.T
 	}
 	// Its time over, a silent filter is tried by us, and no name waits for that.
 	back.Store(true)
-	own.tryAt.Store(0)
-	if _, err := ask(t, d.dev, "udp", "www.example.org.", 15*time.Second); err != nil {
-		t.Fatal(err)
+	// A question from before can still end now, and it puts the next try off again.
+	for end := time.Now().Add(10 * time.Second); own.silent.Load(); {
+		if time.Now().After(end) {
+			t.Fatal("a filter that answers again is still taken for silent")
+		}
+		own.tryAt.Store(0)
+		if _, err := ask(t, d.dev, "udp", "www.example.org.", 15*time.Second); err != nil {
+			t.Fatal(err)
+		}
 	}
-	waitUntilSilent(t, own, false)
 }
 
 func waitUntilSilent(t *testing.T, own *OwnFilter, want bool) {
