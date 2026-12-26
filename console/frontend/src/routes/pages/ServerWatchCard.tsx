@@ -268,7 +268,7 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
             {refusal}
           </p>
         ) : (
-          Boolean(trial?.sent) && <p role="status">{t('alerts.trialSent')}</p>
+          Boolean(trial?.sent) && <p role="status">{t(telegram?.linked ? 'watch.botTrialSent' : 'alerts.trialSent')}</p>
         )}
       </div>
       {open === 'choose' && <ChooseDialog devices={devices} codes={codes} onClose={() => setOpen(null)} />}

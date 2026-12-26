@@ -206,6 +206,7 @@
     "botRenew": "Open BotFather in Telegram, write /revoke and choose this bot.",
     "botName": "Give a new one a name that says where it writes from, for example “NeroNet, from outside”, and a user name that ends in “bot”.",
     "botRevoke": "The device still knows the token of @{{name}}. Open BotFather in Telegram, write /revoke and choose this bot: then the old token is worth nothing.",
+    "botTrialSent": "Sent. Look at Telegram, and at the browser's notifications if you use them.",
     "botRefused": "Telegram no longer accepts the token of this bot. Until it has a new one, nothing arrives there."
   },
   "admission": {
