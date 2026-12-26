@@ -37,6 +37,7 @@ const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('..
 const { requireOwnPassword, auditRejection } = require('../middleware/ownPassword');
 const jwt = require('jsonwebtoken');
 const AccountEmail = require('../services/AccountEmail');
+const AccountName = require('../services/AccountName');
 const EnrollmentService = require('../services/EnrollmentService');
 
 // Pre-computed constant-time dummy bcrypt hash to prevent timing side-channel attacks on non-existent usernames
@@ -95,8 +96,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     const passwordHash = await bcrypt.hash(password, 10);
 
     const pool = getPgPool();
-    const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
-    if (existing.rows.length > 0) {
+    if (await AccountName.isTaken(pool, username)) {
       return res.status(409).json({ error: 'Username already exists' });
     }
     // The account row is written outside the session transaction: refuse a stale

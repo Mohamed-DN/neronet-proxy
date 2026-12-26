@@ -469,6 +469,8 @@ describe('Invitations', () => {
       const res = await accept({ token: created.body.token, username: 'usr-inv-member', password: 'Password123!' });
       assert.strictEqual(res.status, 409);
       assert.strictEqual(res.body.error, 'username_taken');
+      const inCapitals = { token: created.body.token, username: 'USR-inv-Member', password: 'Password123!' };
+      assert.strictEqual((await accept(inCapitals)).body.error, 'username_taken', 'one name, whatever its letters');
       assert.strictEqual((await row(created.body.invitation.id)).used_at, null);
       const retry = await accept({ token: created.body.token, username: freshName(), password: 'Password123!' });
       assert.strictEqual(retry.status, 201);

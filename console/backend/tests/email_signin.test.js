@@ -190,11 +190,18 @@ describe('Sign-in by username or email, and email-bound invitations', () => {
       assert.strictEqual((await login('new.two@EXAMPLE.com')).status, 200);
     });
 
-    it('usernames that differ only in case can both have the placeholder', async () => {
+    it('older usernames that differ only in case keep the placeholder and sign in, and no new one is made', async () => {
       const name = freshName();
-      for (const username of [name, name.toUpperCase()]) {
-        const res = await request(app).post('/api/auth/register').send({ username, password: PASSWORD });
-        assert.strictEqual(res.status, 201, JSON.stringify(res.body));
+      const twin = name.toUpperCase();
+      const made = await request(app).post('/api/auth/register').send({ username: name, password: PASSWORD });
+      assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+      const again = await request(app).post('/api/auth/register').send({ username: twin, password: PASSWORD });
+      assert.strictEqual(again.status, 409);
+      await addAccount('usr-em-twin', { username: twin, email: `${twin}@sovereign.local` });
+      for (const username of [name, twin]) {
+        const res = await login(username);
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual(res.body.user.username, username);
       }
     });
 

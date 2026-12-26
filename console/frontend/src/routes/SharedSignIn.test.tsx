@@ -125,6 +125,30 @@ describe('the button on the sign-in page', () => {
     expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'sign_in', next: '/drop?a=1#key' });
   });
 
+  it('asks who comes for the first time whether they have an account, before one is made', async () => {
+    answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'first_time' } };
+    left('sign_in', '/drop');
+    const { container } = back('first-1');
+    expect(await screen.findByText(/^This is your first time here with NeroID/)).toHaveAttribute('role', 'status');
+    await expectNoAxeViolations(container);
+    await userEvent.click(await screen.findByRole('button', { name: 'Create a new account' }));
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ is_new: true }]));
+    expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'sign_in', next: '/drop' });
+  });
+
+  it('leads who has an account to where it is connected', async () => {
+    answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'first_time' } };
+    answers['/auth/login'] = { body: { token: 'session', user: USER } };
+    left('sign_in', '/drop');
+    back('first-2');
+    await screen.findByText(/^This is your first time/);
+    await userEvent.type(screen.getByLabelText(/name/i), 'anna');
+    await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input' }), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(ROUTES.me));
+    expect(await screen.findByRole('button', { name: 'Connect NeroID' })).toBeInTheDocument();
+  });
+
   it('has NeroID ask again after the server wanted a fresh sign-in, once', async () => {
     askAgainNextTime();
     open(LOGIN_PATH);

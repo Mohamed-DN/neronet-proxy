@@ -15,6 +15,7 @@ const KNOWN = [
   'attempt_unknown',
   'attempt_expired',
   'try_again',
+  'first_time',
   'not_enabled',
   'refused_there',
   'use_shared_sign_in',

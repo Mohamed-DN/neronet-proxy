@@ -10,6 +10,7 @@ const { revokeUserSessions, revokeUserSessionsWithClient } = require('../service
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const AccountEmail = require('../services/AccountEmail');
+const AccountName = require('../services/AccountName');
 const { RemovalError } = require('../services/MemberRemoval');
 const MemberStanding = require('../services/MemberStanding');
 const { requireOwnPassword } = require('../middleware/ownPassword');
@@ -86,8 +87,7 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
     const bypassAppsJson = JSON.stringify(Array.isArray(bypass_apps) ? bypass_apps : []);
 
     const pool = getPgPool();
-    const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
-    if (existing.rows.length > 0) {
+    if (await AccountName.isTaken(pool, username)) {
       return res.status(409).json({ error: 'Username already exists' });
     }
 

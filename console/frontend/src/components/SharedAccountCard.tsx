@@ -44,6 +44,10 @@ export default function SharedAccountCard({ className }: { className?: string })
     setArrival();
   }, [arrived, notify, t]);
 
+  useEffect(() => {
+    if (readArrival().toConnect) setArrival();
+  }, []);
+
   // The button that opened it is gone, and what the step does stands above its field.
   useEffect(() => {
     if (open) form.current?.focus();

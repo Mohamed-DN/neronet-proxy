@@ -29,6 +29,8 @@ export default function SharedSignInButton({
   const button = useRef<HTMLButtonElement>(null);
   const enabled = offer.data?.enabled === true;
   const code = sharedCode(problem);
+  // They came from NeroID and nobody here is connected to them. The other answer is the form above.
+  const isNew = code === 'first_time';
 
   // The password was right, and this is the way in for that account.
   useEffect(() => {
@@ -50,7 +52,8 @@ export default function SharedSignInButton({
     setArrival();
     const askAgain = mustAskAgain();
     try {
-      const { authUrl } = await startSharedSignIn(askAgain || (code !== null && ANOTHER_PERSON.includes(code)));
+      const again = askAgain || (code !== null && ANOTHER_PERSON.includes(code));
+      const { authUrl } = await startSharedSignIn(again, isNew);
       leaveFor(authUrl, { purpose: 'sign_in', next });
     } catch (error) {
       setLeaving(false);
@@ -74,7 +77,7 @@ export default function SharedSignInButton({
         loadingLabel={t('leaving')}
         onClick={() => void start()}
       >
-        {t('button')}
+        {t(isNew ? 'buttonNew' : 'button')}
       </Button>
     </div>
   );

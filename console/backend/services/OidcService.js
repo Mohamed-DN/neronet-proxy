@@ -29,6 +29,7 @@ const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 const AccountEmail = require('./AccountEmail');
+const AccountName = require('./AccountName');
 const Protocol = require('./OidcProtocol');
 
 const { OidcError } = Protocol;
@@ -245,6 +246,8 @@ async function comeBack({ code, state, sealedPending, purpose, accept = () => {}
   } catch (err) {
     if (TROUBLES.includes(err.code)) await noteTrouble(config, err.code);
     if (refreshToken) farewell(config, refreshToken);
+    // A question, not a refusal.
+    if (err.code === 'first_time') throw err;
     logAuditEvent({
       eventType: 'AUTH_SSO_REFUSED',
       organizationId: config.organization_id,
@@ -281,7 +284,7 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
     const { config, claims, pending, refreshToken, role } = back;
     // Sealing may create the organisation's key, so it ends before any account is locked.
     const sealedRefresh = await CryptoShreddingService.sealForOrg(config.organization_id, refreshToken);
-    const signedIn = { config, claims, organizationId: config.organization_id, mappedRole: role };
+    const signedIn = { config, claims, organizationId: config.organization_id, mappedRole: role, isNew: pending.isNew };
     try {
       const { change, ...result } = await inTransaction(async (client) => {
         const known = await client.query('SELECT 1 FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2', [
@@ -418,7 +421,18 @@ async function forgetRemovedSignIns(organizationId, actor, { ipAddress } = {}) {
   return rowCount;
 }
 
-async function provision(client, { config, claims, organizationId, mappedRole }) {
+/** Whether there are people here with a password who have not connected their account: the one who comes may be one of them. */
+async function hasOwnAccounts(client, organizationId) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM users WHERE COALESCE(organization_id, 'org-default') = $1 AND status = 'active' AND oidc_sub IS NULL
+        AND password_hash <> 'SSO_MANAGED_ACCOUNT' LIMIT 1`,
+    [organizationId]
+  );
+  return rowCount > 0;
+}
+
+/** Makes the account of somebody who comes for the first time. isNew: they have said that they have none here. */
+async function provision(client, { config, claims, organizationId, mappedRole, isNew }) {
   // The deletion of an account outranks the provider too, until an administrator says otherwise.
   const removed = await client.query('SELECT 1 FROM removed_sign_ins WHERE oidc_idp_id = $1 AND sub_hash = $2', [
     config.id,
@@ -439,11 +453,10 @@ async function provision(client, { config, claims, organizationId, mappedRole })
     );
   }
 
-  const localPart =
-    email
-      .split('@')[0]
-      .replace(/[^a-zA-Z0-9._-]/g, '')
-      .slice(0, 40) || 'sso';
+  if (config.strict && !isNew && (await hasOwnAccounts(client, organizationId))) {
+    throw new OidcError('Nobody here is connected to this person yet: they say whether they are new', 'first_time');
+  }
+
   const inserted = await client.query(
     `INSERT INTO users
        (id, username, email, password_hash, role, organization_id, status, oidc_sub, oidc_idp_id,
@@ -453,7 +466,8 @@ async function provision(client, { config, claims, organizationId, mappedRole })
      RETURNING *`,
     [
       `usr-${uuidv4().substring(0, 8)}`,
-      `${localPart}-${uuidv4().substring(0, 4)}`,
+      // A made-up address says nothing about anybody.
+      email === given ? await AccountName.fromAddress(client, email) : `sso-${uuidv4().substring(0, 4)}`,
       email,
       organizationId,
       claims.sub,
