@@ -121,7 +121,7 @@ func TestTheOwnerGivesUpAVersionThatOpened(t *testing.T) {
 					continue // cut before anything was written down
 				}
 			}
-			if s.Record.Version != "v1.0.0" || h.serves() != Project || h.content() != "new first" || h.wrong != "" {
+			if s.Phase != "ready" || s.Record.Version != "v1.0.0" || h.serves() != Project || h.content() != "new first" || h.wrong != "" {
 				t.Fatalf("cut %d: %+v %+v, %q serves; %s\n%s", cut, s, s.Problem, h.serves(), h.wrong, tale(h.said))
 			}
 			// The old database learns that time has passed before its backend can run, and before the new version goes.
@@ -260,7 +260,7 @@ func TestGoingBackEndsWhatLeftTheServerOff(t *testing.T) {
 		t.Fatal("the model starts what counts as stopped by hand")
 	}
 	h.refuse, h.reason = "check-update.js all", "no"
-	if s := update(t, at(t, dir, "v1.1.0", h)); s.Record.Version != "v1.0.0" || s.Record.WentBack == nil {
+	if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "failed" || code(s.Problem) != "update_check" || s.Record.Version != "v1.0.0" || s.Record.WentBack == nil {
 		t.Fatalf("%+v %+v", s, s.Problem)
 	}
 	h.refuse = ""
