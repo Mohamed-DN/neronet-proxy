@@ -61,6 +61,11 @@ two devices of the same person spend each other's.
 12. **An open page renews from the tenth minute**, again every minute while this server does not answer, and sooner when the server says that the last
     yes is about to run out. A short restart of the provider does not end
     the session of a page that is open.
+13. **A link from NeroID may start the sign-in by itself** (added on 26 December 2026): `/entra?a=me` opens **My devices**, `/entra?a=dispositivo`
+    the page that adds a device. These two words are all it understands; anything else is the ordinary sign-in page. The address names no
+    person and holds no code, so whoever comes in is whoever NeroID knows in that browser. With a session open it starts nothing and goes to
+    the page. It leaves for NeroID once in each tab, so that a refusal there cannot go round for ever. The pages that add a device
+    say whose it becomes; "Not you?" signs out here and makes NeroID ask who it is.
 
 ## Consequences
 

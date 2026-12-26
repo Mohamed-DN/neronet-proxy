@@ -199,6 +199,9 @@ describe('AppConnectRoute', () => {
     expect(await screen.findByText('The device will belong to anna.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Not you?' }));
     expect(logout).toHaveBeenCalled();
+    // NeroID must not let the same person straight in again.
+    expect(sessionStorage.getItem('neronet-shared-sign-in-again')).toBe('1');
+    sessionStorage.clear();
     expect(calls('/device/approve')).toHaveLength(0);
   });
 

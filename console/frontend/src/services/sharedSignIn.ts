@@ -16,6 +16,7 @@ export interface Leaving {
 
 const LEFT_FOR = 'neronet-shared-sign-in';
 const ASK_AGAIN = 'neronet-shared-sign-in-again';
+const ENTERED = 'neronet-shared-sign-in-entered';
 
 /** Without storage the return page says that it does not know this attempt. */
 function keep(key: string, value: string): void {
@@ -52,6 +53,13 @@ export function takeLeaving(): Leaving | null {
 /** The server wants a sign-in that is minutes old: the next one has to ask who it is, also if NeroID still knows. */
 export const askAgainNextTime = (): void => keep(ASK_AGAIN, '1');
 export const mustAskAgain = (): boolean => take(ASK_AGAIN) !== null;
+
+/** Whether a link may leave for NeroID by itself: once in each tab, or a sign-in that fails there would go round for ever. */
+export function firstEntrance(): boolean {
+  const first = take(ENTERED) === null;
+  keep(ENTERED, '1');
+  return first;
+}
 
 /**
  * What the next page says. In memory, so that a reload does not say it again; not cleared by reading, because the pages
