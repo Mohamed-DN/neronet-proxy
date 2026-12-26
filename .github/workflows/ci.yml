@@ -764,7 +764,7 @@ jobs:
   server-program:
     name: server-program (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -788,7 +788,10 @@ jobs:
       - name: Test the setup of a server
         env:
           NERONET_TEST_ENGINE_PROBLEM: ${{ matrix.problem }}
-        run: go test -count=1 ./pkg/serversetup ./cmd/neronet-server
+          # Windows writes slowly to the disk of its own temporary folder, and these tests write a file at every step.
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+        run: go test -count=1 -timeout 40m ./pkg/serversetup ./cmd/neronet-server
 
   tls-acme:
     name: tls-acme

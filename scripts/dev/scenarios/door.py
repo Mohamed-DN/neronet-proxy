@@ -77,18 +77,22 @@ answer = r"while true; do printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnec
 run(ENGINE, 'run', '-d', '--name', PROGRAM, '--network', network, '--entrypoint', 'sh', image, '-c', answer)
 try:
     at = json.loads(run(ENGINE, 'inspect', PROGRAM))[0]['NetworkSettings']['Networks'][network]['IPAddress']
-    # At home what the gateway sends goes through this machine, which so learns the card. Here the two are neighbours, so this
-    # machine talks to the thing itself, and does it first: the gateway looks when it hears of a service, then every five minutes.
-    with contextlib.suppress(OSError):
-        socket.create_connection((at, 8000), 5).close()
     page = api('POST', '/services', {'node_id': node['id'], 'name': 'Photos', 'kind': 'web', 'lan_host': at, 'lan_port': 8000, 'page': True,
                                      'access': []})['service']['id']
 
     def state():
         return next(s for s in api('GET', '/services')['services'] if s['id'] == page)['page']['state']
 
-    # What wakes computers sees the network of this machine for the gateway, which sees none (ADR 0073).
-    sleeper = api('POST', '/services', {'node_id': node['id'], 'name': 'Sleeper', 'kind': 'web', 'lan_host': at, 'lan_port': 8000,
+    # What wakes computers sees the network of this machine for the gateway, which sees none (ADR 0073). At home what the
+    # gateway sends goes through this machine, which so learns the card. Here the engine keeps its networks apart, so the
+    # thing joins the gateway's, and this machine talks to it itself, before the gateway looks: it looks when it hears of a
+    # service, then every five minutes.
+    near = next(iter(json.loads(run(ENGINE, 'inspect', compose('ps', '-q', 'gateway')))[0]['NetworkSettings']['Networks']))
+    run(ENGINE, 'network', 'connect', near, PROGRAM)
+    beside = json.loads(run(ENGINE, 'inspect', PROGRAM))[0]['NetworkSettings']['Networks'][near]['IPAddress']
+    with contextlib.suppress(OSError):
+        socket.create_connection((beside, 8000), 5).close()
+    sleeper = api('POST', '/services', {'node_id': node['id'], 'name': 'Sleeper', 'kind': 'web', 'lan_host': beside, 'lan_port': 8000,
                                         'wake': True, 'access': []})['service']['id']
     wake = lambda: next(s for s in api('GET', '/services')['services'] if s['id'] == sleeper)['wake']
     check('the gateway learns from its helper how to wake a computer', until(lambda: wake() == 'ready', 120), wake())
