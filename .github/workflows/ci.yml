@@ -419,7 +419,8 @@ jobs:
   desk-joint:
     name: desk-joint
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The packages alone have taken 20 minutes when the mirror was slow; the job takes 4 otherwise.
+    timeout-minutes: 45
     services:
       valkey:
         image: valkey/valkey:9.1-alpine
