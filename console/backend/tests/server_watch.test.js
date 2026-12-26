@@ -1,6 +1,6 @@
 // The device elsewhere that tells when this server does not answer (ADR 0085): what it gets, what it never gets, who may
 // choose it, and what the administrators hear when the server is back.
-const { describe, it, before, after, beforeEach } = require('node:test');
+const { describe, it, before, after, afterEach, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
 const request = require('supertest');
@@ -16,6 +16,8 @@ const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
 const ServerStops = require('../services/ServerStops');
 const ServerWatch = require('../services/ServerWatch');
+const TelegramBot = require('../services/TelegramBot');
+const logger = require('../utils/logger');
 
 const ORG = 'org-wtc';
 
@@ -393,6 +395,215 @@ describe('the watch', () => {
     assert.deepStrictEqual(shown, { sent: 1, of: 1, waiting: false });
     // What a push service answers the watch never removes a browser.
     assert.strictEqual((await pool.query('SELECT 1 FROM alert_browsers')).rowCount, 2);
+  });
+
+  describe('with a bot of its own', () => {
+    const TOKEN = `123456789:${'A'.repeat(35)}`;
+    const NEW_TOKEN = `123456789:${'B'.repeat(35)}`;
+    const SERVERS = `987654321:${'C'.repeat(35)}`;
+    let bots;
+    let inbox;
+    let chats;
+    let lines;
+    const loud = {};
+    const writer = () =>
+      pool.query('UPDATE nodes SET node_capabilities = $2 WHERE id = $1', [
+        outside.id,
+        [ServerWatch.CAPABILITY, TelegramBot.WATCH_CAPABILITY]
+      ]);
+    const setBot = (token = TOKEN, who = 'boss', password = OWN_PASSWORD) =>
+      call(who, 'put', '/telegram', { token, current_password: password });
+    const link = async (who, chat) => {
+      const { body } = await call(who, 'post', '/telegram/link', { language: 'it', time_zone: 'Europe/Rome' });
+      const text = `/start ${new URL(body.url).searchParams.get('start')}`;
+      inbox.push({
+        update_id: chat,
+        message: { chat: { id: chat, type: 'private' }, from: { first_name: who }, text }
+      });
+      await pool.query('UPDATE watch_bot SET reading_until = NULL, next_update = 0');
+      assert.strictEqual((await call(who, 'get', '/telegram/link')).body.state, 'came');
+      const res = await call(who, 'post', '/telegram/link/confirm');
+      assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+      return res.body;
+    };
+
+    beforeEach(async () => {
+      bots = { [TOKEN]: 'far_bot', [NEW_TOKEN]: 'far_bot', [SERVERS]: 'home_bot' };
+      [inbox, chats, lines] = [[], [], []];
+      for (const table of ['telegram_bot', 'watch_bot', 'watch_chats', 'telegram_links']) {
+        await pool.query(`DELETE FROM ${table}`);
+      }
+      TelegramBot.setFetch(async (url, options) => {
+        const [, token, method] = /bot([^/]+)\/(\w+)$/.exec(url);
+        if (!bots[token]) return new Response(JSON.stringify({ ok: false, error_code: 401 }), { status: 401 });
+        const say = (result) => new Response(JSON.stringify({ ok: true, result }));
+        if (method === 'getMe') return say({ id: Number(token.split(':')[0]), username: bots[token] });
+        if (method === 'getWebhookInfo') return say({ url: '' });
+        if (method === 'getUpdates') return say(inbox);
+        chats.push(JSON.parse(options.body));
+        return say({});
+      });
+      for (const level of ['info', 'warn', 'error', 'debug']) {
+        loud[level] = logger[level];
+        logger[level] = (...said) => lines.push(said.map(String).join(' '));
+      }
+      await writer();
+      assert.strictEqual((await choose()).status, 200);
+    });
+    afterEach(async () => {
+      TelegramBot.setFetch(null);
+      Object.assign(logger, loud);
+      for (const table of ['telegram_bot', 'watch_bot', 'watch_chats', 'telegram_links']) {
+        await pool.query(`DELETE FROM ${table}`);
+      }
+    });
+
+    it('is given it apart from being chosen, with a password, and never the one of the server', async () => {
+      assert.strictEqual((await setBot(TOKEN, 'owner')).status, 403);
+      assert.ok((await setBot(TOKEN, 'boss', 'wrong')).status >= 400);
+      assert.strictEqual((await setBot(`5:${'A'.repeat(35)}`)).body.code, 'telegram_token_refused');
+      const server = (token) =>
+        request(app)
+          .put('/api/alerts/telegram')
+          .set('Authorization', `Bearer ${as.boss}`)
+          .send({ token, current_password: OWN_PASSWORD });
+      assert.strictEqual((await server(SERVERS)).status, 200);
+      assert.strictEqual((await setBot(SERVERS)).body.code, 'telegram_same_bot');
+      const set = await setBot();
+      assert.deepStrictEqual(set.body.telegram, { username: 'far_bot', refused: false, in_use: true, linked: false });
+      assert.strictEqual((await server(NEW_TOKEN)).body.code, 'telegram_same_bot');
+      assert.ok(!JSON.stringify(set.body).includes(TOKEN));
+
+      await pool.query('UPDATE nodes SET node_capabilities = $2 WHERE id = $1', [outside.id, [ServerWatch.CAPABILITY]]);
+      assert.strictEqual((await setBot()).body.code, 'watch_cannot_write');
+      assert.strictEqual((await call('boss', 'get')).body.watch.can_write, false);
+      assert.strictEqual((await beat(outside)).telegram, undefined, 'an older node is not sent the token');
+    });
+
+    it('gets the texts for the chats of who runs the platform now', async () => {
+      await setBot();
+      const { telegram, anybody_hears: heard } = await link('boss', 41);
+      assert.deepStrictEqual([telegram.linked, heard], [true, true]);
+      await link('second', 42);
+      const order = await beat(outside);
+      assert.strictEqual(order.telegram.token, TOKEN);
+      assert.deepStrictEqual(order.telegram.chats.map((c) => c.chat).sort(), [41, 42]);
+      assert.match(
+        order.telegram.chats[0].text,
+        /^Il tuo server non risponde\n.*\n\nNeroNet non chiede mai una password qui\.$/s
+      );
+      assert.strictEqual((await beat(outside, { version: order.version })).telegram, undefined);
+      assert.strictEqual(await beat(other), undefined);
+
+      await pool.query("UPDATE users SET role = 'admin' WHERE id = 'usr-wtc-second'");
+      try {
+        const next = await beat(outside, { version: order.version });
+        assert.deepStrictEqual(
+          next.telegram.chats.map((c) => c.chat),
+          [41]
+        );
+      } finally {
+        await pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'usr-wtc-second'");
+        await makeAccountsLongStanding(pool);
+      }
+      assert.strictEqual((await call('boss', 'delete', '/telegram/chat')).status, 200);
+      assert.deepStrictEqual(
+        (await beat(outside)).telegram.chats.map((c) => c.chat),
+        [42]
+      );
+      assert.strictEqual((await call('boss', 'delete', '/telegram/chat')).status, 404);
+    });
+
+    it('takes no more together than the watch does', async () => {
+      await setBot();
+      await link('boss', 41);
+      await pool.query('DELETE FROM alert_browsers');
+      await turnOn('boss');
+      await pool.query(
+        `INSERT INTO alert_browsers (id, organization_id, user_id, endpoint_hash, subscription, label, language)
+         SELECT 'many-' || i, organization_id, user_id, 'many-' || i, subscription, label, language
+           FROM alert_browsers, generate_series(1, 25) i`
+      );
+      const order = await beat(outside);
+      assert.strictEqual(order.messages.length + order.telegram.chats.length, 20);
+      await pool.query('DELETE FROM alert_browsers');
+    });
+
+    it('tries it in the chat of who asks', async () => {
+      await pool.query('DELETE FROM alert_browsers');
+      await setBot();
+      await link('boss', 41);
+      await link('second', 42);
+      assert.strictEqual((await call('boss', 'post', '/trial')).status, 200);
+      const { trial } = await beat(outside);
+      assert.deepStrictEqual([trial.messages, trial.telegram.chats.map((c) => c.chat)], [[], [41]]);
+      assert.match(trial.telegram.chats[0].text, /^La prova da fuori è arrivata/);
+      // Its token was renewed at Telegram: nobody would be told, and that is said.
+      delete bots[TOKEN];
+      await pool.query('UPDATE server_watch SET trial_asked_at = NULL');
+      assert.strictEqual((await call('boss', 'post', '/trial')).body.code, 'nobody_to_tell');
+      const { body } = await call('boss', 'get');
+      assert.deepStrictEqual([body.telegram.refused, body.anybody_hears], [true, false]);
+      const renewed = await setBot(NEW_TOKEN);
+      assert.deepStrictEqual([renewed.body.telegram.linked, renewed.body.anybody_hears], [true, true]);
+    });
+
+    it('does not pass on to another device, or to the same one chosen again', async () => {
+      await setBot();
+      await link('boss', 41);
+      await pool.query('UPDATE nodes SET is_quarantined = TRUE WHERE id = $1', [outside.id]);
+      assert.strictEqual(await beat(outside).catch(() => undefined), undefined);
+      assert.strictEqual((await call('boss', 'get')).body.telegram.in_use, false);
+      await pool.query('UPDATE nodes SET is_quarantined = FALSE WHERE id = $1', [outside.id]);
+      const again = await choose();
+      assert.strictEqual(again.body.telegram, null);
+      assert.strictEqual((await beat(outside)).telegram, undefined);
+      // The chats waited for a new token of the same bot.
+      assert.strictEqual((await setBot(NEW_TOKEN)).body.telegram.linked, true);
+      // A release before this one chooses without knowing of the bot.
+      await pool.query("UPDATE server_watch SET chosen_at = chosen_at + INTERVAL '1 second'");
+      assert.strictEqual((await beat(outside)).telegram, undefined);
+      assert.strictEqual((await call('boss', 'delete', '', { current_password: OWN_PASSWORD })).status, 200);
+      const { rows } = await pool.query(
+        'SELECT (SELECT COUNT(*) FROM watch_bot) + (SELECT COUNT(*) FROM watch_chats) AS n'
+      );
+      assert.strictEqual(Number(rows[0].n), 0);
+    });
+
+    it('has its link apart from the one of the server', async () => {
+      await setBot();
+      const alerts = (method, where) =>
+        request(app)[method](`/api/alerts/telegram${where}`).set('Authorization', `Bearer ${as.boss}`);
+      await call('boss', 'post', '/telegram/link', { language: 'en', time_zone: 'UTC' });
+      assert.strictEqual((await alerts('get', '/link')).body.state, 'none');
+      await alerts('delete', '/link');
+      assert.strictEqual((await call('boss', 'get', '/telegram/link')).body.state, 'waiting');
+      assert.strictEqual((await call('boss', 'post', '/telegram/link/confirm')).body.code, 'no_telegram_link');
+      assert.strictEqual((await call('owner', 'get', '/telegram/link')).status, 403);
+    });
+
+    it('never has its token in the log, the history or the database', async () => {
+      await setBot();
+      await link('boss', 41);
+      await beat(outside);
+      TelegramBot.setFetch(async (url) => {
+        throw new Error(`${url} did not answer`);
+      });
+      await call('boss', 'post', '/telegram/link', { language: 'en', time_zone: 'UTC' });
+      await pool.query('UPDATE watch_bot SET reading_until = NULL');
+      const answers = [
+        await call('boss', 'get', '/telegram/link'),
+        await call('boss', 'post', '/trial'),
+        await setBot(NEW_TOKEN),
+        await call('boss', 'delete', '/telegram', { current_password: OWN_PASSWORD })
+      ];
+      await settleAuditWrites();
+      const { rows: history } = await pool.query('SELECT * FROM audit_events');
+      const { rows: bot } = await pool.query('SELECT * FROM watch_bot');
+      const all = JSON.stringify([lines, answers.map((a) => a.body), history, bot]);
+      for (const secret of ['A'.repeat(35), 'B'.repeat(35)]) assert.ok(!all.includes(secret));
+      assert.ok(history.some((h) => h.event_type === 'TELEGRAM_BOT_REMOVED'));
+    });
   });
 
   it('is told before the server stops on purpose, and that it runs again', async () => {

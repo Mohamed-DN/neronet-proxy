@@ -91,7 +91,10 @@ function useAlertMutation<T, R>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.alerts })
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.serverWatch });
+      return queryClient.invalidateQueries({ queryKey: queryKeys.alerts });
+    }
   });
 }
 
@@ -122,15 +125,18 @@ export const useTryAlert = () =>
     })
   );
 
-/** Sets the server's bot, or a new token of it. */
-export const useSetBot = () =>
+/** Whose bot it is: of the server, or the one that the device outside has for itself (ADR 0087). */
+export type BotOf = '/alerts' | '/server-watch';
+
+/** Sets a bot, or a new token of it. */
+export const useSetBot = (of: BotOf) =>
   useAlertMutation((body: { token: string; current_password: string; totp_code?: string }) =>
-    apiRequest('/alerts/telegram', { method: 'PUT', body })
+    apiRequest(`${of}/telegram`, { method: 'PUT', body })
   );
 
-export const useRemoveBot = () =>
+export const useRemoveBot = (of: BotOf) =>
   useAlertMutation((password: string) =>
-    apiRequest('/alerts/telegram', { method: 'DELETE', body: { current_password: password } })
+    apiRequest(`${of}/telegram`, { method: 'DELETE', body: { current_password: password } })
   );
 
 export interface TelegramLink {
@@ -143,10 +149,10 @@ export interface TelegramLink {
 }
 
 /** Asks for a link that opens the bot; good once and for ten minutes. */
-export const useStartLink = () =>
+export const useStartLink = (of: BotOf) =>
   useMutation({
     mutationFn: (language: string) =>
-      apiRequest<{ url: string }>('/alerts/telegram/link', {
+      apiRequest<{ url: string }>(`${of}/telegram/link`, {
         method: 'POST',
         body: {
           language: language.startsWith('it') ? 'it' : 'en',
@@ -156,19 +162,23 @@ export const useStartLink = () =>
   });
 
 /** How far it is. The bot listens only while this asks, also while the person is in Telegram and this page is behind. */
-export const useTelegramLink = (url: string | undefined) =>
+export const useTelegramLink = (of: BotOf, url: string | undefined) =>
   useQuery({
     queryKey: [...queryKeys.telegramLink, url],
-    queryFn: ({ signal }) => apiRequest<TelegramLink>('/alerts/telegram/link', { signal }),
+    queryFn: ({ signal }) => apiRequest<TelegramLink>(`${of}/telegram/link`, { signal }),
     enabled: Boolean(url),
     refetchInterval: ({ state: { data } }) => (!data || data.state === 'waiting' ? 2000 : false),
     refetchIntervalInBackground: true
   });
 
 /** Whether the one who came is the person at the page. */
-export const useAnswerLink = () =>
+export const useAnswerLink = (of: BotOf) =>
   useAlertMutation((mine: boolean) =>
-    apiRequest<{ outcome?: 'sent' | 'failed' | 'gone' }>(`/alerts/telegram/link${mine ? '/confirm' : ''}`, {
+    apiRequest<{ outcome?: 'sent' | 'failed' | 'gone' }>(`${of}/telegram/link${mine ? '/confirm' : ''}`, {
       method: mine ? 'POST' : 'DELETE'
     })
   );
+
+/** Forgets the caller's chat with the bot of the device outside. */
+export const useDropWatchChat = () =>
+  useAlertMutation(() => apiRequest('/server-watch/telegram/chat', { method: 'DELETE' }));

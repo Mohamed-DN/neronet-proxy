@@ -700,6 +700,10 @@ when the server is back it says from when to when it was away. Send a trial afte
 it goes off together with the server. An update announces itself and raises no alert. Before you stop the server by hand for longer,
 run `node scripts/planned-stop.js` in the container of the backend: it is quiet for 30 minutes.
 
+This alert can come to Telegram as well ([ADR 0087](../adr/0087-telegram-from-outside.md)). Press **Also on Telegram** there and connect a second bot,
+not the one of the server: that device has to hold its token. Then link your chat and send a trial. If the device is stolen, sold or no longer
+yours, write `/revoke` to @BotFather and choose that bot, and the old token is worth nothing.
+
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and
 administrators can change their own at any time under **Settings > Your password**. The other

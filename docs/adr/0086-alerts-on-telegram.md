@@ -36,7 +36,7 @@ before. The token is sealed with the secret that all of them share. A pause that
 
 ## Not done
 
-- The watch of [ADR 0085](0085-told-from-outside.md) does not use it. Telegram takes no message made ready beforehand, so the watch would have to hold the token.
+- The watch of [ADR 0085](0085-told-from-outside.md) never uses this bot. It has one of its own ([ADR 0087](0087-telegram-from-outside.md)).
 - Groups. One person's removal would not end what the others in a group read.
 
 ## Consequences

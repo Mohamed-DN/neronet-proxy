@@ -727,6 +727,10 @@ scelto manda una prova. Un dispositivo nella stessa casa non serve: si spegne in
 fa partire avvisi. Prima di fermare a lungo il server a mano, esegui `node scripts/planned-stop.js` nel contenitore del backend:
 per 30 minuti non arriva niente.
 
+Questo avviso può arrivare anche su Telegram ([ADR 0087](../adr/0087-telegram-from-outside.md), in inglese). Premi lì **Anche su Telegram** e collega un secondo
+bot, non quello del server: quel dispositivo deve tenerne il token. Poi collega la tua chat e manda una prova. Se il dispositivo viene rubato, venduto
+o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio token non vale più niente.
+
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.
 Owner e amministratori possono cambiare la propria quando vogliono in **Impostazioni > La tua

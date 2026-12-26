@@ -551,7 +551,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	var watch *serverWatch
 	if p.ExternalTUN == nil && p.IdentityPath != "" {
 		watch = newServerWatch(p.IdentityPath, ctrlClient.Answers)
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServerWatchCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServerWatchCapability, WatchTelegramCapability)
 		go watch.run(ctx)
 	}
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)

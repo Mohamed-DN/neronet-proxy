@@ -8,10 +8,14 @@ export interface ServerWatch {
     /** Null for one in a hidden network. */
     name: string | null;
     state: 'ready' | 'preparing' | 'silent' | 'ended';
+    /** Whether it could write to Telegram. */
+    can_write?: boolean;
     trial: { sent: number | null; of: number | null; waiting: boolean } | null;
   } | null;
   /** Those that can be it now, and with which others each shares its way out to the Internet. */
   devices: Array<{ id: string; name: string; beside: string[] }>;
+  /** Its own bot (ADR 0087). `in_use` ends with the watch it was given to, which still knows the token. */
+  telegram?: { username: string; refused: boolean; in_use: boolean; linked: boolean } | null;
   anybody_hears: boolean;
 }
 

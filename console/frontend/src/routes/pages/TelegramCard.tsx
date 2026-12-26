@@ -12,7 +12,8 @@ import {
   useStartLink,
   useTelegramLink,
   useTryAlert,
-  useTurnOffAlerts
+  useTurnOffAlerts,
+  type BotOf
 } from '../../services/queries/alerts';
 import {
   Button,
@@ -28,7 +29,7 @@ import {
 } from '../../ui';
 
 const BOT_FATHER = 'https://t.me/BotFather';
-const TROUBLES = ['telegram_token_refused', 'telegram_bot_in_use', 'telegram_no_answer'];
+const TROUBLES = ['telegram_token_refused', 'telegram_same_bot', 'telegram_bot_in_use', 'telegram_no_answer'];
 const codeOf = (error: unknown) => (error instanceof ApiError ? (error.code ?? '') : '');
 
 function ToTelegram({ href, children }: { href: string; children: ReactNode }) {
@@ -44,7 +45,7 @@ function ToTelegram({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-function Refusal({ children }: { children: ReactNode }) {
+export function Refusal({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="text-body text-danger">
       {children}
@@ -52,11 +53,22 @@ function Refusal({ children }: { children: ReactNode }) {
   );
 }
 
-function BotDialog({ codes, renew, onClose }: { codes: boolean; renew: boolean; onClose: () => void }) {
+/** `device` is the name of the one outside, for the bot that it gets for itself. */
+export function BotDialog({
+  codes,
+  renew,
+  device,
+  onClose
+}: {
+  codes: boolean;
+  renew: boolean;
+  device?: string | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation(['settings', 'ui', 'access']);
   const formId = useId();
   const size = useLayoutSize();
-  const save = useSetBot();
+  const save = useSetBot(device === undefined ? '/alerts' : '/server-watch');
   const [token, setToken] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -97,11 +109,24 @@ function BotDialog({ codes, renew, onClose }: { codes: boolean; renew: boolean; 
           );
         }}
       >
+        {device !== undefined && (
+          <p className="border-l-2 border-warning pl-3">{t('watch.botGiven', { name: device ?? '' })}</p>
+        )}
         <ol className="list-decimal space-y-1.5 pl-5">
           <li>
-            <ToTelegram href={BOT_FATHER}>{t(renew ? 'telegram.makeRenew' : 'telegram.makeOpen')}</ToTelegram>
+            <ToTelegram href={BOT_FATHER}>
+              {t(
+                device !== undefined
+                  ? renew
+                    ? 'watch.botRenew'
+                    : 'watch.botOpen'
+                  : renew
+                    ? 'telegram.makeRenew'
+                    : 'telegram.makeOpen'
+              )}
+            </ToTelegram>
           </li>
-          {!renew && <li>{t('telegram.makeName')}</li>}
+          {!renew && <li>{t(device === undefined ? 'telegram.makeName' : 'watch.botName')}</li>}
           <li>{t('telegram.makeToken')}</li>
         </ol>
         {size !== 'phone' && <QrCode value={BOT_FATHER} label={t('telegram.makeCode')} size={144} />}
@@ -138,12 +163,12 @@ function BotDialog({ codes, renew, onClose }: { codes: boolean; renew: boolean; 
   );
 }
 
-function LinkDialog({ onClose }: { onClose: (outcome?: string) => void }) {
+export function LinkDialog({ of, onClose }: { of: BotOf; onClose: (outcome?: string) => void }) {
   const { t, i18n } = useTranslation(['settings', 'ui']);
   const size = useLayoutSize();
-  const { mutate: begin, data: link, error: refused } = useStartLink();
-  const { data, error } = useTelegramLink(link?.url);
-  const answer = useAnswerLink();
+  const { mutate: begin, data: link, error: refused } = useStartLink(of);
+  const { data, error } = useTelegramLink(of, link?.url);
+  const answer = useAnswerLink(of);
   const { language } = i18n;
   useEffect(() => begin(language), [begin, language]);
 
@@ -223,7 +248,7 @@ export function TelegramCard({ mayManage, codes }: { mayManage: boolean; codes: 
   const { data } = useAlerts();
   const turnOff = useTurnOffAlerts();
   const trial = useTryAlert();
-  const remove = useRemoveBot();
+  const remove = useRemoveBot('/alerts');
   const [open, setOpen] = useState<'bot' | 'link' | 'remove' | null>(null);
   const [linked, setLinked] = useState<string>();
   // An older control plane has none.
@@ -322,6 +347,7 @@ export function TelegramCard({ mayManage, codes }: { mayManage: boolean; codes: 
       {open === 'bot' && <BotDialog codes={codes} renew={Boolean(bot)} onClose={close} />}
       {open === 'link' && (
         <LinkDialog
+          of="/alerts"
           onClose={(result) => {
             setLinked(result);
             close();

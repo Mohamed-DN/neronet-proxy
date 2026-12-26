@@ -97,6 +97,8 @@ const ERASED_LAST = [
   'resting_service_names',
   'telegram_links',
   'telegram_bot',
+  'watch_bot',
+  'watch_chats',
   'alert_browsers',
   'alerts_told',
   'push_identity',

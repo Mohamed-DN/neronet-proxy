@@ -155,20 +155,12 @@ router.delete(
   })
 );
 
-const isTimeZone = (name) => {
-  try {
-    return typeof name === 'string' && name.length <= 64 && Boolean(new Intl.DateTimeFormat('en', { timeZone: name }));
-  } catch {
-    return false;
-  }
-};
-
 router.post(
   '/telegram/link',
   requireTold,
   route(async (req, res) => {
     const { language, time_zone: timeZone } = req.body || {};
-    if (!AlertService.LANGUAGES.includes(language) || !isTimeZone(timeZone)) {
+    if (!AlertService.LANGUAGES.includes(language) || !Telegram.isTimeZone(timeZone)) {
       return res.status(400).json({ error: 'language or time_zone is not known', code: 'invalid_request' });
     }
     if (!(await AlertService.mayHear(req.user.id, orgOf(req)))) {
