@@ -299,7 +299,8 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
   un blocco arriva alla console entro 15 minuti.
 - **Un blocco lì non toglie i dispositivi.** Per escludere i dispositivi di una persona, sospendila o toglila anche qui.
 - **La tua porta resta.** Owner e amministratori di piattaforma possono sempre usare la password che hanno qui, anche
-  quando l'accesso comune non risponde. Le altre persone collegate no, a meno che tu lo permetta.
+  quando l'accesso comune non risponde. Le altre persone collegate no, a meno che tu lo permetta. Perciò un blocco lì non
+  ferma owner e amministratori: bloccali anche qui.
 - **Una sola persona.** A chi non riesce più a entrare da lì ridai l'accesso con la password in **Accesso > Persone >
   Nella rete**: **Scollega NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
 - **Togliere NeroID fa dimenticare chi aveva fermato.** Chi deve restare fuori va prima bloccato in NeroNet stesso.
