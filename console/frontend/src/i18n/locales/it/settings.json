@@ -142,6 +142,7 @@
     "add": "Collega un bot",
     "token": "Nuovo token",
     "makeOpen": "Apri BotFather in Telegram e scrivi /newbot.",
+    "makeRenew": "Apri BotFather in Telegram, scrivi /token e scegli il tuo bot.",
     "makeName": "Scegli un nome, poi un nome utente che finisce con “bot”.",
     "makeToken": "Copia il token che ricevi e incollalo qui.",
     "makeCode": "Codice che apre BotFather",

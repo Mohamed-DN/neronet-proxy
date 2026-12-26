@@ -708,6 +708,16 @@ detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno 
 - Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
   disattivarli.
 
+Gli stessi avvisi possono arrivare su **Telegram**, con un bot che è solo tuo ([ADR 0086](../adr/0086-alerts-on-telegram.md)). È spento finché
+chi gestisce la piattaforma non crea un bot con @BotFather e ne incolla il token in **Impostazioni > Avvisi su Telegram**. Poi ogni
+amministratore collega lì la sua chat: apre il bot con il codice, tocca Avvia, e conferma in NeroNet che l'account è il suo.
+
+- Telegram può leggere questi avvisi e vede quando arrivano; quelli del browser per strada non li legge nessuno. Non contengono nomi né indirizzi.
+- Chi ha il token può scrivere come il tuo bot. Se è finito in altre mani, scrivi `/token` a @BotFather e collega quello nuovo: le
+  chat restano collegate.
+- Il bot non prende ordini e non chiede mai una password.
+- Un altro programma può usare lo stesso bot per scrivere. Non deve leggere quello che gli arriva nel momento in cui colleghi una chat.
+
 Un server senza corrente non può avvisarti. In **Impostazioni > Avviso di server spento** lo può fare un tuo
 dispositivo acceso in un altro posto, per esempio un gateway su un piccolo server in affitto
 ([ADR 0085](../adr/0085-told-from-outside.md)). È spento finché chi gestisce la piattaforma non sceglie il dispositivo, con la

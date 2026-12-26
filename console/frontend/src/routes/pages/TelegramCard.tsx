@@ -51,7 +51,7 @@ function Refusal({ children }: { children: ReactNode }) {
   );
 }
 
-function BotDialog({ codes, onClose }: { codes: boolean; onClose: () => void }) {
+function BotDialog({ codes, renew, onClose }: { codes: boolean; renew: boolean; onClose: () => void }) {
   const { t } = useTranslation(['settings', 'ui', 'access']);
   const formId = useId();
   const size = useLayoutSize();
@@ -69,7 +69,7 @@ function BotDialog({ codes, onClose }: { codes: boolean; onClose: () => void }) 
     <Dialog
       open
       onOpenChange={(open) => !open && !save.isPending && onClose()}
-      title={t('telegram.add')}
+      title={t(renew ? 'telegram.token' : 'telegram.add')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
@@ -99,9 +99,9 @@ function BotDialog({ codes, onClose }: { codes: boolean; onClose: () => void }) 
       >
         <ol className="list-decimal space-y-1.5 pl-5">
           <li>
-            <ToTelegram href={BOT_FATHER}>{t('telegram.makeOpen')}</ToTelegram>
+            <ToTelegram href={BOT_FATHER}>{t(renew ? 'telegram.makeRenew' : 'telegram.makeOpen')}</ToTelegram>
           </li>
-          <li>{t('telegram.makeName')}</li>
+          {!renew && <li>{t('telegram.makeName')}</li>}
           <li>{t('telegram.makeToken')}</li>
         </ol>
         {size !== 'phone' && <QrCode value={BOT_FATHER} label={t('telegram.makeCode')} size={144} />}
@@ -306,7 +306,7 @@ export function TelegramCard({ mayManage, codes }: { mayManage: boolean; codes: 
           )}
         </div>
       </div>
-      {open === 'bot' && <BotDialog codes={codes} onClose={close} />}
+      {open === 'bot' && <BotDialog codes={codes} renew={Boolean(bot)} onClose={close} />}
       {open === 'link' && (
         <LinkDialog
           onClose={(result) => {
