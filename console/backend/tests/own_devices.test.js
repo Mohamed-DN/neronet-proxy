@@ -339,4 +339,32 @@ describe('the devices of one person', () => {
     assert.strictEqual((await call('anna', 'put', '/acl/own-devices', asked)).status, 403);
     assert.strictEqual((await call('anna', 'get', '/acl/own-devices')).status, 403);
   });
+
+  it('stays confirmed for nobody when somebody else signs in at the same moment', async () => {
+    const OwnDevices = require('../services/OwnDevices');
+    const [confirming, signingIn] = [await pool.connect(), await pool.connect()];
+    try {
+      await confirming.query('BEGIN');
+      await OwnDevices.confirm(confirming, idOf('anna-laptop'), PERSON.anna, true);
+      await signingIn.query('BEGIN');
+      const arrives = signingIn
+        .query(
+          `INSERT INTO app_sessions (id, node_id, user_id, organization_id, installation_public_key, signing_public_key,
+             device_name, platform, scopes, access_hash, access_expires_at, refresh_hash, refresh_expires_at, auth_epoch,
+             absolute_expires_at)
+           VALUES ('ses-at-once', $1, $2, $3, $4, $4, 'd', 'linux', '{}', 'at-once', NOW() + INTERVAL '1 hour', 'at-once',
+             NOW() + INTERVAL '1 day', 0, NOW() + INTERVAL '1 day')`,
+          [idOf('anna-laptop'), PERSON.bob, ORG, newKey()]
+        )
+        .then(() => signingIn.query('COMMIT'));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await confirming.query('COMMIT');
+      await arrives;
+    } finally {
+      confirming.release();
+      signingIn.release();
+    }
+    const { rows } = await pool.query('SELECT user_id FROM own_devices WHERE node_id = $1', [idOf('anna-laptop')]);
+    assert.deepStrictEqual(rows, []);
+  });
 });
