@@ -196,7 +196,7 @@ func TestWatchStartsAgainWhileHomeIsSilent(t *testing.T) {
 func TestWatchKnowsThatTheServerStopsOnPurpose(t *testing.T) {
 	atHome(t, func(h *watchHome) {
 		o := order("v1", watchMessage(chrome))
-		o.QuietSeconds = 1 << 40 // cut down
+		o.QuietSeconds = 1 << 30 // cut down
 		h.beat(o)
 		h.on = false
 		h.after(34*time.Minute, 0)
