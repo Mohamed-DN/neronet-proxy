@@ -288,6 +288,8 @@
     "inactive": "{{name}} was chosen, but is no longer active in this organisation: it belongs to nobody.",
     "label": "Person",
     "hint": "This device will be able to open that person's files. Choose nobody for a server or a shared device.",
+    "kept": "Nobody: an administrator chose so, or the person they chose is gone. Whoever signs in with the app opens nothing of their own from here.",
+    "whoSignsIn": "Whoever signs in with the app",
     "nobody": "Nobody",
     "save": "Save the person",
     "saved": "Saved. The other devices learn it within seconds.",

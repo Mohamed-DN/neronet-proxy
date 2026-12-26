@@ -148,7 +148,8 @@ characters of its key until it is renamed.
 An owner or administrator can say on the device's page which person it belongs to. Services
 on the network that ask their node, such as NeroFS, give the device that person's files
 ([Whose device is calling](../WHOIS.md)). A device on which somebody signed in with the
-app belongs to them without being told; a server or a shared device should belong to nobody.
+app belongs to them without being told. For a server or a shared device choose **Nobody**: then it belongs to
+nobody whoever signs in on it, and opens nothing that is given to a person.
 
 ### Approving devices, and keys that expire
 

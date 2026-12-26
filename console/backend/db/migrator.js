@@ -7,6 +7,9 @@ const MIGRATION_LOCK_ID = 7429100;
 
 async function runPostgresMigrations(pool) {
   const client = await pool.connect();
+  // What a migration has to say to whoever runs the server: RAISE WARNING.
+  const say = (notice) => notice.severity === 'WARNING' && logger.warn(notice.message);
+  client.on('notice', say);
   try {
     // Several servers can start on one database at once; the second waits and finds the work done.
     await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_ID]);
@@ -46,6 +49,7 @@ async function runPostgresMigrations(pool) {
     }
   } finally {
     await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_ID]).catch(() => {});
+    client.off('notice', say);
     client.release();
   }
 }

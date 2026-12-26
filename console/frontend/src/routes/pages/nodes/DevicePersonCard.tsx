@@ -7,14 +7,16 @@ import { because } from '../../../services/because';
 import type { DevicePerson } from '../../../services/types';
 import { Button, Card, CardHeader, ErrorState, FormField, Select } from '../../../ui';
 
-/** Radix refuses an empty value for an option. */
+/** The two choices that name no person. An account's id never looks like one of them. */
 const NOBODY = 'nobody';
+const SIGNED_IN = 'signed-in';
 
 /** Who the device stands for now, in a sentence. */
 function Current({ person }: { person: DevicePerson }) {
   const { t } = useTranslation('nodes');
   const { assigned, declared, signed_in: signedIn, person_id: counts } = person;
   const name = [...(assigned ? [assigned] : []), ...signedIn].find((p) => p.id === counts)?.username;
+  if (person.nobody) return <>{t('person.kept')}</>;
   if (name) return <>{t(!assigned ? 'person.signedIn' : declared ? 'person.declared' : 'person.assigned', { name })}</>;
   if (assigned && signedIn.some((p) => p.id !== assigned.id)) {
     return <>{t('person.conflict', { name: assigned.username, other: signedIn.map((p) => p.username).join(', ') })}</>;
@@ -43,9 +45,12 @@ export function DevicePersonCard({ id }: { id: string }) {
   }
   if (!person?.members) return null;
 
-  const saved = person.assigned?.id ?? NOBODY;
+  // A server from before this choice keeps nobody only as long as nobody signs in.
+  const old = person.nobody === undefined;
+  const saved = person.assigned?.id ?? (old || person.nobody ? NOBODY : SIGNED_IN);
   const chosen = picked ?? saved;
   const options = [
+    ...(old ? [] : [{ value: SIGNED_IN, label: t('person.whoSignsIn') }]),
     { value: NOBODY, label: t('person.nobody') },
     // Someone who left is still shown as chosen, and cannot be chosen again.
     ...(person.assigned && !person.members.some((m) => m.id === person.assigned?.id)
@@ -64,7 +69,12 @@ export function DevicePersonCard({ id }: { id: string }) {
           className="flex flex-col gap-3 sm:flex-row sm:items-end"
           onSubmit={(event) => {
             event.preventDefault();
-            save.mutate(chosen === NOBODY ? null : chosen, { onSuccess: () => setPicked(null) });
+            save.mutate(
+              chosen === SIGNED_IN
+                ? { user_id: null, signed_in: true }
+                : { user_id: chosen === NOBODY ? null : chosen },
+              { onSuccess: () => setPicked(null) }
+            );
           }}
         >
           <FormField

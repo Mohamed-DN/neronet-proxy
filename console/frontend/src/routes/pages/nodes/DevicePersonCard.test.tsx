@@ -11,7 +11,7 @@ import { DevicePersonCard } from './DevicePersonCard';
 
 const ANNA = { id: 'usr-1', username: 'anna' };
 const LUCA = { id: 'usr-2', username: 'luca' };
-const nobody: DevicePerson = { assigned: null, signed_in: [], person_id: null, members: [ANNA, LUCA] };
+const nobody: DevicePerson = { assigned: null, nobody: false, signed_in: [], person_id: null, members: [ANNA, LUCA] };
 
 function show(person: DevicePerson | null, sent: unknown[] = [], refusal = 404) {
   vi.stubGlobal(
@@ -36,6 +36,7 @@ describe('whose device it is', () => {
 
   it.each([
     [nobody, /^Nobody: services/],
+    [{ ...nobody, nobody: true, signed_in: [ANNA] }, /^Nobody: an administrator chose so/],
     [{ ...nobody, assigned: ANNA, person_id: 'usr-1' }, /belongs to anna, chosen/],
     [{ ...nobody, assigned: ANNA, declared: true, person_id: 'usr-1' }, /anna added it and said that only they use it/],
     [{ ...nobody, signed_in: [LUCA], person_id: 'usr-2' }, /belongs to luca, who signed in/],
@@ -58,6 +59,35 @@ describe('whose device it is', () => {
     await userEvent.click(save);
     await waitFor(() => expect(sent).toEqual([{ user_id: 'usr-2' }]));
     expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
+  });
+
+  it('tells nobody from whoever signs in, and changes one for the other', async () => {
+    const sent: unknown[] = [];
+    show({ ...nobody, signed_in: [ANNA], person_id: 'usr-1' }, sent);
+    const choice = await screen.findByRole('combobox');
+    expect(choice).toHaveTextContent('Whoever signs in with the app');
+    await userEvent.click(choice);
+    await userEvent.click(await screen.findByRole('option', { name: 'Nobody' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save the person' }));
+    await waitFor(() => expect(sent).toEqual([{ user_id: null }]));
+  });
+
+  it('gives it back to whoever signs in', async () => {
+    const sent: unknown[] = [];
+    show({ ...nobody, nobody: true }, sent);
+    const choice = await screen.findByRole('combobox');
+    expect(choice).toHaveTextContent('Nobody');
+    await userEvent.click(choice);
+    await userEvent.click(await screen.findByRole('option', { name: 'Whoever signs in with the app' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save the person' }));
+    await waitFor(() => expect(sent).toEqual([{ user_id: null, signed_in: true }]));
+  });
+
+  it('offers an older server only what it can keep', async () => {
+    show({ ...nobody, nobody: undefined });
+    await userEvent.click(await screen.findByRole('combobox'));
+    expect(await screen.findByRole('option', { name: 'Nobody' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /signs in/ })).toBeNull();
   });
 
   it.each([404, 403])('stays away when the server has no such page for this account (%i)', async (status) => {

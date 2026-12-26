@@ -151,8 +151,9 @@ di flotta, si chiama `Go-Node-` più otto caratteri della chiave finché non lo 
 Un proprietario o un amministratore può dire, nella pagina del dispositivo, a quale persona
 appartiene. I servizi della rete che lo chiedono al proprio nodo, come NeroFS, danno al
 dispositivo i file di quella persona ([Whose device is calling](../WHOIS.md), in inglese).
-Un dispositivo da cui qualcuno ha fatto l'accesso con l'app è già suo; un server o un
-dispositivo condiviso non dovrebbe essere di nessuno.
+Un dispositivo da cui qualcuno ha fatto l'accesso con l'app è già suo. Per un server o un
+dispositivo condiviso scegli **Nessuno**: così non è di nessuno chiunque entri dall'app, e non apre nulla di
+quanto è dato a una persona.
 
 ### Approvare i dispositivi, e chiavi che scadono
 

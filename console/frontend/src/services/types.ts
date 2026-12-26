@@ -305,6 +305,8 @@ export interface DevicePerson {
   assigned: PersonRef | null;
   /** Whoever added the device said it themselves; no administrator has. */
   declared?: boolean;
+  /** An administrator chose nobody, or whoever they chose is gone. Missing from an older server. */
+  nobody?: boolean;
   signed_in: PersonRef[];
   /** Who counts for services on the network; null for nobody. */
   person_id: string | null;

@@ -259,7 +259,8 @@ export function useDevicePerson(id: string) {
 export function useSetDevicePerson(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (userId: string | null) => apiPut(`/nodes/${encodeURIComponent(id)}/person`, { user_id: userId }),
+    mutationFn: (choice: { user_id: string | null; signed_in?: true }) =>
+      apiPut(`/nodes/${encodeURIComponent(id)}/person`, choice),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.nodePerson(id) })
   });
 }

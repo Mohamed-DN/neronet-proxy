@@ -574,11 +574,17 @@ router.put('/:id/person', async (req, res, next) => {
     const existing = await deviceForPerson(req, res);
     if (!existing) return;
 
-    const userId = (req.body || {}).user_id;
-    if (userId !== null && (typeof userId !== 'string' || !userId)) {
-      return res.status(400).json({ error: 'user_id is required (null means nobody)' });
+    const { user_id: userId, signed_in: signedIn = false } = req.body || {};
+    if (
+      (userId !== null && (typeof userId !== 'string' || !userId)) ||
+      typeof signedIn !== 'boolean' ||
+      (signedIn && userId !== null)
+    ) {
+      return res
+        .status(400)
+        .json({ error: 'user_id is required (null means nobody, or whoever signs in on it with signed_in: true)' });
     }
-    if (!(await DevicePersonService.assign(existing.id, existing.organization_id, userId))) {
+    if (!(await DevicePersonService.assign(existing.id, existing.organization_id, userId, { signedIn }))) {
       return res.status(400).json({ error: "the person must be an active member of the device's organisation" });
     }
     await logAuditEvent({
@@ -591,9 +597,11 @@ router.put('/:id/person', async (req, res, next) => {
       targetType: 'node',
       message: userId
         ? `${req.user.username} named ${userId} as the person of ${existing.id}`
-        : `${req.user.username} removed the person of ${existing.id}`,
+        : signedIn
+          ? `${req.user.username} left the person of ${existing.id} to who signs in on it`
+          : `${req.user.username} made ${existing.id} nobody's`,
       ipAddress: req.ip,
-      metadata: { previous: existing.person_user_id, current: userId }
+      metadata: { previous: existing.person_user_id, current: userId, signed_in: signedIn }
     });
     return res.status(200).json({ node_id: existing.id, person_user_id: userId });
   } catch (err) {

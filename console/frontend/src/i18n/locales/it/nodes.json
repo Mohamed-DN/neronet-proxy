@@ -288,6 +288,8 @@
     "inactive": "È stato scelto {{name}}, che non è più attivo in questa organizzazione: non è di nessuno.",
     "label": "Persona",
     "hint": "Questo dispositivo potrà aprire i file di quella persona. Scegli nessuno per un server o un dispositivo condiviso.",
+    "kept": "Di nessuno: lo ha scelto un amministratore, o la persona scelta non c'è più. Chi entra dall'app da qui non apre nulla di suo.",
+    "whoSignsIn": "Chi entra dall'app",
     "nobody": "Nessuno",
     "save": "Salva la persona",
     "saved": "Salvato. Gli altri dispositivi lo sanno entro pochi secondi.",
